@@ -280,7 +280,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("not separate Kanban lanes");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
     expect(prompt).toContain(
-      "repos/repohub-gui/scripts/task_worktree.sh --task T148-pi-rpc-scheduler-poc",
+      "pivan-harness task-worktree --repo repohub-gui --task T148-pi-rpc-scheduler-poc",
     );
     expect(prompt).toContain(
       "absolute paths under the app-owned Application Support worktree root",
@@ -306,7 +306,7 @@ describe("kanbanScheduler", () => {
       "Run required focused validation, full validation, and the E0007 dev-app smoke",
     );
     expect(prompt).toContain(
-      "python3 repos/repohub-gui/scripts/kanban_session_transition.py <task-or-vN-path>",
+      'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-or-vN-path>',
     );
     expect(prompt).toContain(
       "--phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done",

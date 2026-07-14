@@ -47,8 +47,15 @@ function renderAboutDialog() {
   store.dispatch(
     workspaceLoaded({
       root: "/ws",
+      repositoriesRoot: "/application support/repositories",
       epics: [],
-      repos: [{ name: "repohub-gui", path: "/ws/repos/repohub-gui", isGitRepo: true }],
+      repos: [
+        {
+          name: "repohub-gui",
+          path: "/application support/repositories/repohub-gui",
+          isGitRepo: true,
+        },
+      ],
     }),
   );
   const onClose = vi.fn();
@@ -73,7 +80,7 @@ describe("AboutDialog", () => {
     expect(screen.getByText("development")).toBeTruthy();
     expect(screen.getByText("—")).toBeTruthy();
     expect(screen.getByText("/ws")).toBeTruthy();
-    expect(screen.getByText("/ws/repos/repohub-gui")).toBeTruthy();
+    expect(screen.getByText("/application support/repositories/repohub-gui")).toBeTruthy();
     expect(screen.getByText("macos/aarch64 · pid 1234")).toBeTruthy();
   });
 
@@ -178,9 +185,11 @@ describe("AboutDialog", () => {
       "https://github.com/OWNER/repohub-gui/releases/latest",
     );
     expect(mockOpenWorkspacePath).toHaveBeenCalledWith(
-      "/ws/repos/repohub-gui/docs/pivan-overview.md",
+      "/application support/repositories/repohub-gui/docs/pivan-overview.md",
     );
-    expect(mockOpenWorkspacePath).toHaveBeenCalledWith("/ws/repos/repohub-gui/RELEASE_NOTES.md");
+    expect(mockOpenWorkspacePath).toHaveBeenCalledWith(
+      "/application support/repositories/repohub-gui/RELEASE_NOTES.md",
+    );
     expect(mockOpenWorkspacePath).toHaveBeenCalledWith("/ws");
   });
 

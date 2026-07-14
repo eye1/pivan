@@ -62,16 +62,25 @@ export function processKind(process) {
   return "other";
 }
 
+export function defaultRepositoriesRoot() {
+  return resolve(
+    process.env.PIVAN_REPOSITORIES_ROOT ||
+      resolve(homedir(), "Library/Application Support/com.pivan.app/repositories"),
+  );
+}
+
+export function defaultRepositoryRoot(repoName = "repohub-gui") {
+  return resolve(defaultRepositoriesRoot(), repoName);
+}
+
 export function defaultWorktreeRoot() {
   return resolve(homedir(), "Library/Application Support/com.pivan.app/worktrees/repohub-gui");
 }
 
 function worktreeRoots(options = {}) {
-  return [
-    options.worktreeRoot,
-    defaultWorktreeRoot(),
-    "repos/_worktrees/repohub-gui",
-  ].filter((value, index, values) => value && values.indexOf(value) === index);
+  return [options.worktreeRoot, defaultWorktreeRoot(), "repos/_worktrees/repohub-gui"].filter(
+    (value, index, values) => value && values.indexOf(value) === index,
+  );
 }
 
 export function extractWorktreeSlug(process, options = {}) {
@@ -98,7 +107,7 @@ export function extractTaskId(slug) {
 
 export function isPivanGuiRelated(process, options = {}) {
   const text = `${process.cwd || ""} ${process.command || ""}`;
-  const repoRoot = options.repoRoot || "repos/repohub-gui";
+  const repoRoot = options.repoRoot || defaultRepositoryRoot();
   return (
     text.includes(repoRoot) ||
     worktreeRoots(options).some((worktreeRoot) => text.includes(worktreeRoot)) ||
@@ -151,7 +160,10 @@ export function buildTaskStateMap(processes, options = {}) {
 
 export function groupProcesses(processes, options = {}) {
   const related = processes
-    .filter((process) => isPivanGuiRelated(process, options) || processKind(process).startsWith("preserve-"))
+    .filter(
+      (process) =>
+        isPivanGuiRelated(process, options) || processKind(process).startsWith("preserve-"),
+    )
     .map((process) => ({
       ...process,
       kind: process.kind || processKind(process),
@@ -164,7 +176,9 @@ export function groupProcesses(processes, options = {}) {
     byPgid.get(key).push(process);
   }
   return [...byPgid.entries()].map(([pgid, groupProcesses]) => {
-    const taskIds = [...new Set(groupProcesses.map((p) => extractTaskId(p.worktree)).filter(Boolean))].sort();
+    const taskIds = [
+      ...new Set(groupProcesses.map((p) => extractTaskId(p.worktree)).filter(Boolean)),
+    ].sort();
     return {
       id: `pgid:${pgid}`,
       pgid,
@@ -192,21 +206,33 @@ export function classifyGroup(group, options = {}) {
     commands.some((cmd) => cmd.includes("Pivan.app"));
   const hasLanguageServer = kinds.has("preserve-tailwind-language-server");
   const hasRepoRelated = group.processes.some((process) => isPivanGuiRelated(process, options));
-  const hasCurrentTask = group.taskIds.includes(currentTaskId) || group.worktrees.some((slug) => slug.includes(currentTaskId.toLowerCase()));
+  const hasCurrentTask =
+    group.taskIds.includes(currentTaskId) ||
+    group.worktrees.some((slug) => slug.includes(currentTaskId.toLowerCase()));
   const hasDevKind = [...kinds].some((kind) =>
-    ["tauri-dev-launcher", "vite-dev", "esbuild-service", "debug-pivan", "legacy-debug-pivan"].includes(kind),
+    [
+      "tauri-dev-launcher",
+      "vite-dev",
+      "esbuild-service",
+      "debug-pivan",
+      "legacy-debug-pivan",
+    ].includes(kind),
   );
   const hasOrphanDevWrapper = group.processes.some((process) => {
     const cmd = process.command || "";
-    return process.ppid === 1 && /(npm run dev|npm exec tauri dev|npx tauri dev|tauri dev)/.test(cmd);
+    return (
+      process.ppid === 1 && /(npm run dev|npm exec tauri dev|npx tauri dev|tauri dev)/.test(cmd)
+    );
   });
   const hasTauriConfig = commands.some((cmd) =>
     /(pivan|repohub-gui)-tauri-dev-[^\s/]+\.json/.test(cmd),
   );
 
   const reasons = [];
-  if (hasProduction) return { classification: "preserve", reasons: ["production Pivan app process"] };
-  if (hasLanguageServer) return { classification: "preserve", reasons: ["IDE/Tailwind language server"] };
+  if (hasProduction)
+    return { classification: "preserve", reasons: ["production Pivan app process"] };
+  if (hasLanguageServer)
+    return { classification: "preserve", reasons: ["IDE/Tailwind language server"] };
   if (!hasRepoRelated) return { classification: "preserve", reasons: ["not Pivan related"] };
   if (hasCurrentTask) return { classification: "preserve", reasons: ["current task worktree"] };
 
@@ -215,7 +241,8 @@ export function classifyGroup(group, options = {}) {
     if (!state || state.status === "unknown") {
       return { classification: "ambiguous", reasons: [`${taskId} task status is unknown`] };
     }
-    if (state.hasLock) return { classification: "preserve", reasons: [`${taskId} has an active lock`] };
+    if (state.hasLock)
+      return { classification: "preserve", reasons: [`${taskId} has an active lock`] };
     if (!statusLooksClosed(state.status)) {
       return { classification: "preserve", reasons: [`${taskId} status is ${state.status}`] };
     }
@@ -223,12 +250,23 @@ export function classifyGroup(group, options = {}) {
   }
 
   if (hasDevKind && (hasOrphanDevWrapper || hasTauriConfig)) {
-    reasons.push(hasOrphanDevWrapper ? "orphaned dev wrapper has PPID=1" : "tauri dev config path identifies isolated dev group");
+    reasons.push(
+      hasOrphanDevWrapper
+        ? "orphaned dev wrapper has PPID=1"
+        : "tauri dev config path identifies isolated dev group",
+    );
     return { classification: "stale", reasons };
   }
 
-  if (hasDevKind) return { classification: "ambiguous", reasons: ["Pivan dev process without a safe stale signal"] };
-  return { classification: "preserve", reasons: ["Pivan related but not a dev-server cleanup target"] };
+  if (hasDevKind)
+    return {
+      classification: "ambiguous",
+      reasons: ["Pivan dev process without a safe stale signal"],
+    };
+  return {
+    classification: "preserve",
+    reasons: ["Pivan related but not a dev-server cleanup target"],
+  };
 }
 
 export function summarizeGroups(groups, classifiedGroups) {
@@ -278,7 +316,12 @@ export function cleanupPlan(classifiedGroups) {
   return stale.flatMap((group) =>
     [...group.processes]
       .sort((a, b) => b.pid - a.pid)
-      .map((process) => ({ pid: process.pid, pgid: group.pgid, signal: "TERM", groupId: group.id })),
+      .map((process) => ({
+        pid: process.pid,
+        pgid: group.pgid,
+        signal: "TERM",
+        groupId: group.id,
+      })),
   );
 }
 

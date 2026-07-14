@@ -8,6 +8,7 @@ type WorkspaceCurrentUser = {
 
 export type WorkspaceSummary = {
   root: string;
+  repositoriesRoot?: string;
   epics: EpicSummary[];
   repos: RepoSummary[];
   currentUser?: WorkspaceCurrentUser | null;

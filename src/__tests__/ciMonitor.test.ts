@@ -54,7 +54,14 @@ function snapshot(overrides: Partial<CiMonitorSnapshot> = {}): CiMonitorSnapshot
 function workspace(): WorkspaceSummary {
   return {
     root: "/ws",
-    repos: [{ name: "repohub-gui", path: "/ws/repos/repohub-gui", isGitRepo: true }],
+    repositoriesRoot: "/application support/repositories",
+    repos: [
+      {
+        name: "repohub-gui",
+        path: "/application support/repositories/repohub-gui",
+        isGitRepo: true,
+      },
+    ],
     epics: [
       {
         id: "E0007",
@@ -117,7 +124,7 @@ describe("ciMonitor", () => {
       {
         taskPath,
         prRef: "https://github.com/acme/repo/pull/7",
-        repoPath: "/ws/repos/repohub-gui",
+        repoPath: "/application support/repositories/repohub-gui",
       },
     ]);
   });

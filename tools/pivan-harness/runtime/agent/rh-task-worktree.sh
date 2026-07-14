@@ -10,6 +10,7 @@ EXPECTED_PRIMARY_BRANCH=""
 HARNESS_ROOT=""
 PRIMARY_REPO=""
 REPO_NAME=""
+REPOSITORIES_ROOT=""
 WORKTREE_ROOT=""
 WORKTREE_ROOT_EXPLICIT=0
 APP_WORKTREES_ROOT=""
@@ -21,6 +22,7 @@ ALLOW_DIRTY_PRIMARY=0
 LEFTOVER_MODE=""
 RUNTIME_ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 PATH_RESOLVER="$RUNTIME_ROOT/worktree_paths.py"
+REPOSITORY_PATH_RESOLVER="$RUNTIME_ROOT/repository_paths.py"
 
 usage() {
   cat <<'USAGE'
@@ -43,7 +45,8 @@ override only for bounded legacy migration/cleanup compatibility.
 
 Options:
   --repo <name>                Workspace-catalog repository name
-  --repo-path <path>           Canonical source clone (default: <workspace>/repos/<repo>)
+  --repo-path <path>           Explicit canonical source clone (strongest override)
+  --repositories-root <path>   Canonical primary-clone root override
   --task <task-id-or-slug>     Task folder/id/slug used to derive the branch name
   --branch <branch>            Explicit Git branch; path segment is normalized collision-safely
   --branch-prefix <prefix>     Optional branch prefix, such as e0007-
@@ -60,6 +63,8 @@ Options:
   --allow-dirty-primary        Explicitly allow explained primary dirt; branch still starts from --base
   -h, --help
 
+Primary clones default to PIVAN_REPOSITORIES_ROOT/<normalized-repo>, or
+~/Library/Application Support/com.pivan.app/repositories/<normalized-repo>.
 Absolute paths are always passed to git worktree. Cleanup never removes a registered
 worktree, symlink, non-directory, or child containing a local .git marker.
 USAGE
@@ -122,6 +127,15 @@ resolve_existing_dir() {
 app_worktrees_root() {
   [ -f "$PATH_RESOLVER" ] || fail "canonical path resolver is unavailable: $PATH_RESOLVER"
   python3 "$PATH_RESOLVER" root
+}
+
+app_repositories_root() {
+  [ -f "$REPOSITORY_PATH_RESOLVER" ] || fail "canonical repository path resolver is unavailable: $REPOSITORY_PATH_RESOLVER"
+  if [ -n "$REPOSITORIES_ROOT" ]; then
+    python3 "$REPOSITORY_PATH_RESOLVER" root --root "$REPOSITORIES_ROOT"
+  else
+    python3 "$REPOSITORY_PATH_RESOLVER" root
+  fi
 }
 
 ensure_spotlight_marker() {
@@ -276,6 +290,11 @@ while [ $# -gt 0 ]; do
       PRIMARY_REPO=$(abspath "$2")
       shift
       ;;
+    --repositories-root)
+      [ $# -ge 2 ] || fail "--repositories-root requires a value"
+      REPOSITORIES_ROOT=$(abspath "$2")
+      shift
+      ;;
     --root)
       [ $# -ge 2 ] || fail "--root requires a value"
       APP_WORKTREES_ROOT=$(abspath "$2")
@@ -345,7 +364,10 @@ fi
 [ -n "$REPO_NAME" ] || fail "provide --repo or --repo-path"
 REPO_NAME=${REPO_NAME%.git}
 REPO_SEGMENT=$(normalize_path_segment "$REPO_NAME")
-[ -n "$PRIMARY_REPO" ] || PRIMARY_REPO="$HARNESS_ROOT/repos/$REPO_NAME"
+if [ -z "$PRIMARY_REPO" ]; then
+  REPOSITORIES_ROOT=$(app_repositories_root)
+  PRIMARY_REPO="$REPOSITORIES_ROOT/$REPO_SEGMENT"
+fi
 if [ -z "$WORKTREE_ROOT" ]; then
   if [ -z "$APP_WORKTREES_ROOT" ]; then
     APP_WORKTREES_ROOT=$(app_worktrees_root)
@@ -377,6 +399,7 @@ WORKTREE_PATH="$WORKTREE_ROOT/$WORKTREE_SEGMENT"
 info "Harness root: $HARNESS_ROOT"
 info "Repository: $REPO_NAME (segment: $REPO_SEGMENT)"
 info "Primary repo: $PRIMARY_REPO"
+info "Repositories root: ${REPOSITORIES_ROOT:-explicit-repo-path}"
 info "Canonical root: ${APP_WORKTREES_ROOT:-legacy-direct-override}"
 info "Worktree root: $WORKTREE_ROOT"
 info "Feature branch: $BRANCH"

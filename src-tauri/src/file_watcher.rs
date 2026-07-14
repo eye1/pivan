@@ -1,9 +1,13 @@
 use notify::RecursiveMode;
 use notify_debouncer_mini::{new_debouncer, DebounceEventResult, DebouncedEvent};
 use serde::Serialize;
+use std::collections::HashSet;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
+
+use crate::workspace_ops::{pivan_repositories_root, pivan_worktrees_root};
 
 const DEBOUNCE_WINDOW_MS: u64 = 100;
 
@@ -38,7 +42,11 @@ pub(crate) struct FileWatcher {
 
 impl FileWatcher {
     pub(crate) fn start(workspace_root: PathBuf, app_handle: AppHandle) -> Result<Self, String> {
-        let root = workspace_root.clone();
+        let watch_roots = collect_watch_roots(
+            workspace_root,
+            pivan_repositories_root(),
+            pivan_worktrees_root(),
+        );
 
         let mut debouncer = new_debouncer(
             Duration::from_millis(DEBOUNCE_WINDOW_MS),
@@ -48,15 +56,32 @@ impl FileWatcher {
         )
         .map_err(|e| format!("Failed to create file watcher debouncer: {}", e))?;
 
-        debouncer
-            .watcher()
-            .watch(&root, RecursiveMode::Recursive)
-            .map_err(|e| format!("Failed to watch {}: {}", root.display(), e))?;
+        for root in watch_roots {
+            fs::create_dir_all(&root)
+                .map_err(|e| format!("Failed to prepare watch root {}: {}", root.display(), e))?;
+            debouncer
+                .watcher()
+                .watch(&root, RecursiveMode::Recursive)
+                .map_err(|e| format!("Failed to watch {}: {}", root.display(), e))?;
+        }
 
         Ok(FileWatcher {
             _debouncer: debouncer,
         })
     }
+}
+
+fn collect_watch_roots(
+    workspace_root: PathBuf,
+    repositories_root: Option<PathBuf>,
+    worktrees_root: Option<PathBuf>,
+) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    [Some(workspace_root), repositories_root, worktrees_root]
+        .into_iter()
+        .flatten()
+        .filter(|root| seen.insert(root.clone()))
+        .collect()
 }
 
 fn is_git_metadata_path(path: &Path) -> bool {
@@ -152,6 +177,31 @@ fn emit_event_for_path(event: &DebouncedEvent, app_handle: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn watcher_includes_workspace_repositories_and_worktrees_roots_without_duplicates() {
+        let roots = collect_watch_roots(
+            PathBuf::from("/workspace"),
+            Some(PathBuf::from("/application support/repositories")),
+            Some(PathBuf::from("/application support/worktrees")),
+        );
+        assert_eq!(
+            roots,
+            vec![
+                PathBuf::from("/workspace"),
+                PathBuf::from("/application support/repositories"),
+                PathBuf::from("/application support/worktrees"),
+            ]
+        );
+        assert_eq!(
+            collect_watch_roots(
+                PathBuf::from("/workspace"),
+                Some(PathBuf::from("/workspace")),
+                None,
+            ),
+            vec![PathBuf::from("/workspace")]
+        );
+    }
 
     #[test]
     fn selected_git_metadata_is_not_ignored() {

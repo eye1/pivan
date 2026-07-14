@@ -130,6 +130,8 @@ describe("Pivan task helper scripts", () => {
       "km-payment",
       "--branch",
       "task/T001-path",
+      "--repo-path",
+      primaryRepo,
       "--harness-root",
       harnessRoot,
       "--root",
@@ -206,7 +208,16 @@ describe("Pivan task helper scripts", () => {
 
     const result = spawnSync(
       "bash",
-      [worktreeScript, "--check", "--task", "T001-dirty", "--harness-root", harnessRoot],
+      [
+        worktreeScript,
+        "--check",
+        "--task",
+        "T001-dirty",
+        "--harness-root",
+        harnessRoot,
+        "--repo-path",
+        primaryRepo,
+      ],
       { encoding: "utf8" },
     );
 

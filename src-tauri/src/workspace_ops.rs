@@ -25,6 +25,7 @@ const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/km-repo-tasks";
 // nested cwd) still remembers the workspace across relaunches.
 const PIVAN_APP_SUPPORT_RELATIVE_DIR: &str = "Library/Application Support/com.pivan.app";
 const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
+const PIVAN_REPOSITORIES_DIR_NAME: &str = "repositories";
 const PIVAN_WORKTREES_DIR_NAME: &str = "worktrees";
 const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan workspace scaffold";
 
@@ -365,7 +366,7 @@ pub(crate) fn read_workspace_asset_data_url(path: String) -> Result<String, Stri
 
 pub(crate) fn open_workspace_path_in_default_app(path: String) -> Result<(), String> {
     let workspace_root = current_workspace_root()?;
-    let file_path = ensure_workspace_path(&workspace_root, &path)?;
+    let file_path = ensure_workspace_or_repository_path(&workspace_root, &path)?;
 
     let status = if cfg!(target_os = "macos") {
         Command::new("open").arg(&file_path).status()
@@ -601,7 +602,23 @@ pub(crate) fn ensure_workspace_path(
     Ok(canonical)
 }
 
+#[cfg(not(test))]
 fn scan_workspace(root_path: PathBuf) -> Result<WorkspaceSummary, String> {
+    let repositories_root = pivan_repositories_root()
+        .ok_or_else(|| "HOME is required unless PIVAN_REPOSITORIES_ROOT is set".to_string())?;
+    scan_workspace_from_roots(root_path, &repositories_root)
+}
+
+#[cfg(test)]
+fn scan_workspace(root_path: PathBuf) -> Result<WorkspaceSummary, String> {
+    let repositories_root = root_path.join("canonical-repositories");
+    scan_workspace_from_roots(root_path, &repositories_root)
+}
+
+fn scan_workspace_from_roots(
+    root_path: PathBuf,
+    repositories_root: &Path,
+) -> Result<WorkspaceSummary, String> {
     if !root_path.exists() {
         return Err(format!("Workspace does not exist: {}", root_path.display()));
     }
@@ -614,10 +631,11 @@ fn scan_workspace(root_path: PathBuf) -> Result<WorkspaceSummary, String> {
 
     let current_user = read_workspace_current_user(&root_path);
     let epics = scan_epics(&root_path.join("epics"))?;
-    let repos = scan_repos(&root_path.join("repos"))?;
+    let repos = scan_repos(repositories_root)?;
 
     Ok(WorkspaceSummary {
         root: root_path.display().to_string(),
+        repositories_root: repositories_root.display().to_string(),
         epics,
         repos,
         current_user,
@@ -645,6 +663,33 @@ fn read_workspace_current_user(workspace_root: &Path) -> WorkspaceCurrentUser {
             error: Some(error),
         },
     }
+}
+
+fn ensure_workspace_or_repository_path(
+    workspace_root: &Path,
+    requested_path: &str,
+) -> Result<PathBuf, String> {
+    let normalized = normalize_workspace_candidate(workspace_root, requested_path);
+    let canonical = normalized
+        .canonicalize()
+        .map_err(|err| format!("Failed to resolve path {}: {}", normalized.display(), err))?;
+    let canonical_workspace = workspace_root.canonicalize().map_err(|err| {
+        format!(
+            "Failed to resolve workspace root {}: {}",
+            workspace_root.display(),
+            err
+        )
+    })?;
+    let in_repositories_root = pivan_repositories_root()
+        .and_then(|root| root.canonicalize().ok())
+        .is_some_and(|root| canonical.starts_with(root));
+    if canonical.starts_with(canonical_workspace) || in_repositories_root {
+        return Ok(canonical);
+    }
+    Err(format!(
+        "Path is outside workspace and canonical repositories roots: {}",
+        normalized.display()
+    ))
 }
 
 pub(crate) fn ensure_workspace_path_allow_missing(
@@ -873,6 +918,13 @@ fn clear_runtime_workspace_root() {
 /// `HOME` is not set (e.g. a stripped environment).
 fn pivan_app_support_dir() -> Option<PathBuf> {
     env::var_os("HOME").map(|home| PathBuf::from(home).join(PIVAN_APP_SUPPORT_RELATIVE_DIR))
+}
+
+pub(crate) fn pivan_repositories_root() -> Option<PathBuf> {
+    if let Some(root) = env::var_os("PIVAN_REPOSITORIES_ROOT").filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(root));
+    }
+    pivan_app_support_dir().map(|dir| dir.join(PIVAN_REPOSITORIES_DIR_NAME))
 }
 
 pub(crate) fn pivan_worktrees_root() -> Option<PathBuf> {
@@ -1850,6 +1902,36 @@ mod tests {
     }
 
     #[test]
+    fn test_repository_open_path_allows_canonical_repository_and_rejects_unrelated_external_path() {
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        let external = tempfile::tempdir().unwrap();
+        let repositories_root = external.path().join("repositories with spaces");
+        let repository_file = repositories_root.join("repohub-gui/docs/pivan-overview.md");
+        fs::create_dir_all(repository_file.parent().unwrap()).unwrap();
+        fs::write(&repository_file, "# overview\n").unwrap();
+        let unrelated = external.path().join("unrelated/secret.txt");
+        fs::create_dir_all(unrelated.parent().unwrap()).unwrap();
+        fs::write(&unrelated, "not allowed\n").unwrap();
+        env::set_var("PIVAN_REPOSITORIES_ROOT", &repositories_root);
+
+        assert_eq!(
+            ensure_workspace_or_repository_path(
+                workspace.path(),
+                &repository_file.display().to_string(),
+            )
+            .unwrap(),
+            repository_file.canonicalize().unwrap()
+        );
+        assert!(ensure_workspace_or_repository_path(
+            workspace.path(),
+            &unrelated.display().to_string(),
+        )
+        .is_err());
+        env::remove_var("PIVAN_REPOSITORIES_ROOT");
+    }
+
+    #[test]
     fn test_ensure_workspace_path_allow_missing_accepts_missing_parent_chain_inside_workspace() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
@@ -2197,23 +2279,28 @@ mod tests {
     // -----------------------------------------------------------------------
 
     #[test]
-    fn test_scan_workspace_with_repos() {
+    fn test_scan_workspace_uses_external_canonical_repositories_without_nested_fallback() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
-        fs::create_dir(dir.path().join("repos")).unwrap();
+        fs::create_dir_all(dir.path().join("repos/legacy-nested/.git")).unwrap();
         fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
 
-        // Create two repo directories
-        fs::create_dir_all(dir.path().join("repos/km-payment/.git")).unwrap();
-        fs::create_dir(dir.path().join("repos/km-frontend")).unwrap();
+        let repositories_root = dir.path().join("canonical-repositories");
+        fs::create_dir_all(repositories_root.join("km-payment/.git")).unwrap();
+        fs::create_dir(repositories_root.join("km-frontend")).unwrap();
 
-        let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
+        let summary =
+            scan_workspace_from_roots(dir.path().to_path_buf(), &repositories_root).unwrap();
         assert_eq!(summary.repos.len(), 2);
         assert_eq!(summary.repos[0].name, "km-frontend");
         assert_eq!(summary.repos[1].name, "km-payment");
         assert!(summary.repos[1].is_git_repo);
         assert!(!summary.repos[0].is_git_repo);
+        assert!(summary
+            .repos
+            .iter()
+            .all(|repo| repo.name != "legacy-nested"));
     }
 
     #[test]
@@ -2542,6 +2629,33 @@ mod tests {
     // -----------------------------------------------------------------------
     // Workspace selection persistence (T304)
     // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_pivan_repositories_root_uses_app_support_root() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        env::remove_var("PIVAN_REPOSITORIES_ROOT");
+
+        assert_eq!(
+            pivan_repositories_root().unwrap(),
+            home.path()
+                .join("Library/Application Support/com.pivan.app/repositories")
+        );
+    }
+
+    #[test]
+    fn test_pivan_repositories_root_honors_explicit_override_with_spaces() {
+        let _guard = crate::test_support::env_guard();
+        let override_root = tempfile::tempdir()
+            .unwrap()
+            .path()
+            .join("external repositories with spaces");
+        env::set_var("PIVAN_REPOSITORIES_ROOT", &override_root);
+
+        assert_eq!(pivan_repositories_root().unwrap(), override_root);
+        env::remove_var("PIVAN_REPOSITORIES_ROOT");
+    }
 
     #[test]
     fn test_pivan_worktree_root_info_uses_app_support_root() {

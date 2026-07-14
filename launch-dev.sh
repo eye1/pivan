@@ -28,7 +28,8 @@ if [ -d "$HOME/.cargo/bin" ]; then
   export PATH="$PATH:$HOME/.cargo/bin"
 fi
 
-PRIMARY_REPO="$KM_REPO_TASKS_ROOT/repos/repohub-gui"
+REPOSITORY_PATH_RESOLVER="$REPO_ROOT/tools/pivan-harness/runtime/repository_paths.py"
+PRIMARY_REPO=${PIVAN_PRIMARY_REPO_PATH:-$(python3 "$REPOSITORY_PATH_RESOLVER" resolve --repo repohub-gui)}
 
 if [ -z "${PIVAN_DEV_INSTANCE_ID:-}" ]; then
   HASH=$(printf "%s" "$REPO_ROOT" | cksum | awk '{print $1}')

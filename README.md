@@ -23,20 +23,23 @@ For the operator UI flow (select a task on the board and choose autonomy/HITL), 
 
 Pivan source lives in this dedicated repo. The harness/control workspace is a separate checkout that owns `epics/`, task state, slash commands, and operational auto-sync.
 
-Typical local layout after choosing a workspace root:
+Typical local layout keeps task state and primary source clones in separate roots:
 
 ```text
-$KM_REPO_TASKS_ROOT/                   # harness/control repo
-$KM_REPO_TASKS_ROOT/repos/repohub-gui/ # this source repo clone
+$KM_REPO_TASKS_ROOT/                                            # harness/control repo
+$HOME/Library/Application Support/com.pivan.app/repositories/   # canonical primary clones
+  repohub-gui/                                                   # this source repo clone
+$HOME/Library/Application Support/com.pivan.app/worktrees/      # task worktrees
 ```
 
-Choose whatever local path fits your machine and export it before running examples:
+Choose whatever harness path fits your machine. The repositories root defaults to the app-owned Application Support path and supports a portable override:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
+export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"
 ```
 
-The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then source/current-directory ancestry, then a built-in local development fallback. Set `KM_REPO_TASKS_ROOT` explicitly for portable setup.
+The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then source/current-directory ancestry, then a built-in local development fallback. It resolves primary clones through `PIVAN_REPOSITORIES_ROOT` or the Application Support default and never implicitly scans `$KM_REPO_TASKS_ROOT/repos`.
 
 ## New-machine install with a Pivan workspace
 
@@ -69,21 +72,25 @@ Clone/build this repo only when contributing to Pivan itself:
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
 cd "$KM_REPO_TASKS_ROOT"
 pivan-harness bootstrap --gui-dev --clone-gui --install-gui-deps
-cd repos/repohub-gui
+cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui"
 ```
 
 Manual source-clone equivalent:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
-cd "$KM_REPO_TASKS_ROOT"
-mkdir -p repos
-git clone git@github.com:OWNER/repohub-gui.git repos/repohub-gui
-cd repos/repohub-gui
+export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"
+mkdir -p "$PIVAN_REPOSITORIES_ROOT"
+git clone git@github.com:OWNER/repohub-gui.git "$PIVAN_REPOSITORIES_ROOT/repohub-gui"
+cd "$PIVAN_REPOSITORIES_ROOT/repohub-gui"
 npm ci
 ```
 
-Do not use a submodule for `repos/repohub-gui`; it is a normal independent nested clone under the harness workspace's ignored `repos/` directory.
+Do not use a submodule for the primary source clone. Keep it as an independent checkout under the repositories root.
+
+### Transitioning an existing nested clone
+
+Pivan does not move existing clones. Before relocating or recloning one manually, stop processes using it and verify `git status --short`, untracked files, local commits not on the remote, and every linked worktree reported by `git worktree list --porcelain`. Do not move a primary clone while linked worktrees are registered: finish/push or remove those worktrees through Git first. Prefer a fresh clone in the repositories root, compare remotes/branches, and keep the old ignored clone untouched until the new checkout and worktrees are verified. `PIVAN_GUI_PATH=/old/explicit/path` is available as a bounded transition override; there is no automatic nested-workspace fallback.
 
 ## Quick start
 
@@ -207,7 +214,7 @@ The helper supports any workspace repository, resolves `<root>/<normalized-repo>
 Before deleting stale worktree directories, clean up stale dev process groups first so running processes do not keep old task worktrees alive:
 
 ```bash
-cd repos/repohub-gui
+cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui"
 node scripts/dev_process_audit.mjs inventory
 node scripts/dev_process_audit.mjs cleanup          # dry run; review stale groups and preserved groups
 node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM for classified stale PIDs only

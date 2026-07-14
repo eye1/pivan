@@ -7,7 +7,8 @@ use std::sync::{Mutex, OnceLock};
 use rayon::prelude::*;
 
 use crate::workspace_ops::{
-    current_workspace_root, ensure_workspace_path_allow_missing, pivan_worktrees_root,
+    current_workspace_root, ensure_workspace_path_allow_missing, pivan_repositories_root,
+    pivan_worktrees_root,
 };
 use crate::{GitChangedFile, GitRepoStatus, MAX_FILE_SIZE};
 
@@ -18,7 +19,6 @@ enum GitRootKind {
     HarnessControl,
     CanonicalClone,
     FeatureWorktree,
-    ExternalLocal,
 }
 
 impl GitRootKind {
@@ -27,7 +27,6 @@ impl GitRootKind {
             GitRootKind::HarnessControl => "harness-control",
             GitRootKind::CanonicalClone => "canonical-clone",
             GitRootKind::FeatureWorktree => "feature-worktree",
-            GitRootKind::ExternalLocal => "external-local",
         }
     }
 
@@ -36,7 +35,6 @@ impl GitRootKind {
             GitRootKind::HarnessControl => "Harness control root",
             GitRootKind::CanonicalClone => "Canonical clone",
             GitRootKind::FeatureWorktree => "Feature worktree",
-            GitRootKind::ExternalLocal => "External/local repo",
         }
     }
 }
@@ -260,6 +258,11 @@ fn ensure_git_diff_path_allow_missing_from_roots(
             err
         )
     })?];
+    if let Some(repositories_root) = pivan_repositories_root() {
+        if let Ok(canonical_root) = repositories_root.canonicalize() {
+            allowed_roots.push(canonical_root);
+        }
+    }
     if let Some(worktrees_root) = worktrees_root {
         if let Ok(canonical_root) = worktrees_root.canonicalize() {
             allowed_roots.push(canonical_root);
@@ -281,7 +284,12 @@ fn ensure_git_diff_path_allow_missing_from_roots(
 
 pub(crate) fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
     let workspace_root = current_workspace_root()?;
-    let target_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
+    let worktrees_root = pivan_worktrees_root();
+    let target_path = ensure_git_diff_path_allow_missing_from_roots(
+        &workspace_root,
+        worktrees_root.as_deref(),
+        &path,
+    )?;
     let repo_root = match resolve_git_root(&target_path)? {
         Some(repo_root) => repo_root,
         None => return Ok(None),
@@ -326,7 +334,12 @@ pub(crate) fn resolve_git_hub_url(path: String) -> Result<Option<String>, String
 
 pub(crate) fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, String> {
     let workspace_root = current_workspace_root()?;
-    let target_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
+    let worktrees_root = pivan_worktrees_root();
+    let target_path = ensure_git_diff_path_allow_missing_from_roots(
+        &workspace_root,
+        worktrees_root.as_deref(),
+        &path,
+    )?;
     let repo_root = match resolve_git_root(&target_path)? {
         Some(repo_root) => repo_root,
         None => return Err("No git repository found for the current diff context.".to_string()),
@@ -2069,35 +2082,25 @@ fn discover_git_repo_candidates(workspace_root: &Path) -> Result<Vec<GitRepoCand
         );
     }
 
-    let repos_dir = workspace_root.join("repos");
-    if !repos_dir.is_dir() {
-        return Ok(candidates);
-    }
-
-    for entry in read_sorted_dirs(&repos_dir)? {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name == "_worktrees" {
-            discover_worktree_candidates(&path, &mut candidates, &mut seen_roots)?;
-            continue;
-        }
-        if name.starts_with('_') {
+    if let Some(repositories_root) = pivan_repositories_root().filter(|root| root.is_dir()) {
+        for entry in read_sorted_dirs(&repositories_root)? {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
             discover_direct_repo_candidate(
                 &path,
                 &name,
-                GitRootKind::ExternalLocal,
+                GitRootKind::CanonicalClone,
                 &mut candidates,
                 &mut seen_roots,
             )?;
-            continue;
         }
-        discover_direct_repo_candidate(
-            &path,
-            &name,
-            GitRootKind::CanonicalClone,
-            &mut candidates,
-            &mut seen_roots,
-        )?;
+    }
+
+    // Legacy task worktrees remain migration-discoverable, but primary clones
+    // under <workspace>/repos are intentionally not scanned.
+    let legacy_worktrees_root = workspace_root.join("repos/_worktrees");
+    if legacy_worktrees_root.is_dir() {
+        discover_worktree_candidates(&legacy_worktrees_root, &mut candidates, &mut seen_roots)?;
     }
 
     if let Some(app_worktrees_root) = pivan_worktrees_root() {
@@ -2499,11 +2502,15 @@ mod tests {
     }
 
     #[test]
-    fn test_git_diff_reads_workspace_and_legacy_worktree_files() {
+    fn test_git_diff_reads_workspace_and_app_worktree_files() {
+        let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
         let workspace = init_workspace(true);
-        let legacy = init_feature_worktree_repo(workspace.path(), "repohub-gui", "legacy");
+        let worktree = init_feature_worktree_repo(workspace.path(), "repohub-gui", "legacy");
+        let worktrees_root = pivan_worktrees_root().unwrap();
         let workspace_file = workspace.path().join("README.md");
-        let legacy_file = legacy.join("src/App.tsx");
+        let worktree_file = worktree.join("src/App.tsx");
 
         assert_eq!(
             read_git_working_tree_file_from_roots(
@@ -2517,11 +2524,34 @@ mod tests {
         assert_eq!(
             read_git_working_tree_file_from_roots(
                 workspace.path(),
-                None,
-                legacy_file.to_str().unwrap(),
+                Some(&worktrees_root),
+                worktree_file.to_str().unwrap(),
             )
             .unwrap(),
             "export const clean = true;\n"
+        );
+    }
+
+    #[test]
+    fn test_git_diff_reads_external_canonical_repository_files() {
+        let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        let workspace = home.path().join("workspace");
+        fs::create_dir_all(&workspace).unwrap();
+        let repositories_root = pivan_repositories_root().unwrap();
+        let repo = init_repo_with_src(
+            &repositories_root.join("repohub-gui"),
+            "src/modified.txt",
+            "before\n",
+        );
+        let modified = repo.join("src/modified.txt");
+        fs::write(&modified, "after\n").unwrap();
+
+        assert_eq!(
+            read_git_working_tree_file_from_roots(&workspace, None, modified.to_str().unwrap())
+                .unwrap(),
+            "after\n"
         );
     }
 
@@ -3790,7 +3820,7 @@ print(f"synced {epic} {task}")
     }
 
     #[test]
-    fn test_list_all_git_changes_from_root_one_dirty_nested_repo() {
+    fn test_list_all_git_changes_from_root_one_dirty_external_canonical_repo() {
         let _env_guard = crate::test_support::env_guard();
         let home = tempfile::tempdir().unwrap();
         let _home = crate::test_support::HomeGuard::set(home.path());
@@ -3907,30 +3937,17 @@ print(f"synced {epic} {task}")
     }
 
     #[test]
-    fn test_list_all_git_changes_from_root_ignores_non_git_repos_dirs() {
+    fn test_list_all_git_changes_from_root_ignores_non_git_repository_dirs_and_nested_clones() {
         let _env_guard = crate::test_support::env_guard();
         let home = tempfile::tempdir().unwrap();
         let _home = crate::test_support::HomeGuard::set(home.path());
         let workspace = init_workspace(true);
-        fs::create_dir_all(workspace.path().join("repos/not-a-repo/src")).unwrap();
-        fs::write(
-            workspace.path().join("repos/not-a-repo/src/main.ts"),
-            "dirty\n",
-        )
-        .unwrap();
-        fs::create_dir_all(
-            workspace
-                .path()
-                .join("repos/_worktrees/repohub-gui/not-a-repo/src"),
-        )
-        .unwrap();
-        fs::write(
-            workspace
-                .path()
-                .join("repos/_worktrees/repohub-gui/not-a-repo/src/main.ts"),
-            "dirty\n",
-        )
-        .unwrap();
+        let repositories_root = pivan_repositories_root().unwrap();
+        fs::create_dir_all(repositories_root.join("not-a-repo/src")).unwrap();
+        fs::write(repositories_root.join("not-a-repo/src/main.ts"), "dirty\n").unwrap();
+        let legacy_nested = workspace.path().join("repos/legacy-primary");
+        init_repo_with_src(&legacy_nested, "src/main.ts", "clean\n");
+        fs::write(legacy_nested.join("src/main.ts"), "dirty\n").unwrap();
 
         let statuses = list_all_git_changes_from_root(workspace.path()).unwrap();
 
@@ -3938,7 +3955,10 @@ print(f"synced {epic} {task}")
     }
 
     #[test]
-    fn test_list_all_git_changes_from_root_without_repos_dir() {
+    fn test_list_all_git_changes_from_root_without_repositories_dir() {
+        let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
         let workspace = init_workspace(false);
         fs::write(workspace.path().join("README.md"), "dirty root\n").unwrap();
 
@@ -4008,7 +4028,7 @@ print(f"synced {epic} {task}")
     fn test_commit_and_push_selected_rejects_nested_repo_paths() {
         let _env_guard = crate::test_support::env_guard();
         let workspace = init_workspace(true);
-        let nested = init_nested_repo(workspace.path(), "km-payment");
+        let nested = init_legacy_nested_repo(workspace.path(), "km-payment");
         let _remote = attach_bare_origin(workspace.path());
         std::env::set_var("KM_REPO_TASKS_ROOT", workspace.path());
         fs::write(nested.join("src/main.ts"), "dirty nested\n").unwrap();
@@ -4122,17 +4142,18 @@ print(f"synced {epic} {task}")
         dir
     }
 
-    fn init_nested_repo(workspace_root: &Path, name: &str) -> PathBuf {
+    fn init_nested_repo(_workspace_root: &Path, name: &str) -> PathBuf {
+        let repo_path = pivan_repositories_root().unwrap().join(name);
+        init_repo_with_src(&repo_path, "src/main.ts", "console.log('clean');\n")
+    }
+
+    fn init_legacy_nested_repo(workspace_root: &Path, name: &str) -> PathBuf {
         let repo_path = workspace_root.join("repos").join(name);
         init_repo_with_src(&repo_path, "src/main.ts", "console.log('clean');\n")
     }
 
-    fn init_feature_worktree_repo(workspace_root: &Path, repo: &str, worktree: &str) -> PathBuf {
-        let repo_path = workspace_root
-            .join("repos")
-            .join("_worktrees")
-            .join(repo)
-            .join(worktree);
+    fn init_feature_worktree_repo(_workspace_root: &Path, repo: &str, worktree: &str) -> PathBuf {
+        let repo_path = pivan_worktrees_root().unwrap().join(repo).join(worktree);
         init_repo_with_src(&repo_path, "src/App.tsx", "export const clean = true;\n")
     }
 

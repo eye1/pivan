@@ -32,8 +32,8 @@ export function renderSingleCardDispatcherPrompt({
     ? `${task.path}/${task.latestVersion}`
     : `${task.path}/<latest-vN>`;
   const transitionCommand =
-    'python3 repos/repohub-gui/scripts/kanban_session_transition.py <task-or-vN-path> --phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
-  const worktreeCommand = `repos/repohub-gui/scripts/task_worktree.sh --task ${task.id}-${task.slug}`;
+    'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-or-vN-path> --phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
+  const worktreeCommand = `pivan-harness task-worktree --repo repohub-gui --task ${task.id}-${task.slug}`;
   const prHelperCommand =
     'pivan-harness task-pr --repo <source-worktree> --title "<task title>" --body-file <pr-body.md>';
   const smokeAssetHelperCommand =

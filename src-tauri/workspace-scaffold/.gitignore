@@ -1,4 +1,5 @@
-# Local clones of fleet repos (large, already on GitHub individually)
+# Legacy nested-clone containment only; canonical clones use PIVAN_REPOSITORIES_ROOT.
+# Keep ignored until existing operator clones are migrated separately.
 repos/
 
 # Root repo catalog is retired; per-epic catalogs live at epics/*/repos.md

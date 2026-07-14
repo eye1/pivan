@@ -91,6 +91,7 @@ struct FileSearchResult {
 #[serde(rename_all = "camelCase")]
 struct WorkspaceSummary {
     root: String,
+    repositories_root: String,
     epics: Vec<EpicSummary>,
     repos: Vec<RepoSummary>,
     current_user: WorkspaceCurrentUser,

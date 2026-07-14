@@ -7,6 +7,7 @@ import {
   buildTaskStateMap,
   classifyGroups,
   cleanupPlan,
+  defaultRepositoryRoot,
   defaultWorktreeRoot,
   formatInventory,
   groupProcesses,
@@ -81,19 +82,31 @@ function findHarnessRoot(start) {
 
 function commandOutput(command, args, timeout = 2500) {
   try {
-    return execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout });
+    return execFileSync(command, args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout,
+    });
   } catch {
     return "";
   }
 }
 
 function collectProcesses() {
-  const psOutput = commandOutput("ps", ["-axo", "pid=,ppid=,pgid=,rss=,etime=,stat=,command="], 5000);
+  const psOutput = commandOutput(
+    "ps",
+    ["-axo", "pid=,ppid=,pgid=,rss=,etime=,stat=,command="],
+    5000,
+  );
   const processes = parsePsOutput(psOutput).filter((process) =>
-    /(node|npm|vite|esbuild|tauri|pivan|repohub-gui|tailwindcss-language-server)/i.test(process.command),
+    /(node|npm|vite|esbuild|tauri|pivan|repohub-gui|tailwindcss-language-server)/i.test(
+      process.command,
+    ),
   );
   for (const process of processes) {
-    process.cwd = parseLsofCwd(commandOutput("lsof", ["-a", "-p", String(process.pid), "-d", "cwd", "-Fn"]));
+    process.cwd = parseLsofCwd(
+      commandOutput("lsof", ["-a", "-p", String(process.pid), "-d", "cwd", "-Fn"]),
+    );
     process.ports = parseLsofListeningPorts(
       commandOutput("lsof", ["-Pan", "-p", String(process.pid), "-iTCP", "-sTCP:LISTEN", "-FnP"]),
     );
@@ -109,7 +122,11 @@ function sendTerm(plan) {
       process.kill(item.pid, "SIGTERM");
       results.push({ ...item, ok: true });
     } catch (error) {
-      results.push({ ...item, ok: false, error: error instanceof Error ? error.message : String(error) });
+      results.push({
+        ...item,
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
   return results;
@@ -123,12 +140,15 @@ function main() {
   }
   const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
   const harnessRoot = resolve(
-    options.harnessRoot || process.env.KM_REPO_TASKS_ROOT || findHarnessRoot(repoRoot) || resolve(repoRoot, "../.."),
+    options.harnessRoot ||
+      process.env.KM_REPO_TASKS_ROOT ||
+      findHarnessRoot(repoRoot) ||
+      resolve(repoRoot, "../.."),
   );
   const normalized = {
     ...options,
     harnessRoot,
-    repoRoot: resolve(options.repoRoot || resolve(harnessRoot, "repos/repohub-gui")),
+    repoRoot: resolve(options.repoRoot || defaultRepositoryRoot()),
     worktreeRoot: resolve(options.worktreeRoot || defaultWorktreeRoot()),
   };
 
@@ -146,13 +166,20 @@ function main() {
     else {
       console.log(formatInventory(classifiedGroups, summary));
       console.log(`Cleanup plan: ${plan.length} PID(s)`);
-      for (const item of plan) console.log(`  ${normalized.execute ? "TERM" : "WOULD_TERM"} pid=${item.pid} ${item.groupId}`);
+      for (const item of plan)
+        console.log(
+          `  ${normalized.execute ? "TERM" : "WOULD_TERM"} pid=${item.pid} ${item.groupId}`,
+        );
       if (normalized.execute) {
         for (const item of output.cleanupResults) {
-          console.log(`${item.ok ? "OK" : "ERROR"} term pid=${item.pid}${item.error ? ` ${item.error}` : ""}`);
+          console.log(
+            `${item.ok ? "OK" : "ERROR"} term pid=${item.pid}${item.error ? ` ${item.error}` : ""}`,
+          );
         }
       } else {
-        console.log("Dry run only. Re-run cleanup with --execute to stop classified stale processes.");
+        console.log(
+          "Dry run only. Re-run cleanup with --execute to stop classified stale processes.",
+        );
       }
     }
     return;

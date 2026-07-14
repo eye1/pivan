@@ -6,11 +6,11 @@ This is the canonical setup guide for Pivan, the macOS desktop app. The harness/
 
 ## Choose your path
 
-| Profile            | Use when                                                                    | Required Pivan artifact                                                             |
-| ------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Profile            | Use when                                                                  | Required Pivan artifact                                                           |
+| ------------------ | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Normal operator    | You use Pivan to run agentic tasks in `km-repo-tasks` or other app repos. | Unified installer PKG: `Install.Pivan_<version>_<arch>.pkg` / `Install Pivan.pkg` |
-| GUI contributor    | You edit, test, build, or release Pivan itself.                           | Source checkout under `km-repo-tasks/repos/repohub-gui/`                              |
-| Release maintainer | You cut or publish Pivan releases.                                        | Task worktree plus the unified installer packaging helper                             |
+| GUI contributor    | You edit, test, build, or release Pivan itself.                           | Source checkout under the app-owned repositories root                             |
+| Release maintainer | You cut or publish Pivan releases.                                        | Task worktree plus the unified installer packaging helper                         |
 
 Most operators should follow **Normal operator setup** and should not clone this source repo.
 
@@ -134,8 +134,9 @@ Only follow this path if you will modify, test, rebuild, or release Pivan itself
 Typical source layout:
 
 ```text
-~/IdeaProjects/km-repo-tasks/                    # harness/control workspace
-~/IdeaProjects/km-repo-tasks/repos/repohub-gui/  # this source repo clone
+~/IdeaProjects/km-repo-tasks/                                      # harness/control workspace
+~/Library/Application Support/com.pivan.app/repositories/repohub-gui/ # this source repo clone
+~/Library/Application Support/com.pivan.app/worktrees/repohub-gui/   # task worktrees
 ```
 
 Install source/build prerequisites:
@@ -150,18 +151,20 @@ Bootstrap the source checkout from the harness workspace:
 ```bash
 cd ~/IdeaProjects/km-repo-tasks
 pivan-harness bootstrap --gui-dev --clone-gui --install-gui-deps
-cd repos/repohub-gui
+cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui"
 ```
 
 Manual equivalent:
 
 ```bash
-cd ~/IdeaProjects/km-repo-tasks
-mkdir -p repos
-git clone git@github.com:OWNER/repohub-gui.git repos/repohub-gui
-cd repos/repohub-gui
+export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"
+mkdir -p "$PIVAN_REPOSITORIES_ROOT"
+git clone git@github.com:OWNER/repohub-gui.git "$PIVAN_REPOSITORIES_ROOT/repohub-gui"
+cd "$PIVAN_REPOSITORIES_ROOT/repohub-gui"
 npm ci
 ```
+
+`PIVAN_REPOSITORIES_ROOT` overrides the whole canonical clone root; `PIVAN_GUI_PATH`/`--gui-path` explicitly overrides only the GUI clone. Pivan never discovers `$KM_REPO_TASKS_ROOT/repos` implicitly. Existing nested clones are not migrated automatically: first verify dirty and untracked files, unpushed commits, remotes, and `git worktree list --porcelain`; never move a primary clone with linked worktrees. Prefer a fresh external clone, verify it, and retire the old ignored clone only through a separate operator-controlled migration.
 
 Run dev mode:
 

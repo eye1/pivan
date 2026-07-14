@@ -2,7 +2,7 @@
 
 Reference helper for `rh-gh-git-fleet`. Holds the generic, repo-independent mechanics that apply to **any** fleet-ops repo (Node/NestJS build, lint, private registry, pre-push verification, cross-repo gotchas). Per-repo profiles (purpose, prod branch, stack, commands, quirks) live in the active fleet-ops epic's `repos.md` catalog — see `epics/E0006-fleet-modernization/repos.md` for the full fleet router.
 
-Local clones are in `repos/<repo-name>/` (e.g. `repos/km-payment`). All commands below assume you are already inside the repo directory.
+Local primary clones are under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo-name>` (for example `$PIVAN_REPOSITORIES_ROOT/km-payment`). All commands below assume you are already inside the repo directory.
 
 ## Common patterns
 
@@ -107,7 +107,7 @@ When changing `engines` in `package.json` to require Node 24, also check `.githu
 
 ```typescript
 const raw = await this.cacheManager.get(key);
-const data = typeof raw === 'string' ? JSON.parse(raw) : null;
+const data = typeof raw === "string" ? JSON.parse(raw) : null;
 ```
 
 **yarn.lock integrity from Verdaccio** — if regenerating yarn.lock with `--update-checksums`, the resulting file may contain quoted integrity values (`integrity "sha1-... sha512-..."`) which some yarn versions reject as a parse error. Always do a clean `rm yarn.lock && nvm exec 24 yarn install` instead.

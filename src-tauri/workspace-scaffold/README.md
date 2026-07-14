@@ -6,7 +6,7 @@ This workspace was scaffolded by Pivan. It contains the minimal operational Piva
 
 - Read `AGENTS.md` for agent operating rules.
 - Use `epics/E0001-harness-improvements/` for future harness-improvement tasks.
-- Put local source clones under `repos/`.
+- Put canonical primary source clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`; keep task worktrees under the separate app-owned worktrees root.
 
 ## Ongoing
 

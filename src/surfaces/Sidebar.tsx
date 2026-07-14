@@ -591,7 +591,7 @@ export function Sidebar({
               ) : reposWithChanges.length === 0 ? (
                 <EmptyState
                   title="Working tree clean across all repos"
-                  body="No modified, staged, or untracked files were found in the workspace root or nested repos."
+                  body="No modified, staged, or untracked files were found in the harness workspace, canonical repositories, or task worktrees."
                 />
               ) : (
                 <div className="diff-file-groups">

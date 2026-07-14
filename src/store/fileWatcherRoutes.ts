@@ -21,7 +21,7 @@ export interface FileWatchRoutes {
 export interface FileWatchRouterState {
   tabs: { byId: Record<string, OpenTab> };
   workspace: {
-    summary: { root: string } | null;
+    summary: { root: string; repositoriesRoot?: string } | null;
     expandedPaths: string[];
   };
   uiPrefs?: {
@@ -62,6 +62,18 @@ function isWorkspaceSummaryPath(path: string, root: string | null | undefined): 
   if (relative === "README.md") return true;
   if (/^epics\/E\d{4}-[^/]+\/(INDEX\.md|epic\.md)$/.test(relative)) return true;
   return isTaskVersionArtifact(relative, SUMMARY_RELEVANT_TASK_FILES);
+}
+
+function isRepositoriesSummaryDirectory(
+  path: string,
+  repositoriesRoot: string | null | undefined,
+): boolean {
+  if (!repositoriesRoot) return false;
+  const normalizedRoot = normalizePath(repositoriesRoot).replace(/\/$/, "");
+  const normalizedPath = normalizePath(path).replace(/\/$/, "");
+  if (normalizedPath === normalizedRoot) return true;
+  const relative = relativeWorkspacePath(normalizedPath, normalizedRoot);
+  return relative !== null && !relative.includes("/");
 }
 
 function isSummaryRelevantEpicDirectory(path: string, root: string | null | undefined): boolean {
@@ -171,6 +183,8 @@ export function computeFileWatchRoutes(
     if (isSummaryRelevantEpicDirectory(path, state.workspace.summary?.root)) {
       routes.refreshWorkspaceSummary = true;
       routes.requestLocalHarnessCheck = true;
+    } else if (isRepositoriesSummaryDirectory(path, state.workspace.summary?.repositoriesRoot)) {
+      routes.refreshWorkspaceSummary = true;
     }
   }
 

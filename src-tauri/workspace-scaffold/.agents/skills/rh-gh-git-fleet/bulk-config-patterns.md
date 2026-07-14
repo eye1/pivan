@@ -5,6 +5,7 @@ Read this helper when a fleet task changes GitHub config across many repos.
 ## Pattern 12 — snapshot, map, mutate, verify
 
 Canonical sequence:
+
 1. record the target set and name mapping
 2. save before-snapshots
 3. run the mutation
@@ -15,15 +16,17 @@ Canonical sequence:
 ### Repo-name mapping rule
 
 Never assume these identifiers are the same:
+
 - task label / spreadsheet label
-- local clone directory under `repos/`
+- local clone directory under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`
 - GitHub repo name under `OWNER/<repo>`
 
 ```bash
-cat > /tmp/repo-map.tsv <<'EOF'
+PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"
+cat > /tmp/repo-map.tsv <<EOF
 label	local_dir	github_repo
-kripto_wallets	repos/kripto_wallets	km-wallets
-payments	repos/km-payment	km-payment
+kripto_wallets	${PIVAN_REPOSITORIES_ROOT}/kripto_wallets	km-wallets
+payments	${PIVAN_REPOSITORIES_ROOT}/km-payment	km-payment
 EOF
 
 tail -n +2 /tmp/repo-map.tsv | while IFS=$'\t' read -r label local_dir github_repo; do
@@ -71,6 +74,7 @@ Summarize only exceptions in task updates. If the sweep prints nothing, say the 
 ### Audit artifact vs scratch helper
 
 Keep these categories separate:
+
 - **Mutation helpers** — temporary scripts used to make the change (`tmp/`, delete before close unless intentionally preserved)
 - **Snapshots** — before/after evidence captured during execution (`tmp/` by default, move to `content/` only if needed for long-lived evidence)
 - **Audit artifacts** — the final verification product when the task is primarily GitHub configuration (`audits/` or task `content/`, persist)

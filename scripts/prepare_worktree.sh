@@ -58,8 +58,9 @@ need_command() {
 
 info "Repo root: $ROOT_DIR"
 PRIMARY_REPO=${PIVAN_PRIMARY_REPO_PATH:-}
-if [ -z "$PRIMARY_REPO" ] && [ -n "${KM_REPO_TASKS_ROOT:-}" ]; then
-  PRIMARY_REPO="$KM_REPO_TASKS_ROOT/repos/repohub-gui"
+if [ -z "$PRIMARY_REPO" ]; then
+  REPOSITORY_PATH_RESOLVER="$ROOT_DIR/tools/pivan-harness/runtime/repository_paths.py"
+  PRIMARY_REPO=$(python3 "$REPOSITORY_PATH_RESOLVER" resolve --repo repohub-gui)
 fi
 if [ -n "$PRIMARY_REPO" ]; then
   if [ "$ROOT_DIR" = "$PRIMARY_REPO" ]; then
@@ -67,8 +68,6 @@ if [ -n "$PRIMARY_REPO" ]; then
   else
     info "Task/worktree checkout detected (primary: $PRIMARY_REPO)"
   fi
-else
-  warn "KM_REPO_TASKS_ROOT is not set; primary checkout path cannot be inferred"
 fi
 
 [ -f package.json ] || fail "package.json not found; run from the Pivan repo root"

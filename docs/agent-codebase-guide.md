@@ -72,9 +72,9 @@ Practical defaults:
 
 - `epics/E**/` directories become `EpicSummary` records.
 - `T**/` directories become `TaskSummary` records with status/progress parsed from the latest checklist.
-- `repos/` children become `RepoSummary` records.
+- direct children under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}` become `RepoSummary` records; `<workspace>/repos` is not scanned.
 
-The GUI re-scans at startup, on focus, and from file-watcher events. The Rust file watcher is the canonical refresh source for task artifacts, open-tab cleanup, project-tree changes, git status refreshes, selected `.git` metadata changes, and pending native git sync path tracking. Checklist parsing reads status from the first `**Status:** ...` or `## Status: ...` line and progress from the first number in `**Progress:** ...`.
+The GUI re-scans at startup, on focus, and from file-watcher events across the selected workspace, canonical repositories root, and app-owned worktrees root. The Rust file watcher is the canonical refresh source for task artifacts, open-tab cleanup, project-tree changes, git status refreshes, selected `.git` metadata changes, and pending native git sync path tracking. Checklist parsing reads status from the first `**Status:** ...` or `## Status: ...` line and progress from the first number in `**Progress:** ...`.
 
 ## App surfaces
 

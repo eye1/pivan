@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyGroups,
   cleanupPlan,
+  defaultRepositoriesRoot,
   groupProcesses,
   parseLsofCwd,
   parseLsofListeningPorts,
@@ -32,6 +33,14 @@ function proc(overrides: Partial<any>) {
 }
 
 describe("dev process audit helper", () => {
+  it("honors an explicit external repositories root containing spaces", () => {
+    const previous = process.env.PIVAN_REPOSITORIES_ROOT;
+    process.env.PIVAN_REPOSITORIES_ROOT = "/Application Support/Pivan repositories";
+    expect(defaultRepositoriesRoot()).toBe("/Application Support/Pivan repositories");
+    if (previous === undefined) delete process.env.PIVAN_REPOSITORIES_ROOT;
+    else process.env.PIVAN_REPOSITORIES_ROOT = previous;
+  });
+
   it("parses ps and lsof output without truncating commands", () => {
     const processes = parsePsOutput(
       " 123 1 99 2048 02:03:04 S node /repo/repos/_worktrees/repohub-gui/e0007-t226-old-task/node_modules/.bin/vite --host 127.0.0.1\n",

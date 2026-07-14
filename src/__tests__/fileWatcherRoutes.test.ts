@@ -215,7 +215,22 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(false);
     });
 
-    it("does not request local harness checks for repo clone or tmp churn", () => {
+    it("refreshes external repository git/diff surfaces without requesting harness checks", () => {
+      const repositoriesRoot = "/application support/repositories";
+      const path = `${repositoriesRoot}/repohub-gui/src/App.tsx`;
+      const routes = computeFileWatchRoutes(
+        fileEvent(path),
+        diffState({
+          tabs: { byId: { "tab-1": gitDiffTab(path) } },
+          workspace: { summary: { root: ROOT, repositoriesRoot }, expandedPaths: [] },
+        }),
+      );
+      expect(routes.refreshGitData).toBe(true);
+      expect(routes.refreshDiffPath).toBe(path);
+      expect(routes.requestLocalHarnessCheck).toBe(false);
+    });
+
+    it("does not request local harness checks for legacy nested clone or tmp churn", () => {
       expect(
         computeFileWatchRoutes(fileEvent(`${ROOT}/repos/repohub-gui/src/App.tsx`), state())
           .requestLocalHarnessCheck,
@@ -296,6 +311,24 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(true);
       expect(
         computeFileWatchRoutes(dirEvent(`${ROOT}/epics/E0001-sample/T001-task/v1`), state())
+          .refreshWorkspaceSummary,
+      ).toBe(false);
+    });
+
+    it("refreshes workspace summary when an external canonical repository directory changes", () => {
+      const repositoriesRoot = "/application support/repositories";
+      const s = state({
+        workspace: { summary: { root: ROOT, repositoriesRoot }, expandedPaths: [] },
+      });
+      expect(computeFileWatchRoutes(dirEvent(repositoriesRoot), s).refreshWorkspaceSummary).toBe(
+        true,
+      );
+      expect(
+        computeFileWatchRoutes(dirEvent(`${repositoriesRoot}/repohub-gui`), s)
+          .refreshWorkspaceSummary,
+      ).toBe(true);
+      expect(
+        computeFileWatchRoutes(dirEvent(`${repositoriesRoot}/repohub-gui/src`), s)
           .refreshWorkspaceSummary,
       ).toBe(false);
     });
