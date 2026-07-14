@@ -7,8 +7,18 @@ import {
 } from "../../lib/kanbanScheduler";
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
 
-function KanbanBadge({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) {
-  return <span className={`kanban-badge ${tone}`}>{children}</span>;
+function KanbanBadge({
+  children,
+  tone = "neutral",
+  className = "",
+}: {
+  children: ReactNode;
+  tone?: string;
+  className?: string;
+}) {
+  return (
+    <span className={["kanban-badge", tone, className].filter(Boolean).join(" ")}>{children}</span>
+  );
 }
 export function CardSignalBadges({
   card,
@@ -26,6 +36,9 @@ export function CardSignalBadges({
   });
   return (
     <>
+      {typeof card.task.progressPercent === "number" ? (
+        <KanbanBadge className="kanban-progress-badge">{card.task.progressPercent}%</KanbanBadge>
+      ) : null}
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
       {ciMonitorRecord?.state === "failed" ? (

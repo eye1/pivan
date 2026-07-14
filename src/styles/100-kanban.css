@@ -423,6 +423,11 @@
   background: rgba(57, 59, 64, 0.72);
 }
 
+.kanban-progress-badge {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .kanban-badge.danger {
   color: var(--danger-fg);
   border-color: var(--danger-border);

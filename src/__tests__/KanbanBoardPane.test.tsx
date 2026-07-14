@@ -256,6 +256,65 @@ describe("KanbanBoardPane", () => {
     expect(within(qaCard).getByText("E0008")).toBeDefined();
   });
 
+  it("shows canonical completion percentages in card signal rows and hides unavailable progress", () => {
+    const tasks = [
+      makeTaskSummary({
+        id: "T010",
+        slug: "zero-progress",
+        path: "/ws/epics/E0007/T010-zero-progress",
+        progressPercent: 0,
+        progressText: "0%",
+      }),
+      makeTaskSummary({
+        id: "T011",
+        slug: "partial-progress",
+        path: "/ws/epics/E0007/T011-partial-progress",
+        progressPercent: 50,
+        progressText: "50%",
+      }),
+      makeTaskSummary({
+        id: "T012",
+        slug: "complete-progress",
+        path: "/ws/epics/E0007/T012-complete-progress",
+        progressPercent: 100,
+        progressText: "100%",
+      }),
+      makeTaskSummary({
+        id: "T013",
+        slug: "unknown-progress",
+        path: "/ws/epics/E0007/T013-unknown-progress",
+        progressPercent: null,
+        progressText: null,
+      }),
+    ];
+
+    renderBoardWithEditorToolbar({
+      workspace: makePivanWorkspaceWithTasks(tasks),
+      selectedTaskPath: null,
+      onOpenTask,
+      onOpenArtifact,
+    });
+
+    for (const [slug, progress] of [
+      ["zero-progress", "0%"],
+      ["partial-progress", "50%"],
+      ["complete-progress", "100%"],
+    ] as const) {
+      const card = screen.getByText(slug).closest("article")!;
+      const signals = within(card).getByLabelText("Card overlays");
+      expect(within(signals).getByText(progress).classList.contains("kanban-progress-badge")).toBe(
+        true,
+      );
+      expect(within(card).getByRole("button", { name: "Details" })).toBeDefined();
+      expect(
+        within(card.querySelector(".kanban-card-title-row")!).queryByText(progress),
+      ).toBeNull();
+    }
+
+    const unknownCard = screen.getByText("unknown-progress").closest("article")!;
+    expect(within(unknownCard).queryByText(/%$/)).toBeNull();
+  });
+
   it("does not render a board-level harness/control CI banner while preserving task PR CI badges", () => {
     const task = makeTaskSummary({
       id: "T140",
@@ -1503,6 +1562,7 @@ describe("KanbanBoardPane", () => {
     );
 
     const card = screen.getByText("guardrails").closest("article")!;
+    expect(within(card).getByText("75%")).toBeDefined();
     expect(within(card).getByText("QA failed")).toBeDefined();
     expect(within(card).queryByText("needs smoke")).toBeNull();
     fireEvent.click(within(card).getByText("Details"));
