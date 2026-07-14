@@ -23,6 +23,7 @@ export interface FileWatchRouterState {
   workspace: {
     summary: { root: string; repositoriesRoot?: string } | null;
     expandedPaths: string[];
+    directoryEntries?: Record<string, Array<{ path: string }>>;
   };
   uiPrefs?: {
     sidebarView?: string;
@@ -126,6 +127,10 @@ export function computeFileWatchRoutes(
   };
 
   const { path, kind } = event;
+  const workspaceRelative = relativeWorkspacePath(path, state.workspace.summary?.root);
+  if (workspaceRelative === "repos" || workspaceRelative?.startsWith("repos/")) {
+    return routes;
+  }
 
   if (kind === "file-changed") {
     const hitPath =
@@ -164,7 +169,14 @@ export function computeFileWatchRoutes(
 
     const parent = path.substring(0, path.lastIndexOf("/"));
     if (parent && state.workspace.expandedPaths.includes(parent)) {
-      routes.reloadDirectory = parent;
+      const knownEntries = state.workspace.directoryEntries?.[parent];
+      const isKnownEntry = knownEntries?.some((entry) => entry.path === path) ?? false;
+      // Existing-file content writes cannot alter the directory listing. Reload
+      // only for deletes or paths absent from the current controlled tree so
+      // create/delete discovery remains correct without content-write churn.
+      if (event.subKind === "deleted" || !isKnownEntry) {
+        routes.reloadDirectory = parent;
+      }
     }
 
     routes.requestLocalHarnessCheck =

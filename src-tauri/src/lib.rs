@@ -296,7 +296,8 @@ fn select_workspace_root(app: AppHandle, path: String) -> Result<WorkspaceSummar
 }
 
 #[tauri::command]
-fn clear_workspace_selection() -> Result<(), String> {
+fn clear_workspace_selection(app: AppHandle) -> Result<(), String> {
+    app.state::<file_watcher::FileWatcherState>().stop()?;
     workspace_ops::clear_workspace_selection()
 }
 
@@ -422,11 +423,8 @@ fn start_workspace_runtime(
 ) -> Result<(), String> {
     init_state_log(workspace_root.to_string_lossy().as_ref())?;
     init_local_ci_history(workspace_root.to_string_lossy().as_ref());
-    if app.try_state::<file_watcher::FileWatcher>().is_none() {
-        let fw = file_watcher::FileWatcher::start(workspace_root.to_path_buf(), app.clone())?;
-        app.manage(fw);
-    }
-    Ok(())
+    app.state::<file_watcher::FileWatcherState>()
+        .start_or_replace(workspace_root.to_path_buf(), app.clone())
 }
 
 async fn run_git_job<T, F>(label: &'static str, job: F) -> Result<T, String>
@@ -1041,6 +1039,8 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
     #[cfg(debug_assertions)]
     set_dock_badge();
     set_app_dock_icon();
+
+    app.manage(file_watcher::FileWatcherState::default());
 
     if let Ok(workspace_root) = current_workspace_root() {
         // Prune old state log files and start the filesystem watcher (replaces the

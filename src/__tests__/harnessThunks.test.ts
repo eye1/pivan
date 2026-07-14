@@ -370,6 +370,43 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.cockpitPlanContent).toBe("# refreshed content");
   });
 
+  it("rejects an older cockpit artifact read that completes after a newer refresh", async () => {
+    const store = createHarnessStore();
+    setupLiveSession(store, 1);
+    const checklistPath = TASK_PATH + "/v1/checklist.md";
+    store.dispatch({
+      type: "sessions/cockpitContentLoaded",
+      payload: {
+        sessionId: 1,
+        checklistPath,
+        checklistContent: "# old content",
+        tracePath: null,
+        traceContent: null,
+        frictionPath: null,
+        frictionContent: null,
+        planPath: null,
+        planContent: null,
+      },
+    });
+
+    let resolveOlder!: (value: string) => void;
+    let resolveNewer!: (value: string) => void;
+    mockReadFile
+      .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveOlder = resolve)))
+      .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveNewer = resolve)));
+
+    const older = store.dispatch(refreshLiveCockpitContentForTouchedFiles([checklistPath]));
+    const newer = store.dispatch(refreshLiveCockpitContentForTouchedFiles([checklistPath]));
+    resolveNewer("# final content");
+    await newer;
+    resolveOlder("# stale content");
+    await older;
+
+    expect((store.getState() as RootState).sessions.byId[1]?.cockpitChecklistContent).toBe(
+      "# final content",
+    );
+  });
+
   it("canonicalizes relative Pi edit paths to workspace paths", async () => {
     const store = createHarnessStore();
     setupLiveSession(store, 1);

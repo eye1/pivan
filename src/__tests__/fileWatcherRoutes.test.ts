@@ -230,11 +230,23 @@ describe("computeFileWatchRoutes", () => {
       expect(routes.requestLocalHarnessCheck).toBe(false);
     });
 
-    it("does not request local harness checks for legacy nested clone or tmp churn", () => {
+    it("routes no watcher work for legacy workspace-contained clones", () => {
+      const path = `${ROOT}/repos/repohub-gui/src/App.tsx`;
       expect(
-        computeFileWatchRoutes(fileEvent(`${ROOT}/repos/repohub-gui/src/App.tsx`), state())
-          .requestLocalHarnessCheck,
-      ).toBe(false);
+        computeFileWatchRoutes(
+          fileEvent(path),
+          diffState({
+            tabs: { byId: { legacy: projectTab(path), diff: gitDiffTab(path) } },
+            workspace: {
+              summary: { root: ROOT },
+              expandedPaths: [`${ROOT}/repos/repohub-gui/src`],
+            },
+          }),
+        ),
+      ).toEqual(noop());
+    });
+
+    it("does not request local harness checks for tmp churn", () => {
       expect(
         computeFileWatchRoutes(fileEvent(`${ROOT}/tmp/scratch.txt`), state())
           .requestLocalHarnessCheck,
@@ -268,9 +280,28 @@ describe("computeFileWatchRoutes", () => {
       );
     });
 
-    it("reloads parent directory when it is expanded", () => {
-      const s = state({ workspace: { summary: { root: ROOT }, expandedPaths: [`${ROOT}/src`] } });
-      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/lib.rs`), s).reloadDirectory).toBe(
+    it("does not reload an expanded parent for content-only writes to a known file", () => {
+      const s = state({
+        workspace: {
+          summary: { root: ROOT },
+          expandedPaths: [`${ROOT}/src`],
+          directoryEntries: {
+            [`${ROOT}/src`]: [{ path: `${ROOT}/src/lib.rs`, name: "lib.rs", isDirectory: false }],
+          },
+        } as never,
+      });
+      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/lib.rs`), s).reloadDirectory).toBeNull();
+    });
+
+    it("reloads an expanded parent when a new file is not in the current listing", () => {
+      const s = state({
+        workspace: {
+          summary: { root: ROOT },
+          expandedPaths: [`${ROOT}/src`],
+          directoryEntries: { [`${ROOT}/src`]: [] },
+        } as never,
+      });
+      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/new.rs`), s).reloadDirectory).toBe(
         `${ROOT}/src`,
       );
     });

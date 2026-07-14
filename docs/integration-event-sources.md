@@ -68,14 +68,18 @@ A `.lock` write outside a live registered Pi RPC cockpit session does not activa
 
 ## File watcher artifact and git metadata refresh
 
-Task artifact writes do not need explicit agent events. The Rust file watcher emits `file-changed` / `directory-changed`, and the frontend file-watcher listener refreshes:
+Task artifact writes do not need explicit agent events. The Rust file watcher emits `file-changed` / `directory-changed`, and the frontend file-watcher listener uses keyed, bounded coalescing so sustained events cannot postpone selected-workspace work indefinitely. Loaded Cockpit artifacts and clean open tabs receive a final 250 ms quiet-window reread; generation checks reject stale async completions, while dirty editor buffers remain untouched. Existing-file content writes do not reload Files directory listings; create/delete/unknown paths still refresh the affected expanded directory.
+
+The listener refreshes:
 
 - clean open tabs whose backing files changed;
 - workspace/task summary when task artifacts change;
 - loaded live cockpit checklist/trace/friction/plan content when the touched path matches the active cockpit task;
 - git status/diff views when relevant files change.
 
-Git commits, checkouts, resets, rebases, and branch changes may only touch `.git` metadata, not working-tree files. The watcher observes the selected workspace, `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`, and the app-owned worktrees root, and allows a narrow low-noise subset of `.git` paths in repositories under those roots — `.git/index`, `.git/HEAD`, `.git/packed-refs`, `.git/refs/**`, `.git/logs/HEAD`, plus worktree metadata under `.git/worktrees/<name>/HEAD`, `.git/worktrees/<name>/index`, and `.git/worktrees/<name>/logs/HEAD` — and emits `git-metadata-changed`. The frontend debounces those events for 1000ms, then refreshes multi-repo git status and the selected diff content. Other `.git` internals such as objects, hooks, config, and worktree `gitdir` files remain ignored.
+Git commits, checkouts, resets, rebases, and branch changes may only touch `.git` metadata, not working-tree files. The watcher observes the current selected workspace, `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`, and the app-owned worktrees root. Selecting another workspace replaces the selected-root watcher before the new one starts; clearing selection stops it. Events under legacy `<workspace>/repos/**` are rejected before filesystem classification and never reach frontend routes. Canonical repository/worktree events remain supported.
+
+A narrow low-noise subset of `.git` paths in supported roots — `.git/index`, `.git/HEAD`, `.git/packed-refs`, `.git/refs/**`, `.git/logs/HEAD`, plus worktree metadata under `.git/worktrees/<name>/HEAD`, `.git/worktrees/<name>/index`, and `.git/worktrees/<name>/logs/HEAD` — emits `git-metadata-changed`. The frontend debounces those events for 1000ms, then refreshes multi-repo git status and the selected diff content. Other `.git` internals such as objects, hooks, config, and worktree `gitdir` files remain ignored.
 
 ---
 

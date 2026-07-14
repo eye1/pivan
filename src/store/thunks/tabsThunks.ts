@@ -160,6 +160,8 @@ export const saveTabContent = createAsyncThunk<
   }
 });
 
+const tabRefreshGenerationById = new Map<string, number>();
+
 export const refreshOpenCleanTabsFromDisk = createAsyncThunk<void, string | void>(
   "tabs/refreshOpenCleanTabsFromDisk",
   async (filterPath, { dispatch, getState }) => {
@@ -176,17 +178,34 @@ export const refreshOpenCleanTabsFromDisk = createAsyncThunk<void, string | void
 
     if (refreshableTabs.length === 0) return;
 
+    const refreshRequests = refreshableTabs.map((tab) => {
+      const generation = (tabRefreshGenerationById.get(tab.id) ?? 0) + 1;
+      tabRefreshGenerationById.set(tab.id, generation);
+      return { tab, generation };
+    });
+
     const refreshed = await Promise.all(
-      refreshableTabs.map(async (tab) => {
+      refreshRequests.map(async ({ tab, generation }) => {
         try {
-          if (tab.isImage) {
-            const imageUrl = await readWorkspaceAssetDataUrl(tab.path);
-            return imageUrl !== tab.imageUrl ? { ...tab, imageUrl } : null;
+          const update = tab.isImage
+            ? await readWorkspaceAssetDataUrl(tab.path).then((imageUrl) =>
+                imageUrl !== tab.imageUrl ? { ...tab, imageUrl } : null,
+              )
+            : await readWorkspaceFile(tab.path).then((content) =>
+                content !== tab.savedContent || content !== tab.content
+                  ? { ...tab, content, savedContent: content, isDirty: false }
+                  : null,
+              );
+          const currentTab = (getState() as RootState).tabs.byId[tab.id];
+          if (
+            tabRefreshGenerationById.get(tab.id) !== generation ||
+            !currentTab ||
+            currentTab.path !== tab.path ||
+            (!currentTab.isReadOnly && currentTab.isDirty)
+          ) {
+            return null;
           }
-          const content = await readWorkspaceFile(tab.path);
-          return content !== tab.savedContent || content !== tab.content
-            ? { ...tab, content, savedContent: content, isDirty: false }
-            : null;
+          return update;
         } catch {
           return null;
         }

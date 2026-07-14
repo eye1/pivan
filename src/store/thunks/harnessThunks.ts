@@ -239,6 +239,8 @@ const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
   },
 );
 
+const cockpitRefreshGenerationBySession = new Map<number, number>();
+
 const refreshCockpitContentIfTouched = createAsyncThunk<
   void,
   { sessionId: number; filePaths: string[] }
@@ -246,6 +248,9 @@ const refreshCockpitContentIfTouched = createAsyncThunk<
   const state = getState() as RootState;
   const session = state.sessions.byId[sessionId];
   if (!session) return;
+
+  const generation = (cockpitRefreshGenerationBySession.get(sessionId) ?? 0) + 1;
+  cockpitRefreshGenerationBySession.set(sessionId, generation);
 
   const touchedSet = new Set(filePaths);
   const checklistHit = session.cockpitChecklistPath && touchedSet.has(session.cockpitChecklistPath);
@@ -269,6 +274,18 @@ const refreshCockpitContentIfTouched = createAsyncThunk<
       ? readWorkspaceFile(session.cockpitPlanPath).catch(() => session.cockpitPlanContent)
       : Promise.resolve(session.cockpitPlanContent),
   ]);
+
+  const currentSession = (getState() as RootState).sessions.byId[sessionId];
+  if (
+    cockpitRefreshGenerationBySession.get(sessionId) !== generation ||
+    !currentSession ||
+    currentSession.cockpitChecklistPath !== session.cockpitChecklistPath ||
+    currentSession.cockpitTracePath !== session.cockpitTracePath ||
+    currentSession.cockpitFrictionPath !== session.cockpitFrictionPath ||
+    currentSession.cockpitPlanPath !== session.cockpitPlanPath
+  ) {
+    return;
+  }
 
   dispatch(
     cockpitContentLoaded({

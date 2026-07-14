@@ -4,6 +4,7 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
@@ -35,23 +36,66 @@ struct FileWatchEvent {
     kind: String,
 }
 
+#[derive(Clone, Debug)]
+struct WatchScope {
+    workspace_root: PathBuf,
+    repositories_root: Option<PathBuf>,
+    worktrees_root: Option<PathBuf>,
+}
+
+impl WatchScope {
+    fn new(
+        workspace_root: PathBuf,
+        repositories_root: Option<PathBuf>,
+        worktrees_root: Option<PathBuf>,
+    ) -> Self {
+        Self {
+            workspace_root,
+            repositories_root,
+            worktrees_root,
+        }
+    }
+
+    fn contains(&self, path: &Path) -> bool {
+        path.starts_with(&self.workspace_root)
+            || self
+                .repositories_root
+                .as_deref()
+                .is_some_and(|root| path.starts_with(root))
+            || self
+                .worktrees_root
+                .as_deref()
+                .is_some_and(|root| path.starts_with(root))
+    }
+
+    fn is_legacy_workspace_repo_path(&self, path: &Path) -> bool {
+        path.starts_with(self.workspace_root.join("repos"))
+    }
+}
+
 /// Owns the debouncer; dropping stops the internal watcher thread.
 pub(crate) struct FileWatcher {
+    workspace_root: PathBuf,
     _debouncer: notify_debouncer_mini::Debouncer<notify::RecommendedWatcher>,
 }
 
 impl FileWatcher {
-    pub(crate) fn start(workspace_root: PathBuf, app_handle: AppHandle) -> Result<Self, String> {
-        let watch_roots = collect_watch_roots(
-            workspace_root,
+    fn start(workspace_root: PathBuf, app_handle: AppHandle) -> Result<Self, String> {
+        let scope = WatchScope::new(
+            workspace_root.clone(),
             pivan_repositories_root(),
             pivan_worktrees_root(),
+        );
+        let watch_roots = collect_watch_roots(
+            workspace_root.clone(),
+            scope.repositories_root.clone(),
+            scope.worktrees_root.clone(),
         );
 
         let mut debouncer = new_debouncer(
             Duration::from_millis(DEBOUNCE_WINDOW_MS),
             move |res: DebounceEventResult| {
-                handle_debounced_events(res, &app_handle);
+                handle_debounced_events(res, &app_handle, &scope);
             },
         )
         .map_err(|e| format!("Failed to create file watcher debouncer: {}", e))?;
@@ -66,8 +110,54 @@ impl FileWatcher {
         }
 
         Ok(FileWatcher {
+            workspace_root,
             _debouncer: debouncer,
         })
+    }
+}
+
+/// Replaceable watcher ownership for workspace selection changes.
+#[derive(Default)]
+pub(crate) struct FileWatcherState {
+    watcher: Mutex<Option<FileWatcher>>,
+}
+
+fn watcher_root_needs_replacement(current_root: Option<&Path>, requested_root: &Path) -> bool {
+    current_root != Some(requested_root)
+}
+
+impl FileWatcherState {
+    pub(crate) fn start_or_replace(
+        &self,
+        workspace_root: PathBuf,
+        app_handle: AppHandle,
+    ) -> Result<(), String> {
+        let mut watcher = self
+            .watcher
+            .lock()
+            .map_err(|_| "File watcher state lock was poisoned".to_string())?;
+        if !watcher_root_needs_replacement(
+            watcher
+                .as_ref()
+                .map(|current| current.workspace_root.as_path()),
+            &workspace_root,
+        ) {
+            return Ok(());
+        }
+
+        // Drop the obsolete root before registering the replacement so there is
+        // never a duplicate selected-workspace watcher.
+        watcher.take();
+        *watcher = Some(FileWatcher::start(workspace_root, app_handle)?);
+        Ok(())
+    }
+
+    pub(crate) fn stop(&self) -> Result<(), String> {
+        self.watcher
+            .lock()
+            .map_err(|_| "File watcher state lock was poisoned".to_string())?
+            .take();
+        Ok(())
     }
 }
 
@@ -127,7 +217,7 @@ fn is_ignored(path: &Path) -> bool {
     false
 }
 
-fn handle_debounced_events(res: DebounceEventResult, app_handle: &AppHandle) {
+fn handle_debounced_events(res: DebounceEventResult, app_handle: &AppHandle, scope: &WatchScope) {
     let events = match res {
         Ok(events) => events,
         Err(error) => {
@@ -136,14 +226,16 @@ fn handle_debounced_events(res: DebounceEventResult, app_handle: &AppHandle) {
         }
     };
     for event in events {
-        emit_event_for_path(&event, app_handle);
+        emit_event_for_path(&event, app_handle, scope);
     }
 }
 
-fn emit_event_for_path(event: &DebouncedEvent, app_handle: &AppHandle) {
+fn emit_event_for_path(event: &DebouncedEvent, app_handle: &AppHandle, scope: &WatchScope) {
     let path = &event.path;
 
-    if is_ignored(path) {
+    // Reject obsolete workspace-contained clones before stat/classification so
+    // their Vite/build/git churn never reaches the frontend event lane.
+    if !scope.contains(path) || scope.is_legacy_workspace_repo_path(path) || is_ignored(path) {
         return;
     }
 
@@ -204,23 +296,49 @@ mod tests {
     }
 
     #[test]
-    fn selected_git_metadata_is_not_ignored() {
+    fn selected_and_canonical_git_metadata_are_not_ignored() {
         assert!(!is_ignored(Path::new("/ws/.git/index")));
         assert!(!is_ignored(Path::new("/ws/.git/HEAD")));
         assert!(!is_ignored(Path::new("/ws/.git/packed-refs")));
         assert!(!is_ignored(Path::new("/ws/.git/refs/heads/main")));
         assert!(!is_ignored(Path::new("/ws/.git/logs/HEAD")));
-        assert!(!is_ignored(Path::new("/ws/repos/foo/.git/index")));
-        assert!(!is_ignored(Path::new("/ws/repos/foo/.git/refs/heads/dev")));
+        assert!(!is_ignored(Path::new("/app/repositories/foo/.git/index")));
         assert!(!is_ignored(Path::new(
-            "/ws/repos/foo/.git/worktrees/t152/HEAD"
+            "/app/worktrees/foo/t152/.git/worktrees/t152/HEAD"
         )));
-        assert!(!is_ignored(Path::new(
-            "/ws/repos/foo/.git/worktrees/t152/index"
-        )));
-        assert!(!is_ignored(Path::new(
-            "/ws/repos/foo/.git/worktrees/t152/logs/HEAD"
-        )));
+    }
+
+    #[test]
+    fn watcher_lifecycle_reuses_current_root_and_replaces_obsolete_root() {
+        assert!(!watcher_root_needs_replacement(
+            Some(Path::new("/workspace/current")),
+            Path::new("/workspace/current")
+        ));
+        assert!(watcher_root_needs_replacement(
+            Some(Path::new("/workspace/old")),
+            Path::new("/workspace/current")
+        ));
+        assert!(watcher_root_needs_replacement(
+            None,
+            Path::new("/workspace/current")
+        ));
+    }
+
+    #[test]
+    fn watch_scope_rejects_legacy_workspace_repos_but_keeps_canonical_roots() {
+        let scope = WatchScope::new(
+            PathBuf::from("/ws"),
+            Some(PathBuf::from("/app/repositories")),
+            Some(PathBuf::from("/app/worktrees")),
+        );
+        assert!(scope.is_legacy_workspace_repo_path(Path::new("/ws/repos/foo/src/main.rs")));
+        assert!(scope.is_legacy_workspace_repo_path(Path::new("/ws/repos/foo/.git/index")));
+        assert!(
+            !scope.is_legacy_workspace_repo_path(Path::new("/app/repositories/foo/src/main.rs"))
+        );
+        assert!(scope.contains(Path::new("/app/repositories/foo/src/main.rs")));
+        assert!(scope.contains(Path::new("/app/worktrees/foo/t571/src/main.rs")));
+        assert!(!scope.contains(Path::new("/outside/foo/src/main.rs")));
     }
 
     #[test]

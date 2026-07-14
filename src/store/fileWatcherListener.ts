@@ -90,17 +90,35 @@ export async function startFileWatcherListener(
     stopFileWatcherListener();
     resetHarnessGitCleanupScheduler();
 
-    const schedules = new Map<string, ReturnType<typeof setTimeout>>();
+    const schedules = new Map<
+      string,
+      { timer: ReturnType<typeof setTimeout>; firstScheduledAt: number }
+    >();
     const cockpitRefreshPaths = new Set<string>();
+    const cockpitSettlePaths = new Set<string>();
     const pendingGitSyncPaths = new Set<string>();
 
-    const coalescedDispatch = (targetName: string, fn: () => void, delayMs = 50) => {
+    const coalescedDispatch = (
+      targetName: string,
+      fn: () => void,
+      delayMs = 50,
+      maxWaitMs: number | null = 250,
+    ) => {
       const existing = schedules.get(targetName);
-      if (existing) clearTimeout(existing);
-      tracePerformance("fileWatcherSchedule", { targetName, delayMs });
-      schedules.set(
+      if (existing) clearTimeout(existing.timer);
+      const now = performance.now();
+      const firstScheduledAt = existing?.firstScheduledAt ?? now;
+      const remainingMaxWait =
+        maxWaitMs === null ? delayMs : Math.max(0, maxWaitMs - (now - firstScheduledAt));
+      const scheduledDelayMs = Math.min(delayMs, remainingMaxWait);
+      tracePerformance("fileWatcherSchedule", {
         targetName,
-        setTimeout(() => {
+        delayMs: scheduledDelayMs,
+        maxWaitMs,
+      });
+      schedules.set(targetName, {
+        firstScheduledAt,
+        timer: setTimeout(() => {
           schedules.delete(targetName);
           const startedAt = performance.now();
           fn();
@@ -109,14 +127,14 @@ export async function startFileWatcherListener(
             sourceKind: "file-watcher-dispatch",
             sourceLabel: targetName,
             durationMs,
-            metadata: { delayMs },
+            metadata: { delayMs: scheduledDelayMs, maxWaitMs },
           });
           tracePerformance("fileWatcherDispatch", {
             targetName,
             durationMs: Math.round(durationMs),
           });
-        }, delayMs),
-      );
+        }, scheduledDelayMs),
+      });
     };
 
     const refreshGitFromMetadata = () => {
@@ -146,7 +164,12 @@ export async function startFileWatcherListener(
         });
         return;
       }
-      coalescedDispatch("refreshGitFromMetadata", refreshGitFromMetadata, GIT_METADATA_DEBOUNCE_MS);
+      coalescedDispatch(
+        "refreshGitFromMetadata",
+        refreshGitFromMetadata,
+        GIT_METADATA_DEBOUNCE_MS,
+        5000,
+      );
     };
 
     const handleEvent = (eventKind: FileWatchEventKind, payload: TauriFileWatchEvent) => {
@@ -194,11 +217,25 @@ export async function startFileWatcherListener(
       if (eventKind === "file-changed") {
         if (isLiveCockpitArtifactPath(payload.path, getState())) {
           cockpitRefreshPaths.add(payload.path);
+          cockpitSettlePaths.add(payload.path);
           coalescedDispatch("refreshLiveCockpitContent", () => {
             const paths = [...cockpitRefreshPaths];
             cockpitRefreshPaths.clear();
             dispatch(refreshLiveCockpitContentForTouchedFiles(paths));
           });
+          // A second latest-state read after the final quiet window converges
+          // bursty and atomic/non-atomic writes even when the bounded refresh
+          // above ran while the producer was still writing.
+          coalescedDispatch(
+            "settleLiveCockpitContent",
+            () => {
+              const paths = [...cockpitSettlePaths];
+              cockpitSettlePaths.clear();
+              dispatch(refreshLiveCockpitContentForTouchedFiles(paths));
+            },
+            250,
+            null,
+          );
         }
 
         const taskPath = deriveTaskPathFromLockPath(payload.path, getState());
@@ -210,9 +247,16 @@ export async function startFileWatcherListener(
       }
 
       if (routes.refreshTabs) {
-        coalescedDispatch("refreshTabs", () => {
-          dispatch(refreshOpenCleanTabsFromDisk(routes.refreshTabs!));
+        const refreshPath = routes.refreshTabs;
+        coalescedDispatch(`refreshTabs:${refreshPath}`, () => {
+          dispatch(refreshOpenCleanTabsFromDisk(refreshPath));
         });
+        coalescedDispatch(
+          `settleTabs:${refreshPath}`,
+          () => dispatch(refreshOpenCleanTabsFromDisk(refreshPath)),
+          250,
+          null,
+        );
       }
       if (routes.refreshWorkspaceSummary) {
         coalescedDispatch("refreshWorkspaceSummary", () => {
@@ -224,6 +268,7 @@ export async function startFileWatcherListener(
           "loadAllGitStatus",
           () => dispatch(loadAllGitStatus({ background: true, throttle: true })),
           GIT_DEBOUNCE_MS,
+          1000,
         );
       }
       if (routes.refreshDiffPath) {
@@ -237,10 +282,11 @@ export async function startFileWatcherListener(
         });
       }
       if (routes.reloadDirectory) {
-        coalescedDispatch("ensureDirectoryLoaded", () => {
+        const directoryPath = routes.reloadDirectory;
+        coalescedDispatch(`ensureDirectoryLoaded:${directoryPath}`, () => {
           dispatch(
             ensureDirectoryLoaded({
-              path: routes.reloadDirectory!,
+              path: directoryPath,
               forceRefresh: true,
               silent: true,
             }),
@@ -266,6 +312,7 @@ export async function startFileWatcherListener(
             });
           },
           LOCAL_HARNESS_CHECK_DEBOUNCE_MS,
+          null,
         );
       }
     };

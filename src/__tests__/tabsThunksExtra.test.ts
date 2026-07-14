@@ -89,6 +89,29 @@ describe("tabsThunks extra coverage", () => {
     expect(mockReadFile).toHaveBeenCalledWith("/ws/b.md");
   });
 
+  it("rejects an older clean-tab read that completes after a newer refresh", async () => {
+    const store = createTestStore();
+    const path = "/ws/plan.md";
+    store.dispatch(projectTab(path));
+
+    let resolveOlder!: (value: string) => void;
+    let resolveNewer!: (value: string) => void;
+    mockReadFile
+      .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveOlder = resolve)))
+      .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveNewer = resolve)));
+
+    const older = store.dispatch(refreshOpenCleanTabsFromDisk(path));
+    const newer = store.dispatch(refreshOpenCleanTabsFromDisk(path));
+    resolveNewer("final content");
+    await newer;
+    resolveOlder("stale content");
+    await older;
+
+    expect((store.getState() as RootState).tabs.byId[`project-file:${path}`]?.content).toBe(
+      "final content",
+    );
+  });
+
   it("refreshes the active markdown tab from disk", async () => {
     mockReadFile.mockResolvedValue("# updated");
     const store = createTestStore();

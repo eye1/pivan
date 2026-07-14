@@ -16,6 +16,9 @@ const {
   mockResetStaleDevProcessCleanupScheduler,
   mockRecordLocalCiHistoryError,
   mockRequestCiMonitorRun,
+  mockRefreshOpenCleanTabs,
+  mockRefreshWorkspaceSummary,
+  mockEnsureDirectoryLoaded,
 } = vi.hoisted(() => ({
   handlers: {} as Record<
     string,
@@ -42,6 +45,12 @@ const {
   mockResetStaleDevProcessCleanupScheduler: vi.fn(),
   mockRecordLocalCiHistoryError: vi.fn(() => Promise.resolve()),
   mockRequestCiMonitorRun: vi.fn(() => Promise.resolve()),
+  mockRefreshOpenCleanTabs: vi.fn((payload) => ({ type: "tabs/refreshOpenClean", payload })),
+  mockRefreshWorkspaceSummary: vi.fn(() => ({ type: "workspace/refreshSummary" })),
+  mockEnsureDirectoryLoaded: vi.fn((payload) => ({
+    type: "workspace/ensureDirectoryLoaded",
+    payload,
+  })),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -61,6 +70,15 @@ vi.mock("../services/ciMonitor", () => ({
   recordLocalCiHistoryError: (...args: unknown[]) =>
     (mockRecordLocalCiHistoryError as (...values: unknown[]) => unknown)(...args),
   requestCiMonitorRun: () => mockRequestCiMonitorRun(),
+}));
+
+vi.mock("../store/thunks/tabsThunks", () => ({
+  refreshOpenCleanTabsFromDisk: (payload: unknown) => mockRefreshOpenCleanTabs(payload),
+}));
+
+vi.mock("../store/thunks/workspaceThunks", () => ({
+  refreshWorkspaceSummary: () => mockRefreshWorkspaceSummary(),
+  ensureDirectoryLoaded: (payload: unknown) => mockEnsureDirectoryLoaded(payload),
 }));
 
 vi.mock("../store/thunks/gitThunks", () => ({
@@ -373,6 +391,67 @@ describe("fileWatcherListener pending git sync tracking", () => {
       type: "harness/refreshLiveCockpitContentForTouchedFiles",
       payload: [checklistPath, tracePath, frictionPath, planPath],
     });
+    stop();
+  });
+
+  it("dispatches every touched open-tab path during one watcher burst", async () => {
+    const dispatch = vi.fn();
+    const pathA = "/ws/a.md";
+    const pathB = "/ws/b.md";
+    const getState = () =>
+      state({
+        tabs: {
+          byId: {
+            a: { id: "a", kind: "project-file", path: pathA },
+            b: { id: "b", kind: "project-file", path: pathB },
+          },
+        },
+      });
+    const stop = await startFileWatcherListener(dispatch as never, getState);
+
+    handlers["file-changed"]?.({ payload: { path: pathA, kind: "modified" } });
+    handlers["file-changed"]?.({ payload: { path: pathB, kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(60);
+
+    expect(mockRefreshOpenCleanTabs).toHaveBeenCalledWith(pathA);
+    expect(mockRefreshOpenCleanTabs).toHaveBeenCalledWith(pathB);
+    stop();
+  });
+
+  it("cannot starve live artifact refresh behind a sustained event stream", async () => {
+    const dispatch = vi.fn();
+    const checklistPath = "/ws/epics/E0007-demo/T001-demo/v1/checklist.md";
+    const getState = () =>
+      state({
+        harness: { liveCockpitSessionId: 7, piRpcSessionIds: [7] },
+        sessions: { byId: { 7: { cockpitChecklistPath: checklistPath } } },
+      });
+    const stop = await startFileWatcherListener(dispatch as never, getState);
+
+    for (let elapsed = 0; elapsed < 400; elapsed += 40) {
+      handlers["file-changed"]?.({ payload: { path: checklistPath, kind: "modified" } });
+      await vi.advanceTimersByTimeAsync(40);
+    }
+
+    expect(mockRefreshLiveCockpitContent).toHaveBeenCalled();
+    stop();
+  });
+
+  it("runs a final quiet-window artifact refresh after the immediate bounded refresh", async () => {
+    const dispatch = vi.fn();
+    const checklistPath = "/ws/epics/E0007-demo/T001-demo/v1/checklist.md";
+    const getState = () =>
+      state({
+        harness: { liveCockpitSessionId: 7, piRpcSessionIds: [7] },
+        sessions: { byId: { 7: { cockpitChecklistPath: checklistPath } } },
+      });
+    const stop = await startFileWatcherListener(dispatch as never, getState);
+
+    handlers["file-changed"]?.({ payload: { path: checklistPath, kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(mockRefreshLiveCockpitContent).toHaveBeenCalledTimes(2);
+    expect(mockRefreshLiveCockpitContent).toHaveBeenLastCalledWith([checklistPath]);
     stop();
   });
 
