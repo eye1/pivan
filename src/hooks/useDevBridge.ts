@@ -18,6 +18,7 @@ import { selectActiveTabId, selectOpenTabs } from "../store/selectors/tabsSelect
 import { selectSelectedDiffPath } from "../store/selectors/gitSelectors";
 import { gitDiffTabOpened, userTabClosed } from "../store/slices/tabsSlice";
 import { userToggleCockpit } from "../store/thunks/tabsThunks";
+import { getWebviewOriginIdentity } from "../lib/webviewOrigin";
 import {
   getUiResponsivenessProfilerSummary,
   resetUiResponsivenessProfiler,
@@ -371,6 +372,7 @@ export function useDevBridge() {
             selectedDiffPath,
             tabCount: openTabs.length,
             tabs: serializeTabs(openTabs),
+            webview: getWebviewOriginIdentity(window.location),
           };
         case "get-window-bounds":
           return { ok: true, bounds: await getWindowBounds() };

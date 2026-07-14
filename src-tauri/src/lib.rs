@@ -13,6 +13,7 @@ mod session_id_ops;
 pub mod single_instance;
 mod state_log;
 mod task_metadata;
+mod webview_origin;
 mod workspace_ops;
 
 use pi_rpc_ops::RpcGlobalState;
@@ -847,6 +848,10 @@ fn stop_dictation(state: State<DictationState>) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if let Err(err) = tauri::Builder::default()
+        .register_uri_scheme_protocol(
+            webview_origin::PIVAN_SCHEME,
+            webview_origin::handle_pivan_asset,
+        )
         .menu(build_app_menu)
         .on_menu_event(|app, event| {
             if event.id() == "toggle-dictation" {
@@ -982,6 +987,11 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
 /// fallback), and dev bridge. Order is preserved exactly from the prior inline
 /// setup closure.
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(not(debug_assertions))]
+    if let Some(main_webview) = app.get_webview_window("main") {
+        main_webview.navigate(tauri::Url::parse(webview_origin::PIVAN_ORIGIN)?)?;
+    }
+
     #[cfg(debug_assertions)]
     set_dock_badge();
     set_app_dock_icon();

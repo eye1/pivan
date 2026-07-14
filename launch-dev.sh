@@ -81,7 +81,7 @@ cat > "$CONFIG_FILE" <<EOF
   "identifier": "$APP_ID",
   "build": {
     "beforeDevCommand": "PIVAN_DEV_PORT=$PIVAN_DEV_PORT PIVAN_DEV_HMR_PORT=$PIVAN_DEV_HMR_PORT npm run dev",
-    "devUrl": "http://localhost:$PIVAN_DEV_PORT"
+    "devUrl": "http://pivan.localhost:$PIVAN_DEV_PORT"
   },
   "app": {
     "windows": [
@@ -93,7 +93,8 @@ cat > "$CONFIG_FILE" <<EOF
         "minWidth": 1080,
         "minHeight": 720,
         "titleBarStyle": "Overlay",
-        "hiddenTitle": true
+        "hiddenTitle": true,
+        "url": "http://pivan.localhost:$PIVAN_DEV_PORT"
       }
     ]
   }
@@ -109,7 +110,7 @@ cat <<EOF
 🚀 Pivan launching...
 📁 Harness root: $KM_REPO_TASKS_ROOT
 🧩 Instance: $PIVAN_DEV_INSTANCE_ID
-🌐 Vite: http://localhost:$PIVAN_DEV_PORT
+🌐 Vite / WebView: http://pivan.localhost:$PIVAN_DEV_PORT
 🌉 Bridge: http://127.0.0.1:$PIVAN_DEV_BRIDGE_PORT
 🪵 State log dir: $PIVAN_STATE_LOG_DIR
 ⚙️  Tauri config override: $CONFIG_FILE
