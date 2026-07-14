@@ -448,6 +448,7 @@ describe("TaskCockpitPane — with data", () => {
             ],
           },
         ],
+        warnings: ["Recorded feature branch differs from the latest scan."],
         scheduler: {
           runState: "needs-operator",
           runId: "workflow-20260620-0900",
@@ -576,6 +577,22 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).not.toContain("Advanced branch diagnostics");
     expect(detail.textContent).not.toContain("Deploy target");
     expect(detail.textContent).not.toContain("Target confidence");
+    const blockers = within(detail).getByLabelText("Current blockers and gates");
+    expect(within(blockers).getAllByRole("listitem")).toHaveLength(1);
+    expect(blockers.textContent).toContain(
+      "Workflow run workflow-20260620-0900 needs operator review.",
+    );
+    expect(blockers.textContent).not.toContain("Recorded feature branch differs");
+    const rawDisclosure = within(detail)
+      .getByText("Raw transitions and warnings")
+      .closest("details") as HTMLDetailsElement;
+    expect(rawDisclosure.open).toBe(false);
+    expect(
+      within(rawDisclosure).getByText("Recorded feature branch differs from the latest scan."),
+    ).toBeTruthy();
+    const diagnostics = within(rawDisclosure).getByLabelText("Branch diagnostics");
+    expect(within(diagnostics).getByText("No git root matched in current scan")).toBeTruthy();
+    expect(within(diagnostics).getByText("Branch confidence")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open transition form" })).toBeTruthy();
   });
 

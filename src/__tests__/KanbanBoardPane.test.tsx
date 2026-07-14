@@ -1352,6 +1352,11 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("kanban-dispatcher-workflow-1 cockpit:7")).toBeDefined();
     expect(within(detail).getByText("workflow-1")).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Start task" })).toBeDisabled();
+    expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
+    expect(within(detail).queryByText("Workflow run workflow-1 is already active.")).toBeNull();
+    expect(
+      within(detail).getByText("No explicit blocker or operator gate is recorded."),
+    ).toBeDefined();
     expect(within(detail).queryByRole("button", { name: "Record success" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Record failure" })).toBeNull();
   });
@@ -1440,6 +1445,27 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("origin/e0007-t145")).toBeNull();
     expect(within(detail).queryByText("ahead 1")).toBeNull();
     expect(within(detail).queryByText(/Read-only: push, merge, deploy/)).toBeNull();
+    const blockers = within(detail).getByLabelText("Current blockers and gates");
+    expect(within(blockers).getAllByRole("listitem")).toHaveLength(1);
+    expect(blockers.textContent).toContain(
+      "Review/PR lane requires A3 end-to-end autonomy or guided operator control.",
+    );
+    expect(blockers.textContent).not.toContain("Dirty working tree");
+    expect(blockers.textContent).not.toContain("Recorded feature branch");
+    const rawDisclosure = within(detail)
+      .getByText("Raw transitions and warnings")
+      .closest("details") as HTMLDetailsElement;
+    expect(rawDisclosure.open).toBe(false);
+    const diagnostics = within(rawDisclosure).getByLabelText("Branch diagnostics");
+    expect(within(diagnostics).getByText("1 dirty file")).toBeDefined();
+    expect(
+      within(diagnostics).getByText(/repohub-gui \/ e0007-t145 · Feature worktree/),
+    ).toBeDefined();
+    expect(
+      within(diagnostics).getByText(
+        /e0007-t145 · Matched recorded feature branch in feature worktree\./i,
+      ),
+    ).toBeDefined();
   });
 
   it("hides guardrail entry UI while preserving card guardrail overlays", () => {

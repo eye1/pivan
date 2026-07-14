@@ -3,6 +3,7 @@ import type { CiMonitorRecord, MultiRepoGitStatus, TaskSummary } from "../../typ
 import type { KanbanCard } from "../../lib/kanbanBoard";
 import { buildKanbanAutonomyPolicy } from "../../lib/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../../lib/kanbanBranchPr";
+import { deriveKanbanBlockerPresentation } from "../../lib/kanbanBlockerPresentation";
 import {
   deriveKanbanSessionTraceability,
   deriveSingleCardDispatcherEligibility,
@@ -125,12 +126,14 @@ export function KanbanTaskDetailContent({
   const nextActionText = metadata?.handoffNextAction ?? card.nextAction;
   const evidenceText =
     metadata?.handoffEvidence ?? scheduler?.lastOutcome ?? "No explicit evidence recorded yet.";
-  const blockerItems = [
-    ...(!metadata ? workflowEligibility.reasons : []),
-    ...(metadata?.modeType === "Dispatcher-managed" ? dispatcherEligibility.reasons : []),
-    ...autonomy.gates,
-    ...(metadata?.warnings ?? []),
-  ];
+  const blockerPresentation = deriveKanbanBlockerPresentation({
+    workflowEligibilityReasons: !metadata ? workflowEligibility.reasons : [],
+    dispatcherEligibilityReasons:
+      metadata?.modeType === "Dispatcher-managed" ? dispatcherEligibility.reasons : [],
+    autonomyGates: autonomy.gates,
+    metadataWarnings: metadata?.warnings ?? [],
+  });
+  const blockerItems = blockerPresentation.actionableBlockers;
   const scrollClassName = [
     "kanban-detail-scroll",
     "kanban-detail-content",
@@ -411,6 +414,22 @@ export function KanbanTaskDetailContent({
             ))}
           </ul>
         ) : null}
+        <dl
+          className="kanban-detail-grid kanban-detail-metadata-grid"
+          aria-label="Branch diagnostics"
+        >
+          <DetailField label="Working tree" className="kanban-detail-field-medium">
+            {branchPr.dirtyStateLabel}
+          </DetailField>
+          <DetailField label="Git root" className="kanban-detail-field-medium">
+            {[branchPr.matchedRootLabel, branchPr.matchedRootKindLabel]
+              .filter(Boolean)
+              .join(" · ") || "No matching git root"}
+          </DetailField>
+          <DetailField label="Branch confidence" className="kanban-detail-field-wide">
+            {[branchPr.branchLabel, branchPr.targetConfidenceLabel].filter(Boolean).join(" · ")}
+          </DetailField>
+        </dl>
         <div className="kanban-detail-actions">
           <button
             type="button"
