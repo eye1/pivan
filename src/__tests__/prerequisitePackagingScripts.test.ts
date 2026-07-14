@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
@@ -23,6 +30,115 @@ function fakeToolDir() {
     writeExecutable(resolve(dir, tool), "#!/bin/sh\necho fake tool $0\n");
   }
   return dir;
+}
+
+function unifiedInstallerFixture() {
+  const root = mkdtempSync(resolve(tmpdir(), "pivan-unified-version-"));
+  mkdirSync(resolve(root, "scripts"), { recursive: true });
+  mkdirSync(resolve(root, "src-tauri"), { recursive: true });
+  mkdirSync(resolve(root, "tools/pivan-harness/runtime"), { recursive: true });
+
+  copyFileSync(unifiedInstallerScript, resolve(root, "scripts/package-unified-installer-pkg.sh"));
+  spawnSync("chmod", ["755", resolve(root, "scripts/package-unified-installer-pkg.sh")]);
+
+  writeFileSync(
+    resolve(root, "package.json"),
+    '{"name":"pivan-test","version":"1.2.3","scripts":{"version:check":"true"}}\n',
+  );
+  writeFileSync(
+    resolve(root, "package-lock.json"),
+    '{"name":"pivan-test","version":"1.2.3","lockfileVersion":3,"packages":{"":{"version":"1.2.3"}}}\n',
+  );
+  writeFileSync(resolve(root, "src-tauri/tauri.conf.json"), '{"version":"1.2.3"}\n');
+  writeFileSync(
+    resolve(root, "src-tauri/Cargo.toml"),
+    '[package]\nname = "pivan"\nversion = "1.2.3"\n',
+  );
+  writeFileSync(
+    resolve(root, "src-tauri/Cargo.lock"),
+    '[[package]]\nname = "pivan"\nversion = "1.2.3"\n',
+  );
+  writeExecutable(resolve(root, "scripts/pivan_prereq_setup.sh"), "#!/bin/sh\nexit 0\n");
+  writeExecutable(resolve(root, "tools/pivan-harness/cli.py"), "#!/usr/bin/env python3\n");
+  writeExecutable(
+    resolve(root, "tools/pivan-harness/check-launcher-collision.sh"),
+    "#!/bin/sh\nexit 0\n",
+  );
+  writeExecutable(
+    resolve(root, "install-prod.sh"),
+    `#!/bin/bash
+set -eu
+if [ "\${PIVAN_TEST_INSTALL_STATUS:-0}" -ne 0 ]; then
+  exit "\${PIVAN_TEST_INSTALL_STATUS}"
+fi
+app_path=""
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = "--app-path" ]; then
+    app_path="$2"
+    shift 2
+  else
+    shift
+  fi
+done
+mkdir -p "$app_path"
+`,
+  );
+  spawnSync("git", ["init", "-q", root]);
+
+  return root;
+}
+
+function fakeUnifiedInstallerToolDir() {
+  const dir = fakeToolDir();
+  writeExecutable(
+    resolve(dir, "pkgbuild"),
+    `#!/bin/sh
+for arg in "$@"; do output="$arg"; done
+mkdir -p "$(dirname "$output")"
+: > "$output"
+`,
+  );
+  writeExecutable(resolve(dir, "pkgutil"), "#!/bin/sh\necho 'Package is unsigned'\n");
+  return dir;
+}
+
+const versionFiles = [
+  "package.json",
+  "package-lock.json",
+  "src-tauri/tauri.conf.json",
+  "src-tauri/Cargo.toml",
+  "src-tauri/Cargo.lock",
+];
+
+function versionSnapshot(root: string) {
+  return versionFiles.map((path) => readFileSync(resolve(root, path)));
+}
+
+function runUnifiedInstallerFixture(
+  root: string,
+  args: string[],
+  extraEnv: Record<string, string> = {},
+) {
+  const tools = fakeUnifiedInstallerToolDir();
+  const backupRoot = resolve(root, "version-backups");
+  mkdirSync(backupRoot);
+  const result = spawnSync(
+    "bash",
+    [resolve(root, "scripts/package-unified-installer-pkg.sh"), ...args],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${tools}:${process.env.PATH ?? ""}`,
+        TMPDIR: backupRoot,
+        ...extraEnv,
+      },
+    },
+  );
+  const remainingBackups = readdirSync(backupRoot).filter((name) =>
+    name.startsWith("pivan-version-backup."),
+  );
+  return { backupRoot, remainingBackups, result };
 }
 
 function fakePrereqInstallToolDir() {
@@ -123,6 +239,74 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).toContain("would create:");
     expect(result.stdout).toContain("Install.Pivan_");
     expect(result.stdout).toContain("Operator-facing artifact: Install Pivan.pkg");
+  });
+
+  it.each([
+    ["same-version", "1.2.3"],
+    ["different-version", "9.8.7"],
+  ])("restores version files after a successful %s override package flow", (_scenario, version) => {
+    const root = unifiedInstallerFixture();
+    const before = versionSnapshot(root);
+    const { remainingBackups, result } = runUnifiedInstallerFixture(root, [
+      "--version",
+      version,
+      "--no-sign",
+      "--skip-build",
+      "--output-dir",
+      resolve(root, "output"),
+    ]);
+
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+    expect(versionSnapshot(root)).toEqual(before);
+    expect(remainingBackups).toEqual([]);
+  });
+
+  it("restores version files and preserves an induced post-override failure status", () => {
+    const root = unifiedInstallerFixture();
+    const before = versionSnapshot(root);
+    const { remainingBackups, result } = runUnifiedInstallerFixture(
+      root,
+      ["--version", "9.8.7", "--no-sign", "--skip-build"],
+      { PIVAN_TEST_INSTALL_STATUS: "42" },
+    );
+
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(42);
+    expect(result.stdout).toContain("Restored source version files to 1.2.3");
+    expect(versionSnapshot(root)).toEqual(before);
+    expect(remainingBackups).toEqual([]);
+  });
+
+  it("persists an explicit version override without creating a temporary backup", () => {
+    const root = unifiedInstallerFixture();
+    const { remainingBackups, result } = runUnifiedInstallerFixture(root, [
+      "--version",
+      "9.8.7",
+      "--persist-version",
+      "--no-sign",
+      "--skip-build",
+      "--output-dir",
+      resolve(root, "output"),
+    ]);
+
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+    for (const contents of versionSnapshot(root)) {
+      expect(contents.toString()).toContain("9.8.7");
+      expect(contents.toString()).not.toContain("1.2.3");
+    }
+    expect(remainingBackups).toEqual([]);
+  });
+
+  it.each([
+    ["no override", ["--no-sign", "--skip-build"]],
+    ["dry-run override", ["--version", "9.8.7", "--dry-run", "--no-sign"]],
+  ])("does not mutate version files or create a backup for %s", (_scenario, args) => {
+    const root = unifiedInstallerFixture();
+    const before = versionSnapshot(root);
+    const { remainingBackups, result } = runUnifiedInstallerFixture(root, args);
+
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+    expect(versionSnapshot(root)).toEqual(before);
+    expect(remainingBackups).toEqual([]);
   });
 
   it("documents both support and unified installer packaging helpers", () => {

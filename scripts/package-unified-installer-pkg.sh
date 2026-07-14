@@ -225,14 +225,33 @@ VERSION_BACKUP_DIR=""
 RESTORE_VERSION=0
 
 restore_version_files() {
+  local original_status=$?
+  local lifecycle_status=0
+
+  set +e
   if [ "$RESTORE_VERSION" -eq 1 ] && [ -n "$VERSION_BACKUP_DIR" ]; then
-    cp "$VERSION_BACKUP_DIR/package.json" package.json
-    cp "$VERSION_BACKUP_DIR/package-lock.json" package-lock.json
-    cp "$VERSION_BACKUP_DIR/tauri.conf.json" src-tauri/tauri.conf.json
-    cp "$VERSION_BACKUP_DIR/Cargo.toml" src-tauri/Cargo.toml
-    cp "$VERSION_BACKUP_DIR/Cargo.lock" src-tauri/Cargo.lock
-    echo "↩️  Restored source version files to $SOURCE_VERSION"
+    cp "$VERSION_BACKUP_DIR/package.json" package.json || lifecycle_status=1
+    cp "$VERSION_BACKUP_DIR/package-lock.json" package-lock.json || lifecycle_status=1
+    cp "$VERSION_BACKUP_DIR/tauri.conf.json" src-tauri/tauri.conf.json || lifecycle_status=1
+    cp "$VERSION_BACKUP_DIR/Cargo.toml" src-tauri/Cargo.toml || lifecycle_status=1
+    cp "$VERSION_BACKUP_DIR/Cargo.lock" src-tauri/Cargo.lock || lifecycle_status=1
+    if [ "$lifecycle_status" -eq 0 ]; then
+      echo "↩️  Restored source version files to $SOURCE_VERSION"
+    else
+      echo "❌ failed to restore one or more source version files from $VERSION_BACKUP_DIR" >&2
+    fi
   fi
+
+  if [ -n "$VERSION_BACKUP_DIR" ] && ! rm -rf "$VERSION_BACKUP_DIR"; then
+    echo "❌ failed to remove version backup: $VERSION_BACKUP_DIR" >&2
+    lifecycle_status=1
+  fi
+
+  trap - EXIT
+  if [ "$original_status" -ne 0 ]; then
+    exit "$original_status"
+  fi
+  exit "$lifecycle_status"
 }
 trap restore_version_files EXIT
 
@@ -246,13 +265,15 @@ apply_version_override() {
     exit 1
   fi
 
-  VERSION_BACKUP_DIR="$TMP_ROOT/version-backup.$$"
-  mkdir -p "$VERSION_BACKUP_DIR"
-  cp package.json "$VERSION_BACKUP_DIR/package.json"
-  cp package-lock.json "$VERSION_BACKUP_DIR/package-lock.json"
-  cp src-tauri/tauri.conf.json "$VERSION_BACKUP_DIR/tauri.conf.json"
-  cp src-tauri/Cargo.toml "$VERSION_BACKUP_DIR/Cargo.toml"
-  cp src-tauri/Cargo.lock "$VERSION_BACKUP_DIR/Cargo.lock"
+  if [ "$PERSIST_VERSION" -eq 0 ]; then
+    VERSION_BACKUP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pivan-version-backup.XXXXXX")"
+    cp package.json "$VERSION_BACKUP_DIR/package.json"
+    cp package-lock.json "$VERSION_BACKUP_DIR/package-lock.json"
+    cp src-tauri/tauri.conf.json "$VERSION_BACKUP_DIR/tauri.conf.json"
+    cp src-tauri/Cargo.toml "$VERSION_BACKUP_DIR/Cargo.toml"
+    cp src-tauri/Cargo.lock "$VERSION_BACKUP_DIR/Cargo.lock"
+    RESTORE_VERSION=1
+  fi
 
   python3 - "$VERSION_OVERRIDE" <<'PY'
 import json
@@ -291,7 +312,6 @@ PY
 
   npm run version:check
   if [ "$PERSIST_VERSION" -eq 0 ]; then
-    RESTORE_VERSION=1
     echo "🧪 Temporarily set app version to $VERSION_OVERRIDE for this package run"
   else
     echo "📝 Persisting app version change: $VERSION_OVERRIDE"
