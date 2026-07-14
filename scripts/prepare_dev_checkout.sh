@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare or preflight a Pivan task-scoped worktree for validation/smoke.
+# Prepare or preflight a Pivan development checkout for validation/smoke.
 set -eu
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -10,9 +10,9 @@ CHECK_ONLY=0
 usage() {
   cat <<'USAGE'
 Usage:
-  scripts/prepare_worktree.sh [--check]
+  scripts/prepare_dev_checkout.sh [--check]
 
-Prepare the current Pivan checkout/worktree for local validation and dev-app smoke.
+Prepare the current Pivan checkout for local validation and dev-app smoke.
 
 Default behavior:
   - verifies Node/npm and Rust tooling
@@ -23,9 +23,9 @@ Options:
   --check   preflight only; do not run npm ci when dependencies are missing
   -h, --help
 
-Run this from each task-scoped feature worktree before validation. The script only mutates
-this checkout's ignored node_modules directory; it does not touch the primary checkout unless
-that is the checkout you run it from.
+Run this from the Pivan checkout that will run validation or dev smoke. The script only mutates
+this checkout's ignored node_modules directory; it does not create, register, move, or remove
+Git worktrees.
 USAGE
 }
 
@@ -66,7 +66,7 @@ if [ -n "$PRIMARY_REPO" ]; then
   if [ "$ROOT_DIR" = "$PRIMARY_REPO" ]; then
     warn "running in the primary checkout; prefer a task-scoped worktree for source changes"
   else
-    info "Task/worktree checkout detected (primary: $PRIMARY_REPO)"
+    info "Non-primary development checkout detected (primary: $PRIMARY_REPO)"
   fi
 fi
 
@@ -100,7 +100,7 @@ fi
 
 if [ "$missing_npm_deps" -eq 1 ]; then
   if [ "$CHECK_ONLY" -eq 1 ]; then
-    fail "npm dependencies are missing or stale in this worktree; run scripts/prepare_worktree.sh"
+    fail "npm dependencies are missing or stale in this checkout; run scripts/prepare_dev_checkout.sh"
   fi
   info "Installing npm dependencies with npm ci --no-audit --no-fund"
   npm ci --no-audit --no-fund

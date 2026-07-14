@@ -9,7 +9,7 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
    cd /path/to/km-repo-tasks
    pivan-harness task-worktree --repo repohub-gui --branch e0007-t123-task-slug
    cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-task-slug"
-   scripts/prepare_worktree.sh
+   scripts/prepare_dev_checkout.sh
    ```
 2. **Confirm CI scope** from [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Mirror relevant jobs locally where practical; do not claim full CI parity unless you ran equivalent checks.
 3. **Implement only reviewed repo deliverables** on the task branch. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui` on `main`.
@@ -19,7 +19,9 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
 
 ## Worktree guardrails
 
-`pivan-harness task-worktree` resolves primary clones from `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<normalized-repo>` and creates or verifies `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main` for GUI, workspace, and arbitrary cataloged repositories. It refuses unsafe primary state, normalizes path segments collision-safely, creates `.metadata_never_index` at the canonical root and repository parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/worktree facts. `scripts/task_worktree.sh` is the repo-local GUI compatibility wrapper. Existing legacy roots are scanned only for bounded migration/cleanup. `prepare_worktree.sh` installs worktree-local ignored dependencies when needed, checks Node/npm/Rust and smoke helpers, and prints isolated dev-smoke commands; `--check` is a non-mutating preflight.
+`pivan-harness task-worktree` resolves primary clones from `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<normalized-repo>` and creates or verifies `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main` for GUI, workspace, and arbitrary cataloged repositories. It refuses unsafe primary state, normalizes path segments collision-safely, creates `.metadata_never_index` at the canonical root and repository parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/worktree facts. `scripts/task_worktree.sh` is the repo-local GUI compatibility wrapper. Existing legacy roots are scanned only for bounded migration/cleanup.
+
+Git worktree lifecycle belongs exclusively to Pivan's generic helper. The repository-owned `scripts/prepare_dev_checkout.sh` performs a separate Pivan development-preparation step: it installs checkout-local ignored dependencies when needed, checks Node/npm/Rust and smoke helpers, and prints isolated dev-smoke commands; `--check` is a non-mutating preflight.
 
 Commit only source/docs/script deliverables from the task branch. Do not manually commit Pivan task-state files from the harness repo into a feature PR.
 

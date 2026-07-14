@@ -23,7 +23,7 @@ The bridge is local and opt-in:
 
 1. **Prepare the task worktree** so local binaries exist:
    ```bash
-   scripts/prepare_worktree.sh
+   scripts/prepare_dev_checkout.sh
    ```
 2. **Launch the app** with an explicit task instance when repeatability matters:
    ```bash
@@ -219,7 +219,7 @@ Run it against an isolated dev app:
 
 ```bash
 # From a task worktree.
-scripts/prepare_worktree.sh
+scripts/prepare_dev_checkout.sh
 
 PIVAN_DEV_INSTANCE_ID=t471 PIVAN_DEV_PORT=15371 PIVAN_DEV_BRIDGE_PORT=18371 \
   KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh

@@ -206,10 +206,10 @@ cd "$KM_REPO_TASKS_ROOT"
 pivan-harness task-worktree --repo repohub-gui \
   --branch e0007-t123-pivan-worktree-pr-helpers --base origin/main
 cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-pivan-worktree-pr-helpers"
-scripts/prepare_worktree.sh
+scripts/prepare_dev_checkout.sh
 ```
 
-The helper supports any workspace repository, resolves `<root>/<normalized-repo>/<normalized-task-or-branch>`, refuses unsafe primary state, creates `.metadata_never_index` markers at the canonical root and repository parent before worktree content, and prints branch/base/worktree facts for task state. `PIVAN_WORKTREE_ROOT` or `--root` overrides the global root. `scripts/task_worktree.sh` remains a repo-local Pivan wrapper; `--worktree-root` is retained only for bounded legacy direct-parent migration/cleanup.
+The generic helper supports any workspace repository, resolves `<root>/<normalized-repo>/<normalized-task-or-branch>`, refuses unsafe primary state, creates `.metadata_never_index` markers at the canonical root and repository parent before worktree content, and prints branch/base/worktree facts for task state. `PIVAN_WORKTREE_ROOT` or `--root` overrides the global root. `scripts/task_worktree.sh` remains a repo-local Pivan wrapper; `--worktree-root` is retained only for bounded legacy direct-parent migration/cleanup. Pivan's generic helper owns Git worktree lifecycle; `scripts/prepare_dev_checkout.sh` is a separate, repository-specific dependency and dev-preflight step.
 
 Before deleting stale worktree directories, clean up stale dev process groups first so running processes do not keep old task worktrees alive:
 
@@ -247,7 +247,7 @@ The single source of truth for required CI guardrails is [`.github/workflows/ci.
 ```bash
 # First-time task worktree setup/preflight. Installs this worktree's npm deps
 # only when node_modules or required local binaries are missing/stale.
-scripts/prepare_worktree.sh
+scripts/prepare_dev_checkout.sh
 
 # Local convenience script — useful, but not CI-equivalent
 ./test-all.sh

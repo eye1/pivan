@@ -442,7 +442,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   fi
   printf '\nNext steps after create/reuse:\n'
   printf '  cd %s\n' "$WORKTREE_PATH"
-  printf '  scripts/prepare_worktree.sh\n'
+  printf '  Review repository-local development/setup instructions before validation.\n'
   printf '  Record branch=%s, base=%s, worktree=%s in the task trace/checklist.\n' "$BRANCH" "$BASE_REF" "$WORKTREE_PATH"
   printf '  Keep the primary checkout on main; commit only reviewed source deliverables on the feature branch.\n'
   exit 0
@@ -532,7 +532,7 @@ Pivan task worktree ready.
 
 Next steps:
   cd "$WORKTREE_PATH"
-  scripts/prepare_worktree.sh
+  Review repository-local development/setup instructions before validation.
   Record branch/base/worktree in the task trace and checklist.
   Keep the primary checkout on main.
   Commit only reviewed Pivan source/docs/script deliverables on $BRANCH.

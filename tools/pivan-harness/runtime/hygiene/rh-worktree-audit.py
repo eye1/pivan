@@ -21,6 +21,7 @@ from typing import Any
 
 RUNTIME_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RUNTIME_ROOT))
+from repository_paths import repository_path  # noqa: E402
 from worktree_paths import canonical_root, worktree_path  # noqa: E402
 
 SCRIPT_WORKSPACE = Path(__file__).resolve().parents[2]
@@ -123,7 +124,7 @@ def discover_worktrees(root: Path) -> list[tuple[str, Path]]:
 def primary_repo_for(repo_name: str) -> Path | None:
     if repo_name == WORKSPACE.name or repo_name == "km-repo-tasks":
         return WORKSPACE
-    candidate = WORKSPACE / "repos" / repo_name
+    candidate = repository_path(repo_name)
     if candidate.exists():
         return candidate
     return None
@@ -411,8 +412,9 @@ def classify(audit: WorktreeAudit, path: Path, process_scan_error: str | None) -
         audit.reasons.append("primary repo not found while building cleanup commands")
         audit.commands.clear()
         return
-    worktree_arg = os.path.relpath(path, base_repo)
-    audit.commands.append(f"git -C {quote(rel(base_repo))} worktree remove {quote(worktree_arg)}")
+    audit.commands.append(
+        f"git -C {quote(rel(base_repo))} worktree remove {quote(str(path.resolve()))}"
+    )
     branch_cmd = branch_delete_command(base_repo, audit.branch)
     if branch_cmd:
         audit.commands.append(branch_cmd)

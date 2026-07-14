@@ -74,6 +74,57 @@ def test_unregistered_empty_directory_never_inherits_parent_git_state(tmp_path: 
     assert items["orphan.log"]["bucket"] == "review-unregistered"
 
 
+def test_external_canonical_repository_is_registered_and_cleanup_is_qualified(tmp_path: Path):
+    workspace = tmp_path / "workspace"
+    init_workspace(workspace)
+    repositories_root = tmp_path / "Application Support/repositories override"
+    primary = repositories_root / "staffera"
+    primary.mkdir(parents=True)
+    git(primary, "init", "-b", "main")
+    git(primary, "config", "user.email", "test@example.invalid")
+    git(primary, "config", "user.name", "Pivan Test")
+    (primary / "README.md").write_text("# Staffera fixture\n")
+    git(primary, "add", "README.md")
+    git(primary, "commit", "-m", "fixture")
+
+    canonical_root = tmp_path / "Application Support/worktrees override"
+    linked = canonical_root / "staffera/t570-external-audit"
+    linked.parent.mkdir(parents=True)
+    git(primary, "worktree", "add", "-b", "task/T570-external-audit", str(linked), "main")
+    task_dir = workspace / "epics/E0012-test/T570-external-audit/v1"
+    task_dir.mkdir(parents=True)
+    (task_dir / "checklist.md").write_text("## Status: ✅ Done\n")
+
+    env = os.environ.copy()
+    env.update(
+        {
+            "KM_REPO_TASKS_ROOT": str(workspace),
+            "PIVAN_REPOSITORIES_ROOT": str(repositories_root),
+            "PIVAN_WORKTREE_ROOT": str(canonical_root),
+        }
+    )
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--commands", "--json"],
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    [item] = json.loads(result.stdout)
+    assert item["path"] == str(linked)
+    assert item["base_repo"] == str(primary)
+    assert item["registered"] is True
+    assert item["branch"] == "task/T570-external-audit"
+    assert item["clean"] is True
+    assert item["bucket"] == "safe-to-remove"
+    assert item["commands"][0] == (
+        f"git -C '{primary}' worktree remove '{linked}'"
+    )
+
+
 def test_migration_plan_is_read_only_and_reports_unregistered_blocker(tmp_path: Path):
     workspace = tmp_path / "workspace"
     init_workspace(workspace)

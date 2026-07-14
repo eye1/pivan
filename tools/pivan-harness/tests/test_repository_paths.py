@@ -69,3 +69,5 @@ def test_task_worktree_defaults_primary_clone_to_repositories_root(monkeypatch, 
     assert result.returncode == 0, result.stderr
     assert f"Primary repo: {repositories_root}/km-payment" in result.stdout
     assert f"{harness_root}/repos/km-payment" not in result.stdout
+    assert "scripts/prepare_worktree.sh" not in result.stdout
+    assert "repository-local development/setup instructions" in result.stdout

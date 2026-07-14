@@ -9,8 +9,9 @@ This is the required E0007 pre-read for Pivan tasks. It is intentionally short: 
    ```bash
    pivan-harness task-worktree --repo repohub-gui --branch e0007-t123-task-slug
    cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-task-slug"
-   scripts/prepare_worktree.sh
+   scripts/prepare_dev_checkout.sh
    ```
+   `pivan-harness task-worktree` owns Git worktree creation and lifecycle. The repository-local preparation script only installs/checks Pivan development dependencies in the selected checkout.
 3. Check [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml) before claiming guardrails passed. Mirror relevant jobs locally where practical.
 4. Keep the final task phase as E0007 smoke evidence. Visual changes need a saved screenshot path; docs-only/non-visual changes need an explicit screenshot-not-applicable reason plus alternate evidence.
 5. Before close, decide release-note impact using [`release-notes.md`](release-notes.md). Add a fragment under `release-notes/unreleased/` when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs.
