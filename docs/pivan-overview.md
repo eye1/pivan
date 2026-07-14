@@ -14,7 +14,7 @@ This is the required E0007 pre-read for Pivan tasks. It is intentionally short: 
 3. Check [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml) before claiming guardrails passed. Mirror relevant jobs locally where practical.
 4. Keep the final task phase as E0007 smoke evidence. Visual changes need a saved screenshot path; docs-only/non-visual changes need an explicit screenshot-not-applicable reason plus alternate evidence.
 5. Before close, decide release-note impact using [`release-notes.md`](release-notes.md). Add a fragment under `release-notes/unreleased/` when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs.
-6. Commit reviewed repo deliverables on the task branch, open/update the PR with the harness-owned `scripts/agent/rh-task-pr.sh --repo <source-worktree>` helper, and record PR/validation/smoke evidence in task state.
+6. Commit reviewed repo deliverables on the task branch, open/update the PR with the harness-owned `pivan-harness task-pr --repo <source-worktree>` helper, and record PR/validation/smoke evidence in task state.
 
 ## What the app is
 

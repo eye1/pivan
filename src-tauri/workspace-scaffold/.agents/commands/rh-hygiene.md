@@ -26,8 +26,8 @@ Review `docs/workspace-hygiene.md`, especially:
 ### Step 2 — Run read-only audits
 
 ```bash
-python3 scripts/hygiene/rh-worktree-audit.py
-python3 scripts/hygiene/rh-dev-process-audit.py
+pivan-harness worktree-audit
+pivan-harness dev-process-audit
 ```
 
 Collect the buckets reported by each script:
@@ -40,8 +40,8 @@ Collect the buckets reported by each script:
 If the user asks for exact cleanup commands, or if safe candidates exist and command collection would help the report, run:
 
 ```bash
-python3 scripts/hygiene/rh-worktree-audit.py --commands
-python3 scripts/hygiene/rh-dev-process-audit.py --commands
+pivan-harness worktree-audit --commands
+pivan-harness dev-process-audit --commands
 ```
 
 Only present commands emitted by the helpers. Do not invent destructive cleanup commands.
@@ -61,7 +61,7 @@ Before any cleanup apply or process stop action, ask for explicit operator appro
 For approved worktree cleanup, prefer the helper safety gate:
 
 ```bash
-python3 scripts/hygiene/rh-worktree-audit.py --apply --safe-only
+pivan-harness worktree-audit --apply --safe-only
 ```
 
 For approved process cleanup, use only the process-group commands emitted by `rh-dev-process-audit.py --commands`, and only for the approved safe stale task process groups.

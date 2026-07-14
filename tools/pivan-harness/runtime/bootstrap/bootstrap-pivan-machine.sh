@@ -5,7 +5,7 @@
 # Bash 3.2 compatible.
 set -u
 
-ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd -P)
+ROOT_DIR="${PIVAN_WORKSPACE_ROOT:-$(pwd -P)}"
 GUI_REMOTE="${PIVAN_GUI_REMOTE:-git@github.com:OWNER/repohub-gui.git}"
 GUI_PATH="${PIVAN_GUI_PATH:-$ROOT_DIR/repos/repohub-gui}"
 APP_PATH="${PIVAN_PROD_APP_PATH:-$HOME/Applications/Pivan.app}"
@@ -18,7 +18,7 @@ FAILED=0
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/bootstrap/bootstrap-pivan-machine.sh [options]
+Usage: pivan-harness bootstrap [options]
 
 Default: operator profile (lightweight)
   - checks the km-repo-tasks harness workspace

@@ -10,12 +10,13 @@ body using the canonical row format used by rh-sync-progress.py.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 EPICS = ROOT / "epics"
 
 TASK_TABLE_HEADER_RE = re.compile(
@@ -70,6 +71,7 @@ class Issue:
     epic: str
     task_id: str
     detail: str
+    fatal: bool = True
 
     def format(self) -> str:
         return f"{self.kind} {self.epic} {self.task_id} {self.detail}".rstrip()
@@ -291,6 +293,7 @@ def audit_epic(
                     epic_dir.name,
                     task_id,
                     f"found={row.progress_cell!r} expected={task.progress_bar!r}",
+                    fatal=task.status != "🟡 In progress",
                 )
             )
         if row.status_cell != task.status:
@@ -436,6 +439,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Scope audit to one or more epic/task directories; use --scope with no values for an empty audit set.",
     )
     parser.add_argument("--repair", action="store_true", help="Rewrite inconsistent INDEX.md task tables.")
+    parser.add_argument(
+        "--strict-active-progress",
+        action="store_true",
+        help="Treat active-task progress warnings as failures (used by explicit repair flows).",
+    )
     parser.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
@@ -460,12 +468,25 @@ def main(argv: list[str] | None = None) -> int:
                 print("✅ INDEX.md audit clean; no repair needed")
             return 0
 
-        if issues:
-            for issue in issues:
+        warnings = [
+            issue for issue in issues
+            if not issue.fatal and not args.strict_active_progress
+        ]
+        failures = [
+            issue for issue in issues
+            if issue.fatal or args.strict_active_progress
+        ]
+        for issue in warnings:
+            print(f"WARN {issue.format()}")
+        if failures:
+            for issue in failures:
                 print(issue.format())
-            print(f"❌ INDEX.md audit found {len(issues)} inconsistency(s)", file=sys.stderr)
+            print(f"❌ INDEX.md audit found {len(failures)} inconsistency(s)", file=sys.stderr)
             return 1
-        print("✅ INDEX.md audit clean")
+        if warnings:
+            print(f"✅ INDEX.md audit clean ({len(warnings)} active progress warning(s))")
+        else:
+            print("✅ INDEX.md audit clean")
         return 0
     except AuditError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

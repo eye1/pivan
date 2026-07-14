@@ -87,15 +87,7 @@ function isLocalHarnessCheckPath(path: string, root: string | null | undefined):
   if (["AGENTS.md", "CLAUDE.md", "README.md", "SETUP.md"].includes(relative)) return true;
   if (/^epics\/E\d{4}-[^/]+\/(INDEX\.md|epic\.md)$/.test(relative)) return true;
   if (isTaskVersionArtifact(relative, LOCAL_HARNESS_CHECK_TASK_FILES)) return true;
-  return (
-    relative.startsWith(".agents/") ||
-    relative.startsWith(".github/workflows/") ||
-    relative.startsWith("scripts/agent/") ||
-    relative.startsWith("scripts/bootstrap/") ||
-    relative.startsWith("scripts/ci/") ||
-    relative.startsWith("scripts/hygiene/") ||
-    relative.startsWith("scripts/tests/")
-  );
+  return relative.startsWith(".agents/") || relative.startsWith(".github/workflows/");
 }
 
 function hasOpenGitDiffTab(state: FileWatchRouterState): boolean {

@@ -31,7 +31,7 @@ The task-state sweep is not optional at natural breakpoints — it is **mandator
 | `README.md`     | Master index of all epics — update whenever an epic is added, completed, or its status changes                                                             |
 | `repos/`        | Local clones of all repos (e.g. `repos/km-payment`)                                                                                                        |
 | `epics/*/repos.md` | Per-epic repo catalog/router: relevant repo paths, branch names, commands, quirks, and required repo-local docs. Read the active epic's catalog when present. |
-| `scripts/`      | Permanent workspace tooling organized by audience: `agent/` task-state/lifecycle tools, `ci/` GitHub Actions entrypoints, `bootstrap/`, `hygiene/`, and `tests/`. |
+| `pivan-harness` | Installed Pivan CLI that owns task-state, validation, bootstrap, hygiene, and PR helper executables; this workspace intentionally has no tracked `scripts/` tree. |
 | `.githooks/`    | Optional local git hooks. Hooks are never auto-installed; operators opt in explicitly.                                                                       |
 | `tmp/`          | One-shot temp scripts, downloads, WIP — NOT committed as permanent tooling                                                                                 |
 | `audits/`       | Dated audit artifacts (e.g. `2026-04-07-001.md`)                                                                                                          |
@@ -98,13 +98,13 @@ The agent maintains a persistent memory store at `.agents/memory/`. Use it only 
 
 `MEMORY.md` is the index — always loaded into context. Task files (`plan.md`, `trace.md`, `checklist.md`) are scoped to a single task. Memory is workspace-wide across all sessions.
 
-### Ticket boundary: durable work vs transient operations
+### Ticket boundary: repository changes and safety-sensitive operations
 
-Create or use an existing task before making durable repo, docs, config, harness, workflow, script, template, protocol, release-artifact, or task-state changes. This includes edits to `AGENTS.md`, `.agents/skills/`, `scripts/`, scaffold templates, slash-command docs, checklists/plans/traces, and persistent research/report artifacts.
+Create or use an existing task before changing tracked repository content or state, regardless of size. This includes code, docs, config, harness, workflows, scripts, templates, protocols, release artifacts, task-state files, and persistent repository reports. Updates to an existing task's checklist/plan/trace are bookkeeping for that task and never require a second task.
 
-No new ticket is required for short transient operations that leave no durable repo/harness/task-state change and do not introduce a new approval or policy decision. Examples: restart a local/dev/prod server, rebuild an app locally, rerun validation or smoke, inspect current state, or do bounded preread/inspection to decide scope. If the inspection produces a durable report, source/docs change, multi-step implementation research trail, or new follow-up work, create/use a task for that durable work.
+No new ticket is required solely because a bounded operation leaves an external URL or copied artifact. With no tracked repository change, minor mechanical or read-only operations may proceed when they introduce no new substantive content, release/version/tag state, public-visibility or policy decision, deploy approval or risky production mutation, protected-branch exception, failed-guardrail bypass, or new durable evidence requirement. Examples include mirroring an unchanged accepted document to an already authorized unlisted Gist, restarting a server under an existing runbook, rerunning validation, or bounded read-only inspection.
 
-Release/restart actions can skip a new ticket only when they are mechanical steps already covered by an existing task or runbook and they do not create new version/artifact/tag changes, deploy approvals, guardrail-bypass decisions, or other durable evidence requirements. New release work or failed-guardrail bypasses require an existing/new task with recorded evidence.
+Use an existing or new task for new tracked reports/docs, source/config/harness changes, release/version/tag work, manual deploys or production mutation, public-visibility decisions, protected-branch exceptions, failed-guardrail bypasses, and operations that introduce a new approval or durable engineering deliverable. Mechanical release/restart steps already covered by a task or runbook need no separate ticket when they add none of those changes or gates.
 
 ### Harness feedback loop
 
@@ -133,7 +133,7 @@ Only stop before source commit/push/PR when the task files explicitly say local-
 
 ### Harness validation and INDEX.md drift
 
-`scripts/agent/rh-index-audit.py` supports scoped audits with `--scope <epic-or-task-dir> [...]`; without `--scope` it remains a strict full-workspace audit. `scripts/ci/validate-harness.sh` accepts the same `--scope` passthrough and also honors `CHANGED_EPICS` / `CHANGED_DIRS` when CI wants to audit only touched epics before running the full task-internal harness validator. `scripts/ci/scan-open-kanban.sh` follows the same scoping convention for open-Kanban terminal-state scans; explicit no-scope runs remain full-workspace strict checks.
+`pivan-harness index-audit` supports scoped audits with `--scope <epic-or-task-dir> [...]`; without `--scope` it remains a strict full-workspace audit. `pivan-harness validate-harness` accepts the same `--scope` passthrough and also honors `CHANGED_EPICS` / `CHANGED_DIRS` when CI wants to audit only touched epics before running the full task-internal harness validator. `pivan-harness scan-open-kanban` follows the same scoping convention for open-Kanban terminal-state scans; explicit no-scope runs remain full-workspace strict checks.
 
 Task close paths auto-heal the closing task's epic `INDEX.md` row from checklist status/progress before lock removal. Kanban Done transitions do the same through the GUI transition helper, so properly closed tasks should not leave stale status/progress rows behind.
 
@@ -147,4 +147,4 @@ Do not auto-install this hook; it is intentionally opt-in.
 
 ### Bash compatibility
 
-All `.sh` scripts in `scripts/` must be **bash 3.2 compatible** (macOS ships bash 3.2 — bash 4+ features fail silently).
+Pivan-owned installed shell tooling must remain **bash 3.2 compatible** (macOS ships bash 3.2 — bash 4+ features fail silently).

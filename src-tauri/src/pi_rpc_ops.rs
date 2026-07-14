@@ -4267,7 +4267,7 @@ mod tests {
             workspace.join("epics/E0007-repohub-gui/T496-kanban-resume-deterministic-session-file"),
         )
         .unwrap();
-        fs::create_dir_all(workspace.join("scripts/agent")).unwrap();
+        fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
         fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
         fs::write(workspace.join("README.md"), "# test\n").unwrap();
         let _root = EnvVarGuard::set("KM_REPO_TASKS_ROOT", &workspace);
@@ -4296,7 +4296,7 @@ mod tests {
         let _env_guard = env_guard();
         let dir = tempdir().unwrap();
         let workspace = dir.path().join("workspace");
-        fs::create_dir_all(workspace.join("scripts/agent")).unwrap();
+        fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
         fs::create_dir_all(workspace.join("epics")).unwrap();
         fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
         fs::write(workspace.join("README.md"), "# test\n").unwrap();

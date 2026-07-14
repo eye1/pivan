@@ -980,25 +980,26 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
         );
     };
 
-    let script = workspace_path.join("scripts/agent/rh-validate-harness.py");
-    if !script.is_file() {
+    let resolution = crate::exec_env::resolve_executable("pivan-harness");
+    let Some(harness_path) = resolution.path().map(str::to_string) else {
         return result!(
             "harness-validation",
             "Harness validation",
             "required",
             "failed",
-            "The selected workspace is missing scripts/agent/rh-validate-harness.py, so Pivan harness validation cannot run.",
-            None,
-            Some(format!("missing {}", script.display())),
-            Some("Select the km-repo-tasks checkout root, not a nested folder"),
-            Some(INSTALL_DOCS_URL),
+            "The installed Pivan harness CLI was not found. Reinstall a compatible Install Pivan.pkg before using workspace lifecycle operations.",
+            Some("pivan-harness --version".to_string()),
+            Some("pivan-harness not found on PATH or in known install locations".to_string()),
+            Some("Reinstall the current Pivan unified installer PKG"),
+            Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         );
-    }
+    };
 
+    let workspace_text = workspace_path.display().to_string();
     let run = run_command(
-        "python3",
-        &["scripts/agent/rh-validate-harness.py"],
+        &harness_path,
+        &["--workspace", &workspace_text, "validate-harness-core"],
         Some(workspace_path),
         Duration::from_secs(10),
     );
@@ -1024,7 +1025,7 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
             "Pivan harness validation failed. Fix the reported workspace issue, then retry.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
-            Some("python3 scripts/agent/rh-validate-harness.py"),
+            Some("pivan-harness validate-harness-core"),
             Some(INSTALL_DOCS_URL),
             true,
         )

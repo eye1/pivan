@@ -41,25 +41,29 @@ pub(crate) fn cleanup_stale_dev_processes(
         });
     }
 
-    let script = root.join("scripts/hygiene/rh-dev-process-audit.py");
-    if !script.is_file() {
+    let Some(cli) = crate::exec_env::resolved_path("pivan-harness") else {
         return Ok(DevProcessCleanupResult {
             disabled: false,
             stopped_group_count: 0,
             skipped_group_count: 0,
             reclaimed_rss_kb: 0,
             errors: Vec::new(),
-            summary: "dev-process audit script is not available in this workspace; cleanup skipped"
-                .to_string(),
+            summary: "installed pivan-harness CLI is unavailable; cleanup skipped".to_string(),
         });
-    }
+    };
 
-    let output = Command::new("python3")
-        .arg(&script)
-        .arg("--apply")
-        .arg("--safe-only")
-        .arg("--json")
+    let workspace_text = root.to_string_lossy().to_string();
+    let output = Command::new(cli)
+        .args([
+            "--workspace",
+            &workspace_text,
+            "dev-process-audit",
+            "--apply",
+            "--safe-only",
+            "--json",
+        ])
         .current_dir(root)
+        .env("PATH", crate::exec_env::augmented_path())
         .env("KM_REPO_TASKS_ROOT", root)
         .output()
         .map_err(|err| format!("failed to run stale dev-process cleanup: {err}"))?;

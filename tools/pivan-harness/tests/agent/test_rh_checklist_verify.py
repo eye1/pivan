@@ -1,0 +1,279 @@
+"""Tests for rh-checklist.py verify script."""
+import sys
+from pathlib import Path
+import tempfile
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[4]
+HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
+VERIFY_SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-checklist.py"
+
+
+def _verify(content: str) -> tuple[int, str, str]:
+    """Run verify against a temp file, return (exit_code, stdout, stderr)."""
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False) as f:
+        f.write(content)
+        tmp = f.name
+    try:
+        result = subprocess.run(
+            [sys.executable, str(VERIFY_SCRIPT), "verify", tmp],
+            capture_output=True, text=True,
+        )
+        return result.returncode, result.stdout, result.stderr
+    finally:
+        Path(tmp).unlink()
+
+
+VALID = """# Task T001 — Test Task
+← [E0007-repohub-gui](../../INDEX.md)
+→ [v1 plan](plan.md) · [v1 trace](trace.md)
+
+## Status: 🟡 In progress
+
+**Epic:** E0007-repohub-gui
+**Progress:** ██████░░░░  60%
+
+## 👉 What's left
+- [x] Phase 1 — Setup
+- [ ] Phase 2 — Build
+
+## Goal
+
+Test the verify script.
+
+## Phases
+
+### Phase 1 — Setup
+- [x] Create project
+- [x] Install deps
+
+### Phase 2 — Build
+- [ ] Write code
+- [ ] Add tests
+"""
+
+
+def test_valid_checklist_passes():
+    exit_code, stdout, stderr = _verify(VALID)
+    assert exit_code == 0, f"stderr: {stderr}"
+    assert "✅ valid" in stdout
+
+
+def test_rejects_completed_whats_left_phase_with_unchecked_phase_items():
+    content = VALID.replace("- [ ] Add tests", "- [x] Add tests")
+    content = content.replace("- [ ] Phase 2 — Build", "- [x] Phase 2 — Build")
+    content = content.replace("- [ ] Write code", "- [x] Write code")
+    content = content.replace("- [x] Add tests", "- [ ] Add tests", 1)
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R13" in stderr
+    assert "Phase 2" in stderr
+
+
+def test_rejects_completed_whats_left_phase_without_matching_heading():
+    content = VALID.replace("- [ ] Phase 2 — Build", "- [x] Phase 9 — Missing")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R13" in stderr
+    assert "Phase 9" in stderr
+
+
+def test_done_task_ignores_phase_completion_drift_for_history():
+    content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
+    content = content.replace("- [ ] Phase 2 — Build", "- [x] Phase 2 — Build")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 0, f"stderr: {stderr}"
+
+
+def test_missing_h1():
+    content = VALID.replace("# Task T001 — Test Task", "# Wrong Title")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R1" in stderr
+
+
+def test_invalid_status_emoji():
+    content = VALID.replace("## Status: 🟡 In progress", "## Status: Not started")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R3" in stderr
+
+
+def test_rejects_noncanonical_not_started_emoji():
+    content = VALID.replace("## Status: 🟡 In progress", "## Status: ⚪ Not started")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R3" in stderr
+
+
+def test_rejects_bare_status_emoji():
+    content = VALID.replace("## Status: 🟡 In progress", "## Status: 🟡")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R3" in stderr
+
+
+def test_accepts_canonical_not_started():
+    content = VALID.replace("## Status: 🟡 In progress", "## Status: 🟡 Not started")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 0, f"stderr: {stderr}"
+
+
+def test_accepts_canonical_e0006_proposed():
+    content = VALID.replace("## Status: 🟡 In progress", "## Status: 🔵 Proposed")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 0, f"stderr: {stderr}"
+
+
+def test_rejects_creating_task_without_created_by():
+    content = VALID.replace(
+        "**Progress:** ██████░░░░  60%",
+        "**Progress:** ██████░░░░  60%\n**Task creation state:** creating",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R14" in stderr
+    assert "Created by" in stderr
+
+
+def test_accepts_creating_task_with_created_by():
+    content = VALID.replace(
+        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
+        "**Epic:** E0007-repohub-gui\n**Created by:** Test User\n**Progress:** ██████░░░░  60%\n**Task creation state:** creating",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 0, f"stderr: {stderr}"
+
+
+def test_rejects_blank_created_by_when_present():
+    content = VALID.replace(
+        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
+        "**Epic:** E0007-repohub-gui\n**Created by:**   \n**Progress:** ██████░░░░  60%",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R14" in stderr
+    assert "must not be blank" in stderr
+
+
+def test_accepts_historical_finalized_task_without_created_by():
+    content = VALID.replace(
+        "**Progress:** ██████░░░░  60%",
+        "**Progress:** ██████░░░░  60%\n**Task creation state:** finalized",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 0, f"stderr: {stderr}"
+
+
+def test_rejects_noncanonical_proposed_symbol():
+    content = VALID.replace("## Status: 🟡 In progress", "## Status: 📋 Proposed")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R3" in stderr
+
+
+def test_missing_epic_meta():
+    content = VALID.replace("**Epic:** E0007-repohub-gui\n", "")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R4" in stderr
+
+
+def test_invalid_progress_bar():
+    content = VALID.replace("**Progress:** ██████░░░░  60%", "**Progress:** 60%")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R5" in stderr
+
+
+def test_missing_whats_left():
+    content = VALID.replace("## 👉 What's left", "## Skipped")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R6" in stderr
+
+
+def test_missing_goal():
+    content = VALID.replace("## Goal", "## Skipped")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R7" in stderr
+
+
+def test_done_task_skips_r6_r7_r8():
+    """Done tasks don't need What's left/Goal/Phases."""
+    content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
+    content = content.replace("## 👉 What's left\n\n- [x] Phase 1 — Setup\n- [ ] Phase 2 — Build\n", "")
+    content = content.replace("## Goal\n\nTest the verify script.\n", "")
+    content = content.replace("## Phases\n\n### Phase 1 — Setup\n- [x] Create project\n- [x] Install deps\n\n### Phase 2 — Build\n- [ ] Write code\n- [ ] Add tests\n", "")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 0, f"stderr: {stderr}"
+
+
+def test_invalid_phase_heading_format():
+    content = VALID.replace("### Phase 1 — Setup", "### Phase 1 Setup")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R9" in stderr
+
+
+def test_non_checkbox_in_phase():
+    content = VALID.replace("- [x] Create project", "Plain text in phase")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R10" in stderr
+
+
+def test_accepts_task_level_blocked_by_line_under_status():
+    content = VALID.replace(
+        "## Status: 🟡 In progress\n",
+        "## Status: 🔴 Blocked\nBlocked by: E0012/T001 — waiting for source archive access\n",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 0, f"stderr: {stderr}"
+
+
+def test_accepts_phase_level_blocked_by_line_before_checkboxes():
+    content = VALID.replace(
+        "### Phase 2 — Build\n- [ ] Write code",
+        "### Phase 2 — Build\nBlocked by: E0012/T001 — waiting for source archive access\n- [ ] Write code",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 0, f"stderr: {stderr}"
+
+
+def test_rejects_phase_level_blocked_by_line_after_checkboxes():
+    content = VALID.replace(
+        "- [ ] Write code\n- [ ] Add tests",
+        "- [ ] Write code\nBlocked by: E0012/T001 — waiting for source archive access\n- [ ] Add tests",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R10" in stderr
+
+
+def test_orphaned_text_before_first_section():
+    # Insert text between H1 and first ## section (Status)
+    content = VALID.replace(
+        "## Status: 🟡 In progress",
+        "Orphan text here\n\n## Status: 🟡 In progress",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R12" in stderr
+
+
+def test_valid_body_text_not_orphaned():
+    """Text in What's left and Phases is section body, not orphaned."""
+    exit_code, stdout, stderr = _verify(VALID)
+    assert exit_code == 0, f"stderr: {stderr}"
+
+
+def test_usage_without_args():
+    """Running with no args or wrong subcommand shows usage."""
+    result = subprocess.run(
+        [sys.executable, str(VERIFY_SCRIPT)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 1
+    assert "Usage" in result.stderr or "verify" in result.stderr.lower()

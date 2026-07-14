@@ -15,6 +15,9 @@ PERSIST_VERSION=0
 IDENTIFIER="com.pivan.installer"
 PKG_PATH=""
 APP_INSTALL_DIR="/Applications"
+HARNESS_SOURCE="tools/pivan-harness"
+HARNESS_INSTALL_DIR="/usr/local/share/pivan-harness"
+HARNESS_LAUNCHER="/usr/local/bin/pivan-harness"
 APP_SIGN_IDENTITY="${PIVAN_CODESIGN_IDENTITY:-}"
 INSTALLER_SIGN_IDENTITY="${PIVAN_INSTALLER_SIGN_IDENTITY:-}"
 NO_SIGN=0
@@ -173,6 +176,9 @@ print_config() {
   echo "pkg_path=$PKG_PATH"
   echo "app_install_dir=$APP_INSTALL_DIR"
   echo "payload_app_path=$PAYLOAD_APP_PATH"
+  echo "harness_source=$HARNESS_SOURCE"
+  echo "harness_install_dir=$HARNESS_INSTALL_DIR"
+  echo "harness_launcher=$HARNESS_LAUNCHER"
   echo "staged_app=$STAGED_APP"
   echo "skip_build=$SKIP_BUILD"
   echo "app_sign_identity=${APP_SIGN_IDENTITY:-<none>}"
@@ -323,10 +329,14 @@ fi
 PAYLOAD_ROOT="$TMP_ROOT/payload"
 INSTALL_DIR="$PAYLOAD_ROOT/usr/local/share/pivan-prerequisites"
 APP_PAYLOAD_DIR="$PAYLOAD_ROOT${APP_INSTALL_DIR%/}"
+HARNESS_PAYLOAD_DIR="$PAYLOAD_ROOT$HARNESS_INSTALL_DIR"
+HARNESS_LAUNCHER_PAYLOAD="$PAYLOAD_ROOT$HARNESS_LAUNCHER"
 SCRIPTS_DIR="$TMP_ROOT/scripts"
+PREINSTALL="$SCRIPTS_DIR/preinstall"
+COLLISION_CHECK="$SCRIPTS_DIR/check-launcher-collision.sh"
 POSTINSTALL="$SCRIPTS_DIR/postinstall"
 
-mkdir -p "$INSTALL_DIR" "$APP_PAYLOAD_DIR" "$SCRIPTS_DIR"
+mkdir -p "$INSTALL_DIR" "$APP_PAYLOAD_DIR" "$HARNESS_PAYLOAD_DIR" "$(dirname "$HARNESS_LAUNCHER_PAYLOAD")" "$SCRIPTS_DIR"
 if command -v ditto >/dev/null 2>&1; then
   ditto "$STAGED_APP" "$APP_PAYLOAD_DIR/$APP_NAME"
 else
@@ -334,6 +344,34 @@ else
 fi
 cp scripts/pivan_prereq_setup.sh "$INSTALL_DIR/pivan_prereq_setup.sh"
 chmod 0755 "$INSTALL_DIR/pivan_prereq_setup.sh"
+if [ ! -f "$HARNESS_SOURCE/cli.py" ] || [ ! -d "$HARNESS_SOURCE/runtime" ]; then
+  echo "❌ Pivan harness package is incomplete: $HARNESS_SOURCE" >&2
+  exit 1
+fi
+if command -v ditto >/dev/null 2>&1; then
+  ditto --norsrc "$HARNESS_SOURCE" "$HARNESS_PAYLOAD_DIR"
+else
+  cp -R "$HARNESS_SOURCE/." "$HARNESS_PAYLOAD_DIR/"
+fi
+find "$HARNESS_PAYLOAD_DIR" -type d \( -name '__pycache__' -o -name '.pytest_cache' \) -prune -exec rm -rf {} +
+printf '%s\n' "$EFFECTIVE_VERSION" > "$HARNESS_PAYLOAD_DIR/VERSION"
+chmod 0755 "$HARNESS_PAYLOAD_DIR/cli.py"
+cat >"$HARNESS_LAUNCHER_PAYLOAD" <<'LAUNCHER'
+#!/bin/bash
+# PIVAN-HARNESS-LAUNCHER — managed by Install Pivan.pkg
+exec python3 /usr/local/share/pivan-harness/cli.py "$@"
+LAUNCHER
+chmod 0755 "$HARNESS_LAUNCHER_PAYLOAD"
+
+cp "$HARNESS_SOURCE/check-launcher-collision.sh" "$COLLISION_CHECK"
+chmod 0755 "$COLLISION_CHECK"
+cat >"$PREINSTALL" <<'PREINSTALL'
+#!/bin/bash
+set -e
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd -P)
+"$SCRIPT_DIR/check-launcher-collision.sh" /usr/local/bin/pivan-harness
+PREINSTALL
+chmod 0755 "$PREINSTALL"
 
 cat >"$POSTINSTALL" <<'POSTINSTALL'
 #!/bin/bash
@@ -385,6 +423,8 @@ version:  $EFFECTIVE_VERSION
 sha256:   $SHA256
 app:      $PAYLOAD_APP_PATH
 setup_helper: /usr/local/share/pivan-prerequisites/pivan_prereq_setup.sh
+harness_cli: $HARNESS_LAUNCHER
+harness_runtime: $HARNESS_INSTALL_DIR
 setup_log: /var/log/pivan-prerequisites.log
 
 App signing summary:

@@ -146,7 +146,7 @@ describe("inferTaskForResumedPiSession", () => {
 
   it("restores a guided Create association from validated persisted stub evidence", () => {
     const command =
-      'python3 scripts/agent/rh-create-task-stub.py epics/E0007-repohub-gui reduce-guided-task-plan-checklist-duplication --title "Reduce duplication" --json';
+      'pivan-harness create-task-stub epics/E0007-repohub-gui reduce-guided-task-plan-checklist-duplication --title "Reduce duplication" --json';
     const result = inferTaskForResumedPiSession({
       workspace: workspace([task356, task170, task375]),
       session: {

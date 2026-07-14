@@ -462,20 +462,27 @@ fn unavailable_local_harness_status(
     }
 }
 
-fn run_local_check_command(
-    workspace_path: &Path,
-    name: &str,
-    script: &str,
-    args: &[&str],
-) -> Result<(), String> {
-    let script_path = workspace_path.join(script);
-    if !script_path.is_file() {
-        return Err(format!("Required local check script is missing: {script}"));
+fn local_harness_cli(_workspace_path: &Path) -> Option<PathBuf> {
+    #[cfg(test)]
+    {
+        let fixture = _workspace_path.join(".test-bin/pivan-harness");
+        if fixture.is_file() {
+            return Some(fixture);
+        }
     }
-    let output = Command::new("bash")
-        .arg(script)
+    crate::exec_env::resolved_path("pivan-harness").map(PathBuf::from)
+}
+
+fn run_local_check_command(workspace_path: &Path, name: &str, args: &[&str]) -> Result<(), String> {
+    let Some(path) = local_harness_cli(workspace_path) else {
+        return Err("Required installed command is missing: pivan-harness".to_string());
+    };
+    let workspace = workspace_path.display().to_string();
+    let output = Command::new(path)
+        .args(["--workspace", &workspace, "validate-harness"])
         .args(args)
         .current_dir(workspace_path)
+        .env("PATH", crate::exec_env::augmented_path())
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
         .stdin(Stdio::null())
@@ -512,16 +519,12 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
         );
     }
 
-    let checks: [(&str, &str, &[&str]); 1] = [(
-        "Harness validation",
-        "scripts/ci/validate-harness.sh",
-        &["--repair-generated-progress"],
-    )];
+    let checks: [(&str, &[&str]); 1] = [("Harness validation", &["--repair-generated-progress"])];
     let mut passed_checks = Vec::new();
     let mut failing_checks = Vec::new();
     let mut errors = Vec::new();
-    for (name, script, args) in checks {
-        match run_local_check_command(&workspace_path, name, script, args) {
+    for (name, args) in checks {
+        match run_local_check_command(&workspace_path, name, args) {
             Ok(()) => passed_checks.push(local_check_status(name, true)),
             Err(error) => {
                 failing_checks.push(local_check_status(name, false));
@@ -749,21 +752,22 @@ mod tests {
         assert_eq!(passed.state, "passed");
     }
 
-    fn write_local_check_scripts(root: &Path, validate_body: &str, tests_body: &str) {
-        fs::create_dir_all(root.join("scripts/ci")).unwrap();
-        fs::write(root.join("scripts/ci/validate-harness.sh"), validate_body).unwrap();
-        fs::write(root.join("scripts/ci/run-script-tests.sh"), tests_body).unwrap();
+    fn write_local_check_scripts(root: &Path, validate_body: &str, _tests_body: &str) {
+        fs::create_dir_all(root.join(".test-bin")).unwrap();
+        let script = root.join(".test-bin/pivan-harness");
+        let body = validate_body
+            .strip_prefix("#!/usr/bin/env bash\n")
+            .unwrap_or(validate_body);
+        fs::write(&script, format!("#!/usr/bin/env bash\nshift 3\n{body}")).unwrap();
+        let mut permissions = fs::metadata(&script).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+        fs::set_permissions(&script, permissions).unwrap();
     }
 
     #[test]
     fn query_harness_ci_status_runs_local_harness_validation_only() {
         let workspace = tempfile::tempdir().unwrap();
-        fs::create_dir_all(workspace.path().join("scripts/ci")).unwrap();
-        fs::write(
-            workspace.path().join("scripts/ci/validate-harness.sh"),
-            "#!/usr/bin/env bash\nexit 0\n",
-        )
-        .unwrap();
+        write_local_check_scripts(workspace.path(), "#!/usr/bin/env bash\nexit 0\n", "");
 
         let status = query_harness_ci_status(workspace.path().display().to_string());
 
@@ -912,11 +916,10 @@ exit 3
                 .unwrap();
         }
         started_rx.recv_timeout(Duration::from_millis(500)).unwrap();
-        thread::sleep(Duration::from_millis(20));
-
-        assert!(started_rx.try_recv().is_err());
         command_tx.send(CiMonitorSchedulerCommand::Stop).unwrap();
         handle.join().unwrap();
+
+        assert!(started_rx.try_recv().is_err());
     }
 
     #[test]

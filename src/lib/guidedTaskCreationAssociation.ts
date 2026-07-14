@@ -107,7 +107,7 @@ function canonicalStubInvocation(toolName: string | null | undefined, input: unk
   if (typeof command !== "string") return null;
   const tokens = tokenizeBoundedShellCommand(command);
   if (!tokens || tokens.length < 7) return null;
-  if (tokens[0] !== "python3" || tokens[1] !== "scripts/agent/rh-create-task-stub.py") return null;
+  if (tokens[0] !== "pivan-harness" || tokens[1] !== "create-task-stub") return null;
 
   const epicMatch = tokens[2].match(EPIC_PATH_PATTERN);
   const slug = tokens[3];

@@ -6,4 +6,4 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 echo "Pivan pre-push: strict INDEX.md audit"
-python3 scripts/agent/rh-index-audit.py
+pivan-harness index-audit

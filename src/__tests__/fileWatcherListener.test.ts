@@ -128,7 +128,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
     handlers["file-changed"]?.({
-      payload: { path: "/ws/scripts/ci/run-script-tests.sh", kind: "modified" },
+      payload: { path: "/ws/pivan-harness script-tests", kind: "modified" },
     });
     handlers["file-changed"]?.({
       payload: { path: "/ws/repos/repohub-gui/src/App.tsx", kind: "modified" },

@@ -6,18 +6,19 @@ After v<latest>/checklist.md has been updated, call this once to sync the task
 row in INDEX.md and the epic row in README.md. Sources all values from vN/checklist.md files.
 
 Usage:
-    python3 scripts/agent/rh-sync-progress.py <epic-slug> <task-id>
+    pivan-harness sync-progress <epic-slug> <task-id>
 
 Example:
-    python3 scripts/agent/rh-sync-progress.py E0007-repohub-gui T020
+    pivan-harness sync-progress E0007-repohub-gui T020
 """
 
+import os
 import re
 import sys
 from pathlib import Path
 from typing import Optional
 
-WORKSPACE = Path(__file__).resolve().parents[2]
+WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = WORKSPACE / "README.md"
 
 # INDEX.md column layout: | # | Slug | Versions | Progress | Status |

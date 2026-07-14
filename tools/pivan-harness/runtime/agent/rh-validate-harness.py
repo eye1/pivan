@@ -12,17 +12,18 @@ Read-only guardrail for CI and local checks. It validates:
 - INDEX.md does not carry duplicate epic-level **Status:** metadata
 - initiative epics with all terminal tasks are marked ✅ Done in epic.md and README.md
 - perpetual epics remain 🔵 Active — ongoing in epic.md and README.md
-- every task checklist passes scripts/agent/rh-checklist.py verify rules
+- every task checklist passes pivan-harness checklist verify rules
 """
 
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = ROOT / "README.md"
 EPICS = ROOT / "epics"
 AGENTS = ROOT / "AGENTS.md"
@@ -42,7 +43,8 @@ EXPECTED_COMMAND_FILES = [
 
 
 def _load_checklist_module():
-    path = ROOT / "scripts" / "agent" / "rh-checklist.py"
+    runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1]))
+    path = runtime_root / "agent" / "rh-checklist.py"
     spec = importlib.util.spec_from_file_location("rh_checklist", path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Could not load {path}")

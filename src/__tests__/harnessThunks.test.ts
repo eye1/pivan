@@ -189,7 +189,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         toolName: "bash",
         toolInput: {
           command:
-            'python3 scripts/agent/rh-create-task-stub.py epics/E0001-test-epic other-task --title "Other task" --json',
+            'pivan-harness create-task-stub epics/E0001-test-epic other-task --title "Other task" --json',
         },
         resultContent: [
           "warning: leaving unrelated untracked paths uncommitted while publishing task stub:",

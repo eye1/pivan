@@ -2,7 +2,7 @@
 """Create, commit, and publish a minimal Pivan task stub to origin/main.
 
 Usage:
-    python3 scripts/agent/rh-create-task-stub.py epics/E0007-repohub-gui my-task-slug --title "My task" --json
+    pivan-harness create-task-stub epics/E0007-repohub-gui my-task-slug --title "My task" --json
 
 The helper intentionally commits only the new stub files plus generated summary
 files (epic INDEX.md, README.md, epic.md), then pushes immediately to
@@ -13,6 +13,7 @@ expands the task details.
 from __future__ import annotations
 
 import argparse
+import os
 import importlib.util
 import json
 import re
@@ -23,10 +24,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-WORKSPACE = Path(__file__).resolve().parents[2]
-RESERVE_SCRIPT = WORKSPACE / "scripts" / "agent" / "rh-reserve-task-id.py"
-CHECKLIST_SCRIPT = WORKSPACE / "scripts" / "agent" / "rh-checklist.py"
-SYNC_SCRIPT = WORKSPACE / "scripts" / "agent" / "rh-sync-progress.py"
+WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
+RUNTIME_ROOT = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1])).resolve()
+RESERVE_SCRIPT = RUNTIME_ROOT / "agent" / "rh-reserve-task-id.py"
+CHECKLIST_SCRIPT = RUNTIME_ROOT / "agent" / "rh-checklist.py"
+SYNC_SCRIPT = RUNTIME_ROOT / "agent" / "rh-sync-progress.py"
 README = WORKSPACE / "README.md"
 
 
@@ -269,9 +271,9 @@ Expand this stub into the full task plan before any execution starts.
 2. Update `checklist.md` so `## 👉 What's left` and `## Phases` contain the current granular execution checklist; phase names may align with the plan, but checklist action items should not be repeated as plan steps.
 3. Preserve `**Created by:** {safe_creator}` in the checklist metadata block.
 4. Set `**Task creation state:** finalized` in `checklist.md` only after the full plan/checklist/trace expansion is complete.
-5. Run `python3 scripts/agent/rh-checklist.py verify {rel(version_dir / 'checklist.md')}`.
-6. Run `python3 scripts/agent/rh-plan-checklist-lint.py {rel(version_dir)}`.
-7. Run `python3 scripts/agent/rh-sync-progress.py {epic_slug} {task_id}` after expansion.
+5. Run `pivan-harness checklist verify {rel(version_dir / 'checklist.md')}`.
+6. Run `pivan-harness plan-checklist-lint {rel(version_dir)}`.
+7. Run `pivan-harness sync-progress {epic_slug} {task_id}` after expansion.
 
 ## Risk notes
 
@@ -306,13 +308,13 @@ Remote-published stub for `{slug}`. Expand this section with the real task goal 
 - [ ] Replace `v1/plan.md` with the durable contract and high-level implementation strategy, not a copied execution checklist.
 - [ ] Replace this checklist with task-specific phases and granular actionable steps.
 - [ ] Set `**Task creation state:** finalized` in the expanded checklist.
-- [ ] Run `python3 scripts/agent/rh-checklist.py verify {rel(version_dir / 'checklist.md')}`.
-- [ ] Run `python3 scripts/agent/rh-plan-checklist-lint.py {rel(version_dir)}`.
-- [ ] Run `python3 scripts/agent/rh-sync-progress.py {epic_slug} {task_id}`.
+- [ ] Run `pivan-harness checklist verify {rel(version_dir / 'checklist.md')}`.
+- [ ] Run `pivan-harness plan-checklist-lint {rel(version_dir)}`.
+- [ ] Run `pivan-harness sync-progress {epic_slug} {task_id}`.
 
 ## Notes
 
-Created by `scripts/agent/rh-create-task-stub.py`; `**Created by:**` is canonical task creator metadata from workspace `git config user.name`, and task creation state is `creating` until full ticket expansion sets it to `finalized`.
+Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task creator metadata from workspace `git config user.name`, and task creation state is `creating` until full ticket expansion sets it to `finalized`.
 """
 
     trace = f"""← [checklist](checklist.md)

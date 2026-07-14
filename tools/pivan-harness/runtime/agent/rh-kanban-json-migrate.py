@@ -31,10 +31,33 @@ TOP_LEVEL_FIELDS = {
 SENTINELS = {"", "none", "n/a", "na", "pending", "not applicable", "unknown"}
 PR_URL_RE = re.compile(r"https://github\.com/([^/\s;,]+)/([^/\s;,]+)/pull/(\d+)", re.I)
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
+VALIDATION_PROFILES = {"active", "not-started", "terminal", "strict"}
+CORE_HITL_GATES = {"qaManualSmoke", "reviewPr"}
+OPTIONAL_HITL_GATES = {"deployRelease"}
 
 
 class MigrationError(ValueError):
     pass
+
+
+def lifecycle_profile(kanban_path: Path) -> str:
+    """Derive validation strictness from the sibling checklist, failing safe."""
+    checklist = kanban_path.with_name("checklist.md")
+    try:
+        lines = checklist.read_text().splitlines()
+    except OSError:
+        return "strict"
+    status = next(
+        (line[len("## Status:") :].strip() for line in lines if line.startswith("## Status:")),
+        "",
+    )
+    if status == "🟡 In progress":
+        return "active"
+    if status in {"🟡 Not started", "🔵 Proposed"}:
+        return "not-started"
+    if status in {"✅ Done", "❌ Cancelled"}:
+        return "terminal"
+    return "strict"
 
 
 def nullable(value: Any) -> Any:
@@ -225,9 +248,14 @@ def migrate_repositories(raw: dict[str, Any], historical: list[dict[str, Any]]) 
     return repositories
 
 
-def migrate(raw: dict[str, Any]) -> dict[str, Any]:
+def migrate(
+    raw: dict[str, Any],
+    *,
+    profile: str = "strict",
+    diagnostics: list[str] | None = None,
+) -> dict[str, Any]:
     if raw.get("schemaVersion") == SCHEMA_VERSION:
-        validate(raw)
+        validate(raw, profile=profile, diagnostics=diagnostics)
         return deepcopy(raw)
     unknown = set(raw) - (TOP_LEVEL_FIELDS - {"schemaVersion", "repositories", "historicalExecutionEvidence"}) - set(LEGACY_EXECUTION_FIELDS)
     if unknown:
@@ -280,11 +308,20 @@ def migrate(raw: dict[str, Any]) -> dict[str, Any]:
         "warnings": [],
         "historicalExecutionEvidence": historical,
     }
-    validate(result)
+    validate(result, profile=profile, diagnostics=diagnostics)
     return result
 
 
-def validate(data: Any) -> None:
+def validate(
+    data: Any,
+    *,
+    profile: str = "strict",
+    diagnostics: list[str] | None = None,
+) -> None:
+    if profile not in VALIDATION_PROFILES:
+        raise MigrationError(f"unsupported validation profile: {profile!r}")
+    if diagnostics is None:
+        diagnostics = []
     def exact_object(value: Any, keys: set[str], path: str) -> dict[str, Any]:
         if not isinstance(value, dict) or set(value) != keys:
             actual = set(value) if isinstance(value, dict) else set()
@@ -334,9 +371,22 @@ def validate(data: Any) -> None:
 
     hitl = data["hitlGates"]
     if hitl is not None:
-        hitl = exact_object(hitl, {"qaManualSmoke", "reviewPr"}, "hitlGates")
-        if any(not isinstance(hitl[key], bool) for key in hitl):
+        if not isinstance(hitl, dict):
+            raise MigrationError("hitlGates must be an object or null")
+        actual = set(hitl)
+        missing = CORE_HITL_GATES - actual
+        unknown = actual - CORE_HITL_GATES - OPTIONAL_HITL_GATES
+        if missing or (unknown and profile != "active"):
+            raise MigrationError(
+                f"hitlGates schema drift: missing={sorted(missing)}, extra={sorted(unknown)}"
+            )
+        if any(not isinstance(value, bool) for value in hitl.values()):
             raise MigrationError("hitlGates values must be booleans")
+        if unknown:
+            diagnostics.append(
+                "active hitlGates contains forward-compatible boolean gate(s): "
+                + ", ".join(sorted(unknown))
+            )
 
     if not isinstance(data["repositories"], list):
         raise MigrationError("repositories must be an array")
@@ -455,6 +505,7 @@ class Result:
     path: Path
     changed: bool
     evidence: int
+    warnings: tuple[str, ...]
 
 
 def paths_for(root: Path) -> list[Path]:
@@ -468,13 +519,20 @@ def paths_for(root: Path) -> list[Path]:
 
 def run(path: Path, write: bool) -> Result:
     raw = json.loads(path.read_text())
-    migrated = migrate(raw)
+    profile = lifecycle_profile(path)
+    diagnostics: list[str] = []
+    migrated = migrate(raw, profile=profile, diagnostics=diagnostics)
     rendered = json.dumps(migrated, indent=2, ensure_ascii=False) + "\n"
     changed = rendered != path.read_text()
     if write and changed:
         path.write_text(rendered)
-        validate(json.loads(path.read_text()))
-    return Result(path, changed, len(migrated["historicalExecutionEvidence"]))
+        validate(json.loads(path.read_text()), profile=profile)
+    return Result(
+        path,
+        changed,
+        len(migrated["historicalExecutionEvidence"]),
+        tuple(diagnostics),
+    )
 
 
 def main() -> int:
@@ -493,11 +551,19 @@ def main() -> int:
             failures.append(f"{path}: {exc}")
     changed = sum(result.changed for result in results)
     retained = sum(result.evidence for result in results)
+    warnings = [
+        f"{result.path}: {warning}"
+        for result in results
+        for warning in result.warnings
+    ]
     print(f"files: {len(paths)}")
     print(f"valid: {len(results)}")
     print(f"would change: {changed}")
     print(f"written: {changed if args.write else 0}")
     print(f"retained historical execution evidence: {retained}")
+    print(f"warnings: {len(warnings)}")
+    for warning in warnings[:100]:
+        print(f"WARN: {warning}")
     print(f"failures: {len(failures)}")
     for failure in failures[:100]:
         print(f"ERROR: {failure}")

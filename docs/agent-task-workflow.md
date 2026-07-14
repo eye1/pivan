@@ -103,7 +103,7 @@ git fetch origin main && git merge origin/main --no-edit
 Then use the shared helper from the harness checkout with the explicit source worktree:
 
 ```bash
-scripts/agent/rh-task-pr.sh --repo "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-task-slug" --title "T123 — Short task title" --body-file /tmp/pr-body.md
+pivan-harness task-pr --repo "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-task-slug" --title "T123 — Short task title" --body-file /tmp/pr-body.md
 ```
 
 The PR body should include:

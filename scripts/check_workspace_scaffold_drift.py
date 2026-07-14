@@ -22,18 +22,10 @@ REQUIRED_ROOT_FILES = {
 REQUIRED_PREFIXES = (
     ".agents/",
     ".githooks/",
-    "scripts/agent/",
-    "scripts/bootstrap/",
-    "scripts/ci/",
-    "scripts/hygiene/",
 )
 INSPECTED_EXTRA_PREFIXES = (
     ".agents",
     ".githooks",
-    "scripts/agent",
-    "scripts/bootstrap",
-    "scripts/ci",
-    "scripts/hygiene",
     "docs/kanban.schema.json",
     "docs/kanban-json-schema.md",
 )

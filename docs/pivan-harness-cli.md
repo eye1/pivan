@@ -1,0 +1,93 @@
+# Pivan harness CLI and migration manifest
+
+Pivan owns and distributes the operational harness implementation. Workspaces own task/epic state, `.agents/`, root policy, and repo catalogs; they do not carry a `scripts/` implementation tree.
+
+## Installed command
+
+`pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths.
+
+Examples:
+
+```bash
+pivan-harness --workspace /path/to/km-repo-tasks lock epics/E0007-task/T001-task/.lock
+pivan-harness checklist verify epics/E0007-task/T001-task/v1/checklist.md
+pivan-harness validate-harness --scope E0007-task
+pivan-harness task-pr --repo /path/to/source-worktree --title "T001 — Change" --body-file /tmp/pr.md
+pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T001-task/v1/checklist.md
+```
+
+The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `KM_REPO_TASKS_ROOT`, and `PIVAN_HARNESS_RUNTIME_ROOT` for bundled helpers.
+
+## Canonical package layout
+
+- `tools/pivan-harness/cli.py` — standard-library dispatcher and diagnostics.
+- `tools/pivan-harness/runtime/` — installed Python/Bash implementation.
+- `tools/pivan-harness/tests/` — portable pytest suite and fixtures.
+- `/usr/local/share/pivan-harness/` — installer-owned runtime copy.
+- `/usr/local/bin/pivan-harness` — collision-checked Pivan-managed launcher.
+
+The unified installer refuses to replace a non-Pivan launcher. Upgrade replaces only a launcher carrying the Pivan ownership marker. Rollback is performed by reinstalling a compatible earlier Pivan PKG; `doctor` exposes the installed app/runtime version pairing.
+
+## Operational file manifest (20/20)
+
+| Previous workspace path | Pivan runtime path | Named command |
+| --- | --- | --- |
+| `scripts/agent/rh-calc-proposal-cost.py` | `runtime/agent/rh-calc-proposal-cost.py` | `calc-proposal-cost` |
+| `scripts/agent/rh-checklist.py` | `runtime/agent/rh-checklist.py` | `checklist` |
+| `scripts/agent/rh-create-task-stub.py` | `runtime/agent/rh-create-task-stub.py` | `create-task-stub` |
+| `scripts/agent/rh-index-audit.py` | `runtime/agent/rh-index-audit.py` | `index-audit` |
+| `scripts/agent/rh-kanban-json-migrate.py` | `runtime/agent/rh-kanban-json-migrate.py` | `kanban-json-migrate` |
+| `scripts/agent/rh-kanban-terminal-state.py` | `runtime/agent/rh-kanban-terminal-state.py` | `kanban-terminal-state` |
+| `scripts/agent/rh-lock.py` | `runtime/agent/rh-lock.py` | `lock` |
+| `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py` | `pi-session-friction-scan` |
+| `scripts/agent/rh-plan-checklist-lint.py` | `runtime/agent/rh-plan-checklist-lint.py` | `plan-checklist-lint` |
+| `scripts/agent/rh-reserve-task-id.py` | `runtime/agent/rh-reserve-task-id.py` | `reserve-task-id` |
+| `scripts/agent/rh-sync-progress.py` | `runtime/agent/rh-sync-progress.py` | `sync-progress` |
+| `scripts/agent/rh-task-finalize.py` | `runtime/agent/rh-task-finalize.py` | `task-finalize` |
+| `scripts/agent/rh-task-pr.sh` | `runtime/agent/rh-task-pr.sh` | `task-pr` |
+| `scripts/agent/rh-validate-harness.py` | `runtime/agent/rh-validate-harness.py` | `validate-harness-core` |
+| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh` | `bootstrap` |
+| `scripts/ci/run-script-tests.sh` | `runtime/ci/run-script-tests.sh` | `script-tests` |
+| `scripts/ci/scan-open-kanban.sh` | `runtime/ci/scan-open-kanban.sh` | `scan-open-kanban` |
+| `scripts/ci/validate-harness.sh` | `runtime/ci/validate-harness.sh` | `validate-harness` |
+| `scripts/hygiene/rh-dev-process-audit.py` | `runtime/hygiene/rh-dev-process-audit.py` | `dev-process-audit` |
+| `scripts/hygiene/rh-worktree-audit.py` | `runtime/hygiene/rh-worktree-audit.py` | `worktree-audit` |
+
+## Test and fixture manifest (20/20)
+
+All paths move from `scripts/tests/` to `tools/pivan-harness/tests/`:
+
+1. `agent/test_merge_triggered_deploy_policy.py`
+2. `agent/test_rh_calc_proposal_cost.py`
+3. `agent/test_rh_checklist_verify.py`
+4. `agent/test_rh_create_task_stub.py`
+5. `agent/test_rh_dev_process_audit.py`
+6. `agent/test_rh_index_audit.py`
+7. `agent/test_rh_kanban_json_migrate.py`
+8. `agent/test_rh_kanban_terminal_state.py`
+9. `agent/test_rh_lock.py`
+10. `agent/test_rh_pi_session_friction_scan.py`
+11. `agent/test_rh_plan_checklist_lint.py`
+12. `agent/test_rh_reserve_task_id.py`
+13. `agent/test_rh_sync_progress.py`
+14. `agent/test_rh_task_finalize.py`
+15. `agent/test_rh_task_pr.py`
+16. `agent/test_rh_validate_harness.py`
+17. `agent/test_ticket_boundary_policy.py`
+18. `ci/test_harness_workflow.py`
+19. `ci/test_validate_harness_generated_progress_repair.py`
+20. `fixtures/rh-calc-proposal-cost-example.json`
+
+Policy tests read the still-app-maintained workspace scaffold copies of workspace-owned rules. CLI/package tests add explicit/cwd workspace discovery, source-clone independence, dispatch/exit parity, resource discovery, launcher collision, and version diagnostics coverage.
+
+## Caller and dependency cutover
+
+Current live callers are workspace `AGENTS.md`, `.agents/skills/**`, retained hygiene command docs, `.githooks/pre-push`, setup/schema/hygiene docs, Pivan startup readiness/local Check Rust callers, scaffold drift logic, and the workspace script-test workflow. They migrate to `pivan-harness`; historical task evidence remains untouched.
+
+Runtime helpers may read/write only the selected workspace. Sibling helper invocation resolves through `PIVAN_HARNESS_RUNTIME_ROOT`, never through `<workspace>/scripts`. Workspace validity is `AGENTS.md` + `README.md` + `epics/`; a scripts directory is not a marker.
+
+## Validation ownership
+
+Pivan CI owns Ubuntu Python/pytest coverage for the portable package, Bash syntax plus macOS Bash 3.2 compatibility checks, Node/Rust guardrails, and package resource tests. macOS validation builds an unsigned local unified installer, verifies launcher collision behavior in an isolated prefix, installs the packaged command, and runs lifecycle fixtures with the Pivan source checkout unavailable.
+
+Cutover order is strict: merge Pivan implementation, obtain explicit release publication authorization, publish/checksum/install-verify the compatible PKG, then merge workspace caller/removal changes. Before that release gate, the workspace-removal PR remains open. A compatible previous PKG plus the pre-removal workspace commit is the rollback pair.

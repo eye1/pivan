@@ -7,7 +7,8 @@ set -euo pipefail
 # harness structure/data corruption. Direct/manual callers keep the strict exit
 # status so routing and scheduled diagnostics can still fail loudly when desired.
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT="${PIVAN_WORKSPACE_ROOT:-$(pwd -P)}"
+RUNTIME_ROOT="${PIVAN_HARNESS_RUNTIME_ROOT:-$ROOT/scripts}"
 cd "$ROOT"
 
 SCAN_SCOPE=()
@@ -88,7 +89,7 @@ while [ "$#" -gt 0 ]; do
       break
       ;;
     *)
-      echo "usage: scripts/ci/scan-open-kanban.sh [--scope <epic-or-task> ...]" >&2
+      echo "usage: pivan-harness scan-open-kanban [--scope <epic-or-task> ...]" >&2
       exit 2
       ;;
   esac
@@ -186,10 +187,10 @@ fi
 
 if [ "$SCOPE_MODE" -eq 1 ]; then
   if [ ${#SCAN_SCOPE[@]} -gt 0 ]; then
-    exec python3 scripts/agent/rh-kanban-terminal-state.py --scan-open . --scope "${SCAN_SCOPE[@]}"
+    exec python3 "$RUNTIME_ROOT/agent/rh-kanban-terminal-state.py" --scan-open . --scope "${SCAN_SCOPE[@]}"
   else
-    exec python3 scripts/agent/rh-kanban-terminal-state.py --scan-open . --scope
+    exec python3 "$RUNTIME_ROOT/agent/rh-kanban-terminal-state.py" --scan-open . --scope
   fi
 else
-  exec python3 scripts/agent/rh-kanban-terminal-state.py --scan-open .
+  exec python3 "$RUNTIME_ROOT/agent/rh-kanban-terminal-state.py" --scan-open .
 fi

@@ -91,7 +91,7 @@ Update the active/latest checklist so a fresh session can resume from the top:
 After every checklist edit, run:
 
 ```bash
-python3 scripts/agent/rh-checklist.py verify <path>
+pivan-harness checklist verify <path>
 ```
 
 The verifier is schema/readiness only and never writes. It rejects active/open checklists where `## 👉 What's left` marks a phase complete while that phase body still has unchecked items.
@@ -101,7 +101,7 @@ The verifier is schema/readiness only and never writes. It rejects active/open c
 For dispatcher-managed Kanban runs whose `kanban.json` is or will become `succeeded`, `needs-operator`, `failed`, `blocked`, `Done evidence pending`, `PR open`, `CI failed`, `Validation failed`, or `close-eligible`, run and route by:
 
 ```bash
-python3 scripts/agent/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <task>/tmp/pr-<number>.json]
+pivan-harness kanban-terminal-state --soft-exit <task-or-vN-path> [--pr-json <task>/tmp/pr-<number>.json]
 ```
 
 PR metadata JSON is scratch; do not place it next to `plan.md`, `checklist.md`, or `trace.md` in the `vN/` root. For a Kanban task, pass current PR JSON whenever available: merged metadata is authoritative over stale scheduler text such as `PR open`, so rerun the verifier rather than manually repairing that stale wording. The `done` transition records `Done evidence pending`; finalization normalizes it to `Complete`.
@@ -115,7 +115,7 @@ PR metadata JSON is scratch; do not place it next to `plan.md`, `checklist.md`, 
 After checklist verification, run exactly one generated-progress sync:
 
 ```bash
-python3 scripts/agent/rh-sync-progress.py <epic-slug> <task-id>
+pivan-harness sync-progress <epic-slug> <task-id>
 ```
 
 Do not manually edit generated task rows in `INDEX.md`, epic rows in `README.md`, or canonical epic status in `epic.md`.

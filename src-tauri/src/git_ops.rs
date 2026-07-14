@@ -775,9 +775,9 @@ fn regenerate_generated_summary_paths(
 
     for (epic_slug, task_id) in sync_targets {
         run_sync_progress(repo_root, &epic_slug, &task_id)?;
-        report.commands.push(format!(
-            "python3 scripts/agent/rh-sync-progress.py {epic_slug} {task_id}"
-        ));
+        report
+            .commands
+            .push(format!("pivan-harness sync-progress {epic_slug} {task_id}"));
     }
     Ok(())
 }
@@ -1643,9 +1643,9 @@ fn resolve_generated_summary_conflict_set(
     let mut stage_paths = plan.safe_paths.iter().cloned().collect::<BTreeSet<_>>();
     for (epic_slug, task_id) in sync_targets {
         run_sync_progress(repo_root, &epic_slug, &task_id)?;
-        report.commands.push(format!(
-            "python3 scripts/agent/rh-sync-progress.py {epic_slug} {task_id}"
-        ));
+        report
+            .commands
+            .push(format!("pivan-harness sync-progress {epic_slug} {task_id}"));
         stage_paths.insert("README.md".to_string());
         stage_paths.insert(format!("epics/{epic_slug}/INDEX.md"));
         stage_paths.insert(format!("epics/{epic_slug}/epic.md"));
@@ -1853,26 +1853,41 @@ fn task_dir_has_versioned_checklist(task_dir: &Path) -> Result<bool, String> {
     Ok(false)
 }
 
-fn run_sync_progress(repo_root: &Path, epic_slug: &str, task_id: &str) -> Result<(), String> {
-    let script = repo_root.join("scripts/agent/rh-sync-progress.py");
-    if !script.is_file() {
-        return Err(format!(
-            "Cannot regenerate generated conflict paths because {} is missing",
-            script.display()
-        ));
+fn pivan_harness_cli(_repo_root: &Path) -> Option<PathBuf> {
+    #[cfg(test)]
+    {
+        let fixture = _repo_root.join(".test-bin/pivan-harness");
+        if fixture.is_file() {
+            return Some(fixture);
+        }
     }
-    let output = Command::new("python3")
+    crate::exec_env::resolved_path("pivan-harness").map(PathBuf::from)
+}
+
+fn run_sync_progress(repo_root: &Path, epic_slug: &str, task_id: &str) -> Result<(), String> {
+    let Some(cli) = pivan_harness_cli(repo_root) else {
+        return Err("Cannot regenerate generated conflict paths because the installed pivan-harness CLI is missing".to_string());
+    };
+    let workspace = repo_root.display().to_string();
+    let output = Command::new(cli)
         .current_dir(repo_root)
-        .args(["scripts/agent/rh-sync-progress.py", epic_slug, task_id])
+        .env("PATH", crate::exec_env::augmented_path())
+        .args([
+            "--workspace",
+            &workspace,
+            "sync-progress",
+            epic_slug,
+            task_id,
+        ])
         .output()
         .map_err(|err| {
-            format!("Failed to run rh-sync-progress.py for {epic_slug} {task_id}: {err}")
+            format!("Failed to run pivan-harness sync-progress for {epic_slug} {task_id}: {err}")
         })?;
     if output.status.success() {
         Ok(())
     } else {
         Err(format!(
-            "rh-sync-progress.py failed for {epic_slug} {task_id}: {}{}",
+            "pivan-harness sync-progress failed for {epic_slug} {task_id}: {}{}",
             String::from_utf8_lossy(&output.stderr).trim(),
             String::from_utf8_lossy(&output.stdout).trim()
         ))
@@ -3566,12 +3581,12 @@ mod tests {
     fn test_generated_conflict_autoresolver_refuses_to_stage_regenerated_markers() {
         let workspace = init_generated_sync_workspace();
         fs::write(
-            workspace.path().join("scripts/agent/rh-sync-progress.py"),
+            workspace.path().join(".test-bin/pivan-harness"),
             r##"#!/usr/bin/env python3
 import sys
 from pathlib import Path
 root = Path.cwd()
-epic, task = sys.argv[1], sys.argv[2]
+epic, task = sys.argv[-2], sys.argv[-1]
 epic_dir = root / "epics" / epic
 (root / "README.md").write_text(f"# Workspace\n\nsynced {epic} {task}\n")
 (epic_dir / "INDEX.md").write_text("# Index\n\n<<<<<<< ours\nstale generated row\n=======\nnew generated row\n>>>>>>> theirs\n")
@@ -4069,14 +4084,15 @@ print(f"synced {epic} {task}")
     }
 
     fn write_fake_sync_script(workspace_root: &Path) {
-        fs::create_dir_all(workspace_root.join("scripts/agent")).unwrap();
+        fs::create_dir_all(workspace_root.join(".test-bin")).unwrap();
+        let script = workspace_root.join(".test-bin/pivan-harness");
         fs::write(
-            workspace_root.join("scripts/agent/rh-sync-progress.py"),
+            &script,
             r##"#!/usr/bin/env python3
 import sys
 from pathlib import Path
 root = Path.cwd()
-epic, task = sys.argv[1], sys.argv[2]
+epic, task = sys.argv[-2], sys.argv[-1]
 epic_dir = root / "epics" / epic
 (root / "README.md").write_text(f"# Workspace\n\nsynced {epic} {task}\n")
 (epic_dir / "INDEX.md").write_text(f"# Index\n\nsynced {epic} {task}\n")
@@ -4085,12 +4101,15 @@ print(f"synced {epic} {task}")
 "##,
         )
         .unwrap();
+        let mut permissions = fs::metadata(&script).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+        fs::set_permissions(&script, permissions).unwrap();
     }
 
     fn init_workspace(with_repos_dir: bool) -> TempDir {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir_all(dir.path().join("epics")).unwrap();
-        fs::create_dir_all(dir.path().join("scripts/agent")).unwrap();
+        fs::create_dir_all(dir.path().join(".agents/skills")).unwrap();
         if with_repos_dir {
             fs::create_dir_all(dir.path().join("repos")).unwrap();
         }

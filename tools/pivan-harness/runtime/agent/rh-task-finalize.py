@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -72,7 +73,7 @@ def find_workspace(path: Path) -> Path:
     if current.is_file():
         current = current.parent
     for candidate in [current, *current.parents]:
-        if (candidate / "scripts").is_dir() and (candidate / "epics").is_dir():
+        if (candidate / "AGENTS.md").is_file() and (candidate / "README.md").is_file() and (candidate / "epics").is_dir():
             return candidate
     raise FinalizeError(f"could not find workspace root for {path}")
 
@@ -114,6 +115,11 @@ def resolve_context(input_path: Path) -> FinalizeContext:
     )
 
 
+
+def runtime_script(relative: str) -> str:
+    root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1]))
+    return str((root / relative).resolve())
+
 def run_command(ctx: FinalizeContext, args: list[str]) -> CommandResult:
     completed = subprocess.run(
         args,
@@ -123,17 +129,6 @@ def run_command(ctx: FinalizeContext, args: list[str]) -> CommandResult:
         check=False,
     )
     return CommandResult(args, completed.returncode, completed.stdout, completed.stderr)
-
-
-def read_checklist_status(path: Path) -> str | None:
-    if not path.is_file():
-        return None
-    for line in path.read_text().splitlines():
-        if line.startswith("## Status:"):
-            return line[len("## Status:") :].strip()
-        if line.startswith("**Status:**"):
-            return line[len("**Status:**") :].strip()
-    return None
 
 
 def checklist_has_unchecked_phase_items(path: Path) -> bool:
@@ -276,7 +271,7 @@ def set_kanban_done(path: Path) -> bool:
     if not isinstance(transitions, list):
         raise FinalizeError(f"kanban.json transitions must be an array before finalization: {path}")
 
-    note = "deterministic finalization tail completed by scripts/agent/rh-task-finalize.py"
+    note = "deterministic finalization tail completed by pivan-harness task-finalize"
     transition_reason = "finalize helper — task closed"
     already_recorded = any(
         isinstance(item, dict)
@@ -307,7 +302,7 @@ def set_kanban_done(path: Path) -> bool:
     metadata["handoffNextAction"] = "Task closed; no further action."
     metadata["handoffEvidence"] = append_evidence_note(metadata.get("handoffEvidence"), note)
     scheduler["runState"] = "succeeded"
-    scheduler["lastOutcome"] = append_evidence_note(scheduler.get("lastOutcome"), "task finalized and closed by scripts/agent/rh-task-finalize.py")
+    scheduler["lastOutcome"] = append_evidence_note(scheduler.get("lastOutcome"), "task finalized and closed by pivan-harness task-finalize")
     new_text = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
     if new_text != text:
         path.write_text(new_text)
@@ -321,7 +316,7 @@ def parse_terminal_result(output: str) -> str | None:
 
 
 def verify_checklist(ctx: FinalizeContext, result: FinalizeResult) -> bool:
-    command = run_command(ctx, ["python3", "scripts/agent/rh-checklist.py", "verify", str(ctx.checklist_path)])
+    command = run_command(ctx, ["python3", runtime_script("agent/rh-checklist.py"), "verify", str(ctx.checklist_path)])
     result.commands.append(command)
     if command.returncode != 0:
         detail = (command.stderr or command.stdout).strip() or "checklist verification failed"
@@ -336,7 +331,7 @@ def run_terminal_verifier(ctx: FinalizeContext, pr_json: Path | None, result: Fi
     # supplied: there is no kanban.json to reconcile in that path.
     if ctx.kanban_path is None:
         return None
-    args = ["python3", "scripts/agent/rh-kanban-terminal-state.py", "--soft-exit", str(ctx.version_dir)]
+    args = ["python3", runtime_script("agent/rh-kanban-terminal-state.py"), "--soft-exit", str(ctx.version_dir)]
     if pr_json is not None:
         args.extend(["--pr-json", str(pr_json)])
     command = run_command(ctx, args)
@@ -352,7 +347,7 @@ def run_terminal_verifier(ctx: FinalizeContext, pr_json: Path | None, result: Fi
 
 def run_index_row_sync(ctx: FinalizeContext, result: FinalizeResult) -> bool:
     """Sync the closing task's canonical INDEX.md row from checklist state before lock removal."""
-    command = run_command(ctx, ["python3", "scripts/agent/rh-sync-progress.py", ctx.epic_slug, ctx.task_id])
+    command = run_command(ctx, ["python3", runtime_script("agent/rh-sync-progress.py"), ctx.epic_slug, ctx.task_id])
     result.commands.append(command)
     if command.returncode != 0:
         detail = (command.stderr or command.stdout).strip() or "INDEX.md row sync failed"
@@ -370,7 +365,40 @@ def remove_lock(ctx: FinalizeContext, result: FinalizeResult) -> None:
         result.changed.append("lock already absent")
 
 
-def finalize(ctx: FinalizeContext, *, close_authorized: bool, pr_json: Path | None = None, dry_run: bool = False) -> FinalizeResult:
+def resolve_current_owner(ctx: FinalizeContext, result: FinalizeResult) -> str:
+    command = run_command(ctx, ["git", "config", "user.name"])
+    result.commands.append(command)
+    owner = command.stdout.strip()
+    return owner or os.environ.get("USER", "unknown")
+
+
+def verify_lock_owner(ctx: FinalizeContext, result: FinalizeResult, current_owner: str | None) -> bool:
+    if not ctx.lock_path.exists():
+        return True
+    try:
+        lock = json.loads(ctx.lock_path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        result.blockers.append(f"invalid task lock at {ctx.lock_path}: {exc}")
+        return False
+    lock_owner = lock.get("owner") if isinstance(lock, dict) else None
+    if not isinstance(lock_owner, str) or not lock_owner.strip():
+        result.blockers.append(f"invalid task lock owner at {ctx.lock_path}")
+        return False
+    owner = current_owner or resolve_current_owner(ctx, result)
+    if lock_owner != owner:
+        result.blockers.append(f"task lock is owned by {lock_owner}, not {owner}")
+        return False
+    return True
+
+
+def finalize(
+    ctx: FinalizeContext,
+    *,
+    close_authorized: bool,
+    pr_json: Path | None = None,
+    dry_run: bool = False,
+    current_owner: str | None = None,
+) -> FinalizeResult:
     result = FinalizeResult(outcome="failed")
 
     if not ctx.checklist_path.is_file():
@@ -383,7 +411,6 @@ def finalize(ctx: FinalizeContext, *, close_authorized: bool, pr_json: Path | No
         return result
 
     terminal = run_terminal_verifier(ctx, pr_json, result)
-    status = read_checklist_status(ctx.checklist_path) or ""
 
     if terminal in {"needs-operator", "blocked", "failed", "safe-to-continue"}:
         result.outcome = terminal
@@ -397,13 +424,12 @@ def finalize(ctx: FinalizeContext, *, close_authorized: bool, pr_json: Path | No
         result.next_action = "Run only after final task-state sweep, evidence review, and required close authorization; pass --close-authorized."
         return result
 
-    if terminal is None:
-        if not status.startswith(DONE_STATUS):
-            result.outcome = "needs-operator"
-            result.blockers.append("non-Kanban finalization requires checklist already marked ✅ Done")
-            result.next_action = "Complete the close ceremony status update, then rerun finalization."
-            return result
-    elif terminal != "close-eligible":
+    if not verify_lock_owner(ctx, result, current_owner):
+        result.outcome = "blocked"
+        result.next_action = "Resolve or explicitly force-claim the task lock before finalization."
+        return result
+
+    if terminal is not None and terminal != "close-eligible":
         result.outcome = terminal or "failed"
         result.blockers.append(f"terminal verifier returned {terminal or 'no result'}")
         result.next_action = "Resolve verifier output before finalization."

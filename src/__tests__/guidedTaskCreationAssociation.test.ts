@@ -18,7 +18,7 @@ const workspace = makeWorkspaceSummary({
   epics: [makePivanEpicWithTasks([task], { id: "E0007", slug: "repohub-gui" })],
 });
 const command =
-  'python3 scripts/agent/rh-create-task-stub.py epics/E0007-repohub-gui guided-session-association --title "Guided session association" --json';
+  'pivan-harness create-task-stub epics/E0007-repohub-gui guided-session-association --title "Guided session association" --json';
 const result = JSON.stringify({
   task_id: "T553",
   task_dir: TASK_PATH,
@@ -66,7 +66,7 @@ describe("validateGuidedTaskCreationEvidence", () => {
     ["arbitrary tool", { toolName: "read" }],
     [
       "non-canonical helper path",
-      { toolInput: { command: command.replace("scripts/agent/", "tmp/") } },
+      { toolInput: { command: command.replace("pivan-harness", "tmp/pivan-harness") } },
     ],
     ["chained shell command", { toolInput: { command: `${command} && echo ok` } }],
     ["missing json flag", { toolInput: { command: command.replace(" --json", "") } }],

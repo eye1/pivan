@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT="${PIVAN_WORKSPACE_ROOT:-$(pwd -P)}"
+RUNTIME_ROOT="${PIVAN_HARNESS_RUNTIME_ROOT:-$ROOT/scripts}"
 cd "$ROOT"
 
 AUDIT_SCOPE=()
@@ -155,27 +156,35 @@ PY
   rm -f "$scope_file"
 fi
 
+index_audit() {
+  if [ "$REPAIR_GENERATED_PROGRESS" -eq 1 ]; then
+    python3 "$RUNTIME_ROOT/agent/rh-index-audit.py" --strict-active-progress "$@"
+  else
+    python3 "$RUNTIME_ROOT/agent/rh-index-audit.py" "$@"
+  fi
+}
+
 run_index_audit() {
   if [ "$SCOPE_MODE" -eq 1 ]; then
     if [ ${#AUDIT_SCOPE[@]} -gt 0 ]; then
-      python3 scripts/agent/rh-index-audit.py --scope "${AUDIT_SCOPE[@]}"
+      index_audit --scope "${AUDIT_SCOPE[@]}"
     else
-      python3 scripts/agent/rh-index-audit.py --scope
+      index_audit --scope
     fi
   else
-    python3 scripts/agent/rh-index-audit.py
+    index_audit
   fi
 }
 
 repair_index_audit() {
   if [ "$SCOPE_MODE" -eq 1 ]; then
     if [ ${#AUDIT_SCOPE[@]} -gt 0 ]; then
-      python3 scripts/agent/rh-index-audit.py --repair --scope "${AUDIT_SCOPE[@]}"
+      python3 "$RUNTIME_ROOT/agent/rh-index-audit.py" --repair --scope "${AUDIT_SCOPE[@]}"
     else
-      python3 scripts/agent/rh-index-audit.py --repair --scope
+      python3 "$RUNTIME_ROOT/agent/rh-index-audit.py" --repair --scope
     fi
   else
-    python3 scripts/agent/rh-index-audit.py --repair
+    python3 "$RUNTIME_ROOT/agent/rh-index-audit.py" --repair
   fi
 }
 
@@ -223,16 +232,16 @@ print_generated_progress_fallback() {
   echo "Repair locally with:" >&2
   if [ "$SCOPE_MODE" -eq 1 ]; then
     if [ ${#AUDIT_SCOPE[@]} -gt 0 ]; then
-      printf '  scripts/ci/validate-harness.sh --repair-generated-progress --scope' >&2
+      printf '  pivan-harness validate-harness --repair-generated-progress --scope' >&2
       for value in "${AUDIT_SCOPE[@]}"; do
         printf ' %s' "$value" >&2
       done
       printf '\n' >&2
     else
-      echo "  scripts/ci/validate-harness.sh --repair-generated-progress --scope" >&2
+      echo "  pivan-harness validate-harness --repair-generated-progress --scope" >&2
     fi
   else
-    echo "  scripts/ci/validate-harness.sh --repair-generated-progress" >&2
+    echo "  pivan-harness validate-harness --repair-generated-progress" >&2
   fi
   echo "Changed generated files:" >&2
   git diff --name-only >&2 || true
@@ -260,12 +269,12 @@ if [ "$audit_status" -ne 0 ]; then
   run_index_audit
 fi
 
-python3 scripts/agent/rh-kanban-json-migrate.py . --check
+python3 "$RUNTIME_ROOT/agent/rh-kanban-json-migrate.py" . --check
 
 if [ ${#VALIDATE_ARGS[@]} -gt 0 ]; then
-  python3 scripts/agent/rh-validate-harness.py "${VALIDATE_ARGS[@]}"
+  python3 "$RUNTIME_ROOT/agent/rh-validate-harness.py" "${VALIDATE_ARGS[@]}"
 else
-  python3 scripts/agent/rh-validate-harness.py
+  python3 "$RUNTIME_ROOT/agent/rh-validate-harness.py"
 fi
 
 if [ "$REPAIRED_GENERATED_PROGRESS" -eq 1 ]; then

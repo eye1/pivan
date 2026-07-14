@@ -13,7 +13,7 @@ Promote only when the fix targets a T1/T2 harness layer. Task/epic-scoped findin
 Before writing files, reserve the ID atomically:
 
 ```bash
-python3 scripts/agent/rh-reserve-task-id.py epics/E0001-harness-improvements <slug> --json
+pivan-harness reserve-task-id epics/E0001-harness-improvements <slug> --json
 ```
 
 Use the returned `task_id`, `task_dir`, and `version_dir`; do not scan/increment task IDs manually. Stop on allocator errors, including duplicate IDs or invalid slugs. Resolve the creator with workspace `git config user.name` and stop if it is unavailable; proposal checklists in `creating` state must include non-empty `**Created by:**` before verification.
@@ -66,7 +66,7 @@ For T1, justify universality instead: `applies to all epics, not scoped to a sin
 |---|---|---|---|
 | <description> | <file> | T1/T2/T3 | ±N tokens |
 
-Session cost delta: computed by `python3 scripts/agent/rh-calc-proposal-cost.py <input.json> --format markdown`
+Session cost delta: computed by `pivan-harness calc-proposal-cost <input.json> --format markdown`
 Clarity impact: ±N turns/session × T1/T2/T3
 Operator time delta: <positive / neutral / negative> — <reason>
 Decision: <ship / don't ship / needs redesign>
@@ -82,8 +82,8 @@ Tier reference after the operational command-to-skill migration:
 
 ## Cost-script rule
 
-For new E0001 proposal cost, do not do arithmetic manually. Create a small JSON input and run `python3 scripts/agent/rh-calc-proposal-cost.py <input.json>` or `--stdin`. If structured `from`/`to` token inputs are missing, state that cost is unavailable pending script input rather than guessing.
+For new E0001 proposal cost, do not do arithmetic manually. Create a small JSON input and run `pivan-harness calc-proposal-cost <input.json>` or `--stdin`. If structured `from`/`to` token inputs are missing, state that cost is unavailable pending script input rather than guessing.
 
 ## Stub creation
 
-`scripts/agent/rh-pi-session-friction-scan.py` is scan/report only and must not create proposal stubs, reserve task IDs, compute proposal costs, or mutate task state. When a scan surfaces a harness-scope finding, create the E0001 proposal through the normal Pivan task workflow and this helper's stub shape/cost-script rules; the operator still reviews layer + cost before implementation.
+`pivan-harness pi-session-friction-scan` is scan/report only and must not create proposal stubs, reserve task IDs, compute proposal costs, or mutate task state. When a scan surfaces a harness-scope finding, create the E0001 proposal through the normal Pivan task workflow and this helper's stub shape/cost-script rules; the operator still reviews layer + cost before implementation.

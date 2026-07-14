@@ -167,7 +167,7 @@ const readyPrerequisiteReport = {
       severity: "required",
       status: "passed",
       explanation: "Harness validation passed.",
-      command: "python3 scripts/agent/rh-validate-harness.py",
+      command: "pivan-harness validate-harness-core",
       outputSummary: "valid",
       remediationCommand: null,
       docsUrl: "https://example.com/harness",
@@ -334,13 +334,13 @@ describe("WorkspaceSetupWizard", () => {
           exists: false,
         },
         {
-          label: "scripts/agent/ or .agents/commands/",
+          label: ".agents/skills/",
           path: "/not-a-workspace/scripts/agent or /not-a-workspace/.agents/commands",
           kind: "directory",
           exists: false,
         },
       ],
-      errors: ["Missing file AGENTS.md", "Missing directory scripts/agent/ or .agents/commands/"],
+      errors: ["Missing file AGENTS.md", "Missing directory .agents/skills/"],
     });
 
     mockPickWorkspaceRoot.mockResolvedValue("/not-a-workspace");
@@ -351,7 +351,7 @@ describe("WorkspaceSetupWizard", () => {
 
     await screen.findByText("This folder is not a compatible Pivan workspace yet.");
     expect(screen.getByText("AGENTS.md")).toBeTruthy();
-    expect(screen.getByText("scripts/agent/ or .agents/commands/")).toBeTruthy();
+    expect(screen.getByText(".agents/skills/")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Use this workspace" })).toBeDisabled();
     expect(mockSelectWorkspaceRoot).not.toHaveBeenCalled();
     expect(mockRunPrerequisiteChecks).toHaveBeenCalledTimes(1);

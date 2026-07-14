@@ -198,7 +198,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("single Pivan Kanban task-run session");
     expect(prompt).toContain("Run contract:");
     expect(prompt).toContain("HITL gate selection:");
-    expect(prompt).toContain("scripts/agent/rh-task-pr.sh --repo <source-worktree> --title");
+    expect(prompt).toContain("pivan-harness task-pr --repo <source-worktree> --title");
     expect(prompt).toContain("## Pivan task\n\n- Task: T148 — pi-rpc-scheduler-poc");
     expect(
       buildKanbanRunningResumePrompt({
@@ -285,7 +285,7 @@ describe("kanbanScheduler", () => {
       "absolute paths under the app-owned Application Support worktree root",
     );
     expect(prompt).toContain("legacy repos/_worktrees roots remain discoverable");
-    expect(prompt).toContain("scripts/agent/rh-task-pr.sh --repo <source-worktree> --title");
+    expect(prompt).toContain("pivan-harness task-pr --repo <source-worktree> --title");
     expect(prompt).toContain("without gh pr create --json");
     expect(prompt).toContain("gh pr view --json");
     expect(prompt).toContain("For E0007 GUI source changes");
@@ -331,9 +331,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("exact next action/gate");
     expect(prompt).toContain("Terminalization:");
     expect(prompt).toContain("Do not leave terminal states in Coding");
-    expect(prompt).toContain(
-      "python3 scripts/agent/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path>",
-    );
+    expect(prompt).toContain("pivan-harness kanban-terminal-state --soft-exit <task-or-vN-path>");
     expect(prompt).not.toContain("python3 scripts/rh-kanban-terminal-state.py --soft-exit");
     expect(prompt).toContain("RESULT close-eligible");
     expect(prompt).toContain("RESULT needs-operator, failed, or blocked");

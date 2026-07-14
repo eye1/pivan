@@ -1,0 +1,120 @@
+"""Tests for rh-plan-checklist-lint.py."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[4]
+HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
+LINT_SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-plan-checklist-lint.py"
+
+
+PLAN_DUPLICATED = """← [checklist](checklist.md)
+
+# Plan — Duplicated Steps (v1)
+
+## Implementation approach
+
+### Phase 1 — Setup
+
+1. Inspect the current helper wording and record exact duplicate sources.
+2. Update task creation guidance so plans stop mirroring checklist steps.
+
+### Phase 2 — Validation
+
+1. Run focused tests for the new lint helper.
+"""
+
+
+PLAN_CONCISE = """← [checklist](checklist.md)
+
+# Plan — Concise Contract (v1)
+
+## Desired outcome
+
+Plans preserve the durable contract and high-level strategy while checklists own current action state.
+
+## Implementation approach
+
+| Phase | Intent |
+|---|---|
+| Phase 1 — Setup | Identify the current guidance and define the corrected artifact contract. |
+| Phase 2 — Validation | Prove the task-specific lint catches mirrored action steps without scanning history. |
+"""
+
+
+CHECKLIST = """# Task T999 — Example
+← [E0001-harness-improvements](../../INDEX.md)
+→ [v1 plan](plan.md) · [v1 trace](trace.md)
+
+## Status: 🟡 In progress
+**Epic:** E0001-harness-improvements
+**Progress:** ░░░░░░░░░░ 0%
+
+## 👉 What's left
+
+- [ ] Phase 1 — Setup.
+- [ ] Phase 2 — Validation.
+
+## Goal
+
+Exercise the lint helper.
+
+## Phases
+
+### Phase 1 — Setup
+- [ ] Inspect the current helper wording and record exact duplicate sources.
+- [ ] Update task creation guidance so plans stop mirroring checklist steps.
+
+### Phase 2 — Validation
+- [ ] Run focused tests for the new lint helper.
+"""
+
+
+def _write_pair(tmp_path: Path, plan: str = PLAN_CONCISE, checklist: str = CHECKLIST) -> Path:
+    version = tmp_path / "v1"
+    version.mkdir()
+    (version / "plan.md").write_text(plan)
+    (version / "checklist.md").write_text(checklist)
+    return version
+
+
+def _lint(target: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(LINT_SCRIPT), str(target)],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_rejects_plan_list_items_that_duplicate_checklist_actions(tmp_path: Path):
+    version = _write_pair(tmp_path, plan=PLAN_DUPLICATED)
+    result = _lint(version)
+    assert result.returncode == 1
+    assert "RPL1" in result.stderr
+    assert "plan line" in result.stderr
+    assert "Inspect the current helper wording" in result.stderr
+
+
+def test_accepts_concise_plan_with_shared_phase_names_but_no_action_step_mirror(tmp_path: Path):
+    version = _write_pair(tmp_path, plan=PLAN_CONCISE)
+    result = _lint(version)
+    assert result.returncode == 0, result.stderr
+    assert "plan/checklist action-step split valid" in result.stdout
+
+
+def test_accepts_plan_path_as_target(tmp_path: Path):
+    version = _write_pair(tmp_path, plan=PLAN_CONCISE)
+    result = _lint(version / "plan.md")
+    assert result.returncode == 0, result.stderr
+
+
+def test_missing_pair_returns_usage_error(tmp_path: Path):
+    plan = tmp_path / "plan.md"
+    plan.write_text(PLAN_CONCISE)
+    result = _lint(plan)
+    assert result.returncode == 2
+    assert "missing required file" in result.stderr

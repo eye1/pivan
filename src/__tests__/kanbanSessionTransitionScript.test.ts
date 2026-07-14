@@ -120,23 +120,28 @@ describe("kanban_session_transition.py", () => {
     const workspace = join(root, "workspace");
     const dir = join(workspace, "epics", "E9999-fixture", "T999-fixture", "v1");
     mkdirSync(dir, { recursive: true });
-    mkdirSync(join(workspace, "scripts", "agent"), { recursive: true });
-    writeFileSync(
-      join(workspace, "scripts", "agent", "rh-sync-progress.py"),
-      "#!/usr/bin/env python3\n",
-    );
+    mkdirSync(join(workspace, ".agents", "skills"), { recursive: true });
+    writeFileSync(join(workspace, "AGENTS.md"), "# rules\n");
+    writeFileSync(join(workspace, "README.md"), "# workspace\n");
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "pivan-harness"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const kanbanPath = writeFixtureKanban(dir);
 
-    execFileSync("python3", [
-      scriptPath,
-      dir,
-      "--phase",
-      "done",
-      "--next-action",
-      "Run finalization.",
-      "--evidence",
-      "Merged PR evidence is recorded.",
-    ]);
+    execFileSync(
+      "python3",
+      [
+        scriptPath,
+        dir,
+        "--phase",
+        "done",
+        "--next-action",
+        "Run finalization.",
+        "--evidence",
+        "Merged PR evidence is recorded.",
+      ],
+      { env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` } },
+    );
 
     const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
     expect(content.currentLane).toBe("Done");

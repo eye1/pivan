@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Installed dispatcher for Pivan-owned harness tooling."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+CLI_NAME = "pivan-harness"
+RUNTIME_ROOT = Path(__file__).resolve().parent / "runtime"
+PACKAGE_ROOT = Path(__file__).resolve().parent
+
+COMMANDS = {
+    "calc-proposal-cost": "agent/rh-calc-proposal-cost.py",
+    "checklist": "agent/rh-checklist.py",
+    "create-task-stub": "agent/rh-create-task-stub.py",
+    "index-audit": "agent/rh-index-audit.py",
+    "kanban-json-migrate": "agent/rh-kanban-json-migrate.py",
+    "kanban-terminal-state": "agent/rh-kanban-terminal-state.py",
+    "lock": "agent/rh-lock.py",
+    "pi-session-friction-scan": "agent/rh-pi-session-friction-scan.py",
+    "plan-checklist-lint": "agent/rh-plan-checklist-lint.py",
+    "reserve-task-id": "agent/rh-reserve-task-id.py",
+    "sync-progress": "agent/rh-sync-progress.py",
+    "task-finalize": "agent/rh-task-finalize.py",
+    "task-pr": "agent/rh-task-pr.sh",
+    "validate-harness-core": "agent/rh-validate-harness.py",
+    "bootstrap": "bootstrap/bootstrap-pivan-machine.sh",
+    "script-tests": "ci/run-script-tests.sh",
+    "scan-open-kanban": "ci/scan-open-kanban.sh",
+    "validate-harness": "ci/validate-harness.sh",
+    "dev-process-audit": "hygiene/rh-dev-process-audit.py",
+    "worktree-audit": "hygiene/rh-worktree-audit.py",
+}
+
+
+def version() -> str:
+    version_file = PACKAGE_ROOT / "VERSION"
+    if version_file.is_file():
+        value = version_file.read_text(encoding="utf-8").strip()
+        if value:
+            return value
+    for parent in PACKAGE_ROOT.parents:
+        package_json = parent / "package.json"
+        if package_json.is_file():
+            try:
+                return str(json.loads(package_json.read_text(encoding="utf-8"))["version"])
+            except (OSError, KeyError, TypeError, ValueError):
+                pass
+    return "unknown"
+
+
+def is_workspace(path: Path) -> bool:
+    return (
+        path.is_dir()
+        and (path / "AGENTS.md").is_file()
+        and (path / "README.md").is_file()
+        and (path / "epics").is_dir()
+    )
+
+
+def find_workspace(start: Path) -> Path | None:
+    candidate = start.expanduser().resolve()
+    if candidate.is_file():
+        candidate = candidate.parent
+    for path in (candidate, *candidate.parents):
+        if is_workspace(path):
+            return path
+    return None
+
+
+def resolve_workspace(explicit: str | None) -> Path:
+    candidates = [explicit, os.environ.get("PIVAN_WORKSPACE_ROOT"), os.environ.get("KM_REPO_TASKS_ROOT")]
+    for raw in candidates:
+        if raw:
+            resolved = find_workspace(Path(raw))
+            if resolved:
+                return resolved
+            if raw == explicit:
+                raise SystemExit(f"{CLI_NAME}: --workspace does not identify a valid Pivan workspace: {raw}")
+    resolved = find_workspace(Path.cwd())
+    if resolved:
+        return resolved
+    raise SystemExit(
+        f"{CLI_NAME}: could not discover a workspace; pass --workspace <path> "
+        "(requires AGENTS.md, README.md, and epics/)"
+    )
+
+
+def usage() -> str:
+    commands = "\n".join(f"  {name:26} {path}" for name, path in sorted(COMMANDS.items()))
+    return f"""Usage:
+  {CLI_NAME} [--workspace PATH] <command> [args...]
+  {CLI_NAME} [--workspace PATH] run <runtime-relative-path> [args...]
+  {CLI_NAME} [--workspace PATH] doctor [--json]
+  {CLI_NAME} --version
+
+Commands:
+{commands}
+"""
+
+
+def parse_global(argv: list[str]) -> tuple[str | None, list[str]]:
+    workspace = None
+    remaining: list[str] = []
+    index = 0
+    while index < len(argv):
+        value = argv[index]
+        if value == "--workspace":
+            if index + 1 >= len(argv):
+                raise SystemExit(f"{CLI_NAME}: --workspace requires a path")
+            workspace = argv[index + 1]
+            index += 2
+            continue
+        if value.startswith("--workspace="):
+            workspace = value.split("=", 1)[1]
+            index += 1
+            continue
+        remaining.extend(argv[index:])
+        break
+    return workspace, remaining
+
+
+def runtime_path(relative: str) -> Path:
+    candidate = (RUNTIME_ROOT / relative).resolve()
+    try:
+        candidate.relative_to(RUNTIME_ROOT.resolve())
+    except ValueError as exc:
+        raise SystemExit(f"{CLI_NAME}: runtime path escapes package root: {relative}") from exc
+    if not candidate.is_file():
+        raise SystemExit(f"{CLI_NAME}: runtime command not found: {relative}")
+    return candidate
+
+
+def command_argv(path: Path, args: list[str]) -> list[str]:
+    if path.suffix == ".py":
+        return [sys.executable, str(path), *args]
+    if path.suffix == ".sh":
+        return ["/bin/bash", str(path), *args]
+    return [str(path), *args]
+
+
+def diagnostics(workspace: Path | None) -> dict[str, object]:
+    return {
+        "cli": CLI_NAME,
+        "version": version(),
+        "packageRoot": str(PACKAGE_ROOT),
+        "runtimeRoot": str(RUNTIME_ROOT),
+        "runtimeAvailable": RUNTIME_ROOT.is_dir(),
+        "workspace": str(workspace) if workspace else None,
+        "workspaceValid": bool(workspace and is_workspace(workspace)),
+        "python": sys.executable,
+        "sourceMode": any((parent / ".git").exists() for parent in PACKAGE_ROOT.parents),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    raw = list(sys.argv[1:] if argv is None else argv)
+    explicit_workspace, args = parse_global(raw)
+    if not args or args[0] in {"-h", "--help", "help"}:
+        print(usage())
+        return 0
+    if args[0] in {"-V", "--version", "version"}:
+        print(f"{CLI_NAME} {version()}")
+        return 0
+
+    command = args.pop(0)
+    if command == "doctor":
+        workspace = None
+        try:
+            workspace = resolve_workspace(explicit_workspace)
+        except SystemExit:
+            if explicit_workspace:
+                raise
+        report = diagnostics(workspace)
+        if args == ["--json"]:
+            print(json.dumps(report, indent=2, sort_keys=True))
+        elif args:
+            raise SystemExit(f"{CLI_NAME}: doctor accepts only --json")
+        else:
+            for key, value in report.items():
+                print(f"{key}: {value}")
+        return 0 if report["runtimeAvailable"] else 1
+
+    if command == "run":
+        if not args:
+            raise SystemExit(f"{CLI_NAME}: run requires a runtime-relative path")
+        relative = args.pop(0)
+    else:
+        relative = COMMANDS.get(command, "")
+        if not relative:
+            raise SystemExit(f"{CLI_NAME}: unknown command: {command}\n\n{usage()}")
+
+    workspace = resolve_workspace(explicit_workspace)
+    path = runtime_path(relative)
+    env = os.environ.copy()
+    env.update(
+        {
+            "PIVAN_WORKSPACE_ROOT": str(workspace),
+            "KM_REPO_TASKS_ROOT": str(workspace),
+            "PIVAN_HARNESS_RUNTIME_ROOT": str(RUNTIME_ROOT),
+            "PIVAN_HARNESS_PACKAGE_ROOT": str(PACKAGE_ROOT),
+            "PIVAN_HARNESS_VERSION": version(),
+        }
+    )
+    completed = subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False)
+    return completed.returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

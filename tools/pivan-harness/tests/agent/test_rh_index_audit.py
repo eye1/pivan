@@ -1,0 +1,207 @@
+"""Tests for rh-index-audit.py."""
+
+import contextlib
+import importlib.util
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
+spec = importlib.util.spec_from_file_location(
+    "rh_index_audit", HARNESS_ROOT / "runtime" / "agent" / "rh-index-audit.py"
+)
+mod = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = mod
+spec.loader.exec_module(mod)
+
+
+def write_checklist(task_dir: Path, version: str, status: str, progress: int) -> None:
+    version_dir = task_dir / version
+    version_dir.mkdir(parents=True, exist_ok=True)
+    version_dir.joinpath("checklist.md").write_text(
+        "# Checklist\n\n"
+        f"## Status: {status}\n\n"
+        f"**Progress:** {mod.make_progress_bar(progress)}\n"
+    )
+
+
+def write_index(epic: Path, rows: list[str]) -> None:
+    epic.joinpath("INDEX.md").write_text(
+        "← [README](../../README.md)\n\n"
+        "# Demo — Task Index\n\n"
+        "| # | Slug | Versions | Progress | Status |\n"
+        "|---|---|---|---|---|\n"
+        + "\n".join(rows)
+        + "\n"
+    )
+
+
+class TestRhIndexAudit(unittest.TestCase):
+    def test_audit_detects_missing_status_progress_version_and_orphan_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epic = root / "epics" / "E9999-demo"
+            task1 = epic / "T001-one"
+            task2 = epic / "T002-two"
+            write_checklist(task1, "v1", "✅ Done", 100)
+            write_checklist(task1, "v2", "🟡 In progress", 50)
+            write_checklist(task2, "v1", "✅ Done", 100)
+            write_index(
+                epic,
+                [
+                    "| T001 | [one](T001-one/v1/checklist.md) | [v1](T001-one/v1/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+                    "| T999 | [ghost](T999-ghost/v1/checklist.md) | [v1](T999-ghost/v1/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+                ],
+            )
+
+            issues = [issue.format() for issue in mod.audit(root)]
+
+            self.assertTrue(any("VERSION_LINK_MISMATCH E9999-demo T001" in issue for issue in issues))
+            self.assertTrue(any("PROGRESS_MISMATCH E9999-demo T001" in issue for issue in issues))
+            self.assertTrue(any("STATUS_MISMATCH E9999-demo T001" in issue for issue in issues))
+            self.assertTrue(any("MISSING_ROW E9999-demo T002" in issue for issue in issues))
+            self.assertTrue(any("ORPHAN_ROW E9999-demo T999" in issue for issue in issues))
+
+    def test_active_progress_mismatch_is_warning_but_boundary_states_are_fatal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epic = root / "epics" / "E9999-demo"
+            states = [
+                ("T001-active", "🟡 In progress", 40),
+                ("T002-new", "🟡 Not started", 0),
+                ("T003-done", "✅ Done", 100),
+            ]
+            for task_dir, status, progress in states:
+                write_checklist(epic / task_dir, "v1", status, progress)
+            write_index(
+                epic,
+                [
+                    "| T001 | [active](T001-active/v1/checklist.md) | [v1](T001-active/v1/checklist.md) | □□□□□□□□□□   0% | 🟡 In progress |",
+                    "| T002 | [new](T002-new/v1/checklist.md) | [v1](T002-new/v1/checklist.md) | ■□□□□□□□□□  10% | 🟡 Not started |",
+                    "| T003 | [done](T003-done/v1/checklist.md) | [v1](T003-done/v1/checklist.md) | ■■■■■■■■■□  90% | ✅ Done |",
+                ],
+            )
+
+            progress_issues = {
+                issue.task_id: issue
+                for issue in mod.audit(root)
+                if issue.kind == "PROGRESS_MISMATCH"
+            }
+
+            self.assertFalse(progress_issues["T001"].fatal)
+            self.assertTrue(progress_issues["T002"].fatal)
+            self.assertTrue(progress_issues["T003"].fatal)
+
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                result = mod.main(["--root", str(root), "--scope", str(epic / "T001-active")])
+            self.assertEqual(result, 0)
+            self.assertIn("WARN PROGRESS_MISMATCH", stdout.getvalue())
+            self.assertIn("active progress warning", stdout.getvalue())
+            self.assertEqual(stderr.getvalue(), "")
+
+    def test_repair_rewrites_canonical_rows_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epic = root / "epics" / "E9999-demo"
+            task1 = epic / "T001-one"
+            task2 = epic / "T002-two"
+            write_checklist(task1, "v1", "✅ Done", 100)
+            write_checklist(task1, "v2", "🟡 In progress", 50)
+            write_checklist(task2, "v1", "✅ Done", 100)
+            write_index(
+                epic,
+                [
+                    "| T001 | [one](T001-one/v1/checklist.md) | [v1](T001-one/v1/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+                    "| T999 | [ghost](T999-ghost/v1/checklist.md) | [v1](T999-ghost/v1/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+                ],
+            )
+
+            changed = mod.repair(root)
+            self.assertEqual(changed, ["E9999-demo"])
+            self.assertEqual(mod.audit(root), [])
+            self.assertEqual(mod.repair(root), [])
+
+            index_text = epic.joinpath("INDEX.md").read_text()
+            self.assertIn("| T001 | [one](T001-one/v2/checklist.md) | [v1](T001-one/v1/checklist.md) · [v2](T001-one/v2/checklist.md) |", index_text)
+            self.assertIn("| T002 | [two](T002-two/v1/checklist.md) | [v1](T002-two/v1/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |", index_text)
+            self.assertNotIn("T999", index_text)
+
+    def test_epic_selector_accepts_unique_prefix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epic = root / "epics" / "E9999-demo"
+            write_checklist(epic / "T001-one", "v1", "✅ Done", 100)
+            write_index(
+                epic,
+                ["| T001 | [one](T001-one/v1/checklist.md) | [v1](T001-one/v1/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"],
+            )
+
+            self.assertEqual(mod.audit(root, "E9999"), [])
+
+    def test_scope_ignores_unselected_epic_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            selected = root / "epics" / "E0007-repohub-gui"
+            stale = root / "epics" / "E0012-other"
+            write_checklist(selected / "T001-good", "v1", "✅ Done", 100)
+            write_index(
+                selected,
+                ["| T001 | [good](T001-good/v1/checklist.md) | [v1](T001-good/v1/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"],
+            )
+            write_checklist(stale / "T005-stale", "v1", "🟡 In progress", 6)
+            write_index(
+                stale,
+                ["| T005 | [stale](T005-stale/v1/checklist.md) | [v1](T005-stale/v1/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |"],
+            )
+
+            self.assertTrue(any("E0012-other" in issue.format() for issue in mod.audit(root)))
+            self.assertEqual(mod.audit(root, scope=["E0007-repohub-gui"]), [])
+
+    def test_scope_accepts_multiple_epics_and_empty_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epic1 = root / "epics" / "E0007-repohub-gui"
+            epic2 = root / "epics" / "E0008-second"
+            stale = root / "epics" / "E0012-stale"
+            for epic, slug in [(epic1, "one"), (epic2, "two")]:
+                write_checklist(epic / f"T001-{slug}", "v1", "✅ Done", 100)
+                write_index(
+                    epic,
+                    [f"| T001 | [{slug}](T001-{slug}/v1/checklist.md) | [v1](T001-{slug}/v1/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"],
+                )
+            write_checklist(stale / "T001-bad", "v1", "✅ Done", 100)
+            write_index(
+                stale,
+                ["| T001 | [bad](T001-bad/v1/checklist.md) | [v1](T001-bad/v1/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |"],
+            )
+
+            self.assertEqual(mod.audit(root, scope=["E0007-repohub-gui", "E0008-second"]), [])
+            self.assertEqual(mod.audit(root, scope=[]), [])
+
+    def test_task_scope_ignores_other_rows_in_same_epic(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epic = root / "epics" / "E9999-demo"
+            task1 = epic / "T001-one"
+            task2 = epic / "T002-two"
+            write_checklist(task1, "v1", "✅ Done", 100)
+            write_checklist(task2, "v1", "🟡 In progress", 50)
+            write_index(
+                epic,
+                [
+                    "| T001 | [one](T001-one/v1/checklist.md) | [v1](T001-one/v1/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |",
+                    "| T002 | [two](T002-two/v1/checklist.md) | [v1](T002-two/v1/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+                ],
+            )
+
+            self.assertEqual(mod.audit(root, scope=[str(task1)]), [])
+            self.assertTrue(any("T002" in issue.format() for issue in mod.audit(root, scope=[str(task2)])))
+
+
+if __name__ == "__main__":
+    unittest.main()

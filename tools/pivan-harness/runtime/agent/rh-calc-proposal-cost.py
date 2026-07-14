@@ -3,9 +3,9 @@
 Deterministically calculate E0001 proposal cost from structured token counts.
 
 Usage:
-    python3 scripts/agent/rh-calc-proposal-cost.py <input.json>
-    python3 scripts/agent/rh-calc-proposal-cost.py <input.json> --format markdown
-    python3 scripts/agent/rh-calc-proposal-cost.py --stdin --format markdown
+    pivan-harness calc-proposal-cost <input.json>
+    pivan-harness calc-proposal-cost <input.json> --format markdown
+    pivan-harness calc-proposal-cost --stdin --format markdown
 
 Input JSON shape:
 {
@@ -172,7 +172,7 @@ def to_markdown(result: dict[str, Any]) -> str:
 
     lines.extend([
         "",
-        f"Session cost delta: computed by `python3 scripts/agent/rh-calc-proposal-cost.py ...` = {result['totals']['sessionCostDeltaDisplay']}",
+        f"Session cost delta: computed by `pivan-harness calc-proposal-cost ...` = {result['totals']['sessionCostDeltaDisplay']}",
         "Clarity impact: <fill manually>",
         "Operator time delta: <fill manually>",
         "Decision: <fill manually>",

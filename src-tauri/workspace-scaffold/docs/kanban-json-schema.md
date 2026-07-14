@@ -5,9 +5,9 @@
 Validate the workspace or migrate the legacy singular shape:
 
 ```bash
-python3 scripts/agent/rh-kanban-json-migrate.py .
-python3 scripts/agent/rh-kanban-json-migrate.py . --write
-python3 scripts/agent/rh-kanban-json-migrate.py . --check
+pivan-harness kanban-json-migrate .
+pivan-harness kanban-json-migrate . --write
+pivan-harness kanban-json-migrate . --check
 ```
 
 Dry-run is the default. Migration is deterministic and idempotent. Values whose repository or PR association cannot be derived uniquely are retained verbatim in `historicalExecutionEvidence`; they are evidence, not active typed state, and are never interpreted by lifecycle tooling.

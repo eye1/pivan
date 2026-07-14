@@ -43,6 +43,7 @@ Open the verified PKG and run the installer titled `Install Pivan.pkg`.
 The unified installer:
 
 - installs `Pivan.app` to `/Applications/Pivan.app`;
+- installs the versioned Pivan-owned runtime at `/usr/local/share/pivan-harness` and collision-checked launcher at `/usr/local/bin/pivan-harness`;
 - installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe;
 - when Pi is missing after npm is ready, installs Pi into a Pivan-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`;
 - runs prerequisite setup in the same installer session;
@@ -81,7 +82,9 @@ Run the lightweight harness check:
 
 ```bash
 cd ~/IdeaProjects/km-repo-tasks
-scripts/bootstrap/bootstrap-pivan-machine.sh
+pivan-harness --version
+pivan-harness doctor
+pivan-harness bootstrap
 ```
 
 Launch Pivan:
@@ -114,7 +117,7 @@ sudo tail -n 200 /var/log/pivan-prerequisites.log
 
 # Harness readiness check
 cd ~/IdeaProjects/km-repo-tasks
-scripts/bootstrap/bootstrap-pivan-machine.sh
+pivan-harness bootstrap
 
 # Pi direct check from a new Terminal session in the harness workspace
 pi
@@ -146,7 +149,7 @@ Bootstrap the source checkout from the harness workspace:
 
 ```bash
 cd ~/IdeaProjects/km-repo-tasks
-scripts/bootstrap/bootstrap-pivan-machine.sh --gui-dev --clone-gui --install-gui-deps
+pivan-harness bootstrap --gui-dev --clone-gui --install-gui-deps
 cd repos/repohub-gui
 ```
 

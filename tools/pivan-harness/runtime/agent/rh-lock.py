@@ -4,7 +4,7 @@ Deterministic task lock management — backs the lock workflow documented in the
 and rh-session-resume.md with a single scripted call.
 
 Usage:
-  python3 scripts/agent/rh-lock.py <path-to-lock-file> [--force] [--session-id <id>] [--session-label <label>]
+  pivan-harness lock <path-to-lock-file> [--force] [--session-id <id>] [--session-label <label>]
 
 Exit codes:
   0 — lock created or updated successfully (or force-claimed)

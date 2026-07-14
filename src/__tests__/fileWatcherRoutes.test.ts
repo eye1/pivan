@@ -186,7 +186,7 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(false);
     });
 
-    it("requests a local harness check for harness-state and script/workflow files", () => {
+    it("requests a local harness check for harness-state, skill, and workflow files", () => {
       expect(
         computeFileWatchRoutes(fileEvent(`${ROOT}/README.md`), state()).requestLocalHarnessCheck,
       ).toBe(true);
@@ -197,7 +197,7 @@ describe("computeFileWatchRoutes", () => {
         ).requestLocalHarnessCheck,
       ).toBe(true);
       expect(
-        computeFileWatchRoutes(fileEvent(`${ROOT}/scripts/ci/run-script-tests.sh`), state())
+        computeFileWatchRoutes(fileEvent(`${ROOT}/.agents/skills/rh-task/SKILL.md`), state())
           .requestLocalHarnessCheck,
       ).toBe(true);
       expect(

@@ -12,11 +12,11 @@ It never creates tasks, reserves task IDs, writes proposal stubs, or mutates
 task state. Removed task-creation flags are intentionally unsupported.
 
 Usage:
-    python3 scripts/agent/rh-pi-session-friction-scan.py
-    python3 scripts/agent/rh-pi-session-friction-scan.py --limit 30 --format markdown
-    python3 scripts/agent/rh-pi-session-friction-scan.py --include-thinking-signals
-    python3 scripts/agent/rh-pi-session-friction-scan.py --session-dir <path>
-    python3 scripts/agent/rh-pi-session-friction-scan.py --friction-glob 'epics/*/T*/v*/friction.md'
+    pivan-harness pi-session-friction-scan
+    pivan-harness pi-session-friction-scan --limit 30 --format markdown
+    pivan-harness pi-session-friction-scan --include-thinking-signals
+    pivan-harness pi-session-friction-scan --session-dir <path>
+    pivan-harness pi-session-friction-scan --friction-glob 'epics/*/T*/v*/friction.md'
 """
 
 from __future__ import annotations

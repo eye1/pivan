@@ -2,7 +2,7 @@
 """Atomically reserve the next Pivan task ID for one epic.
 
 Usage:
-    python3 scripts/agent/rh-reserve-task-id.py <epic-path> <slug> [--json]
+    pivan-harness reserve-task-id <epic-path> <slug> [--json]
 
 The script validates existing task IDs, takes an epic-scoped file lock, selects the
 next TNNN from filesystem folders and INDEX.md rows, and creates the task folder
@@ -22,7 +22,7 @@ import shutil
 import sys
 from pathlib import Path
 
-WORKSPACE = Path(__file__).resolve().parents[2]
+WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 LOCK_ROOT = WORKSPACE / "tmp" / "task-id-reservation-locks"
 TASK_DIR_RE = re.compile(r"^(T\d{3,})-(.+)$")
 INDEX_ROW_RE = re.compile(r"^\|\s*(T\d{3,})\s*\|")

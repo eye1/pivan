@@ -1,0 +1,612 @@
+import contextlib
+import importlib.util
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[4]
+HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
+spec = importlib.util.spec_from_file_location(
+    "rh_kanban_terminal_state", HARNESS_ROOT / "runtime" / "agent" / "rh-kanban-terminal-state.py"
+)
+mod = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = mod
+spec.loader.exec_module(mod)
+
+
+KANBAN_TEMPLATE = """{{
+  "modeType": "Dispatcher-managed",
+  "lastUpdated": "2026-06-08 12:00",
+  "currentLane": "{lane}",
+  "substate": "{substate}",
+  "handoffNextAction": "{next_action}",
+  "handoffEvidence": "{evidence}",
+  "scheduler": {{
+    "runState": "{run_state}",
+    "lastOutcome": "{last_outcome}",
+    "stopReason": "{stop_reason}"
+  }},
+  "warnings": []
+}}
+"""
+
+CHECKLIST_TEMPLATE = """# Task T999 — Fixture
+
+## Status: {status}
+
+**Epic:** E9999-fixture
+**Progress:** {progress}
+
+## 👉 What's left
+
+{whats_left}
+
+## Goal
+
+Fixture task.
+"""
+
+
+def make_task(
+    root: Path,
+    *,
+    checklist_status="🟡 In progress",
+    progress="███████░░░  70%",
+    lane="Coding",
+    substate="Running",
+    run_state="running",
+    evidence="Working.",
+    last_outcome="Working.",
+    next_action="Continue.",
+    stop_reason="none",
+    whats_left="- Continue.",
+    repositories=None,
+) -> Path:
+    v1 = root / "T999-fixture" / "v1"
+    v1.mkdir(parents=True)
+    (v1 / "kanban.json").write_text(
+        json.dumps(
+            {
+                "modeType": "Dispatcher-managed",
+                "lastUpdated": "2026-06-08 12:00",
+                "currentLane": lane,
+                "substate": substate,
+                "handoffNextAction": next_action,
+                "handoffEvidence": evidence,
+                "repositories": repositories or [],
+                "scheduler": {
+                    "runState": run_state,
+                    "lastOutcome": last_outcome,
+                    "stopReason": stop_reason,
+                },
+                "warnings": [],
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    (v1 / "checklist.md").write_text(
+        CHECKLIST_TEMPLATE.format(
+            status=checklist_status,
+            progress=progress,
+            whats_left=whats_left,
+        )
+    )
+    return v1
+
+
+class TestKanbanTerminalState(unittest.TestCase):
+    def verify_task(self, **kwargs):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(Path(tmp), **kwargs)
+            return mod.verify(v1 / "kanban.json", v1 / "checklist.md")
+
+    def run_main(self, argv):
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = mod.main(argv)
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_running_coding_is_safe_to_continue(self):
+        result = self.verify_task()
+        self.assertEqual(result.outcome, "safe-to-continue")
+        self.assertEqual(result.findings, [])
+
+    def test_terminal_state_left_in_coding_fails(self):
+        result = self.verify_task(
+            run_state="needs-operator",
+            lane="Coding",
+            substate="PR open",
+            evidence="PR #12 is open.",
+            last_outcome="PR #12 open; merge gate.",
+        )
+        self.assertEqual(result.outcome, "failed")
+        self.assertTrue(any("still in Coding" in f.message for f in result.findings))
+
+    def test_done_with_merged_nested_pr_is_close_eligible_without_pr_json_or_prose(self):
+        result = self.verify_task(
+            checklist_status="✅ Done",
+            progress="██████████ 100%",
+            lane="Done",
+            substate="Complete",
+            run_state="succeeded",
+            evidence="All acceptance criteria complete; final canonical smoke passed.",
+            last_outcome="Task finalized.",
+            repositories=[{
+                "name": "repohub-gui",
+                "baseBranch": "main",
+                "featureBranch": "feature",
+                "deployTarget": None,
+                "pullRequests": [{
+                    "number": 12,
+                    "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                    "state": "merged",
+                    "ci": "all checks passed",
+                    "taskLink": "present",
+                }],
+            }],
+        )
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_nested_open_and_pending_prs_preserve_safe_routing(self):
+        repository = {
+            "name": "repohub-gui",
+            "baseBranch": "main",
+            "featureBranch": "feature",
+            "deployTarget": None,
+            "pullRequests": [{
+                "number": 12,
+                "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                "state": "open",
+                "ci": "pending",
+                "taskLink": "present",
+            }],
+        }
+        result = self.verify_task(
+            checklist_status="✅ Done",
+            progress="██████████ 100%",
+            lane="Done",
+            substate="Complete",
+            run_state="succeeded",
+            evidence="Final canonical smoke passed.",
+            last_outcome="Task finalized.",
+            repositories=[repository],
+        )
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("open/unmerged" in finding.message for finding in result.findings))
+        self.assertTrue(any("pending or failed" in finding.message for finding in result.findings))
+
+    def test_nested_failed_ci_preserves_failed_routing(self):
+        result = self.verify_task(
+            checklist_status="✅ Done",
+            progress="██████████ 100%",
+            lane="Done",
+            substate="Complete",
+            run_state="succeeded",
+            evidence="Final canonical smoke passed.",
+            last_outcome="Task finalized.",
+            repositories=[{
+                "name": "repohub-gui",
+                "baseBranch": "main",
+                "featureBranch": "feature",
+                "deployTarget": None,
+                "pullRequests": [{
+                    "number": 12,
+                    "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                    "state": "merged",
+                    "ci": "failed",
+                    "taskLink": "present",
+                }],
+            }],
+        )
+        self.assertEqual(result.outcome, "failed")
+        self.assertTrue(any("pending or failed" in finding.message for finding in result.findings))
+
+    def test_done_with_open_unmerged_pr_needs_operator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(
+                Path(tmp),
+                checklist_status="✅ Done",
+                progress="██████████ 100%",
+                lane="Done",
+                substate="Complete",
+                run_state="succeeded",
+                evidence="PR #12 opened; final canonical smoke passed.",
+                last_outcome="Task marked done.",
+            )
+            pr = [mod.PrState(number="12", state="OPEN", merged=False)]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("open/unmerged" in f.message for f in result.findings))
+        self.assertTrue(any("safe auto-merge before terminal verification" in f.message for f in result.findings))
+
+    def test_pr_body_local_smoke_without_renderable_image_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(
+                Path(tmp),
+                lane="Review/PR",
+                substate="PR open",
+                run_state="needs-operator",
+                evidence="PR #12 open; dev-app smoke passed.",
+                last_outcome="PR #12 open.",
+            )
+            pr = [
+                mod.PrState(
+                    number="12",
+                    state="CLOSED",
+                    merged=True,
+                    body="""## Smoke evidence
+
+- Screenshot captured: `/tmp/screenshots/T999-smoke.png`
+- Screenshot upload/link skipped: no upload target is available from this environment.
+""",
+                )
+            ]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "failed")
+        self.assertTrue(any("local smoke screenshot" in f.message for f in result.findings))
+
+    def test_pr_body_renderable_smoke_image_is_allowed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(
+                Path(tmp),
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; final canonical smoke passed.",
+                last_outcome="All evidence recorded.",
+            )
+            pr = [
+                mod.PrState(
+                    number="12",
+                    state="CLOSED",
+                    merged=True,
+                    body="""## Smoke evidence
+
+![Smoke screenshot](https://raw.githubusercontent.com/OWNER/repohub-gui/e0007-t999/.github/pr-assets/T999/01-smoke.png)
+- Local capture: `/tmp/screenshots/T999-smoke.png`
+""",
+                )
+            ]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_pr_body_concrete_helper_failure_fallback_is_allowed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(
+                Path(tmp),
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; final canonical smoke passed.",
+                last_outcome="All evidence recorded.",
+            )
+            pr = [
+                mod.PrState(
+                    number="12",
+                    state="CLOSED",
+                    merged=True,
+                    body="""## Smoke evidence
+
+- Screenshot: `/tmp/screenshots/T999-smoke.png`
+- Fallback: `scripts/pr_smoke_assets.sh` helper failed with `screenshot not found`; artifact path retained for operator inspection.
+""",
+                )
+            ]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_done_evidence_pending_with_pending_ci_needs_operator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(
+                Path(tmp),
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; final canonical smoke passed; CI pending.",
+                last_outcome="Done evidence pending while CI pending.",
+            )
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["ci"])]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("Done evidence pending" in f.message for f in result.findings))
+
+    def test_required_smoke_missing_fails(self):
+        result = self.verify_task(
+            checklist_status="✅ Done",
+            progress="██████████ 100%",
+            lane="Done",
+            substate="Complete",
+            run_state="succeeded",
+            evidence="PR #12 merged.",
+            last_outcome="Task complete.",
+            whats_left="Required final canonical smoke before close.",
+        )
+        self.assertEqual(result.outcome, "failed")
+        self.assertTrue(any("smoke" in f.message for f in result.findings))
+
+    def test_operator_gate_not_reflected_needs_operator(self):
+        result = self.verify_task(
+            lane="Coding",
+            substate="Running",
+            run_state="running",
+            evidence="PR #12 is open; operator approval required before merge.",
+            last_outcome="operator approval required",
+        )
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("operator/open-PR gate exists" in f.message for f in result.findings))
+
+    def test_cli_strict_mode_exits_nonzero_for_needs_operator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(
+                Path(tmp),
+                lane="Coding",
+                substate="Running",
+                run_state="running",
+                evidence="PR #12 is open; operator approval required before merge.",
+                last_outcome="operator approval required",
+            )
+            code, stdout, stderr = self.run_main([str(v1)])
+        self.assertEqual(code, 2)
+        self.assertIn("RESULT: needs-operator", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_cli_soft_exit_returns_zero_for_needs_operator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(
+                Path(tmp),
+                lane="Coding",
+                substate="Running",
+                run_state="running",
+                evidence="PR #12 is open; operator approval required before merge.",
+                last_outcome="operator approval required",
+            )
+            code, stdout, stderr = self.run_main([str(v1), "--soft-exit"])
+        self.assertEqual(code, 0)
+        self.assertIn("RESULT: needs-operator", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_cli_report_only_alias_returns_zero_for_failed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(
+                Path(tmp),
+                checklist_status="✅ Done",
+                progress="██████████ 100%",
+                lane="Done",
+                substate="Complete",
+                run_state="succeeded",
+                evidence="PR #12 merged.",
+                last_outcome="Task complete.",
+                whats_left="Required final canonical smoke before close.",
+            )
+            code, stdout, stderr = self.run_main([str(v1), "--report-only"])
+        self.assertEqual(code, 0)
+        self.assertIn("RESULT: failed", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_historical_notes_smoke_reference_does_not_require_smoke(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(
+                Path(tmp),
+                checklist_status="✅ Done",
+                progress="██████████ 100%",
+                lane="Done",
+                substate="Complete",
+                run_state="succeeded",
+                evidence="PR #12 merged to main; final canonical validation passed.",
+                last_outcome="Task marked ✅ Done.",
+            )
+            with (v1 / "checklist.md").open("a") as handle:
+                handle.write("\n## Notes\n\nHistorical note: a prior task required smoke substitution.\n")
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True)]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_done_evidence_pending_with_complete_evidence_is_close_eligible(self):
+        result = self.verify_task(
+            checklist_status="🟡 In progress",
+            lane="Review/PR",
+            substate="Done evidence pending",
+            run_state="succeeded",
+            evidence="PR #12 merged to main; final canonical smoke passed.",
+            last_outcome="All lifecycle evidence recorded; awaiting operator close confirmation.",
+        )
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_merged_pr_metadata_normalizes_stale_pr_open_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(
+                Path(tmp),
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 was PR open before merge; final canonical smoke passed.",
+                last_outcome="PR #12 open state was retained in an earlier transition.",
+            )
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True)]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_done_with_merged_pr_and_smoke_is_close_eligible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = make_task(
+                Path(tmp),
+                checklist_status="✅ Done",
+                progress="██████████ 100%",
+                lane="Done",
+                substate="Complete",
+                run_state="succeeded",
+                evidence="PR #12 merged to main; final canonical smoke passed.",
+                last_outcome="Task marked ✅ Done.",
+            )
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True)]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_scan_open_tasks_skips_closed_legacy_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            open_v1 = root / "epics" / "E0001-fixture" / "T001-open" / "v1"
+            open_v1.mkdir(parents=True)
+            (open_v1 / "kanban.json").write_text(
+                KANBAN_TEMPLATE.format(
+                    lane="Coding",
+                    substate="Running",
+                    next_action="Continue.",
+                    evidence="Working.",
+                    run_state="running",
+                    last_outcome="Working.",
+                    stop_reason="none",
+                )
+            )
+            (open_v1 / "checklist.md").write_text(
+                CHECKLIST_TEMPLATE.format(
+                    status="🟡 In progress",
+                    progress="███████░░░  70%",
+                    whats_left="- Continue.",
+                )
+            )
+            done_v1 = root / "epics" / "E0001-fixture" / "T002-done-legacy" / "v1"
+            done_v1.mkdir(parents=True)
+            (done_v1 / "kanban.json").write_text(
+                KANBAN_TEMPLATE.format(
+                    lane="Coding",
+                    substate="Running",
+                    next_action="None.",
+                    evidence="Missing final smoke.",
+                    run_state="succeeded",
+                    last_outcome="Old inconsistent state.",
+                    stop_reason="none",
+                )
+            )
+            (done_v1 / "checklist.md").write_text(
+                CHECKLIST_TEMPLATE.format(
+                    status="✅ Done",
+                    progress="██████████ 100%",
+                    whats_left="Required final smoke before close.",
+                )
+            )
+            with contextlib.redirect_stdout(io.StringIO()):
+                result = mod.scan_open_tasks(root)
+        self.assertEqual(result.outcome, "safe-to-continue")
+        self.assertEqual(result.findings, [])
+
+    def test_scan_open_tasks_fails_open_inconsistent_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            v1 = root / "epics" / "E0001-fixture" / "T001-open" / "v1"
+            v1.mkdir(parents=True)
+            (v1 / "kanban.json").write_text(
+                KANBAN_TEMPLATE.format(
+                    lane="Coding",
+                    substate="PR open",
+                    next_action="Needs operator.",
+                    evidence="PR #12 is open.",
+                    run_state="needs-operator",
+                    last_outcome="PR #12 open.",
+                    stop_reason="none",
+                )
+            )
+            (v1 / "checklist.md").write_text(
+                CHECKLIST_TEMPLATE.format(
+                    status="🟡 In progress",
+                    progress="███████░░░  70%",
+                    whats_left="- Await PR.",
+                )
+            )
+            with contextlib.redirect_stdout(io.StringIO()):
+                result = mod.scan_open_tasks(root)
+            code, stdout, stderr = self.run_main([str(root), "--scan-open"])
+        self.assertEqual(result.outcome, "failed")
+        self.assertTrue(any("still in Coding" in f.message for f in result.findings))
+        self.assertEqual(code, 3)
+        self.assertIn("RESULT: failed", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_scan_open_tasks_allows_truthful_needs_operator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            v1 = root / "epics" / "E0001-fixture" / "T001-open" / "v1"
+            v1.mkdir(parents=True)
+            (v1 / "kanban.json").write_text(
+                KANBAN_TEMPLATE.format(
+                    lane="Review/PR",
+                    substate="PR open",
+                    next_action="Await operator.",
+                    evidence="PR #12 is open.",
+                    run_state="needs-operator",
+                    last_outcome="PR #12 open.",
+                    stop_reason="none",
+                )
+            )
+            (v1 / "checklist.md").write_text(
+                CHECKLIST_TEMPLATE.format(
+                    status="🟡 In progress",
+                    progress="███████░░░  70%",
+                    whats_left="- Await PR.",
+                )
+            )
+            with contextlib.redirect_stdout(io.StringIO()):
+                result = mod.scan_open_tasks(root)
+        self.assertEqual(result.outcome, "safe-to-continue")
+        self.assertEqual(result.findings, [])
+
+    def test_scan_open_tasks_scope_ignores_unrelated_inconsistent_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            good_v1 = root / "epics" / "E0001-fixture" / "T001-good" / "v1"
+            bad_v1 = root / "epics" / "E0012-unrelated" / "T004-bad" / "v1"
+            for v1, lane, substate, run_state, evidence, last_outcome in [
+                (good_v1, "Coding", "Running", "running", "Working.", "Working."),
+                (bad_v1, "Coding", "PR open", "needs-operator", "PR #12 is open.", "PR #12 open."),
+            ]:
+                v1.mkdir(parents=True)
+                (v1 / "kanban.json").write_text(
+                    KANBAN_TEMPLATE.format(
+                        lane=lane,
+                        substate=substate,
+                        next_action="Continue.",
+                        evidence=evidence,
+                        run_state=run_state,
+                        last_outcome=last_outcome,
+                        stop_reason="none",
+                    )
+                )
+                (v1 / "checklist.md").write_text(
+                    CHECKLIST_TEMPLATE.format(
+                        status="🟡 In progress",
+                        progress="███████░░░  70%",
+                        whats_left="- Continue.",
+                    )
+                )
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                full = mod.scan_open_tasks(root)
+                scoped = mod.scan_open_tasks(root, ["E0001-fixture"])
+                empty = mod.scan_open_tasks(root, [])
+            code, stdout, stderr = self.run_main([str(root), "--scan-open", "--scope", "E0001-fixture"])
+
+        self.assertEqual(full.outcome, "failed")
+        self.assertEqual(scoped.outcome, "safe-to-continue")
+        self.assertEqual(empty.outcome, "safe-to-continue")
+        self.assertEqual(code, 0)
+        self.assertIn("RESULT: safe-to-continue", stdout)
+        self.assertEqual(stderr, "")
+
+
+if __name__ == "__main__":
+    unittest.main()

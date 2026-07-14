@@ -31,22 +31,8 @@ const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan worksp
 include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"));
 
 const TEMPLATE_REQUIRED_ROOT_FILES: &[&str] = &["AGENTS.md", ".gitignore"];
-const TEMPLATE_REQUIRED_PREFIXES: &[&str] = &[
-    ".agents/",
-    ".githooks/",
-    "scripts/agent/",
-    "scripts/bootstrap/",
-    "scripts/ci/",
-    "scripts/hygiene/",
-];
-const TEMPLATE_EXTRA_INFO_PREFIXES: &[&str] = &[
-    ".agents",
-    ".githooks",
-    "scripts/agent",
-    "scripts/bootstrap",
-    "scripts/ci",
-    "scripts/hygiene",
-];
+const TEMPLATE_REQUIRED_PREFIXES: &[&str] = &[".agents/", ".githooks/"];
+const TEMPLATE_EXTRA_INFO_PREFIXES: &[&str] = &[".agents", ".githooks"];
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1007,9 +993,7 @@ fn has_harness_instruction_marker(path: &Path) -> bool {
 }
 
 fn has_harness_agent_tooling_marker(path: &Path) -> bool {
-    path.join("scripts/agent").is_dir()
-        || path.join(".agents/commands").is_dir()
-        || path.join("scripts/rh-checklist.py").is_file()
+    path.join(".agents/skills").is_dir()
 }
 
 fn required_workspace_markers(path: &Path) -> Vec<WorkspaceMarkerSpec> {
@@ -1033,18 +1017,8 @@ fn required_workspace_markers(path: &Path) -> Vec<WorkspaceMarkerSpec> {
             exists: path.join("README.md").is_file(),
         },
         WorkspaceMarkerSpec {
-            label: "scripts/",
-            path: path.join("scripts").display().to_string(),
-            kind: "directory",
-            exists: path.join("scripts").is_dir(),
-        },
-        WorkspaceMarkerSpec {
-            label: "scripts/agent/ or .agents/commands/",
-            path: format!(
-                "{} or {}",
-                path.join("scripts/agent").display(),
-                path.join(".agents/commands").display()
-            ),
+            label: ".agents/skills/",
+            path: path.join(".agents/skills").display().to_string(),
             kind: "directory",
             exists: has_harness_agent_tooling_marker(path),
         },
@@ -1519,7 +1493,6 @@ fn resolve_workspace_root(start_dir: &Path) -> Result<PathBuf, String> {
 fn is_workspace_root(path: &Path) -> bool {
     path.join("epics").is_dir()
         && path.join("README.md").is_file()
-        && path.join("scripts").is_dir()
         && has_harness_instruction_marker(path)
         && has_harness_agent_tooling_marker(path)
 }
@@ -1904,32 +1877,25 @@ mod tests {
 
     fn create_current_harness_root(path: &Path) {
         fs::create_dir_all(path.join("epics")).unwrap();
-        fs::create_dir_all(path.join("scripts/agent")).unwrap();
+        fs::create_dir_all(path.join(".agents/skills")).unwrap();
         fs::write(path.join("AGENTS.md"), "").unwrap();
         fs::write(path.join("README.md"), "").unwrap();
     }
 
     fn create_legacy_harness_root(path: &Path) {
         fs::create_dir_all(path.join("epics")).unwrap();
-        fs::create_dir_all(path.join("scripts")).unwrap();
+        fs::create_dir_all(path.join("scripts/agent")).unwrap();
         fs::create_dir_all(path.join(".claude/commands")).unwrap();
         fs::write(path.join("CLAUDE.md"), "").unwrap();
         fs::write(path.join("README.md"), "").unwrap();
     }
 
-    fn create_agents_commands_harness_root(path: &Path) {
-        fs::create_dir_all(path.join("epics")).unwrap();
-        fs::create_dir_all(path.join("scripts")).unwrap();
-        fs::create_dir_all(path.join(".agents/commands")).unwrap();
-        fs::write(path.join("AGENTS.md"), "").unwrap();
-        fs::write(path.join("README.md"), "").unwrap();
-    }
-
     #[test]
-    fn test_is_workspace_root_accepts_current_harness_layout() {
+    fn test_is_workspace_root_accepts_current_harness_layout_without_scripts() {
         let dir = tempfile::tempdir().unwrap();
         create_current_harness_root(dir.path());
         assert!(is_workspace_root(dir.path()));
+        assert!(!dir.path().join("scripts").exists());
     }
 
     #[test]
@@ -1940,16 +1906,9 @@ mod tests {
     }
 
     #[test]
-    fn test_is_workspace_root_accepts_agents_commands_layout() {
-        let dir = tempfile::tempdir().unwrap();
-        create_agents_commands_harness_root(dir.path());
-        assert!(is_workspace_root(dir.path()));
-    }
-
-    #[test]
     fn test_is_workspace_root_missing_epics() {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join("scripts/agent")).unwrap();
+        fs::create_dir_all(dir.path().join(".agents/skills")).unwrap();
         fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
         assert!(!is_workspace_root(dir.path()));
@@ -1959,7 +1918,7 @@ mod tests {
     fn test_is_workspace_root_missing_instruction_marker() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
-        fs::create_dir_all(dir.path().join("scripts/agent")).unwrap();
+        fs::create_dir_all(dir.path().join(".agents/skills")).unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
         assert!(!is_workspace_root(dir.path()));
     }
@@ -1968,7 +1927,6 @@ mod tests {
     fn test_is_workspace_root_missing_agent_tooling_marker() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
-        fs::create_dir(dir.path().join("scripts")).unwrap();
         fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
         assert!(!is_workspace_root(dir.path()));
@@ -2292,7 +2250,6 @@ mod tests {
     fn test_validate_workspace_candidate_requires_setup_markers() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir_all(dir.path().join("epics")).unwrap();
-        fs::create_dir_all(dir.path().join("scripts")).unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
 
         let result = validate_workspace_candidate(dir.path());
@@ -2302,7 +2259,7 @@ mod tests {
         assert!(result
             .errors
             .iter()
-            .any(|err| err.contains("scripts/agent/ or .agents/commands/")));
+            .any(|err| err.contains(".agents/skills/")));
     }
 
     #[test]
@@ -2314,7 +2271,7 @@ mod tests {
 
         assert!(result.valid);
         assert!(result.errors.is_empty());
-        assert_eq!(result.markers.len(), 5);
+        assert_eq!(result.markers.len(), 4);
         assert!(result
             .markers
             .iter()
@@ -2333,7 +2290,7 @@ mod tests {
         assert!(result
             .errors
             .iter()
-            .any(|err| err.contains("scripts/agent/ or .agents/commands/")));
+            .any(|err| err.contains(".agents/skills/")));
     }
 
     #[test]

@@ -190,7 +190,7 @@ def find_harness_workspace(path: Path) -> Path:
     if current.is_file():
         current = current.parent
     for candidate in [current, *current.parents]:
-        if (candidate / "epics").is_dir() and (candidate / "scripts/agent/rh-sync-progress.py").is_file():
+        if (candidate / "epics").is_dir() and (candidate / "AGENTS.md").is_file() and (candidate / "README.md").is_file():
             return candidate
     raise SystemExit(f"could not find Pivan harness workspace for {path}")
 
@@ -207,7 +207,7 @@ def task_identity_from_kanban(kanban_path: Path) -> tuple[Path, str, str]:
 def sync_index_row_on_done(kanban_path: Path) -> None:
     workspace, epic_slug, task_id = task_identity_from_kanban(kanban_path)
     completed = subprocess.run(
-        ["python3", "scripts/agent/rh-sync-progress.py", epic_slug, task_id],
+        ["pivan-harness", "--workspace", str(workspace), "sync-progress", epic_slug, task_id],
         cwd=workspace,
         text=True,
         capture_output=True,

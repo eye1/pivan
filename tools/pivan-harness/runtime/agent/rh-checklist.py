@@ -3,7 +3,7 @@
 rh-checklist.py verify — strict format enforcer for checklist.md.
 
 LLMs freely edit checklist.md. After every edit, run:
-    python3 scripts/agent/rh-checklist.py verify <path>
+    pivan-harness checklist verify <path>
 
 Exit 0 = valid. Exit 1 = violation(s) printed to stderr.
 
@@ -287,7 +287,7 @@ def verify(path: Path) -> list[str]:
 
 def main():
     if len(sys.argv) != 3 or sys.argv[1] != "verify":
-        print("Usage: python3 scripts/agent/rh-checklist.py verify <path>", file=sys.stderr)
+        print("Usage: pivan-harness checklist verify <path>", file=sys.stderr)
         sys.exit(1)
 
     path = Path(sys.argv[2])

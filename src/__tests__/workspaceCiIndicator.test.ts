@@ -87,7 +87,7 @@ describe("describeWorkspaceCiIndicator", () => {
       record({
         state: "unavailable",
         summary: "Local harness checks unavailable",
-        error: "Required local check script is missing: scripts/ci/validate-harness.sh",
+        error: "Required local check script is missing: pivan-harness validate-harness",
       }),
     );
 

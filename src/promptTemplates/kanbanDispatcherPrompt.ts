@@ -35,11 +35,11 @@ export function renderSingleCardDispatcherPrompt({
     'python3 repos/repohub-gui/scripts/kanban_session_transition.py <task-or-vN-path> --phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
   const worktreeCommand = `repos/repohub-gui/scripts/task_worktree.sh --task ${task.id}-${task.slug}`;
   const prHelperCommand =
-    'scripts/agent/rh-task-pr.sh --repo <source-worktree> --title "<task title>" --body-file <pr-body.md>';
+    'pivan-harness task-pr --repo <source-worktree> --title "<task title>" --body-file <pr-body.md>';
   const smokeAssetHelperCommand =
     'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>';
   const terminalVerifierCommand =
-    "python3 scripts/agent/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <file>]";
+    "pivan-harness kanban-terminal-state --soft-exit <task-or-vN-path> [--pr-json <file>]";
 
   return `You are the single Pivan Kanban task-run session for ${task.id} ${task.slug}. Follow AGENTS.md and the canonical Pivan task workflow. Do not invent a separate Kanban workflow, phase plan, or handoff theater; execute the existing checklist/plan end-to-end in this one visible Pi RPC session when policy allows, and stop only for real blockers/gates.
 

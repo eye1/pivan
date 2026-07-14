@@ -30,7 +30,7 @@ Activation steps:
 
 1. Resolve any explicit previous active task for this session. Before switching away, run the task-state sweep for that task and then delete that task's `.lock`. Do not infer the previous active task from same-owner locks alone.
 2. Find `TNNN-*/` within the active epic, unless the exact task path is already known.
-3. Lock the task with `python3 scripts/agent/rh-lock.py <task>/.lock`. Do not skip this even if the lock appears to be yours; the script refreshes timestamp state.
+3. Lock the task with `pivan-harness lock <task>/.lock`. Do not skip this even if the lock appears to be yours; the script refreshes timestamp state.
 4. Read the latest `vN/checklist.md`, `vN/plan.md`, and `vN/trace.md`. Only the highest-numbered version is active.
 5. If `epics/E000N-<epic>/repos.md` exists, read it in full. It is the per-epic repo router.
 6. If the task references shared artifacts, inspect the epic-level `content/` folder for relevant references.
@@ -40,8 +40,8 @@ Activation steps:
 
 E0001 has two distinct creation paths:
 
-- **Operator-initiated task** — the operator explicitly asks to create a harness-improvement task. The creation contract is the approval: `v1/plan.md` must include a **Target layer** table and a best-effort preliminary **Cost estimate**. Once both are present, finalize as `🟡 Not started` (`**Task creation state:** finalized`). No separate `🔵 Proposed` activation gate remains. Implementation later recomputes the final script-backed cost from actual deltas with `scripts/agent/rh-calc-proposal-cost.py`.
-- **Auto friction-scan proposal** — the task-state sweep surfaces a harness-scope finding. Create a `🔵 Proposed` stub and stop. Present the **Target layer** and **Cost estimate** from `v1/plan.md` together. Treat `scripts/agent/rh-calc-proposal-cost.py` output as source of truth; do not recompute manually. If structured inputs are missing, say cost is unavailable pending script input. Do not lock or execute until the operator confirms both layer and cost in one response.
+- **Operator-initiated task** — the operator explicitly asks to create a harness-improvement task. The creation contract is the approval: `v1/plan.md` must include a **Target layer** table and a best-effort preliminary **Cost estimate**. Once both are present, finalize as `🟡 Not started` (`**Task creation state:** finalized`). No separate `🔵 Proposed` activation gate remains. Implementation later recomputes the final script-backed cost from actual deltas with `pivan-harness calc-proposal-cost`.
+- **Auto friction-scan proposal** — the task-state sweep surfaces a harness-scope finding. Create a `🔵 Proposed` stub and stop. Present the **Target layer** and **Cost estimate** from `v1/plan.md` together. Treat `pivan-harness calc-proposal-cost` output as source of truth; do not recompute manually. If structured inputs are missing, say cost is unavailable pending script input. Do not lock or execute until the operator confirms both layer and cost in one response.
 
 If an E0001 task status is `🟡 Not started`, it is operator-created/finalized rather than a proposed stub. No approval gate remains: lock it, update status to `🟡 In progress`, then continue.
 
@@ -69,17 +69,23 @@ Minimum sync expectation:
 - `checklist.md` — current `## 👉 What's left`, phase rows, blockers, outputs, and progress. Historical narrative belongs in `trace.md`.
 - `plan.md` — update only when the intended approach or scope materially changes.
 
-After completing a named phase, mark all matching phase checklist items `[x]`, then run `python3 scripts/agent/rh-checklist.py verify <path>`. Do not proceed with unchecked items from a completed phase.
+After completing a named phase, mark all matching phase checklist items `[x]`, then run `pivan-harness checklist verify <path>`. Do not proceed with unchecked items from a completed phase.
 
 Run the task-state sweep at natural breakpoints: before switching tasks, before ending a session, after significant plan/scope decisions, and as the first step of task close. Read `task-state.md` when executing the sweep.
 
 ## Ticket boundary for operational actions
 
-Use a task for durable work: repo/source/docs/config edits, harness or workflow changes, scripts, templates, protocol files, retained command or skill changes, persistent artifacts, release/version/artifact/tag work, and task-state changes. Durable harness improvements still require an approved task before implementation.
+Start with repository change, then apply explicit safety exceptions:
 
-Do not create a new ticket merely for short transient operations that leave no durable repo, harness, or task-state change and have no unresolved approval/policy gate. Examples include restarting local/dev/prod servers, rebuilding locally, rerunning validation or smoke, inspecting current state, and bounded preread/inspection to decide whether a task is needed. If that inspection becomes a durable report, source/docs change, multi-step implementation research effort, or follow-up deliverable, create/use a task.
+| Operation | Task boundary |
+|---|---|
+| Any tracked source, docs, config, workflow, script, template, protocol, harness, task-state, or persistent repository report change | Use an existing/new task regardless of size. Existing-task bookkeeping stays in that task; it does not recursively require another. |
+| No tracked change, but new release/version/tag state, manual deploy or production mutation, public-visibility/policy/approval decision, protected-branch exception, failed-guardrail bypass, or durable engineering deliverable/evidence requirement | Use an existing/new task and preserve the applicable approval gate. |
+| No tracked change or safety exception; bounded mechanical, read-only, validation, restart, or unchanged-artifact mirror operation | No new task. |
 
-Release or restart steps can skip a new ticket only when they are mechanical steps already covered by an existing task/runbook and they introduce no new durable version/artifact/tag changes, deploy approvals, guardrail-bypass decisions, or evidence requirements. New release work and failed-guardrail bypasses require an existing/new task.
+Examples: mirroring an unchanged accepted RFC to an already authorized unlisted Gist needs no new task; a new repository report or any source edit does. Bounded read-only production inspection and a mechanical runbook restart need no new task when they add no approval/evidence gate. A release/tag, manual deploy or production mutation, and a public-visibility decision require a task and their existing approvals.
+
+Durable harness improvements always require an approved E0001 task before implementation. If bounded inspection grows into tracked changes, a persistent report, multi-step implementation research, or a new follow-up deliverable, create/use the owning task before that durable work.
 
 ## Unified run contract
 
@@ -87,7 +93,9 @@ Execution semantics come from the active run contract plus task/epic/repo policy
 
 Canonical HITL gates are: QA/manual smoke confirmation, Review/PR approval before merge, lifecycle close confirmation, deploy/release approval, and custom task gates. When no HITL gates are selected, execute end-to-end when policy allows and stop only for real blockers/gates.
 
-Task/epic policy still wins: E0001 proposed-task approval, deploy/release approvals, failed-guardrail bypasses, protected-branch bypass/direct-push requests, unsafe branch state, missing credentials/network, validation/CI/smoke failures needing judgment, and unclear scope remain hard stops unless resolved by policy or explicit operator approval.
+Under A3, an ordinary clean/green PR merge and the repository's configured push-triggered CI/CD may proceed when no applicable Review/PR or deploy/release HITL gate, explicit task/repo prohibition, or safe-auto-merge exclusion exists. This narrow path is not a manual deploy/release operation or protected-branch bypass; monitor the automatic workflow and record evidence.
+
+Task/epic policy still wins: E0001 proposed-task approval; selected deploy/release or Review/PR HITL; explicit no-deploy policy; manual deploy/rerun/release, production mutation, database/SSH, or fleet rollout/reprovision work outside task scope; failed or pending CI/guardrails; conflicts; protected-branch bypass/direct-push requests; unsafe branch state; missing credentials/network; validation/CI/smoke failures needing judgment; and unclear scope remain hard stops unless resolved by policy or explicit operator approval.
 
 ## Repo-changing execution
 
@@ -124,7 +132,7 @@ git fetch origin <base>
 git merge origin/<base> --no-edit
 ```
 
-For this workspace repo's harness-infra PRs, use `origin/main`; task-state files are persisted to `main` by the operational sync lane, so stale feature branches can fail harness guardrails with missing task folders. After sync, run `python3 scripts/agent/rh-validate-harness.py` before pushing.
+For this workspace repo's harness-infra PRs, use `origin/main`; task-state files are persisted to `main` by the operational sync lane, so stale feature branches can fail harness guardrails with missing task folders. After sync, run `pivan-harness validate-harness-core` before pushing.
 
 ### Manual commit boundary
 
@@ -137,7 +145,7 @@ Lock path: `epics/E000N-<epic>/TNNN-slug/.lock`
 Use:
 
 ```bash
-python3 scripts/agent/rh-lock.py <path> [--force]
+pivan-harness lock <path> [--force]
 ```
 
 `.lock` format:
@@ -153,7 +161,7 @@ Events:
 
 | Event | Action |
 |---|---|
-| Activate task | Run `python3 scripts/agent/rh-lock.py <task>/.lock` |
+| Activate task | Run `pivan-harness lock <task>/.lock` |
 | Switch away from explicit active task | Run task-state sweep, then delete that task's `.lock` |
 | Task finalized done | Finalizer removes `.lock` after successful sync |
 
@@ -174,7 +182,7 @@ Same-owner multiple locks can be legitimate parallel/stale signals. Never infer 
 Checklists follow `docs/checklist-schema.md`. LLMs may edit `checklist.md` directly, but after every edit run:
 
 ```bash
-python3 scripts/agent/rh-checklist.py verify <path>
+pivan-harness checklist verify <path>
 ```
 
 The verifier checks format/readiness only and never writes.
@@ -187,7 +195,7 @@ The verifier checks format/readiness only and never writes.
 | T2 | session-hot operational skills under `.agents/skills/`, especially `rh-task/SKILL.md`, `rh-task/task-state.md`, `rh-epic/SKILL.md` | ~80 | $0.000024 |
 | T3 | on-demand helper refs under `.agents/skills/` | ~20 | $0.0000060 |
 
-Use `python3 scripts/agent/rh-calc-proposal-cost.py <input.json>` for deterministic cost. Do not do arithmetic manually when structured inputs exist.
+Use `pivan-harness calc-proposal-cost <input.json>` for deterministic cost. Do not do arithmetic manually when structured inputs exist.
 
 ## Friction capture and task completion
 
@@ -195,4 +203,4 @@ Friction and reusable learning are captured by the mandatory task-state sweep. R
 
 Do not mark a task `✅ Done` until the active run contract authorizes lifecycle close and completion evidence appropriate to scope exists. For repo-code/harness tasks, evidence usually means a merged PR plus relevant guardrails/CI on the PR head or merged commit. Local-only implementation work remains `🟡 In progress`.
 
-When completion is possible, read `task-lifecycle.md` and follow the close ceremony exactly: final task-state sweep first, then `scripts/agent/rh-task-finalize.py <task-or-vN-path> --close-authorized [--pr-json <file>]` only on an authorized close-eligible path.
+When completion is possible, read `task-lifecycle.md` and follow the close ceremony exactly: final task-state sweep first, then `pivan-harness task-finalize <task-or-vN-path> --close-authorized [--pr-json <file>]` only on an authorized close-eligible path. Do not pre-mark the checklist Done; after validating the close gates, the finalizer owns the Done/progress transition.
