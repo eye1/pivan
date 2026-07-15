@@ -269,8 +269,10 @@ fn get_about_info() -> AboutInfo {
 }
 
 #[tauri::command]
-fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
-    workspace_ops::scan_current_workspace()
+async fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
+    tauri::async_runtime::spawn_blocking(workspace_ops::scan_current_workspace)
+        .await
+        .map_err(|error| format!("Workspace scan task failed: {error}"))?
 }
 
 #[tauri::command]

@@ -727,11 +727,13 @@ fn streaming_tool_call_update_id(tool_call_id: &str, content_index: usize) -> St
 }
 
 fn final_tool_call_args_and_name(
-    accumulated: Option<(String, String, String)>,
+    accumulated: Option<ToolCallAccumulatorEntry>,
     tool_name: &str,
     args_json: &str,
 ) -> (String, String) {
-    let (acc_json, acc_name, _) = accumulated.unwrap_or_default();
+    let accumulated = accumulated.unwrap_or_default();
+    let acc_json = accumulated.args_json;
+    let acc_name = accumulated.tool_name;
     let final_args_available = !args_json.is_empty() && args_json != "{}";
     let final_name_available = !tool_name.is_empty() && tool_name != "tool";
 
@@ -2422,7 +2424,31 @@ fn run_event_loop<R: Runtime>(
     Ok(())
 }
 
-type ToolCallAccumulator = HashMap<usize, (String, String, String)>;
+const TOOL_CALL_STREAM_EMIT_MIN_BYTES: usize = 256;
+
+#[derive(Default)]
+struct ToolCallAccumulatorEntry {
+    args_json: String,
+    tool_name: String,
+    tool_call_id: String,
+    last_emitted_len: Option<usize>,
+}
+
+impl ToolCallAccumulatorEntry {
+    fn append_delta(&mut self, delta: &str) -> bool {
+        self.args_json.push_str(delta);
+        let current_len = self.args_json.len();
+        let should_emit = self.last_emitted_len.is_none_or(|last_len| {
+            current_len.saturating_sub(last_len) >= TOOL_CALL_STREAM_EMIT_MIN_BYTES
+        });
+        if should_emit {
+            self.last_emitted_len = Some(current_len);
+        }
+        should_emit
+    }
+}
+
+type ToolCallAccumulator = HashMap<usize, ToolCallAccumulatorEntry>;
 type PendingFileEditMap = HashMap<String, PendingFileEdit>;
 
 struct EventLoopEmitter<R: Runtime> {
@@ -2515,7 +2541,11 @@ impl<R: Runtime> EventLoopEmitter<R> {
             } => {
                 tool_call_acc
                     .entry(content_index)
-                    .or_insert_with(|| (String::new(), tool_name, tool_call_id));
+                    .or_insert_with(|| ToolCallAccumulatorEntry {
+                        tool_name,
+                        tool_call_id,
+                        ..Default::default()
+                    });
             }
             PiRpcEvent::ToolCallDelta {
                 content_index,
@@ -2752,18 +2782,21 @@ impl<R: Runtime> EventLoopEmitter<R> {
         delta: String,
         tool_call_acc: &mut ToolCallAccumulator,
     ) {
-        let entry = tool_call_acc
-            .entry(content_index)
-            .or_insert_with(|| (String::new(), String::new(), String::new()));
-        entry.0.push_str(&delta);
+        let entry = tool_call_acc.entry(content_index).or_default();
+        if !entry.append_delta(&delta) {
+            return;
+        }
 
         self.emit(
             "pi-rpc:toolcall-update",
             PiRpcEventPayload {
                 session_id: self.sid.clone(),
-                id: Some(streaming_tool_call_update_id(&entry.2, content_index)),
-                name: Some(entry.1.clone()),
-                input: Some(serde_json::Value::String(entry.0.clone())),
+                id: Some(streaming_tool_call_update_id(
+                    &entry.tool_call_id,
+                    content_index,
+                )),
+                name: Some(entry.tool_name.clone()),
+                input: Some(serde_json::Value::String(entry.args_json.clone())),
                 ..Default::default()
             },
         );
@@ -3430,11 +3463,12 @@ mod tests {
 
     #[test]
     fn test_final_tool_call_prefers_authoritative_end_payload() {
-        let accumulated = Some((
-            "{\"path\":\"partial".to_string(),
-            "read".to_string(),
-            "call_read".to_string(),
-        ));
+        let accumulated = Some(ToolCallAccumulatorEntry {
+            args_json: "{\"path\":\"partial".to_string(),
+            tool_name: "read".to_string(),
+            tool_call_id: "call_read".to_string(),
+            last_emitted_len: Some(16),
+        });
         let args_json = r#"{"path":"file.md","oldText":"a","newText":"b"}"#;
 
         let (args, name) = final_tool_call_args_and_name(accumulated, "edit", args_json);
@@ -3451,6 +3485,20 @@ mod tests {
             PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget) => {}
             other => panic!("Expected Skipped(FireAndForget), got {:?}", other),
         }
+    }
+
+    #[test]
+    fn test_tool_call_stream_backpressure_emits_first_bounded_updates_and_final_state() {
+        let mut entry = ToolCallAccumulatorEntry::default();
+        assert!(entry.append_delta("{"));
+        assert!(!entry.append_delta(&"x".repeat(TOOL_CALL_STREAM_EMIT_MIN_BYTES - 1)));
+        assert!(entry.append_delta("x"));
+        assert_eq!(entry.args_json.len(), TOOL_CALL_STREAM_EMIT_MIN_BYTES + 1);
+
+        let expected = entry.args_json.clone();
+        let (args, name) = final_tool_call_args_and_name(Some(entry), "bash", "{}");
+        assert_eq!(args, expected);
+        assert_eq!(name, "bash");
     }
 
     #[test]

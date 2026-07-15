@@ -154,6 +154,25 @@ describe("workspaceThunks — refreshWorkspaceSummary", () => {
     expect(state.uiPrefs.workspaceError).toBeNull();
   });
 
+  it("rejects a stale scan completion after a newer refresh wins", async () => {
+    let resolveFirst!: (summary: typeof WS) => void;
+    const firstScan = new Promise<typeof WS>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const newer = makeWorkspaceSummary({ root: "/ws-newer" });
+    mockScan.mockImplementationOnce(() => firstScan).mockResolvedValueOnce(newer);
+    const store = createTestStore();
+
+    const first = store.dispatch(refreshWorkspaceSummary());
+    const second = store.dispatch(refreshWorkspaceSummary());
+    await second;
+    resolveFirst(WS);
+    const stale = await first;
+
+    expect(stale.payload).toBeNull();
+    expect((store.getState() as RootState).workspace.summary?.root).toBe("/ws-newer");
+  });
+
   it("returns null and sets error on scan failure", async () => {
     mockScan.mockRejectedValue(new Error("scan failed"));
     const store = createTestStore();

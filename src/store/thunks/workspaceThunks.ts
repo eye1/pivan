@@ -24,6 +24,8 @@ import { tabsCleared } from "../slices/tabsSlice";
 import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
 import { formatError } from "../../lib/format";
 
+let workspaceSummaryRefreshGeneration = 0;
+
 type WorkspaceLoadAction =
   | ReturnType<typeof workspaceLoaded>
   | ReturnType<typeof userSelectionCleared>
@@ -120,13 +122,17 @@ export const createScaffoldedWorkspaceSelection = createAsyncThunk<void, { path:
 export const refreshWorkspaceSummary = createAsyncThunk<WorkspaceSummary | null, void>(
   "workspace/refreshSummary",
   async (_unused, { dispatch }) => {
+    const generation = ++workspaceSummaryRefreshGeneration;
     try {
       const summary = await scanCurrentWorkspace();
+      if (generation !== workspaceSummaryRefreshGeneration) return null;
       dispatch(summaryRefreshed(summary));
       dispatch(workspaceErrorSet(null));
       return summary ?? null;
     } catch (error) {
-      dispatch(workspaceErrorSet(formatError(error, "refresh workspace summary")));
+      if (generation === workspaceSummaryRefreshGeneration) {
+        dispatch(workspaceErrorSet(formatError(error, "refresh workspace summary")));
+      }
       return null;
     }
   },
