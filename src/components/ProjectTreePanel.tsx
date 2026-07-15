@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useRef,
   useState,
@@ -111,7 +112,7 @@ function ProjectTreeNodeRow({
   );
 }
 
-export function ProjectTreePanel({
+function ProjectTreePanelComponent({
   treeRef,
   data,
   rootPath,
@@ -267,3 +268,6 @@ export function ProjectTreePanel({
     </div>
   );
 }
+
+export const ProjectTreePanel = memo(ProjectTreePanelComponent);
+ProjectTreePanel.displayName = "ProjectTreePanel";

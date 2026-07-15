@@ -153,22 +153,70 @@ export function Sidebar({
     return repoStatus.displayName || repoStatus.repoRoot.split("/").pop() || repoStatus.repoRoot;
   }
 
-  const fileContextMenuHandlers = workspaceRoot
-    ? {
-        rootPath: workspaceRoot,
-        onOpenWithSystemApp: async (path: string) => {
-          await dispatch(openFileWithSystemApp({ path }));
-        },
-        onCreateDirectory: (parentPath: string) =>
-          dispatch(createEntryRequestSet({ parentPath, kind: "directory", value: "" })),
-        onCreateMarkdownFile: (parentPath: string) =>
-          dispatch(createEntryRequestSet({ parentPath, kind: "md", value: "" })),
-        onCreateTextFile: (parentPath: string) =>
-          dispatch(createEntryRequestSet({ parentPath, kind: "txt", value: "" })),
-        onDeleteEntry: (parentPath: string, targetPath: string, kind: "file" | "directory") =>
-          dispatch(deleteEntryRequestSet({ parentPath, targetPath, kind })),
-      }
-    : null;
+  const handleToggleProjectDirectory = useCallback(
+    async (path: string, isOpen: boolean) => {
+      await dispatch(syncDirectoryOpenState({ path, isOpen }));
+    },
+    [dispatch],
+  );
+
+  const handleOpenProjectFile = useCallback(
+    async (path: string) => {
+      await dispatch(openFile({ path, source: "project" }));
+    },
+    [dispatch],
+  );
+
+  const handleOpenWithSystemApp = useCallback(
+    async (path: string) => {
+      await dispatch(openFileWithSystemApp({ path }));
+    },
+    [dispatch],
+  );
+
+  const handleCreateDirectory = useCallback(
+    (parentPath: string) =>
+      dispatch(createEntryRequestSet({ parentPath, kind: "directory", value: "" })),
+    [dispatch],
+  );
+
+  const handleCreateMarkdownFile = useCallback(
+    (parentPath: string) => dispatch(createEntryRequestSet({ parentPath, kind: "md", value: "" })),
+    [dispatch],
+  );
+
+  const handleCreateTextFile = useCallback(
+    (parentPath: string) => dispatch(createEntryRequestSet({ parentPath, kind: "txt", value: "" })),
+    [dispatch],
+  );
+
+  const handleDeleteEntry = useCallback(
+    (parentPath: string, targetPath: string, kind: "file" | "directory") =>
+      dispatch(deleteEntryRequestSet({ parentPath, targetPath, kind })),
+    [dispatch],
+  );
+
+  const fileContextMenuHandlers = useMemo(
+    () =>
+      workspaceRoot
+        ? {
+            rootPath: workspaceRoot,
+            onOpenWithSystemApp: handleOpenWithSystemApp,
+            onCreateDirectory: handleCreateDirectory,
+            onCreateMarkdownFile: handleCreateMarkdownFile,
+            onCreateTextFile: handleCreateTextFile,
+            onDeleteEntry: handleDeleteEntry,
+          }
+        : null,
+    [
+      handleCreateDirectory,
+      handleCreateMarkdownFile,
+      handleCreateTextFile,
+      handleDeleteEntry,
+      handleOpenWithSystemApp,
+      workspaceRoot,
+    ],
+  );
 
   return (
     <aside className="left-sidebar panel">
@@ -356,7 +404,7 @@ export function Sidebar({
                     query={fileSearchQuery}
                     results={fileSearchResults}
                     isSearching={isSearchingFiles}
-                    onOpenFile={(path) => void dispatch(openFile({ path, source: "project" }))}
+                    onOpenFile={(path) => void handleOpenProjectFile(path)}
                     fileContextMenuHandlers={fileContextMenuHandlers!}
                   />
                 ) : (
@@ -366,27 +414,13 @@ export function Sidebar({
                     rootPath={workspaceRoot!}
                     expandedPaths={expandedPaths}
                     loadingDirectories={loadingDirectories}
-                    onToggleDirectory={async (path: string, isOpen: boolean) => {
-                      await dispatch(syncDirectoryOpenState({ path, isOpen }));
-                    }}
-                    onOpenFile={async (path) => {
-                      await dispatch(openFile({ path, source: "project" }));
-                    }}
-                    onOpenWithSystemApp={async (path) => {
-                      await dispatch(openFileWithSystemApp({ path }));
-                    }}
-                    onCreateDirectory={(parentPath) =>
-                      dispatch(createEntryRequestSet({ parentPath, kind: "directory", value: "" }))
-                    }
-                    onCreateMarkdownFile={(parentPath) =>
-                      dispatch(createEntryRequestSet({ parentPath, kind: "md", value: "" }))
-                    }
-                    onCreateTextFile={(parentPath) =>
-                      dispatch(createEntryRequestSet({ parentPath, kind: "txt", value: "" }))
-                    }
-                    onDeleteEntry={(parentPath, targetPath, kind) =>
-                      dispatch(deleteEntryRequestSet({ parentPath, targetPath, kind }))
-                    }
+                    onToggleDirectory={handleToggleProjectDirectory}
+                    onOpenFile={handleOpenProjectFile}
+                    onOpenWithSystemApp={handleOpenWithSystemApp}
+                    onCreateDirectory={handleCreateDirectory}
+                    onCreateMarkdownFile={handleCreateMarkdownFile}
+                    onCreateTextFile={handleCreateTextFile}
+                    onDeleteEntry={handleDeleteEntry}
                     projectSelectedPath={treeSelection}
                   />
                 )}

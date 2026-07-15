@@ -5,9 +5,10 @@ import { ProjectTreePanel } from "../components/ProjectTreePanel";
 import { installClipboardMock, installResizeObserverMock } from "./test-utils";
 import type { ProjectTreeNode } from "../types";
 
-const { mockOpenUrl, mockResolveGitHubUrl } = vi.hoisted(() => ({
+const { mockOpenUrl, mockResolveGitHubUrl, mockTreeRenderCount } = vi.hoisted(() => ({
   mockOpenUrl: vi.fn(),
   mockResolveGitHubUrl: vi.fn(),
+  mockTreeRenderCount: { value: 0 },
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -45,6 +46,7 @@ vi.mock("react-arborist", async () => {
       select: (path: string, opts?: { focus: boolean }) => void;
     }>,
   ) {
+    mockTreeRenderCount.value += 1;
     const opened = React.useRef(new Set<string>());
     const [, forceRender] = React.useState(0);
 
@@ -127,6 +129,7 @@ function renderPanel(overrides: Partial<React.ComponentProps<typeof ProjectTreeP
 describe("ProjectTreePanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTreeRenderCount.value = 0;
     mockResolveGitHubUrl.mockResolvedValue("https://github.test/repo/blob/main/docs/readme.md");
     installResizeObserverMock();
     installClipboardMock();
@@ -230,5 +233,71 @@ describe("ProjectTreePanel", () => {
 
     await waitFor(() => expect(screen.getByText("Copy GitHub link")).toBeDisabled());
     expect(screen.getByText("Open GitHub link")).toBeDisabled();
+  });
+
+  it("does not re-render the arborist tree for unrelated parent streaming updates", () => {
+    const stableProps: React.ComponentProps<typeof ProjectTreePanel> = {
+      treeRef: createRef(),
+      data: makeTree(),
+      rootPath: "/ws",
+      expandedPaths: [],
+      loadingDirectories: [],
+      onToggleDirectory: vi.fn(async () => undefined),
+      onOpenFile: vi.fn(async () => undefined),
+      onOpenWithSystemApp: vi.fn(async () => undefined),
+      onCreateDirectory: vi.fn(),
+      onCreateMarkdownFile: vi.fn(),
+      onCreateTextFile: vi.fn(),
+      onDeleteEntry: vi.fn(),
+      projectSelectedPath: null,
+    };
+
+    function Parent({ streamTick }: { streamTick: number }) {
+      void streamTick;
+      return <ProjectTreePanel {...stableProps} />;
+    }
+
+    const { rerender } = render(<Parent streamTick={0} />);
+    const baselineRenderCount = mockTreeRenderCount.value;
+
+    rerender(<Parent streamTick={1} />);
+    rerender(<Parent streamTick={2} />);
+    rerender(<Parent streamTick={3} />);
+
+    expect(mockTreeRenderCount.value).toBe(baselineRenderCount);
+  });
+
+  it("accepts one directory click after unrelated parent streaming update bursts", () => {
+    const onToggleDirectory = vi.fn(async () => undefined);
+    const stableProps: React.ComponentProps<typeof ProjectTreePanel> = {
+      treeRef: createRef(),
+      data: makeTree(),
+      rootPath: "/ws",
+      expandedPaths: [],
+      loadingDirectories: [],
+      onToggleDirectory,
+      onOpenFile: vi.fn(async () => undefined),
+      onOpenWithSystemApp: vi.fn(async () => undefined),
+      onCreateDirectory: vi.fn(),
+      onCreateMarkdownFile: vi.fn(),
+      onCreateTextFile: vi.fn(),
+      onDeleteEntry: vi.fn(),
+      projectSelectedPath: null,
+    };
+
+    function Parent({ streamTick }: { streamTick: number }) {
+      void streamTick;
+      return <ProjectTreePanel {...stableProps} />;
+    }
+
+    const { rerender } = render(<Parent streamTick={0} />);
+    for (let tick = 1; tick <= 8; tick += 1) {
+      rerender(<Parent streamTick={tick} />);
+    }
+
+    fireEvent.click(screen.getByText("docs"));
+
+    expect(onToggleDirectory).toHaveBeenCalledTimes(1);
+    expect(onToggleDirectory).toHaveBeenCalledWith("/ws/docs", true);
   });
 });
