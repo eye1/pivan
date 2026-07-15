@@ -51,7 +51,69 @@ describe("sidebar task groups", () => {
     expect(groups.completedInitiatives.map((item) => item.id)).toEqual(["E0006", "E0007"]);
   });
 
-  it("hides completed initiatives at epic level without filtering active epics by task status", () => {
+  it("hides task-complete ongoing epics when completed epics are filtered", () => {
+    const groups = groupSidebarEpics(
+      [
+        epic({
+          id: "E0002",
+          slug: "done-ongoing",
+          statusText: "🔵 Active",
+          path: "/ws/done-ongoing",
+          tasks: [
+            task({ id: "T001", statusText: "✅ Done" }),
+            task({ id: "T002", statusText: "❌ Cancelled" }),
+          ],
+        }),
+        epic({
+          id: "E0003",
+          slug: "mixed-ongoing",
+          statusText: "🔵 Active",
+          path: "/ws/mixed-ongoing",
+          tasks: [
+            task({ id: "T003", statusText: "✅ Done" }),
+            task({ id: "T004", statusText: "🟡 In progress" }),
+          ],
+        }),
+        epic({
+          id: "E0004",
+          slug: "empty-ongoing",
+          statusText: "🔵 Active",
+          path: "/ws/empty-ongoing",
+          tasks: [],
+        }),
+      ],
+      true,
+    );
+
+    expect(groups.ongoing.map((item) => item.id)).toEqual(["E0003", "E0004"]);
+  });
+
+  it("keeps task-complete ongoing epics discoverable when completed epics are shown", () => {
+    const groups = groupSidebarEpics(
+      [
+        epic({
+          id: "E0002",
+          slug: "done-ongoing",
+          statusText: "🔵 Active",
+          path: "/ws/done-ongoing",
+          tasks: [task({ id: "T001", statusText: "✅ Done" })],
+        }),
+        epic({
+          id: "E0003",
+          slug: "cancelled-ongoing",
+          statusText: "🔵 Active",
+          path: "/ws/cancelled-ongoing",
+          tasks: [task({ id: "T002", statusText: "❌ Cancelled" })],
+        }),
+      ],
+      false,
+    );
+
+    expect(groups.ongoing.map((item) => item.id)).toEqual(["E0002", "E0003"]);
+    expect(groups.completedInitiatives).toEqual([]);
+  });
+
+  it("hides completed initiatives at epic level without filtering active initiatives by task status", () => {
     const groups = groupSidebarEpics(
       [
         epic({

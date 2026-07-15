@@ -1,5 +1,5 @@
 import type { EpicSummary } from "../types";
-import { isCompletedEpic, isOngoingEpic } from "../parsers";
+import { isCompletedEpic, isDoneTask, isOngoingEpic } from "../parsers";
 
 export type SidebarEpicGroups = {
   ongoing: EpicSummary[];
@@ -14,8 +14,14 @@ function sortEpicsByTicketNumber(epics: EpicSummary[]): EpicSummary[] {
   });
 }
 
+function isTaskCompleteOngoingEpic(epic: EpicSummary): boolean {
+  return isOngoingEpic(epic) && epic.tasks.length > 0 && epic.tasks.every(isDoneTask);
+}
+
 export function groupSidebarEpics(epics: EpicSummary[], hideDone: boolean): SidebarEpicGroups {
-  const ongoing = sortEpicsByTicketNumber(epics.filter(isOngoingEpic));
+  const ongoing = sortEpicsByTicketNumber(
+    epics.filter((epic) => isOngoingEpic(epic) && (!hideDone || !isTaskCompleteOngoingEpic(epic))),
+  );
   const initiatives = epics.filter((epic) => !isOngoingEpic(epic));
   const activeInitiatives = sortEpicsByTicketNumber(
     initiatives.filter((epic) => !isCompletedEpic(epic)),
