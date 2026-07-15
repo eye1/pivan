@@ -37,6 +37,7 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Workspace root: /ws");
     expect(prompt).toContain("State: failed");
     expect(prompt).toContain("Local check sweep in flight: yes");
+    expect(prompt).toContain("Local Check category: actionable failure / local-check-failure");
     expect(prompt).toContain("Harness validation — completed/failure");
     expect(prompt).toContain("INDEX audit failed");
     expect(prompt).toContain(
@@ -49,6 +50,19 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Stop for foreign locks, conflicts, unsafe branch/worktree state");
     expect(prompt).toContain("validation-semantics changes");
     expect(prompt).toContain("Do not weaken shared harness validation semantics");
+  });
+
+  it("describes recoverable scratch noise before the repair instructions", () => {
+    const prompt = buildLocalHarnessCheckRepairPrompt({
+      workspaceRoot: "/ws",
+      record: record({
+        error:
+          "ERROR: /ws/epics/E0007/T001/tmp/smoke-workspace/epics/E0007/T999/v1/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
+      }),
+    });
+
+    expect(prompt).toContain("Local Check category: ignored scratch / scratch-kanban-schema-drift");
+    expect(prompt).toContain("Ignore task-local scratch/smoke kanban state");
   });
 
   it("bounds long error output to the prompt tail", () => {

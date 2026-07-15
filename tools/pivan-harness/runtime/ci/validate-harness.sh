@@ -10,6 +10,7 @@ VALIDATE_ARGS=()
 SCOPE_MODE=0
 REPAIR_GENERATED_PROGRESS=0
 REPAIRED_GENERATED_PROGRESS=0
+LOCAL_CHECK_NOISE_POLICY=0
 
 add_scope_value() {
   value="$1"
@@ -33,6 +34,10 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --repair-generated-progress)
       REPAIR_GENERATED_PROGRESS=1
+      shift
+      ;;
+    --local-check-noise-policy)
+      LOCAL_CHECK_NOISE_POLICY=1
       shift
       ;;
     --scope)
@@ -269,7 +274,11 @@ if [ "$audit_status" -ne 0 ]; then
   run_index_audit
 fi
 
-python3 "$RUNTIME_ROOT/agent/rh-kanban-json-validate.py" .
+if [ "$LOCAL_CHECK_NOISE_POLICY" -eq 1 ]; then
+  python3 "$RUNTIME_ROOT/agent/rh-kanban-json-validate.py" --local-check-noise-policy .
+else
+  python3 "$RUNTIME_ROOT/agent/rh-kanban-json-validate.py" .
+fi
 
 if [ ${#VALIDATE_ARGS[@]} -gt 0 ]; then
   python3 "$RUNTIME_ROOT/agent/rh-validate-harness.py" "${VALIDATE_ARGS[@]}"

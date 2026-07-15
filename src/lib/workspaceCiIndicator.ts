@@ -1,4 +1,5 @@
 import type { WorkspaceCiMonitorRecord } from "../types";
+import { classifyLocalHarnessCheck } from "./localCiHistoryPolicy";
 
 type WorkspaceCiIndicatorNavigationTarget = {
   kind: "current-run" | "repository-actions";
@@ -80,6 +81,8 @@ function navigationTarget(
 function repairTarget(record: WorkspaceCiMonitorRecord): WorkspaceCiIndicatorRepairTarget | null {
   if (record.source !== "local-harness") return null;
   if (record.state !== "failed" && record.state !== "unavailable") return null;
+  const classification = classifyLocalHarnessCheck(record);
+  if (classification && !classification.actionable) return null;
   return { kind: "local-harness-repair", label: "Start local harness Check repair session" };
 }
 
@@ -117,6 +120,10 @@ export function describeWorkspaceCiIndicator(
     source.source === "local-harness"
       ? `Checks: ${checkNames(source)}`
       : `Run/check: ${runName(source)} · ${checkNames(source)}`;
+  const classification = classifyLocalHarnessCheck(source);
+  const recoverableLocalNoise = Boolean(
+    classification && !classification.actionable && source.state !== "passed",
+  );
   const target = navigationTarget(source);
   const repair = repairTarget(source);
   const navigationLine = target
@@ -128,6 +135,10 @@ export function describeWorkspaceCiIndicator(
     locationLine,
     `Checked: ${source.checkedAt || "not checked yet"}`,
     detailsLine,
+    classification
+      ? `Local Check category: ${classification.severity} · ${classification.signature}`
+      : null,
+    classification ? `Operator action: ${classification.operatorAction}` : null,
     source.error ? `Error: ${source.error}` : null,
     navigationLine,
     repairLine,
@@ -137,8 +148,8 @@ export function describeWorkspaceCiIndicator(
 
   return {
     state: source.state,
-    label: labelByState[source.state],
-    tone: toneByState[source.state],
+    label: recoverableLocalNoise ? "CI ⚠" : labelByState[source.state],
+    tone: recoverableLocalNoise ? "warning" : toneByState[source.state],
     ariaLabel: `${sourceLabel} ${source.state}: ${source.summary}`,
     tooltip,
     clickable: Boolean(target || repair),

@@ -274,6 +274,47 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(mod.paths_for(root), [first, second])
             self.assertEqual(mod.paths_for(first.parent.parent), [first])
 
+    def test_task_local_scratch_kanban_files_are_excluded_from_canonical_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            canonical_path = root / "epics/E0007-gui/T001-task/v1/kanban.json"
+            scratch_path = root / "epics/E0007-gui/T001-task/tmp/smoke-workspace/epics/E0007-gui/T999-smoke/v1/kanban.json"
+            canonical_path.parent.mkdir(parents=True, exist_ok=True)
+            scratch_path.parent.mkdir(parents=True, exist_ok=True)
+            canonical_path.write_text(json.dumps(canonical()) + "\n")
+            scratch_path.write_text("{invalid scratch state}\n")
+
+            self.assertEqual(mod.paths_for(root), [canonical_path])
+            self.assertEqual(mod.ignored_scratch_paths_for(root), [scratch_path])
+
+            success = subprocess.run(
+                [sys.executable, str(VALIDATOR), str(root)],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertEqual(success.returncode, 0, success.stdout + success.stderr)
+            self.assertIn("ignored scratch: 1", success.stdout)
+
+    def test_local_check_policy_warns_for_active_repository_field_drift_only(self):
+        value = canonical()
+        value["repositories"][0]["worktreePath"] = "/worktrees/repohub-gui/feature"
+        diagnostics: list[str] = []
+
+        mod.validate(
+            value,
+            profile="active",
+            diagnostics=diagnostics,
+            local_check_noise_policy=True,
+        )
+
+        self.assertTrue(any("worktreePath" in item for item in diagnostics))
+        with self.assertRaisesRegex(mod.ValidationError, "repositories\\[0\\] schema drift"):
+            mod.validate(value, profile="active", diagnostics=[])
+        with self.assertRaisesRegex(mod.ValidationError, "repositories\\[0\\] schema drift"):
+            mod.validate(value, profile="terminal", diagnostics=[], local_check_noise_policy=True)
+
 
 if __name__ == "__main__":
     unittest.main()

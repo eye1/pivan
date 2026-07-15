@@ -54,6 +54,7 @@ def validate(
     *,
     profile: str = "strict",
     diagnostics: list[str] | None = None,
+    local_check_noise_policy: bool = False,
 ) -> None:
     if profile not in VALIDATION_PROFILES:
         raise ValidationError(f"unsupported validation profile: {profile!r}")
@@ -130,9 +131,22 @@ def validate(
         raise ValidationError("repositories must be an array")
     for index, repo in enumerate(data["repositories"]):
         path = f"repositories[{index}]"
-        repo = exact_object(
-            repo, {"name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"}, path
-        )
+        repo_keys = {"name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"}
+        if not isinstance(repo, dict):
+            repo = exact_object(repo, repo_keys, path)
+        else:
+            actual = set(repo)
+            missing = repo_keys - actual
+            extra = actual - repo_keys
+            if missing or (extra and not (local_check_noise_policy and profile == "active")):
+                raise ValidationError(
+                    f"{path} schema drift: missing={sorted(missing)}, extra={sorted(extra)}"
+                )
+            if extra:
+                diagnostics.append(
+                    f"local-check active {path} contains recoverable repository field(s): "
+                    + ", ".join(sorted(extra))
+                )
         if not isinstance(repo["name"], str) or not repo["name"].strip():
             raise ValidationError(f"{path}.name must be a non-empty string")
         for key in ("baseBranch", "featureBranch", "deployTarget"):
@@ -244,30 +258,62 @@ class Result:
     warnings: tuple[str, ...]
 
 
+def is_scratch_kanban_path(path: Path) -> bool:
+    """Return true for task-local scratch/smoke kanban files outside canonical state."""
+    if path.name != "kanban.json":
+        return False
+    parts = path.parts
+    for index, part in enumerate(parts):
+        if part not in {"tmp", "smoke-workspace"}:
+            continue
+        if any(re.fullmatch(r"T\d{3,4}(?:-.+)?", ancestor) for ancestor in parts[:index]):
+            return True
+    return False
+
+
 def paths_for(root: Path) -> list[Path]:
     if root.is_file():
-        return [root]
+        return [] if is_scratch_kanban_path(root) else [root]
     pattern = "epics/**/v*/kanban.json" if (root / "epics").is_dir() else "**/kanban.json"
-    return sorted(root.glob(pattern))
+    return sorted(path for path in root.glob(pattern) if not is_scratch_kanban_path(path))
 
 
-def run(path: Path) -> Result:
+def ignored_scratch_paths_for(root: Path) -> list[Path]:
+    if root.is_file():
+        return [root] if is_scratch_kanban_path(root) else []
+    pattern = "epics/**/v*/kanban.json" if (root / "epics").is_dir() else "**/kanban.json"
+    return sorted(path for path in root.glob(pattern) if is_scratch_kanban_path(path))
+
+
+def run(path: Path, *, local_check_noise_policy: bool = False) -> Result:
     data = json.loads(path.read_text())
     diagnostics: list[str] = []
-    validate(data, profile=lifecycle_profile(path), diagnostics=diagnostics)
+    validate(
+        data,
+        profile=lifecycle_profile(path),
+        diagnostics=diagnostics,
+        local_check_noise_policy=local_check_noise_policy,
+    )
     return Result(path, tuple(diagnostics))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--local-check-noise-policy",
+        action="store_true",
+        help="demote only bounded active-task local Check noise while preserving strict terminal validation",
+    )
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
-    paths = paths_for(args.root.resolve())
+    root = args.root.resolve()
+    paths = paths_for(root)
+    ignored_scratch = ignored_scratch_paths_for(root)
     failures: list[str] = []
     results: list[Result] = []
     for path in paths:
         try:
-            results.append(run(path))
+            results.append(run(path, local_check_noise_policy=args.local_check_noise_policy))
         except (OSError, json.JSONDecodeError, ValidationError, TypeError) as exc:
             failures.append(f"{path}: {exc}")
     warnings = [
@@ -276,6 +322,7 @@ def main() -> int:
         for warning in result.warnings
     ]
     print(f"files: {len(paths)}")
+    print(f"ignored scratch: {len(ignored_scratch)}")
     print(f"valid: {len(results)}")
     print(f"warnings: {len(warnings)}")
     for warning in warnings[:100]:

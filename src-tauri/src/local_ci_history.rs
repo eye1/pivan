@@ -14,6 +14,33 @@ const MAX_DIAGNOSTIC_CHARS: usize = 4_000;
 
 static HISTORY_WRITE_LOCK: Mutex<()> = Mutex::new(());
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum LocalCiHistoryCategory {
+    ActionableFailure,
+    ActiveSchemaDriftWarning,
+    GeneratedProgressDrift,
+    IgnoredScratchKanban,
+    RepairedGeneratedProgress,
+    SchedulerUnavailable,
+    HistoryIntegrity,
+    Recovery,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LocalCiHistoryClassification {
+    pub(crate) category: LocalCiHistoryCategory,
+    pub(crate) signature: String,
+}
+
+impl LocalCiHistoryClassification {
+    fn new(category: LocalCiHistoryCategory, signature: impl Into<String>) -> Self {
+        Self {
+            category,
+            signature: signature.into(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LocalCiHistoryErrorRequest {
@@ -23,7 +50,7 @@ pub(crate) struct LocalCiHistoryErrorRequest {
     pub(crate) error: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LocalCiHistoryCheck {
     pub(crate) name: String,
@@ -42,7 +69,7 @@ pub(crate) struct LocalCiHistoryObservation {
     pub(crate) diagnostic: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct LocalCiHistoryEvent {
     schema_version: u8,
@@ -146,6 +173,7 @@ impl LocalCiHistory {
         };
         let line = serde_json::to_string(&event)
             .map_err(|error| format!("Local CI history serialization failed: {error}"))?;
+        let _classification = classify_history_line(&line);
         append_history_line(&observation.workspace_root, &observation.timestamp, &line)
     }
 }
@@ -204,9 +232,131 @@ fn append_history_line(workspace_root: &str, timestamp: &str, line: &str) -> Res
         .append(true)
         .open(&log_path)
         .map_err(|error| format!("Failed to open Local CI history file: {error}"))?;
-    writeln!(file, "{line}")
+    let _file_lock = lock_history_file(&file)?;
+    let mut record = String::with_capacity(line.len() + 1);
+    record.push_str(line);
+    record.push('\n');
+    file.write_all(record.as_bytes())
         .and_then(|_| file.flush())
         .map_err(|error| format!("Failed to append Local CI history: {error}"))
+}
+
+#[cfg(unix)]
+struct HistoryFileLock(i32);
+
+#[cfg(unix)]
+impl Drop for HistoryFileLock {
+    fn drop(&mut self) {
+        // Best-effort unlock; append failures are reported before the guard drops.
+        unsafe {
+            libc::flock(self.0, libc::LOCK_UN);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn lock_history_file(file: &fs::File) -> Result<HistoryFileLock, String> {
+    use std::os::fd::AsRawFd;
+    let fd = file.as_raw_fd();
+    let result = unsafe { libc::flock(fd, libc::LOCK_EX) };
+    if result == 0 {
+        Ok(HistoryFileLock(fd))
+    } else {
+        Err(format!(
+            "Failed to lock Local CI history file: {}",
+            std::io::Error::last_os_error()
+        ))
+    }
+}
+
+#[cfg(not(unix))]
+struct HistoryFileLock;
+
+#[cfg(not(unix))]
+fn lock_history_file(_file: &fs::File) -> Result<HistoryFileLock, String> {
+    Ok(HistoryFileLock)
+}
+
+pub(crate) fn classify_history_line(line: &str) -> LocalCiHistoryClassification {
+    let mut events = serde_json::Deserializer::from_str(line).into_iter::<LocalCiHistoryEvent>();
+    let Some(first) = events.next() else {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::HistoryIntegrity,
+            "empty-line",
+        );
+    };
+    let Ok(event) = first else {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::HistoryIntegrity,
+            "malformed-jsonl-record",
+        );
+    };
+    if events.next().is_some() {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::HistoryIntegrity,
+            "concatenated-jsonl-records",
+        );
+    }
+    classify_history_event(&event)
+}
+
+fn classify_history_event(event: &LocalCiHistoryEvent) -> LocalCiHistoryClassification {
+    if event.event_kind == "recovery" || event.state == "passed" {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::Recovery,
+            "local-check-passed",
+        );
+    }
+    let diagnostic = event.diagnostic.as_deref().unwrap_or("");
+    let lower = diagnostic.to_ascii_lowercase();
+    if event.monitor_stage == "scheduler-request" && lower.contains("scheduler is not running") {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::SchedulerUnavailable,
+            "scheduler-request-unavailable",
+        );
+    }
+    if lower.contains("kanban.json")
+        && (lower.contains("/tmp/") || lower.contains("tmp/smoke-workspace"))
+    {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::IgnoredScratchKanban,
+            "scratch-kanban-schema-drift",
+        );
+    }
+    if lower.contains("fix progress_mismatch")
+        || lower.contains("repairing generated progress")
+        || lower.contains("generated progress repair completed")
+    {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::RepairedGeneratedProgress,
+            "generated-progress-repaired",
+        );
+    }
+    if lower.contains("progress_mismatch") || lower.contains("status_mismatch") {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::GeneratedProgressDrift,
+            "generated-progress-drift",
+        );
+    }
+    if lower.contains("schema drift")
+        && lower.contains("repositories[")
+        && (lower.contains("worktree") || lower.contains("worktreepath"))
+    {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::ActiveSchemaDriftWarning,
+            "active-repository-worktree-field-drift",
+        );
+    }
+    if lower.contains("lastupdated") && lower.contains("kanban.json") {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::ActiveSchemaDriftWarning,
+            "active-last-updated-drift",
+        );
+    }
+    LocalCiHistoryClassification::new(
+        LocalCiHistoryCategory::ActionableFailure,
+        "local-check-failure",
+    )
 }
 
 fn prune_history(log_dir: &Path, today: NaiveDate) -> Result<(), String> {
@@ -274,6 +424,24 @@ mod tests {
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect()
+    }
+
+    fn event_line(kind: &str, state: &str, stage: &str, diagnostic: Option<&str>) -> String {
+        serde_json::json!({
+            "schemaVersion": 1,
+            "eventId": "session-a-000001",
+            "timestamp": "2026-07-15T08:00:00Z",
+            "eventKind": kind,
+            "appSessionId": "session-a",
+            "workspaceIdentity": "/workspace",
+            "source": "local-harness",
+            "monitorStage": stage,
+            "state": state,
+            "summary": "Local harness checks failed: Harness validation",
+            "failingChecks": [],
+            "diagnostic": diagnostic,
+        })
+        .to_string()
     }
 
     #[test]
@@ -352,6 +520,90 @@ mod tests {
         let bounded = bounded_diagnostic(&value);
         assert_eq!(bounded.chars().count(), MAX_DIAGNOSTIC_CHARS);
         assert!(bounded.starts_with("… diagnostic truncated …"));
+    }
+
+    #[test]
+    fn classifies_representative_retained_local_ci_history_patterns() {
+        let cases = [
+            (
+                event_line(
+                    "error",
+                    "failed",
+                    "runner-exit",
+                    Some("ERROR: /workspace/epics/E0007/T001/tmp/smoke-workspace/epics/E0007/T999/v1/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']"),
+                ),
+                LocalCiHistoryCategory::IgnoredScratchKanban,
+                "scratch-kanban-schema-drift",
+            ),
+            (
+                event_line(
+                    "error",
+                    "failed",
+                    "runner-exit",
+                    Some("ERROR: /workspace/epics/E0007/T574/v1/kanban.json: repositories[0] schema drift: missing=[], extra=['worktreePath']"),
+                ),
+                LocalCiHistoryCategory::ActiveSchemaDriftWarning,
+                "active-repository-worktree-field-drift",
+            ),
+            (
+                event_line(
+                    "error",
+                    "failed",
+                    "runner-exit",
+                    Some("PROGRESS_MISMATCH E0007 T574 found='0%' expected='10%'\nRepairing generated progress summaries before strict harness validation...\nFIX PROGRESS_MISMATCH E0007 T574"),
+                ),
+                LocalCiHistoryCategory::RepairedGeneratedProgress,
+                "generated-progress-repaired",
+            ),
+            (
+                event_line(
+                    "error",
+                    "failed",
+                    "runner-exit",
+                    Some("PROGRESS_MISMATCH E0007 T574 found='0%' expected='10%'"),
+                ),
+                LocalCiHistoryCategory::GeneratedProgressDrift,
+                "generated-progress-drift",
+            ),
+            (
+                event_line(
+                    "error",
+                    "unavailable",
+                    "scheduler-request",
+                    Some("CI monitor scheduler is not running"),
+                ),
+                LocalCiHistoryCategory::SchedulerUnavailable,
+                "scheduler-request-unavailable",
+            ),
+            (
+                event_line("recovery", "passed", "local-validation", None),
+                LocalCiHistoryCategory::Recovery,
+                "local-check-passed",
+            ),
+        ];
+
+        for (line, category, signature) in cases {
+            let classification = classify_history_line(&line);
+            assert_eq!(classification.category, category);
+            assert_eq!(classification.signature, signature);
+            assert!(!classification.signature.is_empty());
+        }
+    }
+
+    #[test]
+    fn classifies_malformed_and_concatenated_history_lines_as_integrity_diagnostics() {
+        let malformed = classify_history_line("{not json}");
+        assert_eq!(malformed.category, LocalCiHistoryCategory::HistoryIntegrity);
+        assert_eq!(malformed.signature, "malformed-jsonl-record");
+
+        let first = event_line("error", "failed", "runner-exit", Some("failure one"));
+        let second = event_line("error", "failed", "runner-exit", Some("failure two"));
+        let concatenated = classify_history_line(&format!("{first}{second}"));
+        assert_eq!(
+            concatenated.category,
+            LocalCiHistoryCategory::HistoryIntegrity
+        );
+        assert_eq!(concatenated.signature, "concatenated-jsonl-records");
     }
 
     #[test]

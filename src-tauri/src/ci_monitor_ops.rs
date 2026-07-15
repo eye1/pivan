@@ -535,7 +535,10 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
         );
     }
 
-    let checks: [(&str, &[&str]); 1] = [("Harness validation", &["--repair-generated-progress"])];
+    let checks: [(&str, &[&str]); 1] = [(
+        "Harness validation",
+        &["--repair-generated-progress", "--local-check-noise-policy"],
+    )];
     let mut passed_checks = Vec::new();
     let mut failing_checks = Vec::new();
     let mut errors = Vec::new();
@@ -842,6 +845,10 @@ if [ "${1:-}" != "--repair-generated-progress" ]; then
   echo "missing generated-progress repair flag" >&2
   exit 7
 fi
+if [ "${2:-}" != "--local-check-noise-policy" ]; then
+  echo "missing local-check noise policy flag" >&2
+  exit 7
+fi
 if grep -q "stale-version-link" "epics/E0007-repohub-gui/INDEX.md"; then
   echo "Repairing generated progress summaries before strict harness validation..."
   printf 'fixed-version-link\n' > "epics/E0007-repohub-gui/INDEX.md"
@@ -874,6 +881,10 @@ grep -q "fixed-version-link" "epics/E0007-repohub-gui/INDEX.md"
 set -euo pipefail
 if [ "${1:-}" != "--repair-generated-progress" ]; then
   echo "missing generated-progress repair flag" >&2
+  exit 7
+fi
+if [ "${2:-}" != "--local-check-noise-policy" ]; then
+  echo "missing local-check noise policy flag" >&2
   exit 7
 fi
 echo "non-trivial harness failure remains after generated repair" >&2

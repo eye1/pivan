@@ -52,6 +52,34 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tooltip).toContain("Checks: Harness validation");
   });
 
+  it("renders recoverable scratch local harness failures as warnings without repair", () => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: "failed",
+        summary: "Local harness checks failed: Harness validation",
+        failingChecks: [
+          {
+            name: "Harness validation",
+            status: "completed",
+            conclusion: "failure",
+            detailsUrl: null,
+          },
+        ],
+        error:
+          "ERROR: /workspace/epics/E0007/T001/tmp/smoke-workspace/epics/E0007/T999/v1/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
+      }),
+    );
+
+    expect(view.label).toBe("CI ⚠");
+    expect(view.tone).toBe("warning");
+    expect(view.clickable).toBe(false);
+    expect(view.repairTarget).toBeNull();
+    expect(view.tooltip).toContain(
+      "Local Check category: ignored scratch · scratch-kanban-schema-drift",
+    );
+    expect(view.tooltip).toContain("Ignore task-local scratch/smoke kanban state");
+  });
+
   it("renders failing local harness checks with bounded command detail", () => {
     const view = describeWorkspaceCiIndicator(
       record({
