@@ -297,6 +297,51 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(success.returncode, 0, success.stdout + success.stderr)
             self.assertIn("ignored scratch: 1", success.stdout)
 
+    def test_done_task_lock_is_warning_not_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = Path(tmp) / "epics/E0001-fixture/T001-done/v1"
+            v1.mkdir(parents=True)
+            value = canonical(currentLane="Done", substate="Complete", repositories=[])
+            value["scheduler"]["runState"] = "succeeded"
+            (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
+            (v1 / "checklist.md").write_text("# Task\n\n## Status: ✅ Done\n")
+            (v1.parent / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+
+            result = mod.run(v1 / "kanban.json")
+
+            self.assertEqual(len(result.warnings), 1)
+            self.assertIn("stale task lock", result.warnings[0])
+            self.assertIn("E0001/T001", result.warnings[0])
+            self.assertIn("rm epics/E0001-fixture/T001-done/.lock", result.warnings[0])
+
+    def test_done_evidence_pending_close_eligible_lock_is_warning_not_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = Path(tmp) / "epics/E0001-fixture/T002-close-ready/v1"
+            v1.mkdir(parents=True)
+            value = canonical(currentLane="Done", substate="Done evidence pending", repositories=[])
+            value["scheduler"]["runState"] = "succeeded"
+            value["scheduler"]["lastOutcome"] = "PR merged and checks passed."
+            (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
+            (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
+            (v1.parent / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+
+            result = mod.run(v1 / "kanban.json")
+
+            self.assertEqual(len(result.warnings), 1)
+            self.assertIn("close-eligible task lock", result.warnings[0])
+            self.assertIn("task-finalize --close-authorized", result.warnings[0])
+
+    def test_active_task_lock_still_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = Path(tmp) / "epics/E0001-fixture/T003-active/v1"
+            v1.mkdir(parents=True)
+            (v1 / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
+            (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
+            (v1.parent / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+
+            with self.assertRaisesRegex(mod.ValidationError, "unsafe active task lock"):
+                mod.run(v1 / "kanban.json")
+
     def test_local_check_policy_warns_for_active_repository_field_drift_only(self):
         value = canonical()
         value["repositories"][0]["worktreePath"] = "/worktrees/repohub-gui/feature"

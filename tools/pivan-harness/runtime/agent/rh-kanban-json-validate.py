@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import os
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,17 +32,22 @@ class ValidationError(ValueError):
     pass
 
 
-def lifecycle_profile(kanban_path: Path) -> str:
-    """Derive validation strictness from the sibling checklist, failing safe."""
+def checklist_status(kanban_path: Path) -> str:
+    """Read the sibling checklist status, returning an empty string on ambiguity."""
     checklist = kanban_path.with_name("checklist.md")
     try:
         lines = checklist.read_text().splitlines()
     except OSError:
-        return "strict"
-    status = next(
+        return ""
+    return next(
         (line[len("## Status:") :].strip() for line in lines if line.startswith("## Status:")),
         "",
     )
+
+
+def lifecycle_profile(kanban_path: Path) -> str:
+    """Derive validation strictness from the sibling checklist, failing safe."""
+    status = checklist_status(kanban_path)
     if status == "🟡 In progress":
         return "active"
     if status in {"🟡 Not started", "🔵 Proposed"}:
@@ -285,6 +293,101 @@ def ignored_scratch_paths_for(root: Path) -> list[Path]:
     return sorted(path for path in root.glob(pattern) if is_scratch_kanban_path(path))
 
 
+_terminal_state_module: Any | None = None
+
+
+def terminal_state_module() -> Any:
+    """Load the read-only terminal verifier without importing a hyphenated module by name."""
+    global _terminal_state_module
+    if _terminal_state_module is not None:
+        return _terminal_state_module
+    runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1]))
+    module_path = runtime_root / "agent" / "rh-kanban-terminal-state.py"
+    spec = importlib.util.spec_from_file_location("rh_kanban_terminal_state_for_lock_validation", module_path)
+    if spec is None or spec.loader is None:
+        raise ValidationError(f"could not load terminal verifier at {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    _terminal_state_module = module
+    return module
+
+
+def task_dir_for_kanban(path: Path) -> Path | None:
+    if path.name != "kanban.json" or not re.fullmatch(r"v\d+", path.parent.name):
+        return None
+    task_dir = path.parent.parent
+    if not re.match(r"^T\d{3,4}-", task_dir.name):
+        return None
+    if not re.match(r"^E\d{4}-", task_dir.parent.name):
+        return None
+    if task_dir.parent.parent.name != "epics":
+        return None
+    return task_dir
+
+
+def task_label(task_dir: Path) -> str:
+    task_id = task_dir.name.split("-", 1)[0]
+    epic = task_dir.parent.name.split("-", 1)[0]
+    return f"{epic}/{task_id}"
+
+
+def lock_details(lock_path: Path) -> tuple[str, str]:
+    try:
+        raw = json.loads(lock_path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValidationError(f"malformed task lock at {lock_path}: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise ValidationError(f"malformed task lock at {lock_path}: expected object")
+    owner = raw.get("owner")
+    started = raw.get("started")
+    if not isinstance(owner, str) or not owner.strip():
+        raise ValidationError(f"malformed task lock at {lock_path}: missing owner")
+    if not isinstance(started, str) or not started.strip():
+        raise ValidationError(f"malformed task lock at {lock_path}: missing started")
+    return owner.strip(), started.strip()
+
+
+def lock_lifecycle_diagnostics(path: Path, data: Any) -> list[str]:
+    task_dir = task_dir_for_kanban(path)
+    if task_dir is None:
+        return []
+    lock_path = task_dir / ".lock"
+    if not lock_path.exists():
+        return []
+
+    owner, started = lock_details(lock_path)
+    label = task_label(task_dir)
+    rel_lock = lock_path.relative_to(path.parents[4]) if len(path.parents) > 4 else lock_path
+    status = checklist_status(path)
+    lane = str(data.get("currentLane") or "") if isinstance(data, dict) else ""
+    substate = str(data.get("substate") or "") if isinstance(data, dict) else ""
+    scheduler = data.get("scheduler") if isinstance(data, dict) and isinstance(data.get("scheduler"), dict) else {}
+    run_state = str(scheduler.get("runState") or "")
+
+    if status.startswith("✅ Done"):
+        return [
+            f"stale task lock: {label} owner={owner} started={started} status={status}; "
+            f"next: remove stale Done lock after confirming finalization: rm {rel_lock}"
+        ]
+
+    if "done evidence pending" in substate.lower():
+        verifier = terminal_state_module()
+        terminal = verifier.verify(path, path.with_name("checklist.md"))
+        if terminal.outcome == "close-eligible":
+            return [
+                f"close-eligible task lock: {label} owner={owner} started={started} "
+                f"lane={lane} substate={substate}; next: run terminal verifier then task-finalize --close-authorized"
+            ]
+        finding_text = "; ".join(f"{finding.severity}: {finding.message}" for finding in terminal.findings) or terminal.outcome
+        raise ValidationError(f"unsafe Done evidence pending task lock at {lock_path}: terminal verifier returned {terminal.outcome} ({finding_text})")
+
+    raise ValidationError(
+        f"unsafe active task lock at {lock_path}: owner={owner}, started={started}, "
+        f"status={status or 'missing'}, lane={lane or 'missing'}, substate={substate or 'missing'}, runState={run_state or 'missing'}"
+    )
+
+
 def run(path: Path, *, local_check_noise_policy: bool = False) -> Result:
     data = json.loads(path.read_text())
     diagnostics: list[str] = []
@@ -294,6 +397,7 @@ def run(path: Path, *, local_check_noise_policy: bool = False) -> Result:
         diagnostics=diagnostics,
         local_check_noise_policy=local_check_noise_policy,
     )
+    diagnostics.extend(lock_lifecycle_diagnostics(path, data))
     return Result(path, tuple(diagnostics))
 
 
