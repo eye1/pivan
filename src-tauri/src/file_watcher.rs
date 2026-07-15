@@ -1,8 +1,8 @@
 use notify::RecursiveMode;
 use notify_debouncer_mini::{new_debouncer, DebounceEventResult, DebouncedEvent};
 use serde::Serialize;
-use std::collections::HashSet;
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -43,6 +43,39 @@ struct WatchScope {
     worktrees_root: Option<PathBuf>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct WatchRoot {
+    path: PathBuf,
+    recursive: bool,
+    create_if_missing: bool,
+}
+
+impl WatchRoot {
+    fn recursive(path: PathBuf, create_if_missing: bool) -> Self {
+        Self {
+            path,
+            recursive: true,
+            create_if_missing,
+        }
+    }
+
+    fn non_recursive(path: PathBuf, create_if_missing: bool) -> Self {
+        Self {
+            path,
+            recursive: false,
+            create_if_missing,
+        }
+    }
+
+    fn recursive_mode(&self) -> RecursiveMode {
+        if self.recursive {
+            RecursiveMode::Recursive
+        } else {
+            RecursiveMode::NonRecursive
+        }
+    }
+}
+
 impl WatchScope {
     fn new(
         workspace_root: PathBuf,
@@ -70,6 +103,42 @@ impl WatchScope {
 
     fn is_legacy_workspace_repo_path(&self, path: &Path) -> bool {
         path.starts_with(self.workspace_root.join("repos"))
+    }
+
+    fn is_selected_workspace_path(&self, path: &Path) -> bool {
+        path.starts_with(&self.workspace_root)
+    }
+
+    fn is_external_path(&self, path: &Path) -> bool {
+        self.repositories_root
+            .as_deref()
+            .is_some_and(|root| path.starts_with(root))
+            || self
+                .worktrees_root
+                .as_deref()
+                .is_some_and(|root| path.starts_with(root))
+    }
+
+    fn is_external_listing_path(&self, path: &Path) -> bool {
+        [
+            self.repositories_root.as_deref(),
+            self.worktrees_root.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|root| path == root || path.parent() == Some(root))
+            || self.worktrees_root.as_deref().is_some_and(|root| {
+                path.parent()
+                    .and_then(Path::parent)
+                    .is_some_and(|grandparent| grandparent == root)
+            })
+    }
+
+    fn rejects_external_source_path(&self, path: &Path) -> bool {
+        !self.is_selected_workspace_path(path)
+            && self.is_external_path(path)
+            && !is_git_metadata_path(path)
+            && !self.is_external_listing_path(path)
     }
 }
 
@@ -101,12 +170,22 @@ impl FileWatcher {
         .map_err(|e| format!("Failed to create file watcher debouncer: {}", e))?;
 
         for root in watch_roots {
-            fs::create_dir_all(&root)
-                .map_err(|e| format!("Failed to prepare watch root {}: {}", root.display(), e))?;
+            if root.create_if_missing {
+                fs::create_dir_all(&root.path).map_err(|e| {
+                    format!(
+                        "Failed to prepare watch root {}: {}",
+                        root.path.display(),
+                        e
+                    )
+                })?;
+            }
+            if !root.path.exists() {
+                continue;
+            }
             debouncer
                 .watcher()
-                .watch(&root, RecursiveMode::Recursive)
-                .map_err(|e| format!("Failed to watch {}: {}", root.display(), e))?;
+                .watch(&root.path, root.recursive_mode())
+                .map_err(|e| format!("Failed to watch {}: {}", root.path.display(), e))?;
         }
 
         Ok(FileWatcher {
@@ -165,13 +244,97 @@ fn collect_watch_roots(
     workspace_root: PathBuf,
     repositories_root: Option<PathBuf>,
     worktrees_root: Option<PathBuf>,
-) -> Vec<PathBuf> {
-    let mut seen = HashSet::new();
-    [Some(workspace_root), repositories_root, worktrees_root]
-        .into_iter()
-        .flatten()
-        .filter(|root| seen.insert(root.clone()))
-        .collect()
+) -> Vec<WatchRoot> {
+    let mut roots = Vec::new();
+    push_watch_root(
+        &mut roots,
+        WatchRoot::recursive(workspace_root.clone(), true),
+    );
+
+    if let Some(root) = repositories_root {
+        push_watch_root(&mut roots, WatchRoot::non_recursive(root.clone(), true));
+        collect_checkout_git_watch_roots(&mut roots, &root);
+        if let Ok(entries) = fs::read_dir(&root) {
+            for entry in entries.flatten() {
+                if entry.file_type().map(|ty| ty.is_dir()).unwrap_or(false) {
+                    collect_checkout_git_watch_roots(&mut roots, &entry.path());
+                }
+            }
+        }
+    }
+
+    if let Some(root) = worktrees_root {
+        push_watch_root(&mut roots, WatchRoot::non_recursive(root.clone(), true));
+        if let Ok(repo_entries) = fs::read_dir(&root) {
+            for repo_entry in repo_entries.flatten() {
+                if !repo_entry
+                    .file_type()
+                    .map(|ty| ty.is_dir())
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
+                let repo_dir = repo_entry.path();
+                push_watch_root(
+                    &mut roots,
+                    WatchRoot::non_recursive(repo_dir.clone(), false),
+                );
+                if let Ok(worktree_entries) = fs::read_dir(&repo_dir) {
+                    for worktree_entry in worktree_entries.flatten() {
+                        if worktree_entry
+                            .file_type()
+                            .map(|ty| ty.is_dir())
+                            .unwrap_or(false)
+                        {
+                            collect_checkout_git_watch_roots(&mut roots, &worktree_entry.path());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    roots
+}
+
+fn push_watch_root(roots: &mut Vec<WatchRoot>, root: WatchRoot) {
+    if let Some(existing) = roots
+        .iter_mut()
+        .find(|candidate| candidate.path == root.path)
+    {
+        existing.recursive = existing.recursive || root.recursive;
+        existing.create_if_missing = existing.create_if_missing || root.create_if_missing;
+        return;
+    }
+    roots.push(root);
+}
+
+fn collect_checkout_git_watch_roots(roots: &mut Vec<WatchRoot>, checkout_root: &Path) {
+    let git_path = checkout_root.join(".git");
+    if git_path.is_dir() {
+        push_watch_root(roots, WatchRoot::recursive(git_path, false));
+    } else if git_path.is_file() {
+        push_watch_root(roots, WatchRoot::non_recursive(git_path.clone(), false));
+        if let Some(git_dir) = resolve_gitdir_file(&git_path) {
+            push_watch_root(roots, WatchRoot::recursive(git_dir, false));
+        }
+    }
+}
+
+fn resolve_gitdir_file(git_file: &Path) -> Option<PathBuf> {
+    let file = fs::File::open(git_file).ok()?;
+    let mut lines = BufReader::new(file).lines();
+    let line = lines.next()?.ok()?;
+    let raw = line.strip_prefix("gitdir:")?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(raw);
+    if path.is_absolute() {
+        Some(path)
+    } else {
+        git_file.parent().map(|parent| parent.join(path))
+    }
 }
 
 fn is_git_metadata_path(path: &Path) -> bool {
@@ -235,7 +398,11 @@ fn emit_event_for_path(event: &DebouncedEvent, app_handle: &AppHandle, scope: &W
 
     // Reject obsolete workspace-contained clones before stat/classification so
     // their Vite/build/git churn never reaches the frontend event lane.
-    if !scope.contains(path) || scope.is_legacy_workspace_repo_path(path) || is_ignored(path) {
+    if !scope.contains(path)
+        || scope.is_legacy_workspace_repo_path(path)
+        || scope.rejects_external_source_path(path)
+        || is_ignored(path)
+    {
         return;
     }
 
@@ -271,28 +438,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn watcher_includes_workspace_repositories_and_worktrees_roots_without_duplicates() {
+    fn watcher_uses_recursive_selected_root_and_nonrecursive_external_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let workspace = dir.path().join("workspace");
+        let repositories = dir.path().join("application support").join("repositories");
+        let worktrees = dir.path().join("application support").join("worktrees");
+        fs::create_dir_all(repositories.join("repo-a/.git/refs/heads")).unwrap();
+        fs::create_dir_all(worktrees.join("repo-a/task-a")).unwrap();
+        fs::write(
+            worktrees.join("repo-a/task-a/.git"),
+            "gitdir: ../../../repositories/repo-a/.git/worktrees/task-a\n",
+        )
+        .unwrap();
+        fs::create_dir_all(repositories.join("repo-a/.git/worktrees/task-a/refs")).unwrap();
+
         let roots = collect_watch_roots(
-            PathBuf::from("/workspace"),
-            Some(PathBuf::from("/application support/repositories")),
-            Some(PathBuf::from("/application support/worktrees")),
+            workspace.clone(),
+            Some(repositories.clone()),
+            Some(worktrees.clone()),
         );
-        assert_eq!(
-            roots,
-            vec![
-                PathBuf::from("/workspace"),
-                PathBuf::from("/application support/repositories"),
-                PathBuf::from("/application support/worktrees"),
-            ]
-        );
-        assert_eq!(
-            collect_watch_roots(
-                PathBuf::from("/workspace"),
-                Some(PathBuf::from("/workspace")),
-                None,
-            ),
-            vec![PathBuf::from("/workspace")]
-        );
+
+        assert!(roots.contains(&WatchRoot::recursive(workspace, true)));
+        assert!(roots.contains(&WatchRoot::non_recursive(repositories.clone(), true)));
+        assert!(roots.contains(&WatchRoot::recursive(
+            repositories.join("repo-a/.git"),
+            false
+        )));
+        assert!(roots.contains(&WatchRoot::non_recursive(worktrees.clone(), true)));
+        assert!(roots.contains(&WatchRoot::non_recursive(worktrees.join("repo-a"), false)));
+        assert!(!roots.iter().any(|root| {
+            root.path == repositories.join("repo-a") || root.path == worktrees.join("repo-a/task-a")
+        }));
     }
 
     #[test]
@@ -339,6 +515,12 @@ mod tests {
         assert!(scope.contains(Path::new("/app/repositories/foo/src/main.rs")));
         assert!(scope.contains(Path::new("/app/worktrees/foo/t571/src/main.rs")));
         assert!(!scope.contains(Path::new("/outside/foo/src/main.rs")));
+        assert!(scope.rejects_external_source_path(Path::new("/app/repositories/foo/src/main.rs")));
+        assert!(
+            scope.rejects_external_source_path(Path::new("/app/worktrees/foo/t571/src/main.rs"))
+        );
+        assert!(!scope.rejects_external_source_path(Path::new("/app/repositories/foo/.git/HEAD")));
+        assert!(!scope.rejects_external_source_path(Path::new("/app/repositories/foo")));
     }
 
     #[test]

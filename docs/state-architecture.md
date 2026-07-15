@@ -207,17 +207,18 @@ Rust emits `file-changed`, `directory-changed`, and `git-metadata-changed` event
 
 Current frontend routes include:
 
-| Event/match                                                                                  | Data action                                                                               |
-| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Workspace file change eligible for native Pi git sync                                        | mark pending git sync path and schedule harness cleanup                                   |
-| `.git` metadata while diff surface is live                                                   | debounced `loadAllGitStatus({ background: true })` and selected diff reload               |
-| Open clean tab's file changed                                                                | refresh tab content from disk                                                             |
+| Event/match                                                                                  | Data action                                                                                    |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Workspace file change eligible for native Pi git sync                                        | mark pending git sync path and schedule harness cleanup                                        |
+| `.git` metadata while diff surface is live                                                   | debounced `loadAllGitStatus({ background: true })` and selected diff reload                    |
+| Open clean tab's file changed                                                                | refresh tab content from disk                                                                  |
 | Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, `kanban.json`) changed | refresh workspace summary / loaded live or path-matched guided Create cockpit artifact content |
-| File changed while diff surface is live                                                      | debounced git status and selected diff reload                                             |
-| Directory changed under expanded project tree                                                | reload the affected directory                                                             |
-| `.lock` changed for live registered Pi RPC session                                           | remember/activate the task for that live session unless explicit Kanban context conflicts |
+| Selected-workspace file changed while diff surface is live                                   | debounced git status and selected diff reload                                                  |
+| External canonical repository/worktree `.git` metadata changed while diff surface is live    | debounced git status and selected diff reload                                                  |
+| Directory changed under expanded project tree                                                | reload the affected directory                                                                  |
+| `.lock` changed for live registered Pi RPC session                                           | remember/activate the task for that live session unless explicit Kanban context conflicts      |
 
-A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent.
+A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route; those roots are kept fresh through non-recursive listing observation, narrow `.git` metadata events, and explicit Git/Diff refresh paths.
 
 ## Pi RPC event facts
 

@@ -215,19 +215,18 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(false);
     });
 
-    it("refreshes external repository git/diff surfaces without requesting harness checks", () => {
+    it("routes no watcher work for external repository source-file churn", () => {
       const repositoriesRoot = "/application support/repositories";
       const path = `${repositoriesRoot}/repohub-gui/src/App.tsx`;
-      const routes = computeFileWatchRoutes(
-        fileEvent(path),
-        diffState({
-          tabs: { byId: { "tab-1": gitDiffTab(path) } },
-          workspace: { summary: { root: ROOT, repositoriesRoot }, expandedPaths: [] },
-        }),
-      );
-      expect(routes.refreshGitData).toBe(true);
-      expect(routes.refreshDiffPath).toBe(path);
-      expect(routes.requestLocalHarnessCheck).toBe(false);
+      expect(
+        computeFileWatchRoutes(
+          fileEvent(path),
+          diffState({
+            tabs: { byId: { "tab-1": gitDiffTab(path) } },
+            workspace: { summary: { root: ROOT, repositoriesRoot }, expandedPaths: [] },
+          }),
+        ),
+      ).toEqual(noop());
     });
 
     it("routes no watcher work for legacy workspace-contained clones", () => {

@@ -77,6 +77,15 @@ function isRepositoriesSummaryDirectory(
   return relative !== null && !relative.includes("/");
 }
 
+function isExternalRepositorySourceFile(
+  path: string,
+  repositoriesRoot: string | null | undefined,
+): boolean {
+  const relative = relativeWorkspacePath(path, repositoriesRoot);
+  if (!relative || !relative.includes("/")) return false;
+  return !relative.includes("/.git/");
+}
+
 function isSummaryRelevantEpicDirectory(path: string, root: string | null | undefined): boolean {
   const relative = relativeWorkspacePath(path, root);
   if (!relative) return false;
@@ -129,6 +138,12 @@ export function computeFileWatchRoutes(
   const { path, kind } = event;
   const workspaceRelative = relativeWorkspacePath(path, state.workspace.summary?.root);
   if (workspaceRelative === "repos" || workspaceRelative?.startsWith("repos/")) {
+    return routes;
+  }
+  if (
+    kind === "file-changed" &&
+    isExternalRepositorySourceFile(path, state.workspace.summary?.repositoriesRoot)
+  ) {
     return routes;
   }
 
