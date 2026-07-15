@@ -163,7 +163,22 @@ def validate(
             raise ValidationError(f"{path}.pullRequests must be an array")
         for pr_index, pr in enumerate(repo["pullRequests"]):
             pr_path = f"{path}.pullRequests[{pr_index}]"
-            pr = exact_object(pr, {"number", "url", "state", "ci", "taskLink"}, pr_path)
+            pr_keys = {"number", "url", "state", "ci", "taskLink"}
+            if not isinstance(pr, dict):
+                pr = exact_object(pr, pr_keys, pr_path)
+            else:
+                actual = set(pr)
+                missing = pr_keys - actual
+                extra = actual - pr_keys
+                if missing or (extra and not (local_check_noise_policy and profile == "active")):
+                    raise ValidationError(
+                        f"{pr_path} schema drift: missing={sorted(missing)}, extra={sorted(extra)}"
+                    )
+                if extra:
+                    diagnostics.append(
+                        f"local-check active {pr_path} contains recoverable pull-request field(s): "
+                        + ", ".join(sorted(extra))
+                    )
             if pr["number"] is not None and (
                 isinstance(pr["number"], bool)
                 or not isinstance(pr["number"], int)
@@ -348,7 +363,17 @@ def lock_details(lock_path: Path) -> tuple[str, str]:
     return owner.strip(), started.strip()
 
 
-def lock_lifecycle_diagnostics(path: Path, data: Any) -> list[str]:
+ACTIVE_LOCK_RUN_STATES = {"queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing"}
+ACTIVE_LOCK_LANES = {"Intake", "Coding", "QA", "Review/PR", "Integrate"}
+
+
+def lock_lifecycle_diagnostics(
+    path: Path,
+    data: Any,
+    *,
+    profile: str = "strict",
+    local_check_noise_policy: bool = False,
+) -> list[str]:
     task_dir = task_dir_for_kanban(path)
     if task_dir is None:
         return []
@@ -382,6 +407,19 @@ def lock_lifecycle_diagnostics(path: Path, data: Any) -> list[str]:
         finding_text = "; ".join(f"{finding.severity}: {finding.message}" for finding in terminal.findings) or terminal.outcome
         raise ValidationError(f"unsafe Done evidence pending task lock at {lock_path}: terminal verifier returned {terminal.outcome} ({finding_text})")
 
+    if (
+        local_check_noise_policy
+        and profile == "active"
+        and status.startswith("🟡 In progress")
+        and lane in ACTIVE_LOCK_LANES
+        and run_state in ACTIVE_LOCK_RUN_STATES
+    ):
+        return [
+            f"active-task-lock-warning: {label} owner={owner} started={started} "
+            f"status={status} lane={lane} substate={substate or 'missing'} runState={run_state}; "
+            "local Check treats this as in-flight task activity; terminal validation remains strict"
+        ]
+
     raise ValidationError(
         f"unsafe active task lock at {lock_path}: owner={owner}, started={started}, "
         f"status={status or 'missing'}, lane={lane or 'missing'}, substate={substate or 'missing'}, runState={run_state or 'missing'}"
@@ -391,13 +429,21 @@ def lock_lifecycle_diagnostics(path: Path, data: Any) -> list[str]:
 def run(path: Path, *, local_check_noise_policy: bool = False) -> Result:
     data = json.loads(path.read_text())
     diagnostics: list[str] = []
+    profile = lifecycle_profile(path)
     validate(
         data,
-        profile=lifecycle_profile(path),
+        profile=profile,
         diagnostics=diagnostics,
         local_check_noise_policy=local_check_noise_policy,
     )
-    diagnostics.extend(lock_lifecycle_diagnostics(path, data))
+    diagnostics.extend(
+        lock_lifecycle_diagnostics(
+            path,
+            data,
+            profile=profile,
+            local_check_noise_policy=local_check_noise_policy,
+        )
+    )
     return Result(path, tuple(diagnostics))
 
 

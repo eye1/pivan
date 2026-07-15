@@ -10,8 +10,10 @@ type LocalCiHistorySeverity =
 export type LocalCiHistoryCategory = {
   id:
     | "actionable-failure"
+    | "active-task-lock-warning"
     | "active-schema-drift-warning"
     | "generated-progress-drift"
+    | "local-check-runtime-skew"
     | "ignored-scratch-kanban"
     | "repaired-generated-progress"
     | "scheduler-unavailable"
@@ -91,6 +93,31 @@ export function classifyLocalHarnessCheck(
       signature: "generated-progress-drift",
       operatorAction: "Run generated-progress repair or inspect stale summary files.",
       actionable: true,
+    });
+  }
+
+  if (lower.includes("active-task-lock-warning")) {
+    return category({
+      id: "active-task-lock-warning",
+      severity: "recoverable warning",
+      signature: "active-task-lock-warning",
+      operatorAction:
+        "Treat as normal in-flight Kanban task activity; terminal verification and finalization remain strict.",
+      actionable: false,
+    });
+  }
+
+  if (
+    (lower.includes("unrecognized arguments") || lower.includes("unknown option")) &&
+    lower.includes("local-check-noise-policy")
+  ) {
+    return category({
+      id: "local-check-runtime-skew",
+      severity: "recoverable warning",
+      signature: "local-check-runtime-skew",
+      operatorAction:
+        "Update or reinstall the bundled Pivan harness runtime; the installed helper is too old for local Check noise policy.",
+      actionable: false,
     });
   }
 

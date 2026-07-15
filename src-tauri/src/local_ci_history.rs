@@ -17,8 +17,10 @@ static HISTORY_WRITE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LocalCiHistoryCategory {
     ActionableFailure,
+    ActiveTaskLockWarning,
     ActiveSchemaDriftWarning,
     GeneratedProgressDrift,
+    LocalCheckRuntimeSkew,
     IgnoredScratchKanban,
     RepairedGeneratedProgress,
     SchedulerUnavailable,
@@ -338,6 +340,20 @@ fn classify_history_event(event: &LocalCiHistoryEvent) -> LocalCiHistoryClassifi
             "generated-progress-drift",
         );
     }
+    if lower.contains("active-task-lock-warning") {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::ActiveTaskLockWarning,
+            "active-task-lock-warning",
+        );
+    }
+    if (lower.contains("unrecognized arguments") || lower.contains("unknown option"))
+        && lower.contains("local-check-noise-policy")
+    {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::LocalCheckRuntimeSkew,
+            "local-check-runtime-skew",
+        );
+    }
     if lower.contains("schema drift")
         && lower.contains("repositories[")
         && (lower.contains("worktree") || lower.contains("worktreepath"))
@@ -544,6 +560,26 @@ mod tests {
                 ),
                 LocalCiHistoryCategory::ActiveSchemaDriftWarning,
                 "active-repository-worktree-field-drift",
+            ),
+            (
+                event_line(
+                    "error",
+                    "failed",
+                    "runner-exit",
+                    Some("WARN: /workspace/epics/E0007/T583/v1/kanban.json: active-task-lock-warning: E0007/T583 owner=tester status=🟡 In progress lane=Coding substate=Running runState=running"),
+                ),
+                LocalCiHistoryCategory::ActiveTaskLockWarning,
+                "active-task-lock-warning",
+            ),
+            (
+                event_line(
+                    "error",
+                    "failed",
+                    "runner-exit",
+                    Some("Harness validation exited with 2: rh-validate-harness.py: error: unrecognized arguments: --local-check-noise-policy"),
+                ),
+                LocalCiHistoryCategory::LocalCheckRuntimeSkew,
+                "local-check-runtime-skew",
             ),
             (
                 event_line(

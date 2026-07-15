@@ -331,7 +331,7 @@ class ValidationTests(unittest.TestCase):
             self.assertIn("close-eligible task lock", result.warnings[0])
             self.assertIn("task-finalize --close-authorized", result.warnings[0])
 
-    def test_active_task_lock_still_fails_closed(self):
+    def test_active_task_lock_still_fails_closed_without_local_check_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = Path(tmp) / "epics/E0001-fixture/T003-active/v1"
             v1.mkdir(parents=True)
@@ -341,6 +341,34 @@ class ValidationTests(unittest.TestCase):
 
             with self.assertRaisesRegex(mod.ValidationError, "unsafe active task lock"):
                 mod.run(v1 / "kanban.json")
+
+    def test_local_check_policy_warns_for_normal_active_task_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = Path(tmp) / "epics/E0001-fixture/T003-active/v1"
+            v1.mkdir(parents=True)
+            (v1 / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
+            (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
+            (v1.parent / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+
+            result = mod.run(v1 / "kanban.json", local_check_noise_policy=True)
+
+            self.assertEqual(len(result.warnings), 1)
+            self.assertIn("active-task-lock-warning", result.warnings[0])
+            self.assertIn("E0001/T003", result.warnings[0])
+            self.assertIn("terminal validation remains strict", result.warnings[0])
+
+    def test_local_check_policy_does_not_warn_for_unsafe_active_task_lock_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = Path(tmp) / "epics/E0001-fixture/T003-active/v1"
+            v1.mkdir(parents=True)
+            value = canonical(currentLane="Review/PR", substate="PR open")
+            value["scheduler"]["runState"] = "needs-operator"
+            (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
+            (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
+            (v1.parent / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+
+            with self.assertRaisesRegex(mod.ValidationError, "unsafe active task lock"):
+                mod.run(v1 / "kanban.json", local_check_noise_policy=True)
 
     def test_local_check_policy_warns_for_active_repository_field_drift_only(self):
         value = canonical()
@@ -358,6 +386,25 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(mod.ValidationError, "repositories\\[0\\] schema drift"):
             mod.validate(value, profile="active", diagnostics=[])
         with self.assertRaisesRegex(mod.ValidationError, "repositories\\[0\\] schema drift"):
+            mod.validate(value, profile="terminal", diagnostics=[], local_check_noise_policy=True)
+
+    def test_local_check_policy_warns_for_active_pull_request_field_drift_only(self):
+        value = canonical()
+        value["repositories"][0]["pullRequests"][0]["headSha"] = "abc123"
+        diagnostics: list[str] = []
+
+        mod.validate(
+            value,
+            profile="active",
+            diagnostics=diagnostics,
+            local_check_noise_policy=True,
+        )
+
+        self.assertTrue(any("headSha" in item for item in diagnostics))
+        self.assertTrue(any("pull-request field" in item for item in diagnostics))
+        with self.assertRaisesRegex(mod.ValidationError, "pullRequests\\[0\\] schema drift"):
+            mod.validate(value, profile="active", diagnostics=[])
+        with self.assertRaisesRegex(mod.ValidationError, "pullRequests\\[0\\] schema drift"):
             mod.validate(value, profile="terminal", diagnostics=[], local_check_noise_policy=True)
 
 

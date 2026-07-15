@@ -80,6 +80,52 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tooltip).toContain("Ignore task-local scratch/smoke kanban state");
   });
 
+  it("renders active task lock local harness failures as warnings without repair", () => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: "failed",
+        summary: "Local harness checks failed: Harness validation",
+        failingChecks: [
+          {
+            name: "Harness validation",
+            status: "completed",
+            conclusion: "failure",
+            detailsUrl: null,
+          },
+        ],
+        error:
+          "WARN: /workspace/epics/E0007/T583/v1/kanban.json: active-task-lock-warning: E0007/T583 owner=tester status=🟡 In progress lane=Coding substate=Running runState=running",
+      }),
+    );
+
+    expect(view.label).toBe("CI ⚠");
+    expect(view.tone).toBe("warning");
+    expect(view.clickable).toBe(false);
+    expect(view.repairTarget).toBeNull();
+    expect(view.tooltip).toContain(
+      "Local Check category: recoverable warning · active-task-lock-warning",
+    );
+    expect(view.tooltip).toContain("normal in-flight Kanban task activity");
+  });
+
+  it("renders stale installed local-check runtime diagnostics as warnings without repair", () => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: "failed",
+        summary: "Local harness checks failed: Harness validation",
+        error:
+          "Harness validation exited with 2: rh-validate-harness.py: error: unrecognized arguments: --local-check-noise-policy",
+      }),
+    );
+
+    expect(view.label).toBe("CI ⚠");
+    expect(view.tone).toBe("warning");
+    expect(view.clickable).toBe(false);
+    expect(view.repairTarget).toBeNull();
+    expect(view.tooltip).toContain("local-check-runtime-skew");
+    expect(view.tooltip).toContain("Update or reinstall the bundled Pivan harness runtime");
+  });
+
   it("renders failing local harness checks with bounded command detail", () => {
     const view = describeWorkspaceCiIndicator(
       record({
