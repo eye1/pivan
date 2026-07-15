@@ -592,6 +592,14 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("openai/gpt-5 (explicit Start override)")).toBeDefined();
     expect(within(detail).queryByText("Substate")).toBeNull();
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
+    const workspaceContextHeading = within(detail).getByText("Workspace context");
+    expect(
+      Boolean(
+        nextStepHeading.compareDocumentPosition(workspaceContextHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    expect(within(detail).getByLabelText("Workspace context indicators")).toBeDefined();
     expect(within(detail).getByText("Review and branch context")).toBeDefined();
     expect(within(detail).getByLabelText("Repository branch context")).toBeDefined();
     expect(within(detail).getByText(/base origin\/main · feature e0007-test/)).toBeDefined();
@@ -1511,20 +1519,27 @@ describe("KanbanBoardPane", () => {
     );
     expect(blockers.textContent).not.toContain("Dirty working tree");
     expect(blockers.textContent).not.toContain("Recorded feature branch");
+    const workspaceContext = within(detail).getByLabelText("Workspace context indicators");
+    expect(within(workspaceContext).getByText("Working tree")).toBeDefined();
+    expect(within(workspaceContext).getByText("1 dirty file")).toBeDefined();
+    expect(within(workspaceContext).getByText("Git root")).toBeDefined();
+    expect(
+      within(workspaceContext).getByText(/repohub-gui \/ e0007-t145 · Feature worktree/),
+    ).toBeDefined();
+    expect(within(workspaceContext).getByText("Branch confidence")).toBeDefined();
+    expect(
+      within(workspaceContext).getByText(
+        /e0007-t145 · Matched recorded feature branch in feature worktree\./i,
+      ),
+    ).toBeDefined();
     const rawDisclosure = within(detail)
       .getByText("Raw transitions and warnings")
       .closest("details") as HTMLDetailsElement;
     expect(rawDisclosure.open).toBe(false);
-    const diagnostics = within(rawDisclosure).getByLabelText("Branch diagnostics");
-    expect(within(diagnostics).getByText("1 dirty file")).toBeDefined();
-    expect(
-      within(diagnostics).getByText(/repohub-gui \/ e0007-t145 · Feature worktree/),
-    ).toBeDefined();
-    expect(
-      within(diagnostics).getByText(
-        /e0007-t145 · Matched recorded feature branch in feature worktree\./i,
-      ),
-    ).toBeDefined();
+    expect(within(rawDisclosure).queryByText("Working tree")).toBeNull();
+    expect(within(rawDisclosure).queryByText("Git root")).toBeNull();
+    expect(within(rawDisclosure).queryByText("Branch confidence")).toBeNull();
+    expect(within(rawDisclosure).queryByLabelText("Branch diagnostics")).toBeNull();
   });
 
   it("hides guardrail entry UI while preserving card guardrail overlays", () => {

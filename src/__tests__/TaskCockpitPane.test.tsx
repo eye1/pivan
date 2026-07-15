@@ -558,8 +558,15 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(detail).getByRole("button", { name: "Plan" })).toBeTruthy();
     expect(within(detail).getByRole("button", { name: "Trace" })).toBeTruthy();
     expect(within(detail).getByRole("button", { name: "kanban.json" })).toBeTruthy();
-    expect(detail.textContent).toContain("Operator next step");
+    const nextStepHeading = within(detail).getByText("Operator next step");
     expect(detail.textContent).toContain("Keep implementing the Cockpit Details tab.");
+    const workspaceContextHeading = within(detail).getByText("Workspace context");
+    expect(
+      Boolean(
+        nextStepHeading.compareDocumentPosition(workspaceContextHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
     expect(
       within(detail)
         .getByText("Evidence")
@@ -583,6 +590,11 @@ describe("TaskCockpitPane — with data", () => {
       "Workflow run workflow-20260620-0900 needs operator review.",
     );
     expect(blockers.textContent).not.toContain("Recorded feature branch differs");
+    const workspaceContext = within(detail).getByLabelText("Workspace context indicators");
+    expect(within(workspaceContext).getByText("Working tree")).toBeTruthy();
+    expect(within(workspaceContext).getByText("Git root")).toBeTruthy();
+    expect(within(workspaceContext).getByText("No git root matched in current scan")).toBeTruthy();
+    expect(within(workspaceContext).getByText("Branch confidence")).toBeTruthy();
     const rawDisclosure = within(detail)
       .getByText("Raw transitions and warnings")
       .closest("details") as HTMLDetailsElement;
@@ -590,9 +602,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(
       within(rawDisclosure).getByText("Recorded feature branch differs from the latest scan."),
     ).toBeTruthy();
-    const diagnostics = within(rawDisclosure).getByLabelText("Branch diagnostics");
-    expect(within(diagnostics).getByText("No git root matched in current scan")).toBeTruthy();
-    expect(within(diagnostics).getByText("Branch confidence")).toBeTruthy();
+    expect(within(rawDisclosure).queryByText("Working tree")).toBeNull();
+    expect(within(rawDisclosure).queryByText("Git root")).toBeNull();
+    expect(within(rawDisclosure).queryByText("Branch confidence")).toBeNull();
     expect(screen.getByRole("button", { name: "Open transition form" })).toBeTruthy();
   });
 

@@ -365,6 +365,26 @@ export function KanbanTaskDetailContent({
         {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
       </section>
 
+      <section className="kanban-detail-section" aria-label="Workspace context">
+        <h3>Workspace context</h3>
+        <dl
+          className="kanban-detail-grid kanban-detail-metadata-grid"
+          aria-label="Workspace context indicators"
+        >
+          <DetailField label="Working tree" className="kanban-detail-field-medium">
+            {branchPr.dirtyStateLabel}
+          </DetailField>
+          <DetailField label="Git root" className="kanban-detail-field-medium">
+            {[branchPr.matchedRootLabel, branchPr.matchedRootKindLabel]
+              .filter(Boolean)
+              .join(" · ") || "No matching git root"}
+          </DetailField>
+          <DetailField label="Branch confidence" className="kanban-detail-field-wide">
+            {[branchPr.branchLabel, branchPr.targetConfidenceLabel].filter(Boolean).join(" · ")}
+          </DetailField>
+        </dl>
+      </section>
+
       <section className="kanban-detail-section">
         <h3>Review and branch context</h3>
         {branchPr.repositoryRecords.length > 0 ? (
@@ -414,22 +434,6 @@ export function KanbanTaskDetailContent({
             ))}
           </ul>
         ) : null}
-        <dl
-          className="kanban-detail-grid kanban-detail-metadata-grid"
-          aria-label="Branch diagnostics"
-        >
-          <DetailField label="Working tree" className="kanban-detail-field-medium">
-            {branchPr.dirtyStateLabel}
-          </DetailField>
-          <DetailField label="Git root" className="kanban-detail-field-medium">
-            {[branchPr.matchedRootLabel, branchPr.matchedRootKindLabel]
-              .filter(Boolean)
-              .join(" · ") || "No matching git root"}
-          </DetailField>
-          <DetailField label="Branch confidence" className="kanban-detail-field-wide">
-            {[branchPr.branchLabel, branchPr.targetConfidenceLabel].filter(Boolean).join(" · ")}
-          </DetailField>
-        </dl>
         <div className="kanban-detail-actions">
           <button
             type="button"
