@@ -5,7 +5,7 @@ import {
   processGuidedTaskCreationEvidence,
   processPiRpcFileEdited,
   processTaskActivatedForLivePiRpcSession,
-  refreshLiveCockpitContentForTouchedFiles,
+  refreshCockpitContentForTouchedFiles,
 } from "../store/thunks/harnessThunks";
 import { selectVisibleTabs } from "../store/selectors/tabsSelectors";
 import { selectCockpitTaskPath } from "../store/selectors/cockpitSelectors";
@@ -216,6 +216,100 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.harness.sessionActivity[2]).toBeUndefined();
   });
 
+  it("refreshes all guided Create artifacts from direct Pi writes on the originating session", async () => {
+    const store = createHarnessStore();
+    const guidedWorkspace = {
+      ...WS,
+      epics: WS.epics.map((epic) => ({
+        ...epic,
+        tasks: epic.tasks.map((task) =>
+          task.path === OTHER_TASK_PATH
+            ? { ...task, statusText: "Not started", progressText: "0%", progressPercent: 0 }
+            : task,
+        ),
+      })),
+    };
+    store.dispatch(workspaceLoaded(guidedWorkspace));
+    mockScan.mockResolvedValue(guidedWorkspace);
+    setupLivePiRpcSession(store, 1);
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: {
+        cockpitSessionId: 2,
+        rpcSessionId: "guided-create-task-20260715-093000Z",
+        label: "Create task · bug fix · E0001",
+      },
+    });
+    store.dispatch({ type: "uiPrefs/cockpitRailPanelSet", payload: "plan" });
+    store.dispatch({
+      type: "selection/taskOpened",
+      payload: { epicId: "E0001", taskPath: TASK_PATH },
+    });
+    mockReadFile.mockImplementation((path: string) => {
+      if (path.endsWith("/friction.md")) return Promise.reject(new Error("missing"));
+      return Promise.resolve(`# stub ${path.split("/").pop()}`);
+    });
+
+    await store.dispatch(
+      processGuidedTaskCreationEvidence({
+        sessionId: 2,
+        rpcSessionId: "guided-create-task-20260715-093000Z",
+        toolName: "bash",
+        toolInput: {
+          command:
+            'pivan-harness create-task-stub epics/E0001-test-epic other-task --title "Other task" --json',
+        },
+        resultContent: JSON.stringify({
+          task_id: "T002",
+          task_dir: OTHER_TASK_PATH,
+          version: "v1",
+          version_dir: `${OTHER_TASK_PATH}/v1`,
+          commit: "b".repeat(40),
+          push_status: "pushed",
+        }),
+        isError: false,
+      }),
+    );
+
+    expect((store.getState() as RootState).sessions.byId[2]?.cockpitFrictionContent).toBeNull();
+    mockReadFile.mockImplementation((path: string) =>
+      Promise.resolve(`# final ${path.split("/").pop()}`),
+    );
+
+    await Promise.all(
+      ["checklist.md", "trace.md", "friction.md", "plan.md"].map((filename) =>
+        store.dispatch(
+          processPiRpcFileEdited({
+            sessionId: 2,
+            filePath: `${OTHER_TASK_PATH}/v1/${filename}`,
+            diffPayload: { before: "stub", after: `final ${filename}` },
+            rpcSessionId: "guided-create-task-20260715-093000Z",
+            toolCallId: `write-${filename}`,
+            toolName: "write",
+          }),
+        ),
+      ),
+    );
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[2]?.cockpitChecklistContent).toBe("# final checklist.md");
+    expect(state.sessions.byId[2]?.cockpitTraceContent).toBe("# final trace.md");
+    expect(state.sessions.byId[2]?.cockpitFrictionContent).toBe("# final friction.md");
+    expect(state.sessions.byId[2]?.cockpitPlanContent).toBe("# final plan.md");
+    expect(state.sessions.byId[1]?.taskPath).toBeNull();
+    expect(state.harness.liveCockpitSessionId).toBe(1);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("plan");
+    expect(state.selection.taskPath).toBe(TASK_PATH);
+    expect(state.tabs.order).toEqual([]);
+    const createdTask = state.workspace.summary?.epics[0]?.tasks.find(
+      (task) => task.path === OTHER_TASK_PATH,
+    );
+    expect(createdTask?.statusText).toBe("Not started");
+    expect(createdTask?.progressPercent).toBe(0);
+    expect(createdTask?.lock).toBeNull();
+  });
+
   it("ignores failed or unrelated task-shaped evidence for a guided session", async () => {
     const store = createHarnessStore();
     store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
@@ -357,11 +451,14 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     mockReadFile.mockResolvedValue("# refreshed content");
 
     await store.dispatch(
-      refreshLiveCockpitContentForTouchedFiles([
-        TASK_PATH + "/v1/checklist.md",
-        TASK_PATH + "/v1/friction.md",
-        TASK_PATH + "/v1/plan.md",
-      ]),
+      refreshCockpitContentForTouchedFiles({
+        sessionId: 1,
+        filePaths: [
+          TASK_PATH + "/v1/checklist.md",
+          TASK_PATH + "/v1/friction.md",
+          TASK_PATH + "/v1/plan.md",
+        ],
+      }),
     );
 
     const state = store.getState() as RootState;
@@ -395,8 +492,12 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveOlder = resolve)))
       .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveNewer = resolve)));
 
-    const older = store.dispatch(refreshLiveCockpitContentForTouchedFiles([checklistPath]));
-    const newer = store.dispatch(refreshLiveCockpitContentForTouchedFiles([checklistPath]));
+    const older = store.dispatch(
+      refreshCockpitContentForTouchedFiles({ sessionId: 1, filePaths: [checklistPath] }),
+    );
+    const newer = store.dispatch(
+      refreshCockpitContentForTouchedFiles({ sessionId: 1, filePaths: [checklistPath] }),
+    );
     resolveNewer("# final content");
     await newer;
     resolveOlder("# stale content");
@@ -570,7 +671,12 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       },
     });
 
-    await store.dispatch(refreshLiveCockpitContentForTouchedFiles([TASK_PATH + "/v1/other.md"]));
+    await store.dispatch(
+      refreshCockpitContentForTouchedFiles({
+        sessionId: 1,
+        filePaths: [TASK_PATH + "/v1/other.md"],
+      }),
+    );
 
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# old content");
@@ -597,18 +703,21 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     mockReadFile.mockRejectedValue(new Error("read failed"));
 
     await store.dispatch(
-      refreshLiveCockpitContentForTouchedFiles([
-        TASK_PATH + "/v1/checklist.md",
-        TASK_PATH + "/v1/trace.md",
-        TASK_PATH + "/v1/friction.md",
-        TASK_PATH + "/v1/plan.md",
-      ]),
+      refreshCockpitContentForTouchedFiles({
+        sessionId: 1,
+        filePaths: [
+          TASK_PATH + "/v1/checklist.md",
+          TASK_PATH + "/v1/trace.md",
+          TASK_PATH + "/v1/friction.md",
+          TASK_PATH + "/v1/plan.md",
+        ],
+      }),
     );
 
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# old checklist");
     expect(state.sessions.byId[1]?.cockpitTraceContent).toBe("# old trace");
-    expect(state.sessions.byId[1]?.cockpitFrictionContent).toBeNull();
+    expect(state.sessions.byId[1]?.cockpitFrictionContent).toBe("# old friction");
     expect(state.sessions.byId[1]?.cockpitPlanContent).toBe("# old plan");
   });
 

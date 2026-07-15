@@ -8,9 +8,10 @@ import { loadAllGitStatus, loadDiff, runHarnessGitCleanup } from "./thunks/gitTh
 import { gitSyncPathMarked } from "./slices/gitSlice";
 import {
   processTaskActivatedForLivePiRpcSession,
-  refreshLiveCockpitContentForTouchedFiles,
+  refreshCockpitContentForTouchedFiles,
 } from "./thunks/harnessThunks";
 import { classifyGitSyncPath } from "../lib/gitSync";
+import { isGuidedCreateTaskSessionReference } from "../lib/piSessionTaskAssociation";
 import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
 import { wasRecentlySaved } from "./recentlySaved";
 import { recordLocalCiHistoryError, requestCiMonitorRun } from "../services/ciMonitor";
@@ -58,10 +59,12 @@ function deriveTaskPathFromLockPath(path: string, state: RootState): string | nu
   return `${normalizedRoot}/epics/${relParts[0]}/${relParts[1]}`;
 }
 
-function isLiveCockpitArtifactPath(path: string, state: RootState): boolean {
-  const liveSessionId = state.harness.liveCockpitSessionId;
-  if (liveSessionId === null) return false;
-  const session = state.sessions.byId[liveSessionId];
+function sessionOwnsCockpitArtifactPath(
+  path: string,
+  state: RootState,
+  sessionId: number,
+): boolean {
+  const session = state.sessions.byId[sessionId];
   if (!session) return false;
   return (
     path === session.cockpitChecklistPath ||
@@ -69,6 +72,28 @@ function isLiveCockpitArtifactPath(path: string, state: RootState): boolean {
     path === session.cockpitFrictionPath ||
     path === session.cockpitPlanPath
   );
+}
+
+function cockpitArtifactSessionIdsForPath(path: string, state: RootState): number[] {
+  const sessionIds = new Set<number>();
+  const liveSessionId = state.harness.liveCockpitSessionId;
+  if (liveSessionId !== null && sessionOwnsCockpitArtifactPath(path, state, liveSessionId)) {
+    sessionIds.add(liveSessionId);
+  }
+
+  for (const sessionId of state.harness.piRpcSessionIds) {
+    if (
+      isGuidedCreateTaskSessionReference({
+        rpcSessionId: state.harness.piRpcSessionIdByCockpitId?.[sessionId],
+        label: state.harness.piRpcSessionLabelByCockpitId?.[sessionId],
+      }) &&
+      sessionOwnsCockpitArtifactPath(path, state, sessionId)
+    ) {
+      sessionIds.add(sessionId);
+    }
+  }
+
+  return [...sessionIds];
 }
 
 /** Wider debounce for git status (runs across all repos — expensive). */
@@ -94,8 +119,8 @@ export async function startFileWatcherListener(
       string,
       { timer: ReturnType<typeof setTimeout>; firstScheduledAt: number }
     >();
-    const cockpitRefreshPaths = new Set<string>();
-    const cockpitSettlePaths = new Set<string>();
+    const cockpitRefreshPathsBySession = new Map<number, Set<string>>();
+    const cockpitSettlePathsBySession = new Map<number, Set<string>>();
     const pendingGitSyncPaths = new Set<string>();
 
     const coalescedDispatch = (
@@ -214,24 +239,36 @@ export async function startFileWatcherListener(
         requestLocalHarnessCheck: routes.requestLocalHarnessCheck,
       });
 
+      let cockpitArtifactRefreshQueued = false;
       if (eventKind === "file-changed") {
-        if (isLiveCockpitArtifactPath(payload.path, getState())) {
-          cockpitRefreshPaths.add(payload.path);
-          cockpitSettlePaths.add(payload.path);
-          coalescedDispatch("refreshLiveCockpitContent", () => {
-            const paths = [...cockpitRefreshPaths];
-            cockpitRefreshPaths.clear();
-            dispatch(refreshLiveCockpitContentForTouchedFiles(paths));
+        const cockpitArtifactSessionIds = cockpitArtifactSessionIdsForPath(
+          payload.path,
+          getState(),
+        );
+        cockpitArtifactRefreshQueued = cockpitArtifactSessionIds.length > 0;
+        for (const sessionId of cockpitArtifactSessionIds) {
+          const refreshPaths = cockpitRefreshPathsBySession.get(sessionId) ?? new Set<string>();
+          refreshPaths.add(payload.path);
+          cockpitRefreshPathsBySession.set(sessionId, refreshPaths);
+
+          const settlePaths = cockpitSettlePathsBySession.get(sessionId) ?? new Set<string>();
+          settlePaths.add(payload.path);
+          cockpitSettlePathsBySession.set(sessionId, settlePaths);
+
+          coalescedDispatch(`refreshCockpitContent:${sessionId}`, () => {
+            const paths = [...(cockpitRefreshPathsBySession.get(sessionId) ?? [])];
+            cockpitRefreshPathsBySession.delete(sessionId);
+            dispatch(refreshCockpitContentForTouchedFiles({ sessionId, filePaths: paths }));
           });
           // A second latest-state read after the final quiet window converges
           // bursty and atomic/non-atomic writes even when the bounded refresh
           // above ran while the producer was still writing.
           coalescedDispatch(
-            "settleLiveCockpitContent",
+            `settleCockpitContent:${sessionId}`,
             () => {
-              const paths = [...cockpitSettlePaths];
-              cockpitSettlePaths.clear();
-              dispatch(refreshLiveCockpitContentForTouchedFiles(paths));
+              const paths = [...(cockpitSettlePathsBySession.get(sessionId) ?? [])];
+              cockpitSettlePathsBySession.delete(sessionId);
+              dispatch(refreshCockpitContentForTouchedFiles({ sessionId, filePaths: paths }));
             },
             250,
             null,
@@ -259,9 +296,14 @@ export async function startFileWatcherListener(
         );
       }
       if (routes.refreshWorkspaceSummary) {
-        coalescedDispatch("refreshWorkspaceSummary", () => {
-          dispatch(refreshWorkspaceSummary());
-        });
+        coalescedDispatch(
+          "refreshWorkspaceSummary",
+          () => {
+            dispatch(refreshWorkspaceSummary());
+          },
+          cockpitArtifactRefreshQueued ? 500 : 50,
+          cockpitArtifactRefreshQueued ? 1000 : 250,
+        );
       }
       if (routes.refreshGitData) {
         coalescedDispatch(

@@ -48,6 +48,23 @@ export const processPiRpcFileEdited = createAsyncThunk<
     dispatch(diffRecordUpserted(record));
     dispatch(fileEdited({ sessionId, filePaths: [canonicalPath], now, diffRecordId: record.id }));
     await dispatch(refreshTouchedFiles([canonicalPath])).unwrap();
+
+    const cockpitSession = (getState() as RootState).sessions.byId[sessionId];
+    const cockpitArtifactPaths = [
+      cockpitSession?.cockpitChecklistPath,
+      cockpitSession?.cockpitTracePath,
+      cockpitSession?.cockpitFrictionPath,
+      cockpitSession?.cockpitPlanPath,
+    ].filter((path): path is string => path !== null && path !== undefined);
+    const cockpitPathsToRefresh = cockpitArtifactPaths.includes(canonicalPath)
+      ? cockpitArtifactPaths
+      : [canonicalPath];
+    await dispatch(
+      refreshCockpitContentForTouchedFiles({
+        sessionId,
+        filePaths: cockpitPathsToRefresh,
+      }),
+    ).unwrap();
   },
 );
 
@@ -173,16 +190,6 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
   },
 );
 
-export const refreshLiveCockpitContentForTouchedFiles = createAsyncThunk<void, string[]>(
-  "harness/refreshLiveCockpitContentForTouchedFiles",
-  async (filePaths, { dispatch, getState }) => {
-    const state = getState() as RootState;
-    const sessionId = state.harness.liveCockpitSessionId;
-    if (sessionId === null) return;
-    await dispatch(refreshCockpitContentIfTouched({ sessionId, filePaths })).unwrap();
-  },
-);
-
 const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
   "harness/loadCockpitContent",
   async ({ sessionId }, { dispatch, getState }) => {
@@ -241,7 +248,7 @@ const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
 
 const cockpitRefreshGenerationBySession = new Map<number, number>();
 
-const refreshCockpitContentIfTouched = createAsyncThunk<
+export const refreshCockpitContentForTouchedFiles = createAsyncThunk<
   void,
   { sessionId: number; filePaths: string[] }
 >("harness/refreshCockpitIfTouched", async ({ sessionId, filePaths }, { dispatch, getState }) => {
@@ -268,7 +275,7 @@ const refreshCockpitContentIfTouched = createAsyncThunk<
       ? readWorkspaceFile(session.cockpitTracePath).catch(() => session.cockpitTraceContent)
       : Promise.resolve(session.cockpitTraceContent),
     frictionHit && session.cockpitFrictionPath
-      ? readWorkspaceFile(session.cockpitFrictionPath).catch(() => null)
+      ? readWorkspaceFile(session.cockpitFrictionPath).catch(() => session.cockpitFrictionContent)
       : Promise.resolve(session.cockpitFrictionContent),
     planHit && session.cockpitPlanPath
       ? readWorkspaceFile(session.cockpitPlanPath).catch(() => session.cockpitPlanContent)

@@ -32,7 +32,7 @@ const {
     payload,
   })),
   mockRefreshLiveCockpitContent: vi.fn((payload) => ({
-    type: "harness/refreshLiveCockpitContentForTouchedFiles",
+    type: "harness/refreshCockpitIfTouched",
     payload,
   })),
   mockProcessTaskActivated: vi.fn((payload) => ({
@@ -100,7 +100,7 @@ vi.mock("../store/staleDevProcessCleanupScheduler", () => ({
 }));
 
 vi.mock("../store/thunks/harnessThunks", () => ({
-  refreshLiveCockpitContentForTouchedFiles: (payload: unknown) =>
+  refreshCockpitContentForTouchedFiles: (payload: unknown) =>
     mockRefreshLiveCockpitContent(payload),
   processTaskActivatedForLivePiRpcSession: (payload: unknown) => mockProcessTaskActivated(payload),
 }));
@@ -346,9 +346,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     expect(mockRefreshLiveCockpitContent).not.toHaveBeenCalled();
     expect(
-      dispatch.mock.calls.some(
-        ([action]) => action.type === "harness/refreshLiveCockpitContentForTouchedFiles",
-      ),
+      dispatch.mock.calls.some(([action]) => action.type === "harness/refreshCockpitIfTouched"),
     ).toBe(false);
     stop();
   });
@@ -381,16 +379,60 @@ describe("fileWatcherListener pending git sync tracking", () => {
     handlers["file-changed"]?.({ payload: { path: planPath, kind: "modified" } });
     await vi.advanceTimersByTimeAsync(60);
 
-    expect(mockRefreshLiveCockpitContent).toHaveBeenCalledWith([
-      checklistPath,
-      tracePath,
-      frictionPath,
-      planPath,
-    ]);
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "harness/refreshLiveCockpitContentForTouchedFiles",
-      payload: [checklistPath, tracePath, frictionPath, planPath],
+    expect(mockRefreshLiveCockpitContent).toHaveBeenCalledWith({
+      sessionId: 7,
+      filePaths: [checklistPath, tracePath, frictionPath, planPath],
     });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "harness/refreshCockpitIfTouched",
+      payload: { sessionId: 7, filePaths: [checklistPath, tracePath, frictionPath, planPath] },
+    });
+    expect(mockRefreshWorkspaceSummary).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(440);
+    expect(mockRefreshWorkspaceSummary).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("refreshes a path-matched non-live guided Create session without retargeting the live session", async () => {
+    const dispatch = vi.fn();
+    const guidedChecklistPath = "/ws/epics/E0007-demo/T002-guided/v1/checklist.md";
+    const getState = () =>
+      state({
+        harness: {
+          liveCockpitSessionId: 7,
+          piRpcSessionIds: [7, 8],
+          piRpcSessionIdByCockpitId: {
+            7: "ordinary-session",
+            8: "guided-create-task-20260715-093000Z",
+          },
+          piRpcSessionLabelByCockpitId: {
+            7: "Ordinary session",
+            8: "Create task · bug fix · E0007",
+          },
+        },
+        sessions: {
+          byId: {
+            7: {
+              cockpitChecklistPath: "/ws/epics/E0007-demo/T001-live/v1/checklist.md",
+            },
+            8: { cockpitChecklistPath: guidedChecklistPath },
+          },
+        },
+      });
+    const stop = await startFileWatcherListener(dispatch as never, getState);
+
+    handlers["file-changed"]?.({
+      payload: { path: guidedChecklistPath, kind: "modified" },
+    });
+    await vi.advanceTimersByTimeAsync(60);
+
+    expect(mockRefreshLiveCockpitContent).toHaveBeenCalledWith({
+      sessionId: 8,
+      filePaths: [guidedChecklistPath],
+    });
+    expect(mockRefreshLiveCockpitContent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: 7 }),
+    );
     stop();
   });
 
@@ -451,7 +493,40 @@ describe("fileWatcherListener pending git sync tracking", () => {
     await vi.advanceTimersByTimeAsync(500);
 
     expect(mockRefreshLiveCockpitContent).toHaveBeenCalledTimes(2);
-    expect(mockRefreshLiveCockpitContent).toHaveBeenLastCalledWith([checklistPath]);
+    expect(mockRefreshLiveCockpitContent).toHaveBeenLastCalledWith({
+      sessionId: 7,
+      filePaths: [checklistPath],
+    });
+    stop();
+  });
+
+  it("settles a non-atomic delete-then-write artifact sequence within the bounded window", async () => {
+    const dispatch = vi.fn();
+    const frictionPath = "/ws/epics/E0007-demo/T002-guided/v1/friction.md";
+    const getState = () =>
+      state({
+        harness: {
+          liveCockpitSessionId: null,
+          piRpcSessionIds: [8],
+          piRpcSessionIdByCockpitId: { 8: "guided-create-task-20260715-093000Z" },
+          piRpcSessionLabelByCockpitId: { 8: "Create task · bug fix · E0007" },
+        },
+        sessions: { byId: { 8: { cockpitFrictionPath: frictionPath } } },
+      });
+    const stop = await startFileWatcherListener(dispatch as never, getState);
+
+    handlers["file-changed"]?.({ payload: { path: frictionPath, kind: "deleted" } });
+    await vi.advanceTimersByTimeAsync(25);
+    handlers["file-changed"]?.({ payload: { path: frictionPath, kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(75);
+
+    expect(mockRefreshLiveCockpitContent).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(mockRefreshLiveCockpitContent).toHaveBeenCalledTimes(2);
+    expect(mockRefreshLiveCockpitContent).toHaveBeenLastCalledWith({
+      sessionId: 8,
+      filePaths: [frictionPath],
+    });
     stop();
   });
 
