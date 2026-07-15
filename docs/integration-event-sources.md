@@ -47,22 +47,36 @@ For successful `edit`, `diffPayload` is built from Pi's own `tool_execution_end.
 
 ---
 
-## Task activation
+## Task assignment and activation
 
-Task activation is file-watcher based:
+Cockpit task assignment is a per-Pi-RPC-cockpit-session fact stored in `sessionsSlice` and rendered from the selected live session. Explicit Kanban launch context remains a startup fallback, but once `sessionsSlice` has a current task assignment it is the rendered cockpit task for that session. Assignment events never open, hide, retarget, or activate UI surfaces.
+
+Decision matrix:
+
+| Evidence source | Assign/switch behavior |
+| --- | --- |
+| Kanban Start/Resume explicit context | Assigns the originating cockpit session before the first prompt and loads the task artifacts. |
+| Explicit same-session task activation/switch evidence | May replace that same session's previous assignment and clears/reloads task artifacts for the new task. |
+| Watcher-only `.lock` write | Assigns only when exactly one registered Pi RPC cockpit session can own the event and there is no conflicting explicit Kanban context; otherwise no-ops rather than guessing. |
+| Guided Create validated stub evidence | Assigns only the originating guided Create Pi session to the created task, then refreshes artifacts as the stub is finalized. |
+| Resume persisted activity/session metadata | Assigns only a single confident candidate from the resumed session's own initial prompt, validated guided-create evidence, session metadata, or unambiguous activity; conflicting or missing candidates leave the session unassigned. |
+| Pi RPC/file-watcher artifact writes | Refresh loaded artifacts only for sessions already assigned to the touched artifact paths; stale async reads are rejected if the session switched tasks. |
+
+Watcher-only task activation flow:
 
 ```text
 .lock file changes
   → file-watcher listener sees file-changed
   → derive epics/<epic>/<task> from the .lock path
-  → continue only if liveCockpitSessionId is a registered Pi RPC cockpit session
+  → continue only if a single registered Pi RPC cockpit session can own the watcher event
+  → reject conflicting explicit Kanban context or guided Create ambiguity
   → refresh workspace summary
   → sessionsSlice.taskRemembered(sessionId, taskPath)
   → harnessSlice.taskActivated(sessionId)
-  → load cockpit checklist/trace/friction/plan content
+  → load cockpit checklist/trace/friction/plan content with stale-read rejection
 ```
 
-A `.lock` write outside a live registered Pi RPC cockpit session does not activate cockpit state.
+A `.lock` write outside a registered Pi RPC cockpit session, or one that is ambiguous across sessions, does not activate cockpit state.
 
 ---
 

@@ -338,7 +338,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(mockReadFile).not.toHaveBeenCalled();
   });
 
-  it("does not let heuristic activation overwrite explicit Kanban session context", async () => {
+  it("does not let watcher-only heuristic activation overwrite explicit Kanban session context", async () => {
     const store = createHarnessStore();
     store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
     store.dispatch({
@@ -363,6 +363,38 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
     expect(selectCockpitTaskPath(state)).toBe(TASK_PATH);
+  });
+
+  it("lets explicit same-session task switch evidence replace a Kanban launch assignment", async () => {
+    const store = createHarnessStore();
+    store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: {
+        cockpitSessionId: 1,
+        rpcSessionId: "kanban-task-workflow-1",
+        context: {
+          runId: "workflow-1",
+          epicId: "E0001",
+          taskId: "T001",
+          taskSlug: "test-task",
+          taskPath: TASK_PATH,
+        },
+      },
+    });
+    store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
+
+    await store.dispatch(
+      processTaskActivatedForLivePiRpcSession({ sessionId: 1, taskPath: TASK_PATH }),
+    );
+    await store.dispatch(
+      processTaskActivatedForLivePiRpcSession({ sessionId: 1, taskPath: OTHER_TASK_PATH }),
+    );
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[1]?.taskPath).toBe(OTHER_TASK_PATH);
+    expect(state.sessions.byId[1]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/v1/checklist.md`);
+    expect(selectCockpitTaskPath(state)).toBe(OTHER_TASK_PATH);
   });
 
   it("does not activate a task for a plain embedded Pi session", async () => {
@@ -465,6 +497,58 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# refreshed content");
     expect(state.sessions.byId[1]?.cockpitFrictionContent).toBe("# refreshed content");
     expect(state.sessions.byId[1]?.cockpitPlanContent).toBe("# refreshed content");
+  });
+
+  it("rejects an older cockpit artifact load that completes after a same-session task switch", async () => {
+    const store = createHarnessStore();
+    setupLivePiRpcSession(store, 1);
+    let olderStarted = false;
+    let newerStarted = false;
+    let resolveOlder: (value: string) => void = (_value: string) => {
+      throw new Error("older checklist read was not started");
+    };
+    let resolveNewer: (value: string) => void = (_value: string) => {
+      throw new Error("newer checklist read was not started");
+    };
+    mockReadFile
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            olderStarted = true;
+            resolveOlder = resolve;
+          }),
+      )
+      .mockImplementationOnce(() => Promise.resolve("# old trace"))
+      .mockImplementationOnce(() => Promise.resolve(null))
+      .mockImplementationOnce(() => Promise.resolve("# old plan"))
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            newerStarted = true;
+            resolveNewer = resolve;
+          }),
+      )
+      .mockImplementationOnce(() => Promise.resolve("# new trace"))
+      .mockImplementationOnce(() => Promise.resolve(null))
+      .mockImplementationOnce(() => Promise.resolve("# new plan"));
+
+    const older = store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH }));
+    const newer = store.dispatch(
+      processTaskActivatedForLivePiRpcSession({ taskPath: OTHER_TASK_PATH }),
+    );
+    await vi.waitFor(() => {
+      expect(olderStarted).toBe(true);
+      expect(newerStarted).toBe(true);
+    });
+    resolveNewer("# new checklist");
+    await newer;
+    resolveOlder("# stale checklist");
+    await older;
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[1]?.taskPath).toBe(OTHER_TASK_PATH);
+    expect(state.sessions.byId[1]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/v1/checklist.md`);
+    expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# new checklist");
   });
 
   it("rejects an older cockpit artifact read that completes after a newer refresh", async () => {

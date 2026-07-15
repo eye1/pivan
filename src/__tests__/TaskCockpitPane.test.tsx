@@ -368,7 +368,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("T001 — test")).toBeTruthy();
   });
 
-  it("renders explicit Kanban session context instead of a stale remembered task path", () => {
+  it("renders the current session assignment instead of stale Kanban launch context", () => {
     const kanbanTask = makeTaskSummary({
       id: "T190",
       slug: "kanban-cockpit-status-context",
@@ -417,8 +417,8 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    expect(screen.getByText("T190 — kanban-cockpit-status-context")).toBeTruthy();
-    expect(screen.queryByText("T999 — wrong-task")).toBeNull();
+    expect(screen.getByText("T999 — wrong-task")).toBeTruthy();
+    expect(screen.queryByText("T190 — kanban-cockpit-status-context")).toBeNull();
   });
 
   it("renders shared Kanban task detail content in the Details tab for the live task", () => {

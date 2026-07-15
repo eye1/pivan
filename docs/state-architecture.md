@@ -226,6 +226,8 @@ A14 applies: watcher routes update workspace/tabs/git/session facts, not UI inte
 
 Successful Pi `edit`/`write` completion rereads matching task artifacts through the numeric originating cockpit session, while watcher-only writes use the bounded live/path-matched guided Create fallback. Both routes write session facts only and retain stale-read rejection; neither may change live-session or other UI intent.
 
+Cockpit task assignment is also session fact, not UI intent. `sessionsSlice.byId[sessionId].taskPath` is the current rendered assignment for that cockpit session; explicit Kanban session context is a launch-time fallback and scheduler metadata source, not a permanent override after the same session emits explicit task-switch evidence. Initial artifact loads and later artifact refreshes must both reject stale reads when a newer assignment has replaced the task.
+
 Pi's persisted display name (`get_state.sessionName`) is the naming source of truth for a connected Pi session. The local Pi-tab label and `harness.piRpcSessionLabelByCockpitId` are projections updated through the confirmed-name callback: new sessions persist their human-friendly initial label first, successful app-owned renames refresh Pi state, and session-changing commands refresh state before an existing name is displayed. Task association and Kanban scheduler metadata may propose a brand-new session's initial name but must not rename resumed sessions. A legacy unnamed session receives a persisted generated `Pi N` name.
 
 ## localStorage persistence

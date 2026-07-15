@@ -16,7 +16,7 @@ export const selectCockpitTaskPath = createSelector(
   ],
   (liveSid, explicitContextById, byId) => {
     if (liveSid === null) return null;
-    return explicitContextById[liveSid]?.taskPath ?? byId[liveSid]?.taskPath ?? null;
+    return byId[liveSid]?.taskPath ?? explicitContextById[liveSid]?.taskPath ?? null;
   },
 );
 

@@ -143,12 +143,13 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
   "harness/processTaskActivatedForLivePiRpcSession",
   async ({ taskPath, filePaths = [], sessionId }, { dispatch, getState }) => {
     const state = getState() as RootState;
+    const hasExplicitSessionProvenance = sessionId !== undefined;
     const targetSessionId = resolveTaskActivationTargetSessionId(state, sessionId);
     if (targetSessionId === null) return;
     if (!state.harness.piRpcSessionIds.includes(targetSessionId)) return;
 
     const explicitContext = state.harness.piRpcSessionContextByCockpitId?.[targetSessionId] ?? null;
-    if (explicitContext && explicitContext.taskPath !== taskPath) {
+    if (explicitContext && explicitContext.taskPath !== taskPath && !hasExplicitSessionProvenance) {
       return;
     }
 
@@ -190,9 +191,14 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
   },
 );
 
+const cockpitLoadGenerationBySession = new Map<number, number>();
+
 const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
   "harness/loadCockpitContent",
   async ({ sessionId }, { dispatch, getState }) => {
+    const generation = (cockpitLoadGenerationBySession.get(sessionId) ?? 0) + 1;
+    cockpitLoadGenerationBySession.set(sessionId, generation);
+
     const state = getState() as RootState;
     const workspace = state.workspace.summary;
     const session = state.sessions.byId[sessionId];
@@ -201,6 +207,14 @@ const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
 
     const task = findTaskForPath(workspace, taskPath)?.task;
     if (!task?.latestVersion) {
+      const currentSession = (getState() as RootState).sessions.byId[sessionId];
+      if (
+        cockpitLoadGenerationBySession.get(sessionId) !== generation ||
+        !currentSession ||
+        currentSession.taskPath !== taskPath
+      ) {
+        return;
+      }
       dispatch(
         cockpitContentLoaded({
           sessionId,
@@ -229,6 +243,15 @@ const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
       readWorkspaceFile(frictionPath).catch(() => null),
       readWorkspaceFile(planPath).catch(() => null),
     ]);
+
+    const currentSession = (getState() as RootState).sessions.byId[sessionId];
+    if (
+      cockpitLoadGenerationBySession.get(sessionId) !== generation ||
+      !currentSession ||
+      currentSession.taskPath !== taskPath
+    ) {
+      return;
+    }
 
     dispatch(
       cockpitContentLoaded({

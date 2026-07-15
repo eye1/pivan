@@ -56,7 +56,7 @@ function seedTurns(
 // ---------------------------------------------------------------------------
 
 describe("selectCockpitTaskPath", () => {
-  it("prefers explicit Kanban session context over heuristic remembered task path", () => {
+  it("prefers the current session assignment over stale Kanban launch context", () => {
     const store = createStore();
     store.dispatch(
       piRpcSessionRegistered({
@@ -81,6 +81,27 @@ describe("selectCockpitTaskPath", () => {
       type: "sessions/taskRemembered",
       payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T999-wrong" },
     });
+
+    expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
+      "/ws/epics/E0007-repohub-gui/T999-wrong",
+    );
+  });
+
+  it("falls back to explicit Kanban context before the current session assignment is loaded", () => {
+    const store = createStore();
+    store.dispatch(
+      piRpcSessionRegistered({
+        cockpitSessionId: 1,
+        rpcSessionId: "kanban-task-workflow-1",
+        context: {
+          runId: "workflow-1",
+          epicId: "E0007",
+          taskId: "T190",
+          taskSlug: "kanban-cockpit-status-context",
+          taskPath: "/ws/epics/E0007-repohub-gui/T190-kanban-cockpit-status-context",
+        },
+      }),
+    );
 
     expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
       "/ws/epics/E0007-repohub-gui/T190-kanban-cockpit-status-context",
