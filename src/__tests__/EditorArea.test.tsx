@@ -686,11 +686,11 @@ describe("EditorArea component", () => {
     renderEditorArea(createTestStore(state));
 
     const ciStatus = screen.getByRole("status", {
-      name: /Local harness check passed: Local harness check passed: harness validation\. No navigation target available/,
+      name: /Local harness Check passed: Local harness check passed: harness validation.*No navigation target available/,
     });
     expect(ciStatus).toHaveTextContent("CI ✓");
     expect(ciStatus).toHaveClass("workspace-ci-indicator--success");
-    expect(ciStatus.getAttribute("title")).toContain("Local harness check:");
+    expect(ciStatus.getAttribute("title")).toContain("Local harness Check:");
   });
 
   it("renders compact pending harness/control CI state next to Memory and opens the current run URL", () => {
@@ -1093,11 +1093,13 @@ describe("EditorArea component", () => {
     renderEditorArea(store);
 
     const repairButton = screen.getByRole("button", {
-      name: /start local harness check repair session/i,
+      name: /click to start local Check repair/i,
     });
     expect(repairButton).toHaveTextContent("CI !");
     expect(repairButton).toHaveClass("workspace-ci-indicator--danger");
-    expect(repairButton.getAttribute("title")).toContain("Local harness check:");
+    expect(repairButton).toHaveClass("workspace-ci-indicator--repair");
+    expect(repairButton.getAttribute("title")).toContain("Local harness Check failed");
+    expect(repairButton.getAttribute("title")).toContain("Click to start local Check repair.");
     fireEvent.click(repairButton);
 
     expect(

@@ -18,7 +18,8 @@ export function WorkspaceCiIndicator({
   onRequestRepairSession?: () => void;
 }) {
   const view = describeWorkspaceCiIndicator(record);
-  const className = `workspace-ci-indicator ${TONE_CLASS[view.tone]}`;
+  const canRequestRepair = Boolean(view.repairTarget && onRequestRepairSession);
+  const className = `workspace-ci-indicator ${TONE_CLASS[view.tone]}${canRequestRepair ? " workspace-ci-indicator--repair" : ""}`;
 
   if (view.repairTarget && onRequestRepairSession) {
     return (
@@ -26,7 +27,7 @@ export function WorkspaceCiIndicator({
         type="button"
         className={className}
         title={view.tooltip}
-        aria-label={`${view.ariaLabel}. ${view.repairTarget.label}`}
+        aria-label={`${view.ariaLabel}. Click to start local Check repair.`}
         onClick={onRequestRepairSession}
       >
         <span className="workspace-ci-indicator-dot" aria-hidden="true" />

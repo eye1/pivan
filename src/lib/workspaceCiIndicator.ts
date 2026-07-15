@@ -86,6 +86,17 @@ function repairTarget(record: WorkspaceCiMonitorRecord): WorkspaceCiIndicatorRep
   return { kind: "local-harness-repair", label: "Start local harness Check repair session" };
 }
 
+function conciseLine(value: string | null | undefined, maxLength = 120): string | null {
+  const firstLine = value
+    ?.split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean);
+  const normalized = firstLine?.replace(/\s+/g, " ").trim();
+  if (!normalized) return null;
+  if (normalized.length <= maxLength) return normalized;
+  return `${normalized.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
+}
+
 export function describeWorkspaceCiIndicator(
   record: WorkspaceCiMonitorRecord | null,
 ): WorkspaceCiIndicatorView {
@@ -106,7 +117,7 @@ export function describeWorkspaceCiIndicator(
   };
 
   const sourceLabel =
-    source.source === "local-harness" ? "Local harness check" : "Harness/control CI";
+    source.source === "local-harness" ? "Local harness Check" : "Harness/control CI";
   const locationLine =
     source.source === "local-harness"
       ? `Workspace: ${source.branch || "selected workspace"}`
@@ -120,7 +131,11 @@ export function describeWorkspaceCiIndicator(
     source.source === "local-harness"
       ? `Checks: ${checkNames(source)}`
       : `Run/check: ${runName(source)} · ${checkNames(source)}`;
-  const classification = classifyLocalHarnessCheck(source);
+  const classification =
+    source.source === "local-harness" &&
+    (source.state === "passed" || source.state === "failed" || source.state === "unavailable")
+      ? classifyLocalHarnessCheck(source)
+      : null;
   const recoverableLocalNoise = Boolean(
     classification && !classification.actionable && source.state !== "passed",
   );
@@ -129,28 +144,47 @@ export function describeWorkspaceCiIndicator(
   const navigationLine = target
     ? `Navigation: ${target.label}: ${target.url}`
     : "Navigation: No navigation target available";
-  const repairLine = repair ? `Repair: ${repair.label}` : null;
-  const tooltip = [
-    `${sourceLabel}: ${source.summary}`,
-    locationLine,
-    `Checked: ${source.checkedAt || "not checked yet"}`,
-    detailsLine,
-    classification
-      ? `Local Check category: ${classification.severity} · ${classification.signature}`
-      : null,
-    classification ? `Operator action: ${classification.operatorAction}` : null,
-    source.error ? `Error: ${source.error}` : null,
-    navigationLine,
-    repairLine,
-  ]
-    .filter((line): line is string => Boolean(line))
-    .join("\n");
+  const repairLine = repair ? "Click to start local Check repair." : null;
+  const statusLine = `${sourceLabel} ${source.state}: ${source.summary}`;
+  const conciseDiagnostic = conciseLine(source.error);
+  const tooltip =
+    source.source === "local-harness" &&
+    (source.state === "failed" || source.state === "unavailable")
+      ? [
+          statusLine,
+          classification
+            ? `Category: ${classification.severity} · ${classification.signature}`
+            : null,
+          classification ? `Action: ${classification.operatorAction}` : null,
+          detailsLine,
+          conciseDiagnostic ? `Diagnostic: ${conciseDiagnostic}` : null,
+          repairLine,
+          `Checked: ${source.checkedAt || "not checked yet"}`,
+        ]
+          .filter((line): line is string => Boolean(line))
+          .join("\n")
+      : [
+          `${sourceLabel}: ${source.summary}`,
+          locationLine,
+          `Checked: ${source.checkedAt || "not checked yet"}`,
+          detailsLine,
+          classification
+            ? `Local Check category: ${classification.severity} · ${classification.signature}`
+            : null,
+          classification ? `Operator action: ${classification.operatorAction}` : null,
+          source.error ? `Error: ${source.error}` : null,
+          navigationLine,
+          repairLine,
+        ]
+          .filter((line): line is string => Boolean(line))
+          .join("\n");
+  const categoryAria = classification ? `. Category ${classification.signature}` : "";
 
   return {
     state: source.state,
     label: recoverableLocalNoise ? "CI ⚠" : labelByState[source.state],
     tone: recoverableLocalNoise ? "warning" : toneByState[source.state],
-    ariaLabel: `${sourceLabel} ${source.state}: ${source.summary}`,
+    ariaLabel: `${statusLine}${categoryAria}`,
     tooltip,
     clickable: Boolean(target || repair),
     navigationTarget: target,

@@ -29,7 +29,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tone).toBe("success");
     expect(view.clickable).toBe(false);
     expect(view.navigationTarget).toBeNull();
-    expect(view.tooltip).toContain("Local harness check: Local harness check passed");
+    expect(view.tooltip).toContain("Local harness Check: Local harness check passed");
     expect(view.tooltip).toContain("Workspace: selected workspace");
     expect(view.tooltip).toContain("Navigation: No navigation target available");
   });
@@ -74,9 +74,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tone).toBe("warning");
     expect(view.clickable).toBe(false);
     expect(view.repairTarget).toBeNull();
-    expect(view.tooltip).toContain(
-      "Local Check category: ignored scratch · scratch-kanban-schema-drift",
-    );
+    expect(view.tooltip).toContain("Category: ignored scratch · scratch-kanban-schema-drift");
     expect(view.tooltip).toContain("Ignore task-local scratch/smoke kanban state");
   });
 
@@ -102,9 +100,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tone).toBe("warning");
     expect(view.clickable).toBe(false);
     expect(view.repairTarget).toBeNull();
-    expect(view.tooltip).toContain(
-      "Local Check category: recoverable warning · active-task-lock-warning",
-    );
+    expect(view.tooltip).toContain("Category: recoverable warning · active-task-lock-warning");
     expect(view.tooltip).toContain("normal in-flight Kanban task activity");
   });
 
@@ -126,7 +122,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tooltip).toContain("Update or reinstall the bundled Pivan harness runtime");
   });
 
-  it("renders failing local harness checks with bounded command detail", () => {
+  it("renders failing local harness checks with a concise repair-focused tooltip", () => {
     const view = describeWorkspaceCiIndicator(
       record({
         state: "failed",
@@ -139,21 +135,26 @@ describe("describeWorkspaceCiIndicator", () => {
             detailsUrl: null,
           },
         ],
-        error: "Harness validation exited with 1: validation failed",
+        error:
+          "Harness validation exited with 1: validation failed\nVerbose command output line that belongs in the repair prompt rather than the toolbar tooltip",
       }),
     );
 
     expect(view.label).toBe("CI !");
     expect(view.tone).toBe("danger");
-    expect(view.ariaLabel).toContain("Local harness check failed");
+    expect(view.ariaLabel).toContain("Local harness Check failed");
     expect(view.clickable).toBe(true);
     expect(view.repairTarget).toEqual({
       kind: "local-harness-repair",
       label: "Start local harness Check repair session",
     });
+    expect(view.tooltip).toContain("Local harness Check failed");
+    expect(view.tooltip).toContain("Category: actionable failure · local-check-failure");
+    expect(view.tooltip).toContain("Action: Start a bounded local harness Check repair session");
+    expect(view.tooltip).toContain("Click to start local Check repair.");
     expect(view.tooltip).toContain("Checks: Harness validation");
-    expect(view.tooltip).toContain("Error: Harness validation exited with 1: validation failed");
-    expect(view.tooltip).toContain("Repair: Start local harness Check repair session");
+    expect(view.tooltip).not.toContain("Error:");
+    expect(view.tooltip).not.toContain("Verbose command output line");
   });
 
   it("renders unavailable local harness diagnostics without repository Actions fallback", () => {
