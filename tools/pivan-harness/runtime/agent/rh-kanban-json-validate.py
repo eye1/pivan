@@ -21,6 +21,15 @@ TOP_LEVEL_FIELDS = {
     "handoffResumePrompt", "handoffEvidence", "transitions", "pushback",
     "scheduler", "warnings", "historicalExecutionEvidence",
 }
+ACTIVE_REPOSITORY_EXTRA_FIELDS = {
+    "path", "repoPath", "worktree", "worktreePath", "baseRef", "baseRefName",
+    "baseSha", "headRef", "headRefName", "headSha", "upstream",
+}
+ACTIVE_PULL_REQUEST_EXTRA_SCALAR_FIELDS = {
+    "baseRef", "baseRefName", "baseSha", "headRef", "headRefName", "headSha",
+    "mergeCommit", "mergeCommitSha", "commit", "commitSha",
+}
+ACTIVE_PULL_REQUEST_EXTRA_STRUCTURED_FIELDS = {"checks", "statusCheckRollup"}
 PR_URL_RE = re.compile(r"https://github\.com/([^/\s;,]+)/([^/\s;,]+)/pull/(\d+)", re.I)
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
 VALIDATION_PROFILES = {"active", "not-started", "terminal", "strict"}
@@ -93,6 +102,33 @@ def validate(
             raise ValidationError(f"{path} must be an ISO-8601 timestamp with timezone or null")
 
     data = exact_object(data, TOP_LEVEL_FIELDS, "top-level")
+    active_local_check = local_check_noise_policy and profile == "active"
+
+    def active_extra_fields(
+        actual_extra: set[str],
+        allowed: set[str],
+        path: str,
+    ) -> set[str]:
+        if not actual_extra:
+            return set()
+        unknown = actual_extra - allowed
+        if unknown or not active_local_check:
+            return actual_extra
+        diagnostics.append(
+            f"local-check active {path} contains warning-only field(s): "
+            + ", ".join(sorted(actual_extra))
+            + "; terminal validation remains strict"
+        )
+        return set()
+
+    def active_nullable_string(value: Any, path: str) -> None:
+        if value is not None and not isinstance(value, str):
+            raise ValidationError(f"{path} active warning field must be a string or null")
+
+    def active_json_object_or_array(value: Any, path: str) -> None:
+        if not isinstance(value, (dict, list)):
+            raise ValidationError(f"{path} active warning field must be an object or array")
+
     if data["schemaVersion"] != SCHEMA_VERSION:
         raise ValidationError("schemaVersion must be 1")
     for key in (
@@ -145,16 +181,13 @@ def validate(
         else:
             actual = set(repo)
             missing = repo_keys - actual
-            extra = actual - repo_keys
-            if missing or (extra and not (local_check_noise_policy and profile == "active")):
+            extra = active_extra_fields(actual - repo_keys, ACTIVE_REPOSITORY_EXTRA_FIELDS, path)
+            if missing or extra:
                 raise ValidationError(
                     f"{path} schema drift: missing={sorted(missing)}, extra={sorted(extra)}"
                 )
-            if extra:
-                diagnostics.append(
-                    f"local-check active {path} contains recoverable repository field(s): "
-                    + ", ".join(sorted(extra))
-                )
+            for key in sorted((actual - repo_keys) & ACTIVE_REPOSITORY_EXTRA_FIELDS):
+                active_nullable_string(repo[key], f"{path}.{key}")
         if not isinstance(repo["name"], str) or not repo["name"].strip():
             raise ValidationError(f"{path}.name must be a non-empty string")
         for key in ("baseBranch", "featureBranch", "deployTarget"):
@@ -168,25 +201,32 @@ def validate(
                 pr = exact_object(pr, pr_keys, pr_path)
             else:
                 actual = set(pr)
+                allowed_pr_extra = ACTIVE_PULL_REQUEST_EXTRA_SCALAR_FIELDS | ACTIVE_PULL_REQUEST_EXTRA_STRUCTURED_FIELDS
                 missing = pr_keys - actual
-                extra = actual - pr_keys
-                if missing or (extra and not (local_check_noise_policy and profile == "active")):
+                extra = active_extra_fields(actual - pr_keys, allowed_pr_extra, pr_path)
+                if missing or extra:
                     raise ValidationError(
                         f"{pr_path} schema drift: missing={sorted(missing)}, extra={sorted(extra)}"
                     )
-                if extra:
-                    diagnostics.append(
-                        f"local-check active {pr_path} contains recoverable pull-request field(s): "
-                        + ", ".join(sorted(extra))
-                    )
+                for key in sorted((actual - pr_keys) & ACTIVE_PULL_REQUEST_EXTRA_SCALAR_FIELDS):
+                    active_nullable_string(pr[key], f"{pr_path}.{key}")
+                for key in sorted((actual - pr_keys) & ACTIVE_PULL_REQUEST_EXTRA_STRUCTURED_FIELDS):
+                    active_json_object_or_array(pr[key], f"{pr_path}.{key}")
             if pr["number"] is not None and (
                 isinstance(pr["number"], bool)
                 or not isinstance(pr["number"], int)
                 or pr["number"] < 1
             ):
                 raise ValidationError(f"{pr_path}.number must be a positive integer or null")
-            for key in ("url", "state", "ci", "taskLink"):
+            for key in ("url", "state", "taskLink"):
                 nullable_string(pr[key], f"{pr_path}.{key}")
+            if active_local_check and isinstance(pr["ci"], (dict, list)):
+                diagnostics.append(
+                    f"local-check active {pr_path}.ci contains warning-only structured CI metadata; "
+                    "terminal validation remains strict"
+                )
+            else:
+                nullable_string(pr["ci"], f"{pr_path}.ci")
             if pr["url"] is not None and not PR_URL_RE.fullmatch(pr["url"]):
                 raise ValidationError(f"invalid pull-request URL: {pr['url']!r}")
 

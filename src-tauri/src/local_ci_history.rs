@@ -354,6 +354,20 @@ fn classify_history_event(event: &LocalCiHistoryEvent) -> LocalCiHistoryClassifi
             "local-check-runtime-skew",
         );
     }
+    if lower.contains("local-check active")
+        && lower.contains("warning-only")
+        && lower.contains("terminal validation remains strict")
+        && (lower.contains("repositories[") || lower.contains("pullrequests["))
+    {
+        return LocalCiHistoryClassification::new(
+            LocalCiHistoryCategory::ActiveSchemaDriftWarning,
+            if lower.contains("structured ci metadata") {
+                "active-pr-ci-structured-metadata"
+            } else {
+                "active-kanban-warning-only-metadata"
+            },
+        );
+    }
     if lower.contains("schema drift")
         && lower.contains("repositories[")
         && (lower.contains("worktree") || lower.contains("worktreepath"))
@@ -560,6 +574,16 @@ mod tests {
                 ),
                 LocalCiHistoryCategory::ActiveSchemaDriftWarning,
                 "active-repository-worktree-field-drift",
+            ),
+            (
+                event_line(
+                    "error",
+                    "failed",
+                    "runner-exit",
+                    Some("WARN: /workspace/epics/E0007/T588/v1/kanban.json: local-check active repositories[0].pullRequests[0].ci contains warning-only structured CI metadata; terminal validation remains strict"),
+                ),
+                LocalCiHistoryCategory::ActiveSchemaDriftWarning,
+                "active-pr-ci-structured-metadata",
             ),
             (
                 event_line(

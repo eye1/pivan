@@ -10,7 +10,7 @@ pivan-harness kanban-json-validate epics/E0007-repohub-gui/T564-replace-kanban-m
 pivan-harness kanban-json-validate epics/E0007-repohub-gui/T564-replace-kanban-migration-with-validation/v1/kanban.json
 ```
 
-Validation never writes task state. It prints bounded file, valid, warning, and failure counts and exits nonzero when JSON is malformed, `schemaVersion` is not `1`, an object shape drifts, a value has the wrong type, or lifecycle state violates the active validation profile. Pre-v1 input is unsupported and fails closed.
+Validation never writes task state. It prints bounded file, valid, warning, and failure counts and exits nonzero when JSON is malformed, `schemaVersion` is not `1`, an object shape drifts, a value has the wrong type, or lifecycle state violates the active validation profile. Pre-v1 input is unsupported and fails closed. The optional `--local-check-noise-policy` profile is only for the Editor toolbar local Check path; it can emit warning-only active-task diagnostics but never rewrites or finalizes task state.
 
 ## Field-use and cardinality matrix
 
@@ -45,6 +45,21 @@ The validator derives a profile from the sibling `checklist.md` and fails safe t
 - blocked, malformed, missing, or unrecognized checklist state uses strict validation.
 
 Unknown HITL gates fail outside the active profile. Required gate keys and all gate value types remain strict in every profile.
+
+### Local Check active-state warning policy
+
+The canonical schema remains the exact writer contract. Active local Check leniency is intentionally narrower than schema migration: with `--local-check-noise-policy`, only `🟡 In progress` records may carry bounded, typed, warning-only operational metadata while a dispatcher run is still active.
+
+| Shape | Active local Check profile | Terminal/not-started/strict profile |
+| --- | --- | --- |
+| Canonical `repositories[]` / `pullRequests[]` records | required | required |
+| Missing canonical repository or PR fields | failure | failure |
+| Unknown/unbounded extra repository or PR fields | failure | failure |
+| Known scalar in-flight facts such as `worktreePath`, `worktree`, `path`, `repoPath`, `baseRef`, `baseSha`, `headRef`, or `headSha` | warning when string/null | failure |
+| Known structured PR check facts such as `ci` object/array, `checks`, or `statusCheckRollup` | warning when object/array | failure |
+| Malformed locks, unsafe Done evidence pending, terminal/cancelled state, malformed JSON, bad PR URLs, sentinel strings, or wrong canonical types | failure | failure |
+
+Writers and prompts should still produce the canonical shape: store branch/deploy/PR identity under `repositories[]`, summarize PR CI as a short string in `ci`, and route worktree paths, SHAs, rich check objects, and helper logs into trace/checklist/PR evidence rather than `kanban.json`. Warning-only tolerance exists to keep active runs from making the toolbar local Check red while terminal verification and finalization remain strict.
 
 ## Repository and PR identity rules
 

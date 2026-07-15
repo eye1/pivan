@@ -370,9 +370,10 @@ class ValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(mod.ValidationError, "unsafe active task lock"):
                 mod.run(v1 / "kanban.json", local_check_noise_policy=True)
 
-    def test_local_check_policy_warns_for_active_repository_field_drift_only(self):
+    def test_local_check_policy_warns_for_bounded_active_repository_field_drift_only(self):
         value = canonical()
         value["repositories"][0]["worktreePath"] = "/worktrees/repohub-gui/feature"
+        value["repositories"][0]["baseSha"] = "abc123"
         diagnostics: list[str] = []
 
         mod.validate(
@@ -382,15 +383,30 @@ class ValidationTests(unittest.TestCase):
             local_check_noise_policy=True,
         )
 
-        self.assertTrue(any("worktreePath" in item for item in diagnostics))
+        self.assertTrue(any("worktreePath" in item and "baseSha" in item for item in diagnostics))
+        self.assertTrue(any("terminal validation remains strict" in item for item in diagnostics))
         with self.assertRaisesRegex(mod.ValidationError, "repositories\\[0\\] schema drift"):
             mod.validate(value, profile="active", diagnostics=[])
         with self.assertRaisesRegex(mod.ValidationError, "repositories\\[0\\] schema drift"):
             mod.validate(value, profile="terminal", diagnostics=[], local_check_noise_policy=True)
 
-    def test_local_check_policy_warns_for_active_pull_request_field_drift_only(self):
+    def test_local_check_policy_rejects_unbounded_active_repository_field_drift(self):
+        value = canonical()
+        value["repositories"][0]["arbitraryStateBlob"] = {"unsafe": True}
+
+        with self.assertRaisesRegex(mod.ValidationError, "repositories\\[0\\] schema drift"):
+            mod.validate(value, profile="active", diagnostics=[], local_check_noise_policy=True)
+
+    def test_local_check_policy_warns_for_bounded_active_pull_request_metadata_only(self):
         value = canonical()
         value["repositories"][0]["pullRequests"][0]["headSha"] = "abc123"
+        value["repositories"][0]["pullRequests"][0]["statusCheckRollup"] = [
+            {"name": "CI", "status": "QUEUED"}
+        ]
+        value["repositories"][0]["pullRequests"][0]["ci"] = {
+            "state": "pending",
+            "summary": "queued",
+        }
         diagnostics: list[str] = []
 
         mod.validate(
@@ -400,12 +416,28 @@ class ValidationTests(unittest.TestCase):
             local_check_noise_policy=True,
         )
 
-        self.assertTrue(any("headSha" in item for item in diagnostics))
-        self.assertTrue(any("pull-request field" in item for item in diagnostics))
-        with self.assertRaisesRegex(mod.ValidationError, "pullRequests\\[0\\] schema drift"):
-            mod.validate(value, profile="active", diagnostics=[])
+        self.assertTrue(any("headSha" in item and "statusCheckRollup" in item for item in diagnostics))
+        self.assertTrue(any("structured CI metadata" in item for item in diagnostics))
+        strict_value = canonical()
+        strict_value["repositories"][0]["pullRequests"][0]["ci"] = {
+            "state": "pending",
+            "summary": "queued",
+        }
+        with self.assertRaisesRegex(mod.ValidationError, "ci must be a string or null"):
+            mod.validate(strict_value, profile="active", diagnostics=[])
         with self.assertRaisesRegex(mod.ValidationError, "pullRequests\\[0\\] schema drift"):
             mod.validate(value, profile="terminal", diagnostics=[], local_check_noise_policy=True)
+
+    def test_local_check_policy_rejects_wrong_typed_active_warning_fields(self):
+        value = canonical()
+        value["repositories"][0]["worktreePath"] = {"path": "/tmp/worktree"}
+        with self.assertRaisesRegex(mod.ValidationError, "worktreePath active warning field"):
+            mod.validate(value, profile="active", diagnostics=[], local_check_noise_policy=True)
+
+        value = canonical()
+        value["repositories"][0]["pullRequests"][0]["statusCheckRollup"] = "pending"
+        with self.assertRaisesRegex(mod.ValidationError, "statusCheckRollup active warning field"):
+            mod.validate(value, profile="active", diagnostics=[], local_check_noise_policy=True)
 
 
 if __name__ == "__main__":

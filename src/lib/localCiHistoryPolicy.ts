@@ -122,6 +122,24 @@ export function classifyLocalHarnessCheck(
   }
 
   if (
+    lower.includes("local-check active") &&
+    lower.includes("warning-only") &&
+    lower.includes("terminal validation remains strict") &&
+    (lower.includes("repositories[") || lower.includes("pullrequests["))
+  ) {
+    return category({
+      id: "active-schema-drift-warning",
+      severity: "recoverable warning",
+      signature: lower.includes("structured ci metadata")
+        ? "active-pr-ci-structured-metadata"
+        : "active-kanban-warning-only-metadata",
+      operatorAction:
+        "Treat as bounded active/in-flight Kanban metadata; terminal validation and finalization remain strict.",
+      actionable: false,
+    });
+  }
+
+  if (
     lower.includes("schema drift") &&
     lower.includes("repositories[") &&
     (lower.includes("worktree") || lower.includes("worktreepath"))
