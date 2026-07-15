@@ -168,7 +168,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(mockReadFile).not.toHaveBeenCalled();
   });
 
-  it("associates validated stub evidence only with its originating guided session", async () => {
+  it("associates captured guided stub shell evidence only with its originating guided session", async () => {
     const store = createHarnessStore();
     setupLivePiRpcSession(store, 1);
     store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
@@ -189,7 +189,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         toolName: "bash",
         toolInput: {
           command:
-            'pivan-harness create-task-stub epics/E0001-test-epic other-task --title "Other task" --json',
+            'set -euo pipefail\npivan-harness create-task-stub "/ws/epics/E0001-test-epic" other-task --title "Other task" --json',
         },
         resultContent: [
           "warning: leaving unrelated untracked paths uncommitted while publishing task stub:",

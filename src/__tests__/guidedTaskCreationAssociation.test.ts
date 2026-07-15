@@ -19,6 +19,11 @@ const workspace = makeWorkspaceSummary({
 });
 const command =
   'pivan-harness create-task-stub epics/E0007-repohub-gui guided-session-association --title "Guided session association" --json';
+const safePreludeCommand = `set -euo pipefail\n${command}`;
+const absoluteEpicCommand = command.replace(
+  "epics/E0007-repohub-gui",
+  '"/ws/epics/E0007-repohub-gui"',
+);
 const result = JSON.stringify({
   task_id: "T553",
   task_dir: TASK_PATH,
@@ -50,9 +55,14 @@ function validate(
 }
 
 describe("validateGuidedTaskCreationEvidence", () => {
-  it("accepts pure JSON and canonical warning-prefixed terminal JSON", () => {
-    for (const resultContent of [result, mixedResult]) {
-      expect(validate({ resultContent })).toMatchObject({
+  it("accepts pure JSON, canonical warning-prefixed terminal JSON, and captured guided shell shapes", () => {
+    for (const [toolInput, resultContent] of [
+      [{ command }, result],
+      [{ command }, mixedResult],
+      [{ command: safePreludeCommand }, result],
+      [{ command: absoluteEpicCommand }, mixedResult],
+    ] as const) {
+      expect(validate({ toolInput, resultContent })).toMatchObject({
         task,
         taskPath: TASK_PATH,
         taskId: "T553",
@@ -70,6 +80,15 @@ describe("validateGuidedTaskCreationEvidence", () => {
     ],
     ["chained shell command", { toolInput: { command: `${command} && echo ok` } }],
     ["missing json flag", { toolInput: { command: command.replace(" --json", "") } }],
+    ["unsafe multiline prelude", { toolInput: { command: `echo nope\n${command}` } }],
+    [
+      "extra command after safe prelude",
+      { toolInput: { command: `${safePreludeCommand}\necho done` } },
+    ],
+    [
+      "absolute epic path outside the workspace",
+      { toolInput: { command: absoluteEpicCommand.replace("/ws/epics", "/tmp/epics") } },
+    ],
     ["malformed result", { resultContent: "not json" }],
     ["arbitrary prefix", { resultContent: `helper succeeded\n${result}` }],
     ["multiple result candidates", { resultContent: `${result}\n${result}` }],

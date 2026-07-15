@@ -8,6 +8,7 @@ const TASK_ID_PATTERN = /^T\d{3,}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EPIC_PATH_PATTERN = /^epics\/(E\d{4}-[a-z0-9][a-z0-9-]*)$/;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/i;
+const SAFE_STUB_COMMAND_PRELUDE = "set -euo pipefail";
 const GIT_STATUS_LINE_PATTERN = /^[ MADRCUT?!]{2} .+$/;
 const STUB_WARNING_HEADERS = new Set([
   "warning: reconciling deterministic generated summary paths while publishing task stub:",
@@ -99,19 +100,52 @@ function tokenizeBoundedShellCommand(command: string): string[] | null {
   return tokens;
 }
 
-function canonicalStubInvocation(toolName: string | null | undefined, input: unknown) {
+function tokenizeCanonicalStubCommand(command: string): string[] | null {
+  if (!command.trim() || command.length > MAX_COMMAND_CHARS) return null;
+  if (command.includes("`") || command.includes("$(")) return null;
+
+  const normalized = command.replace(/\r\n/g, "\n");
+  if (normalized.includes("\r")) return null;
+  const lines = normalized
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  if (lines.length === 1) return tokenizeBoundedShellCommand(lines[0]);
+  if (lines.length === 2 && lines[0] === SAFE_STUB_COMMAND_PRELUDE) {
+    return tokenizeBoundedShellCommand(lines[1]);
+  }
+  return null;
+}
+
+function canonicalEpicPath(epicArg: string, workspaceRoot: string): string | null {
+  const normalizedArg = normalizePath(epicArg);
+  if (EPIC_PATH_PATTERN.test(normalizedArg)) return normalizedArg;
+
+  if (!workspaceRoot) return null;
+  const workspacePrefix = `${workspaceRoot}/`;
+  if (!normalizedArg.startsWith(workspacePrefix)) return null;
+  const relativeArg = normalizedArg.slice(workspacePrefix.length);
+  return EPIC_PATH_PATTERN.test(relativeArg) ? relativeArg : null;
+}
+
+function canonicalStubInvocation(
+  toolName: string | null | undefined,
+  input: unknown,
+  workspaceRoot: string,
+): CanonicalStubInvocation | null {
   if (toolName !== "bash" || !input || typeof input !== "object" || Array.isArray(input)) {
     return null;
   }
   const command = (input as Record<string, unknown>).command;
   if (typeof command !== "string") return null;
-  const tokens = tokenizeBoundedShellCommand(command);
+  const tokens = tokenizeCanonicalStubCommand(command);
   if (!tokens || tokens.length < 7) return null;
   if (tokens[0] !== "pivan-harness" || tokens[1] !== "create-task-stub") return null;
 
-  const epicMatch = tokens[2].match(EPIC_PATH_PATTERN);
+  const epicPath = canonicalEpicPath(tokens[2], workspaceRoot);
   const slug = tokens[3];
-  if (!epicMatch || !SLUG_PATTERN.test(slug)) return null;
+  if (!epicPath || !SLUG_PATTERN.test(slug)) return null;
 
   let titleCount = 0;
   let jsonCount = 0;
@@ -138,7 +172,7 @@ function canonicalStubInvocation(toolName: string | null | undefined, input: unk
   }
 
   if (titleCount !== 1 || jsonCount !== 1) return null;
-  return { epicPath: tokens[2], slug } satisfies CanonicalStubInvocation;
+  return { epicPath, slug } satisfies CanonicalStubInvocation;
 }
 
 function hasCanonicalWarningPrefix(lines: string[]): boolean {
@@ -201,7 +235,9 @@ export function validateGuidedTaskCreationEvidence({
   isError,
 }: GuidedTaskCreationEvidenceInput): GuidedTaskCreationEvidence | null {
   if (!workspace || isError) return null;
-  const invocation = canonicalStubInvocation(toolName, toolInput);
+  const root = normalizePath(workspace.root);
+  if (!root) return null;
+  const invocation = canonicalStubInvocation(toolName, toolInput, root);
   const result = parseStubResult(resultContent);
   if (!invocation || !result) return null;
   if (
@@ -213,8 +249,6 @@ export function validateGuidedTaskCreationEvidence({
     return null;
   }
 
-  const root = normalizePath(workspace.root);
-  if (!root) return null;
   const expectedEpicPath = `${root}/${invocation.epicPath}`;
   const expectedTaskPath = `${expectedEpicPath}/${result.task_id}-${invocation.slug}`;
   const taskPath = normalizePath(result.task_dir);
