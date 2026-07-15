@@ -56,13 +56,15 @@ Preconditions:
 Release ceremony:
 
 1. Run the task-state sweep.
-2. Append a concise trace entry:
+2. Append a concise trace entry with the installed helper (use the `task-state.md` Step 1 body-file path instead when an optional note contains shell-sensitive Markdown):
 
-   ```markdown
-   ### YYYY-MM-DD HH:MM — released by {owner}
-   - Released lock — task available for pickup.
-   - <note if provided>
+   ```bash
+   pivan-harness trace append <task>/vN/trace.md \
+     --note "released by {owner}" \
+     --bullet "Released lock — task available for pickup."
    ```
+
+   Add another `--bullet` for a simple optional note; use a body file for shell-sensitive Markdown.
 
 3. Delete `.lock`.
 4. Do not edit `INDEX.md` or `README.md`; lock release does not change progress.

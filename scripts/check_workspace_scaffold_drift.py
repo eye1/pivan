@@ -21,7 +21,6 @@ REQUIRED_ROOT_FILES = {
 }
 REQUIRED_PREFIXES = (
     ".agents/",
-    ".githooks/",
 )
 INSPECTED_EXTRA_PREFIXES = (
     ".agents",

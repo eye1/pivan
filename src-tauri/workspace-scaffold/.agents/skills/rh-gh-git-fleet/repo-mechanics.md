@@ -107,7 +107,7 @@ When changing `engines` in `package.json` to require Node 24, also check `.githu
 
 ```typescript
 const raw = await this.cacheManager.get(key);
-const data = typeof raw === "string" ? JSON.parse(raw) : null;
+const data = typeof raw === 'string' ? JSON.parse(raw) : null;
 ```
 
 **yarn.lock integrity from Verdaccio** — if regenerating yarn.lock with `--update-checksums`, the resulting file may contain quoted integrity values (`integrity "sha1-... sha512-..."`) which some yarn versions reject as a parse error. Always do a clean `rm yarn.lock && nvm exec 24 yarn install` instead.

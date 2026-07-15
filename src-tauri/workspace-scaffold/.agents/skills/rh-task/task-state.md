@@ -69,15 +69,17 @@ Never implement a harness improvement without an approved task. If no friction/l
 
 Append only the delta since the last trace entry: decisions/outcomes, current state, validation evidence, and next action. Do not write transcript-style summaries.
 
-Format:
+Use the installed helper so it owns the current local timestamp, canonical heading, spacing, and final newline. Do not compose or insert a date/heading manually:
 
-```markdown
-### YYYY-MM-DD HH:MM — <optional note>
-
-- <outcome/decision>
-- <current state>
-- Next: <next concrete action>
+```bash
+pivan-harness trace append <task>/vN/trace.md \
+  --note "<optional single-line note>" \
+  --bullet "<outcome/decision>" \
+  --bullet "<current state>" \
+  --bullet "Next: <next concrete action>"
 ```
+
+Omit `--note` when no heading note is needed. For Markdown containing backticks, shell variables, pipes, quotes, or other shell-sensitive text, write a temporary UTF-8 body file under task-local `tmp/` with one nonempty canonical `- ` bullet per nonblank line, then pass `--body-file <path>` instead of `--bullet`; never interpolate rich Markdown directly into a shell command. `--bullet` and `--body-file` are mutually exclusive.
 
 ## 2. Sync `vN/checklist.md` to reality
 

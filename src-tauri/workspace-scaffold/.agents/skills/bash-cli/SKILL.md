@@ -20,6 +20,8 @@ Use Bash/CLI freely for git, validation, searches, and one-off scripts, but make
 - Put `--` before user-supplied patterns or path-like values when the CLI supports it.
 - Keep broad output bounded: scoped paths, `rg -n`, `find ... -maxdepth`, `head`/`tail`, or redirect full logs to `tmp/` and summarize.
 
+**Filesystem search roots:** Search only an exact known root. Resolve repository/worktree paths from task state, `repos.md`, configured environment paths, or `pivan-harness task-worktree`; if unresolved, ask rather than scan. Never recursively search `/`, `/Users`, `$HOME`, `~/Library`, the whole Application Support directory, or another ancestor merely to discover a repository/worktree. Exact external roots remain valid.
+
 ## Large-output hotpaths
 
 Search in stages: start with file/count views (`rg -l`, `rg -c`, narrow globs), then request content only for the few relevant files. When content is needed, cap rows and line width; `head` alone is not enough for long lines:

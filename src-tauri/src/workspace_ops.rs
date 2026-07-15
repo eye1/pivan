@@ -32,7 +32,7 @@ const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan worksp
 include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"));
 
 const TEMPLATE_REQUIRED_ROOT_FILES: &[&str] = &["AGENTS.md", ".gitignore"];
-const TEMPLATE_REQUIRED_PREFIXES: &[&str] = &[".agents/", ".githooks/"];
+const TEMPLATE_REQUIRED_PREFIXES: &[&str] = &[".agents/"];
 const TEMPLATE_EXTRA_INFO_PREFIXES: &[&str] = &[".agents", ".githooks"];
 
 #[derive(Clone, Serialize)]
@@ -2471,6 +2471,8 @@ mod tests {
         )
         .unwrap();
         fs::write(dir.path().join(".agents/local-extra.md"), "local only").unwrap();
+        fs::create_dir_all(dir.path().join(".githooks")).unwrap();
+        fs::write(dir.path().join(".githooks/pre-push"), "local hook").unwrap();
 
         let report = check_workspace_template_drift(dir.path());
 
@@ -2479,7 +2481,10 @@ mod tests {
         assert!(report.changed_required_files.is_empty());
         assert_eq!(
             report.extra_workspace_files_sample,
-            vec![".agents/local-extra.md".to_string()]
+            vec![
+                ".agents/local-extra.md".to_string(),
+                ".githooks/pre-push".to_string(),
+            ]
         );
     }
 

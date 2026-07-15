@@ -24,7 +24,6 @@ research/
 ```
 
 Library contents:
-
 - HTML artifacts grouped into coarse theme folders
 - `research/index.html`
 - each theme folder has `index.html`
@@ -52,13 +51,11 @@ run-*/**/*.html
 ```
 
 Prefer saved report paths over preview artifacts when both exist:
-
 - `research/*deep-dive-report.html`
 - `trend-research/*deep-dive-report.html`
 - `research/*advanced-research-brief.html`
 
 Down-rank or ignore:
-
 - `artifacts/*preview*.html` if a same-run saved report exists
 - trivia result HTML
 - onboarding/company profile HTML unless explicitly requested
@@ -72,7 +69,6 @@ Down-rank or ignore:
 ### Step 1 — Scan candidates
 
 Use `find`/`python` to enumerate recent HTML files from the known roots. For each candidate, extract:
-
 - run id from path (`run-...`)
 - path
 - file size
@@ -87,7 +83,6 @@ research/*/*.html
 ```
 
 Compare candidates to stored artifacts by:
-
 - exact run id
 - exact title
 - normalized slug similarity
@@ -99,13 +94,11 @@ Compare candidates to stored artifacts by:
 Default scan output is **actionable-only**. The operator is scanning to find new reports worth adding now, not to re-review the whole historical corpus.
 
 Produce a concise candidate table before copying anything, but include only:
-
 - `keep` — likely valuable new research/reference artifact
 - `review` — unclear value, overlapping topic, or possible supersession
 - `ignore` only when it is a new candidate whose exclusion needs operator context
 
 Silently classify and count non-actionable files instead of listing them as rows:
-
 - already stored artifacts
 - preview duplicates of saved reports
 - trivia/onboarding/non-research generated artifacts
@@ -122,11 +115,10 @@ If there are no actionable candidates, say so directly and show only the skip-co
 
 Columns for the actionable table:
 
-| #   | Recommendation | Theme | Proposed filename | Title | Run | Reason | Source |
-| --- | -------------- | ----- | ----------------- | ----- | --- | ------ | ------ |
+| # | Recommendation | Theme | Proposed filename | Title | Run | Reason | Source |
+|---|---|---|---|---|---|---|---|
 
 Reason examples:
-
 - `new deep-dive report; no matching stored artifact`
 - `possibly useful but overlaps stored DeepSeek report`
 - `new report but low reference value; listed for operator context`
@@ -152,14 +144,12 @@ Do not add any suggested candidate until the operator approves it.
 ### Step 4 — Store accepted artifacts
 
 For each accepted candidate:
-
 1. Choose or confirm a coarse theme folder.
 2. Rename the copied file to a readable slug based on title.
 3. Copy only the HTML file into `research/<theme>/<slug>.html`.
 4. If a file exists, do not overwrite without operator confirmation.
 
 Theme buckets to prefer:
-
 - `ai-agent-web-search`
 - `ai-harness-workflows`
 - `ide-workspaces`
@@ -170,7 +160,6 @@ Theme buckets to prefer:
 Create a new theme only if none of these fits.
 
 Filename rules:
-
 - lowercase slug
 - hyphen-separated
 - no date/run id unless needed to disambiguate
@@ -187,24 +176,20 @@ research/recent-html-scan.md
 ```
 
 Root `index.html` must include:
-
 - theme cards with artifact counts
 - all artifacts table: theme, artifact link, title, run, note
 
 Theme `index.html` must include:
-
 - back link to `../index.html`
 - table of artifacts in that theme: artifact link, title, run, note
 
 `recent-html-scan.md` must include:
-
 - scan date
 - stored artifacts
 - added-in-this-scan entries if applicable
 - concise skipped/not-stored summary; avoid long historical skip lists unless the operator requested verbose review
 
 Do not generate:
-
 - `research/INDEX.md`
 - `research/<theme>/INDEX.md`
 - `*.index.md` sidecars
@@ -214,7 +199,6 @@ If these old Markdown index files exist, remove them, except `recent-html-scan.m
 ### Step 6 — Verify
 
 After updates:
-
 1. Run `find research -maxdepth 2 -type f | sort`.
 2. Confirm only `.html` files plus `recent-html-scan.md` remain.
 3. Confirm `research/index.html` links to all stored artifacts.
@@ -226,7 +210,6 @@ After updates:
 ## Single-file add mode
 
 If the user provides a `file://...` URL or absolute path with `/rh-research add`, handle that file directly:
-
 1. Strip `file://` if present.
 2. Extract title/h1/run id.
 3. Propose theme and filename.
@@ -244,14 +227,12 @@ If the operator asks for `verbose`, `full`, `audit`, or detailed ignore reasons,
 ## Quality heuristics
 
 Prefer keeping reports that are:
-
 - deep-dive research artifacts
 - architecture/product strategy references
 - model or AI-agent ecosystem research
 - directly useful for current epics or future harness/product work
 
 Prefer ignoring reports that are:
-
 - generated previews of a saved report
 - one-off trivia/demo output
 - obsolete failed research runs

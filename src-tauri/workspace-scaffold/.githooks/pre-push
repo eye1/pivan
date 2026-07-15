@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# Opt-in strict Pivan INDEX.md audit before pushing.
-set -euo pipefail
-
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT"
-
-echo "Pivan pre-push: strict INDEX.md audit"
-pivan-harness index-audit
