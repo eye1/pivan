@@ -110,7 +110,7 @@ import {
   refreshPiRpcSettings,
   refreshPiRpcStats,
 } from "../services/piRpcRefresh";
-import { onPiRpcStatus } from "../services/piRpcEvents";
+import { onPiRpcResponse, onPiRpcStatus } from "../services/piRpcEvents";
 
 function makeSetters(): PiRpcEventSetters {
   return {
@@ -152,6 +152,32 @@ describe("usePiRpcEvents", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it("signals response readiness after response subscription and before later listeners", async () => {
+    const onResponseListenerReady = vi.fn();
+
+    renderHook(() =>
+      usePiRpcEvents(
+        "sid-1",
+        null,
+        pendingPromptRef,
+        vi.fn() as never,
+        makeSetters(),
+        null,
+        onResponseListenerReady,
+      ),
+    );
+    await flush();
+
+    expect(onResponseListenerReady).toHaveBeenCalledTimes(1);
+    expect(handlers.response).toBeTypeOf("function");
+    expect((onPiRpcResponse as unknown as Mock).mock.invocationCallOrder[0]).toBeLessThan(
+      onResponseListenerReady.mock.invocationCallOrder[0],
+    );
+    expect(onResponseListenerReady.mock.invocationCallOrder[0]).toBeLessThan(
+      (onPiRpcStatus as unknown as Mock).mock.invocationCallOrder[0],
+    );
   });
 
   it("subscribes, seeds builtins, and refreshes initial pi-rpc state", async () => {
@@ -866,17 +892,17 @@ describe("usePiRpcEvents", () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
     const lateUnlisten = vi.fn();
-    let resolveStatus!: (unlisten: () => void) => void;
-    const pendingStatus = new Promise<() => void>((resolve) => {
-      resolveStatus = resolve;
+    let resolveResponse!: (unlisten: () => void) => void;
+    const pendingResponse = new Promise<() => void>((resolve) => {
+      resolveResponse = resolve;
     });
-    vi.mocked(onPiRpcStatus).mockReturnValueOnce(pendingStatus);
+    vi.mocked(onPiRpcResponse).mockReturnValueOnce(pendingResponse);
 
     const { unmount } = renderHook(() =>
       usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters),
     );
     unmount();
-    resolveStatus(lateUnlisten);
+    resolveResponse(lateUnlisten);
     await flush();
 
     expect(lateUnlisten).toHaveBeenCalledOnce();

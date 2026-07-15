@@ -74,6 +74,7 @@ interface PiHarnessPanelProps {
   generateDefaultSessionName?: () => string;
   draftText?: string;
   onDraftTextChange?: (value: string) => void;
+  onResponseListenerReady?: () => void;
   isActive?: boolean;
 }
 
@@ -94,6 +95,7 @@ export function PiHarnessPanel({
   generateDefaultSessionName,
   draftText,
   onDraftTextChange,
+  onResponseListenerReady,
   isActive = true,
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
@@ -380,6 +382,7 @@ export function PiHarnessPanel({
     dispatch,
     rpcSetters,
     workspaceRoot,
+    cockpitSessionId == null ? undefined : onResponseListenerReady,
   );
 
   // Keep status-bar settings indicators fresh without opening the settings modal.

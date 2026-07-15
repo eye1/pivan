@@ -58,6 +58,29 @@ interface PiTabInfo {
   label: string;
 }
 
+interface PiRpcResponseReadiness {
+  promise: Promise<boolean>;
+  settle: (ready: boolean) => void;
+  cancelled: boolean;
+}
+
+function createPiRpcResponseReadiness(): PiRpcResponseReadiness {
+  let resolve: (ready: boolean) => void = () => undefined;
+  const promise = new Promise<boolean>((next) => {
+    resolve = next;
+  });
+  let settled = false;
+  return {
+    promise,
+    cancelled: false,
+    settle: (ready) => {
+      if (settled) return;
+      settled = true;
+      resolve(ready);
+    },
+  };
+}
+
 let piTabCounter = 0;
 
 function labelForRegisteredPiSession(
@@ -98,6 +121,7 @@ function PiSessionHarnessStack({
   generateDefaultSessionName,
   inputDraftsBySessionId,
   setInputDraftForSession,
+  onResponseListenerReady,
 }: {
   tabs: PiSessionTabView[];
   effectiveActivePiSessionId: string | null;
@@ -107,6 +131,7 @@ function PiSessionHarnessStack({
   generateDefaultSessionName: () => string;
   inputDraftsBySessionId: Record<string, string>;
   setInputDraftForSession: (sessionId: string, value: string) => void;
+  onResponseListenerReady: (sessionId: string) => void;
 }) {
   const showPlaceholder = tabs.length === 0;
 
@@ -126,6 +151,7 @@ function PiSessionHarnessStack({
               generateDefaultSessionName={generateDefaultSessionName}
               draftText={inputDraftsBySessionId[tab.sessionId] ?? ""}
               onDraftTextChange={(value) => setInputDraftForSession(tab.sessionId, value)}
+              onResponseListenerReady={() => onResponseListenerReady(tab.sessionId)}
               isActive={isActive}
             />
           </div>
@@ -196,6 +222,25 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const [harnessHost, setHarnessHost] = useState<HTMLDivElement | null>(null);
   const [fallbackHarnessHost, setFallbackHarnessHost] = useState<HTMLDivElement | null>(null);
   const autoFocusedRegisteredSessionRef = useRef<string | null>(null);
+  const responseReadinessBySessionIdRef = useRef(new Map<string, PiRpcResponseReadiness>());
+
+  const settleResponseReadiness = useCallback((sessionId: string, ready: boolean) => {
+    const readiness = responseReadinessBySessionIdRef.current.get(sessionId);
+    if (!readiness) return;
+    if (!ready) readiness.cancelled = true;
+    readiness.settle(ready);
+  }, []);
+
+  useEffect(
+    () => () => {
+      for (const readiness of responseReadinessBySessionIdRef.current.values()) {
+        readiness.cancelled = true;
+        readiness.settle(false);
+      }
+      responseReadinessBySessionIdRef.current.clear();
+    },
+    [],
+  );
 
   const displayedPiTabs = useMemo<PiTabInfo[]>(() => {
     const next: PiTabInfo[] = registeredPiTabs.map((registered) => ({
@@ -340,6 +385,10 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       const initialPrompt = options?.initialPrompt?.trim();
       const openResumePicker = Boolean(options?.openResumePicker);
       const overrides = options?.overrides;
+      const responseReadiness = openResumePicker ? createPiRpcResponseReadiness() : null;
+      if (responseReadiness) {
+        responseReadinessBySessionIdRef.current.set(sid, responseReadiness);
+      }
 
       dispatch(sessionConnecting(sid));
       setPiTabs((prev) => [...prev, { sessionId: sid, cockpitSessionId: null, label }]);
@@ -363,6 +412,8 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
                 quiet: false,
               }),
             );
+            settleResponseReadiness(sid, false);
+            responseReadinessBySessionIdRef.current.delete(sid);
             return;
           }
 
@@ -435,7 +486,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
             workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null),
           );
           setPiFocusCounter((c) => c + 1);
-          if (openResumePicker) {
+          if (openResumePicker && responseReadiness) {
+            const responseListenerReady = await responseReadiness.promise;
+            if (!responseListenerReady || responseReadiness.cancelled) return;
             try {
               await piRpcSendRaw(sid, JSON.stringify({ type: "list_sessions" }));
             } catch (error) {
@@ -446,6 +499,8 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
                   quiet: false,
                 }),
               );
+            } finally {
+              responseReadinessBySessionIdRef.current.delete(sid);
             }
           }
           if (initialPrompt) {
@@ -462,6 +517,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       dispatch,
       generateDefaultSessionName,
       piHypaRuntimeCompressionEnabled,
+      settleResponseReadiness,
       showSessionCockpit,
       workspaceRoot,
     ],
@@ -521,10 +577,19 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       }
       dispatch(sessionDisconnected(sessionId));
       dispatch(sessionRemoved(sessionId));
+      settleResponseReadiness(sessionId, false);
+      responseReadinessBySessionIdRef.current.delete(sessionId);
 
       await piRpcCloseSession(sessionId);
     },
-    [dispatch, displayedPiTabs, effectiveActivePiSessionId, piTabs, setInputDraftForSession],
+    [
+      dispatch,
+      displayedPiTabs,
+      effectiveActivePiSessionId,
+      piTabs,
+      setInputDraftForSession,
+      settleResponseReadiness,
+    ],
   );
 
   useEffect(() => {
@@ -642,6 +707,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
               generateDefaultSessionName={generateDefaultSessionName}
               inputDraftsBySessionId={inputDraftsBySessionId}
               setInputDraftForSession={setInputDraftForSession}
+              onResponseListenerReady={(sessionId) => settleResponseReadiness(sessionId, true)}
             />,
             portalHost,
           )

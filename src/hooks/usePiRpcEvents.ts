@@ -82,6 +82,7 @@ export function usePiRpcEvents(
   dispatch: AppDispatch,
   setters: PiRpcEventSetters,
   workspaceRoot?: string | null,
+  onResponseListenerReady?: () => void,
 ) {
   /** Guard: only dispatch turnRunning once per turn (not on every streaming token). */
   const turnActiveRef = useRef(false);
@@ -100,6 +101,10 @@ export function usePiRpcEvents(
   const [rpcCommands, setRpcCommands] = useState<
     Array<{ name: string; description: string; source: string }>
   >([]);
+  const onResponseListenerReadyRef = useRef(onResponseListenerReady);
+  useEffect(() => {
+    onResponseListenerReadyRef.current = onResponseListenerReady;
+  }, [onResponseListenerReady]);
 
   // Built-in commands always available (sidecar includes them; RPC only returns extensions)
   const builtins = useMemo(
@@ -300,6 +305,22 @@ export function usePiRpcEvents(
 
     const setupListeners = async () => {
       listeners.push(
+        await onPiRpcResponse(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "response", () => {
+              flushBufferedStreams();
+              router.handleResponse(payload);
+            }),
+          sid,
+        ),
+      );
+      if (cancelled) {
+        cleanupListeners();
+        return;
+      }
+      onResponseListenerReadyRef.current?.();
+
+      listeners.push(
         await onPiRpcStatus(
           (payload) =>
             profileUiEventHandler("pi-rpc", "status", () => {
@@ -466,16 +487,6 @@ export function usePiRpcEvents(
                 aborted: payload.aborted,
               },
             ),
-          sid,
-        ),
-      );
-      listeners.push(
-        await onPiRpcResponse(
-          (payload) =>
-            profileUiEventHandler("pi-rpc", "response", () => {
-              flushBufferedStreams();
-              router.handleResponse(payload);
-            }),
           sid,
         ),
       );

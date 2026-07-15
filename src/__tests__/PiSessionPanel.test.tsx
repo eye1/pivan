@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useState } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { renderWithProviders } from "./test-utils";
 import {
@@ -28,6 +28,7 @@ const {
   mockPiRpcSendInput,
   mockPiRpcGetAvailableModelsSnapshot,
   mockPiRpcGetSettingsSnapshot,
+  mockUsePiRpcEvents,
 } = vi.hoisted(() => ({
   mockPiRpcStartSession: vi.fn(() => Promise.resolve(7)),
   mockPiRpcCloseSession: vi.fn(() => Promise.resolve()),
@@ -42,6 +43,7 @@ const {
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
     }),
   ),
+  mockUsePiRpcEvents: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -65,7 +67,7 @@ vi.mock("../services/piRpc", () => ({
 }));
 
 vi.mock("../hooks/usePiRpcEvents", () => ({
-  usePiRpcEvents: vi.fn(),
+  usePiRpcEvents: (...args: unknown[]) => mockUsePiRpcEvents(...args),
 }));
 
 vi.mock("../services/devBridgeEvents", () => ({
@@ -290,6 +292,10 @@ describe("PiSessionPanel", () => {
     mockPiRpcGetSettingsSnapshot.mockResolvedValue({
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
     });
+    mockUsePiRpcEvents.mockImplementation((...args: unknown[]) => {
+      const onResponseListenerReady = args[6] as (() => void) | undefined;
+      onResponseListenerReady?.();
+    });
   });
 
   it("renders Pi placeholder when no sessions exist", () => {
@@ -487,6 +493,124 @@ describe("PiSessionPanel", () => {
     );
     expect(mockPiRpcSendInput).not.toHaveBeenCalled();
     expect(screen.getByTitle(/^Pi Harness · Pi \d+$/)).toBeDefined();
+  });
+
+  it("renders the first cold Resume picker only after its response listener is ready", async () => {
+    let signalResponseReady: (() => void) | undefined;
+    let deliverSessionList: (() => void) | undefined;
+    mockUsePiRpcEvents.mockImplementation((...args: unknown[]) => {
+      const setters = args[4] as {
+        setResumeSessions: (
+          sessions: Array<{ id: string; path: string; label: string; timestamp: string }>,
+        ) => void;
+      };
+      signalResponseReady = args[6] as (() => void) | undefined;
+      deliverSessionList = () =>
+        setters.setResumeSessions([
+          {
+            id: "cold-session",
+            path: "/tmp/cold-session.jsonl",
+            label: "Cold resumable session",
+            timestamp: "2026-07-15T07:00:00Z",
+          },
+        ]);
+    });
+    mockPiRpcSendRaw.mockImplementation(async (_sessionId: string, json: string) => {
+      if (JSON.parse(json).type === "list_sessions") deliverSessionList?.();
+    });
+
+    renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Session with Resume Picker"));
+
+    await waitFor(() => expect(signalResponseReady).toBeTypeOf("function"));
+    expect(
+      mockPiRpcSendRaw.mock.calls.some(([, json]) => JSON.parse(json).type === "list_sessions"),
+    ).toBe(false);
+
+    await act(async () => signalResponseReady?.());
+
+    await waitFor(() => expect(screen.getByText("Resume Session")).toBeDefined());
+    expect(screen.getByText("Cold resumable session")).toBeDefined();
+    expect(
+      mockPiRpcSendRaw.mock.calls.filter(([, json]) => JSON.parse(json).type === "list_sessions"),
+    ).toHaveLength(1);
+  });
+
+  it("keeps concurrent warm Resume responses session-scoped and exactly once", async () => {
+    mockPiRpcStartSession.mockResolvedValueOnce(7).mockResolvedValueOnce(8);
+    const readyBySessionId = new Map<string, () => void>();
+    const deliverBySessionId = new Map<string, (label: string) => void>();
+    mockUsePiRpcEvents.mockImplementation((...args: unknown[]) => {
+      const sessionId = args[0] as string;
+      const setters = args[4] as {
+        setResumeSessions: (
+          sessions: Array<{ id: string; path: string; label: string; timestamp: string }>,
+        ) => void;
+      };
+      const onReady = args[6] as (() => void) | undefined;
+      if (onReady) readyBySessionId.set(sessionId, onReady);
+      deliverBySessionId.set(sessionId, (label) =>
+        setters.setResumeSessions([
+          {
+            id: `${sessionId}-resume`,
+            path: `/tmp/${sessionId}.jsonl`,
+            label,
+            timestamp: "2026-07-15T07:00:00Z",
+          },
+        ]),
+      );
+    });
+    mockPiRpcSendRaw.mockImplementation(async (sessionId: string, json: string) => {
+      if (JSON.parse(json).type !== "list_sessions") return;
+      deliverBySessionId.get(sessionId)?.(`Resume for ${sessionId}`);
+    });
+
+    renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Session with Resume Picker"));
+    await waitFor(() => expect(readyBySessionId.size).toBe(1));
+    const firstSessionId = [...readyBySessionId.keys()][0];
+    await act(async () => readyBySessionId.get(firstSessionId)?.());
+    await waitFor(() => expect(screen.getByText(`Resume for ${firstSessionId}`)).toBeDefined());
+
+    fireEvent.click(screen.getByTitle("New Pi Session with Resume Picker"));
+    await waitFor(() => expect(readyBySessionId.size).toBe(2));
+    const secondSessionId = [...readyBySessionId.keys()].find((id) => id !== firstSessionId);
+    expect(secondSessionId).toBeDefined();
+    await act(async () => readyBySessionId.get(secondSessionId!)?.());
+    await waitFor(() => expect(screen.getByText(`Resume for ${secondSessionId}`)).toBeDefined());
+    expect(screen.queryByText(`Resume for ${firstSessionId}`)).toBeNull();
+
+    fireEvent.click(screen.getAllByRole("tab")[0]);
+    await waitFor(() => expect(screen.getByText(`Resume for ${firstSessionId}`)).toBeDefined());
+    expect(screen.queryByText(`Resume for ${secondSessionId}`)).toBeNull();
+
+    const listCalls = mockPiRpcSendRaw.mock.calls.filter(
+      ([, json]) => JSON.parse(json).type === "list_sessions",
+    );
+    expect(listCalls).toHaveLength(2);
+    expect(listCalls.map(([sessionId]) => sessionId).sort()).toEqual(
+      [firstSessionId, secondSessionId].sort(),
+    );
+  });
+
+  it("cancels a cold Resume request when its Pi session closes before readiness", async () => {
+    let signalResponseReady: (() => void) | undefined;
+    mockUsePiRpcEvents.mockImplementation((...args: unknown[]) => {
+      signalResponseReady = args[6] as (() => void) | undefined;
+    });
+
+    renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Session with Resume Picker"));
+    await waitFor(() => expect(signalResponseReady).toBeTypeOf("function"));
+
+    const closeButton = screen.getByRole("button", { name: /^Close Pi \d+$/ });
+    fireEvent.click(closeButton);
+    await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledTimes(1));
+    await act(async () => signalResponseReady?.());
+
+    expect(
+      mockPiRpcSendRaw.mock.calls.some(([, json]) => JSON.parse(json).type === "list_sessions"),
+    ).toBe(false);
   });
 
   it("applies the saved default thinking level to a new manual Pi session", async () => {
