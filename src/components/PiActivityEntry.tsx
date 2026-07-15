@@ -6,6 +6,7 @@ import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../lib/pi";
 import { StreamingToolCallCard } from "./StreamingToolCallCard";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./pi/PiMarkdown";
+import { pendingToolElapsedSeconds } from "../lib/pendingToolElapsed";
 export { PiTextBody } from "./pi/PiMarkdown";
 export type { PiMarkdownLinkHandler } from "./pi/PiMarkdown";
 
@@ -161,7 +162,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                     <span className="pi-tool-meta">
                       {entry.name === "write" ? "writing" : "editing"}…
                     </span>
-                    <LiveTimer />
+                    <LiveTimer startedAt={entry.startedAt ?? entry.ts} />
                   </>
                 ) : null}
               </>
@@ -190,7 +191,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                 {toolDisplay.detail}
               </span>
             )}
-            {isPendingTool && isRunning && <LiveTimer />}
+            {isPendingTool && isRunning && <LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
           </summary>
           <div className="pi-entry-body pi-tool-body">
             {entry.name === "bash" && toolDisplay.detail ? (
@@ -313,7 +314,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           name={entry.name}
           partialArgs={entry.partialArgs}
           isRunning={isRunning}
-          liveTimer={<LiveTimer />}
+          liveTimer={<LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
         />
       );
 
@@ -381,23 +382,17 @@ export const ActivityEntry = React.memo(function ActivityEntry({
 });
 
 // ── Live elapsed timer for pending tool calls ──
-// Shows a live counter starting 2s after mount, ticking every second.
+// Derives elapsed wall-clock time from the activity-owned pending start.
 
-function LiveTimer() {
-  const [elapsed, setElapsed] = React.useState(0);
-  const [visible, setVisible] = React.useState(false);
+function LiveTimer({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = React.useState(() => Date.now());
+  const elapsed = pendingToolElapsedSeconds(startedAt, now);
 
   React.useEffect(() => {
-    const showTimer = setTimeout(() => setVisible(true), 2000);
-    const tick = setInterval(() => {
-      setElapsed((s) => s + 1);
-    }, 1000);
-    return () => {
-      clearTimeout(showTimer);
-      clearInterval(tick);
-    };
-  }, []);
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [startedAt]);
 
-  if (!visible) return null;
+  if (elapsed < 2) return null;
   return <span className="dimmed"> ⏱ {elapsed}s</span>;
 }

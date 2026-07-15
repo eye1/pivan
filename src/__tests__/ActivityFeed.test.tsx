@@ -1,7 +1,8 @@
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent } from "@testing-library/react";
 import { createTestStore } from "./factories";
 import { ActivityFeed } from "../components/ActivityFeed";
+import { pendingToolElapsedSeconds } from "../lib/pendingToolElapsed";
 import { buildActivityFeedRenderPlan } from "../lib/piRpcActivityFeedPlan";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import {
@@ -44,7 +45,75 @@ beforeEach(() => {
   triggerResizeObservers = installResizeObserverMock().triggerResize;
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("ActivityFeed", () => {
+  it("derives safe pending elapsed seconds from wall-clock time", () => {
+    expect(pendingToolElapsedSeconds(1_000, 6_999)).toBe(5);
+    expect(pendingToolElapsedSeconds(10_000, 5_000)).toBe(0);
+    expect(pendingToolElapsedSeconds(Number.NaN, 5_000)).toBe(0);
+  });
+
+  it("keeps the timer quiet until two wall-clock seconds have elapsed", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(10_000);
+    const entry: PiRpcActivityEntry = {
+      type: "tool-call-streaming",
+      id: "tool-1",
+      name: "bash",
+      partialArgs: '{"command":"sleep 10"}',
+      ts: 9_000,
+      startedAt: 9_000,
+    };
+
+    const view = renderFeed([entry], true);
+    expect(view.container.textContent).not.toContain("⏱");
+
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(view.container.textContent).toContain("⏱ 2s");
+  });
+
+  it("shows time spent away immediately after a navigation-equivalent remount", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(10_000);
+    const entry: PiRpcActivityEntry = {
+      type: "tool-use",
+      id: "tool-1",
+      name: "bash",
+      input: { command: "sleep 20" },
+      ts: 5_000,
+      startedAt: 5_000,
+    };
+
+    const firstView = renderFeed([entry], true);
+    expect(firstView.container.textContent).toContain("⏱ 5s");
+    firstView.unmount();
+
+    vi.setSystemTime(15_000);
+    const returnedView = renderFeed([entry], true);
+    expect(returnedView.container.textContent).toContain("⏱ 10s");
+  });
+
+  it.each(["bash", "read", "edit", "write", "custom-tool"])(
+    "uses the stable pending timestamp for %s tool cards",
+    (name) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(10_000);
+      const entry: PiRpcActivityEntry = {
+        type: "tool-use",
+        id: `tool-${name}`,
+        name,
+        input: name === "bash" ? { command: "sleep 10" } : { path: "/tmp/example" },
+        ts: 5_000,
+        startedAt: 5_000,
+      };
+
+      const view = renderFeed([entry], true);
+      expect(view.container.textContent).toContain("⏱ 5s");
+    },
+  );
   it("precomputes large-log tool pairing and streaming suppression in one render plan", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-call-streaming", id: "tool-1", name: "bash", partialArgs: "{", ts: 0 },

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   piRpcSlice,
   sessionConnecting,
@@ -300,12 +300,14 @@ describe("piRpcSlice — toolCallUpdate", () => {
     expect((log[0] as { partialArgs: string }).partialArgs).toBe('{"com');
   });
 
-  it("updates existing streaming entry", () => {
+  it("updates an existing streaming entry without moving its pending start", () => {
+    const dateNow = vi.spyOn(Date, "now").mockReturnValue(1_000);
     let state = withSession({ s1: { ...emptySession(), isRunning: true } });
     state = reduce(
       state,
       toolCallUpdate({ sessionId: "s1", id: "t1", name: "bash", input: '{"com' }),
     );
+    dateNow.mockReturnValue(9_000);
     state = reduce(
       state,
       toolCallUpdate({ sessionId: "s1", id: "t1", name: "bash", input: '{"command":' }),
@@ -313,6 +315,9 @@ describe("piRpcSlice — toolCallUpdate", () => {
     const log = state.sessions["s1"].activityLog;
     expect(log).toHaveLength(1);
     expect((log[0] as { partialArgs: string }).partialArgs).toBe('{"command":');
+    expect((log[0] as { startedAt?: number }).startedAt).toBe(1_000);
+    expect(log[0].ts).toBe(9_000);
+    dateNow.mockRestore();
   });
 
   it("updates name if provided in a later call", () => {
@@ -358,9 +363,11 @@ describe("piRpcSlice — toolCallUpdate", () => {
 // ---------------------------------------------------------------------------
 
 describe("piRpcSlice — toolUseStarted", () => {
-  it("adds a tool-use entry and removes streaming entries", () => {
+  it("adds a tool-use entry and carries the matching streaming pending start", () => {
+    const dateNow = vi.spyOn(Date, "now").mockReturnValue(1_000);
     let state = withSession({ s1: { ...emptySession(), isRunning: true } });
     state = reduce(state, toolCallUpdate({ sessionId: "s1", id: "t1", name: "bash", input: "{}" }));
+    dateNow.mockReturnValue(9_000);
     state = reduce(
       state,
       toolUseStarted({ sessionId: "s1", id: "t1", name: "bash", input: { command: "ls" } }),
@@ -370,6 +377,9 @@ describe("piRpcSlice — toolUseStarted", () => {
     expect(log[0].type).toBe("tool-use");
     expect((log[0] as { id: string; name: string; input: unknown }).id).toBe("t1");
     expect((log[0] as { input: unknown }).input).toEqual({ command: "ls" });
+    expect((log[0] as { startedAt?: number }).startedAt).toBe(1_000);
+    expect(log[0].ts).toBe(9_000);
+    dateNow.mockRestore();
   });
 
   it("removes all streaming entries across tool IDs", () => {

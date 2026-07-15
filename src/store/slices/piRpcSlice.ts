@@ -41,6 +41,7 @@ export type PiRpcHydratableActivityEntry =
       name: string;
       input: unknown;
       ts: number;
+      startedAt?: number;
       hydrateRef?: PiRpcActivityHydrateRef;
     }
   | {
@@ -73,7 +74,14 @@ export type PiRpcActivityEntry =
       cockpitSessionId?: number;
     }
   | { type: "status"; status: string; ts: number }
-  | { type: "tool-call-streaming"; id: string; name: string; partialArgs: string; ts: number }
+  | {
+      type: "tool-call-streaming";
+      id: string;
+      name: string;
+      partialArgs: string;
+      ts: number;
+      startedAt?: number;
+    }
   | {
       type: "compact";
       id: string;
@@ -298,12 +306,14 @@ export const piRpcSlice = createSlice({
         existing.name = name || existing.name;
         existing.ts = Date.now();
       } else {
+        const startedAt = Date.now();
         addActivity(state.sessions[sid], {
           type: "tool-call-streaming",
           id,
           name: name || "",
           partialArgs: previewInput,
-          ts: Date.now(),
+          ts: startedAt,
+          startedAt,
         });
       }
     },
@@ -321,19 +331,25 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       // Ignore tool events arriving after abort
       if (!state.sessions[sid].isRunning) return;
-      // Remove all streaming entries — full tool-use replaces them
+      // Remove all streaming entries — full tool-use replaces them. Preserve the
+      // matching call's first pending timestamp across that representation change.
       const slog = state.sessions[sid].activityLog;
+      let startedAt: number | undefined;
       for (let i = slog.length - 1; i >= 0; i--) {
-        if (slog[i].type === "tool-call-streaming") {
+        const entry = slog[i];
+        if (entry.type === "tool-call-streaming") {
+          if (entry.id === id) startedAt = entry.startedAt ?? entry.ts;
           slog.splice(i, 1);
         }
       }
+      const ts = Date.now();
       addActivity(state.sessions[sid], {
         type: "tool-use",
         id: id,
         name,
         input,
-        ts: Date.now(),
+        ts,
+        startedAt: startedAt ?? ts,
       });
     },
 
