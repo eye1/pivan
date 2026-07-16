@@ -39,6 +39,12 @@ Use this runbook when the operator asks to cut a Pivan release. Release cuts rem
 For routine patch releases, use `scripts/release_full.py` to automate the repetitive mechanics and reduce context/tool churn:
 
 ```bash
+# Non-mutating readiness snapshot before or after a cut.
+python3 scripts/release_full.py status \
+  --version 0.1.7 \
+  --repo spletnik/repohub-gui \
+  --summary-json tmp/release-status-0.1.7.json
+
 # From a task-scoped release worktree after choosing the version.
 python3 scripts/release_full.py cut --version 0.1.7 --task T123 --execute
 
@@ -54,13 +60,22 @@ python3 scripts/release_full.py release-body \
 # authorized publication gates.
 python3 scripts/release_full.py publish \
   --version 0.1.7 \
+  --repo spletnik/repohub-gui \
   --sign "Developer ID Application: Example (TEAMID)" \
   --sign-installer "Developer ID Installer: Example (TEAMID)" \
   --signing-status "- App signed with Developer ID Application identity.\n- Installer signed with Developer ID Installer identity.\n- Not notarized; macOS may require an explicit trust decision." \
+  --summary-json tmp/publish-0.1.7.json \
+  --execute
+
+# After publication or for local handoff, install/verify a built PKG.
+python3 scripts/release_full.py local-install \
+  --pkg src-tauri/target/release/bundle/pkg/Install.Pivan_0.1.7_aarch64.pkg \
+  --version 0.1.7 \
+  --summary-json tmp/local-install-0.1.7.json \
   --execute
 ```
 
-The helper intentionally does **not** create a worktree, commit, open/merge the PR, wait for CI, notarize, or announce the release. Those remain explicit task/runbook steps. `publish` is dry-run by default and only packages the unified installer PKG, tags, and creates the GitHub release when `--execute` is present.
+The helper intentionally does **not** create a worktree, commit, open/merge the PR, wait for CI, notarize, or announce the release. Those remain explicit task/runbook steps. `publish` is dry-run by default and only packages the unified installer PKG, tags, and creates the GitHub release when `--execute` is present. Use `status` and the `--summary-json` outputs to capture durable evidence without scraping long build logs.
 
 ### Faster validation profile
 
@@ -160,11 +175,11 @@ When the operator approves GitHub release publication, standardize the public un
 3. In the GitHub release body, add a short install/download block that includes:
    - latest/install guidance telling normal operators to run `Install Pivan.pkg`,
    - the exact `Install.Pivan_<version>_<arch>.pkg` asset filename,
-   - `sha256: <digest>` printed by `scripts/package-unified-installer-pkg.sh`,
+   - `sha256: <digest>` printed by `scripts/package-unified-installer-pkg.sh` or `scripts/release_full.py publish --summary-json`,
    - app signing, installer signing, and notarization status, or an explicit trust exception if notarization was not performed,
    - prerequisite log path `/var/log/pivan-prerequisites.log` and the post-install readiness/auth/model/workspace recheck boundary.
 4. Public no-warning distribution requires Developer ID Application signing, Developer ID Installer signing, and Apple notarization/stapling. Do not imply Apple Development/local signatures are sufficient for broad distribution.
-5. After publishing, verify `https://github.com/OWNER/repohub-gui/releases/latest` resolves to the new release and that the release asset metadata digest matches the recorded checksum when GitHub exposes it.
+5. After publishing, verify `https://github.com/OWNER/repohub-gui/releases/latest` resolves to the new release and that the release asset metadata digest matches the recorded checksum when GitHub exposes it. Use `python3 scripts/release_full.py status --version <version> --repo <owner/repo> --json` to capture tag, release, asset, package, and signing-identity state in one summary.
 
 If any gate is not performed, leave the exact handoff state in the task checklist/trace (merged PR, version, commit SHA, validation, smoke evidence, PKG path/checksum if built, signing/notarization status, and the next operator action).
 

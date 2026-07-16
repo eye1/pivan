@@ -8,17 +8,20 @@ publication actions behind an explicit --execute flag.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import plistlib
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import date
-from typing import Iterable
+from typing import Any, Iterable
 
 CATEGORIES = ["Added", "Changed", "Fixed", "Removed", "Security", "Internal"]
 APP_NAME = "Pivan.app"
@@ -269,6 +272,30 @@ def command_body(args: argparse.Namespace) -> int:
     return 0
 
 
+def arch_label() -> str:
+    return "aarch64" if os.uname().machine == "arm64" else os.uname().machine
+
+
+def package_asset_name(version: str) -> str:
+    return f"Install.Pivan_{version}_{arch_label()}.pkg"
+
+
+def default_package_path(root: pathlib.Path, version: str) -> pathlib.Path:
+    return root / "src-tauri/target/release/bundle/pkg" / package_asset_name(version)
+
+
+def sha256_file(path: pathlib.Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def run_unchecked(args: list[str], *, cwd: pathlib.Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(args, cwd=str(cwd), text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)  # noqa: S603 - intentional CLI helper
+
+
 def package_release(root: pathlib.Path, args: argparse.Namespace) -> pathlib.Path:
     command = ["scripts/package-unified-installer-pkg.sh"]
     if args.sign:
@@ -278,8 +305,200 @@ def package_release(root: pathlib.Path, args: argparse.Namespace) -> pathlib.Pat
     if args.no_sign:
         command.append("--no-sign")
     run(command, cwd=root)
-    arch = "aarch64" if os.uname().machine == "arm64" else os.uname().machine
-    return root / "src-tauri/target/release/bundle/pkg" / f"Install.Pivan_{args.version}_{arch}.pkg"
+    return default_package_path(root, args.version)
+
+
+def signing_identities(root: pathlib.Path) -> list[dict[str, str]]:
+    if not shutil.which("security"):
+        return []
+    result = run_unchecked(["security", "find-identity", "-v", "-p", "codesigning"], cwd=root)
+    identities: list[dict[str, str]] = []
+    for line in result.stdout.splitlines():
+        match = re.search(r'\) ([A-F0-9]{40}) "([^"]+)"', line)
+        if not match:
+            continue
+        name = match.group(2)
+        if name.startswith("Developer ID Application:"):
+            kind = "developer-id-application"
+        elif name.startswith("Developer ID Installer:"):
+            kind = "developer-id-installer"
+        elif name.startswith("Apple Development:"):
+            kind = "apple-development"
+        else:
+            kind = "other"
+        identities.append({"hash": match.group(1), "name": name, "kind": kind})
+    return identities
+
+
+def release_exists(root: pathlib.Path, repo: str, tag: str) -> dict[str, Any]:
+    if not shutil.which("gh"):
+        return {"checked": False, "reason": "gh not found", "exists": False}
+    result = run_unchecked(["gh", "release", "view", tag, "--repo", repo, "--json", "url,isDraft,isPrerelease,assets,publishedAt"], cwd=root)
+    if result.returncode != 0:
+        return {"checked": True, "exists": False, "error": result.stderr.strip()}
+    data = json.loads(result.stdout)
+    data.update({"checked": True, "exists": True})
+    return data
+
+
+def remote_tag(root: pathlib.Path, tag: str) -> dict[str, Any]:
+    result = run_unchecked(["git", "ls-remote", "--tags", "origin", f"refs/tags/{tag}"], cwd=root)
+    if result.returncode != 0:
+        return {"checked": False, "exists": False, "error": result.stderr.strip()}
+    line = result.stdout.strip()
+    return {"checked": True, "exists": bool(line), "sha": line.split()[0] if line else None}
+
+
+def local_tag_exists(root: pathlib.Path, tag: str) -> bool:
+    return run_unchecked(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"], cwd=root).returncode == 0
+
+
+def release_notes_has_version(root: pathlib.Path, version: str) -> bool:
+    return f"## {version} —" in (root / "RELEASE_NOTES.md").read_text()
+
+
+def status_summary(root: pathlib.Path, version: str, repo: str, base: str, tag: str) -> dict[str, Any]:
+    fragments = read_fragments(root)
+    package_path = default_package_path(root, version)
+    return {
+        "repo_root": str(root),
+        "version": version,
+        "current_version": current_version(root),
+        "version_matches": current_version(root) == version,
+        "branch": current_branch(root),
+        "base": base,
+        "on_base": current_branch(root) == base,
+        "git_clean": git_clean(root),
+        "fragments": {
+            "total": len(fragments),
+            "required": sum(1 for fragment in fragments if fragment.required),
+            "optional": sum(1 for fragment in fragments if not fragment.required),
+        },
+        "release_notes_has_version": release_notes_has_version(root, version),
+        "tag": {
+            "name": tag,
+            "local_exists": local_tag_exists(root, tag),
+            "remote": remote_tag(root, tag),
+        },
+        "github_release": release_exists(root, repo, tag),
+        "package": {
+            "asset_name": package_asset_name(version),
+            "path": str(package_path),
+            "exists": package_path.exists(),
+            "sha256": sha256_file(package_path) if package_path.exists() else None,
+        },
+        "signing_identities": signing_identities(root),
+    }
+
+
+def print_status(summary: dict[str, Any]) -> None:
+    print(f"Release status for {summary['version']}")
+    print(f"- repo: {summary['repo_root']}")
+    print(f"- branch: {summary['branch']} (base {summary['base']}; on_base={summary['on_base']})")
+    print(f"- git clean: {summary['git_clean']}")
+    print(f"- current version: {summary['current_version']} (matches requested={summary['version_matches']})")
+    fragments = summary["fragments"]
+    print(f"- release-note fragments: {fragments['total']} total · {fragments['required']} required · {fragments['optional']} optional")
+    print(f"- release notes contain version section: {summary['release_notes_has_version']}")
+    tag = summary["tag"]
+    print(f"- tag {tag['name']}: local={tag['local_exists']} remote={tag['remote'].get('exists')}")
+    release = summary["github_release"]
+    print(f"- GitHub release: checked={release.get('checked')} exists={release.get('exists')} url={release.get('url', '<none>')}")
+    package = summary["package"]
+    print(f"- package: exists={package['exists']} path={package['path']}")
+    if package["sha256"]:
+        print(f"  sha256={package['sha256']}")
+    identities = summary["signing_identities"]
+    counts: dict[str, int] = {}
+    for identity in identities:
+        counts[identity["kind"]] = counts.get(identity["kind"], 0) + 1
+    print(f"- signing identities: {counts if counts else '<none or unavailable>'}")
+
+
+def command_status(args: argparse.Namespace) -> int:
+    root = repo_root()
+    version = args.version or current_version(root)
+    tag = args.tag or f"v{version}"
+    summary = status_summary(root, version, args.repo, args.base, tag)
+    if args.json:
+        print(json.dumps(summary, indent=2))
+    else:
+        print_status(summary)
+    if args.summary_json:
+        pathlib.Path(args.summary_json).write_text(json.dumps(summary, indent=2) + "\n")
+        print(f"Wrote summary JSON: {args.summary_json}")
+    return 0
+
+
+def codesign_summary(app_path: pathlib.Path) -> dict[str, Any]:
+    verify = run_unchecked(["codesign", "--verify", "--deep", "--strict", str(app_path)], cwd=app_path.parent if app_path.parent.exists() else repo_root()) if shutil.which("codesign") else None
+    details = run_unchecked(["codesign", "-dv", str(app_path)], cwd=app_path.parent if app_path.parent.exists() else repo_root()) if shutil.which("codesign") else None
+    parsed: dict[str, str] = {}
+    if details:
+        for line in details.stderr.splitlines():
+            if "=" in line:
+                key, value = line.strip().split("=", 1)
+                if key in {"Identifier", "TeamIdentifier", "Signed Time"}:
+                    parsed[key] = value
+    return {
+        "available": shutil.which("codesign") is not None,
+        "verify_exit": verify.returncode if verify else None,
+        "verify_stderr": verify.stderr.strip() if verify and verify.returncode != 0 else "",
+        "details": parsed,
+    }
+
+
+def app_metadata(app_path: pathlib.Path, expected_version: str | None = None) -> dict[str, Any]:
+    info_path = app_path / "Contents/Info.plist"
+    metadata: dict[str, Any] = {"app_path": str(app_path), "exists": app_path.exists(), "expected_version": expected_version}
+    if info_path.exists():
+        with info_path.open("rb") as handle:
+            plist = plistlib.load(handle)
+        metadata.update(
+            {
+                "version": plist.get("CFBundleShortVersionString"),
+                "bundle_version": plist.get("CFBundleVersion"),
+                "bundle_identifier": plist.get("CFBundleIdentifier"),
+            }
+        )
+    metadata["version_matches"] = expected_version is None or metadata.get("version") == expected_version
+    metadata["codesign"] = codesign_summary(app_path) if app_path.exists() else {"available": shutil.which("codesign") is not None}
+    return metadata
+
+
+def command_local_install(args: argparse.Namespace) -> int:
+    root = repo_root()
+    pkg = pathlib.Path(args.pkg).expanduser().resolve()
+    app_path = pathlib.Path(args.app_path).expanduser()
+    if not app_path.is_absolute():
+        raise ReleaseError(f"--app-path must be absolute: {app_path}")
+    if args.execute:
+        if not pkg.exists():
+            raise ReleaseError(f"installer package not found: {pkg}")
+        installer_command = f"/usr/sbin/installer -pkg {shlex.quote(str(pkg))} -target /"
+        if os.geteuid() == 0:
+            run(["/usr/sbin/installer", "-pkg", str(pkg), "-target", "/"], cwd=root)
+        else:
+            run(["osascript", "-e", f"do shell script {json.dumps(installer_command)} with administrator privileges"], cwd=root)
+    else:
+        print(f"Dry run only. Re-run with --execute to install {pkg} to target /.")
+    summary = {
+        "pkg": str(pkg),
+        "pkg_exists": pkg.exists(),
+        "pkg_sha256": sha256_file(pkg) if pkg.exists() else None,
+        "executed": bool(args.execute),
+        "app": app_metadata(app_path, args.version),
+    }
+    if args.summary_json:
+        pathlib.Path(args.summary_json).write_text(json.dumps(summary, indent=2) + "\n")
+        print(f"Wrote summary JSON: {args.summary_json}")
+    print(json.dumps(summary, indent=2))
+    if args.version and summary["app"].get("version") != args.version:
+        raise ReleaseError(f"installed app version is {summary['app'].get('version')}, expected {args.version}")
+    codesign_exit = summary["app"].get("codesign", {}).get("verify_exit")
+    if summary["app"].get("exists") and codesign_exit not in (0, None):
+        raise ReleaseError(f"codesign verification failed for {app_path}")
+    return 0
 
 
 def command_publish(args: argparse.Namespace) -> int:
@@ -288,8 +507,7 @@ def command_publish(args: argparse.Namespace) -> int:
     if current_version(root) != args.version:
         raise ReleaseError(f"package.json version is {current_version(root)}, expected {args.version}")
 
-    arch = "aarch64" if os.uname().machine == "arm64" else os.uname().machine
-    asset_name = f"Install.Pivan_{args.version}_{arch}.pkg"
+    asset_name = package_asset_name(args.version)
     signing_status = args.signing_status or (
         "- App signed with the configured application signing identity when provided.\n"
         "- Installer signed with the configured installer signing identity when provided.\n"
@@ -302,6 +520,10 @@ def command_publish(args: argparse.Namespace) -> int:
         print(f"Would package unified installer {asset_name}")
         print(f"Would create/push tag {tag}")
         print(f"Would create GitHub release in {args.repo}")
+        if args.summary_json:
+            summary = status_summary(root, args.version, args.repo, args.base, tag)
+            pathlib.Path(args.summary_json).write_text(json.dumps(summary, indent=2) + "\n")
+            print(f"Wrote dry-run summary JSON: {args.summary_json}")
         return 0
 
     if current_branch(root) != args.base:
@@ -312,7 +534,7 @@ def command_publish(args: argparse.Namespace) -> int:
     asset_path = package_release(root, args)
     if not asset_path.exists():
         raise ReleaseError(f"expected unified installer PKG not found: {asset_path}")
-    sha256 = run(["shasum", "-a", "256", str(asset_path)], cwd=root, capture=True).split()[0]
+    sha256 = sha256_file(asset_path)
     body_path = root / "tmp" / f"release-{args.version}.md"
     body_path.parent.mkdir(parents=True, exist_ok=True)
     body_path.write_text(release_body(root, args.version, asset_name, sha256, signing_status))
@@ -339,7 +561,27 @@ def command_publish(args: argparse.Namespace) -> int:
     latest = run(["gh", "api", f"repos/{args.repo}/releases/latest", "--jq", ".tag_name"], cwd=root, capture=True).strip()
     if latest != tag:
         raise ReleaseError(f"latest release is {latest}, expected {tag}")
+    release = release_exists(root, args.repo, tag)
+    summary = {
+        "version": args.version,
+        "tag": tag,
+        "repo": args.repo,
+        "head": head,
+        "asset_name": asset_name,
+        "asset_path": str(asset_path),
+        "sha256": sha256,
+        "body_path": str(body_path),
+        "release_url": release.get("url"),
+        "latest_tag": latest,
+        "app_sign_identity": args.sign,
+        "installer_sign_identity": args.sign_installer,
+        "signing_status": signing_status,
+    }
+    if args.summary_json:
+        pathlib.Path(args.summary_json).write_text(json.dumps(summary, indent=2) + "\n")
+        print(f"Wrote publish summary JSON: {args.summary_json}")
     print(f"✅ published {tag}; asset={asset_name}; sha256={sha256}")
+    print(json.dumps(summary, indent=2))
     return 0
 
 
@@ -368,6 +610,11 @@ def command_self_test(_: argparse.Namespace) -> int:
         assert "sha256: abc123" in body
         assert "Install.Pivan_0.1.1_aarch64.pkg" in body
         assert "Install Pivan.pkg" in body
+        data = b"pivan"
+        sample = root / "sample.bin"
+        sample.write_bytes(data)
+        assert sha256_file(sample) == hashlib.sha256(data).hexdigest()
+        assert package_asset_name("0.1.1").startswith("Install.Pivan_0.1.1_")
     print("✅ release_full.py self-test passed")
     return 0
 
@@ -401,8 +648,26 @@ def build_parser() -> argparse.ArgumentParser:
     sign_group.add_argument("--no-sign", action="store_true")
     publish.add_argument("--sign-installer", help="Installer signing identity passed to package-unified-installer-pkg.sh --sign-installer")
     publish.add_argument("--signing-status")
+    publish.add_argument("--summary-json", help="Write machine-readable publish evidence to this path")
     publish.add_argument("--execute", action="store_true", help="Actually package, tag, and publish")
     publish.set_defaults(func=command_publish)
+
+    status = sub.add_parser("status", help="Summarize release readiness without mutating state")
+    status.add_argument("--version", help="Release version to inspect; defaults to package.json version")
+    status.add_argument("--repo", default="OWNER/repohub-gui")
+    status.add_argument("--base", default="main")
+    status.add_argument("--tag")
+    status.add_argument("--json", action="store_true", help="Print machine-readable JSON instead of text")
+    status.add_argument("--summary-json", help="Write the status summary JSON to this path")
+    status.set_defaults(func=command_status)
+
+    local_install = sub.add_parser("local-install", help="Install a release PKG locally and verify /Applications/Pivan.app")
+    local_install.add_argument("--pkg", required=True, help="Installer PKG path to install")
+    local_install.add_argument("--version", required=True, help="Expected installed app version")
+    local_install.add_argument("--app-path", default="/Applications/Pivan.app")
+    local_install.add_argument("--summary-json", help="Write machine-readable install evidence to this path")
+    local_install.add_argument("--execute", action="store_true", help="Actually run macOS installer; otherwise verify/dry-run only")
+    local_install.set_defaults(func=command_local_install)
 
     self_test = sub.add_parser("self-test", help="Run pure-function regression checks")
     self_test.set_defaults(func=command_self_test)
