@@ -14,7 +14,7 @@ Every checklist must contain sections in this exact order. Sections marked **(op
 | 1 | `# Task TNNN — Short Title` | ✅ | H1 — task ID + slug |
 | 2 | *(breadcrumb links)* | ❌ | `← [epic](../../INDEX.md)` + version links |
 | 3 | `## Status:` … | ✅ | Single emoji status + text |
-| 4 | `**Epic:**` / `**Progress:**` | ✅ | Key-value metadata block |
+| 4 | `**Epic:**` / optional creator metadata / `**Progress:**` | ✅ | Key-value metadata block; new task stubs in `creating` state must include `**Created by:**` and canonical `**Created at:**` metadata |
 | 5 | `## 👉 What's left` | ✅ | Prioritized `- [ ]` / `- [x]` list |
 | 6 | `## Goal` | ✅ | One paragraph |
 | 7 | `## Phases` | ✅ | `### Phase N — Title` sub-headings with `- [ ]` items |
@@ -30,12 +30,16 @@ Every checklist must contain sections in this exact order. Sections marked **(op
 ## Status: 🟡 In progress
 
 **Epic:** E0007-repohub-gui
+**Created by:** Jane Developer
+**Created at:** 2026-07-16T13:45:00Z
 **Progress:** █████░░░░░ 50%
 ```
 
 **Rules:**
 - `## Status:` is its own `##` heading line — exactly one emoji followed by text (e.g. `🟡 In progress`, `✅ Done`, `🔴 Blocked`)
-- `**Epic:**` and `**Progress:**` are bold-label metadata lines immediately after
+- `**Epic:**` and `**Progress:**` are required bold-label metadata lines immediately after Status
+- `**Created by:** <git config user.name>` records task creator identity from workspace Git config when present; it is required and nonblank for task stubs whose `**Task creation state:**` is `creating`
+- `**Created at:** <RFC3339 UTC timestamp>` records canonical task stub creation time when present; it is required for task stubs whose `**Task creation state:**` is `creating` and must use `Z` UTC form such as `2026-07-16T13:45:00Z`
 - Progress bar uses `█` (full) and `░` (empty) characters — 10 blocks total; percentage follows after a space
 
 Valid status emojis: `🟡` (Not started / In progress), `✅` (Done), `🔴` (Blocked), `❌` (Cancelled), `🔵` (Proposed — E0006 only)

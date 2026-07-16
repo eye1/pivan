@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -245,12 +246,25 @@ def creator_name_from_git_config() -> str:
     return creator
 
 
-def write_stub_files(epic_dir: Path, reservation: dict[str, str], title: str, slug: str, creator: str) -> None:
+def created_at_timestamp() -> str:
+    """Return the canonical task-stub creation timestamp."""
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def write_stub_files(
+    epic_dir: Path,
+    reservation: dict[str, str],
+    title: str,
+    slug: str,
+    creator: str,
+    created_at: str,
+) -> None:
     task_id = reservation["task_id"]
     task_dir = Path(reservation["task_dir"])
     version_dir = Path(reservation["version_dir"])
     safe_title = escape_md(title)
     safe_creator = escape_md(creator)
+    safe_created_at = escape_md(created_at)
     epic_slug = epic_dir.name
 
     plan = f"""← [checklist](checklist.md)
@@ -269,7 +283,7 @@ Expand this stub into the full task plan before any execution starts.
 
 1. Replace this stub notice with the durable task contract: goal/problem, desired outcome, scope/non-goals, acceptance criteria, analyzed context, constraints, risks, assumption resolutions, and high-level implementation strategy.
 2. Update `checklist.md` so `## 👉 What's left` and `## Phases` contain the current granular execution checklist; phase names may align with the plan, but checklist action items should not be repeated as plan steps.
-3. Preserve `**Created by:** {safe_creator}` in the checklist metadata block.
+3. Preserve `**Created by:** {safe_creator}` and `**Created at:** {safe_created_at}` in the checklist metadata block.
 4. Set `**Task creation state:** finalized` in `checklist.md` only after the full plan/checklist/trace expansion is complete.
 5. Run `pivan-harness checklist verify {rel(version_dir / 'checklist.md')}`.
 6. Run `pivan-harness plan-checklist-lint {rel(version_dir)}`.
@@ -288,6 +302,7 @@ Expand this stub into the full task plan before any execution starts.
 ## Status: 🟡 Not started
 **Epic:** {epic_slug}
 **Created by:** {safe_creator}
+**Created at:** {safe_created_at}
 **Progress:** ░░░░░░░░░░  0%
 **Task creation state:** creating
 
@@ -314,7 +329,7 @@ Remote-published stub for `{slug}`. Expand this section with the real task goal 
 
 ## Notes
 
-Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task creator metadata from workspace `git config user.name`, and task creation state is `creating` until full ticket expansion sets it to `finalized`.
+Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task creator metadata from workspace `git config user.name`, `**Created at:**` is the canonical RFC3339 UTC creation timestamp, and task creation state is `creating` until full ticket expansion sets it to `finalized`.
 """
 
     trace = f"""← [checklist](checklist.md)
@@ -388,14 +403,14 @@ def reset_to_sha(sha: str, epic_dir: Path, reservation: dict[str, str]) -> None:
     reset_to_ref(sha, epic_dir, reservation)
 
 
-def publish_once(epic_dir: Path, slug: str, title: str, creator: str) -> dict[str, Any]:
+def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at: str) -> dict[str, Any]:
     reservation_module = load_reservation_module()
     base_sha = fetch_and_fast_forward_main()
     ensure_worktree_safe_for_stub(epic_dir, slug)
     reservation: dict[str, str] | None = None
     try:
         reservation = reservation_module.reserve(epic_dir, slug)
-        write_stub_files(epic_dir, reservation, title, slug, creator)
+        write_stub_files(epic_dir, reservation, title, slug, creator, created_at)
         verify_and_sync(epic_dir, reservation)
         commit_sha = commit_stub(epic_dir, reservation, slug)
         push = run(["git", "push", "origin", "HEAD:main"], check=False)
@@ -426,11 +441,12 @@ class PushFailed(StubError):
 def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int) -> dict[str, Any]:
     ensure_on_main()
     creator = creator_name_from_git_config()
+    created_at = created_at_timestamp()
     attempts: list[dict[str, Any]] = []
 
     for attempt_no in range(1, max_retries + 1):
         try:
-            result = publish_once(epic_dir, slug, title, creator)
+            result = publish_once(epic_dir, slug, title, creator, created_at)
             result["attempts"] = attempts + [
                 {
                     "attempt": attempt_no,

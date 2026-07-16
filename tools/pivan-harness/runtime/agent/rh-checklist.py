@@ -12,6 +12,7 @@ Rules enforce exactly what the GUI parser expects.
 
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 VALID_STATUSES = {
@@ -42,6 +43,17 @@ def is_blocked_by_line(line: str) -> bool:
 def normalize_phase_id(raw: str) -> str:
     """Normalize the Phase token shared by What's left rows and headings."""
     return raw.strip().rstrip(":：.;,")
+
+
+def is_valid_created_at(value: str) -> bool:
+    """Return true for canonical RFC3339 UTC timestamps emitted by task stubs."""
+    if not re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$", value):
+        return False
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None and parsed.utcoffset() == timezone.utc.utcoffset(parsed)
 
 
 def verify(path: Path) -> list[str]:
@@ -90,16 +102,27 @@ def verify(path: Path) -> list[str]:
     if "**Progress:**" not in meta_text:
         violations.append("R4: Missing '**Progress:**' metadata line")
 
-    # R14: New task stubs in creation mode must name their creator. Historical
-    # finalized checklists without creator metadata remain valid to avoid a
-    # broad backfill. If the field is present, it must not be blank.
+    # R14/R15: New task stubs in creation mode must name their creator and
+    # carry a canonical creation timestamp. Historical finalized checklists
+    # without this metadata remain valid to avoid a broad backfill. If either
+    # field is present, it must not be blank; present Created at values must be
+    # canonical RFC3339 UTC timestamps.
     created_by_match = re.search(r'^\*\*Created by:\*\*[ \t]*(.*)$', meta_text, re.MULTILINE)
+    created_at_match = re.search(r'^\*\*Created at:\*\*[ \t]*(.*)$', meta_text, re.MULTILINE)
     task_creation_match = re.search(r'^\*\*Task creation state:\*\*[ \t]*(\S.*)?$', meta_text, re.MULTILINE)
     task_creation_state = task_creation_match.group(1).strip() if task_creation_match and task_creation_match.group(1) else ""
     if created_by_match and not created_by_match.group(1).strip():
         violations.append("R14: '**Created by:**' metadata line must not be blank")
     if task_creation_state == "creating" and not created_by_match:
         violations.append("R14: Missing '**Created by:**' metadata line for checklist in task creation state 'creating'")
+    if created_at_match:
+        created_at = created_at_match.group(1).strip()
+        if not created_at:
+            violations.append("R15: '**Created at:**' metadata line must not be blank")
+        elif not is_valid_created_at(created_at):
+            violations.append("R15: '**Created at:**' metadata line must be an RFC3339 UTC timestamp like 2026-07-16T13:45:00Z")
+    elif task_creation_state == "creating":
+        violations.append("R15: Missing '**Created at:**' metadata line for checklist in task creation state 'creating'")
 
     # R5: Progress bar format — must be 10 blocks + " NNN%"
     pm = re.search(r'\*\*Progress:\*\*\s+(.+)$', meta_text, re.MULTILINE)

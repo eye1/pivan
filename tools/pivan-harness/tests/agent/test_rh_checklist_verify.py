@@ -136,10 +136,21 @@ def test_rejects_creating_task_without_created_by():
     assert "Created by" in stderr
 
 
-def test_accepts_creating_task_with_created_by():
+def test_rejects_creating_task_without_created_at():
     content = VALID.replace(
         "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
         "**Epic:** E0007-repohub-gui\n**Created by:** Test User\n**Progress:** ██████░░░░  60%\n**Task creation state:** creating",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R15" in stderr
+    assert "Created at" in stderr
+
+
+def test_accepts_creating_task_with_created_by_and_created_at():
+    content = VALID.replace(
+        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
+        "**Epic:** E0007-repohub-gui\n**Created by:** Test User\n**Created at:** 2026-07-16T13:45:00Z\n**Progress:** ██████░░░░  60%\n**Task creation state:** creating",
     )
     exit_code, stdout, stderr = _verify(content)
     assert exit_code == 0, f"stderr: {stderr}"
@@ -156,10 +167,51 @@ def test_rejects_blank_created_by_when_present():
     assert "must not be blank" in stderr
 
 
-def test_accepts_historical_finalized_task_without_created_by():
+def test_rejects_blank_created_at_when_present():
+    content = VALID.replace(
+        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
+        "**Epic:** E0007-repohub-gui\n**Created at:**   \n**Progress:** ██████░░░░  60%",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R15" in stderr
+    assert "must not be blank" in stderr
+
+
+def test_rejects_invalid_created_at_when_present():
+    content = VALID.replace(
+        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
+        "**Epic:** E0007-repohub-gui\n**Created at:** 2026-99-99T99:99:99Z\n**Progress:** ██████░░░░  60%",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R15" in stderr
+    assert "RFC3339 UTC" in stderr
+
+
+def test_rejects_non_utc_created_at_when_present():
+    content = VALID.replace(
+        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
+        "**Epic:** E0007-repohub-gui\n**Created at:** 2026-07-16T13:45:00+00:00\n**Progress:** ██████░░░░  60%",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R15" in stderr
+
+
+def test_accepts_historical_finalized_task_without_created_by_or_created_at():
     content = VALID.replace(
         "**Progress:** ██████░░░░  60%",
         "**Progress:** ██████░░░░  60%\n**Task creation state:** finalized",
+    )
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 0, f"stderr: {stderr}"
+
+
+def test_accepts_finalized_task_with_valid_created_at():
+    content = VALID.replace(
+        "**Progress:** ██████░░░░  60%",
+        "**Created at:** 2026-07-16T13:45:00Z\n**Progress:** ██████░░░░  60%\n**Task creation state:** finalized",
     )
     exit_code, stdout, stderr = _verify(content)
     assert exit_code == 0, f"stderr: {stderr}"
