@@ -256,7 +256,7 @@ scripts/prepare_dev_checkout.sh
 npm run -s format                     # Prettier + rustfmt, quiet npm wrapper
 npm run -s lint                       # ESLint
 npm run -s build                      # TypeScript + Vite build
-npm test                              # Frontend tests (Vitest headless run)
+npm test                              # Frontend tests (Vitest headless run; CI shards this suite 1/2 + 2/2)
 npm run -s test:coverage              # Frontend tests + coverage
 npx knip --production                 # Dead code check
 python3 scripts/check-rust-backend-guardrails.py
@@ -270,6 +270,7 @@ Pivan uses Vitest, not Jest. Do not add Jest-only flags such as `--runInBand`, `
 | Use case                                | Command                                                                                  |
 | --------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Full frontend suite                     | `npm test`                                                                               |
+| CI-style uninstrumented shards          | `npm test -- --shard=1/2` and `npm test -- --shard=2/2`                                  |
 | Focused test files                      | `npm test -- src/__tests__/file.test.ts src/__tests__/other.test.tsx`                    |
 | Direct Vitest focused run               | `npx vitest run src/__tests__/file.test.ts`                                              |
 | Coverage                                | `npm run -s test:coverage`                                                               |

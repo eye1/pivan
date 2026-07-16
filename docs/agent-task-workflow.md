@@ -27,7 +27,7 @@ Commit only source/docs/script deliverables from the task branch. Do not manuall
 
 ## Validation
 
-CI is the source of truth for routine remote guardrails. It classifies changed paths, keeps docs/release-note-only pushes lightweight, and runs source-impacting push checks on Linux only: Node format/lint/TypeScript/Vite build, uninstrumented Vitest, knip, portable harness tooling checks, and split Rust format/backend guardrails, clippy, build, and test jobs. Routine push CI intentionally omits coverage and macOS runners.
+CI is the source of truth for routine remote guardrails. It classifies changed paths, keeps docs/release-note-only pushes lightweight, and runs source-impacting push checks on Linux only: Node format/lint/TypeScript/Vite build, uninstrumented Vitest split into `1/2` and `2/2` shards, knip, portable harness tooling checks, and split Rust format/backend guardrails, clippy, build, and test jobs. Routine push CI intentionally omits coverage and macOS runners.
 
 Tauri/build-impacting changes require a local full profile before PR handoff. This includes source, dependency, workflow/build/config/script, or mixed changes. Docs-only, release-note-only, and PR-smoke-asset-only changes are exempt. From the repo root:
 

@@ -40,7 +40,10 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "rust-coverage:" not in text
     assert "cargo llvm-cov" not in text
     assert "vitest run --coverage" not in text
-    assert "npm test" in text
+    assert "Frontend Tests (Vitest 1/2)" in text
+    assert "Frontend Tests (Vitest 2/2)" in text
+    assert "npm test -- --shard=1/2" in text
+    assert "npm test -- --shard=2/2" in text
     assert "rust-lint-build-test:" not in text
     assert "Rust (Format / Clippy / Build / Test)" not in text
     assert "rust-checks:" in text

@@ -177,9 +177,12 @@ jobs:
               npm run -s format:js
               npm run -s lint
               npm run -s build
-          - id: frontend-tests
-            name: Frontend Tests (Vitest)
-            command: npm test
+          - id: frontend-tests-1
+            name: Frontend Tests (Vitest 1/2)
+            command: npm test -- --shard=1/2
+          - id: frontend-tests-2
+            name: Frontend Tests (Vitest 2/2)
+            command: npm test -- --shard=2/2
           - id: knip
             name: Dead Code Check (knip)
             command: npx knip --production
@@ -204,11 +207,11 @@ jobs:
           echo '| ESLint | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
           echo '| TypeScript | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
       - name: Summary — Frontend Tests
-        if: ${{ success() && matrix.id == 'frontend-tests' }}
+        if: ${{ success() && startsWith(matrix.id, 'frontend-tests-') }}
         run: |
-          echo '### Frontend Tests  :white_check_mark:' >> "$GITHUB_STEP_SUMMARY"
+          echo '### ${{ matrix.name }}  :white_check_mark:' >> "$GITHUB_STEP_SUMMARY"
           echo '' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Vitest passed without coverage instrumentation.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Vitest shard passed without coverage instrumentation.' >> "$GITHUB_STEP_SUMMARY"
       - name: Summary — Dead Code Check
         if: ${{ success() && matrix.id == 'knip' }}
         run: |
