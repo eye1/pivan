@@ -86,7 +86,7 @@ def write_workspace(ws: Path) -> None:
         path = ws / ".agents" / "skills" / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("# skill\n")
-    for rel in ["rh-hygiene.md", "rh-research.md"]:
+    for rel in ["rh-hygiene.md"]:
         path = ws / ".agents" / "commands" / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("# command\n")

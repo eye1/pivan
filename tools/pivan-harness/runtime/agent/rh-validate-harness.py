@@ -38,7 +38,6 @@ EXPECTED_SKILL_FILES = [
 ]
 EXPECTED_COMMAND_FILES = [
     Path("rh-hygiene.md"),
-    Path("rh-research.md"),
 ]
 
 

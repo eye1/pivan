@@ -6,7 +6,7 @@
 
 ## Operational skills and retained commands — USE THESE
 
-Core Pivan task/epic/state/conflict guidance lives in `.agents/skills/` as the canonical Agent Skills layout. Retained operator-facing command docs live in `.agents/commands/` only for `rh-hygiene` and `rh-research`.
+Core Pivan task/epic/state/conflict guidance lives in `.agents/skills/` as the canonical Agent Skills layout. Retained operator-facing command docs live in `.agents/commands/` only for `rh-hygiene`.
 
 ### Baseline skill reads for traceability
 

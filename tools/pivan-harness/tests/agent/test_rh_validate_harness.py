@@ -63,9 +63,9 @@ class TestCoreHarnessFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_minimal_core(root)
-            (root / ".agents" / "commands" / "rh-research.md").unlink()
+            (root / ".agents" / "commands" / "rh-hygiene.md").unlink()
             violations = mod.validate_core_harness_files(root)
-            self.assertIn(".agents/commands/rh-research.md: missing", violations)
+            self.assertIn(".agents/commands/rh-hygiene.md: missing", violations)
 
 
 if __name__ == "__main__":
