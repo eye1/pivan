@@ -201,6 +201,7 @@ describe("Sidebar", () => {
     renderSidebar(store);
 
     expect(screen.getByText("Epics")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Refresh epics" })).toBeNull();
   });
 
   it("renders the project surface and routes search UI through stable props", () => {
@@ -218,6 +219,7 @@ describe("Sidebar", () => {
     renderSidebar(store, { setIsFileSearchVisible });
 
     expect(screen.getByText("Files")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Refresh files" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Search files" }));
     expect(setIsFileSearchVisible).toHaveBeenCalledWith(true);
   });
@@ -358,6 +360,7 @@ describe("Sidebar", () => {
     );
 
     renderSidebar(store);
+    expect(screen.queryByRole("button", { name: "Refresh diff" })).toBeNull();
     expect(screen.getByLabelText("Expand all repos")).toBeDefined();
     fireEvent.click(screen.getByLabelText("Expand all repos"));
     expect(screen.getByLabelText("Collapse all repos")).toBeDefined();

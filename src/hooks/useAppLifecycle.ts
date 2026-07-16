@@ -22,6 +22,12 @@ const SIDEBAR_TAB_SHORTCUTS: Record<string, SidebarView> = {
   "4": "pi-sessions",
 };
 
+function isWebviewReloadShortcut(event: KeyboardEvent): boolean {
+  const key = event.key.toLowerCase();
+  if (key === "f5") return true;
+  return key === "r" && (event.metaKey || event.ctrlKey) && !event.altKey;
+}
+
 export function useAppLifecycle() {
   const dispatch = useAppDispatch();
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
@@ -56,9 +62,24 @@ export function useAppLifecycle() {
     };
   }, []);
 
+  useEffect(() => {
+    const blockDefaultContextMenu = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+    };
+    window.addEventListener("contextmenu", blockDefaultContextMenu);
+    return () => window.removeEventListener("contextmenu", blockDefaultContextMenu);
+  }, []);
+
   // T083/T135/T262 — global shortcuts (capture phase so they work with Pi input focused)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isWebviewReloadShortcut(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+
       const sidebarViewShortcut = SIDEBAR_TAB_SHORTCUTS[e.key];
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && sidebarViewShortcut) {
         e.preventDefault();

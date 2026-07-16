@@ -159,24 +159,6 @@ export const ensureDirectoryLoaded = createAsyncThunk<
   },
 );
 
-export const refreshProjectTree = createAsyncThunk<void, { silent?: boolean }>(
-  "workspace/refreshProjectTree",
-  async ({ silent = false }, { dispatch, getState }) => {
-    const state = getState() as RootState;
-    const workspace = state.workspace.summary;
-    const expandedPaths = state.workspace.expandedPaths;
-
-    if (!workspace) return;
-    const refreshPaths = [
-      workspace.root,
-      ...expandedPaths.filter((path) => path !== workspace.root),
-    ];
-    for (const path of refreshPaths) {
-      await dispatch(ensureDirectoryLoaded({ path, forceRefresh: true, silent })).unwrap();
-    }
-  },
-);
-
 export const revealFileInProjectBrowser = createAsyncThunk<void, { filePath: string }>(
   "workspace/revealFileInProjectBrowser",
   async ({ filePath }, { dispatch, getState }) => {

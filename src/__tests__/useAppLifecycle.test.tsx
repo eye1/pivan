@@ -166,4 +166,39 @@ describe("useAppLifecycle shortcuts", () => {
     expect(state.uiPrefs.cockpitVisible).toBe(false);
     expect(state.harness.liveCockpitSessionId).toBeNull();
   });
+
+  it("blocks webview reload shortcuts without changing app state", () => {
+    const store = renderLifecycle();
+    const shortcuts = [
+      new KeyboardEvent("keydown", { key: "r", metaKey: true, bubbles: true, cancelable: true }),
+      new KeyboardEvent("keydown", {
+        key: "R",
+        ctrlKey: true,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+      new KeyboardEvent("keydown", { key: "F5", bubbles: true, cancelable: true }),
+    ];
+
+    for (const event of shortcuts) {
+      const dispatched = window.dispatchEvent(event);
+      expect(dispatched).toBe(false);
+      expect(event.defaultPrevented).toBe(true);
+    }
+
+    const state = store.getState();
+    expect(state.uiPrefs.sidebarView).toBe("tasks");
+    expect(state.uiPrefs.recentsPickerVisible).toBe(false);
+  });
+
+  it("suppresses the default webview context menu when no custom menu handled it", () => {
+    renderLifecycle();
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+
+    const dispatched = window.dispatchEvent(event);
+
+    expect(dispatched).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+  });
 });

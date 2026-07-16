@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { renderWithProviders } from "./test-utils";
@@ -596,7 +596,6 @@ describe("EditorArea component", () => {
     });
 
     expect(actionTitles).toEqual([
-      "Refresh content",
       "New Pi Session (⌘⇧N)",
       "Filters",
       "Open live cockpit (⌘5)",
@@ -616,13 +615,12 @@ describe("EditorArea component", () => {
     );
 
     expect(groupTitles).toEqual([
-      ["Refresh content"],
       ["New Pi Session (⌘⇧N)", "Filters"],
       ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)"],
       ["Start dictation (F5)", "App Settings", "About Pivan"],
       [],
     ]);
-    expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(4);
+    expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(3);
 
     const featuredButtons = Array.from(
       toolbar?.querySelectorAll(".editor-action-btn--featured") ?? [],
@@ -658,6 +656,44 @@ describe("EditorArea component", () => {
     expect(statusGroup).toHaveClass("editor-toolbar-group", "editor-toolbar-group--status");
     expect(statusGroup?.children[0]).toBe(workspaceCiIndicator);
     expect(statusGroup?.children[1]).toBe(memoryIndicator);
+  });
+
+  it("shows bounded refresh only for individual markdown file tabs", () => {
+    const markdownTab = makeProjectFileTab({
+      id: "project-file:/ws/notes.md",
+      name: "notes.md",
+      path: "/ws/notes.md",
+      isMarkdown: true,
+    });
+    const store = createTestStore(makeTabStoreState([markdownTab], markdownTab.id));
+    renderEditorArea(store);
+
+    expect(screen.getByTitle("Refresh content")).toBeDefined();
+  });
+
+  it("does not show broad refresh on Kanban, cockpit, or git diff surfaces", () => {
+    renderEditorArea(createTestStore(makeTabStoreState([])));
+    expect(screen.queryByTitle("Refresh content")).toBeNull();
+
+    cleanup();
+    const cockpitTab = {
+      ...makeProjectFileTab({ id: "task-cockpit:live", name: "Live" }),
+      kind: "live-cockpit" as const,
+      isReadOnly: true,
+      isMarkdown: true,
+    };
+    renderEditorArea(createTestStore(makeTabStoreState([cockpitTab], cockpitTab.id)));
+    expect(screen.queryByTitle("Refresh content")).toBeNull();
+
+    cleanup();
+    const diffTab = {
+      ...makeProjectFileTab({ id: "git-diff:/ws/file.ts", name: "file.ts", path: "/ws/file.ts" }),
+      kind: "git-diff" as const,
+      isReadOnly: true,
+      isMarkdown: false,
+    };
+    renderEditorArea(createTestStore(makeTabStoreState([diffTab], diffTab.id)));
+    expect(screen.queryByTitle("Refresh content")).toBeNull();
   });
 
   it("renders a compact successful local harness check with CI identity and semantic styling", () => {

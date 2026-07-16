@@ -1,7 +1,6 @@
 import { useMemo, useCallback, useEffect, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
-  selectOpenTabs,
   selectActiveTab,
   selectActiveTabId,
   selectActiveTabEditorViewState,
@@ -21,7 +20,6 @@ import {
   refreshActiveTab,
   userOpenCockpit,
 } from "../store/thunks/tabsThunks";
-import { loadDiff } from "../store/thunks/gitThunks";
 import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
 import {
   tabMarkdownModeChanged,
@@ -58,7 +56,6 @@ import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
 import { relativeTime } from "../utils";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
-import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
 import {
   applyKanbanTransition,
   resumeKanbanSchedulerDispatcher,
@@ -277,7 +274,6 @@ export function EditorArea() {
   const ciMonitorLastError = useAppSelector((s: RootState) => s.ciMonitor.lastError);
 
   // Tabs — from Redux
-  const openTabs = useAppSelector(selectOpenTabs);
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
   const tabActivationRequestId = useAppSelector(selectTabActivationRequestId);
@@ -303,18 +299,9 @@ export function EditorArea() {
   }, [dispatch, activeGitDiffPath]);
 
   const handleRefreshTab = useCallback(() => {
-    if (showKanbanBoard) {
-      dispatch(refreshWorkspaceSummary());
-      return;
-    }
-    if (!activeTab) return;
-    if (activeTab.kind === "git-diff") {
-      requestHarnessGitCleanup(dispatch, activeTab.path, { bypassCooldown: true });
-      dispatch(loadDiff({ path: activeTab.path, openTabs }));
-      return;
-    }
+    if (!activeTab?.isMarkdown || activeTab.kind === "live-cockpit") return;
     dispatch(refreshActiveTab());
-  }, [dispatch, showKanbanBoard, activeTab, openTabs]);
+  }, [dispatch, activeTab]);
 
   const markdownMode: MarkdownMode = useMemo(() => {
     if (showKanbanBoard) return "preview";
@@ -552,11 +539,7 @@ export function EditorArea() {
   }
 
   const showRefreshButton =
-    showKanbanBoard ||
-    (!showKanbanBoard &&
-      (activeTab?.isMarkdown ||
-        activeTab?.kind === "live-cockpit" ||
-        activeTab?.kind === "git-diff"));
+    !showKanbanBoard && Boolean(activeTab?.isMarkdown && activeTab.kind !== "live-cockpit");
 
   return (
     <section className="panel editor-panel">

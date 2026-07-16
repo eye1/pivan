@@ -18,15 +18,9 @@ import { gitDiffTabOpened } from "../store/slices/tabsSlice";
 import { openFile, openFileWithSystemApp } from "../store/thunks/tabsThunks";
 import {
   revealFileInProjectBrowser,
-  refreshWorkspaceSummary,
-  refreshProjectTree,
   syncDirectoryOpenState,
 } from "../store/thunks/workspaceThunks";
-import {
-  commitAndPushRepo,
-  commitAndPushSelectedRepo,
-  loadAllGitStatus,
-} from "../store/thunks/gitThunks";
+import { commitAndPushRepo, commitAndPushSelectedRepo } from "../store/thunks/gitThunks";
 import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
 import { buildProjectTree } from "../parsers";
 import { groupSidebarEpics } from "../lib/sidebarTaskGroups";
@@ -372,31 +366,6 @@ export function Sidebar({
                         </svg>
                       </button>
                     )}
-                    <button
-                      className="secondary-button compact-button icon-button"
-                      onClick={() => dispatch(refreshProjectTree({}))}
-                      title="Refresh files"
-                      aria-label="Refresh files"
-                    >
-                      <svg viewBox="0 0 16 16" aria-hidden="true">
-                        <path
-                          d="M13 3.5v3h-3"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                        <path
-                          d="M12.4 6A5 5 0 1 0 13 9.5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </button>
                   </div>
                 </div>
                 {isFileSearchVisible && fileSearchQuery.trim() ? (
@@ -436,31 +405,6 @@ export function Sidebar({
               <div className="section-title-row">
                 <div className="section-title no-margin">Epics</div>
                 <div className="task-filter-row">
-                  <button
-                    className="secondary-button compact-button icon-button"
-                    onClick={() => dispatch(refreshWorkspaceSummary())}
-                    title="Refresh epics"
-                    aria-label="Refresh epics"
-                  >
-                    <svg viewBox="0 0 16 16" aria-hidden="true">
-                      <path
-                        d="M13 3.5v3h-3"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.4"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      <path
-                        d="M12.4 6A5 5 0 1 0 13 9.5"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.4"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </button>
                   <button
                     className={
                       hideDone
@@ -533,41 +477,6 @@ export function Sidebar({
               <div className="section-title-row">
                 <div className="section-title no-margin">Diff</div>
                 <div className="task-filter-row diff-header-actions">
-                  <button
-                    className="secondary-button compact-button icon-button"
-                    onClick={() => {
-                      requestHarnessGitCleanup(dispatch, workspaceRoot ?? "diff-refresh", {
-                        bypassCooldown: true,
-                      });
-                      void dispatch(loadAllGitStatus());
-                    }}
-                    title="Refresh diff"
-                    aria-label="Refresh diff"
-                    disabled={isLoadingAllReposGitStatus}
-                  >
-                    {isLoadingAllReposGitStatus ? (
-                      "…"
-                    ) : (
-                      <svg viewBox="0 0 16 16" aria-hidden="true">
-                        <path
-                          d="M13 3.5v3h-3"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                        <path
-                          d="M12.4 6A5 5 0 1 0 13 9.5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    )}
-                  </button>
                   <button
                     className="secondary-button compact-button icon-button"
                     onClick={toggleAllRepoGroups}
