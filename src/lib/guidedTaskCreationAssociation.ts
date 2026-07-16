@@ -129,15 +129,37 @@ function canonicalEpicPath(epicArg: string, workspaceRoot: string): string | nul
   return EPIC_PATH_PATTERN.test(relativeArg) ? relativeArg : null;
 }
 
+function isBashToolName(toolName: string | null | undefined): boolean {
+  const normalized = toolName?.trim();
+  return normalized === "bash" || normalized?.endsWith(".bash") === true;
+}
+
+function toolInputRecord(input: unknown): Record<string, unknown> | null {
+  if (input && typeof input === "object" && !Array.isArray(input)) {
+    return input as Record<string, unknown>;
+  }
+  if (typeof input !== "string" || !input.trim() || input.length > MAX_COMMAND_CHARS) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(input) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function canonicalStubInvocation(
   toolName: string | null | undefined,
   input: unknown,
   workspaceRoot: string,
 ): CanonicalStubInvocation | null {
-  if (toolName !== "bash" || !input || typeof input !== "object" || Array.isArray(input)) {
-    return null;
-  }
-  const command = (input as Record<string, unknown>).command;
+  if (!isBashToolName(toolName)) return null;
+  const inputRecord = toolInputRecord(input);
+  if (!inputRecord) return null;
+  const command = inputRecord.command;
   if (typeof command !== "string") return null;
   const tokens = tokenizeCanonicalStubCommand(command);
   if (!tokens || tokens.length < 7) return null;
@@ -193,8 +215,23 @@ function hasCanonicalWarningPrefix(lines: string[]): boolean {
   return sawHeader && pathsAfterHeader > 0;
 }
 
-function parseStubResult(content: string): StubResult | null {
-  if (!content.trim() || content.length > MAX_RESULT_CHARS) return null;
+const STUB_RESULT_KEYS = [
+  "task_id",
+  "task_dir",
+  "version",
+  "version_dir",
+  "commit",
+  "push_status",
+] as const;
+
+function stubResultFromValue(value: unknown): StubResult | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const result = value as Record<string, unknown>;
+  if (STUB_RESULT_KEYS.some((key) => typeof result[key] !== "string")) return null;
+  return result as unknown as StubResult;
+}
+
+function parseTerminalStubResult(content: string): StubResult | null {
   let value: unknown;
   try {
     value = JSON.parse(content);
@@ -209,18 +246,52 @@ function parseStubResult(content: string): StubResult | null {
       return null;
     }
   }
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const result = value as Record<string, unknown>;
-  const required = [
-    "task_id",
-    "task_dir",
-    "version",
-    "version_dir",
-    "commit",
-    "push_status",
-  ] as const;
-  if (required.some((key) => typeof result[key] !== "string")) return null;
-  return result as unknown as StubResult;
+  return stubResultFromValue(value);
+}
+
+function wrappedTerminalContent(value: unknown): string[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const record = value as Record<string, unknown>;
+  const candidates: string[] = [];
+
+  const collectStdoutStderr = (candidate: Record<string, unknown>) => {
+    const stdout = candidate.stdout;
+    const stderr = candidate.stderr;
+    if (typeof stdout !== "string") return;
+    if (typeof stderr === "string" && stderr.trim()) {
+      candidates.push(`${stderr.replace(/\s+$/u, "")}\n${stdout.replace(/^\s+/u, "")}`);
+      return;
+    }
+    candidates.push(stdout);
+  };
+
+  collectStdoutStderr(record);
+  if (typeof record.result === "string") candidates.push(record.result);
+  if (record.result && typeof record.result === "object" && !Array.isArray(record.result)) {
+    collectStdoutStderr(record.result as Record<string, unknown>);
+  }
+
+  return candidates;
+}
+
+function parseStubResult(content: string): StubResult | null {
+  if (!content.trim() || content.length > MAX_RESULT_CHARS) return null;
+  const direct = parseTerminalStubResult(content);
+  if (direct) return direct;
+
+  let wrapper: unknown;
+  try {
+    wrapper = JSON.parse(content);
+  } catch {
+    return null;
+  }
+
+  for (const candidate of wrappedTerminalContent(wrapper)) {
+    if (candidate.length > MAX_RESULT_CHARS) continue;
+    const parsed = parseTerminalStubResult(candidate);
+    if (parsed) return parsed;
+  }
+  return null;
 }
 
 function allTasks(workspace: WorkspaceSummary): TaskSummary[] {

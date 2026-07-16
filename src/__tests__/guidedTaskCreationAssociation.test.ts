@@ -20,6 +20,7 @@ const workspace = makeWorkspaceSummary({
 const command =
   'pivan-harness create-task-stub epics/E0007-repohub-gui guided-session-association --title "Guided session association" --json';
 const safePreludeCommand = `set -euo pipefail\n${command}`;
+const stringifiedToolInput = JSON.stringify({ command });
 const absoluteEpicCommand = command.replace(
   "epics/E0007-repohub-gui",
   '"/ws/epics/E0007-repohub-gui"',
@@ -40,6 +41,15 @@ const mixedResult = [
   " M epics/E0007-repohub-gui/T554-unrelated/v1/trace.md",
   result,
 ].join("\n");
+const wrappedResult = JSON.stringify({ stdout: `${result}\n`, stderr: "" });
+const wrappedWarningResult = JSON.stringify({
+  stdout: `${result}\n`,
+  stderr: [
+    "warning: leaving unrelated untracked paths uncommitted while publishing task stub:",
+    "?? epics/E0007-repohub-gui/T554-unrelated/tmp/",
+    "",
+  ].join("\n"),
+});
 
 function validate(
   overrides: Partial<Parameters<typeof validateGuidedTaskCreationEvidence>[0]> = {},
@@ -61,6 +71,9 @@ describe("validateGuidedTaskCreationEvidence", () => {
       [{ command }, mixedResult],
       [{ command: safePreludeCommand }, result],
       [{ command: absoluteEpicCommand }, mixedResult],
+      [stringifiedToolInput, result],
+      [{ command }, wrappedResult],
+      [{ command }, wrappedWarningResult],
     ] as const) {
       expect(validate({ toolInput, resultContent })).toMatchObject({
         task,
@@ -69,6 +82,15 @@ describe("validateGuidedTaskCreationEvidence", () => {
         commit: "a".repeat(40),
       });
     }
+  });
+
+  it("accepts qualified bash tool names from current Pi RPC providers", () => {
+    expect(validate({ toolName: "functions.bash", toolInput: stringifiedToolInput })).toMatchObject(
+      {
+        taskPath: TASK_PATH,
+        taskId: "T553",
+      },
+    );
   });
 
   it.each([
@@ -91,6 +113,10 @@ describe("validateGuidedTaskCreationEvidence", () => {
     ],
     ["malformed result", { resultContent: "not json" }],
     ["arbitrary prefix", { resultContent: `helper succeeded\n${result}` }],
+    [
+      "wrapped arbitrary stderr",
+      { resultContent: JSON.stringify({ stdout: result, stderr: "helper succeeded" }) },
+    ],
     ["multiple result candidates", { resultContent: `${result}\n${result}` }],
     ["non-empty trailing output", { resultContent: `${mixedResult}\ndone` }],
     ["failed publication", { resultContent: result.replace('"pushed"', '"failed"') }],

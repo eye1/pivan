@@ -186,23 +186,26 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       processGuidedTaskCreationEvidence({
         sessionId: 2,
         rpcSessionId: "guided-create-task-20260710-150000Z",
-        toolName: "bash",
-        toolInput: {
+        toolName: "functions.bash",
+        toolInput: JSON.stringify({
           command:
             'set -euo pipefail\npivan-harness create-task-stub "/ws/epics/E0001-test-epic" other-task --title "Other task" --json',
-        },
-        resultContent: [
-          "warning: leaving unrelated untracked paths uncommitted while publishing task stub:",
-          "?? epics/E0001-test-epic/T001-test-task/tmp/",
-          JSON.stringify({
+        }),
+        resultContent: JSON.stringify({
+          stdout: `${JSON.stringify({
             task_id: "T002",
             task_dir: OTHER_TASK_PATH,
             version: "v1",
             version_dir: `${OTHER_TASK_PATH}/v1`,
             commit: "a".repeat(40),
             push_status: "pushed",
-          }),
-        ].join("\n"),
+          })}\n`,
+          stderr: [
+            "warning: leaving unrelated untracked paths uncommitted while publishing task stub:",
+            "?? epics/E0001-test-epic/T001-test-task/tmp/",
+            "",
+          ].join("\n"),
+        }),
         isError: false,
       }),
     );
