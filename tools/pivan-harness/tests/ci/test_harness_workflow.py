@@ -41,10 +41,18 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "cargo llvm-cov" not in text
     assert "vitest run --coverage" not in text
     assert "npm test" in text
-    assert "Rust (Format / Clippy / Build / Test)" in text
+    assert "rust-lint-build-test:" not in text
+    assert "Rust (Format / Clippy / Build / Test)" not in text
+    assert "rust-checks:" in text
+    assert "Rust Format / Backend Guardrails" in text
+    assert "Rust Clippy" in text
+    assert "Rust Build" in text
+    assert "Rust Tests" in text
     assert "runs-on: ubuntu-latest" in text
     assert "libwebkit2gtk-4.1-dev" in text
     assert "libasound2-dev" in text
+    assert "npm run -s format:rust" in text
+    assert "python3 scripts/check-rust-backend-guardrails.py" in text
     assert "cargo clippy --all-targets" in text
     assert "cargo build" in text
     assert "GH_TOKEN: ${{ github.token }}" in text

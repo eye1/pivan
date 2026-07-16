@@ -67,7 +67,7 @@ Detailed boundaries and file tables live in [`agent-codebase-guide.md`](agent-co
 
 ## Validation and smoke quick reference
 
-Routine push CI is Linux-only: path classification keeps docs/release-note-only pushes lightweight, while source-impacting pushes run Node format/lint/TypeScript/Vite build, uninstrumented Vitest, knip, portable harness tooling checks, and Rust format/backend guardrails/clippy/build/tests on Ubuntu. Per-push CI intentionally does not run coverage or macOS runners.
+Routine push CI is Linux-only: path classification keeps docs/release-note-only pushes lightweight, while source-impacting pushes run Node format/lint/TypeScript/Vite build, uninstrumented Vitest, knip, portable harness tooling checks, and split Rust format/backend guardrails, clippy, build, and test jobs on Ubuntu. Per-push CI intentionally does not run coverage or macOS runners.
 
 For Tauri/build-impacting changes — source, dependencies, workflow/build/config/script edits, or mixed changes — run the required local full profile before PR handoff:
 
