@@ -14,6 +14,8 @@
     "session-lifecycle:profile": "node scripts/session_lifecycle_memory_profile.mjs",
     "version:check": "node scripts/check-version-consistency.mjs",
     "test": "vitest run",
+    "ci:local-full": "bash scripts/local-full-ci.sh",
+    "ci:local-full:applicability": "python3 scripts/local_full_ci_applicability.py",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint src/",
     "format": "npm run -s format:js && npm run -s format:rust",

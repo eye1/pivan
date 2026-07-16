@@ -27,9 +27,20 @@ Commit only source/docs/script deliverables from the task branch. Do not manuall
 
 ## Validation
 
-CI is the source of truth. At the time of writing it classifies changed paths and runs heavy Node/Rust jobs only when non-doc paths require them; inspect [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml) for the current matrix before choosing local commands.
+CI is the source of truth for routine remote guardrails. It classifies changed paths, keeps docs/release-note-only pushes lightweight, and runs source-impacting push checks on Linux only: Node format/lint/TypeScript/Vite build, uninstrumented Vitest, knip, portable harness tooling checks, and Rust format/backend guardrails/clippy/build/tests. Routine push CI intentionally omits coverage and macOS runners.
 
-Useful local commands from the repo root:
+Tauri/build-impacting changes require a local full profile before PR handoff. This includes source, dependency, workflow/build/config/script, or mixed changes. Docs-only, release-note-only, and PR-smoke-asset-only changes are exempt. From the repo root:
+
+```bash
+npm run ci:local-full                  # required full local profile when applicable
+npm run ci:local-full:applicability    # diff origin/main...HEAD and print the rule result
+```
+
+The full local profile verifies Bash 3.2 harness syntax, Rust clippy/build/tests, cargo-udeps, frontend coverage, Rust coverage, and the canonical full Tauri build path. If local prerequisites such as `cargo-llvm-cov`, the udeps toolchain, or `cargo-udeps` are missing, install them and rerun; do not claim the profile passed from partial evidence.
+
+Nightly macOS validation is separate from push CI. The scheduled workflow runs at 02:00 UTC, skips unchanged `main` after the latest successful scheduled validation, retries commits until a scheduled run succeeds, and manual dispatch always runs. The single macOS job performs full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
+
+Useful targeted local commands from the repo root:
 
 ```bash
 git diff --check
@@ -44,7 +55,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 python3 scripts/collect_release_note_fragments.py --check
 ```
 
-For docs-only changes, a normal local set is formatting or targeted Prettier, `git diff --check`, Markdown link/anchor/stale-reference checks, and release-note validation when a fragment is added. Record skipped full-CI jobs as docs-only scope, not as passed.
+For docs-only changes, a normal local set is formatting or targeted Prettier, `git diff --check`, Markdown link/anchor/stale-reference checks, and release-note validation when a fragment is added. Record skipped source, local-full-profile, or nightly-only jobs as not applicable, not as passed.
 
 ## Dev app and smoke evidence
 

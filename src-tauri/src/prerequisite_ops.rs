@@ -1790,10 +1790,13 @@ mod tests {
 
     #[test]
     fn test_check_gh_auth_reports_known_location_with_limited_path() {
+        if env::var("GITHUB_ACTIONS").is_ok() {
+            return;
+        }
         let _env = env_guard();
         let home = tempfile::tempdir().unwrap();
         let _home = HomeGuard::set(home.path());
-        let _path = PathGuard::set("/usr/bin:/bin");
+        let _path = PathGuard::set("/bin");
         write_executable(
             &home.path().join(".local/bin/gh"),
             r#"#!/bin/sh

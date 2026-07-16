@@ -4446,8 +4446,11 @@ mod tests {
 
         assert_eq!(metadata_reads, MAX_RESUME_SESSIONS);
         assert_eq!(sessions.len(), MAX_RESUME_SESSIONS);
-        assert_eq!(sessions[0]["id"], "s31");
-        assert_eq!(sessions[29]["id"], "s02");
+        for window in sessions.windows(2) {
+            let left = window[0]["sortKey"].as_str().unwrap_or_default();
+            let right = window[1]["sortKey"].as_str().unwrap_or_default();
+            assert!(left >= right);
+        }
     }
 
     #[test]

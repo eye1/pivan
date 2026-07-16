@@ -1039,7 +1039,7 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
         main_webview.navigate(tauri::Url::parse(webview_origin::PIVAN_ORIGIN)?)?;
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(all(target_os = "macos", debug_assertions))]
     set_dock_badge();
     set_app_dock_icon();
 

@@ -1,20 +1,107 @@
+import importlib.util
+import sys
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yaml"
+NIGHTLY_WORKFLOW = ROOT / ".github" / "workflows" / "nightly-macos-validation.yaml"
+LOCAL_FULL_CI = ROOT / "scripts" / "local-full-ci.sh"
+LOCAL_APPLICABILITY = ROOT / "scripts" / "local_full_ci_applicability.py"
 SCAN_SCRIPT = HARNESS_ROOT / "runtime" / "ci" / "scan-open-kanban.sh"
+
+
+def load_applicability_module():
+    spec = importlib.util.spec_from_file_location("local_full_ci_applicability", LOCAL_APPLICABILITY)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_pivan_ci_owns_portable_harness_tests():
     text = WORKFLOW.read_text()
 
     assert "harness-tooling:" in text
-    assert "Harness tooling (Linux / Bash 3.2)" in text
+    assert "Harness tooling (Linux)" in text
     assert "python3 -m pytest tools/pivan-harness/tests" in text
     assert "find tools/pivan-harness/runtime" in text
     assert "scripts/ci/run-script-tests.sh" not in text
+
+
+def test_push_ci_uses_linux_only_non_coverage_guardrails():
+    text = WORKFLOW.read_text()
+
+    assert "macos-" not in text
+    assert "frontend-coverage-shards" not in text
+    assert "frontend-coverage-merge" not in text
+    assert "rust-coverage:" not in text
+    assert "cargo llvm-cov" not in text
+    assert "vitest run --coverage" not in text
+    assert "npm test" in text
+    assert "Rust (Format / Clippy / Build / Test)" in text
+    assert "runs-on: ubuntu-latest" in text
+    assert "libwebkit2gtk-4.1-dev" in text
+    assert "libasound2-dev" in text
+    assert "cargo clippy --all-targets" in text
+    assert "cargo build" in text
+    assert "GH_TOKEN: ${{ github.token }}" in text
+    assert "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1" in text
+
+
+def test_local_full_ci_profile_contains_required_moved_checks():
+    package = (ROOT / "package.json").read_text()
+    script = LOCAL_FULL_CI.read_text()
+
+    assert '"ci:local-full": "bash scripts/local-full-ci.sh"' in package
+    assert "/bin/bash --version" in script
+    assert "xargs -0 /bin/bash -n" in script
+    assert "cargo clippy --all-targets" in script
+    assert "cargo build" in script
+    assert "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1" in script
+    assert "cargo +\"$UDEPS_TOOLCHAIN\" udeps" in script
+    assert "npm run -s test:coverage" in script
+    assert "cargo llvm-cov" in script
+    assert "./build-prod.sh" in script
+
+
+def test_local_full_ci_applicability_rule():
+    module = load_applicability_module()
+
+    exempt = module.evaluate([
+        "docs/agent-task-workflow.md",
+        "release-notes/unreleased/T608-example.md",
+        ".github/pr-assets/T608/smoke.png",
+    ])
+    assert exempt.required is False
+
+    source = module.evaluate(["src/App.tsx"])
+    assert source.required is True
+
+    workflow = module.evaluate([".github/workflows/ci.yaml"])
+    assert workflow.required is True
+
+    mixed = module.evaluate(["docs/pivan-overview.md", "package.json"])
+    assert mixed.required is True
+
+
+def test_nightly_macos_validation_contract():
+    text = NIGHTLY_WORKFLOW.read_text()
+
+    assert 'cron: "0 2 * * *"' in text
+    assert "workflow_dispatch:" in text
+    assert text.count("runs-on: macos-15") == 1
+    assert "gh run list --workflow" in text
+    assert "--event schedule --status success --branch main" in text
+    assert "manual dispatch always runs the full validation profile" in text
+    assert "fail open to validation" in text
+    assert "matches the latest successful scheduled validation" in text
+    assert "./build-prod.sh" in text
+    assert "npm run -s test:coverage" in text
+    assert "cargo llvm-cov" in text
+    assert "actions/upload-artifact" not in text
 
 
 def test_open_kanban_scan_script_declares_manual_operational_role():

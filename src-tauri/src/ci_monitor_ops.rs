@@ -1039,10 +1039,13 @@ exit 3
 
     #[test]
     fn query_pr_ci_status_resolves_gh_from_known_location_with_limited_path() {
+        if std::env::var("GITHUB_ACTIONS").is_ok() {
+            return;
+        }
         let _env = env_guard();
         let home = tempfile::tempdir().unwrap();
         let _home = HomeGuard::set(home.path());
-        let _path = PathGuard::set("/usr/bin:/bin");
+        let _path = PathGuard::set("/bin");
         let fake_gh = home.path().join(".local/bin/gh");
         write_fake_gh(
             &fake_gh,

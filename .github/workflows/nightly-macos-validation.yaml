@@ -1,0 +1,180 @@
+# Nightly macOS validation — Pivan
+# Runs the expensive macOS Tauri/coverage profile only when main advanced since
+# the latest successful scheduled validation, while manual dispatch always runs.
+
+name: Nightly macOS Validation
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos-validation:
+    name: macOS Tauri / Coverage
+    runs-on: macos-15
+    steps:
+      - id: gate
+        name: Decide whether scheduled validation is needed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          CURRENT_SHA: ${{ github.sha }}
+          WORKFLOW_FILE: nightly-macos-validation.yaml
+        run: |
+          set -euo pipefail
+
+          emit_run() {
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "reason=$1" >> "$GITHUB_OUTPUT"
+            echo "### Nightly macOS validation" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Decision: run validation" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Reason: $1" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          emit_skip() {
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "reason=$1" >> "$GITHUB_OUTPUT"
+            echo "### Nightly macOS validation" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Decision: skip expensive validation" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Reason: $1" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            emit_run "manual dispatch always runs the full validation profile"
+            exit 0
+          fi
+
+          runs_json="$(gh run list --workflow "$WORKFLOW_FILE" --event schedule --status success --branch main --limit 20 --json databaseId,headSha,createdAt 2>/tmp/nightly-gh-run-list.err || true)"
+          if [ -z "$runs_json" ]; then
+            reason="could not query prior successful scheduled runs; fail open to validation"
+            if [ -s /tmp/nightly-gh-run-list.err ]; then
+              reason="$reason ($(head -n 1 /tmp/nightly-gh-run-list.err))"
+            fi
+            emit_run "$reason"
+            exit 0
+          fi
+
+          export RUNS_JSON="$runs_json"
+          status=0
+          previous_sha="$(python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          try:
+              runs = json.loads(os.environ.get("RUNS_JSON", ""))
+          except json.JSONDecodeError:
+              sys.exit(2)
+          for run in runs:
+              head_sha = run.get("headSha") or ""
+              if head_sha:
+                  print(head_sha)
+                  sys.exit(0)
+          sys.exit(1)
+          PY
+          )" || status=$?
+          if [ "$status" -eq 2 ]; then
+            emit_run "could not parse prior successful scheduled runs; fail open to validation"
+            exit 0
+          fi
+          if [ "$status" -eq 1 ] || [ -z "$previous_sha" ]; then
+            emit_run "no prior successful scheduled validation SHA found"
+            exit 0
+          fi
+
+          if [ "$previous_sha" = "$CURRENT_SHA" ]; then
+            emit_skip "main HEAD $CURRENT_SHA matches the latest successful scheduled validation"
+            exit 0
+          fi
+
+          emit_run "main advanced from latest successful scheduled validation $previous_sha to $CURRENT_SHA"
+
+      - uses: actions/checkout@v6
+        if: ${{ steps.gate.outputs.should_run == 'true' }}
+
+      - name: Remove preloaded untrusted aws/tap
+        if: ${{ steps.gate.outputs.should_run == 'true' }}
+        run: |
+          if brew tap | grep -Fxq 'aws/tap'; then
+            brew untap aws/tap
+          fi
+
+      - uses: actions/setup-node@v6
+        if: ${{ steps.gate.outputs.should_run == 'true' }}
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        if: ${{ steps.gate.outputs.should_run == 'true' }}
+        with:
+          toolchain: stable
+          components: llvm-tools-preview
+          rust-src-dir: src-tauri
+
+      - uses: taiki-e/install-action@cargo-llvm-cov
+        if: ${{ steps.gate.outputs.should_run == 'true' }}
+
+      - name: Install npm dependencies
+        if: ${{ steps.gate.outputs.should_run == 'true' }}
+        run: npm ci --no-audit --no-fund
+
+      - name: Full unsigned Tauri build
+        if: ${{ steps.gate.outputs.should_run == 'true' }}
+        run: ./build-prod.sh
+
+      - name: Frontend coverage
+        if: ${{ steps.gate.outputs.should_run == 'true' }}
+        run: npm run -s test:coverage
+
+      - name: Rust coverage
+        if: ${{ steps.gate.outputs.should_run == 'true' }}
+        env:
+          RUST_TEST_THREADS: 1
+        run: cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json
+
+      - name: Coverage summary
+        if: ${{ steps.gate.outputs.should_run == 'true' && success() }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+
+          print("### macOS Tauri / Coverage  :white_check_mark:")
+          print()
+          print("| Check | Result |")
+          print("|-------|--------|")
+          print("| Full unsigned Tauri build | :white_check_mark: Passed |")
+
+          with open("coverage/coverage-summary.json", encoding="utf-8") as f:
+              frontend = json.load(f)["total"]
+          with open("rust-coverage-summary.json", encoding="utf-8") as f:
+              rust = json.load(f)["data"][0]["totals"]
+
+          def frontend_row(label, key):
+              item = frontend[key]
+              return f"| Frontend {label} | {item['pct']:.2f}% ({item['covered']}/{item['total']}) |"
+
+          def rust_row(label, key):
+              item = rust[key]
+              return f"| Rust {label} | {item['percent']:.2f}% ({item['covered']}/{item['count']}) |"
+
+          print(frontend_row("lines", "lines"))
+          print(frontend_row("statements", "statements"))
+          print(frontend_row("functions", "functions"))
+          print(frontend_row("branches", "branches"))
+          print(rust_row("regions", "regions"))
+          print(rust_row("lines", "lines"))
+          PY
