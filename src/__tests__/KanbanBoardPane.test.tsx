@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { useState } from "react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
@@ -193,6 +193,10 @@ describe("KanbanBoardPane", () => {
     localStorage.clear();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("labels the current-user filter group as Assignee and gives Epics more desktop width than Lanes", () => {
     renderBoardWithEditorToolbar({
       workspace: makePivanWorkspaceWithTasks([], {
@@ -205,9 +209,11 @@ describe("KanbanBoardPane", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
 
-    expect(screen.getByRole("group", { name: "Assignee" })).toBeDefined();
+    const assigneeGroup = screen.getByRole("group", { name: "Assignee" });
+    expect(assigneeGroup).toBeDefined();
     expect(screen.queryByText("Current user")).toBeNull();
-    expect(screen.getByLabelText("My tasks")).toBeDefined();
+    expect(within(assigneeGroup).getByLabelText("My tasks")).toBeDefined();
+    expect(within(assigneeGroup).getByLabelText("Task age")).toBeDefined();
 
     const css = readFileSync(resolve(__dirname, "../styles/100-kanban.css"), "utf-8");
     const filterPanelRule = css.match(/\.kanban-filter-panel\s*\{[^}]*\}/)?.[0] ?? "";
@@ -479,6 +485,56 @@ describe("KanbanBoardPane", () => {
     await waitFor(() => {
       expect(localStorage.getItem("pivan.kanban-filters")).not.toContain("selectedStatuses");
     });
+  });
+
+  it("defaults the task age filter to recent tasks and lets Show all reveal older or undated cards", async () => {
+    const workspace = makePivanWorkspaceWithTasks([
+      makeTaskSummary({ id: "T001", slug: "recent-task", createdDate: "2099-01-01" }),
+      makeTaskSummary({ id: "T002", slug: "old-task", createdDate: "2000-01-01" }),
+      makeTaskSummary({ id: "T003", slug: "undated-task", createdDate: null }),
+    ]);
+
+    renderBoardWithEditorToolbar({
+      workspace,
+      selectedTaskPath: null,
+      onOpenTask,
+      onOpenArtifact,
+    });
+
+    expect(screen.getByText("recent-task")).toBeDefined();
+    expect(screen.queryByText("old-task")).toBeNull();
+    expect(screen.queryByText("undated-task")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    expect(screen.getByLabelText("Task age")).toHaveValue("7d");
+    await waitFor(() => {
+      expect(localStorage.getItem("pivan.kanban-filters")).toContain('"taskAgeFilter":"7d"');
+    });
+
+    fireEvent.change(screen.getByLabelText("Task age"), { target: { value: "all" } });
+
+    expect(screen.getByText("old-task")).toBeDefined();
+    expect(screen.getByText("undated-task")).toBeDefined();
+    await waitFor(() => {
+      expect(localStorage.getItem("pivan.kanban-filters")).toContain('"taskAgeFilter":"all"');
+    });
+  });
+
+  it("explains when the age filter hides every matching card", () => {
+    const workspace = makePivanWorkspaceWithTasks([
+      makeTaskSummary({ id: "T001", slug: "old-task", createdDate: "2000-01-01" }),
+    ]);
+
+    renderBoardWithEditorToolbar({
+      workspace,
+      selectedTaskPath: null,
+      onOpenTask,
+      onOpenArtifact,
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Task age is limited to Last 7 days; choose Show all to include older or undated tasks.",
+    );
   });
 
   it("renders explicit kanban metadata and detail rail sections", () => {

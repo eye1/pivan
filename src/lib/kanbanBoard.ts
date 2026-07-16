@@ -9,6 +9,7 @@ import { isActiveTask, isDoneTask } from "../parsers/status-helpers";
 import { isTaskCreationFinalized } from "./taskCreationState";
 
 export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "integrate" | "done";
+export type KanbanTaskAgeFilterValue = "7d" | "14d" | "30d" | "all";
 
 export type KanbanLane = {
   id: KanbanLaneId;
@@ -24,6 +25,14 @@ export const KANBAN_LANES: KanbanLane[] = [
   { id: "integrate", title: "Integrate", description: "Merge, build, deploy, and release gates" },
   { id: "done", title: "Done", description: "Accepted, closed, or cancelled" },
 ];
+
+const KANBAN_TASK_AGE_FILTER_DAYS: Record<Exclude<KanbanTaskAgeFilterValue, "all">, number> = {
+  "7d": 7,
+  "14d": 14,
+  "30d": 30,
+};
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 type KanbanCardStatus = "todo" | "active" | "done";
 
@@ -355,6 +364,26 @@ export function isKanbanCardAssociatedWithCurrentUser(
 
   const createdBy = normalizeKanbanUserName(card.task.createdBy);
   return createdBy === normalizedCurrentUser;
+}
+
+function parseTaskCreatedTime(value: string | null | undefined) {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  const timestamp = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? Date.parse(`${trimmed}T00:00:00Z`)
+    : Date.parse(trimmed);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+export function isKanbanCardVisibleForTaskAge(
+  card: Pick<KanbanCard, "task">,
+  taskAgeFilter: KanbanTaskAgeFilterValue,
+  nowMs = Date.now(),
+) {
+  if (taskAgeFilter === "all") return true;
+  const createdTime = parseTaskCreatedTime(card.task.createdDate);
+  if (createdTime === null) return false;
+  return createdTime >= nowMs - KANBAN_TASK_AGE_FILTER_DAYS[taskAgeFilter] * MS_PER_DAY;
 }
 
 function deriveOverlays({

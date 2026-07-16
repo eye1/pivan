@@ -4,6 +4,7 @@ import {
   deriveKanbanCards,
   groupKanbanCardsByLane,
   isKanbanCardAssociatedWithCurrentUser,
+  isKanbanCardVisibleForTaskAge,
   KANBAN_LANES,
   type KanbanCard,
   type KanbanLaneId,
@@ -30,8 +31,11 @@ import {
 import {
   ALL_LANE_IDS,
   allEpicIds,
+  DEFAULT_KANBAN_TASK_AGE_FILTER,
+  KANBAN_TASK_AGE_FILTER_OPTIONS,
   loadKanbanFilterPrefs,
   normalizePersistedLaneIds,
+  normalizePersistedTaskAgeFilter,
   persistKanbanFilterPrefs,
   toggleValue,
   type ApplyTransitionHandler,
@@ -82,6 +86,11 @@ export function KanbanBoardPane({
     () => persistedFilters.epicFilterTouched ?? false,
   );
   const [myTasksOnly, setMyTasksOnly] = useState(() => persistedFilters.myTasksOnly ?? false);
+  const [taskAgeFilter, setTaskAgeFilter] = useState(
+    () =>
+      normalizePersistedTaskAgeFilter(persistedFilters.taskAgeFilter) ??
+      DEFAULT_KANBAN_TASK_AGE_FILTER,
+  );
   const defaultQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
   const defaultReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
   const defaultDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
@@ -107,8 +116,16 @@ export function KanbanBoardPane({
       filtersCollapsed,
       epicFilterTouched,
       myTasksOnly,
+      taskAgeFilter,
     });
-  }, [epicFilterTouched, filtersCollapsed, myTasksOnly, selectedEpicIds, selectedLaneIds]);
+  }, [
+    epicFilterTouched,
+    filtersCollapsed,
+    myTasksOnly,
+    selectedEpicIds,
+    selectedLaneIds,
+    taskAgeFilter,
+  ]);
 
   useEffect(() => {
     if (!onFilterToolbarStateChange) return;
@@ -201,7 +218,7 @@ export function KanbanBoardPane({
   const myTasksUnavailable = !currentUserName;
   const myTasksActive = myTasksOnly && !myTasksUnavailable;
 
-  const filteredCards = useMemo(
+  const preAgeFilteredCards = useMemo(
     () =>
       allCards.filter(
         (card) =>
@@ -210,6 +227,10 @@ export function KanbanBoardPane({
           (!myTasksActive || isKanbanCardAssociatedWithCurrentUser(card, currentUserName)),
       ),
     [allCards, currentUserName, effectiveSelectedEpicIds, myTasksActive, selectedLaneIds],
+  );
+  const filteredCards = useMemo(
+    () => preAgeFilteredCards.filter((card) => isKanbanCardVisibleForTaskAge(card, taskAgeFilter)),
+    [preAgeFilteredCards, taskAgeFilter],
   );
   const groupedCards = useMemo(() => groupKanbanCardsByLane(filteredCards), [filteredCards]);
   const visibleLanes = useMemo(
@@ -228,6 +249,18 @@ export function KanbanBoardPane({
     () => allCards.find((card) => card.task.path === startDialogTaskPath) ?? null,
     [allCards, startDialogTaskPath],
   );
+  const selectedAgeFilterOption =
+    KANBAN_TASK_AGE_FILTER_OPTIONS.find((option) => option.value === taskAgeFilter) ??
+    KANBAN_TASK_AGE_FILTER_OPTIONS[0];
+  const ageFilterActive = taskAgeFilter !== "all";
+  const ageFilterHidesAllCards = ageFilterActive && preAgeFilteredCards.length > 0;
+  const emptyBoardMessage = ageFilterHidesAllCards
+    ? myTasksActive
+      ? `No Kanban cards match My tasks, the current Epic/Lane filters, and ${selectedAgeFilterOption.label} task age. Choose Show all to include older or undated tasks.`
+      : `No Kanban cards match the current filters. Task age is limited to ${selectedAgeFilterOption.label}; choose Show all to include older or undated tasks.`
+    : myTasksActive
+      ? "No Kanban cards match My tasks and the current Epic/Lane filters."
+      : "No Kanban cards match the current filters. Clear filters to bring cards back.";
 
   function openTransition(card: KanbanCard, draft?: KanbanTransitionDraft) {
     setTransitionError(null);
@@ -392,29 +425,49 @@ export function KanbanBoardPane({
           </fieldset>
           <fieldset className="kanban-filter-group kanban-filter-group--assignee">
             <legend>Assignee</legend>
-            <div className="kanban-filter-row">
-              <KanbanFilterToggle
-                label="My tasks"
-                ariaLabel="My tasks"
-                checked={myTasksOnly && !myTasksUnavailable}
-                disabled={myTasksUnavailable}
-                onChange={() => setMyTasksOnly((value) => !value)}
-              />
+            <div className="kanban-filter-stack">
+              <div className="kanban-filter-row">
+                <KanbanFilterToggle
+                  label="My tasks"
+                  ariaLabel="My tasks"
+                  checked={myTasksOnly && !myTasksUnavailable}
+                  disabled={myTasksUnavailable}
+                  onChange={() => setMyTasksOnly((value) => !value)}
+                />
+              </div>
+              <label className="kanban-filter-select-label">
+                <span>Task age</span>
+                <select
+                  aria-label="Task age"
+                  value={taskAgeFilter}
+                  onChange={(event) =>
+                    setTaskAgeFilter(
+                      normalizePersistedTaskAgeFilter(event.target.value) ??
+                        DEFAULT_KANBAN_TASK_AGE_FILTER,
+                    )
+                  }
+                >
+                  {KANBAN_TASK_AGE_FILTER_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             {myTasksUnavailable ? (
               <p className="kanban-filter-help">
                 {`My tasks is unavailable: ${currentUserError ?? "git config user.name is not set for this workspace"}.`}
               </p>
             ) : null}
+            <p className="kanban-filter-help">{selectedAgeFilterOption.description}.</p>
           </fieldset>
         </div>
       ) : null}
 
       {filteredCards.length === 0 ? (
         <p className="kanban-empty-board" role="status">
-          {myTasksActive
-            ? "No Kanban cards match My tasks and the current Epic/Lane filters."
-            : "No Kanban cards match the current filters. Clear filters to bring cards back."}
+          {emptyBoardMessage}
         </p>
       ) : null}
 

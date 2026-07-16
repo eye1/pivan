@@ -1,4 +1,4 @@
-use chrono::DateTime;
+use chrono::{DateTime, NaiveDate};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -270,6 +270,11 @@ pub(crate) fn read_task_created_by(checklist_path: &Path) -> Option<String> {
     parse_task_created_by(&content)
 }
 
+pub(crate) fn read_task_created_date(checklist_path: &Path) -> Option<String> {
+    let content = fs::read_to_string(checklist_path).ok()?;
+    parse_task_created_date(&content)
+}
+
 fn parse_task_created_by(content: &str) -> Option<String> {
     content.lines().find_map(|line| {
         let (label, value) = parse_field_line(line.trim())?;
@@ -279,6 +284,29 @@ fn parse_task_created_by(content: &str) -> Option<String> {
             None
         }
     })
+}
+
+fn parse_task_created_date(content: &str) -> Option<String> {
+    content.lines().find_map(|line| {
+        let (label, value) = parse_field_line(line.trim())?;
+        if !matches!(label.as_str(), "created" | "created at" | "created date") {
+            return None;
+        }
+        normalize_task_created_date(&value)
+    })
+}
+
+fn normalize_task_created_date(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(timestamp) = DateTime::parse_from_rfc3339(trimmed) {
+        return Some(timestamp.to_rfc3339());
+    }
+    NaiveDate::parse_from_str(trimmed, "%Y-%m-%d")
+        .ok()
+        .map(|date| date.format("%Y-%m-%d").to_string())
 }
 
 fn parse_task_creation_state_marker(content: &str) -> Option<String> {
@@ -745,6 +773,50 @@ mod tests {
         )
         .unwrap();
         assert!(read_task_created_by(&checklist).is_none());
+    }
+
+    #[test]
+    fn test_read_task_created_date_reads_explicit_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let checklist = dir.path().join("checklist.md");
+        fs::write(
+            &checklist,
+            "## Status: 🟡 Not started\n**Created:** 2026-07-16\n",
+        )
+        .unwrap();
+        assert_eq!(
+            read_task_created_date(&checklist).as_deref(),
+            Some("2026-07-16")
+        );
+
+        fs::write(
+            &checklist,
+            "## Status: 🟡 Not started\n**Created at:** 2026-07-16T10:15:00Z\n",
+        )
+        .unwrap();
+        assert_eq!(
+            read_task_created_date(&checklist).as_deref(),
+            Some("2026-07-16T10:15:00+00:00")
+        );
+    }
+
+    #[test]
+    fn test_read_task_created_date_absent_or_invalid() {
+        let dir = tempfile::tempdir().unwrap();
+        let checklist = dir.path().join("checklist.md");
+        fs::write(
+            &checklist,
+            "## Status: 🟡 Not started\n**Created by:** Kanban Agent\n",
+        )
+        .unwrap();
+        assert!(read_task_created_date(&checklist).is_none());
+
+        fs::write(
+            &checklist,
+            "## Status: 🟡 Not started\n**Created:** not-a-date\n",
+        )
+        .unwrap();
+        assert!(read_task_created_date(&checklist).is_none());
     }
 
     #[test]

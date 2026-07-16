@@ -43,6 +43,31 @@
   flex-wrap: wrap;
 }
 
+.kanban-filter-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.kanban-filter-select-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.kanban-filter-select-label select {
+  min-width: 130px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 4px 6px;
+  background: rgba(57, 59, 64, 0.72);
+  color: var(--text-main);
+  font-size: 11px;
+}
+
 .kanban-filter-button,
 .kanban-filter-toggle {
   display: inline-flex;

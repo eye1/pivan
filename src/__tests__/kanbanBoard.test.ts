@@ -3,6 +3,7 @@ import {
   deriveKanbanCards,
   groupKanbanCardsByLane,
   isKanbanCardAssociatedWithCurrentUser,
+  isKanbanCardVisibleForTaskAge,
 } from "../lib/kanbanBoard";
 import {
   makeEpicSummary,
@@ -370,6 +371,24 @@ describe("kanbanBoard derivation", () => {
     expect(isKanbanCardAssociatedWithCurrentUser(createdCard!, "Kanban Agent")).toBe(true);
     expect(isKanbanCardAssociatedWithCurrentUser(otherCard!, "Kanban Agent")).toBe(false);
     expect(isKanbanCardAssociatedWithCurrentUser(createdCard!, null)).toBe(false);
+  });
+
+  it("treats undated or stale tasks as old for bounded age filters", () => {
+    const [recentCard, oldCard, undatedCard] = deriveKanbanCards([
+      makeEpicSummary({
+        tasks: [
+          makeTaskSummary({ id: "T001", createdDate: "2026-07-14" }),
+          makeTaskSummary({ id: "T002", createdDate: "2026-07-01" }),
+          makeTaskSummary({ id: "T003", createdDate: null }),
+        ],
+      }),
+    ]);
+    const nowMs = Date.parse("2026-07-16T12:00:00Z");
+
+    expect(isKanbanCardVisibleForTaskAge(recentCard!, "7d", nowMs)).toBe(true);
+    expect(isKanbanCardVisibleForTaskAge(oldCard!, "7d", nowMs)).toBe(false);
+    expect(isKanbanCardVisibleForTaskAge(undatedCard!, "7d", nowMs)).toBe(false);
+    expect(isKanbanCardVisibleForTaskAge(undatedCard!, "all", nowMs)).toBe(true);
   });
 
   it("groups cards by all lanes with empty lane arrays", () => {

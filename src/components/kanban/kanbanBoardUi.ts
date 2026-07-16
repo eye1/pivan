@@ -4,6 +4,7 @@ import {
   getKanbanLaneTitle,
   type KanbanCard,
   type KanbanLaneId,
+  type KanbanTaskAgeFilterValue,
 } from "../../lib/kanbanBoard";
 import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../../lib/kanbanScheduler";
 import type {
@@ -21,6 +22,7 @@ export interface KanbanFilterPrefs {
   filtersCollapsed: boolean;
   epicFilterTouched: boolean;
   myTasksOnly: boolean;
+  taskAgeFilter: KanbanTaskAgeFilterValue;
 }
 
 export type ApplyTransitionHandler = (
@@ -54,6 +56,17 @@ export function toggleValue<T>(values: T[], value: T) {
 }
 
 export const ALL_LANE_IDS = KANBAN_LANES.map((lane) => lane.id);
+export const DEFAULT_KANBAN_TASK_AGE_FILTER: KanbanTaskAgeFilterValue = "7d";
+export const KANBAN_TASK_AGE_FILTER_OPTIONS: Array<{
+  value: KanbanTaskAgeFilterValue;
+  label: string;
+  description: string;
+}> = [
+  { value: "7d", label: "Last 7 days", description: "Show tasks created in the last 7 days" },
+  { value: "14d", label: "Last 14 days", description: "Show tasks created in the last 14 days" },
+  { value: "30d", label: "Last 30 days", description: "Show tasks created in the last 30 days" },
+  { value: "all", label: "Show all", description: "Include older and undated tasks" },
+];
 
 export function allEpicIds(workspace: WorkspaceSummary | null) {
   return workspace?.epics.map((epic) => epic.id) ?? [];
@@ -75,6 +88,12 @@ export function normalizePersistedLaneIds(value: unknown): KanbanLaneId[] | null
     ALL_LANE_IDS.includes(lane as KanbanLaneId),
   );
   return supported.length > 0 ? supported : ALL_LANE_IDS;
+}
+
+export function normalizePersistedTaskAgeFilter(value: unknown): KanbanTaskAgeFilterValue | null {
+  return KANBAN_TASK_AGE_FILTER_OPTIONS.some((option) => option.value === value)
+    ? (value as KanbanTaskAgeFilterValue)
+    : null;
 }
 
 export function persistKanbanFilterPrefs(prefs: KanbanFilterPrefs) {

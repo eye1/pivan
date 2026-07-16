@@ -9,8 +9,8 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::{
     task_metadata::{
-        find_latest_version_name, read_task_created_by, read_task_creation_state,
-        read_task_kanban_metadata, read_task_status,
+        find_latest_version_name, read_task_created_by, read_task_created_date,
+        read_task_creation_state, read_task_kanban_metadata, read_task_status,
     },
     EpicSummary, FileSearchResult, FileTreeEntry, LockInfo, RepoSummary, TaskSummary,
     WorkspaceCurrentUser, WorkspaceSummary, MAX_FILE_SIZE,
@@ -1720,6 +1720,11 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
         } else {
             None
         };
+        let created_date = if has_checklist {
+            read_task_created_date(&checklist_path)
+        } else {
+            None
+        };
 
         tasks.push(TaskSummary {
             id,
@@ -1732,6 +1737,7 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
             progress_percent,
             task_creation_state,
             created_by,
+            created_date,
             goal_text,
             whats_left_text,
             notes_text,
@@ -2194,7 +2200,7 @@ mod tests {
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(
             task_dir.join("checklist.md"),
-            "## Status: 🟡 Not started\n**Created by:** Kanban Agent\n**Progress:** 0%\n",
+            "## Status: 🟡 Not started\n**Created by:** Kanban Agent\n**Created:** 2026-07-16\n**Progress:** 0%\n",
         )
         .unwrap();
 
@@ -2202,6 +2208,10 @@ mod tests {
         assert_eq!(
             summary.epics[0].tasks[0].created_by.as_deref(),
             Some("Kanban Agent")
+        );
+        assert_eq!(
+            summary.epics[0].tasks[0].created_date.as_deref(),
+            Some("2026-07-16")
         );
     }
 
