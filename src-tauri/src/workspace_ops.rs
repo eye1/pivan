@@ -32,7 +32,7 @@ const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan worksp
 include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"));
 
 const TEMPLATE_REQUIRED_ROOT_FILES: &[&str] = &["AGENTS.md", ".gitignore"];
-const TEMPLATE_REQUIRED_PREFIXES: &[&str] = &[".agents/"];
+const TEMPLATE_REQUIRED_PREFIXES: &[&str] = &[".agents/", "docs/"];
 const TEMPLATE_EXTRA_INFO_PREFIXES: &[&str] = &[".agents", ".githooks"];
 
 #[derive(Clone, Serialize)]
@@ -2427,6 +2427,8 @@ mod tests {
         assert!(target.join("AGENTS.md").is_file());
         assert!(target.join(".agents/skills/bash-cli/SKILL.md").is_file());
         assert!(target.join(".agents/skills/rh-task/SKILL.md").is_file());
+        assert!(target.join("docs/kanban-json-schema.md").is_file());
+        assert!(target.join("docs/kanban.schema.json").is_file());
         assert!(target
             .join("epics/E0001-harness-improvements/INDEX.md")
             .is_file());
@@ -2494,11 +2496,13 @@ mod tests {
         write_required_template_files(dir.path());
         fs::remove_file(dir.path().join("AGENTS.md")).unwrap();
         fs::remove_file(dir.path().join(".agents/skills/bash-cli/SKILL.md")).unwrap();
+        fs::remove_file(dir.path().join("docs/kanban-json-schema.md")).unwrap();
         fs::write(
             dir.path().join(".agents/skills/rh-task/SKILL.md"),
             "old task skill",
         )
         .unwrap();
+        fs::write(dir.path().join("docs/kanban.schema.json"), "old schema").unwrap();
 
         let report = check_workspace_template_drift(dir.path());
 
@@ -2509,10 +2513,16 @@ mod tests {
         assert!(report
             .missing_required_files
             .contains(&".agents/skills/bash-cli/SKILL.md".to_string()));
-        assert_eq!(
-            report.changed_required_files,
-            vec![".agents/skills/rh-task/SKILL.md".to_string()]
-        );
+        assert!(report
+            .missing_required_files
+            .contains(&"docs/kanban-json-schema.md".to_string()));
+        assert_eq!(report.changed_required_files.len(), 2);
+        assert!(report
+            .changed_required_files
+            .contains(&".agents/skills/rh-task/SKILL.md".to_string()));
+        assert!(report
+            .changed_required_files
+            .contains(&"docs/kanban.schema.json".to_string()));
     }
 
     #[test]
