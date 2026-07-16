@@ -241,7 +241,7 @@ describe("gitThunks", () => {
     expect(store.getState().git.isGitSyncRunning).toBe(false);
   });
 
-  it("flushPendingGitSync keeps paths pending and pushes a notification on failure", async () => {
+  it("flushPendingGitSync keeps paths pending and routes failure to the toolbar git diagnostic", async () => {
     mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error("push failed"));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
@@ -250,9 +250,13 @@ describe("gitThunks", () => {
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
 
     expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
-    expect(store.getState().uiPrefs.notifications[0]?.message).toBe(
-      "Pi git sync failed: push failed",
-    );
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      source: "pi-turn-done",
+      severity: "error",
+      message: "Pi git sync failed: push failed",
+      retryable: false,
+    });
   });
 
   it("flushPendingGitSync suppresses the first transient dirty-rebase failure", async () => {
@@ -268,7 +272,25 @@ describe("gitThunks", () => {
     expect(mockListAllGitChanges).toHaveBeenCalledTimes(1);
   });
 
-  it("flushPendingGitSync shows one auto-dismissing info toast for repeated dirty-rebase failures", async () => {
+  it("flushPendingGitSync routes repeated index.lock failures to the toolbar git diagnostic", async () => {
+    mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error(INDEX_LOCK_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      source: "pi-turn-done",
+      severity: "info",
+      message: expect.stringContaining(".git/index.lock"),
+      retryable: true,
+    });
+  });
+
+  it("flushPendingGitSync routes repeated dirty-rebase failures to the toolbar git diagnostic", async () => {
     mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error(DIRTY_REBASE_ERROR));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
@@ -278,20 +300,21 @@ describe("gitThunks", () => {
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
 
-    const notifications = store.getState().uiPrefs.notifications;
-    expect(notifications).toHaveLength(1);
-    expect(notifications[0]).toMatchObject({
-      type: "info",
-      autoDismissMs: 8000,
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    const diagnostic = store.getState().git.currentGitSyncDiagnostic;
+    expect(diagnostic).toMatchObject({
+      source: "pi-turn-done",
+      severity: "info",
+      retryable: true,
     });
-    expect(notifications[0]?.message).toContain("temporarily busy with local changes");
-    expect(notifications[0]?.message).toContain("Pivan will retry automatically");
-    expect(notifications[0]?.message.toLowerCase()).not.toContain("stash");
-    expect(notifications[0]?.message.toLowerCase()).not.toContain("discard");
-    expect(notifications[0]?.message.toLowerCase()).not.toContain("force");
+    expect(diagnostic?.message).toContain("temporarily busy with local changes");
+    expect(diagnostic?.detail).toContain("Pivan will retry automatically");
+    expect(diagnostic?.detail?.toLowerCase()).not.toContain("stash");
+    expect(diagnostic?.detail?.toLowerCase()).not.toContain("discard");
+    expect(diagnostic?.detail?.toLowerCase()).not.toContain("force");
   });
 
-  it("flushPendingGitSync resets dirty-rebase suppression and clears transient notice after success", async () => {
+  it("flushPendingGitSync resets dirty-rebase suppression and clears transient diagnostic after success", async () => {
     mockSyncWorkspaceOnPiTurnDone
       .mockRejectedValueOnce(new Error(DIRTY_REBASE_ERROR))
       .mockRejectedValueOnce(new Error(DIRTY_REBASE_ERROR))
@@ -303,14 +326,19 @@ describe("gitThunks", () => {
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
-    expect(store.getState().uiPrefs.notifications).toHaveLength(1);
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      source: "pi-turn-done",
+      severity: "info",
+    });
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
     expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
 
     store.dispatch(gitSyncPathMarked("/ws/trace.md"));
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
     expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
   });
 
   it("flushPendingGitSync preserves persistent errors for non-transient failures after a transient episode", async () => {
@@ -324,16 +352,16 @@ describe("gitThunks", () => {
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
-    expect(store.getState().uiPrefs.notifications).toHaveLength(1);
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({ severity: "info" });
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
 
-    expect(store.getState().uiPrefs.notifications).toEqual([
-      expect.objectContaining({
-        type: "error",
-        message: "Pi git sync failed: push failed",
-      }),
-    ]);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      source: "pi-turn-done",
+      severity: "error",
+      message: "Pi git sync failed: push failed",
+    });
   });
 
   it("runHarnessGitCleanup invokes native harness cleanup, pulls origin, and refreshes workspace state", async () => {
@@ -364,11 +392,16 @@ describe("gitThunks", () => {
 
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
 
-    expect(store.getState().uiPrefs.notifications[0]?.message).toContain(
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      source: "harness-cleanup",
+      severity: "warning",
+    });
+    expect(store.getState().git.currentGitSyncDiagnostic?.message).toContain(
       "native pull stopped because local dirty files could be overwritten",
     );
-    expect(store.getState().uiPrefs.notifications[0]?.message).toContain("operator-notes.md");
-    expect(store.getState().uiPrefs.notifications[0]?.message).toContain("Next: Review");
+    expect(store.getState().git.currentGitSyncDiagnostic?.message).toContain("operator-notes.md");
+    expect(store.getState().git.currentGitSyncDiagnostic?.message).toContain("Next: Review");
   });
 
   it("runHarnessGitCleanup keeps safe auto-resolved pull messages quiet", async () => {
@@ -410,7 +443,7 @@ describe("gitThunks", () => {
     expect(mockListAllGitChanges).toHaveBeenCalledTimes(1);
   });
 
-  it("runHarnessGitCleanup shows one auto-dismissing info toast for persistent index.lock cleanup failures", async () => {
+  it("runHarnessGitCleanup routes persistent index.lock cleanup failures to the toolbar git diagnostic", async () => {
     mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error(INDEX_LOCK_ERROR));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
@@ -419,15 +452,16 @@ describe("gitThunks", () => {
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/trace.md" }));
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/checklist.md" }));
 
-    const notifications = store.getState().uiPrefs.notifications;
-    expect(notifications).toHaveLength(1);
-    expect(notifications[0]).toMatchObject({
-      type: "info",
-      autoDismissMs: 8000,
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    const diagnostic = store.getState().git.currentGitSyncDiagnostic;
+    expect(diagnostic).toMatchObject({
+      source: "harness-cleanup",
+      severity: "info",
+      retryable: true,
     });
-    expect(notifications[0]?.message).toContain("Another Git process");
-    expect(notifications[0]?.message).toContain("Pivan will retry automatically");
-    expect(notifications[0]?.message.toLowerCase()).not.toContain("remove");
+    expect(diagnostic?.message).toContain("Another Git process");
+    expect(diagnostic?.detail).toContain("Pivan will retry automatically");
+    expect(diagnostic?.detail?.toLowerCase()).not.toContain("remove");
   });
 
   it("runHarnessGitCleanup resets index.lock suppression after a successful cleanup", async () => {
@@ -458,7 +492,7 @@ describe("gitThunks", () => {
     expect(mockListAllGitChanges).toHaveBeenCalledTimes(1);
   });
 
-  it("runHarnessGitCleanup shows one auto-dismissing info toast for persistent unpushed-commit cleanup failures", async () => {
+  it("runHarnessGitCleanup routes persistent unpushed-commit cleanup failures to the toolbar git diagnostic", async () => {
     mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error(UNPUSHED_COMMITS_ERROR));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
@@ -467,17 +501,18 @@ describe("gitThunks", () => {
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/trace.md" }));
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/checklist.md" }));
 
-    const notifications = store.getState().uiPrefs.notifications;
-    expect(notifications).toHaveLength(1);
-    expect(notifications[0]).toMatchObject({
-      type: "info",
-      autoDismissMs: 8000,
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    const diagnostic = store.getState().git.currentGitSyncDiagnostic;
+    expect(diagnostic).toMatchObject({
+      source: "harness-cleanup",
+      severity: "info",
+      retryable: true,
     });
-    expect(notifications[0]?.message).toContain("unpushed local commit");
-    expect(notifications[0]?.message).toContain("Pivan will retry automatically");
-    expect(notifications[0]?.message.toLowerCase()).not.toContain("force-push");
-    expect(notifications[0]?.message.toLowerCase()).not.toContain("rebase");
-    expect(notifications[0]?.message.toLowerCase()).not.toContain("discard");
+    expect(diagnostic?.message).toContain("unpushed local commit");
+    expect(diagnostic?.detail).toContain("Pivan will retry automatically");
+    expect(diagnostic?.detail?.toLowerCase()).not.toContain("force-push");
+    expect(diagnostic?.detail?.toLowerCase()).not.toContain("rebase");
+    expect(diagnostic?.detail?.toLowerCase()).not.toContain("discard");
   });
 
   it("runHarnessGitCleanup resets unpushed-commit suppression after a successful cleanup", async () => {
@@ -519,17 +554,18 @@ describe("gitThunks", () => {
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
 
-    const notifications = store.getState().uiPrefs.notifications;
-    expect(notifications).toHaveLength(1);
-    expect(notifications[0]).toMatchObject({
-      type: "error",
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    const diagnostic = store.getState().git.currentGitSyncDiagnostic;
+    expect(diagnostic).toMatchObject({
+      source: "harness-cleanup",
+      severity: "error",
+      retryable: false,
     });
-    expect(notifications[0]).not.toHaveProperty("autoDismissMs");
-    expect(notifications[0]?.message).toContain("primary Pivan checkout has local changes");
-    expect(notifications[0]?.message).toContain("retried the cleanup several times");
-    expect(notifications[0]?.message).toContain("commit or move the local changes");
-    expect(notifications[0]?.message.toLowerCase()).not.toContain("discard");
-    expect(notifications[0]?.message.toLowerCase()).not.toContain("force");
+    expect(diagnostic?.message).toContain("primary Pivan checkout has local changes");
+    expect(diagnostic?.detail).toContain("retried the cleanup several times");
+    expect(diagnostic?.detail).toContain("commit or move the local changes");
+    expect(diagnostic?.detail?.toLowerCase()).not.toContain("discard");
+    expect(diagnostic?.detail?.toLowerCase()).not.toContain("force");
   });
 
   it("runHarnessGitCleanup resets scheduled dirty-rebase exhaustion after a successful cleanup", async () => {
@@ -560,8 +596,10 @@ describe("gitThunks", () => {
 
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
 
-    expect(store.getState().uiPrefs.notifications[0]).toMatchObject({
-      type: "error",
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      source: "harness-cleanup",
+      severity: "error",
       message: `Harness git cleanup failed after /ws/README.md: ${DIRTY_REBASE_ERROR}`,
     });
   });
@@ -575,23 +613,29 @@ describe("gitThunks", () => {
 
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
 
-    expect(store.getState().uiPrefs.notifications[0]).toMatchObject({
-      type: "error",
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      source: "harness-cleanup",
+      severity: "error",
       message:
         "Harness git cleanup failed after /ws/README.md: Primary checkout is 3 commits ahead and 2 behind origin/main.",
     });
   });
 
-  it("runHarnessGitCleanup pushes a persistent error notification on non-lock failure", async () => {
+  it("runHarnessGitCleanup routes a persistent non-lock failure to the toolbar git diagnostic", async () => {
     mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error("push failed"));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
 
-    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+    const result = await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
 
+    expect(result.type).toBe("git/runHarnessCleanup/fulfilled");
+    expect(mockSyncWorkspaceHarnessChanges).toHaveBeenCalledTimes(1);
     expect(store.getState().git.isGitSyncRunning).toBe(false);
-    expect(store.getState().uiPrefs.notifications[0]).toMatchObject({
-      type: "error",
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      source: "harness-cleanup",
+      severity: "error",
       message: "Harness git cleanup failed after /ws/README.md: push failed",
     });
   });

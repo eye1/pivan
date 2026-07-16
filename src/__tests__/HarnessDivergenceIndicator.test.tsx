@@ -91,6 +91,37 @@ describe("HarnessDivergenceIndicator", () => {
     expect(screen.queryByText("Git ↓2")).toBeNull();
   });
 
+  it("prioritizes a toolbar git diagnostic while preserving divergence details in the tooltip", () => {
+    const onRequestRepairSession = vi.fn();
+    const { store } = renderWithProviders(
+      <HarnessDivergenceIndicator onRequestRepairSession={onRequestRepairSession} />,
+    );
+
+    act(() => {
+      store.dispatch(
+        gitSlice.actions.allReposGitStatusLoaded([harnessStatus({ aheadBy: 1, behindBy: 3 })]),
+      );
+      store.dispatch(
+        gitSlice.actions.gitSyncDiagnosticSet({
+          source: "harness-cleanup",
+          severity: "error",
+          message: "Harness git cleanup failed after /ws/README.md: push failed",
+          retryable: false,
+          updatedAt: 123,
+        }),
+      );
+    });
+
+    const button = screen.getByRole("button", {
+      name: /harness git diagnostic: harness git cleanup failed/i,
+    });
+    expect(button).toHaveTextContent("Git issue");
+    expect(button.getAttribute("title")).toContain("1 commit ahead and 3 commits behind");
+
+    fireEvent.click(button);
+    expect(onRequestRepairSession).toHaveBeenCalledTimes(1);
+  });
+
   it("renders split ahead-plus-behind divergence next to the network indicator without conflating them", () => {
     const { store } = renderWithProviders(
       <>

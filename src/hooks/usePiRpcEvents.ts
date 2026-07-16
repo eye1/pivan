@@ -28,7 +28,7 @@ import {
   onPiRpcToolCallUpdate,
   onPiRpcWorkspaceCommands,
 } from "../services/piRpcEvents";
-import { notificationPush } from "../store/slices/uiPrefsSlice";
+import { gitSyncDiagnosticCleared, gitSyncDiagnosticSet } from "../store/slices/gitSlice";
 import {
   networkAvailabilityCleared,
   networkUnavailableDetected,
@@ -40,6 +40,15 @@ import { classifyNetworkFailure } from "../lib/networkAvailability";
 import { TURN_DONE_GIT_SYNC_RETRY_DELAY_MS } from "./piRpcEventRouting";
 import { createPiRpcEventRouter } from "./piRpcEventRouter";
 import { profileUiEventHandler } from "../lib/uiResponsivenessProfiler";
+
+function isGitIndexLockContention(message: string): boolean {
+  const normalized = message.replace(/\\/g, "/").toLowerCase();
+  return (
+    normalized.includes("unable to create") &&
+    normalized.includes(".git/index.lock") &&
+    normalized.includes("file exists")
+  );
+}
 
 export interface PiRpcEventSetters {
   /** Data-only setters (no UI visibility mutations — A14 compliant) */
@@ -150,12 +159,14 @@ export function usePiRpcEvents(
     turnIdleSettledRef.current = false;
     pendingKanbanCostRefreshRef.current = false;
 
-    const notifyGitSyncIssue = (message: string) => {
+    const routeGitSyncIssue = (message: string) => {
       dispatch(
-        notificationPush({
-          id: `pi-git-sync:${sid}:${Date.now()}`,
-          type: message.startsWith("⚠️") ? "warning" : "error",
+        gitSyncDiagnosticSet({
+          source: "pi-start",
+          severity: message.startsWith("⚠️") ? "warning" : "error",
           message,
+          retryable: isGitIndexLockContention(message),
+          updatedAt: Date.now(),
         }),
       );
     };
@@ -181,7 +192,9 @@ export function usePiRpcEvents(
         .then((message) => {
           dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
           if (message.startsWith("⚠️")) {
-            notifyGitSyncIssue(message);
+            routeGitSyncIssue(message);
+          } else {
+            dispatch(gitSyncDiagnosticCleared());
           }
           void dispatch(loadAllGitStatus({ background: true }));
         })
@@ -196,7 +209,7 @@ export function usePiRpcEvents(
               }),
             );
           } else {
-            notifyGitSyncIssue(`Pi git sync failed: ${message}`);
+            routeGitSyncIssue(`Pi git sync failed: ${message}`);
           }
           void dispatch(loadAllGitStatus({ background: true }));
         });

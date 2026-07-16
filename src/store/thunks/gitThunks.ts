@@ -11,6 +11,7 @@ import {
 } from "../../services/git";
 import type { OpenTab } from "../../types";
 import type { AppDispatch, RootState } from "../store";
+import type { GitSyncDiagnostic } from "../slices/gitSlice";
 import {
   allReposGitLoadStarted,
   allReposGitStatusLoaded,
@@ -22,8 +23,9 @@ import {
   gitSyncStarted,
   gitSyncSucceeded,
   gitSyncFailed,
+  gitSyncDiagnosticSet,
 } from "../slices/gitSlice";
-import { notificationDismiss, notificationPush, workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { workspaceErrorSet } from "../slices/uiPrefsSlice";
 import {
   networkAvailabilityCleared,
   networkUnavailableDetected,
@@ -37,24 +39,24 @@ import { markNativeGitSyncAttempt } from "../harnessGitRefreshScheduler";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 
 const GIT_STATUS_THROTTLE_MS = 10_000;
-const HARNESS_CLEANUP_TRANSIENT_INFO_AUTO_DISMISS_MS = 8_000;
-const PI_TURN_DONE_GIT_SYNC_TRANSIENT_INFO_AUTO_DISMISS_MS = 8_000;
-const HARNESS_CLEANUP_INDEX_LOCK_INFO_MESSAGE =
-  "Another Git process is holding .git/index.lock during harness cleanup. Pivan will retry automatically; no action is needed unless this keeps happening.";
-const HARNESS_CLEANUP_UNPUSHED_COMMITS_INFO_MESSAGE =
-  "The primary Pivan checkout has an unpushed local commit, so harness cleanup paused before moving main. Pivan will retry automatically; no action is needed unless this keeps happening.";
 const HARNESS_CLEANUP_DIRTY_REBASE_EXHAUSTED_FAILURES = 3;
+const HARNESS_CLEANUP_INDEX_LOCK_INFO_MESSAGE =
+  "Another Git process is holding .git/index.lock during harness cleanup.";
+const HARNESS_CLEANUP_UNPUSHED_COMMITS_INFO_MESSAGE =
+  "The primary Pivan checkout has an unpushed local commit, so harness cleanup paused before moving main.";
 const HARNESS_CLEANUP_DIRTY_REBASE_EXHAUSTED_MESSAGE =
-  "Scheduled harness cleanup is still blocked because the primary Pivan checkout has local changes and Git refused to rebase. Pivan retried the cleanup several times and will keep retrying; commit or move the local changes, or wait for the condition to clear, then retry sync.";
+  "Scheduled harness cleanup is still blocked because the primary Pivan checkout has local changes and Git refused to rebase.";
 const PI_TURN_DONE_DIRTY_REBASE_INFO_MESSAGE =
-  "The primary Pivan checkout is temporarily busy with local changes, so Pi git sync paused. Pivan will retry automatically; no action is needed unless this keeps happening.";
+  "The primary Pivan checkout is temporarily busy with local changes, so Pi git sync paused.";
+const PI_GIT_SYNC_INDEX_LOCK_INFO_MESSAGE =
+  "Another Git process is holding .git/index.lock, so Pi git sync paused.";
 let gitStatusScanInFlight = false;
 let gitStatusScanRerunRequested = false;
 let lastGitStatusScanStartedAt = Number.NEGATIVE_INFINITY;
 let scheduledGitStatusScan: ReturnType<typeof setTimeout> | null = null;
 
 type HarnessCleanupTransientKind = "index-lock" | "unpushed-commits" | "dirty-rebase";
-type NativePiTurnDoneGitSyncTransientKind = "dirty-rebase";
+type NativePiTurnDoneGitSyncTransientKind = "dirty-rebase" | "index-lock";
 
 interface HarnessCleanupTransientEpisode {
   kind: HarnessCleanupTransientKind;
@@ -66,7 +68,6 @@ interface NativePiTurnDoneGitSyncTransientEpisode {
   kind: NativePiTurnDoneGitSyncTransientKind;
   consecutiveFailures: number;
   noticeShown: boolean;
-  noticeId: string | null;
 }
 
 let harnessCleanupTransientEpisode: HarnessCleanupTransientEpisode | null = null;
@@ -76,19 +77,26 @@ function resetHarnessCleanupTransientEpisode() {
   harnessCleanupTransientEpisode = null;
 }
 
-function resetNativePiTurnDoneGitSyncTransientEpisode(
-  dispatch?: (action: ReturnType<typeof notificationDismiss>) => void,
-) {
-  const noticeId = nativePiTurnDoneGitSyncTransientEpisode?.noticeId;
-  if (noticeId && dispatch) {
-    dispatch(notificationDismiss(noticeId));
-  }
+function resetNativePiTurnDoneGitSyncTransientEpisode() {
   nativePiTurnDoneGitSyncTransientEpisode = null;
 }
 
-function classifyDirtyRebaseRefusal(error: unknown): "dirty-rebase" | null {
+function normalizedGitErrorMessage(error: unknown): string {
   const rawMessage = error instanceof Error ? error.message : String(error);
-  const normalizedMessage = rawMessage.replace(/\\/g, "/").toLowerCase();
+  return rawMessage.replace(/\\/g, "/").toLowerCase();
+}
+
+function classifyGitIndexLockContention(error: unknown): "index-lock" | null {
+  const normalizedMessage = normalizedGitErrorMessage(error);
+  return normalizedMessage.includes("unable to create") &&
+    normalizedMessage.includes(".git/index.lock") &&
+    normalizedMessage.includes("file exists")
+    ? "index-lock"
+    : null;
+}
+
+function classifyDirtyRebaseRefusal(error: unknown): "dirty-rebase" | null {
+  const normalizedMessage = normalizedGitErrorMessage(error);
   const isPullRebaseRefusal =
     normalizedMessage.includes("cannot pull with rebase") ||
     normalizedMessage.includes("cannot rebase");
@@ -100,13 +108,8 @@ function classifyDirtyRebaseRefusal(error: unknown): "dirty-rebase" | null {
 }
 
 function classifyHarnessCleanupTransientError(error: unknown): HarnessCleanupTransientKind | null {
-  const rawMessage = error instanceof Error ? error.message : String(error);
-  const normalizedMessage = rawMessage.replace(/\\/g, "/").toLowerCase();
-  if (
-    normalizedMessage.includes("unable to create") &&
-    normalizedMessage.includes(".git/index.lock") &&
-    normalizedMessage.includes("file exists")
-  ) {
+  const normalizedMessage = normalizedGitErrorMessage(error);
+  if (classifyGitIndexLockContention(error)) {
     return "index-lock";
   }
   if (
@@ -122,7 +125,14 @@ function classifyHarnessCleanupTransientError(error: unknown): HarnessCleanupTra
 function classifyNativePiTurnDoneGitSyncTransientError(
   error: unknown,
 ): NativePiTurnDoneGitSyncTransientKind | null {
-  return classifyDirtyRebaseRefusal(error);
+  return classifyGitIndexLockContention(error) ?? classifyDirtyRebaseRefusal(error);
+}
+
+function setGitSyncDiagnostic(
+  dispatch: (action: ReturnType<typeof gitSyncDiagnosticSet>) => void,
+  diagnostic: Omit<GitSyncDiagnostic, "updatedAt">,
+) {
+  dispatch(gitSyncDiagnosticSet({ ...diagnostic, updatedAt: Date.now() }));
 }
 
 export const loadAllGitStatus = createAsyncThunk<
@@ -259,7 +269,7 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
 
     const state = getState() as RootState;
     if (state.git.lastGitSyncAttemptAt === null) {
-      resetNativePiTurnDoneGitSyncTransientEpisode(dispatch);
+      resetNativePiTurnDoneGitSyncTransientEpisode();
     }
     if (state.git.isGitSyncRunning) return;
 
@@ -283,15 +293,14 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
       });
       dispatch(gitSyncSucceeded({ paths: pendingPaths }));
       dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
-      resetNativePiTurnDoneGitSyncTransientEpisode(dispatch);
+      resetNativePiTurnDoneGitSyncTransientEpisode();
       if (message.startsWith("⚠️")) {
-        dispatch(
-          notificationPush({
-            id: `pi-git-sync:${sessionId}:${Date.now()}`,
-            type: "warning",
-            message,
-          }),
-        );
+        setGitSyncDiagnostic(dispatch, {
+          source: "pi-turn-done",
+          severity: "warning",
+          message,
+          retryable: false,
+        });
       }
       await dispatch(loadAllGitStatus({ background: true }));
     } catch (error) {
@@ -311,27 +320,27 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
             kind: transientKind,
             consecutiveFailures: 1,
             noticeShown: false,
-            noticeId: null,
           };
         }
         const episode = nativePiTurnDoneGitSyncTransientEpisode;
         if (episode.consecutiveFailures >= 2 && !episode.noticeShown) {
-          const noticeId = `pi-git-sync:${transientKind}:${sessionId}:${Date.now()}`;
           episode.noticeShown = true;
-          episode.noticeId = noticeId;
-          dispatch(
-            notificationPush({
-              id: noticeId,
-              type: "info",
-              message: PI_TURN_DONE_DIRTY_REBASE_INFO_MESSAGE,
-              autoDismissMs: PI_TURN_DONE_GIT_SYNC_TRANSIENT_INFO_AUTO_DISMISS_MS,
-            }),
-          );
+          setGitSyncDiagnostic(dispatch, {
+            source: "pi-turn-done",
+            severity: "info",
+            message:
+              transientKind === "index-lock"
+                ? PI_GIT_SYNC_INDEX_LOCK_INFO_MESSAGE
+                : PI_TURN_DONE_DIRTY_REBASE_INFO_MESSAGE,
+            detail:
+              "Pivan will retry automatically; no action is needed unless this keeps happening.",
+            retryable: true,
+          });
         }
       } else {
         const networkFailure = classifyNetworkFailure(error);
         if (networkFailure) {
-          resetNativePiTurnDoneGitSyncTransientEpisode(dispatch);
+          resetNativePiTurnDoneGitSyncTransientEpisode();
           dispatch(
             networkUnavailableDetected({
               classification: networkFailure,
@@ -339,14 +348,13 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
             }),
           );
         } else {
-          resetNativePiTurnDoneGitSyncTransientEpisode(dispatch);
-          dispatch(
-            notificationPush({
-              id: `pi-git-sync:${sessionId}:${Date.now()}`,
-              type: "error",
-              message: `Pi git sync failed: ${message}`,
-            }),
-          );
+          resetNativePiTurnDoneGitSyncTransientEpisode();
+          setGitSyncDiagnostic(dispatch, {
+            source: "pi-turn-done",
+            severity: "error",
+            message: `Pi git sync failed: ${message}`,
+            retryable: false,
+          });
         }
       }
       await dispatch(loadAllGitStatus({ background: true }));
@@ -380,17 +388,17 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
       dispatch(gitSyncSucceeded({ paths: [] }));
       dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
       resetHarnessCleanupTransientEpisode();
-      [cleanupMessage, pullMessage]
-        .filter((message) => message.startsWith("⚠️"))
-        .forEach((message) => {
-          dispatch(
-            notificationPush({
-              id: `harness-git-cleanup:${Date.now()}`,
-              type: "warning",
-              message,
-            }),
-          );
+      const warningMessage = [cleanupMessage, pullMessage].find((message) =>
+        message.startsWith("⚠️"),
+      );
+      if (warningMessage) {
+        setGitSyncDiagnostic(dispatch, {
+          source: "harness-cleanup",
+          severity: "warning",
+          message: warningMessage,
+          retryable: false,
         });
+      }
       await dispatch(refreshWorkspaceSummary())
         .unwrap()
         .catch(() => null);
@@ -421,27 +429,28 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
             !episode.noticeShown
           ) {
             episode.noticeShown = true;
-            dispatch(
-              notificationPush({
-                id: `harness-git-cleanup:${transientKind}:${Date.now()}`,
-                type: "error",
-                message: HARNESS_CLEANUP_DIRTY_REBASE_EXHAUSTED_MESSAGE,
-              }),
-            );
+            setGitSyncDiagnostic(dispatch, {
+              source: "harness-cleanup",
+              severity: "error",
+              message: HARNESS_CLEANUP_DIRTY_REBASE_EXHAUSTED_MESSAGE,
+              detail:
+                "Pivan retried the cleanup several times and will keep retrying; commit or move the local changes, or wait for the condition to clear, then retry sync.",
+              retryable: false,
+            });
           }
         } else if (episode.consecutiveFailures >= 2 && !episode.noticeShown) {
           episode.noticeShown = true;
-          dispatch(
-            notificationPush({
-              id: `harness-git-cleanup:${transientKind}:${Date.now()}`,
-              type: "info",
-              message:
-                transientKind === "index-lock"
-                  ? HARNESS_CLEANUP_INDEX_LOCK_INFO_MESSAGE
-                  : HARNESS_CLEANUP_UNPUSHED_COMMITS_INFO_MESSAGE,
-              autoDismissMs: HARNESS_CLEANUP_TRANSIENT_INFO_AUTO_DISMISS_MS,
-            }),
-          );
+          setGitSyncDiagnostic(dispatch, {
+            source: "harness-cleanup",
+            severity: "info",
+            message:
+              transientKind === "index-lock"
+                ? HARNESS_CLEANUP_INDEX_LOCK_INFO_MESSAGE
+                : HARNESS_CLEANUP_UNPUSHED_COMMITS_INFO_MESSAGE,
+            detail:
+              "Pivan will retry automatically; no action is needed unless this keeps happening.",
+            retryable: true,
+          });
         }
       } else {
         const networkFailure = classifyNetworkFailure(error);
@@ -455,13 +464,12 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
           );
         } else {
           resetHarnessCleanupTransientEpisode();
-          dispatch(
-            notificationPush({
-              id: `harness-git-cleanup:${Date.now()}`,
-              type: "error",
-              message: `Harness git cleanup failed after ${reasonPath}: ${message}`,
-            }),
-          );
+          setGitSyncDiagnostic(dispatch, {
+            source: "harness-cleanup",
+            severity: "error",
+            message: `Harness git cleanup failed after ${reasonPath}: ${message}`,
+            retryable: false,
+          });
         }
       }
       await dispatch(loadAllGitStatus({ background: true }));

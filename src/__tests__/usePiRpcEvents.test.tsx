@@ -24,7 +24,7 @@ import {
 } from "../store/slices/harnessSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
-import { notificationPush } from "../store/slices/uiPrefsSlice";
+import { gitSyncDiagnosticSet } from "../store/slices/gitSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { diffPayloadIdentity } from "../lib/diffRecords";
 import type { PiRpcDiffPayload } from "../types";
@@ -866,7 +866,7 @@ describe("usePiRpcEvents", () => {
     );
   });
 
-  it("surfaces native Pi git sync failures as persistent notifications", async () => {
+  it("routes native Pi git sync failures to the toolbar git diagnostic", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
     mockSyncOnStart.mockRejectedValue(new Error("fetch failed"));
@@ -880,10 +880,40 @@ describe("usePiRpcEvents", () => {
     await flush();
 
     expect(dispatch).toHaveBeenCalledWith(
-      notificationPush({
-        id: expect.stringMatching(/^pi-git-sync:sid-1:/),
-        type: "error",
+      gitSyncDiagnosticSet({
+        source: "pi-start",
+        severity: "error",
         message: "Pi git sync failed: fetch failed",
+        retryable: false,
+        updatedAt: expect.any(Number),
+      }),
+    );
+  });
+
+  it("marks Pi start index.lock git sync failures as retryable toolbar diagnostics", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+    mockSyncOnStart.mockRejectedValue(
+      new Error(
+        "Git command failed in /ws: fatal: Unable to create '/ws/.git/index.lock': File exists. Another git process seems to be running in this repository.",
+      ),
+    );
+
+    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.status?.({ sessionId: "sid-1", status: "connected" });
+    });
+    await flush();
+
+    expect(dispatch).toHaveBeenCalledWith(
+      gitSyncDiagnosticSet({
+        source: "pi-start",
+        severity: "error",
+        message: expect.stringContaining(".git/index.lock"),
+        retryable: true,
+        updatedAt: expect.any(Number),
       }),
     );
   });

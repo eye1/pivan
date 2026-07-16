@@ -5,6 +5,9 @@ const DIVERGENCE_STATUS_CLASS = {
   ahead: "harness-divergence-indicator--ahead",
   behind: "harness-divergence-indicator--behind",
   split: "harness-divergence-indicator--split",
+  "diagnostic-info": "harness-divergence-indicator--diagnostic-info",
+  "diagnostic-warning": "harness-divergence-indicator--diagnostic-warning",
+  "diagnostic-error": "harness-divergence-indicator--diagnostic-error",
 } as const;
 
 export function HarnessDivergenceIndicator({

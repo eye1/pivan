@@ -11,6 +11,7 @@ export const selectIsLoadingDiff = (s: RootState) => s.git.isLoadingDiff;
 export const selectDiffNotice = (s: RootState) => s.git.diffNotice;
 const selectPendingGitSyncPaths = (s: RootState) => s.git.pendingGitSyncPaths;
 const selectWorkspaceRoot = (s: RootState) => s.workspace.summary?.root ?? null;
+const selectCurrentGitSyncDiagnostic = (s: RootState) => s.git.currentGitSyncDiagnostic;
 
 export const selectEligiblePendingGitSyncPaths = createSelector(
   [selectPendingGitSyncPaths, selectWorkspaceRoot],
@@ -22,7 +23,13 @@ export type HarnessDivergenceIndicatorView =
   | { visible: false }
   | {
       visible: true;
-      status: "ahead" | "behind" | "split";
+      status:
+        | "ahead"
+        | "behind"
+        | "split"
+        | "diagnostic-info"
+        | "diagnostic-warning"
+        | "diagnostic-error";
       label: string;
       tooltip: string;
       ariaLabel: string;
@@ -33,16 +40,37 @@ function pluralCommit(count: number): string {
 }
 
 export const selectHarnessDivergenceIndicator = createSelector(
-  [selectAllReposGitStatus],
-  (statuses): HarnessDivergenceIndicatorView => {
+  [selectAllReposGitStatus, selectCurrentGitSyncDiagnostic],
+  (statuses, diagnostic): HarnessDivergenceIndicatorView => {
     const harness = statuses?.find((repo) => repo.rootKind === "harness-control") ?? null;
     const ahead = harness?.aheadBy ?? 0;
     const behind = harness?.behindBy ?? 0;
-    if (ahead <= 0 && behind <= 0) return { visible: false };
-
     const branch = harness?.branch ?? "detached HEAD";
     const upstream = harness?.upstream ?? "origin/main";
     const ref = `${branch} ↔ ${upstream}`;
+    const divergenceSuffix =
+      ahead > 0 && behind > 0
+        ? ` Harness checkout is also ${pluralCommit(ahead)} ahead and ${pluralCommit(behind)} behind (${ref}).`
+        : ahead > 0
+          ? ` Harness checkout is also ${pluralCommit(ahead)} ahead of ${upstream} (${ref}).`
+          : behind > 0
+            ? ` Harness checkout is also ${pluralCommit(behind)} behind ${upstream} (${ref}).`
+            : "";
+
+    if (diagnostic) {
+      const action = diagnostic.retryable
+        ? "Pivan will retry automatically; click to start guided harness sync repair if this persists."
+        : "Click to start guided harness sync repair.";
+      return {
+        visible: true,
+        status: `diagnostic-${diagnostic.severity}`,
+        label: diagnostic.severity === "error" ? "Git issue" : "Git sync",
+        tooltip: `${diagnostic.message}${diagnostic.detail ? ` ${diagnostic.detail}` : ""} ${action}${divergenceSuffix}`,
+        ariaLabel: `Harness git diagnostic: ${diagnostic.message}. ${action}${divergenceSuffix}`,
+      };
+    }
+
+    if (ahead <= 0 && behind <= 0) return { visible: false };
 
     if (ahead > 0 && behind > 0) {
       const action =

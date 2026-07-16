@@ -1,6 +1,15 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { MultiRepoGitStatus } from "../../types";
 
+export interface GitSyncDiagnostic {
+  source: "pi-start" | "pi-turn-done" | "harness-cleanup";
+  severity: "info" | "warning" | "error";
+  message: string;
+  detail?: string;
+  retryable: boolean;
+  updatedAt: number;
+}
+
 /** @public Redux slice state — public API contract */
 export interface GitState {
   allReposGitStatus: MultiRepoGitStatus | null;
@@ -13,6 +22,7 @@ export interface GitState {
   pendingGitSyncPaths: string[];
   isGitSyncRunning: boolean;
   lastGitSyncAttemptAt: number | null;
+  currentGitSyncDiagnostic: GitSyncDiagnostic | null;
 }
 
 const initialState: GitState = {
@@ -26,6 +36,7 @@ const initialState: GitState = {
   pendingGitSyncPaths: [],
   isGitSyncRunning: false,
   lastGitSyncAttemptAt: null,
+  currentGitSyncDiagnostic: null,
 };
 
 /**
@@ -150,11 +161,22 @@ export const gitSlice = createSlice({
       state.isGitSyncRunning = false;
       const cleared = new Set(action.payload.paths);
       state.pendingGitSyncPaths = state.pendingGitSyncPaths.filter((path) => !cleared.has(path));
+      state.currentGitSyncDiagnostic = null;
     },
 
     /** Native git sync failed; keep paths pending so a later lifecycle boundary can retry. */
     gitSyncFailed(state) {
       state.isGitSyncRunning = false;
+    },
+
+    /** Current native git diagnostic for the toolbar Git indicator. */
+    gitSyncDiagnosticSet(state, action: PayloadAction<GitSyncDiagnostic>) {
+      state.currentGitSyncDiagnostic = action.payload;
+    },
+
+    /** Clear current native git diagnostic after a successful or superseding sync path. */
+    gitSyncDiagnosticCleared(state) {
+      state.currentGitSyncDiagnostic = null;
     },
   },
 });
@@ -173,4 +195,6 @@ export const {
   gitSyncStarted,
   gitSyncSucceeded,
   gitSyncFailed,
+  gitSyncDiagnosticSet,
+  gitSyncDiagnosticCleared,
 } = gitSlice.actions;

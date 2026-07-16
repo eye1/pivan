@@ -35,6 +35,7 @@ function makeState(overrides: Partial<GitState> = {}): GitState {
     pendingGitSyncPaths: [],
     isGitSyncRunning: false,
     lastGitSyncAttemptAt: null,
+    currentGitSyncDiagnostic: null,
     ...overrides,
   };
 }
@@ -52,6 +53,7 @@ describe("gitSlice — initial state", () => {
     expect(state.pendingGitSyncPaths).toEqual([]);
     expect(state.isGitSyncRunning).toBe(false);
     expect(state.lastGitSyncAttemptAt).toBeNull();
+    expect(state.currentGitSyncDiagnostic).toBeNull();
   });
 });
 
@@ -268,16 +270,24 @@ describe("gitSlice — pending native git sync", () => {
     expect(state.lastGitSyncAttemptAt).toBe(123);
   });
 
-  it("gitSyncSucceeded clears only flushed paths", () => {
+  it("gitSyncSucceeded clears only flushed paths and the current diagnostic", () => {
     const state = reducer(
       makeState({
         pendingGitSyncPaths: ["/ws/README.md", "/ws/repohub-gui/src/App.tsx"],
         isGitSyncRunning: true,
+        currentGitSyncDiagnostic: {
+          source: "pi-turn-done",
+          severity: "error",
+          message: "Pi git sync failed: push failed",
+          retryable: false,
+          updatedAt: 123,
+        },
       }),
       actions.gitSyncSucceeded({ paths: ["/ws/README.md"] }),
     );
     expect(state.pendingGitSyncPaths).toEqual(["/ws/repohub-gui/src/App.tsx"]);
     expect(state.isGitSyncRunning).toBe(false);
+    expect(state.currentGitSyncDiagnostic).toBeNull();
   });
 
   it("gitSyncFailed clears running state without clearing pending paths", () => {
@@ -287,5 +297,20 @@ describe("gitSlice — pending native git sync", () => {
     );
     expect(state.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
     expect(state.isGitSyncRunning).toBe(false);
+  });
+
+  it("gitSyncDiagnosticSet and gitSyncDiagnosticCleared update toolbar diagnostic state", () => {
+    const diagnostic = {
+      source: "harness-cleanup" as const,
+      severity: "warning" as const,
+      message: "Harness git cleanup needs review",
+      retryable: false,
+      updatedAt: 456,
+    };
+    const withDiagnostic = reducer(undefined, actions.gitSyncDiagnosticSet(diagnostic));
+    expect(withDiagnostic.currentGitSyncDiagnostic).toEqual(diagnostic);
+
+    const cleared = reducer(withDiagnostic, actions.gitSyncDiagnosticCleared());
+    expect(cleared.currentGitSyncDiagnostic).toBeNull();
   });
 });
