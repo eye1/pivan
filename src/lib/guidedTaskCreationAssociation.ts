@@ -100,7 +100,61 @@ function tokenizeBoundedShellCommand(command: string): string[] | null {
   return tokens;
 }
 
-function tokenizeCanonicalStubCommand(command: string): string[] | null {
+function splitTopLevelAndAnd(command: string): [string, string] | null {
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+
+  for (let index = 0; index < command.length; index += 1) {
+    const char = command[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (char === "\\" && quote !== "'") {
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      continue;
+    }
+    if (";|<>".includes(char)) return null;
+    if (char === "&") {
+      if (command[index + 1] !== "&") return null;
+      const left = command.slice(0, index).trim();
+      const right = command.slice(index + 2).trim();
+      if (!left || !right || right.includes("&&")) return null;
+      return [left, right];
+    }
+  }
+
+  return null;
+}
+
+function tokenizeCanonicalStubLine(line: string, workspaceRoot: string): string[] | null {
+  const directTokens = tokenizeBoundedShellCommand(line);
+  if (directTokens) return directTokens;
+
+  const splitCommand = splitTopLevelAndAnd(line);
+  if (!splitCommand) return null;
+  const [left, right] = splitCommand;
+  const leftTokens = tokenizeBoundedShellCommand(left);
+  if (
+    !leftTokens ||
+    leftTokens.length !== 2 ||
+    leftTokens[0] !== "cd" ||
+    normalizePath(leftTokens[1]) !== normalizePath(workspaceRoot)
+  ) {
+    return null;
+  }
+  return tokenizeBoundedShellCommand(right);
+}
+
+function tokenizeCanonicalStubCommand(command: string, workspaceRoot: string): string[] | null {
   if (!command.trim() || command.length > MAX_COMMAND_CHARS) return null;
   if (command.includes("`") || command.includes("$(")) return null;
 
@@ -111,9 +165,9 @@ function tokenizeCanonicalStubCommand(command: string): string[] | null {
     .map((line) => line.trim())
     .filter(Boolean);
 
-  if (lines.length === 1) return tokenizeBoundedShellCommand(lines[0]);
+  if (lines.length === 1) return tokenizeCanonicalStubLine(lines[0], workspaceRoot);
   if (lines.length === 2 && lines[0] === SAFE_STUB_COMMAND_PRELUDE) {
-    return tokenizeBoundedShellCommand(lines[1]);
+    return tokenizeCanonicalStubLine(lines[1], workspaceRoot);
   }
   return null;
 }
@@ -161,7 +215,7 @@ function canonicalStubInvocation(
   if (!inputRecord) return null;
   const command = inputRecord.command;
   if (typeof command !== "string") return null;
-  const tokens = tokenizeCanonicalStubCommand(command);
+  const tokens = tokenizeCanonicalStubCommand(command, workspaceRoot);
   if (!tokens || tokens.length < 7) return null;
   if (tokens[0] !== "pivan-harness" || tokens[1] !== "create-task-stub") return null;
 

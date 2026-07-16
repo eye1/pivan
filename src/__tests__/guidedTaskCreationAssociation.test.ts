@@ -20,6 +20,7 @@ const workspace = makeWorkspaceSummary({
 const command =
   'pivan-harness create-task-stub epics/E0007-repohub-gui guided-session-association --title "Guided session association" --json';
 const safePreludeCommand = `set -euo pipefail\n${command}`;
+const workspaceCdCommand = `cd "/ws" && ${command}`;
 const stringifiedToolInput = JSON.stringify({ command });
 const absoluteEpicCommand = command.replace(
   "epics/E0007-repohub-gui",
@@ -50,6 +51,16 @@ const wrappedWarningResult = JSON.stringify({
     "",
   ].join("\n"),
 });
+const currentHelperResult = JSON.stringify({
+  attempts: [{ attempt: 1, commit: "a".repeat(40), result: "pushed", task_id: "T553" }],
+  base_sha: "b".repeat(40),
+  commit: "a".repeat(40),
+  push_status: "pushed",
+  task_dir: TASK_PATH,
+  task_id: "T553",
+  version: "v1",
+  version_dir: `${TASK_PATH}/v1`,
+});
 
 function validate(
   overrides: Partial<Parameters<typeof validateGuidedTaskCreationEvidence>[0]> = {},
@@ -70,6 +81,7 @@ describe("validateGuidedTaskCreationEvidence", () => {
       [{ command }, result],
       [{ command }, mixedResult],
       [{ command: safePreludeCommand }, result],
+      [{ command: workspaceCdCommand }, currentHelperResult],
       [{ command: absoluteEpicCommand }, mixedResult],
       [stringifiedToolInput, result],
       [{ command }, wrappedResult],
@@ -101,6 +113,10 @@ describe("validateGuidedTaskCreationEvidence", () => {
       { toolInput: { command: command.replace("pivan-harness", "tmp/pivan-harness") } },
     ],
     ["chained shell command", { toolInput: { command: `${command} && echo ok` } }],
+    [
+      "workspace cd outside the workspace",
+      { toolInput: { command: workspaceCdCommand.replace('"/ws"', '"/tmp"') } },
+    ],
     ["missing json flag", { toolInput: { command: command.replace(" --json", "") } }],
     ["unsafe multiline prelude", { toolInput: { command: `echo nope\n${command}` } }],
     [
