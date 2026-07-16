@@ -247,6 +247,37 @@ function serializeTabs(openTabs: ReturnType<typeof selectOpenTabs>) {
   }));
 }
 
+function selectElementText(target: HTMLElement, text?: string): string | null {
+  const selection = window.getSelection();
+  if (!selection) {
+    return null;
+  }
+
+  const range = document.createRange();
+  if (text) {
+    const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+      const value = node.textContent ?? "";
+      const start = value.indexOf(text);
+      if (start >= 0) {
+        range.setStart(node, start);
+        range.setEnd(node, start + text.length);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return text;
+      }
+      node = walker.nextNode();
+    }
+    return null;
+  }
+
+  range.selectNodeContents(target);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return selection.toString();
+}
+
 function fail(message: string, extra: Record<string, unknown> = {}): DevBridgeResult {
   console.warn(`[dev-bridge] ${message}`, extra);
   return { ok: false, error: message, ...extra };
@@ -324,6 +355,25 @@ export function useDevBridge() {
             }),
           );
           return { ok: true, selector: command.selector, index };
+        }
+        case "select-text": {
+          if (!command.selector) {
+            return fail("select-text requires selector");
+          }
+          const index = command.index ?? 0;
+          const target = selectorTarget(command.selector, index);
+          if (!target) {
+            return fail("select-text target not found", { selector: command.selector, index });
+          }
+          const selectedText = selectElementText(target, command.text);
+          if (!selectedText) {
+            return fail("select-text found no selectable text", {
+              selector: command.selector,
+              index,
+              text: command.text ?? null,
+            });
+          }
+          return { ok: true, selector: command.selector, index, selectedText };
         }
         case "set-input-value": {
           if (!command.selector) {
