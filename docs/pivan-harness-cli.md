@@ -12,6 +12,7 @@ Examples:
 pivan-harness --workspace /path/to/km-repo-tasks lock epics/E0007-task/T001-task/.lock
 pivan-harness checklist verify epics/E0007-task/T001-task/v1/checklist.md
 pivan-harness trace append epics/E0007-task/T001-task/v1/trace.md --bullet "Recorded validation."
+pivan-harness create-epic ai-training --title "AI Training" --kind initiative --goal-file /tmp/goal.md --why-file /tmp/why.md --scope-file /tmp/scope.md --json
 pivan-harness task-worktree --repo km-payment --branch task/T001-change
 pivan-harness worktree-audit --migration-plan
 pivan-harness validate-harness --scope E0007-task
@@ -31,6 +32,14 @@ The `run <runtime-relative-path>` compatibility surface exposes every migrated o
 
 The unified installer refuses to replace a non-Pivan launcher. Upgrade replaces only a launcher carrying the Pivan ownership marker. Rollback is performed by reinstalling a compatible earlier Pivan PKG; `doctor` exposes the installed app/runtime version pairing.
 
+## Create epic
+
+`pivan-harness create-epic <slug> --title <title> --kind initiative|ongoing --goal-file <path> --why-file <path> --scope-file <path> [--repo-catalog-file <path>] [--json]` creates a canonical remote-visible epic on `origin/main`. The slug is lowercase kebab-case without the `E000N-` prefix; the helper fetches and fast-forwards from explicit `origin/main`, allocates the next unused E-number, writes `epic.md`, an empty canonical `INDEX.md`, the matching README row, and optional `repos.md`, commits only those owned paths, pushes, and returns metadata.
+
+Rich Goal/Why/Scope/Repo catalog Markdown must come from UTF-8 files. `--kind initiative` inserts the row under `## Initiatives` with `□□□□□□□□□□   0%`, `🟡 In progress`, and `0 done`. `--kind ongoing` inserts under `## Ongoing` with `0 done` and sets epic status to `🔵 Active — ongoing`. `git config user.name` supplies the `**Owner:**` metadata and missing identity fails before mutation.
+
+Failure semantics are fail-closed: the helper requires the primary workspace checkout on `main`, no unresolved conflicts, no helper-managed README/target-path dirt, and no pre-staged unrelated paths. It validates generated artifacts before staging, rolls back local helper-created files on failure, tolerates unrelated untracked files without staging them, and retries bounded remote movement by reconciling with fresh `origin/main` and allocating a new E-number. Use `--json` for machine-readable `epic_id`, paths, commit, push state, and attempt details.
+
 ## Trace append
 
 `pivan-harness trace append <trace-path> [--note <text>] (--bullet <text>... | --body-file <path>)` appends one canonical entry to an existing `trace.md` inside the selected workspace. The heading uses the machine's current local minute (`### YYYY-MM-DD HH:MM`) and includes ` — <note>` only for a supplied nonempty single-line note.
@@ -39,12 +48,13 @@ Use repeated `--bullet` values for simple single-line text. For Markdown contain
 
 The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, or body-file lines fail without mutation. Workspace agent guidance must adopt this command only after a normal Pivan release containing it is published and installed.
 
-## Operational file manifest (22 commands)
+## Operational file manifest (23 commands)
 
 | Previous workspace path                        | Pivan runtime path                                                | Named command              |
 | ---------------------------------------------- | ----------------------------------------------------------------- | -------------------------- |
 | `scripts/agent/rh-calc-proposal-cost.py`       | `runtime/agent/rh-calc-proposal-cost.py`                          | `calc-proposal-cost`       |
 | `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                                   | `checklist`                |
+| New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                                 | `create-epic`              |
 | `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                            | `create-task-stub`         |
 | `scripts/agent/rh-index-audit.py`              | `runtime/agent/rh-index-audit.py`                                 | `index-audit`              |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                        | `kanban-json-validate`     |
@@ -66,7 +76,7 @@ The helper validates only the target and new entry. It preserves existing bytes,
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                         | `dev-process-audit`        |
 | `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                            | `worktree-audit`           |
 
-## Test and fixture manifest (23 files)
+## Test and fixture manifest (24 files)
 
 The original 20 paths moved from `scripts/tests/` to `tools/pivan-harness/tests/`:
 
@@ -96,6 +106,10 @@ T560 adds:
 21. `test_worktree_paths.py`
 22. `agent/test_rh_worktree_audit.py`
 23. `agent/test_rh_trace.py`
+
+T161 adds:
+
+24. `agent/test_rh_create_epic.py`
 
 Policy tests read the still-app-maintained workspace scaffold copies of workspace-owned rules. CLI/package tests add explicit/cwd workspace discovery, source-clone independence, dispatch/exit parity, resource discovery, launcher collision, and version diagnostics coverage.
 

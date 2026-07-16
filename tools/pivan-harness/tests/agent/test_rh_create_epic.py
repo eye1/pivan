@@ -1,0 +1,301 @@
+"""Integration tests for rh-create-epic.py."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[4]
+HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
+SCRIPT_NAMES = [
+    "rh-create-epic.py",
+    "rh-create-task-stub.py",
+    "rh-reserve-task-id.py",
+    "rh-checklist.py",
+    "rh-sync-progress.py",
+]
+
+
+def run(args, cwd=None, check=False, env=None):
+    return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=check, env=env)
+
+
+def git(cwd: Path, *args: str, check: bool = True):
+    return run(["git", *args], cwd=cwd, check=check)
+
+
+def write_workspace_skeleton(ws: Path) -> None:
+    scripts = ws / "scripts" / "agent"
+    scripts.mkdir(parents=True)
+    for name in SCRIPT_NAMES:
+        shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, scripts / name)
+    (ws / "epics").mkdir(parents=True)
+    (ws / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
+    (ws / "README.md").write_text(
+        "# Pivan\n\n"
+        "## Ongoing\n\n"
+        "| Epic | Tasks |\n"
+        "|---|---|\n\n"
+        "## Initiatives\n\n"
+        "| Epic | Progress | Status | Tasks |\n"
+        "|---|---|---|---|\n",
+        encoding="utf-8",
+    )
+
+
+def init_repo_with_remote(tmp: Path) -> tuple[Path, Path]:
+    remote = tmp / "remote.git"
+    git(tmp, "init", "--bare", str(remote))
+    ws = tmp / "ws"
+    ws.mkdir()
+    write_workspace_skeleton(ws)
+    git(ws, "init", "-b", "main")
+    git(ws, "config", "user.email", "test@example.com")
+    git(ws, "config", "user.name", "Test User")
+    git(ws, "add", ".")
+    git(ws, "commit", "-m", "initial")
+    git(ws, "remote", "add", "origin", str(remote))
+    git(ws, "push", "-u", "origin", "main")
+    run(["git", "--git-dir", str(remote), "symbolic-ref", "HEAD", "refs/heads/main"], check=True)
+    return ws, remote
+
+
+def body_files(root: Path, *, repos: bool = False) -> dict[str, Path]:
+    bodies = root / "bodies"
+    bodies.mkdir(exist_ok=True)
+    paths = {
+        "goal": bodies / "goal.md",
+        "why": bodies / "why.md",
+        "scope": bodies / "scope.md",
+    }
+    paths["goal"].write_text("Build the thing.\n", encoding="utf-8")
+    paths["why"].write_text("Because operators need it.\n", encoding="utf-8")
+    paths["scope"].write_text("- One\n- Two\n", encoding="utf-8")
+    if repos:
+        paths["repos"] = bodies / "repos.md"
+        paths["repos"].write_text("# Repo catalog\n\n- Primary clone: test\n", encoding="utf-8")
+    return paths
+
+
+def create_epic_cmd(paths: dict[str, Path], slug: str = "new-epic", kind: str = "initiative") -> list[str]:
+    cmd = [
+        "python3",
+        "scripts/agent/rh-create-epic.py",
+        slug,
+        "--title",
+        "New Epic",
+        "--kind",
+        kind,
+        "--goal-file",
+        str(paths["goal"]),
+        "--why-file",
+        str(paths["why"]),
+        "--scope-file",
+        str(paths["scope"]),
+        "--json",
+    ]
+    if "repos" in paths:
+        cmd.extend(["--repo-catalog-file", str(paths["repos"])])
+    return cmd
+
+
+class TestCreateEpic(unittest.TestCase):
+    def test_successfully_creates_initiative_epic_and_canonical_index(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["epic_id"], "E0001")
+            self.assertEqual(payload["kind"], "initiative")
+            epic = ws / "epics" / "E0001-new-epic"
+            self.assertTrue((epic / "epic.md").is_file())
+            self.assertEqual(
+                (epic / "INDEX.md").read_text(encoding="utf-8").splitlines()[-2:],
+                ["| # | Slug | Versions | Progress | Status |", "|---|---|---|---|---|"],
+            )
+            readme = (ws / "README.md").read_text(encoding="utf-8")
+            self.assertIn("| [E0001-new-epic](epics/E0001-new-epic/INDEX.md) | □□□□□□□□□□   0% | 🟡 In progress | 0 done |", readme)
+            self.assertIn("**Owner:** Test User", (epic / "epic.md").read_text(encoding="utf-8"))
+            self.assertEqual(payload["commit"], git(ws, "rev-parse", "origin/main").stdout.strip())
+
+    def test_successfully_creates_ongoing_epic_with_repos_catalog(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            result = run(create_epic_cmd(body_files(tmp, repos=True), slug="ongoing-work", kind="ongoing"), cwd=ws)
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            epic = ws / "epics" / "E0001-ongoing-work"
+            self.assertIn("**Status:** 🔵 Active — ongoing", (epic / "epic.md").read_text(encoding="utf-8"))
+            self.assertTrue((epic / "repos.md").is_file())
+            self.assertIn("| [E0001-ongoing-work](epics/E0001-ongoing-work/INDEX.md) | 0 done |", (ws / "README.md").read_text(encoding="utf-8"))
+            self.assertIn("repos.md", git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout)
+
+    def test_helper_created_epic_accepts_first_task_stub_without_index_repair(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            first = run(create_epic_cmd(body_files(tmp)), cwd=ws)
+            self.assertEqual(first.returncode, 0, first.stderr)
+
+            second = run(
+                [
+                    "python3",
+                    "scripts/agent/rh-create-task-stub.py",
+                    "epics/E0001-new-epic",
+                    "first-task",
+                    "--title",
+                    "First Task",
+                    "--json",
+                ],
+                cwd=ws,
+            )
+
+            self.assertEqual(second.returncode, 0, second.stderr)
+            task_payload = json.loads(second.stdout)
+            self.assertEqual(task_payload["task_id"], "T001")
+            index_text = (ws / "epics" / "E0001-new-epic" / "INDEX.md").read_text(encoding="utf-8")
+            self.assertIn("| T001 | [first-task]", index_text)
+
+    def test_fails_without_git_user_name_before_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            git(ws, "config", "--unset", "user.name")
+            empty_global = tmp / "empty-gitconfig"
+            empty_global.write_text("", encoding="utf-8")
+            env = os.environ.copy()
+            env["GIT_CONFIG_NOSYSTEM"] = "1"
+            env["GIT_CONFIG_GLOBAL"] = str(empty_global)
+            env["HOME"] = str(tmp / "empty-home")
+            env["XDG_CONFIG_HOME"] = str(tmp / "empty-xdg")
+
+            result = run(create_epic_cmd(body_files(tmp)), cwd=ws, env=env)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("git config user.name", result.stderr)
+            self.assertFalse((ws / "epics" / "E0001-new-epic").exists())
+
+    def test_fails_on_malformed_slug(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            result = run(create_epic_cmd(body_files(tmp), slug="Bad Slug"), cwd=ws)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("slug must be lowercase", result.stderr)
+            self.assertFalse((ws / "epics" / "E0001-Bad Slug").exists())
+
+    def test_fails_on_existing_target_path_without_deleting_it(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            existing = ws / "epics" / "E0001-new-epic"
+            existing.mkdir(parents=True)
+            (existing / "keep.txt").write_text("operator content\n", encoding="utf-8")
+
+            result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("target epic slug already exists", result.stderr)
+            self.assertEqual((existing / "keep.txt").read_text(encoding="utf-8"), "operator content\n")
+
+    def test_fails_on_non_main_branch(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            git(ws, "checkout", "-b", "feature")
+
+            result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("must run from the primary checkout on main", result.stderr)
+            self.assertFalse((ws / "epics" / "E0001-new-epic").exists())
+
+    def test_unrelated_untracked_files_are_not_committed(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            (ws / "scratch.txt").write_text("leave me\n", encoding="utf-8")
+
+            result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            remote_files = git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout.splitlines()
+            self.assertNotIn("scratch.txt", remote_files)
+            self.assertTrue((ws / "scratch.txt").exists())
+
+    def test_pre_staged_unrelated_files_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            (ws / "AGENTS.md").write_text("# changed\n", encoding="utf-8")
+            git(ws, "add", "AGENTS.md")
+
+            result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("pre-staged", result.stderr)
+            self.assertFalse((ws / "epics" / "E0001-new-epic").exists())
+
+    def test_remote_movement_retries_with_next_epic_id(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, remote = init_repo_with_remote(tmp)
+            marker = tmp / "hook-ran"
+            race_script = tmp / "race_remote.py"
+            race_script.write_text(
+                "\n".join(
+                    [
+                        "import subprocess",
+                        "from pathlib import Path",
+                        f"remote = Path({str(remote)!r})",
+                        f"other = Path({str(tmp / 'other')!r})",
+                        "subprocess.run(['git', 'clone', '--branch', 'main', str(remote), str(other)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)",
+                        "subprocess.run(['git', 'config', 'user.email', 'test@example.com'], cwd=other, check=True)",
+                        "subprocess.run(['git', 'config', 'user.name', 'Other User'], cwd=other, check=True)",
+                        "epic = other / 'epics' / 'E0001-other-epic'",
+                        "epic.mkdir(parents=True)",
+                        "(epic / 'epic.md').write_text('← [README](../../README.md)\\n\\n# Epic — Other Epic\\n\\n**Status:** 🟡 In progress\\n', encoding='utf-8')",
+                        "(epic / 'INDEX.md').write_text('← [README](../../README.md)\\n\\n# E0001 Other Epic — Task Index\\n\\n| # | Slug | Versions | Progress | Status |\\n|---|---|---|---|---|\\n', encoding='utf-8')",
+                        "readme = other / 'README.md'",
+                        "readme.write_text(readme.read_text(encoding='utf-8') + '| [E0001-other-epic](epics/E0001-other-epic/INDEX.md) | □□□□□□□□□□   0% | 🟡 In progress | 0 done |\\n', encoding='utf-8')",
+                        "subprocess.run(['git', 'add', '.'], cwd=other, check=True)",
+                        "subprocess.run(['git', 'commit', '-m', 'epic(E0001): create other-epic'], cwd=other, check=True, stdout=subprocess.DEVNULL)",
+                        "subprocess.run(['git', 'push', 'origin', 'main'], cwd=other, check=True, stdout=subprocess.DEVNULL)",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            hook = ws / ".git" / "hooks" / "pre-push"
+            hook.write_text(
+                f"#!/bin/sh\nset -eu\nif [ ! -f {marker} ]; then\n  touch {marker}\n  python3 {race_script}\nfi\n",
+                encoding="utf-8",
+            )
+            hook.chmod(0o755)
+
+            result = run(create_epic_cmd(body_files(tmp)), cwd=ws)
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["epic_id"], "E0002")
+            self.assertEqual(len(payload["attempts"]), 2)
+            self.assertTrue((ws / "epics" / "E0002-new-epic").is_dir())
+            remote_files = git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout
+            self.assertIn("epics/E0001-other-epic/INDEX.md", remote_files)
+            self.assertIn("epics/E0002-new-epic/INDEX.md", remote_files)
+
+
+if __name__ == "__main__":
+    unittest.main()

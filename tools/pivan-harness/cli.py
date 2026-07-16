@@ -16,6 +16,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parent
 COMMANDS = {
     "calc-proposal-cost": "agent/rh-calc-proposal-cost.py",
     "checklist": "agent/rh-checklist.py",
+    "create-epic": "agent/rh-create-epic.py",
     "create-task-stub": "agent/rh-create-task-stub.py",
     "index-audit": "agent/rh-index-audit.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",

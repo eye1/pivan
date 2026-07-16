@@ -123,6 +123,17 @@ def test_trace_help_is_discoverable_from_source_dispatcher(tmp_path: Path):
     assert "pivan-harness trace" in result.stdout
 
 
+def test_create_epic_help_is_discoverable_from_source_dispatcher(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+
+    result = run("--workspace", str(ws), "create-epic", "--help")
+
+    assert result.returncode == 0, result.stderr
+    assert "--goal-file" in result.stdout
+    assert "--repo-catalog-file" in result.stdout
+    assert "--json" in result.stdout
+
+
 def test_copied_package_dispatches_trace_append_without_source_checkout(tmp_path: Path):
     copied = tmp_path / "installed" / "pivan-harness"
     shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
