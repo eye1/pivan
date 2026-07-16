@@ -25,6 +25,7 @@ describe("describeWorkspaceCiIndicator", () => {
   it("renders local harness check success without GitHub navigation", () => {
     const view = describeWorkspaceCiIndicator(record());
 
+    expect(view.visible).toBe(true);
     expect(view.label).toBe("CI ✓");
     expect(view.tone).toBe("success");
     expect(view.clickable).toBe(false);
@@ -45,6 +46,7 @@ describe("describeWorkspaceCiIndicator", () => {
       }),
     );
 
+    expect(view.visible).toBe(true);
     expect(view.label).toBe("CI …");
     expect(view.tone).toBe("pending");
     expect(view.clickable).toBe(false);
@@ -52,7 +54,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tooltip).toContain("Checks: Harness validation");
   });
 
-  it("renders recoverable scratch local harness failures as warnings without repair", () => {
+  it("hides recoverable scratch local harness failures from the toolbar without repair", () => {
     const view = describeWorkspaceCiIndicator(
       record({
         state: "failed",
@@ -70,15 +72,16 @@ describe("describeWorkspaceCiIndicator", () => {
       }),
     );
 
-    expect(view.label).toBe("CI ⚠");
-    expect(view.tone).toBe("warning");
+    expect(view.visible).toBe(false);
+    expect(view.label).not.toBe("CI ⚠");
     expect(view.clickable).toBe(false);
+    expect(view.navigationTarget).toBeNull();
     expect(view.repairTarget).toBeNull();
     expect(view.tooltip).toContain("Category: ignored scratch · scratch-kanban-schema-drift");
     expect(view.tooltip).toContain("Ignore task-local scratch/smoke kanban state");
   });
 
-  it("renders active task lock local harness failures as warnings without repair", () => {
+  it("hides active task lock local harness failures from the toolbar without repair", () => {
     const view = describeWorkspaceCiIndicator(
       record({
         state: "failed",
@@ -96,15 +99,15 @@ describe("describeWorkspaceCiIndicator", () => {
       }),
     );
 
-    expect(view.label).toBe("CI ⚠");
-    expect(view.tone).toBe("warning");
+    expect(view.visible).toBe(false);
+    expect(view.label).not.toBe("CI ⚠");
     expect(view.clickable).toBe(false);
     expect(view.repairTarget).toBeNull();
     expect(view.tooltip).toContain("Category: recoverable warning · active-task-lock-warning");
     expect(view.tooltip).toContain("normal in-flight Kanban task activity");
   });
 
-  it("renders stale installed local-check runtime diagnostics as warnings without repair", () => {
+  it("hides stale installed local-check runtime diagnostics from the toolbar without repair", () => {
     const view = describeWorkspaceCiIndicator(
       record({
         state: "failed",
@@ -114,12 +117,44 @@ describe("describeWorkspaceCiIndicator", () => {
       }),
     );
 
-    expect(view.label).toBe("CI ⚠");
-    expect(view.tone).toBe("warning");
+    expect(view.visible).toBe(false);
+    expect(view.label).not.toBe("CI ⚠");
     expect(view.clickable).toBe(false);
     expect(view.repairTarget).toBeNull();
     expect(view.tooltip).toContain("local-check-runtime-skew");
     expect(view.tooltip).toContain("Update or reinstall the bundled Pivan harness runtime");
+  });
+
+  it.each([
+    [
+      "repaired generated progress",
+      "generated progress repair completed: fixed generated progress before continuing",
+      "generated-progress-repaired",
+    ],
+    [
+      "active schema drift metadata",
+      "Local-check active warning-only metadata: terminal validation remains strict; repositories[0].worktreePath is ignored while active",
+      "active-kanban-warning-only-metadata",
+    ],
+    [
+      "scheduler unavailable",
+      "Local Check request unavailable: scheduler is not running yet",
+      "scheduler-request-unavailable",
+    ],
+  ])("hides non-actionable local Check %s from the toolbar", (_label, diagnostic, signature) => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: diagnostic.includes("scheduler") ? "unavailable" : "failed",
+        summary: "Local harness checks failed: Harness validation",
+        error: diagnostic,
+      }),
+    );
+
+    expect(view.visible).toBe(false);
+    expect(view.label).not.toBe("CI ⚠");
+    expect(view.clickable).toBe(false);
+    expect(view.repairTarget).toBeNull();
+    expect(view.tooltip).toContain(signature);
   });
 
   it("renders failing local harness checks with a concise repair-focused tooltip", () => {
@@ -140,6 +175,7 @@ describe("describeWorkspaceCiIndicator", () => {
       }),
     );
 
+    expect(view.visible).toBe(true);
     expect(view.label).toBe("CI !");
     expect(view.tone).toBe("danger");
     expect(view.ariaLabel).toContain("Local harness Check failed");
@@ -166,6 +202,7 @@ describe("describeWorkspaceCiIndicator", () => {
       }),
     );
 
+    expect(view.visible).toBe(true);
     expect(view.label).toBe("CI —");
     expect(view.tone).toBe("warning");
     expect(view.clickable).toBe(true);
@@ -188,6 +225,7 @@ describe("describeWorkspaceCiIndicator", () => {
       }),
     );
 
+    expect(view.visible).toBe(true);
     expect(view.navigationTarget).toEqual({
       kind: "current-run",
       label: "Open current run",
@@ -199,6 +237,7 @@ describe("describeWorkspaceCiIndicator", () => {
   it("keeps missing local status inert", () => {
     const view = describeWorkspaceCiIndicator(null);
 
+    expect(view.visible).toBe(true);
     expect(view.label).toBe("CI ?");
     expect(view.tone).toBe("unknown");
     expect(view.clickable).toBe(false);

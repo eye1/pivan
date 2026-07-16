@@ -65,7 +65,7 @@ describe("WorkspaceCiIndicator", () => {
     expect(mockOpenUrl).not.toHaveBeenCalled();
   });
 
-  it("keeps recoverable local Check warnings inert", () => {
+  it("suppresses recoverable local Check warnings from the toolbar", () => {
     render(
       <WorkspaceCiIndicator
         record={localRecord({
@@ -77,8 +77,7 @@ describe("WorkspaceCiIndicator", () => {
     );
 
     expect(screen.queryByRole("button")).toBeNull();
-    expect(
-      screen.getByRole("status", { name: /active-task-lock-warning.*no navigation target/i }),
-    ).toHaveTextContent("CI ⚠");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText("CI ⚠")).toBeNull();
   });
 });

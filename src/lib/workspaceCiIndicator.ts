@@ -14,6 +14,7 @@ type WorkspaceCiIndicatorRepairTarget = {
 
 export type WorkspaceCiIndicatorView = {
   state: WorkspaceCiMonitorRecord["state"];
+  visible: boolean;
   label: string;
   tone: "success" | "pending" | "danger" | "warning" | "unknown";
   ariaLabel: string;
@@ -136,7 +137,7 @@ export function describeWorkspaceCiIndicator(
     (source.state === "passed" || source.state === "failed" || source.state === "unavailable")
       ? classifyLocalHarnessCheck(source)
       : null;
-  const recoverableLocalNoise = Boolean(
+  const hiddenRecoverableLocalNoise = Boolean(
     classification && !classification.actionable && source.state !== "passed",
   );
   const target = navigationTarget(source);
@@ -182,12 +183,13 @@ export function describeWorkspaceCiIndicator(
 
   return {
     state: source.state,
-    label: recoverableLocalNoise ? "CI ⚠" : labelByState[source.state],
-    tone: recoverableLocalNoise ? "warning" : toneByState[source.state],
+    visible: !hiddenRecoverableLocalNoise,
+    label: labelByState[source.state],
+    tone: toneByState[source.state],
     ariaLabel: `${statusLine}${categoryAria}`,
     tooltip,
-    clickable: Boolean(target || repair),
-    navigationTarget: target,
-    repairTarget: repair,
+    clickable: !hiddenRecoverableLocalNoise && Boolean(target || repair),
+    navigationTarget: hiddenRecoverableLocalNoise ? null : target,
+    repairTarget: hiddenRecoverableLocalNoise ? null : repair,
   };
 }

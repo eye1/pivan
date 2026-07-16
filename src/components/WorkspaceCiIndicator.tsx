@@ -18,6 +18,8 @@ export function WorkspaceCiIndicator({
   onRequestRepairSession?: () => void;
 }) {
   const view = describeWorkspaceCiIndicator(record);
+  if (!view.visible) return null;
+
   const canRequestRepair = Boolean(view.repairTarget && onRequestRepairSession);
   const className = `workspace-ci-indicator ${TONE_CLASS[view.tone]}${canRequestRepair ? " workspace-ci-indicator--repair" : ""}`;
 
