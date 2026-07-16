@@ -487,6 +487,40 @@ describe("KanbanBoardPane", () => {
     });
   });
 
+  it("renders each lane newest-first by Created at with stable undated fallback", () => {
+    const workspace = makePivanWorkspaceWithTasks([
+      makeTaskSummary({ id: "T001", slug: "older-task", createdDate: "2099-01-01" }),
+      makeTaskSummary({ id: "T002", slug: "undated-task", createdDate: null }),
+      makeTaskSummary({ id: "T003", slug: "newest-task", createdDate: "2099-03-01" }),
+      makeTaskSummary({ id: "T004", slug: "same-date-a", createdDate: "2099-02-01" }),
+      makeTaskSummary({ id: "T005", slug: "same-date-b", createdDate: "2099-02-01" }),
+      makeTaskSummary({ id: "T006", slug: "invalid-date-task", createdDate: "not-a-date" }),
+    ]);
+
+    renderBoardWithEditorToolbar({
+      workspace,
+      selectedTaskPath: null,
+      onOpenTask,
+      onOpenArtifact,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.change(screen.getByLabelText("Task age"), { target: { value: "all" } });
+
+    const codingLane = screen.getByLabelText("Coding lane");
+    const cardSlugs = within(codingLane)
+      .getAllByTestId("kanban-card")
+      .map((card) => card.querySelector(".kanban-card-title")?.textContent);
+    expect(cardSlugs).toEqual([
+      "newest-task",
+      "same-date-a",
+      "same-date-b",
+      "older-task",
+      "undated-task",
+      "invalid-date-task",
+    ]);
+  });
+
   it("defaults the task age filter to recent tasks and lets Show all reveal older or undated cards", async () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({ id: "T001", slug: "recent-task", createdDate: "2099-01-01" }),

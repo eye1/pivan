@@ -389,6 +389,25 @@ export function isKanbanCardVisibleForTaskAge(
   return createdTime >= nowMs - KANBAN_TASK_AGE_FILTER_DAYS[taskAgeFilter] * MS_PER_DAY;
 }
 
+function sortKanbanCardsByCreatedAt(cards: KanbanCard[]) {
+  return cards
+    .map((card, index) => ({
+      card,
+      index,
+      createdTime: parseTaskCreatedTime(card.task.createdDate),
+    }))
+    .sort((left, right) => {
+      if (left.createdTime !== null && right.createdTime !== null) {
+        if (left.createdTime !== right.createdTime) return right.createdTime - left.createdTime;
+        return left.index - right.index;
+      }
+      if (left.createdTime !== null) return -1;
+      if (right.createdTime !== null) return 1;
+      return left.index - right.index;
+    })
+    .map(({ card }) => card);
+}
+
 function deriveOverlays({
   task,
   metadata,
@@ -515,6 +534,9 @@ export function groupKanbanCardsByLane(cards: KanbanCard[]) {
   );
   cards.forEach((card) => {
     grouped[card.laneId].push(card);
+  });
+  KANBAN_LANES.forEach((lane) => {
+    grouped[lane.id] = sortKanbanCardsByCreatedAt(grouped[lane.id]);
   });
   return grouped;
 }

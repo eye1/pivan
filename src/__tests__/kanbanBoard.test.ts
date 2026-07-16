@@ -395,18 +395,46 @@ describe("kanbanBoard derivation", () => {
     expect(isKanbanCardVisibleForTaskAge(undatedCard!, "all", nowMs)).toBe(true);
   });
 
-  it("groups cards by all lanes with empty lane arrays", () => {
+  it("sorts Kanban cards by Created at newest first while preserving stable fallbacks", () => {
+    const cards = deriveKanbanCards([
+      makeEpicSummary({
+        tasks: [
+          makeTaskSummary({ id: "T001", createdDate: "2026-07-14T12:00:00Z" }),
+          makeTaskSummary({ id: "T002", createdDate: null }),
+          makeTaskSummary({ id: "T003", createdDate: "2026-07-16" }),
+          makeTaskSummary({ id: "T004", createdDate: "not-a-date" }),
+          makeTaskSummary({ id: "T005", createdDate: "2026-07-16T00:00:00Z" }),
+        ],
+      }),
+    ]);
+
+    expect(groupKanbanCardsByLane(cards).coding.map((card) => card.task.id)).toEqual([
+      "T003",
+      "T005",
+      "T001",
+      "T002",
+      "T004",
+    ]);
+  });
+
+  it("groups cards by all lanes and sorts each lane independently by Created at", () => {
     const cards = deriveKanbanCards([
       {
         id: "E0007",
         slug: "repohub-gui",
         path: "/ws/epics/E0007-repohub-gui",
         statusText: "🟡 In progress",
-        tasks: [makeTaskSummary({ progressPercent: 70 })],
+        tasks: [
+          makeTaskSummary({ id: "T001", progressPercent: 50, createdDate: "2026-07-14" }),
+          makeTaskSummary({ id: "T002", progressPercent: 70, createdDate: "2026-07-13" }),
+          makeTaskSummary({ id: "T003", progressPercent: 50, createdDate: "2026-07-16" }),
+          makeTaskSummary({ id: "T004", progressPercent: 70, createdDate: "2026-07-15" }),
+        ],
       },
     ]);
     const grouped = groupKanbanCardsByLane(cards);
-    expect(grouped.qa).toHaveLength(1);
+    expect(grouped.coding.map((card) => card.task.id)).toEqual(["T003", "T001"]);
+    expect(grouped.qa.map((card) => card.task.id)).toEqual(["T004", "T002"]);
     expect(grouped.intake).toHaveLength(0);
     expect(grouped.done).toHaveLength(0);
   });
