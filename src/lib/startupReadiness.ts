@@ -17,7 +17,7 @@ export type StartupReadinessWarning = {
   id: string;
   title: string;
   explanation: string;
-  source: "prerequisite";
+  source: "prerequisite" | "pi";
   status: string;
   command: string | null;
   outputSummary: string | null;
@@ -40,7 +40,7 @@ type StartupReadinessInput = {
   piBusy: boolean;
 };
 
-const STRICT_PREREQUISITE_IDS = new Set(["git", "github-access", "pi-cli", "harness-validation"]);
+const STRICT_PREREQUISITE_IDS = new Set(["git", "github-access", "harness-validation"]);
 
 const WARNING_ONLY_IDS = new Set([
   "python3",
@@ -49,6 +49,7 @@ const WARNING_ONLY_IDS = new Set([
   "github-keychain",
   "github-ssh",
   "gh-auth",
+  "pi-cli",
 ]);
 
 function checkIsPassing(check: PrerequisiteCheckResult) {
@@ -100,7 +101,7 @@ function piBlockers(report: PiReadinessReport | null): StartupReadinessBlocker[]
     ];
   }
 
-  if (report.status === "ready") return [];
+  if (["ready", "degraded", "rpc-failed", "unknown"].includes(report.status)) return [];
 
   const failedChecks = report.checks.filter(
     (check) => check.severity === "required" && !checkIsPassing(check),
@@ -121,6 +122,28 @@ function piBlockers(report: PiReadinessReport | null): StartupReadinessBlocker[]
       status: report.status,
     },
   ];
+}
+
+function piWarning(report: PiReadinessReport | null): StartupReadinessWarning | null {
+  if (!report || !["degraded", "rpc-failed", "unknown"].includes(report.status)) return null;
+  const failedChecks = report.checks
+    .filter((check) => check.severity === "required" && !checkIsPassing(check))
+    .map((check) => `${check.title}: ${check.status}`);
+  return {
+    id: `pi-${report.status}`,
+    title: "Pi readiness",
+    explanation: report.summary,
+    source: "pi",
+    status: report.status,
+    command: report.smokeCommand,
+    outputSummary:
+      failedChecks.join("; ") ||
+      (report.selectedModel
+        ? `Configured default model was not returned: ${report.selectedModel}`
+        : null),
+    remediationCommand: "pi",
+    docsUrl: null,
+  };
 }
 
 export function evaluateStartupReadiness({
@@ -174,6 +197,8 @@ export function evaluateStartupReadiness({
   }
 
   blockers.push(...piBlockers(piReport));
+  const degradedPiWarning = piWarning(piReport);
+  if (degradedPiWarning) warnings.push(degradedPiWarning);
 
   return {
     ready: blockers.length === 0 && !prerequisiteBusy && !piBusy,

@@ -15,6 +15,19 @@ const pass = (id: string, title = id): PrerequisiteCheckResult => ({
   retryable: true,
 });
 
+const fail = (id: string, title = id): PrerequisiteCheckResult => ({
+  id,
+  title,
+  severity: "required",
+  status: "failed",
+  explanation: `${title} failed`,
+  command: null,
+  outputSummary: null,
+  remediationCommand: null,
+  docsUrl: null,
+  retryable: true,
+});
+
 const setupState = {
   hasWorkspace: true,
   workspaceRoot: "/workspace",
@@ -214,7 +227,7 @@ describe("evaluateStartupReadiness", () => {
     expect(policy.warnings.map((warning) => warning.id)).not.toContain("workspace-template");
   });
 
-  it("blocks degraded Pi readiness even when individual checks are not failed", () => {
+  it("allows startup with a visible warning for degraded default-model Pi readiness", () => {
     const policy = evaluateStartupReadiness({
       setupState,
       prerequisiteReport: readyPrerequisites,
@@ -223,9 +236,72 @@ describe("evaluateStartupReadiness", () => {
       piBusy: false,
     });
 
-    expect(policy.ready).toBe(false);
-    expect(policy.blockers).toEqual([
+    expect(policy.ready).toBe(true);
+    expect(policy.blockers).toHaveLength(0);
+    expect(policy.warnings).toEqual([
       expect.objectContaining({ id: "pi-degraded", source: "pi", status: "degraded" }),
     ]);
+  });
+
+  it("keeps a duplicate prerequisite Pi CLI failure warning-only when Pi readiness is usable", () => {
+    const policy = evaluateStartupReadiness({
+      setupState,
+      prerequisiteReport: {
+        checks: readyPrerequisites.checks.map((check) =>
+          check.id === "pi-cli" ? fail("pi-cli", "Pi CLI") : check,
+        ),
+        setupLog: [],
+      },
+      piReport: readyPi,
+      prerequisiteBusy: false,
+      piBusy: false,
+    });
+
+    expect(policy.ready).toBe(true);
+    expect(policy.blockers).toHaveLength(0);
+    expect(policy.warnings.map((warning) => warning.id)).toContain("pi-cli");
+  });
+
+  it("keeps a failed standalone Pi RPC readiness probe warning-only", () => {
+    const policy = evaluateStartupReadiness({
+      setupState,
+      prerequisiteReport: readyPrerequisites,
+      piReport: {
+        ...readyPi,
+        status: "rpc-failed",
+        summary: "Pi is installed, but RPC startup/readiness failed.",
+        checks: [pass("pi-cli", "Pi CLI"), fail("pi-rpc", "Pi RPC")],
+      },
+      prerequisiteBusy: false,
+      piBusy: false,
+    });
+
+    expect(policy.ready).toBe(true);
+    expect(policy.blockers).toHaveLength(0);
+    expect(policy.warnings).toEqual([
+      expect.objectContaining({ id: "pi-rpc-failed", source: "pi", status: "rpc-failed" }),
+    ]);
+  });
+
+  it("still blocks startup when Pi RPC works but no usable models are available", () => {
+    const policy = evaluateStartupReadiness({
+      setupState,
+      prerequisiteReport: readyPrerequisites,
+      piReport: {
+        ...readyPi,
+        status: "no-model",
+        summary: "Pi RPC works, but no usable model/auth path is visible yet.",
+        modelCount: 0,
+        checks: [pass("pi-cli", "Pi CLI"), fail("pi-models", "Models/auth")],
+      },
+      prerequisiteBusy: false,
+      piBusy: false,
+    });
+
+    expect(policy.ready).toBe(false);
+    expect(policy.blockers).toEqual([
+      expect.objectContaining({ id: "pi-models", source: "pi", status: "failed" }),
+    ]);
+    expect(policy.warnings.map((warning) => warning.id)).not.toContain("pi-degraded");
   });
 });

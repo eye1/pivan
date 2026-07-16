@@ -2323,7 +2323,7 @@ pub(crate) fn get_available_models_snapshot() -> Result<JsonValue, String> {
         .env("PATH", crate::exec_env::augmented_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|err| format!("failed to start pi model probe: {err}"))?;
 

@@ -2,7 +2,7 @@ use crate::{exec_env::ExecResolution, workspace_ops};
 use serde::Serialize;
 use serde_json::Value as JsonValue;
 use std::env;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -34,6 +34,7 @@ const GH_NOT_FOUND_SUMMARY: &str =
 const GH_FOUND_OFF_PATH_EXPLANATION: &str =
     "GitHub CLI is installed. Pivan found it outside the app's launch PATH and will use that location for PR/CI monitoring.";
 const GH_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; not on the app launch PATH — Pivan will still use it for PR/CI monitoring)";
+const PI_VERSION_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -191,7 +192,7 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
         );
     };
 
-    let version_run = run_command(&pi_path, &["--version"], None, Duration::from_secs(5));
+    let version_run = run_command(&pi_path, &["--version"], None, PI_VERSION_TIMEOUT);
     let version = version_run
         .success()
         .then(|| version_run.stdout.trim().to_string())
@@ -737,7 +738,7 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
         );
     };
 
-    let run = run_command(&pi_path, &["--version"], None, Duration::from_secs(5));
+    let run = run_command(&pi_path, &["--version"], None, PI_VERSION_TIMEOUT);
     if run.success() {
         result!(
             "pi-cli",
@@ -1049,6 +1050,7 @@ fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Durati
         // interactive credential flow during read-only checks.
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(cwd) = cwd {
@@ -1069,25 +1071,31 @@ fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Durati
         }
     };
 
+    let stdout_reader = child.stdout.take().map(read_child_pipe);
+    let stderr_reader = child.stderr.take().map(read_child_pipe);
     let start = Instant::now();
+
     loop {
         match child.try_wait() {
-            Ok(Some(_status)) => break,
+            Ok(Some(status)) => {
+                return CommandRun {
+                    command: command_text,
+                    exit_code: status.code(),
+                    stdout: join_child_pipe(stdout_reader),
+                    stderr: join_child_pipe(stderr_reader),
+                    timed_out: false,
+                    spawn_error: None,
+                };
+            }
             Ok(None) if start.elapsed() < timeout => thread::sleep(Duration::from_millis(50)),
             Ok(None) => {
                 let _ = child.kill();
-                let output = child.wait_with_output().ok();
+                let output_status = child.wait().ok();
                 return CommandRun {
                     command: command_text,
-                    exit_code: output.as_ref().and_then(|out| out.status.code()),
-                    stdout: output
-                        .as_ref()
-                        .map(|out| String::from_utf8_lossy(&out.stdout).to_string())
-                        .unwrap_or_default(),
-                    stderr: output
-                        .as_ref()
-                        .map(|out| String::from_utf8_lossy(&out.stderr).to_string())
-                        .unwrap_or_default(),
+                    exit_code: output_status.as_ref().and_then(|status| status.code()),
+                    stdout: join_child_pipe(stdout_reader),
+                    stderr: join_child_pipe(stderr_reader),
                     timed_out: true,
                     spawn_error: None,
                 };
@@ -1097,33 +1105,31 @@ fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Durati
                 return CommandRun {
                     command: command_text,
                     exit_code: None,
-                    stdout: String::new(),
-                    stderr: String::new(),
+                    stdout: join_child_pipe(stdout_reader),
+                    stderr: join_child_pipe(stderr_reader),
                     timed_out: false,
                     spawn_error: Some(err.to_string()),
                 };
             }
         }
     }
+}
 
-    match child.wait_with_output() {
-        Ok(output) => CommandRun {
-            command: command_text,
-            exit_code: output.status.code(),
-            stdout: String::from_utf8_lossy(&output.stdout).to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).to_string(),
-            timed_out: false,
-            spawn_error: None,
-        },
-        Err(err) => CommandRun {
-            command: command_text,
-            exit_code: None,
-            stdout: String::new(),
-            stderr: String::new(),
-            timed_out: false,
-            spawn_error: Some(err.to_string()),
-        },
-    }
+fn read_child_pipe<T>(mut pipe: T) -> thread::JoinHandle<String>
+where
+    T: Read + Send + 'static,
+{
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = pipe.read_to_end(&mut bytes);
+        String::from_utf8_lossy(&bytes).to_string()
+    })
+}
+
+fn join_child_pipe(handle: Option<thread::JoinHandle<String>>) -> String {
+    handle
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default()
 }
 
 fn display_command(program: &str, args: &[&str]) -> String {
@@ -1214,7 +1220,7 @@ fn run_rpc_models_check(pi_path: &str, selected_model: Option<&str>) -> RpcModel
         .env("PATH", crate::exec_env::augmented_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::null())
         .spawn()
     {
         Ok(child) => child,
@@ -1679,6 +1685,22 @@ mod tests {
             summarize_run(&run),
             "command timed out before it could prompt or hang"
         );
+    }
+
+    #[test]
+    fn test_run_command_closes_stdin_for_non_interactive_checks() {
+        let run = run_command(
+            "python3",
+            &[
+                "-c",
+                "import sys; data = sys.stdin.read(); print('stdin-eof' if data == '' else 'stdin-data')",
+            ],
+            None,
+            Duration::from_secs(3),
+        );
+
+        assert!(run.success(), "{}", summarize_run(&run));
+        assert_eq!(run.stdout.trim(), "stdin-eof");
     }
 
     #[test]
