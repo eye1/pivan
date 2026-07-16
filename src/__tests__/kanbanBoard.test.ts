@@ -374,9 +374,10 @@ describe("kanbanBoard derivation", () => {
   });
 
   it("treats undated or stale tasks as old for bounded age filters", () => {
-    const [recentCard, oldCard, undatedCard] = deriveKanbanCards([
+    const [oneDayCard, recentCard, oldCard, undatedCard] = deriveKanbanCards([
       makeEpicSummary({
         tasks: [
+          makeTaskSummary({ id: "T000", createdDate: "2026-07-15T12:00:00Z" }),
           makeTaskSummary({ id: "T001", createdDate: "2026-07-14" }),
           makeTaskSummary({ id: "T002", createdDate: "2026-07-01" }),
           makeTaskSummary({ id: "T003", createdDate: null }),
@@ -385,6 +386,9 @@ describe("kanbanBoard derivation", () => {
     ]);
     const nowMs = Date.parse("2026-07-16T12:00:00Z");
 
+    expect(isKanbanCardVisibleForTaskAge(oneDayCard!, "1d", nowMs)).toBe(true);
+    expect(isKanbanCardVisibleForTaskAge(recentCard!, "1d", nowMs)).toBe(false);
+    expect(isKanbanCardVisibleForTaskAge(recentCard!, "3d", nowMs)).toBe(true);
     expect(isKanbanCardVisibleForTaskAge(recentCard!, "7d", nowMs)).toBe(true);
     expect(isKanbanCardVisibleForTaskAge(oldCard!, "7d", nowMs)).toBe(false);
     expect(isKanbanCardVisibleForTaskAge(undatedCard!, "7d", nowMs)).toBe(false);

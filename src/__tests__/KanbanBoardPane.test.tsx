@@ -507,6 +507,9 @@ describe("KanbanBoardPane", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     expect(screen.getByLabelText("Task age")).toHaveValue("7d");
+    expect(screen.getByRole("option", { name: "Last 1 day" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "Last 2 days" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "Last 3 days" })).toBeDefined();
     await waitFor(() => {
       expect(localStorage.getItem("pivan.kanban-filters")).toContain('"taskAgeFilter":"7d"');
     });
@@ -517,6 +520,32 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByText("undated-task")).toBeDefined();
     await waitFor(() => {
       expect(localStorage.getItem("pivan.kanban-filters")).toContain('"taskAgeFilter":"all"');
+    });
+  });
+
+  it("reloads persisted short task age choices", async () => {
+    localStorage.setItem(
+      "pivan.kanban-filters",
+      JSON.stringify({ filtersCollapsed: false, taskAgeFilter: "2d" }),
+    );
+    const workspace = makePivanWorkspaceWithTasks([
+      makeTaskSummary({ id: "T001", slug: "short-range-task", createdDate: "2099-01-01" }),
+    ]);
+
+    renderBoardWithEditorToolbar({
+      workspace,
+      selectedTaskPath: null,
+      onOpenTask,
+      onOpenArtifact,
+    });
+
+    expect(screen.getByLabelText("Task age")).toHaveValue("2d");
+
+    fireEvent.change(screen.getByLabelText("Task age"), { target: { value: "3d" } });
+
+    expect(screen.getByLabelText("Task age")).toHaveValue("3d");
+    await waitFor(() => {
+      expect(localStorage.getItem("pivan.kanban-filters")).toContain('"taskAgeFilter":"3d"');
     });
   });
 

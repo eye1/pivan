@@ -9,7 +9,7 @@ import { isActiveTask, isDoneTask } from "../parsers/status-helpers";
 import { isTaskCreationFinalized } from "./taskCreationState";
 
 export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "integrate" | "done";
-export type KanbanTaskAgeFilterValue = "7d" | "14d" | "30d" | "all";
+export type KanbanTaskAgeFilterValue = "1d" | "2d" | "3d" | "7d" | "14d" | "30d" | "all";
 
 export type KanbanLane = {
   id: KanbanLaneId;
@@ -27,6 +27,9 @@ export const KANBAN_LANES: KanbanLane[] = [
 ];
 
 const KANBAN_TASK_AGE_FILTER_DAYS: Record<Exclude<KanbanTaskAgeFilterValue, "all">, number> = {
+  "1d": 1,
+  "2d": 2,
+  "3d": 3,
   "7d": 7,
   "14d": 14,
   "30d": 30,
