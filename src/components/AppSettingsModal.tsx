@@ -8,7 +8,6 @@ import {
   defaultPiModelSet,
   defaultPiThinkingLevelCleared,
   defaultPiThinkingLevelSet,
-  hideDoneToggled,
   piHypaRuntimeCompressionEnabledSet,
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
@@ -53,7 +52,6 @@ function joinPath(parent: string, child: string) {
 
 export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const dispatch = useAppDispatch();
-  const hideDone = useAppSelector((s) => s.uiPrefs.hideDone);
   const defaultKanbanQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
   const defaultKanbanReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
   const defaultKanbanDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
@@ -191,28 +189,6 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
               immediately.
             </p>
           </div>
-
-          <section
-            className="app-settings-section app-settings-section-card"
-            aria-labelledby="app-settings-sidebar-title"
-          >
-            <h3 id="app-settings-sidebar-title" className="app-settings-section-title">
-              Tasks
-            </h3>
-            <label className="app-setting-row">
-              <span className="app-setting-copy">
-                <span className="app-setting-label">Hide completed tasks</span>
-                <span className="app-setting-description">
-                  Keep completed tasks out of the sidebar task list by default.
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                checked={hideDone}
-                onChange={() => dispatch(hideDoneToggled())}
-              />
-            </label>
-          </section>
 
           <section
             className="app-settings-section app-settings-section-card"
