@@ -38,6 +38,7 @@ def write_checklist(epic: Path, task_dir: str, epic_slug: str, status: str, prog
         f"{RIGHT} [v1 plan](plan.md) · [v1 trace](trace.md)\n\n"
         f"## Status: {status}\n"
         f"**Epic:** {epic_slug}\n"
+        "**Created at:** 2026-07-16T13:45:00Z\n"
         f"**Progress:** {progress}\n\n"
         "## 👉 What's left\n\n"
         "1. Continue the task.\n\n"

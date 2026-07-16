@@ -74,6 +74,61 @@ def read_task_status(checklist: Path) -> str | None:
     return None
 
 
+def checklist_meta_text(checklist: Path) -> str:
+    lines = checklist.read_text().splitlines()
+    meta_block: list[str] = []
+    in_meta = False
+    for line in lines:
+        if re.match(r"^##\s+Status:", line):
+            in_meta = True
+            continue
+        if in_meta:
+            if re.match(r"^##\s+", line):
+                break
+            meta_block.append(line)
+    return "\n".join(meta_block)
+
+
+def checklist_version_number(checklist: Path) -> int:
+    match = re.fullmatch(r"v(\d+)", checklist.parent.name)
+    if not match:
+        return -1
+    return int(match.group(1))
+
+
+def latest_task_checklist(task_dir: Path) -> Path | None:
+    checklists = sorted(
+        task_dir.glob("v*/checklist.md"),
+        key=lambda checklist: (checklist_version_number(checklist), checklist.parent.name),
+    )
+    return checklists[-1] if checklists else None
+
+
+def validate_latest_task_created_at(task_dir: Path, latest: Path | None = None) -> list[str]:
+    latest = latest or latest_task_checklist(task_dir)
+    if latest is None:
+        return []
+    if status_category(read_task_status(latest)) == "cancelled":
+        return []
+
+    meta_text = checklist_meta_text(latest)
+    created_at_match = re.search(r"^\*\*Created at:\*\*[ \t]*(.*)$", meta_text, re.MULTILINE)
+    if not created_at_match or not created_at_match.group(1).strip():
+        return [
+            f"{latest}: missing **Created at:** metadata for latest non-cancelled task checklist; "
+            "add `**Created at:** YYYY-MM-DDTHH:MM:SSZ` under the status metadata "
+            "or mark the task `❌ Cancelled` when it is intentionally cancelled"
+        ]
+
+    created_at = created_at_match.group(1).strip()
+    if not rh_checklist.is_valid_created_at(created_at):
+        return [
+            f"{latest}: **Created at:** metadata must be an RFC3339 UTC timestamp like "
+            "2026-07-16T13:45:00Z"
+        ]
+    return []
+
+
 def status_category(status: str | None) -> str:
     if not status:
         return "unknown"
@@ -184,12 +239,16 @@ def validate() -> list[str]:
         task_dirs = sorted(path for path in epic_dir.iterdir() if path.is_dir() and re.match(r"^T\d{3,4}-", path.name))
         categories: list[str] = []
         for task_dir in task_dirs:
-            checklists = sorted(task_dir.glob("v*/checklist.md"))
+            checklists = sorted(
+                task_dir.glob("v*/checklist.md"),
+                key=lambda checklist: (checklist_version_number(checklist), checklist.parent.name),
+            )
             if not checklists:
                 violations.append(f"{task_dir}: missing vN/checklist.md")
                 continue
-            latest = checklists[-1]
-            categories.append(status_category(read_task_status(latest)))
+            latest = latest_task_checklist(task_dir)
+            categories.append(status_category(read_task_status(latest)) if latest else "unknown")
+            violations.extend(validate_latest_task_created_at(task_dir, latest))
             for checklist in checklists:
                 for violation in rh_checklist.verify(checklist):
                     violations.append(f"{checklist}: {violation}")

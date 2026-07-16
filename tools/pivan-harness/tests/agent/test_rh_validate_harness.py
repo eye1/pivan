@@ -1,4 +1,6 @@
 """Unit tests for scripts/agent/rh-validate-harness.py core resource checks."""
+from __future__ import annotations
+
 import importlib.util
 import sys
 import tempfile
@@ -26,6 +28,67 @@ def write_minimal_core(root: Path) -> None:
     commands.mkdir(parents=True, exist_ok=True)
     for rel in mod.EXPECTED_COMMAND_FILES:
         (commands / rel).write_text(f"# {rel}\n")
+
+
+def write_checklist(path: Path, *, status: str, created_at: str | None = "2026-07-16T13:45:00Z") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    created_at_line = "" if created_at is None else f"**Created at:** {created_at}\n"
+    path.write_text(
+        "# Task T001 — Example\n"
+        "\n"
+        f"## Status: {status}\n"
+        "**Epic:** E9999-test\n"
+        "**Created by:** Test User\n"
+        f"{created_at_line}"
+        "**Progress:** ░░░░░░░░░░  0%\n"
+        "**Task creation state:** finalized\n"
+        "\n"
+        "## 👉 What's left\n"
+        "\n"
+        "1. Continue.\n"
+        "\n"
+        "## Goal\n"
+        "\n"
+        "Test fixture.\n",
+        encoding="utf-8",
+    )
+
+
+class TestLatestTaskCreatedAt(unittest.TestCase):
+    def test_accepts_latest_non_cancelled_with_created_at(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = Path(tmp) / "T001-example"
+            write_checklist(task / "v1" / "checklist.md", status="🟡 In progress")
+
+            self.assertEqual(mod.validate_latest_task_created_at(task), [])
+
+    def test_rejects_latest_non_cancelled_without_created_at(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = Path(tmp) / "T001-example"
+            checklist = task / "v1" / "checklist.md"
+            write_checklist(checklist, status="✅ Done", created_at=None)
+
+            violations = mod.validate_latest_task_created_at(task)
+
+            self.assertEqual(len(violations), 1)
+            self.assertIn(str(checklist), violations[0])
+            self.assertIn("missing **Created at:** metadata", violations[0])
+            self.assertIn("latest non-cancelled task checklist", violations[0])
+
+    def test_allows_cancelled_task_without_created_at(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = Path(tmp) / "T001-example"
+            write_checklist(task / "v1" / "checklist.md", status="❌ Cancelled", created_at=None)
+
+            self.assertEqual(mod.validate_latest_task_created_at(task), [])
+
+    def test_checks_only_highest_numbered_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = Path(tmp) / "T001-example"
+            write_checklist(task / "v1" / "checklist.md", status="✅ Done", created_at=None)
+            write_checklist(task / "v10" / "checklist.md", status="✅ Done")
+
+            self.assertEqual(mod.validate_latest_task_created_at(task), [])
 
 
 class TestCoreHarnessFiles(unittest.TestCase):
