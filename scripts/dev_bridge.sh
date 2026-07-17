@@ -13,6 +13,8 @@ Usage:
   scripts/dev_bridge.sh get-memory
   scripts/dev_bridge.sh get-dom-stats
   scripts/dev_bridge.sh get-about-info
+  scripts/dev_bridge.sh memory-diagnostic-export [profiler-limit]
+  scripts/dev_bridge.sh open-about
   scripts/dev_bridge.sh open-cockpit
   scripts/dev_bridge.sh toggle-cockpit
   scripts/dev_bridge.sh open-pi-session
@@ -39,6 +41,8 @@ Examples:
   scripts/dev_bridge.sh get-memory
   scripts/dev_bridge.sh get-dom-stats
   scripts/dev_bridge.sh get-about-info
+  scripts/dev_bridge.sh memory-diagnostic-export 15
+  scripts/dev_bridge.sh open-about
   scripts/dev_bridge.sh open-cockpit
   scripts/dev_bridge.sh open-pi-session
   scripts/dev_bridge.sh close-pi-session
@@ -170,8 +174,14 @@ case "${1:-}" in
     if [ $# -gt 2 ]; then usage >&2; exit 2; fi
     wait_health "${2:-}"
     ;;
-  get-state|get-memory|get-dom-stats|get-about-info|open-cockpit|toggle-cockpit|open-pi-session|close-active-tab|close-all-diff-tabs)
+  get-state|get-memory|get-dom-stats|get-about-info|open-about|open-cockpit|toggle-cockpit|open-pi-session|close-active-tab|close-all-diff-tabs)
     json_type "$1" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  memory-diagnostic-export)
+    if [ $# -gt 2 ]; then usage >&2; exit 2; fi
+    python3 -c 'import json,sys; payload={"type":"memory-diagnostic-export","responseTimeoutMs":20000};
+if len(sys.argv) > 1 and sys.argv[1]: payload["limit"] = int(sys.argv[1])
+print(json.dumps(payload))' "${2:-}" | while IFS= read -r json; do post_json "$json"; done
     ;;
   close-pi-session)
     if [ $# -gt 2 ]; then usage >&2; exit 2; fi

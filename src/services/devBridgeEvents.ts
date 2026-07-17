@@ -44,6 +44,8 @@ export type DevBridgeCommand = RequestFields &
     | { type: "get-memory" }
     | { type: "get-dom-stats" }
     | { type: "get-about-info" }
+    | { type: "open-about" }
+    | { type: "memory-diagnostic-export"; limit?: number }
     | { type: "capture-self"; out?: string; outputPath?: string; selector?: string }
     | { type: "ui-profiler-enable"; reset?: boolean; limit?: number }
     | { type: "ui-profiler-disable"; limit?: number }

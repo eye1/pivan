@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildMemoryDiagnosticExport,
+  getMemoryDiagnosticDomStats,
+  getMemoryDiagnosticLifecycleStats,
+} from "../lib/memoryDiagnosticExport";
+import type { AboutInfo } from "../services/about";
+import type { MemorySnapshot } from "../services/workspace";
+import type { UiProfilerSummary } from "../lib/uiResponsivenessProfiler";
+
+const ABOUT: AboutInfo = {
+  appName: "Pivan",
+  packageName: "pivan",
+  version: "0.1.0",
+  buildMode: "production",
+  commitSha: "abc123",
+  workspaceRoot: "/Users/example/ws",
+  devInstanceId: null,
+  devPort: null,
+  devBridgePort: "17654",
+  os: "macos",
+  arch: "aarch64",
+  pid: 123,
+};
+
+const bucket = (count: number, totalRssKb: number, largestRssKb = totalRssKb) => ({
+  count,
+  totalRssKb,
+  largestRssKb,
+});
+
+const footprintBucket = (count: number, totalKb: number, largestKb = totalKb) => ({
+  count,
+  totalKb,
+  largestKb,
+});
+
+const MEMORY: MemorySnapshot = {
+  appPid: 123,
+  appRssKb: 200_000,
+  webContentCount: 2,
+  webContentTotalRssKb: 900_000,
+  webContentLargestRssKb: 700_000,
+  webContent: bucket(2, 900_000, 700_000),
+  webKitGpu: bucket(1, 80_000),
+  webKitNetworking: bucket(1, 12_000),
+  directPiChildren: bucket(1, 55_000),
+  defunctDirectPiChildren: 1,
+  otherDirectChildren: bucket(0, 0),
+  totalRssKb: 900_000,
+  processTreeTotalRssKb: 1_247_000,
+  footprintStatus: "available",
+  footprintError: null,
+  footprintTotalKb: 1_000_000,
+  appFootprintKb: 210_000,
+  webContentFootprint: footprintBucket(2, 720_000, 600_000),
+  webKitGpuFootprint: footprintBucket(1, 60_000),
+  webKitNetworkingFootprint: footprintBucket(1, 10_000),
+  footprintAgeMs: 0,
+  footprintDurationMs: 250,
+};
+
+const PROFILER: UiProfilerSummary = {
+  enabled: true,
+  startedAt: "2026-07-17T12:00:00.000Z",
+  updatedAt: "2026-07-17T12:00:01.000Z",
+  bucketCount: 1,
+  droppedBucketCount: 0,
+  totalEventCount: 1,
+  totalDurationMs: 120,
+  topByTotalDuration: [
+    {
+      sourceKind: "redux-action",
+      sourceLabel: "tabs/tabContentSaved",
+      count: 1,
+      totalDurationMs: 120,
+      maxDurationMs: 120,
+      avgDurationMs: 120,
+      p95DurationMs: 120,
+      firstSeen: "2026-07-17T12:00:00.000Z",
+      lastSeen: "2026-07-17T12:00:01.000Z",
+      metadata: { promptText: { length: 18 } },
+    },
+  ],
+  topByFrequency: [],
+};
+
+describe("memoryDiagnosticExport", () => {
+  it("builds a bounded redacted export without raw activity payloads", () => {
+    const lifecycle = getMemoryDiagnosticLifecycleStats({
+      piRpcSessions: {
+        one: {
+          isConnected: true,
+          isRunning: false,
+          status: "idle",
+          activityLog: [{ type: "user-input", text: "do not export this prompt" }],
+        },
+      },
+      registeredCockpitSessionIds: [1],
+      harnessSessionActivity: { 1: { last: "busy" } },
+      cockpitSessionRecords: { 1: { taskPath: "/ws/epics/E/T" } },
+      diffRecordIds: ["diff-1"],
+      diffSessionIndex: { 1: ["diff-1"] },
+    });
+
+    document.body.innerHTML = `<main><section class="task-cockpit-surface"><button class="task-cockpit-tab active">Session</button><pre>summary only</pre></section></main>`;
+    const dom = getMemoryDiagnosticDomStats(lifecycle);
+    const report = buildMemoryDiagnosticExport({
+      about: ABOUT,
+      memory: MEMORY,
+      dom,
+      profiler: PROFILER,
+      webview: {
+        href: "pivan://localhost/",
+        origin: "pivan://localhost",
+        protocol: "pivan:",
+        hostname: "localhost",
+        mode: "production",
+        pivanIdentifiable: true,
+      },
+      generatedAt: "2026-07-17T12:00:00.000Z",
+      generatedVia: "dev-bridge",
+      profilerLimit: 15,
+    });
+
+    expect(report.schemaVersion).toBe("pivan.memory-diagnostic.v1");
+    expect(report.bounds.rawPromptContentIncluded).toBe(false);
+    expect(report.dom?.lifecycle.activityLogEntryCount).toBe(1);
+    expect(report.dom?.lifecycle.activityLogEstimatedChars).toBeGreaterThan(0);
+    expect(JSON.stringify(report)).not.toContain("do not export this prompt");
+    expect(report.memory.webContentFootprint.totalKb).toBe(720_000);
+    expect(report.profiler?.topByTotalDuration[0]?.metadata).toMatchObject({
+      promptText: { length: 18 },
+    });
+  });
+});

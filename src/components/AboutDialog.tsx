@@ -1,8 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getAboutInfo, type AboutInfo } from "../services/about";
-import { openWorkspacePathInDefaultApp } from "../services/workspace";
+import { getMemorySnapshot, openWorkspacePathInDefaultApp } from "../services/workspace";
 import { getLatestStartupDiagnostics } from "../lib/startupDiagnostics";
+import {
+  buildMemoryDiagnosticExport,
+  getMemoryDiagnosticDomStats,
+  getMemoryDiagnosticLifecycleStats,
+} from "../lib/memoryDiagnosticExport";
+import { getUiResponsivenessProfilerSummary } from "../lib/uiResponsivenessProfiler";
+import { getWebviewOriginIdentity } from "../lib/webviewOrigin";
 import type { StartupReadinessWarning } from "../lib/startupReadiness";
 import { useAppSelector } from "../store/hooks";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
@@ -66,9 +73,16 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [aboutInfo, setAboutInfo] = useState<AboutInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const [memoryCopyStatus, setMemoryCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const startupDiagnostics = getLatestStartupDiagnostics();
   const startupWarnings = startupDiagnostics.warnings;
   const workspaceSummary = useAppSelector((s) => s.workspace.summary);
+  const piRpcSessions = useAppSelector((s) => s.piRpc.sessions);
+  const registeredCockpitSessionIds = useAppSelector((s) => s.harness.piRpcSessionIds);
+  const harnessSessionActivity = useAppSelector((s) => s.harness.sessionActivity);
+  const cockpitSessionRecords = useAppSelector((s) => s.sessions.byId);
+  const diffRecordIds = useAppSelector((s) => s.diffRecords.order);
+  const diffSessionIndex = useAppSelector((s) => s.diffRecords.bySessionId);
   const repoPath =
     workspaceSummary?.repos.find((repo) => repo.name === "repohub-gui")?.path ?? null;
 
@@ -106,6 +120,36 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
       setCopyStatus("copied");
     } catch {
       setCopyStatus("failed");
+    }
+  }
+
+  async function copyMemoryDiagnostics() {
+    if (!aboutInfo || !navigator.clipboard) {
+      setMemoryCopyStatus("failed");
+      return;
+    }
+    try {
+      const lifecycle = getMemoryDiagnosticLifecycleStats({
+        piRpcSessions,
+        registeredCockpitSessionIds,
+        harnessSessionActivity,
+        cockpitSessionRecords,
+        diffRecordIds,
+        diffSessionIndex,
+      });
+      const report = buildMemoryDiagnosticExport({
+        about: aboutInfo,
+        memory: await getMemorySnapshot(),
+        dom: getMemoryDiagnosticDomStats(lifecycle),
+        profiler: getUiResponsivenessProfilerSummary(15),
+        webview: getWebviewOriginIdentity(window.location),
+        generatedVia: "about-dialog",
+        profilerLimit: 15,
+      });
+      await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+      setMemoryCopyStatus("copied");
+    } catch {
+      setMemoryCopyStatus("failed");
     }
   }
 
@@ -307,12 +351,23 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
 
         <div className="artifact-actions modal-actions">
           <span className="about-copy-status modal-actions-meta" role="status">
-            {copyStatus === "copied"
-              ? "Copied diagnostics"
-              : copyStatus === "failed"
-                ? "Copy failed"
-                : ""}
+            {memoryCopyStatus === "copied"
+              ? "Copied memory export"
+              : memoryCopyStatus === "failed"
+                ? "Memory export failed"
+                : copyStatus === "copied"
+                  ? "Copied diagnostics"
+                  : copyStatus === "failed"
+                    ? "Copy failed"
+                    : ""}
           </span>
+          <button
+            className="secondary-button compact-button"
+            disabled={!aboutInfo}
+            onClick={copyMemoryDiagnostics}
+          >
+            Copy memory export
+          </button>
           <button
             className="secondary-button compact-button"
             disabled={!diagnosticSummary}

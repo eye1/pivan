@@ -7,17 +7,21 @@ import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import type { AboutInfo } from "../services/about";
 import { captureStartupDiagnostics } from "../lib/startupDiagnostics";
 
-const { mockGetAboutInfo, mockOpenWorkspacePath, mockOpenUrl } = vi.hoisted(() => ({
-  mockGetAboutInfo: vi.fn(),
-  mockOpenWorkspacePath: vi.fn(),
-  mockOpenUrl: vi.fn(),
-}));
+const { mockGetAboutInfo, mockGetMemorySnapshot, mockOpenWorkspacePath, mockOpenUrl } = vi.hoisted(
+  () => ({
+    mockGetAboutInfo: vi.fn(),
+    mockGetMemorySnapshot: vi.fn(),
+    mockOpenWorkspacePath: vi.fn(),
+    mockOpenUrl: vi.fn(),
+  }),
+);
 
 vi.mock("../services/about", () => ({
   getAboutInfo: mockGetAboutInfo,
 }));
 
 vi.mock("../services/workspace", () => ({
+  getMemorySnapshot: mockGetMemorySnapshot,
   openWorkspacePathInDefaultApp: mockOpenWorkspacePath,
 }));
 
@@ -26,6 +30,31 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 
 const appCssSource = readAppCssWithImports();
+
+const MEMORY_SNAPSHOT = {
+  appPid: 1234,
+  appRssKb: 200_000,
+  webContentCount: 1,
+  webContentTotalRssKb: 500_000,
+  webContentLargestRssKb: 500_000,
+  webContent: { count: 1, totalRssKb: 500_000, largestRssKb: 500_000 },
+  webKitGpu: { count: 1, totalRssKb: 50_000, largestRssKb: 50_000 },
+  webKitNetworking: { count: 1, totalRssKb: 10_000, largestRssKb: 10_000 },
+  directPiChildren: { count: 0, totalRssKb: 0, largestRssKb: 0 },
+  defunctDirectPiChildren: 0,
+  otherDirectChildren: { count: 0, totalRssKb: 0, largestRssKb: 0 },
+  totalRssKb: 700_000,
+  processTreeTotalRssKb: 760_000,
+  footprintStatus: "available",
+  footprintError: null,
+  footprintTotalKb: 650_000,
+  appFootprintKb: 180_000,
+  webContentFootprint: { count: 1, totalKb: 420_000, largestKb: 420_000 },
+  webKitGpuFootprint: { count: 1, totalKb: 40_000, largestKb: 40_000 },
+  webKitNetworkingFootprint: { count: 1, totalKb: 8_000, largestKb: 8_000 },
+  footprintAgeMs: 0,
+  footprintDurationMs: 200,
+};
 
 const ABOUT_INFO: AboutInfo = {
   appName: "Pivan",
@@ -67,6 +96,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   captureStartupDiagnostics({ ready: true, checking: false, blockers: [], warnings: [] });
   mockGetAboutInfo.mockResolvedValue(ABOUT_INFO);
+  mockGetMemorySnapshot.mockResolvedValue(MEMORY_SNAPSHOT);
   installClipboardMock();
 });
 
@@ -163,6 +193,21 @@ describe("AboutDialog", () => {
     expect(screen.getByText("Copied diagnostics")).toBeTruthy();
   });
 
+  it("copies a bounded memory diagnostic export from the About surface", async () => {
+    renderAboutDialog();
+    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy memory export" }));
+
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
+    const copied = JSON.parse(String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]));
+    expect(copied.schemaVersion).toBe("pivan.memory-diagnostic.v1");
+    expect(copied.memory.webContent.totalRssKb).toBe(500_000);
+    expect(copied.bounds.rawPromptContentIncluded).toBe(false);
+    expect(copied.dom.lifecycle.piRpcSessionCount).toBe(0);
+    expect(screen.getByText("Copied memory export")).toBeTruthy();
+  });
+
   it("opens repo support links and local diagnostic paths", async () => {
     renderAboutDialog();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
@@ -195,8 +240,11 @@ describe("AboutDialog", () => {
     expect(actionRow).toBeTruthy();
     expect(actionRow?.classList.contains("artifact-actions")).toBe(true);
     expect(actionRow?.querySelector(".modal-actions-meta")?.textContent).toBe("");
-    expect(actionRow?.querySelector("button:nth-of-type(1)")?.textContent).toBe("Copy diagnostics");
-    expect(actionRow?.querySelector("button:nth-of-type(2)")).toBe(closeButton);
+    expect(actionRow?.querySelector("button:nth-of-type(1)")?.textContent).toBe(
+      "Copy memory export",
+    );
+    expect(actionRow?.querySelector("button:nth-of-type(2)")?.textContent).toBe("Copy diagnostics");
+    expect(actionRow?.querySelector("button:nth-of-type(3)")).toBe(closeButton);
     expect(appCssSource).toMatch(/\.modal-actions \{[\s\S]*display: flex;/);
     expect(appCssSource).toMatch(/\.modal-actions \{[\s\S]*justify-content: flex-end;/);
     expect(appCssSource).toMatch(/\.modal-actions-meta \{[\s\S]*margin-right: auto;/);

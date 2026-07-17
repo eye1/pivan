@@ -16,7 +16,7 @@ The bridge is local and opt-in:
 - Dev builds enable the full bridge by default; disable with `PIVAN_DEV_BRIDGE=0`.
 - Production builds expose a narrow capture-only endpoint by default so the app can write in-app self-snapshot screenshots without macOS Screen Recording.
 - Full production UI-driving commands require the explicit smoke/test opt-in `PIVAN_SMOKE_BRIDGE=1`; production/release builds ignore the generic `PIVAN_DEV_BRIDGE` flag for full control.
-- Production capture-only mode accepts `capture-self` plus the narrow `ui-profiler-enable`, `ui-profiler-summary`, `ui-profiler-reset`, and `ui-profiler-disable` diagnostics. These commands do not drive UI intent; screenshots render current DOM state and profiler commands only toggle/fetch the bounded in-memory UI-blocking profiler.
+- Production capture-only mode accepts `capture-self`, `memory-diagnostic-export`, plus the narrow `ui-profiler-enable`, `ui-profiler-summary`, `ui-profiler-reset`, and `ui-profiler-disable` diagnostics. These commands do not drive UI intent; screenshots render current DOM state, the memory export only reads bounded diagnostics, and profiler commands only toggle/fetch the bounded in-memory UI-blocking profiler.
 - Ports come from `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_SMOKE_BRIDGE_PORT`, `PIVAN_CAPTURE_BRIDGE_PORT`, or `PIVAN_PROD_BRIDGE_PORT`; default is `17654`.
 
 ## Quick path for task smoke
@@ -91,7 +91,7 @@ Use `scripts/dev_bridge.sh` instead of hand-written `curl` for routine work. Run
 Core commands by category:
 
 - Health/readiness: `health`, `wait-health` (`wait-health [timeout-ms]` is the standard post-launch gate).
-- State/diagnostics: `get-state`, `get-memory`, `get-dom-stats`, and `ui-profiler-*` production-safe responsiveness profiler commands.
+- State/diagnostics: `get-state`, `get-memory`, `get-dom-stats`, `memory-diagnostic-export`, and `ui-profiler-*` production-safe responsiveness profiler commands.
 - Cockpit/Pi flow: `open-cockpit`, `toggle-cockpit`, `open-pi-session`, `send-pi-input` (`/name` avoids model/API dependency).
 - Diff/tab flow: `open-git-diff`, `close-active-tab`, `close-all-diff-tabs`.
 - DOM assertions: `assert-selector`, `wait-for-selector`, `assert-text`, `wait-for-text` (failures return HTTP `409`).
@@ -185,6 +185,26 @@ PIVAN_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
 ```
 
 The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder handling, and clone-confirmation surface without running `git clone`.
+
+### Production memory diagnostic export
+
+Use the production-safe memory diagnostic export when a `pivan://localhost` app is already running and memory is high enough that restarting would lose evidence. The export is read-only and bounded: it combines About/build identity, WebView origin, memory RSS and physical-footprint buckets, WebKit helper and direct Pi child buckets, DOM/session/activity counters, and a redacted UI-profiler summary. It does not include raw prompts, transcripts, tool bodies, file contents, secrets, or unbounded activity payloads.
+
+From a production capture-only bridge or an isolated dev/prod-smoke bridge:
+
+```bash
+scripts/dev_bridge.sh health
+scripts/dev_bridge.sh memory-diagnostic-export 15 > tmp/memory-diagnostic-export.json
+```
+
+The same export is available in the app from About → Diagnostics → **Copy memory export**, which copies the bounded JSON to the clipboard for attachment to a task or PR. Prefer the bridge command for automation because it records the exact command output, and prefer the About button when the operator needs an immediate clipboard artifact from the visible app.
+
+Interpretation guidance:
+
+- Use physical footprint when `footprintStatus` is `available`; otherwise treat RSS as a fallback and record the status/error.
+- Compare `webContent`, `webKitGpu`, `webKitNetworking`, direct Pi child, and defunct Pi child buckets before attributing memory to a product leak.
+- DOM/lifecycle counters are proxies for mounted surfaces and activity-log volume; they do not expose WebKit IOSurface/backing-store allocation stacks.
+- Stable WebKit plateaus are not proof of a leak. File a follow-up leak-fix task only when repeated exports or profiler runs show bounded-repro growth and a contained source owner.
 
 ### UI-blocking profiler smoke
 

@@ -262,7 +262,7 @@ fn handle_request<R: Runtime>(
     if mode == BridgeMode::CaptureOnly && !is_capture_only_safe_command(&command_type) {
         return Err((
             403,
-            "production capture bridge accepts only capture-self and ui-profiler-* diagnostics; launch with PIVAN_SMOKE_BRIDGE=1 for full smoke control commands".to_string(),
+            "production capture bridge accepts only capture-self, memory-diagnostic-export, and ui-profiler-* diagnostics; launch with PIVAN_SMOKE_BRIDGE=1 for full smoke control commands".to_string(),
         ));
     }
 
@@ -303,6 +303,7 @@ fn is_capture_only_safe_command(command_type: &str) -> bool {
     matches!(
         command_type,
         "capture-self"
+            | "memory-diagnostic-export"
             | "ui-profiler-enable"
             | "ui-profiler-disable"
             | "ui-profiler-reset"
@@ -316,6 +317,7 @@ fn bridge_endpoints(mode: BridgeMode) -> Vec<&'static str> {
         BridgeMode::CaptureOnly => vec![
             "GET /health",
             "POST /command capture-self",
+            "POST /command memory-diagnostic-export",
             "POST /command ui-profiler-*",
         ],
         BridgeMode::Full => vec!["GET /health", "POST /command"],
@@ -488,6 +490,7 @@ mod tests {
             vec![
                 "GET /health",
                 "POST /command capture-self",
+                "POST /command memory-diagnostic-export",
                 "POST /command ui-profiler-*"
             ]
         );
@@ -495,6 +498,7 @@ mod tests {
 
     #[test]
     fn capture_only_safe_commands_are_diagnostics_only() {
+        assert!(is_capture_only_safe_command("memory-diagnostic-export"));
         assert!(is_capture_only_safe_command("ui-profiler-enable"));
         assert!(is_capture_only_safe_command("ui-profiler-disable"));
         assert!(is_capture_only_safe_command("ui-profiler-reset"));

@@ -24,6 +24,7 @@ import {
   resetUiResponsivenessProfiler,
   setUiResponsivenessProfilerEnabled,
 } from "../lib/uiResponsivenessProfiler";
+import { buildMemoryDiagnosticExport } from "../lib/memoryDiagnosticExport";
 
 const DEFAULT_WAIT_TIMEOUT_MS = 5_000;
 const WAIT_POLL_MS = 50;
@@ -451,6 +452,36 @@ export function useDevBridge() {
           };
         case "get-about-info":
           return { ok: true, about: await getAboutInfo() };
+        case "open-about":
+          window.dispatchEvent(new CustomEvent("pivan-dev-bridge-open-about"));
+          return { ok: true, opened: "about" };
+        case "memory-diagnostic-export": {
+          const profilerLimit = command.limit ?? 15;
+          const [about, memory] = await Promise.all([getAboutInfo(), getMemorySnapshot()]);
+          const dom = getDomStats(
+            getLifecycleStats(
+              piRpcSessions,
+              registeredCockpitSessionIds,
+              harnessSessionActivity,
+              cockpitSessionRecords,
+              diffRecordIds,
+              diffSessionIndex,
+            ),
+          );
+          const profiler = getUiResponsivenessProfilerSummary(profilerLimit);
+          return {
+            ok: true,
+            export: buildMemoryDiagnosticExport({
+              about,
+              memory,
+              dom,
+              profiler,
+              webview: getWebviewOriginIdentity(window.location),
+              generatedVia: "dev-bridge",
+              profilerLimit,
+            }),
+          };
+        }
         case "capture-self": {
           const outputPath = command.out ?? command.outputPath;
           if (!outputPath) {

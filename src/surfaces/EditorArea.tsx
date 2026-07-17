@@ -467,8 +467,11 @@ export function EditorArea() {
   );
 
   useEffect(() => {
-    const unlistenPromise = onShowAbout(() => setShowAbout(true));
+    const openAbout = () => setShowAbout(true);
+    const unlistenPromise = onShowAbout(openAbout);
+    window.addEventListener("pivan-dev-bridge-open-about", openAbout);
     return () => {
+      window.removeEventListener("pivan-dev-bridge-open-about", openAbout);
       void unlistenPromise.then((unlisten) => unlisten());
     };
   }, []);
