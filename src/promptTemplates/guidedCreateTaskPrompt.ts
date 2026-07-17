@@ -25,6 +25,13 @@ const GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP = [
   "Keep v1/trace.md as the running execution log for deltas and evidence, not a copied planning narrative.",
 ] as const;
 
+const GUIDED_CREATE_TASK_FIX_CONTRACT = [
+  "When prereads or analysis establish the exact fix, include an explicit Fix contract (or equivalently named) section in v1/plan.md so the next coder does not have to rediscover proven implementation details.",
+  "Make that plan contract concrete when known: target files/functions, behavior to add/change/remove, accepted and rejected cases, schemas or data shapes, commands, snippets, pseudocode, fixtures, or examples that remove ambiguity.",
+  "Keep the detailed fix contract in plan.md and keep checklist.md as granular execution state; do not repeat the same contract as checklist narrative.",
+  "Do not invent exact code-level details that the creation analysis has not proven; ask a clarifying question or mark the detail unavailable with why instead of encoding a guess.",
+] as const;
+
 const GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS = [
   "Treat audit, analyse/analyze, research, review, investigate, and look-into wording as task-creation analysis by default, not as the created task's deliverable.",
   "Perform the bounded prereads, duplicate/overlap lookup, and relevant repo/docs/code analysis during this guided creation session, then create the concrete executable/actionable follow-up task that the analysis identifies.",
@@ -128,6 +135,9 @@ ${GUIDED_CREATE_TASK_REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
 
 Task artifact ownership — avoid duplicating the task contract across files:
 ${GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP.map((item) => `- ${item}`).join("\n")}
+
+Plan fix contract — make proven implementation details explicit without inventing unknowns:
+${GUIDED_CREATE_TASK_FIX_CONTRACT.map((item) => `- ${item}`).join("\n")}
 
 Clarification behavior:
 - Ask follow-up questions whenever any material detail is missing or ambiguous.

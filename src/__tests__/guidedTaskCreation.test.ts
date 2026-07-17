@@ -40,6 +40,22 @@ function expectExecutionFirstAnalysisGuidance(prompt: string) {
   expect(prompt).toContain("a policy/routing gate requires a proposal, blocked handoff");
 }
 
+function expectFixContractGuidance(prompt: string) {
+  expect(prompt).toContain(
+    "Plan fix contract — make proven implementation details explicit without inventing unknowns",
+  );
+  expect(prompt).toContain("include an explicit Fix contract");
+  expect(prompt).toContain("v1/plan.md so the next coder does not have to rediscover");
+  expect(prompt).toContain("target files/functions");
+  expect(prompt).toContain("accepted and rejected cases");
+  expect(prompt).toContain("schemas or data shapes");
+  expect(prompt).toContain("snippets, pseudocode, fixtures, or examples");
+  expect(prompt).toContain("Keep the detailed fix contract in plan.md");
+  expect(prompt).toContain("keep checklist.md as granular execution state");
+  expect(prompt).toContain("Do not invent exact code-level details");
+  expect(prompt).toContain("mark the detail unavailable with why");
+}
+
 const workspace: WorkspaceSummary = {
   root: "/workspace",
   repos: [],
@@ -130,6 +146,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Keep v1/checklist.md concise and current-state oriented");
     expect(prompt).toContain("checklist notes should be compact pointers, not a second plan");
     expect(prompt).toContain("Keep v1/trace.md as the running execution log");
+    expectFixContractGuidance(prompt);
     expect(prompt).toContain("Do not ask for a separate final approval");
     expect(prompt).toContain("After creation, provide a post-creation summary");
     expectPostCreationArtifactLinks(prompt);
@@ -166,6 +183,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Existing epic E0007-repohub-gui");
     expect(prompt).toContain("Prompt-specific task-creation prereads before drafting any ticket");
     expectExecutionFirstAnalysisGuidance(prompt);
+    expectFixContractGuidance(prompt);
     expectPostCreationArtifactLinks(prompt);
     expect(prompt).not.toContain("Category-specific analysis");
     expect(prompt).not.toContain("Friction lookback:");
@@ -313,6 +331,7 @@ describe("guided task creation prompt", () => {
       expect(prompt).toContain("Do not copy the full acceptance criteria");
       expect(prompt).toContain("checklist notes should be compact pointers, not a second plan");
       expect(prompt).toContain("Keep v1/trace.md as the running execution log");
+      expectFixContractGuidance(prompt);
       expect(prompt).toContain("E0001 (harness-improvements) target epic distinction");
       expect(prompt).toContain("complete creation contract is the approval");
       expect(prompt).toContain("no separate 🔵 Proposed gate");
