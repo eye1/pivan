@@ -304,8 +304,6 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
 
       dispatch(sessionConnecting(rpcSessionId));
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
-        piHypaRuntimeCompressionEnabled: (getState() as RootState).uiPrefs
-          .piHypaRuntimeCompressionEnabled,
         sessionPath: deterministicSessionPath,
       });
       await piRpcSendRawAndWaitForResponse(
@@ -493,7 +491,7 @@ export const persistKanbanSchedulerSessionCost = createAsyncThunk<
 
 export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: TaskSummary }>(
   "kanban/resumeSchedulerDispatcher",
-  async ({ task }, { dispatch, getState, rejectWithValue }) => {
+  async ({ task }, { dispatch, rejectWithValue }) => {
     try {
       const scheduler = task.kanban?.scheduler;
       if (!scheduler?.runId || !scheduler.piSession) {
@@ -521,10 +519,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       const resumeInput = "resume work";
 
       dispatch(sessionConnecting(rpcSessionId));
-      const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
-        piHypaRuntimeCompressionEnabled: (getState() as RootState).uiPrefs
-          .piHypaRuntimeCompressionEnabled,
-      });
+      const cockpitSessionId = await piRpcStartSession(rpcSessionId);
       const history = await piRpcLoadSessionActivity(sessionPath);
       const autoPromptDecision = deriveKanbanResumeAutoPromptDecision(history.entries);
       dispatch(activityLoaded({ sessionId: rpcSessionId, entries: history.entries }));

@@ -1573,8 +1573,8 @@ describe("TaskCockpitPane — with data", () => {
               },
               {
                 type: "tool-result",
-                toolUseId: "app-hypa",
-                toolName: "hypa_read",
+                toolUseId: "app-read",
+                toolName: "read",
                 filePath: "/ws/src/App.tsx",
                 content: "retained exact payload",
                 exactResultBytes: 300,
@@ -1605,7 +1605,7 @@ describe("TaskCockpitPane — with data", () => {
         ?.textContent?.replace(/\s+/g, " "),
     ).toBe("3 reads · 2.1 KB");
     expect(within(largestFileRows[0] as HTMLElement).queryByText(/^read$/)).toBeNull();
-    expect(within(largestFileRows[0] as HTMLElement).queryByText(/^hypa_read$/)).toBeNull();
+    expect(within(largestFileRows[0] as HTMLElement).queryByText(/^read$/)).toBeNull();
     expect(largestFileRows[1].textContent).toContain("Other.tsx");
     expect(largestFileRows[1].textContent).toContain("1 read");
     expect(
@@ -1619,7 +1619,7 @@ describe("TaskCockpitPane — with data", () => {
     const readActivity: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
       type: "tool-result" as const,
       toolUseId: `read-${index}`,
-      toolName: index % 2 === 0 ? "read" : "hypa_read",
+      toolName: index % 2 === 0 ? "read" : "read",
       filePath: `/ws/src/file-${index}.ts`,
       content: "",
       isError: false,

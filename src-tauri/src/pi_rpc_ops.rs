@@ -5,22 +5,13 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    mpsc, Arc, Mutex,
-};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Runtime};
 
 use crate::workspace_ops::current_workspace_root;
 
 const MAX_RPC_DIFF_PAYLOAD_BYTES: usize = 200 * 1024;
-const PI_HYPA_RUNTIME_PACKAGE: &str = "npm:@hypabolic/pi-hypa@0.1.6";
-// Pi installs runtime `-e npm:...` packages into the temporary npm extension
-// project rooted at sha256("npm-")[0..8]. Keep the directory on PATH for
-// Hypa-enabled sessions so Hypa-backed tools can resolve the runtime package's
-// node_modules/.bin shim without a global install.
-const PI_TEMPORARY_NPM_EXTENSION_HASH: &str = "f35b2129";
 const MAX_RESUME_SESSIONS: usize = 30;
 
 // ── Public types ──
@@ -1186,7 +1177,6 @@ fn finalize_pending_file_edit(pending: PendingFileEdit) -> Result<PiRpcDiffPaylo
 pub(crate) fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
-    pi_hypa_runtime_compression_enabled: bool,
     session_file_path: Option<&str>,
     app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
@@ -1202,40 +1192,26 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         command_args.push("--session".to_string());
         command_args.push(path.to_string());
     }
-    command_args.extend(
-        pi_rpc_command_args(pi_hypa_runtime_compression_enabled)
-            .into_iter()
-            .map(str::to_string),
-    );
+    command_args.extend(pi_rpc_command_args().into_iter().map(str::to_string));
 
     let mut command = Command::new(&pi_bin);
     command
         .args(&command_args)
-        .env(
-            "PATH",
-            pi_rpc_child_path(pi_hypa_runtime_compression_enabled),
-        )
+        .env("PATH", pi_rpc_child_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .current_dir(&workspace_root);
 
-    for (key, value) in pi_rpc_child_env_vars(pi_hypa_runtime_compression_enabled) {
-        command.env(key, value);
-    }
-
     // RPC-mode sessions emit all cockpit facts through internal Tauri events;
     // no embedded-terminal HTTP event-ingestion environment is injected.
 
-    let child = command
-        .spawn()
-        .map_err(|e| format_pi_spawn_error(e, pi_hypa_runtime_compression_enabled))?;
+    let child = command.spawn().map_err(format_pi_spawn_error)?;
 
     run_event_loop(
         session_id,
         session_prompt,
         child,
-        pi_hypa_runtime_compression_enabled,
         app_handle,
         state,
         numeric_id,
@@ -1243,93 +1219,16 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     Ok(())
 }
 
-fn pi_rpc_command_args(pi_hypa_runtime_compression_enabled: bool) -> Vec<&'static str> {
-    if pi_hypa_runtime_compression_enabled {
-        vec!["-e", PI_HYPA_RUNTIME_PACKAGE, "--mode", "rpc"]
-    } else {
-        vec!["--mode", "rpc"]
-    }
+fn pi_rpc_command_args() -> Vec<&'static str> {
+    vec!["--mode", "rpc"]
 }
 
-fn pi_rpc_child_path(pi_hypa_runtime_compression_enabled: bool) -> String {
-    let base_path = crate::exec_env::augmented_path();
-    if !pi_hypa_runtime_compression_enabled {
-        return base_path;
-    }
-
-    prepend_path_entry(&pi_hypa_runtime_npm_bin_dir(), &base_path)
+fn pi_rpc_child_path() -> String {
+    crate::exec_env::augmented_path()
 }
 
-fn pi_rpc_child_env_vars(
-    pi_hypa_runtime_compression_enabled: bool,
-) -> Vec<(&'static str, &'static str)> {
-    let mut env_vars = vec![("HYPA_PI_SKIP_CLI_INSTALL", "1")];
-
-    if pi_hypa_runtime_compression_enabled {
-        // The package default (`additive`) keeps Pi's builtin `bash` active and
-        // rewrites normal shell commands through `hypa rewrite --json`. That can
-        // corrupt multiline/heredoc script bodies before execution. `replace`
-        // mode keeps the Hypa tool surface while disabling the builtin shell/file
-        // tools, so GUI-started Hypa sessions fail safe instead of rewriting
-        // ordinary `bash` payloads.
-        env_vars.push(("HYPA_PI_MODE", "replace"));
-    }
-
-    env_vars
-}
-
-fn pi_hypa_runtime_npm_bin_dir() -> PathBuf {
-    pi_agent_dir()
-        .unwrap_or_else(|_| PathBuf::from(".pi/agent"))
-        .join("tmp")
-        .join("extensions")
-        .join("npm")
-        .join(PI_TEMPORARY_NPM_EXTENSION_HASH)
-        .join("node_modules")
-        .join(".bin")
-}
-
-fn prepend_path_entry(entry: &Path, base_path: &str) -> String {
-    let entry_string = entry.to_string_lossy().to_string();
-    if std::env::split_paths(base_path).any(|path| path == entry) {
-        return base_path.to_string();
-    }
-    if base_path.is_empty() {
-        return entry_string;
-    }
-
-    let mut paths = vec![entry.to_path_buf()];
-    paths.extend(std::env::split_paths(base_path));
-    std::env::join_paths(paths)
-        .map(|joined| joined.to_string_lossy().to_string())
-        .unwrap_or_else(|_| format!("{}{}{}", entry_string, path_list_separator(), base_path))
-}
-
-fn path_list_separator() -> &'static str {
-    if cfg!(windows) {
-        ";"
-    } else {
-        ":"
-    }
-}
-
-fn pi_hypa_startup_error_message() -> String {
-    format!(
-        "Pi exited before the RPC handshake while launching with runtime package {PI_HYPA_RUNTIME_PACKAGE}. Disable Experimental Pi Hypa safe tools mode in App Settings, then start a new Pi session, or retry after package/network issues are resolved."
-    )
-}
-
-fn format_pi_spawn_error(
-    error: std::io::Error,
-    pi_hypa_runtime_compression_enabled: bool,
-) -> String {
-    if pi_hypa_runtime_compression_enabled {
-        format!(
-            "Failed to spawn pi -e {PI_HYPA_RUNTIME_PACKAGE} --mode rpc: {error}. Disable Experimental Pi Hypa safe tools mode in App Settings, then start a new Pi session, or retry after package/network issues are resolved."
-        )
-    } else {
-        format!("Failed to spawn pi --mode rpc: {error}")
-    }
+fn format_pi_spawn_error(error: std::io::Error) -> String {
+    format!("Failed to spawn pi --mode rpc: {error}")
 }
 
 // ── Gap-closure helpers (file-based operations) ──
@@ -2381,7 +2280,6 @@ fn run_event_loop<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
     mut child: std::process::Child,
-    pi_hypa_runtime_compression_enabled: bool,
     app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
@@ -2395,23 +2293,14 @@ fn run_event_loop<R: Runtime>(
     let sid = session_id.to_string();
     let emitter = EventLoopEmitter::new(app_handle, sid.clone(), numeric_id);
     let state_clone = state.clone();
-    let saw_terminal_stderr_error = Arc::new(AtomicBool::new(false));
     let stderr_emitter = emitter.clone();
-    let stderr_error_flag = saw_terminal_stderr_error.clone();
 
     std::thread::spawn(move || {
-        run_stderr_event_loop(BufReader::new(stderr), stderr_emitter, stderr_error_flag);
+        run_stderr_event_loop(BufReader::new(stderr), stderr_emitter);
     });
 
     std::thread::spawn(move || {
-        run_stdout_event_loop(
-            &mut child,
-            BufReader::new(stdout),
-            emitter,
-            state_clone,
-            pi_hypa_runtime_compression_enabled,
-            saw_terminal_stderr_error,
-        );
+        run_stdout_event_loop(&mut child, BufReader::new(stdout), emitter, state_clone);
     });
 
     if let Some(prompt) = session_prompt {
@@ -2894,11 +2783,7 @@ fn register_session_handle(
     Ok(())
 }
 
-fn run_stderr_event_loop<R: Runtime>(
-    stderr: impl BufRead,
-    emitter: EventLoopEmitter<R>,
-    saw_terminal_stderr_error: Arc<AtomicBool>,
-) {
+fn run_stderr_event_loop<R: Runtime>(stderr: impl BufRead, emitter: EventLoopEmitter<R>) {
     let mut reader = stderr;
     let mut line = String::new();
     loop {
@@ -2907,7 +2792,6 @@ fn run_stderr_event_loop<R: Runtime>(
             Ok(0) => break,
             Ok(_) => {
                 if let Some(message) = terminal_error_message_from_stderr_line(&line) {
-                    saw_terminal_stderr_error.store(true, Ordering::SeqCst);
                     emitter.handle_error(message, false);
                 }
             }
@@ -2921,15 +2805,12 @@ fn run_stdout_event_loop<R: Runtime>(
     stdout: impl BufRead,
     emitter: EventLoopEmitter<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
-    pi_hypa_runtime_compression_enabled: bool,
-    saw_terminal_stderr_error: Arc<AtomicBool>,
 ) {
     emitter.emit_status("connecting");
     emitter.emit_status("connected");
 
     let mut reader = stdout;
     let mut line = String::new();
-    let mut saw_stdout_event = false;
     let mut tool_call_acc: ToolCallAccumulator = HashMap::new();
     let mut pending_file_edits: PendingFileEditMap = HashMap::new();
 
@@ -2937,19 +2818,12 @@ fn run_stdout_event_loop<R: Runtime>(
         line.clear();
         match reader.read_line(&mut line) {
             Ok(0) => {
-                if pi_hypa_runtime_compression_enabled
-                    && !saw_stdout_event
-                    && !saw_terminal_stderr_error.load(Ordering::SeqCst)
-                {
-                    emitter.handle_error(pi_hypa_startup_error_message(), false);
-                }
                 emitter.emit_status("disconnected");
                 remove_session_handle(&state, &emitter.sid);
                 stop_child(child);
                 break;
             }
             Ok(_) => {
-                saw_stdout_event = true;
                 handle_stdout_line(&line, &emitter, &mut tool_call_acc, &mut pending_file_edits)
             }
             Err(error) => {
@@ -3117,92 +2991,28 @@ mod tests {
     }
 
     #[test]
-    fn pi_rpc_command_args_preserve_base_rpc_launch_when_hypa_disabled() {
-        assert_eq!(pi_rpc_command_args(false), vec!["--mode", "rpc"]);
+    fn pi_rpc_command_args_preserve_base_rpc_launch() {
+        assert_eq!(pi_rpc_command_args(), vec!["--mode", "rpc"]);
     }
 
     #[test]
-    fn pi_rpc_command_args_attach_pinned_hypa_package_before_rpc_mode() {
-        assert_eq!(
-            pi_rpc_command_args(true),
-            vec!["-e", "npm:@hypabolic/pi-hypa@0.1.6", "--mode", "rpc"]
-        );
-    }
-
-    #[test]
-    fn pi_rpc_child_path_preserves_disabled_launch_path() {
+    fn pi_rpc_child_path_preserves_augmented_launch_path() {
         let _env_guard = env_guard();
         let home = tempdir().unwrap();
         let _home = HomeGuard::set(home.path());
         let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
 
-        let path = pi_rpc_child_path(false);
+        let path = pi_rpc_child_path();
 
         assert!(path.contains("/usr/bin"));
-        assert!(!path.contains("tmp/extensions/npm/f35b2129/node_modules/.bin"));
     }
 
     #[test]
-    fn pi_rpc_child_path_adds_hypa_runtime_npm_bin_when_enabled() {
-        let _env_guard = env_guard();
-        let home = tempdir().unwrap();
-        let _home = HomeGuard::set(home.path());
-        let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
-        let expected = home
-            .path()
-            .join(".pi/agent/tmp/extensions/npm/f35b2129/node_modules/.bin");
+    fn pi_spawn_error_names_plain_rpc_command() {
+        let message =
+            format_pi_spawn_error(std::io::Error::new(std::io::ErrorKind::NotFound, "missing"));
 
-        let path = pi_rpc_child_path(true);
-        let parts: Vec<_> = std::env::split_paths(&path).collect();
-
-        assert_eq!(parts.first(), Some(&expected));
-        assert!(path.contains("/usr/bin"));
-    }
-
-    #[test]
-    fn pi_rpc_child_env_vars_preserve_disabled_launch_without_hypa_mode() {
-        let env_vars = pi_rpc_child_env_vars(false);
-
-        assert_eq!(env_vars, vec![("HYPA_PI_SKIP_CLI_INSTALL", "1")]);
-    }
-
-    #[test]
-    fn pi_rpc_enabled_launch_uses_replace_mode_for_multiline_shell_safety() {
-        let heredoc_command = "python3 - <<'PY'\nprint('safe')\nPY";
-        let env_vars = pi_rpc_child_env_vars(true);
-
-        assert!(heredoc_command.contains("<<'PY'"));
-        assert_eq!(
-            env_vars,
-            vec![
-                ("HYPA_PI_SKIP_CLI_INSTALL", "1"),
-                ("HYPA_PI_MODE", "replace"),
-            ]
-        );
-    }
-
-    #[test]
-    fn pi_hypa_startup_error_names_package_and_disable_path() {
-        let message = pi_hypa_startup_error_message();
-        assert!(message.contains("npm:@hypabolic/pi-hypa@0.1.6"));
-        assert!(message.contains("Disable Experimental Pi Hypa safe tools mode"));
-    }
-
-    #[test]
-    fn pi_spawn_error_names_hypa_package_only_when_enabled() {
-        let enabled = format_pi_spawn_error(
-            std::io::Error::new(std::io::ErrorKind::NotFound, "missing"),
-            true,
-        );
-        assert!(enabled.contains("pi -e npm:@hypabolic/pi-hypa@0.1.6 --mode rpc"));
-        assert!(enabled.contains("Disable Experimental Pi Hypa safe tools mode"));
-
-        let disabled = format_pi_spawn_error(
-            std::io::Error::new(std::io::ErrorKind::NotFound, "missing"),
-            false,
-        );
-        assert!(disabled.contains("pi --mode rpc"));
-        assert!(!disabled.contains("pi-hypa"));
+        assert!(message.contains("pi --mode rpc"));
     }
 
     #[test]
@@ -3865,7 +3675,7 @@ mod tests {
                     {
                         "type": "tool_use",
                         "id": "call_snake",
-                        "tool_name": "hypa_read",
+                        "tool_name": "read",
                         "input": {"path": "README.md"}
                     }
                 ]
@@ -3890,11 +3700,11 @@ mod tests {
         assert_eq!(entries[0]["delta"], "checking tool");
         assert_eq!(entries[1]["type"], "tool-use");
         assert_eq!(entries[1]["id"], "call_snake");
-        assert_eq!(entries[1]["name"], "hypa_read");
+        assert_eq!(entries[1]["name"], "read");
         assert_eq!(entries[1]["input"]["path"], "README.md");
         assert_eq!(entries[2]["type"], "tool-result");
         assert_eq!(entries[2]["toolUseId"], "call_snake");
-        assert_eq!(entries[2]["toolName"], "hypa_read");
+        assert_eq!(entries[2]["toolName"], "read");
         assert_eq!(entries[2]["content"], "read body");
     }
 

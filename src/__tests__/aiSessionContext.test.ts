@@ -417,19 +417,19 @@ describe("deriveAiSessionContext", () => {
     );
   });
 
-  it("classifies hypa_read as read-equivalent for context loads and markdown reads", () => {
+  it("classifies read as read-equivalent for context loads and markdown reads", () => {
     const context = deriveAiSessionContext([
       {
         type: "tool-use",
-        id: "hypa-read-md",
-        name: "hypa_read",
+        id: "read-call-md",
+        name: "read",
         input: { path: "/ws/tasks/T001/v1/plan.md" },
         ts: 1,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-read-md",
-        toolName: "hypa_read",
+        toolUseId: "read-call-md",
+        toolName: "read",
         filePath: "/ws/tasks/T001/v1/plan.md",
         content: "plan content",
         isError: false,
@@ -438,15 +438,15 @@ describe("deriveAiSessionContext", () => {
       },
       {
         type: "tool-use",
-        id: "hypa-read-skill",
-        name: "hypa_read",
+        id: "read-call-skill",
+        name: "read",
         input: { file_path: "/ws/.agents/skills/rh-gh-git/SKILL.md" },
         ts: 3,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-read-skill",
-        toolName: "hypa_read",
+        toolUseId: "read-call-skill",
+        toolName: "read",
         filePath: "/ws/.agents/skills/rh-gh-git/SKILL.md",
         content: "skill content",
         isError: false,
@@ -455,15 +455,15 @@ describe("deriveAiSessionContext", () => {
       },
       {
         type: "tool-use",
-        id: "hypa-read-command",
-        name: "hypa_read",
+        id: "read-call-command",
+        name: "read",
         input: { path: "/ws/.agents/commands/rh-hygiene.md" },
         ts: 5,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-read-command",
-        toolName: "hypa_read",
+        toolUseId: "read-call-command",
+        toolName: "read",
         filePath: "/ws/.agents/commands/rh-hygiene.md",
         content: "command content",
         isError: false,
@@ -492,19 +492,19 @@ describe("deriveAiSessionContext", () => {
     );
   });
 
-  it("excludes failed hypa_read and non-read Hypa tools from context/markdown reads", () => {
+  it("excludes failed read and non-read custom tools from context/markdown reads", () => {
     const context = deriveAiSessionContext([
       {
         type: "tool-use",
-        id: "hypa-read-fail",
-        name: "hypa_read",
+        id: "read-call-fail",
+        name: "read",
         input: { path: "/ws/tasks/T001/v1/trace.md" },
         ts: 1,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-read-fail",
-        toolName: "hypa_read",
+        toolUseId: "read-call-fail",
+        toolName: "read",
         filePath: "/ws/tasks/T001/v1/trace.md",
         content: "not found",
         isError: true,
@@ -512,45 +512,45 @@ describe("deriveAiSessionContext", () => {
       },
       {
         type: "tool-use",
-        id: "hypa-shell",
-        name: "hypa_shell",
+        id: "custom-shell",
+        name: "custom_shell",
         input: { command: "ls" },
         ts: 3,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-shell",
-        toolName: "hypa_shell",
+        toolUseId: "custom-shell",
+        toolName: "custom_shell",
         content: "list output",
         isError: false,
         ts: 4,
       },
       {
         type: "tool-use",
-        id: "hypa-grep",
-        name: "hypa_grep",
+        id: "custom-grep",
+        name: "custom_grep",
         input: { pattern: "TODO" },
         ts: 5,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-grep",
-        toolName: "hypa_grep",
+        toolUseId: "custom-grep",
+        toolName: "custom_grep",
         content: "matched",
         isError: false,
         ts: 6,
       },
       {
         type: "tool-use",
-        id: "hypa-read-skill",
-        name: "hypa_read",
+        id: "read-call-skill",
+        name: "read",
         input: { path: "/ws/.claude/skills/rh-gh-git/SKILL.md" },
         ts: 7,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-read-skill",
-        toolName: "hypa_read",
+        toolUseId: "read-call-skill",
+        toolName: "read",
         filePath: "/ws/.claude/skills/rh-gh-git/SKILL.md",
         content: "skill",
         isError: false,
@@ -559,17 +559,17 @@ describe("deriveAiSessionContext", () => {
       },
     ]);
 
-    // Failed hypa_read should not count as a markdown read
+    // Failed read should not count as a markdown read
     expect(context.markdownReads).toHaveLength(0);
-    // Non-read Hypa tools should not populate context loads
+    // Non-read custom tools should not populate context loads
     expect(context.contextLoads).toEqual([
       expect.objectContaining({ kind: "skill", name: "rh-gh-git", readCount: 1 }),
     ]);
-    // hypa_shell and hypa_grep should appear as failed tool calls
+    // custom_shell and custom_grep should appear as failed tool calls
     // (they aren't failed, so they shouldn't be in failedToolCalls either)
-    // Failed hypa_read should appear in failed tool calls
+    // Failed read should appear in failed tool calls
     expect(context.failedToolCalls).toEqual([
-      expect.objectContaining({ name: "hypa_read", filePath: "/ws/tasks/T001/v1/trace.md" }),
+      expect.objectContaining({ name: "read", filePath: "/ws/tasks/T001/v1/trace.md" }),
     ]);
   });
 });

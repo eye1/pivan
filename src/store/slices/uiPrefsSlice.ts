@@ -42,8 +42,6 @@ export interface UiPrefsState {
   defaultPiModel: DefaultPiModel | null;
   /** T340 — GUI-local default thinking level for fresh Pi sessions; null means use Pi default */
   defaultPiThinkingLevel: DefaultPiThinkingLevel;
-  /** T414 — opt-in experimental Pi Hypa runtime compression for new GUI-launched Pi sessions */
-  piHypaRuntimeCompressionEnabled: boolean;
   /** T057 — cockpit visibility is purely user-driven boolean, not persisted */
   cockpitVisible: boolean;
   /** T083 — recents picker modal visibility; purely user-driven */
@@ -83,7 +81,6 @@ const initialState: UiPrefsState = {
   sidebarHidden: loadPref<boolean>("sidebar-hidden", false),
   defaultPiModel: loadPref<DefaultPiModel | null>("default-pi-model", null),
   defaultPiThinkingLevel: loadPref<DefaultPiThinkingLevel>("default-pi-thinking-level", null),
-  piHypaRuntimeCompressionEnabled: loadPref<boolean>("pi-hypa-runtime-compression-enabled", false),
   cockpitVisible: false, // not persisted — cockpit opens only through explicit user action
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES, // not persisted — reset on app restart
@@ -133,11 +130,6 @@ export const uiPrefsSlice = createSlice({
     defaultPiThinkingLevelCleared(state) {
       state.defaultPiThinkingLevel = null;
       persistPref("default-pi-thinking-level", null);
-    },
-    /** T414 — user toggles experimental runtime-attached Pi Hypa compression for future sessions */
-    piHypaRuntimeCompressionEnabledSet(state, action: PayloadAction<boolean>) {
-      state.piHypaRuntimeCompressionEnabled = action.payload;
-      persistPref("pi-hypa-runtime-compression-enabled", action.payload);
     },
     /** T057 — user clicks cockpit button to open it (visibility only; content is session-derived) */
     cockpitShown(state) {
@@ -212,7 +204,6 @@ export const {
   defaultPiModelCleared,
   defaultPiThinkingLevelSet,
   defaultPiThinkingLevelCleared,
-  piHypaRuntimeCompressionEnabledSet,
   cockpitShown: userCockpitShown,
   cockpitHidden: userCockpitHidden,
   recentsPickerShown: userRecentsPickerShown,

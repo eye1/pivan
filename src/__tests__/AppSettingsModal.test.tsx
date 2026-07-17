@@ -112,9 +112,8 @@ describe("AppSettingsModal", () => {
     expect(screen.getByText(/Pivan preferences and AI session readiness/)).toBeTruthy();
     expect(screen.getByText("Default Pi model")).toBeTruthy();
     expect(screen.getByText("Default Pi thinking level")).toBeTruthy();
-    expect(screen.getByText("Experimental Pi Hypa safe tools mode")).toBeTruthy();
+    expect(screen.queryByText("Experimental safe tools mode")).toBeNull();
     expect(screen.getByText("Task worktree root")).toBeTruthy();
-    expect(screen.getByText(/safe replace mode/i)).toBeTruthy();
     // Two rows render a "Use Pi default" clear button (model + thinking).
     expect(screen.getAllByRole("button", { name: "Use Pi default" }).length).toBe(2);
     expect(screen.getByLabelText("Pi readiness status")).toBeTruthy();
@@ -231,27 +230,12 @@ describe("AppSettingsModal", () => {
     expect(within(picker).getByText("xhigh")).toBeTruthy();
   });
 
-  it("toggles the experimental Pi Hypa safe tools mode setting", () => {
-    const { store } = renderModal();
-    const hypaToggle = screen.getByRole("checkbox", {
-      name: /Experimental Pi Hypa safe tools mode/i,
-    });
-
-    expect(screen.getByText(/safe replace mode/i)).toBeTruthy();
-    expect(screen.getByText(/avoid unsafe normal-shell rewrites/i)).toBeTruthy();
-    expect(store.getState().uiPrefs.piHypaRuntimeCompressionEnabled).toBe(false);
-    fireEvent.click(hypaToggle);
-
-    expect(store.getState().uiPrefs.piHypaRuntimeCompressionEnabled).toBe(true);
-    expect(localStorage.getItem("pivan.pi-hypa-runtime-compression-enabled")).toBe("true");
-  });
-
   it("closes from the Close button, backdrop, and Escape while focused in settings", () => {
     const { onClose } = renderModal();
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByRole("presentation"));
-    screen.getByRole("checkbox", { name: /Experimental Pi Hypa safe tools mode/i }).focus();
+    screen.getByRole("checkbox", { name: /Default QA manual smoke confirmation gate/i }).focus();
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect(onClose).toHaveBeenCalledTimes(3);

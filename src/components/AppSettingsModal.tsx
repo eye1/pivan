@@ -8,7 +8,6 @@ import {
   defaultPiModelSet,
   defaultPiThinkingLevelCleared,
   defaultPiThinkingLevelSet,
-  piHypaRuntimeCompressionEnabledSet,
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
 import {
@@ -19,7 +18,6 @@ import {
   selectDefaultPiModelLabel,
   selectDefaultPiThinkingLevel,
   selectDefaultPiThinkingLevelLabel,
-  selectPiHypaRuntimeCompressionEnabled,
 } from "../store/selectors/uiPrefsSelectors";
 import {
   changeWorkspaceSelection,
@@ -59,7 +57,6 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const defaultPiModelLabel = useAppSelector(selectDefaultPiModelLabel);
   const defaultPiThinkingLevel = useAppSelector(selectDefaultPiThinkingLevel);
   const defaultPiThinkingLevelLabel = useAppSelector(selectDefaultPiThinkingLevelLabel);
-  const piHypaRuntimeCompressionEnabled = useAppSelector(selectPiHypaRuntimeCompressionEnabled);
   const workspaceRoot = useAppSelector((s) => s.workspace.summary?.root ?? null);
   const activePiSessionCount = useAppSelector((s) => s.harness.piRpcSessionIds.length);
   const workspaceActionsBlocked = activePiSessionCount > 0;
@@ -376,22 +373,6 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                 </button>
               </span>
             </div>
-            <label className="app-setting-row">
-              <span className="app-setting-copy">
-                <span className="app-setting-label">Experimental Pi Hypa safe tools mode</span>
-                <span className="app-setting-description">
-                  Launch new GUI Pi sessions with {" npm:@hypabolic/pi-hypa@0.1.6"} attached in safe
-                  replace mode. Hypa tools stay available while Pi's builtin shell/file tools are
-                  replaced to avoid unsafe normal-shell rewrites of multiline commands. Applies only
-                  to new sessions and does not edit Pi package settings or install global shims.
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                checked={piHypaRuntimeCompressionEnabled}
-                onChange={(e) => dispatch(piHypaRuntimeCompressionEnabledSet(e.target.checked))}
-              />
-            </label>
           </section>
 
           <PiReadinessPanel />

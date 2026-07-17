@@ -255,7 +255,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       expect.stringMatching(/^kanban-task-workflow-/),
       undefined,
       {
-        piHypaRuntimeCompressionEnabled: false,
         sessionPath: "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
       },
     );

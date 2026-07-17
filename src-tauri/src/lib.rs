@@ -624,7 +624,6 @@ fn stop_ci_monitor_scheduler(state: State<CiMonitorSchedulerState>) -> Result<()
 fn pi_rpc_start_session_inner<R: Runtime>(
     session_id: String,
     session_prompt: Option<String>,
-    pi_hypa_runtime_compression_enabled: bool,
     session_path: Option<String>,
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
@@ -636,7 +635,6 @@ fn pi_rpc_start_session_inner<R: Runtime>(
     pi_rpc_ops::spawn_rpc_session(
         &session_id,
         session_prompt.as_deref(),
-        pi_hypa_runtime_compression_enabled,
         session_path.as_deref(),
         app,
         state.0.clone(),
@@ -649,19 +647,11 @@ fn pi_rpc_start_session_inner<R: Runtime>(
 fn pi_rpc_start_session(
     session_id: String,
     session_prompt: Option<String>,
-    pi_hypa_runtime_compression_enabled: Option<bool>,
     session_path: Option<String>,
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
-    pi_rpc_start_session_inner(
-        session_id,
-        session_prompt,
-        pi_hypa_runtime_compression_enabled.unwrap_or(false),
-        session_path,
-        app,
-        state,
-    )
+    pi_rpc_start_session_inner(session_id, session_prompt, session_path, app, state)
 }
 
 #[tauri::command]
@@ -1486,7 +1476,6 @@ mod tests {
         let numeric_id = pi_rpc_start_session_inner(
             "s-start".to_string(),
             Some("hello from start".to_string()),
-            false,
             None,
             app.handle().clone(),
             app.state::<RpcGlobalState>(),

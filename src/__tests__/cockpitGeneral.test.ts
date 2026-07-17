@@ -177,19 +177,19 @@ describe("deriveLargestExactToolResults", () => {
     expect(row.inputDetail).toContain("Detail preview truncated");
   });
 
-  it("excludes hypa_read tool results from Largest tool results", () => {
+  it("excludes read tool results from Largest tool results", () => {
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-use",
-        id: "hypa-read",
-        name: "hypa_read",
+        id: "read-call",
+        name: "read",
         input: { path: "/ws/large.md" },
         ts: 1,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-read",
-        toolName: "hypa_read",
+        toolUseId: "read-call",
+        toolName: "read",
         filePath: "/ws/large.md",
         content: "",
         isError: false,
@@ -215,55 +215,55 @@ describe("deriveLargestExactToolResults", () => {
 
     const result = deriveLargestExactToolResults(log);
 
-    // Only the bash result should appear; hypa_read is excluded
+    // Only the bash result should appear; read is excluded
     expect(result.rows.map((row) => row.name)).toEqual(["bash"]);
     expect(result.completedResultCount).toBe(1);
     expect(result.exactResultCount).toBe(1);
   });
 
-  it("still includes non-read Hypa tools in Largest tool results", () => {
+  it("still includes non-read custom tools in Largest tool results", () => {
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-use",
-        id: "hypa-shell",
-        name: "hypa_shell",
+        id: "custom-shell",
+        name: "custom_shell",
         input: { command: "find . -name '*.ts'" },
         ts: 1,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-shell",
-        toolName: "hypa_shell",
+        toolUseId: "custom-shell",
+        toolName: "custom_shell",
         content: "x".repeat(500),
         isError: false,
         ts: 2,
       },
       {
         type: "tool-use",
-        id: "hypa-grep",
-        name: "hypa_grep",
+        id: "custom-grep",
+        name: "custom_grep",
         input: { pattern: "TODO" },
         ts: 3,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-grep",
-        toolName: "hypa_grep",
+        toolUseId: "custom-grep",
+        toolName: "custom_grep",
         content: "x".repeat(100),
         isError: false,
         ts: 4,
       },
       {
         type: "tool-use",
-        id: "hypa-read",
-        name: "hypa_read",
+        id: "read-call",
+        name: "read",
         input: { path: "/ws/readme.md" },
         ts: 5,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-read",
-        toolName: "hypa_read",
+        toolUseId: "read-call",
+        toolName: "read",
         filePath: "/ws/readme.md",
         content: "",
         isError: false,
@@ -274,10 +274,10 @@ describe("deriveLargestExactToolResults", () => {
 
     const result = deriveLargestExactToolResults(log);
 
-    // hypa_shell and hypa_grep should appear; hypa_read excluded
-    expect(result.rows.some((row) => row.name === "hypa_shell")).toBe(true);
-    expect(result.rows.some((row) => row.name === "hypa_grep")).toBe(true);
-    expect(result.rows.some((row) => row.name === "hypa_read")).toBe(false);
+    // custom_shell and custom_grep should appear; read excluded
+    expect(result.rows.some((row) => row.name === "custom_shell")).toBe(true);
+    expect(result.rows.some((row) => row.name === "custom_grep")).toBe(true);
+    expect(result.rows.some((row) => row.name === "read")).toBe(false);
     expect(result.completedResultCount).toBe(2);
     expect(result.exactResultCount).toBe(2);
   });
@@ -311,16 +311,16 @@ describe("deriveLargestExactFileReads", () => {
       {
         type: "tool-use",
         id: "skill",
-        name: "hypa_read",
+        name: "read",
         input: { path: "/ws/.agents/skills/rh-task/SKILL.md" },
         ts: 5,
       },
       {
         type: "tool-result",
         toolUseId: "skill",
-        toolName: "hypa_read",
+        toolName: "read",
         filePath: "/ws/.agents/skills/rh-task/SKILL.md",
-        content: "retained hypa output",
+        content: "retained tool output",
         exactResultBytes: 3000,
         isError: false,
         ts: 6,
@@ -328,14 +328,14 @@ describe("deriveLargestExactFileReads", () => {
       {
         type: "tool-use",
         id: "command",
-        name: "hypa_read",
+        name: "read",
         input: { file_path: "/ws/.agents/commands/rh-hygiene.md" },
         ts: 7,
       },
       {
         type: "tool-result",
         toolUseId: "command",
-        toolName: "hypa_read",
+        toolName: "read",
         filePath: "/ws/.agents/commands/rh-hygiene.md",
         content: "retained command output",
         exactResultBytes: 3000,
@@ -406,8 +406,8 @@ describe("deriveLargestExactFileReads", () => {
       },
       {
         type: "tool-result",
-        toolUseId: "app-hypa",
-        toolName: "hypa_read",
+        toolUseId: "app-read",
+        toolName: "read",
         filePath: "/ws/src/App.tsx",
         content: "retained exact payload",
         exactResultBytes: 300,
@@ -540,13 +540,13 @@ describe("deriveLargestExactFileReads", () => {
       },
       {
         type: "compact",
-        id: "hypa-compact",
-        title: "Result: hypa_read",
+        id: "read-compact",
+        title: "Result: read",
         detail: "/ws/large.json",
         meta: "compacted",
         originalType: "tool-result",
-        toolUseId: "hypa",
-        toolName: "hypa_read",
+        toolUseId: "custom-tool",
+        toolName: "read",
         filePath: "/ws/large.json",
         isError: false,
         exactResultBytes: 8192,

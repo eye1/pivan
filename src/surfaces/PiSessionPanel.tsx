@@ -86,9 +86,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const defaultPiThinkingLevel = useAppSelector(
     (s: RootState) => s.uiPrefs.defaultPiThinkingLevel ?? null,
   );
-  const piHypaRuntimeCompressionEnabled = useAppSelector(
-    (s: RootState) => s.uiPrefs.piHypaRuntimeCompressionEnabled,
-  );
   const piStatuses = useAppSelector(selectPiStatuses);
   const registeredCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
   const rpcSessionIdByCockpitId = useAppSelector(
@@ -279,121 +276,119 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       setPiTabs((prev) => [...prev, { sessionId: sid, cockpitSessionId: null, label }]);
       setActivePiSessionId(sid);
 
-      void piRpcStartSession(sid, undefined, { piHypaRuntimeCompressionEnabled }).then(
-        async (cockpitSessionId) => {
-          const overrideWarnings: string[] = [];
+      void piRpcStartSession(sid).then(async (cockpitSessionId) => {
+        const overrideWarnings: string[] = [];
 
+        try {
+          await piRpcSendRawAndWaitForResponse(
+            sid,
+            JSON.stringify({ type: "set_session_name", name: sessionName }),
+            ["set_session_name"],
+          );
+        } catch (error) {
+          dispatch(
+            sessionError({
+              sessionId: sid,
+              message: formatError(error, "initialize Pi session name"),
+              quiet: false,
+            }),
+          );
+          settleResponseReadiness(sid, false);
+          responseReadinessBySessionIdRef.current.delete(sid);
+          return;
+        }
+
+        // Apply explicit per-session overrides before defaults, matching
+        // Kanban Start and guided Create task precedence. When no explicit
+        // override is selected, fall back to the saved App Settings
+        // default model/thinking level. Any apply/default failure is
+        // non-fatal: collect a warning and proceed with Pi defaults.
+        if (overrides?.model) {
           try {
-            await piRpcSendRawAndWaitForResponse(
+            await piRpcSendRaw(
               sid,
-              JSON.stringify({ type: "set_session_name", name: sessionName }),
-              ["set_session_name"],
+              JSON.stringify({
+                type: "set_model",
+                provider: overrides.model.provider,
+                modelId: overrides.model.id,
+              }),
             );
+          } catch (error) {
+            overrideWarnings.push(
+              `Model override could not be applied (${formatError(error, "apply model override")}).`,
+            );
+          }
+        } else {
+          const defaultModelResult = await applyDefaultPiModelPreference({
+            sessionId: sid,
+            defaultModel: defaultPiModel,
+          });
+          if (defaultModelResult.warning) overrideWarnings.push(defaultModelResult.warning);
+        }
+
+        if (overrides?.thinkingLevel) {
+          try {
+            await piRpcSendRaw(
+              sid,
+              JSON.stringify({ type: "set_thinking_level", level: overrides.thinkingLevel }),
+            );
+          } catch (error) {
+            overrideWarnings.push(
+              `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
+            );
+          }
+        } else {
+          const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
+            sessionId: sid,
+            defaultLevel: defaultPiThinkingLevel,
+          });
+          if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
+        }
+
+        if (initialPrompt) {
+          dispatch(
+            initialPromptSent({
+              sessionId: sid,
+              text: initialPrompt,
+              source: "manual",
+              cockpitSessionId,
+            }),
+          );
+        }
+        dispatch(sessionConnected(sid));
+        setPiTabs((prev) =>
+          prev.map((t) => (t.sessionId === sid ? { ...t, cockpitSessionId } : t)),
+        );
+        dispatch(
+          piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid, label: sessionName }),
+        );
+        dispatch(userLiveSessionChanged(cockpitSessionId));
+        dispatch(
+          workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null),
+        );
+        setPiFocusCounter((c) => c + 1);
+        if (openResumePicker && responseReadiness) {
+          const responseListenerReady = await responseReadiness.promise;
+          if (!responseListenerReady || responseReadiness.cancelled) return;
+          try {
+            await piRpcSendRaw(sid, JSON.stringify({ type: "list_sessions" }));
           } catch (error) {
             dispatch(
               sessionError({
                 sessionId: sid,
-                message: formatError(error, "initialize Pi session name"),
+                message: formatError(error, "open resume picker"),
                 quiet: false,
               }),
             );
-            settleResponseReadiness(sid, false);
+          } finally {
             responseReadinessBySessionIdRef.current.delete(sid);
-            return;
           }
-
-          // Apply explicit per-session overrides before defaults, matching
-          // Kanban Start and guided Create task precedence. When no explicit
-          // override is selected, fall back to the saved App Settings
-          // default model/thinking level. Any apply/default failure is
-          // non-fatal: collect a warning and proceed with Pi defaults.
-          if (overrides?.model) {
-            try {
-              await piRpcSendRaw(
-                sid,
-                JSON.stringify({
-                  type: "set_model",
-                  provider: overrides.model.provider,
-                  modelId: overrides.model.id,
-                }),
-              );
-            } catch (error) {
-              overrideWarnings.push(
-                `Model override could not be applied (${formatError(error, "apply model override")}).`,
-              );
-            }
-          } else {
-            const defaultModelResult = await applyDefaultPiModelPreference({
-              sessionId: sid,
-              defaultModel: defaultPiModel,
-            });
-            if (defaultModelResult.warning) overrideWarnings.push(defaultModelResult.warning);
-          }
-
-          if (overrides?.thinkingLevel) {
-            try {
-              await piRpcSendRaw(
-                sid,
-                JSON.stringify({ type: "set_thinking_level", level: overrides.thinkingLevel }),
-              );
-            } catch (error) {
-              overrideWarnings.push(
-                `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
-              );
-            }
-          } else {
-            const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
-              sessionId: sid,
-              defaultLevel: defaultPiThinkingLevel,
-            });
-            if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
-          }
-
-          if (initialPrompt) {
-            dispatch(
-              initialPromptSent({
-                sessionId: sid,
-                text: initialPrompt,
-                source: "manual",
-                cockpitSessionId,
-              }),
-            );
-          }
-          dispatch(sessionConnected(sid));
-          setPiTabs((prev) =>
-            prev.map((t) => (t.sessionId === sid ? { ...t, cockpitSessionId } : t)),
-          );
-          dispatch(
-            piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid, label: sessionName }),
-          );
-          dispatch(userLiveSessionChanged(cockpitSessionId));
-          dispatch(
-            workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null),
-          );
-          setPiFocusCounter((c) => c + 1);
-          if (openResumePicker && responseReadiness) {
-            const responseListenerReady = await responseReadiness.promise;
-            if (!responseListenerReady || responseReadiness.cancelled) return;
-            try {
-              await piRpcSendRaw(sid, JSON.stringify({ type: "list_sessions" }));
-            } catch (error) {
-              dispatch(
-                sessionError({
-                  sessionId: sid,
-                  message: formatError(error, "open resume picker"),
-                  quiet: false,
-                }),
-              );
-            } finally {
-              responseReadinessBySessionIdRef.current.delete(sid);
-            }
-          }
-          if (initialPrompt) {
-            dispatch(turnRunning(sid));
-            await piRpcSendInput(sid, initialPrompt);
-          }
-        },
-      );
+        }
+        if (initialPrompt) {
+          dispatch(turnRunning(sid));
+          await piRpcSendInput(sid, initialPrompt);
+        }
+      });
       return sid;
     },
     [
@@ -401,7 +396,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       defaultPiThinkingLevel,
       dispatch,
       generateDefaultSessionName,
-      piHypaRuntimeCompressionEnabled,
       settleResponseReadiness,
       showSessionCockpit,
       workspaceRoot,

@@ -55,10 +55,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       const sessionName = sessionNameFor(intake);
 
       dispatch(sessionConnecting(rpcSessionId));
-      const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
-        piHypaRuntimeCompressionEnabled: (getState() as RootState).uiPrefs
-          .piHypaRuntimeCompressionEnabled,
-      });
+      const cockpitSessionId = await piRpcStartSession(rpcSessionId);
       await piRpcSendRawAndWaitForResponse(
         rpcSessionId,
         JSON.stringify({ type: "set_session_name", name: sessionName }),

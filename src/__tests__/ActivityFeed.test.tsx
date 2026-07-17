@@ -571,19 +571,19 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("const app = true");
   });
 
-  it("preserves hypa_read as a read-equivalent lazy completed tool entry", () => {
+  it("preserves read as a read-equivalent lazy completed tool entry", () => {
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-use",
-        id: "hypa-read-1",
-        name: "hypa_read",
+        id: "read-call-1",
+        name: "read",
         input: { path: "/ws/epics/E0007/plan.md" },
         ts: 1,
       },
       {
         type: "tool-result",
-        toolUseId: "hypa-read-1",
-        toolName: "hypa_read",
+        toolUseId: "read-call-1",
+        toolName: "read",
         content: "# plan\nlarge content should stay out of the collapsed feed",
         isError: false,
         resultMeta: "2 lines · 54 chars",
