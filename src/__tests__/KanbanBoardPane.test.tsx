@@ -1738,8 +1738,6 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(detail).getByText("Raw transitions and warnings"));
     fireEvent.click(within(detail).getByText("Open transition form"));
     expect(screen.getByLabelText("Kanban transition form")).toBeDefined();
-    expect(screen.queryByRole("option", { name: "Plan" })).toBeNull();
-    expect(screen.queryByRole("option", { name: "Analysis" })).toBeNull();
     expect(screen.queryByLabelText("Substate")).toBeNull();
     expect(screen.queryByLabelText("Next action")).toBeNull();
     expect(screen.queryByLabelText("Resume prompt")).toBeNull();

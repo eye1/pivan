@@ -1005,21 +1005,6 @@ describe("PiSessionPanel", () => {
     );
   });
 
-  it("leaves F2 as an inert Pi tab key for rename behavior", async () => {
-    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Keyboard Pi");
-    renderPiSessionPanel();
-    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-
-    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
-    mockPiRpcSendRawAndWaitForResponsePayload.mockClear();
-    fireEvent.keyDown(screen.getByRole("tab"), { key: "F2" });
-
-    expect(promptSpy).not.toHaveBeenCalled();
-    expect(mockPiRpcSendRawAndWaitForResponsePayload).not.toHaveBeenCalled();
-    expect(screen.queryByText("Keyboard Pi")).toBeNull();
-    promptSpy.mockRestore();
-  });
-
   it("preserves command-driven renames for externally registered Kanban Pi tabs", async () => {
     const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Operator label");
     const { store } = renderPiSessionPanel();

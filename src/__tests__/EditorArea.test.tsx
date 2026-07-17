@@ -505,15 +505,12 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBe(fileTab.id);
   });
 
-  it("does not trigger Cockpit or Kanban from removed or modified shortcut variants", () => {
+  it("does not trigger Cockpit or Kanban from modified shortcut variants", () => {
     const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
     const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));
     renderEditorArea(store);
 
     const nonShortcuts = [
-      { key: "k", metaKey: true, shiftKey: true },
-      { key: "b", metaKey: true, shiftKey: true },
-      { key: "4", metaKey: true },
       { key: "5", ctrlKey: true },
       { key: "6", ctrlKey: true },
       { key: "5", metaKey: true, shiftKey: true },

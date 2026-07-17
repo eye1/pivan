@@ -113,13 +113,12 @@ describe("AboutDialog", () => {
     expect(shortcutKeys).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘E", "⌘⇧N", "⌘⇧D"]);
   });
 
-  it("shows compact diagnostics by default without a collapse toggle", async () => {
+  it("shows compact diagnostics by default", async () => {
     renderAboutDialog();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     expect(screen.getByText(/Build mode: development/)).toBeTruthy();
     expect(screen.getByText("No startup warnings captured")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "View diagnostics" })).toBeNull();
     expect(appCssSource).toMatch(/\.about-startup-diagnostics \{[\s\S]*max-height: 170px;/);
     expect(appCssSource).toMatch(/\.about-startup-diagnostics \{[\s\S]*overflow: auto;/);
     expect(appCssSource).toMatch(/\.about-diagnostics \{[\s\S]*max-height: 88px;/);

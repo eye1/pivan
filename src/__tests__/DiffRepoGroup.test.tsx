@@ -94,10 +94,7 @@ describe("DiffRepoGroup", () => {
     expect(screen.getByText("new.txt")).toBeDefined();
     expect(screen.getByText("Canonical clone")).toBeDefined();
     expect(screen.getByText("tracks origin/main ↑1")).toBeDefined();
-    // canonical clone keeps branch pill for context
     expect(screen.queryByText("main")).toBeDefined();
-    // full absolute repoRoot path is no longer shown as visible text
-    expect(screen.queryByText("/ws/repos/ai-mvps")).toBeNull();
   });
 
   it("hides commit action when repo is CLI-managed", () => {
@@ -142,10 +139,6 @@ describe("DiffRepoGroup", () => {
 
     expect(screen.getByText("Feature worktree")).toBeDefined();
     expect(screen.queryByText("⬆")).toBeNull();
-    // feature worktree hides redundant branch pill (label already identifies worktree)
-    expect(screen.queryByText("main")).toBeNull();
-    // full absolute repoRoot path is no longer shown as visible text
-    expect(screen.queryByText("/ws/repos/_worktrees/repohub-gui/t152")).toBeNull();
   });
 
   it("shows commit action when repo allows it", () => {

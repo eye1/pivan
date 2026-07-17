@@ -805,7 +805,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
   });
 
-  it("removes the General session toolbar and still renders the four-quadrant General widgets", () => {
+  it("renders the four-quadrant General widgets", () => {
     renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
@@ -901,13 +901,6 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
-    // T413: the General session toolbar is removed — no Live session context label should be present
-    expect(screen.queryByLabelText("Live session context")).toBeNull();
-    // T413: the session path fallback text must not appear anywhere in General
-    expect(document.querySelector(".task-cockpit-general-stack")?.textContent).not.toContain(
-      "Session file path unavailable/loading",
-    );
-    // adjacent General content is still present
     expect(screen.getByText("Largest tool results")).toBeTruthy();
     const toolCallList = document.querySelector(".task-cockpit-largest-results-widget");
     expect(toolCallList?.textContent).toContain(

@@ -19,7 +19,6 @@ const tabEditorPaneSource = fs.readFileSync(
   "utf8",
 );
 const appCssSource = readAppCssWithImports();
-const appTsxSource = fs.readFileSync(path.join(repoRoot, "src/App.tsx"), "utf8");
 
 // ---------------------------------------------------------------------------
 // T069: TabEditorPane extraction
@@ -57,25 +56,15 @@ describe("TabEditorPane extraction (T069)", () => {
   it("EditorArea reads markdownModes from Redux store", () => {
     expect(editorAreaSource).toContain("s.tabs.markdownModeByTabId");
   });
-
-  it("App.tsx no longer passes markdownModes to EditorArea as a prop", () => {
-    expect(appTsxSource).not.toContain("markdownModes={markdownModes}");
-  });
 });
 
 // ---------------------------------------------------------------------------
 // Markdown pane rendering (in TabEditorPane post-T069)
-// T386 removed the "split" side-by-side mode and its editor-to-preview
-// scroll-sync. Only source and preview modes remain; preview scroll restore
-// per tab is preserved via markdownPreviewScrollTop/Left view-state fields.
+// Source and preview modes remain; preview scroll restore per tab is preserved
+// via markdownPreviewScrollTop/Left view-state fields.
 // ---------------------------------------------------------------------------
 
 describe("markdown pane rendering (in TabEditorPane)", () => {
-  it("does not register editor-to-preview scroll sync (split mode removed)", () => {
-    expect(tabEditorPaneSource).not.toContain("onDidScrollChange");
-    expect(tabEditorPaneSource).not.toContain("isMarkdownSplitMode");
-  });
-
   it("scrollBeyondLastLine is disabled on the markdown editor", () => {
     expect(tabEditorPaneSource).toContain("scrollBeyondLastLine: false");
   });

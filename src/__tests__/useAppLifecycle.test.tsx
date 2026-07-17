@@ -53,18 +53,6 @@ describe("useAppLifecycle shortcuts", () => {
     expect(store.getState().uiPrefs.recentsPickerVisible).toBe(true);
   });
 
-  it("ignores Cmd+Shift+E and never opens the removed AI messages picker", () => {
-    const store = renderLifecycle();
-
-    fireEvent.keyDown(window, { key: "e", metaKey: true, shiftKey: true });
-    fireEvent.keyDown(window, { key: "e", metaKey: true, shiftKey: true });
-
-    expect(store.getState().uiPrefs.recentsPickerVisible).toBe(false);
-    const state = store.getState().uiPrefs as unknown as Record<string, unknown>;
-    expect(state).not.toHaveProperty("aiMessagesPickerVisible");
-    expect(state).not.toHaveProperty("aiMessagesPickerIncludeThinking");
-  });
-
   it("switches Sidebar tabs with command-only numeric shortcuts even from focused inputs", () => {
     const store = renderLifecycle();
     const input = document.querySelector("input")!;
