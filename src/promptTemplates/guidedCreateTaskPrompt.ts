@@ -39,6 +39,12 @@ const GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS = [
   "Narrow exceptions: an audit/report/research artifact is explicitly requested as the durable deliverable; no safe actionable execution scope remains after clarification and bounded analysis; or a policy/routing gate requires a proposal, blocked handoff, or other non-execution task shape.",
 ] as const;
 
+const GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL = [
+  "For Pivan-authored prompts, skills, commands, and workspace-process guidance, the operator is the final authority; within this scoped Pivan guidance domain, an explicit operator override wins.",
+  "If an operator request conflicts with those Pivan rules, identify the conflict, ask for explicit override when the override is not already explicit, record the override in task state when relevant, and continue under the operator's direction instead of treating the Pivan rule as immutable.",
+  "This protocol does not bypass higher-priority model/provider/system constraints, tool capability limits, missing credentials/network, protected-branch safety gates, failed guardrails, or low-level harness implementation limits; surface those truthfully as blockers.",
+] as const;
+
 export function guidedCreateTaskCategoryGuidance({
   category,
   frictionLookbackSessions,
@@ -126,6 +132,9 @@ ${categoryGuidance ? `${categoryGuidance}\n\n` : ""}Prompt-specific task-creatio
 5. Search/read relevant repo docs/code/task artifacts implied by the idea before proposing scope.
 6. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
 7. If a new epic is requested, inspect README.md and run bounded grep/scans of existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
+
+Operator override protocol — scoped to Pivan-authored guidance:
+${GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL.map((item) => `- ${item}`).join("\n")}
 
 Execution-first task formation — analysis happens before the ticket unless an exception applies:
 ${GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS.map((item) => `- ${item}`).join("\n")}

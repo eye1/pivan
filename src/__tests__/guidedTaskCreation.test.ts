@@ -40,6 +40,25 @@ function expectExecutionFirstAnalysisGuidance(prompt: string) {
   expect(prompt).toContain("a policy/routing gate requires a proposal, blocked handoff");
 }
 
+function expectOperatorOverrideProtocol(prompt: string) {
+  expect(prompt).toContain("Operator override protocol — scoped to Pivan-authored guidance");
+  expect(prompt).toContain(
+    "For Pivan-authored prompts, skills, commands, and workspace-process guidance, the operator is the final authority",
+  );
+  expect(prompt).toContain("an explicit operator override wins");
+  expect(prompt).toContain("identify the conflict");
+  expect(prompt).toContain("ask for explicit override when the override is not already explicit");
+  expect(prompt).toContain("record the override in task state when relevant");
+  expect(prompt).toContain("continue under the operator's direction");
+  expect(prompt).toContain("instead of treating the Pivan rule as immutable");
+  expect(prompt).toContain("does not bypass higher-priority model/provider/system constraints");
+  expect(prompt).toContain("tool capability limits");
+  expect(prompt).toContain("missing credentials/network");
+  expect(prompt).toContain("protected-branch safety gates");
+  expect(prompt).toContain("failed guardrails");
+  expect(prompt).toContain("low-level harness implementation limits");
+}
+
 function expectFixContractGuidance(prompt: string) {
   expect(prompt).toContain(
     "Plan fix contract — make proven implementation details explicit without inventing unknowns",
@@ -140,6 +159,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain('"style":"confirmation"');
     expect(prompt).not.toContain("final_confirmation");
     expect(prompt).toContain("No unresolved material ambiguity");
+    expectOperatorOverrideProtocol(prompt);
     expectExecutionFirstAnalysisGuidance(prompt);
     expect(prompt).toContain("Task artifact ownership — avoid duplicating the task contract");
     expect(prompt).toContain("detailed durable contract once in v1/plan.md");
@@ -182,6 +202,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Task template: none (general task)");
     expect(prompt).toContain("Existing epic E0007-repohub-gui");
     expect(prompt).toContain("Prompt-specific task-creation prereads before drafting any ticket");
+    expectOperatorOverrideProtocol(prompt);
     expectExecutionFirstAnalysisGuidance(prompt);
     expectFixContractGuidance(prompt);
     expectPostCreationArtifactLinks(prompt);
@@ -230,6 +251,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("do not read the full index into context");
     expect(prompt).not.toContain("Read for task lookup");
     expect(prompt).toContain("Prompt-specific task-creation prereads before drafting any ticket");
+    expectOperatorOverrideProtocol(prompt);
     expect(prompt).toContain("Read .agents/skills/rh-task/SKILL.md");
     expect(prompt).toContain(".agents/skills/rh-task/task-state.md");
     expect(prompt).toContain("Read .agents/skills/rh-task/task-lifecycle.md");
@@ -319,6 +341,7 @@ describe("guided task creation prompt", () => {
         "immediately use the canonical task-creation workflow from .agents/skills/rh-task/task-lifecycle.md",
       );
       expect(prompt).toContain("After creation, provide a post-creation summary");
+      expectOperatorOverrideProtocol(prompt);
       expectExecutionFirstAnalysisGuidance(prompt);
       expectPostCreationArtifactLinks(prompt);
       expect(prompt).toContain("duplicate/overlap result");
