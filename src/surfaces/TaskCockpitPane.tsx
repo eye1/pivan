@@ -30,10 +30,7 @@ import {
   resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,
 } from "../store/thunks/kanbanThunks";
-import {
-  revealFileInProjectBrowser,
-  revealTaskPathInProjectBrowser,
-} from "../store/thunks/workspaceThunks";
+import { revealFileInProjectBrowser } from "../store/thunks/workspaceThunks";
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
 import {
   cockpitAiActivityCategoryEnabledSet,
@@ -43,7 +40,6 @@ import {
 import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, TaskSummary } from "../types";
 import { findTaskForPath, parseChecklistDocument, parseTraceDocument } from "../parsers";
-import { joinPath } from "../parsers";
 import { countSessionFileEdits } from "../lib/cockpit";
 import { formatError } from "../lib/format";
 import { deriveKanbanCards, type KanbanCard } from "../lib/kanbanBoard";
@@ -763,30 +759,6 @@ export function TaskCockpitPane() {
               Open raw {activeArtifact.fileName}
             </button>
           ) : null}
-          <button
-            className="secondary-button compact-button"
-            onClick={() => {
-              if (task?.latestVersion) {
-                dispatch(
-                  openFile({ path: joinPath(task.path, task.latestVersion), source: "project" }),
-                );
-              }
-            }}
-            disabled={!task?.latestVersion}
-            title="Open task version folder"
-          >
-            📁 Folder
-          </button>
-          <button
-            className="secondary-button compact-button"
-            onClick={() => {
-              if (cockpitTaskPath)
-                dispatch(revealTaskPathInProjectBrowser({ taskPath: cockpitTaskPath }));
-            }}
-            disabled={!task}
-          >
-            Reveal
-          </button>
         </div>
       </section>
 

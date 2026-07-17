@@ -182,15 +182,6 @@ export const revealFileInProjectBrowser = createAsyncThunk<void, { filePath: str
   },
 );
 
-export const revealTaskPathInProjectBrowser = createAsyncThunk<void, { taskPath: string | null }>(
-  "workspace/revealTaskPath",
-  async ({ taskPath }, { dispatch }) => {
-    if (taskPath) {
-      await dispatch(revealFileInProjectBrowser({ filePath: taskPath })).unwrap();
-    }
-  },
-);
-
 export const syncDirectoryOpenState = createAsyncThunk<void, { path: string; isOpen: boolean }>(
   "workspace/syncDirectoryOpenState",
   async ({ path, isOpen }, { dispatch, getState }) => {

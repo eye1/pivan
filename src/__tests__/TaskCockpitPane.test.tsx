@@ -687,6 +687,60 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByTestId("markdown-content").textContent).toContain("# Test Plan");
   });
 
+  it("omits Cockpit header Folder and Reveal actions while preserving raw artifact access", async () => {
+    const task = makeTaskSummary({
+      id: "T001",
+      slug: "test",
+      path: "/ws/epics/E0007/T001-test",
+      latestVersion: "v1",
+    });
+
+    const { store } = renderCockpit({
+      workspace: {
+        summary: makePivanWorkspaceWithTasks([task]),
+      },
+      harness: { liveCockpitSessionId: 1 },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: "/ws/epics/E0007/T001-test",
+            cockpitChecklistPath: "/ws/epics/E0007/T001-test/v1/checklist.md",
+            cockpitChecklistContent: "# Test Checklist",
+            cockpitTracePath: "/ws/epics/E0007/T001-test/v1/trace.md",
+            cockpitTraceContent: "# Test Trace",
+            cockpitFrictionPath: "/ws/epics/E0007/T001-test/v1/friction.md",
+            cockpitFrictionContent: "# Friction\n\n- Finding: slow docs",
+            cockpitPlanPath: "/ws/epics/E0007/T001-test/v1/plan.md",
+            cockpitPlanContent: "# Test Plan",
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      uiPrefs: { activeCockpitRailPanel: "friction" },
+    });
+
+    expect(screen.getByText("T001 — test")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open raw friction.md" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "📁 Folder" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reveal" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open raw friction.md" }));
+    await waitFor(() =>
+      expect(readWorkspaceFileMock).toHaveBeenCalledWith(
+        "/ws/epics/E0007/T001-test/v1/friction.md",
+      ),
+    );
+    expect(Object.values(store.getState().tabs.byId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "/ws/epics/E0007/T001-test/v1/friction.md",
+          kind: "task-artifact",
+        }),
+      ]),
+    );
+  });
+
   it("renders the Friction tab with markdown content and raw-open behavior", async () => {
     const task = makeTaskSummary({
       id: "T001",

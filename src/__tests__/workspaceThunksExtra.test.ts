@@ -5,7 +5,6 @@ import { selectionSlice } from "../store/slices/selectionSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import {
   revealFileInProjectBrowser,
-  revealTaskPathInProjectBrowser,
   syncDirectoryOpenState,
 } from "../store/thunks/workspaceThunks";
 import { makeWorkspaceSummary } from "./factories";
@@ -56,15 +55,6 @@ describe("workspaceThunks extra coverage", () => {
     expect(state.uiPrefs.sidebarView).toBe("project");
     expect(state.workspace.expandedPaths).toEqual(["/ws/src", "/ws/src/lib"]);
     expect(state.workspace.projectSelectedPath).toBe("/ws/src/lib/format.ts");
-  });
-
-  it("returns early when revealTaskPathInProjectBrowser receives null", async () => {
-    const store = createStore();
-    store.dispatch(workspaceLoaded(WS));
-
-    await store.dispatch(revealTaskPathInProjectBrowser({ taskPath: null }));
-
-    expect(mockReadDir).not.toHaveBeenCalled();
   });
 
   it("loads a directory before syncing open state when it is not already loaded", async () => {
