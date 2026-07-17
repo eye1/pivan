@@ -50,25 +50,42 @@ function questionnaireProtocolSummary(payload: QuestionnairePayload) {
   };
 }
 
+function shouldCollapseQuestionnaireDetails(
+  index: number,
+  recentVisibleNonUserIndexes: ReadonlySet<number>,
+) {
+  return !recentVisibleNonUserIndexes.has(index);
+}
+
 function renderQuestionnaireProtocolDetails({
   key,
   payload,
+  defaultOpen,
   isRunning,
   onSubmitQuestionnaireAnswers,
 }: {
   key: React.Key;
   payload: QuestionnairePayload;
+  defaultOpen: boolean;
   isRunning: boolean;
   onSubmitQuestionnaireAnswers?: (message: string) => void;
 }) {
   const { label, meta } = questionnaireProtocolSummary(payload);
   return (
-    <details key={key} open className="pi-entry-collapsible pi-tool-entry pi-tool-questionnaire">
-      <summary className="pi-entry-summary pi-tool-summary">
-        <span className="pi-tool-icon">❔</span>
-        <strong>{label}</strong>
-        <span className="pi-tool-meta">{meta}</span>
-      </summary>
+    <LazyActivityDetails
+      key={key}
+      className="pi-entry-collapsible pi-tool-entry pi-tool-questionnaire"
+      summaryClassName="pi-entry-summary pi-tool-summary"
+      defaultOpen={defaultOpen}
+      lazy={!defaultOpen}
+      summary={
+        <>
+          <span className="pi-tool-icon">❔</span>
+          <strong>{label}</strong>
+          <span className="pi-tool-meta">{meta}</span>
+        </>
+      }
+    >
       <div className="pi-entry-body pi-tool-body">
         <QuestionnaireToolWidget
           input={payload}
@@ -77,7 +94,7 @@ function renderQuestionnaireProtocolDetails({
           onSubmitAnswers={onSubmitQuestionnaireAnswers}
         />
       </div>
-    </details>
+    </LazyActivityDetails>
   );
 }
 
@@ -174,17 +191,25 @@ export function ActivityFeed({
               ? "confirm or comment"
               : `${questionnairePayload.questions.length} question${questionnairePayload.questions.length === 1 ? "" : "s"}`
             : resultMeta;
+          const collapseQuestionnaire = shouldCollapseQuestionnaireDetails(
+            i,
+            recentVisibleNonUserIndexes,
+          );
           rendered.push(
-            <details
+            <LazyActivityDetails
               key={i}
-              open
               className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}${tr.isError ? " pi-tool-error" : ""}`}
+              summaryClassName="pi-entry-summary pi-tool-summary"
+              defaultOpen={!collapseQuestionnaire}
+              lazy={collapseQuestionnaire}
+              summary={
+                <>
+                  <span className="pi-tool-icon">❔</span>
+                  <strong>{questionnaireLabel}</strong>
+                  <span className="pi-tool-meta">{questionnaireMeta}</span>
+                </>
+              }
             >
-              <summary className="pi-entry-summary pi-tool-summary">
-                <span className="pi-tool-icon">❔</span>
-                <strong>{questionnaireLabel}</strong>
-                <span className="pi-tool-meta">{questionnaireMeta}</span>
-              </summary>
               <div className="pi-entry-body pi-tool-body">
                 <QuestionnaireToolWidget
                   input={tu.input}
@@ -195,7 +220,7 @@ export function ActivityFeed({
                   onSubmitAnswers={onSubmitQuestionnaireAnswers}
                 />
               </div>
-            </details>,
+            </LazyActivityDetails>,
           );
           continue;
         }
@@ -262,11 +287,16 @@ export function ActivityFeed({
           (part): part is { type: "questionnaire"; payload: QuestionnairePayload } =>
             part.type === "questionnaire",
         );
+        const collapseQuestionnaire = shouldCollapseQuestionnaireDetails(
+          i,
+          recentVisibleNonUserIndexes,
+        );
         if (!hasNonProtocolText && questionnaireParts.length === 1) {
           rendered.push(
             renderQuestionnaireProtocolDetails({
               key: i,
               payload: questionnaireParts[0].payload,
+              defaultOpen: !collapseQuestionnaire,
               isRunning,
               onSubmitQuestionnaireAnswers,
             }),
@@ -275,8 +305,14 @@ export function ActivityFeed({
         }
 
         rendered.push(
-          <details key={i} open className="pi-entry-collapsible pi-entry-assistant">
-            <summary className="pi-entry-summary">💬 Assistant</summary>
+          <LazyActivityDetails
+            key={i}
+            className="pi-entry-collapsible pi-entry-assistant"
+            summaryClassName="pi-entry-summary"
+            defaultOpen={!collapseQuestionnaire}
+            lazy={collapseQuestionnaire}
+            summary="💬 Assistant"
+          >
             {protocolParts.map((part, partIndex) => {
               if (part.type === "text") {
                 const visibleText = part.text.trim();
@@ -292,11 +328,12 @@ export function ActivityFeed({
               return renderQuestionnaireProtocolDetails({
                 key: `questionnaire-${partIndex}`,
                 payload: part.payload,
+                defaultOpen: !collapseQuestionnaire,
                 isRunning,
                 onSubmitQuestionnaireAnswers,
               });
             })}
-          </details>,
+          </LazyActivityDetails>,
         );
         continue;
       }

@@ -34,6 +34,18 @@ function renderFeed(
   );
 }
 
+function appendLaterCompactEntries(log: PiRpcActivityEntry[], count: number, startTs = 10) {
+  for (let i = 1; i <= count; i += 1) {
+    log.push({
+      type: "compact",
+      id: `later-${i}`,
+      title: `Later entry ${i}`,
+      originalType: "text",
+      ts: startTs + i,
+    });
+  }
+}
+
 let triggerResizeObservers: () => Promise<void>;
 
 function setScrollMetrics(el: HTMLElement, scrollHeight: number, clientHeight: number) {
@@ -305,7 +317,9 @@ describe("ActivityFeed", () => {
     ];
 
     const { container } = renderFeed(log, false);
+    const details = container.querySelector("details.pi-tool-questionnaire");
 
+    expect(details?.hasAttribute("open")).toBe(true);
     expect(container.querySelector("summary")?.textContent).toContain("Questionnaire");
     expect(container.querySelector("summary")?.textContent).toContain("1 question");
     expect(container.textContent).not.toContain("needs answers");
@@ -316,6 +330,89 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("Open in dialog");
     expect(container.querySelector(".pi-questionnaire-dialog")).toBeNull();
     expect(container.querySelectorAll(".pi-questionnaire-header")).toHaveLength(0);
+  });
+
+  it("keeps native questionnaire fallback open after a few later entries", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "q-1",
+        name: "questionnaire",
+        input: {
+          questions: [
+            {
+              id: "scope",
+              label: "Scope",
+              prompt: "What should be included?",
+              options: [{ value: "a", label: "Answer A" }],
+              allowOther: false,
+            },
+          ],
+        },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "q-1",
+        toolName: "questionnaire",
+        content: "Cannot read properties of undefined (reading 'cancelled')",
+        isError: true,
+        ts: 2,
+      },
+    ];
+    appendLaterCompactEntries(log, 3);
+
+    const { container } = renderFeed(log, false);
+    const details = container.querySelector("details.pi-tool-questionnaire");
+
+    expect(details?.hasAttribute("open")).toBe(true);
+    expect(container.textContent).toContain("What should be included?");
+    expect(container.textContent).toContain("Send answers to Pi");
+  });
+
+  it("collapses stale native questionnaire fallback while preserving expansion access", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "q-1",
+        name: "questionnaire",
+        input: {
+          questions: [
+            {
+              id: "scope",
+              label: "Scope",
+              prompt: "What should be included?",
+              options: [{ value: "a", label: "Answer A" }],
+              allowOther: false,
+            },
+          ],
+        },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "q-1",
+        toolName: "questionnaire",
+        content: "Cannot read properties of undefined (reading 'cancelled')",
+        isError: true,
+        ts: 2,
+      },
+    ];
+    appendLaterCompactEntries(log, 40);
+
+    const { container, getByRole, queryByText } = renderFeed(log, false);
+    const details = container.querySelector("details.pi-tool-questionnaire");
+
+    expect(details).not.toBeNull();
+    expect(details?.hasAttribute("open")).toBe(false);
+    expect(details?.querySelector("summary")?.textContent).toContain("Questionnaire");
+    expect(details?.querySelector("summary")?.textContent).toContain("1 question");
+    expect(queryByText("What should be included?")).toBeNull();
+
+    fireEvent.click(details!.querySelector("summary")!);
+
+    expect(getByRole("radio", { name: /Answer A/ })).toBeTruthy();
+    expect(container.textContent).toContain("Send answers to Pi");
   });
 
   it("renders Pivan questionnaire protocol messages as an answer widget", () => {
@@ -330,7 +427,9 @@ describe("ActivityFeed", () => {
     ];
 
     const { container, getByRole } = renderFeed(log, false, undefined, onSubmitAnswers);
+    const details = container.querySelector("details.pi-tool-questionnaire");
 
+    expect(details?.hasAttribute("open")).toBe(true);
     expect(container.querySelector("summary")?.textContent).toContain("Questionnaire");
     expect(container.querySelector("summary")?.textContent).toContain("1 question");
     expect(container.textContent).not.toContain("pivan-questionnaire");
@@ -339,6 +438,42 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("Open in dialog");
     expect(container.querySelector(".pi-questionnaire-dialog")).toBeNull();
 
+    fireEvent.click(getByRole("radio", { name: /Answer A/ }));
+    fireEvent.click(getByRole("button", { name: "Send answers to Pi" }));
+
+    expect(onSubmitAnswers).toHaveBeenCalledWith(
+      "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]",
+    );
+  });
+
+  it("collapses stale standalone questionnaire protocol messages until expanded", () => {
+    const onSubmitAnswers = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "text",
+        delta:
+          '~~~json\n{"type":"pivan-questionnaire","title":"Clarify scope for shortcut task","questions":[{"id":"scope","label":"Scope","prompt":"What should be included?","options":[{"value":"a","label":"Answer A"}],"allowOther":false}]}\n~~~',
+        ts: 1,
+      },
+    ];
+    appendLaterCompactEntries(log, 40);
+
+    const { container, getByRole, queryByText } = renderFeed(
+      log,
+      false,
+      undefined,
+      onSubmitAnswers,
+    );
+    const details = container.querySelector("details.pi-tool-questionnaire");
+
+    expect(details).not.toBeNull();
+    expect(details?.hasAttribute("open")).toBe(false);
+    expect(details?.querySelector("summary")?.textContent).toContain("Questionnaire");
+    expect(details?.querySelector("summary")?.textContent).toContain("1 question");
+    expect(queryByText("What should be included?")).toBeNull();
+    expect(container.textContent).not.toContain("pivan-questionnaire");
+
+    fireEvent.click(details!.querySelector("summary")!);
     fireEvent.click(getByRole("radio", { name: /Answer A/ }));
     fireEvent.click(getByRole("button", { name: "Send answers to Pi" }));
 
