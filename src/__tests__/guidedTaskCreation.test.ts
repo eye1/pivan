@@ -16,6 +16,8 @@ function expectPostCreationArtifactLinks(prompt: string) {
   expect(prompt).toContain("[checklist.md](<created-task-path>/v1/checklist.md)");
   expect(prompt).toContain("[plan.md](<created-task-path>/v1/plan.md)");
   expect(prompt).toContain("[trace.md](<created-task-path>/v1/trace.md)");
+  expect(prompt).toContain("[tech-spec.md](<created-task-path>/v1/tech-spec.md) when applicable");
+  expect(prompt).toContain("Technical specification: not applicable — <reason>");
 }
 
 function expectExecutionFirstAnalysisGuidance(prompt: string) {
@@ -59,20 +61,34 @@ function expectOperatorOverrideProtocol(prompt: string) {
   expect(prompt).toContain("low-level harness implementation limits");
 }
 
-function expectFixContractGuidance(prompt: string) {
+function expectTechnicalSpecGuidance(prompt: string) {
   expect(prompt).toContain(
-    "Plan fix contract — make proven implementation details explicit without inventing unknowns",
+    "Technical-spec execution packet — make proven implementation details explicit without inventing unknowns",
   );
-  expect(prompt).toContain("include an explicit Fix contract");
-  expect(prompt).toContain("v1/plan.md so the next coder does not have to rediscover");
-  expect(prompt).toContain("target files/functions");
-  expect(prompt).toContain("accepted and rejected cases");
-  expect(prompt).toContain("schemas or data shapes");
-  expect(prompt).toContain("snippets, pseudocode, fixtures, or examples");
-  expect(prompt).toContain("Keep the detailed fix contract in plan.md");
-  expect(prompt).toContain("keep checklist.md as granular execution state");
+  expect(prompt).toContain("create and link a concise standalone v1/tech-spec.md execution packet");
+  expect(prompt).toContain("Applicable tasks change tracked application or harness implementation");
+  expect(prompt).toContain("docs-only, durable research/audit/report");
+  expect(prompt).toContain("do not create an empty tech spec");
+  expect(prompt).toContain(
+    "v1/tech-spec.md responsible for the implementation-ready technical contract",
+  );
+  expect(prompt).toContain("For applicable finalized tasks, create v1/tech-spec.md");
+  expect(prompt).toContain("Execution outcome and guardrails");
+  expect(prompt).toContain("Target files and symbols");
+  expect(prompt).toContain("Interfaces and data shapes");
+  expect(prompt).toContain("Edge cases and rejected cases");
+  expect(prompt).toContain("Coder deviation authority");
+  expect(prompt).toContain("The coder's primary packet is checklist.md plus tech-spec.md");
+  expect(prompt).toContain("existing checklist/plan/trace path remains valid");
   expect(prompt).toContain("Do not invent exact code-level details");
-  expect(prompt).toContain("mark the detail unavailable with why");
+  expect(prompt).toContain("bounded coder decision with constraints");
+  expect(prompt).toContain(
+    "Bounded coder deviation authority — permit evidence-based local improvement without scope drift",
+  );
+  expect(prompt).toContain(
+    "repository evidence shows a safer, simpler, or more correct implementation",
+  );
+  expect(prompt).toContain("scope, acceptance, public behavior not already authorized");
 }
 
 const workspace: WorkspaceSummary = {
@@ -162,11 +178,11 @@ describe("guided task creation prompt", () => {
     expectOperatorOverrideProtocol(prompt);
     expectExecutionFirstAnalysisGuidance(prompt);
     expect(prompt).toContain("Task artifact ownership — avoid duplicating the task contract");
-    expect(prompt).toContain("detailed durable contract once in v1/plan.md");
-    expect(prompt).toContain("Keep v1/checklist.md concise and current-state oriented");
-    expect(prompt).toContain("checklist notes should be compact pointers, not a second plan");
-    expect(prompt).toContain("Keep v1/trace.md as the running execution log");
-    expectFixContractGuidance(prompt);
+    expect(prompt).toContain("durable task contract once in v1/plan.md");
+    expect(prompt).toContain("keep v1/checklist.md concise and current-state oriented");
+    expect(prompt).toContain("use compact pointers and links instead");
+    expect(prompt).toContain("keep v1/trace.md as the running execution log");
+    expectTechnicalSpecGuidance(prompt);
     expect(prompt).toContain("Do not ask for a separate final approval");
     expect(prompt).toContain("After creation, provide a post-creation summary");
     expectPostCreationArtifactLinks(prompt);
@@ -204,7 +220,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Prompt-specific task-creation prereads before drafting any ticket");
     expectOperatorOverrideProtocol(prompt);
     expectExecutionFirstAnalysisGuidance(prompt);
-    expectFixContractGuidance(prompt);
+    expectTechnicalSpecGuidance(prompt);
     expectPostCreationArtifactLinks(prompt);
     expect(prompt).not.toContain("Category-specific analysis");
     expect(prompt).not.toContain("Friction lookback:");
@@ -347,14 +363,13 @@ describe("guided task creation prompt", () => {
       expect(prompt).toContain("duplicate/overlap result");
       expect(prompt).toContain("assumptions/resolutions");
       expect(prompt).toContain("Task artifact ownership — avoid duplicating the task contract");
-      expect(prompt).toContain("detailed durable contract once in v1/plan.md");
-      expect(prompt).toContain("Keep v1/checklist.md concise and current-state oriented");
-      expect(prompt).toContain("## 👉 What's left");
-      expect(prompt).toContain("## Phases with granular actionable checkbox items");
+      expect(prompt).toContain("durable task contract once in v1/plan.md");
+      expect(prompt).toContain("keep v1/checklist.md concise and current-state oriented");
+      expect(prompt).toContain("granular actionable checkboxes");
       expect(prompt).toContain("Do not copy the full acceptance criteria");
-      expect(prompt).toContain("checklist notes should be compact pointers, not a second plan");
-      expect(prompt).toContain("Keep v1/trace.md as the running execution log");
-      expectFixContractGuidance(prompt);
+      expect(prompt).toContain("use compact pointers and links instead");
+      expect(prompt).toContain("keep v1/trace.md as the running execution log");
+      expectTechnicalSpecGuidance(prompt);
       expect(prompt).toContain("E0001 (harness-improvements) target epic distinction");
       expect(prompt).toContain("complete creation contract is the approval");
       expect(prompt).toContain("no separate 🔵 Proposed gate");

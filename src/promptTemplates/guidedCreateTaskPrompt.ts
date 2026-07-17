@@ -19,17 +19,26 @@ const GUIDED_CREATE_TASK_REQUIRED_CONTRACT = [
 ] as const;
 
 const GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP = [
-  "Gather the complete task contract before creation, then write the detailed durable contract once in v1/plan.md: problem/motivation, desired outcome, scope/non-goals, acceptance criteria, high-level implementation strategy, analyzed context, duplicate/overlap result, constraints, risks, and assumption resolutions.",
-  "Keep v1/checklist.md concise and current-state oriented: canonical nav links, status/progress/task-creation state, ## 👉 What's left, a short ## Goal, ## Phases with granular actionable checkbox items (phase names may align with the plan's high-level strategy), plus only resume-critical blockers/branch/PR/smoke facts as execution starts.",
-  "Do not copy the full acceptance criteria, scope/non-goals, analyzed context lists, duplicate/overlap details, constraints, risks, or assumptions narrative into both plan.md and checklist.md; checklist notes should be compact pointers, not a second plan.",
-  "Keep v1/trace.md as the running execution log for deltas and evidence, not a copied planning narrative.",
+  "Gather the complete task contract before creation, then write the durable task contract once in v1/plan.md: problem/motivation, desired outcome, scope/non-goals, acceptance criteria, high-level implementation strategy, analyzed context, duplicate/overlap result, constraints, risks, and assumption resolutions.",
+  "For repo-changing implementation tasks, create and link a concise standalone v1/tech-spec.md execution packet. Applicable tasks change tracked application or harness implementation: source code, tests, scripts, configuration, workflows, schemas, build/install behavior, or packaged runtime behavior. Mixed tasks with implementation work are applicable.",
+  "For docs-only, durable research/audit/report, or bounded mechanical/operational tasks with no implementation component, do not create an empty tech spec; record Technical specification: not applicable — <reason> in the plan/checklist summary and post-creation summary.",
+  "Keep v1/plan.md responsible for why/what/boundaries/acceptance/risks/strategy; keep v1/tech-spec.md responsible for the implementation-ready technical contract; keep v1/checklist.md concise and current-state oriented with granular actionable checkboxes and resume-critical facts; keep v1/trace.md as the running execution log for deltas and evidence.",
+  "Do not copy the full acceptance criteria, scope/non-goals, analyzed context lists, duplicate/overlap details, constraints, risks, assumptions narrative, technical specification, or checklist steps into multiple artifacts; use compact pointers and links instead.",
 ] as const;
 
-const GUIDED_CREATE_TASK_FIX_CONTRACT = [
-  "When prereads or analysis establish the exact fix, include an explicit Fix contract (or equivalently named) section in v1/plan.md so the next coder does not have to rediscover proven implementation details.",
-  "Make that plan contract concrete when known: target files/functions, behavior to add/change/remove, accepted and rejected cases, schemas or data shapes, commands, snippets, pseudocode, fixtures, or examples that remove ambiguity.",
-  "Keep the detailed fix contract in plan.md and keep checklist.md as granular execution state; do not repeat the same contract as checklist narrative.",
-  "Do not invent exact code-level details that the creation analysis has not proven; ask a clarifying question or mark the detail unavailable with why instead of encoding a guess.",
+const GUIDED_CREATE_TASK_TECHNICAL_SPEC_CONTRACT = [
+  "For applicable finalized tasks, create v1/tech-spec.md with canonical navigation back to checklist.md and plan.md, then link it from checklist navigation/notes and the post-creation summary using the actual created path.",
+  "Use compact sections: Execution outcome and guardrails; Current behavior and evidence; Target files and symbols; Required behavior; Interfaces and data shapes; Edge cases and rejected cases; Tests and validation; Compatibility, rollout, and observability; Open technical decisions; Coder deviation authority.",
+  "Make the spec implementation-ready when known: files/functions, behavior to add/change/remove, accepted and rejected cases, schemas or data shapes, commands, snippets, pseudocode, fixtures, or examples that remove ambiguity. Inapplicable sections may say Not applicable — <reason> rather than filler.",
+  "Do not invent exact code-level details that the creation analysis has not proven; ask a clarifying question, mark a bounded coder decision with constraints under open technical decisions, or state unavailable with why instead of encoding a guess.",
+  "The coder's primary packet is checklist.md plus tech-spec.md. On resume, also read the latest relevant trace delta; open plan.md and broader repo docs only when the packet references them or a decision requires omitted rationale/constraints. If no tech spec exists because the task is exempt or predates this procedure, the existing checklist/plan/trace path remains valid.",
+] as const;
+
+const GUIDED_CREATE_TASK_DEVIATION_CONTRACT = [
+  "Permit the coder to deviate from proposed files, functions, pseudocode, or local design when repository evidence shows a safer, simpler, or more correct implementation and the change stays within the task goal, scope, acceptance criteria, policy gates, and safety constraints.",
+  "Minor local adaptations are recorded in the next normal task-state update and do not require a separate approval turn solely because exact code differs from the planner's proposal.",
+  "Material technical-contract changes update tech-spec.md and task state before phase completion or handoff.",
+  "Stop for clarification before changing scope, acceptance, public behavior not already authorized, policy/safety boundaries, deploy/release authority, or another explicit human gate.",
 ] as const;
 
 const GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS = [
@@ -145,8 +154,11 @@ ${GUIDED_CREATE_TASK_REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
 Task artifact ownership — avoid duplicating the task contract across files:
 ${GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP.map((item) => `- ${item}`).join("\n")}
 
-Plan fix contract — make proven implementation details explicit without inventing unknowns:
-${GUIDED_CREATE_TASK_FIX_CONTRACT.map((item) => `- ${item}`).join("\n")}
+Technical-spec execution packet — make proven implementation details explicit without inventing unknowns:
+${GUIDED_CREATE_TASK_TECHNICAL_SPEC_CONTRACT.map((item) => `- ${item}`).join("\n")}
+
+Bounded coder deviation authority — permit evidence-based local improvement without scope drift:
+${GUIDED_CREATE_TASK_DEVIATION_CONTRACT.map((item) => `- ${item}`).join("\n")}
 
 Clarification behavior:
 - Ask follow-up questions whenever any material detail is missing or ambiguous.
@@ -164,9 +176,9 @@ Ticket creation behavior:
 - Do not ask for a separate final approval once an existing-epic task contract is complete.
 - If material task details are still missing, unresolved, ambiguous, high-impact, or would require encoding an assumption, ask clarifying questions and wait for answers instead of creating files.
 - If the bounded duplicate/overlap result is uncertain, the selected workflow or helper is unavailable, credentials/network are missing, a special policy gate applies, or task creation/verification fails, stop and report the exact blocker plus next action.
-- For an existing epic, once the ready-to-create contract is complete and no open assumptions or blockers remain, immediately use the canonical task-creation workflow from .agents/skills/rh-task/task-lifecycle.md and produce a 🟡 Not started task with v1/checklist.md, v1/plan.md, and v1/trace.md that pass checklist verification and generated progress sync.
+- For an existing epic, once the ready-to-create contract is complete and no open assumptions or blockers remain, immediately use the canonical task-creation workflow from .agents/skills/rh-task/task-lifecycle.md and produce a 🟡 Not started task with v1/checklist.md, v1/plan.md, v1/trace.md, and v1/tech-spec.md when applicable; checklist verification, plan/checklist lint, nav checks, and generated progress sync must pass.
 - E0001 (harness-improvements) target epic distinction: when the operator explicitly initiates an E0001 harness-improvement task rather than a friction-scan-surfaced finding, the complete creation contract is the approval — require a Target layer table and a best-effort preliminary Cost estimate in v1/plan.md, then create/finalize as 🟡 Not started with no separate 🔵 Proposed gate. Only friction-scan-surfaced harness findings route to 🔵 Proposed and the layer+cost HITL gate per .agents/skills/rh-task/e0001-proposals.md; do not impose that proposal gate on operator-initiated E0001 tasks.
-- After creation, provide a post-creation summary with: created task id/path, files created including clickable Markdown links using actual created paths for [checklist.md](<created-task-path>/v1/checklist.md), [plan.md](<created-task-path>/v1/plan.md), and [trace.md](<created-task-path>/v1/trace.md), verification/sync output, title/slug, target epic, goal, scope, non-goals, acceptance criteria, files/repos/docs/tasks analyzed, duplicate/overlap result, constraints, risks, and assumptions/resolutions.
+- After creation, provide a post-creation summary with: created task id/path, files created including clickable Markdown links using actual created paths for [checklist.md](<created-task-path>/v1/checklist.md), [plan.md](<created-task-path>/v1/plan.md), [trace.md](<created-task-path>/v1/trace.md), and [tech-spec.md](<created-task-path>/v1/tech-spec.md) when applicable; for exempt tasks include Technical specification: not applicable — <reason>; verification/sync output, title/slug, target epic, goal, scope, non-goals, acceptance criteria, files/repos/docs/tasks analyzed, duplicate/overlap result, constraints, risks, and assumptions/resolutions.
 - For a new epic, gather epic name/goal/why/scope and task contract, then either use an explicitly available canonical epic-creation workflow or stop with a clear blocked handoff. Do not silently invent an epic folder.
 - If creation fails or is blocked, report the exact failure/blocker and next action.`;
 }
