@@ -62,6 +62,47 @@ const currentHelperResult = JSON.stringify({
   version_dir: `${TASK_PATH}/v1`,
 });
 
+interface StubFixture {
+  id: string;
+  slug: string;
+  title: string;
+  command: string;
+  root?: string;
+}
+
+function stubResult(id: string, slug: string, root = "/ws", commit = "e".repeat(40)) {
+  const taskPath = `${root}/epics/E0007-repohub-gui/${id}-${slug}`;
+  return JSON.stringify({
+    attempts: [{ attempt: 1, commit, result: "pushed", task_id: id }],
+    base_sha: "f".repeat(40),
+    commit,
+    push_status: "pushed",
+    task_dir: taskPath,
+    task_id: id,
+    version: "v1",
+    version_dir: `${taskPath}/v1`,
+  });
+}
+
+function workspaceForFixtures(fixtures: StubFixture[], root = "/ws") {
+  return makeWorkspaceSummary({
+    root,
+    epics: [
+      makePivanEpicWithTasks(
+        fixtures.map((fixture) =>
+          makeTaskSummary({
+            id: fixture.id,
+            slug: fixture.slug,
+            path: `${fixture.root ?? root}/epics/E0007-repohub-gui/${fixture.id}-${fixture.slug}`,
+            taskCreationState: "creating",
+          }),
+        ),
+        { id: "E0007", slug: "repohub-gui" },
+      ),
+    ],
+  });
+}
+
 function validate(
   overrides: Partial<Parameters<typeof validateGuidedTaskCreationEvidence>[0]> = {},
 ) {
@@ -82,6 +123,20 @@ describe("validateGuidedTaskCreationEvidence", () => {
       [{ command }, mixedResult],
       [{ command: safePreludeCommand }, result],
       [{ command: workspaceCdCommand }, currentHelperResult],
+      [{ command: `set -eu\n${command}` }, result],
+      [{ command: `cd "/ws"\n${command}` }, result],
+      [
+        {
+          command: `EPIC=epics/E0007-repohub-gui\npivan-harness create-task-stub $EPIC guided-session-association --title "Guided session association" --json`,
+        },
+        result,
+      ],
+      [
+        {
+          command: `pivan-harness --workspace "/ws" create-task-stub epics/E0007-repohub-gui guided-session-association --title "Guided session association" --json`,
+        },
+        result,
+      ],
       [{ command: absoluteEpicCommand }, mixedResult],
       [stringifiedToolInput, result],
       [{ command }, wrappedResult],
@@ -103,6 +158,149 @@ describe("validateGuidedTaskCreationEvidence", () => {
         taskId: "T553",
       },
     );
+  });
+
+  it("accepts the latest-20 guided stub publication matrix including the T622 wrapper shape", () => {
+    const latest20Fixtures: StubFixture[] = [
+      {
+        id: "T622",
+        slug: "remove-cockpit-folder-reveal-buttons",
+        title: "Remove Cockpit Folder and Reveal header buttons",
+        command:
+          'set -eu\ncd "/ws"\npivan-harness create-task-stub "epics/E0007-repohub-gui" "remove-cockpit-folder-reveal-buttons" --title "Remove Cockpit Folder and Reveal header buttons" --json',
+      },
+      {
+        id: "T621",
+        slug: "kanban-card-create-task-button",
+        title: "Add Kanban card Create task button",
+        command:
+          'set -euo pipefail\ncd "/ws"\npivan-harness create-task-stub "epics/E0007-repohub-gui" "kanban-card-create-task-button" --title "Add Kanban card Create task button" --json',
+      },
+      {
+        id: "T620",
+        slug: "guided-create-epic-variable-shape",
+        title: "Guided Create epic variable shape",
+        command:
+          'set -euo pipefail\nepic=epics/E0007-repohub-gui\npivan-harness create-task-stub $epic "guided-create-epic-variable-shape" --title "Guided Create epic variable shape" --json',
+      },
+      {
+        id: "T619",
+        slug: "guided-create-separate-cd-shape",
+        title: "Guided Create separate cd shape",
+        command:
+          'set -euo pipefail\ncd "/ws"\npivan-harness create-task-stub epics/E0007-repohub-gui guided-create-separate-cd-shape --title "Guided Create separate cd shape" --json',
+      },
+      {
+        id: "T617",
+        slug: "guided-create-safe-prelude-cd",
+        title: "Guided Create safe prelude cd",
+        command:
+          'set -euo pipefail\ncd /ws\npivan-harness create-task-stub epics/E0007-repohub-gui guided-create-safe-prelude-cd --title "Guided Create safe prelude cd" --json',
+      },
+      {
+        id: "T616",
+        slug: "guided-create-direct-helper",
+        title: "Guided Create direct helper",
+        command:
+          'pivan-harness create-task-stub epics/E0007-repohub-gui guided-create-direct-helper --title "Guided Create direct helper" --json',
+      },
+      {
+        id: "T615",
+        slug: "current-webcontent-memory-bucket-rca-fix",
+        title: "Profile current WebContent memory and fix if proven",
+        command:
+          'set -euo pipefail\npivan-harness create-task-stub "/ws/epics/E0007-repohub-gui" "current-webcontent-memory-bucket-rca-fix" --title "Profile current WebContent memory and fix if proven" --json',
+      },
+      {
+        id: "T614",
+        slug: "guided-create-cd-and-helper",
+        title: "Guided Create cd and helper",
+        command:
+          'cd "/ws" && pivan-harness create-task-stub epics/E0007-repohub-gui guided-create-cd-and-helper --title "Guided Create cd and helper" --json',
+      },
+      {
+        id: "T613",
+        slug: "guided-create-max-retries",
+        title: "Guided Create max retries",
+        command:
+          'pivan-harness create-task-stub epics/E0007-repohub-gui guided-create-max-retries --title "Guided Create max retries" --max-retries 2 --json',
+      },
+    ];
+    const matrixWorkspace = workspaceForFixtures(latest20Fixtures);
+
+    for (const fixture of latest20Fixtures) {
+      expect(
+        validateGuidedTaskCreationEvidence({
+          workspace: matrixWorkspace,
+          toolName: "bash",
+          toolInput: { command: fixture.command },
+          resultContent: stubResult(fixture.id, fixture.slug),
+          isError: false,
+        }),
+      ).toMatchObject({
+        taskPath: `/ws/epics/E0007-repohub-gui/${fixture.id}-${fixture.slug}`,
+        taskId: fixture.id,
+      });
+    }
+  });
+
+  it("accepts representative historic wrapper families without accepting a broader shell", () => {
+    const spacedRoot = "/Users/eyeone/Application Support/km-repo-tasks";
+    const historicFixtures: StubFixture[] = [
+      {
+        id: "T590",
+        slug: "historic-standalone-cd",
+        title: "Historic standalone cd",
+        command:
+          'cd "/Users/eyeone/Application Support/km-repo-tasks"\npivan-harness create-task-stub epics/E0007-repohub-gui historic-standalone-cd --title "Historic standalone cd" --json',
+        root: spacedRoot,
+      },
+      {
+        id: "T606",
+        slug: "historic-set-eu",
+        title: "Historic set eu",
+        command:
+          'set -eu\npivan-harness create-task-stub epics/E0007-repohub-gui historic-set-eu --title "Historic set eu" --json',
+        root: spacedRoot,
+      },
+      {
+        id: "T610",
+        slug: "historic-epic-variable",
+        title: "Historic EPIC variable",
+        command:
+          'EPIC="/Users/eyeone/Application Support/km-repo-tasks/epics/E0007-repohub-gui"\npivan-harness create-task-stub ${EPIC} historic-epic-variable --title "Historic EPIC variable" --json',
+        root: spacedRoot,
+      },
+      {
+        id: "T001",
+        slug: "historic-workspace-option",
+        title: "Historic workspace option",
+        command:
+          'pivan-harness --workspace "/Users/eyeone/Application Support/km-repo-tasks" create-task-stub epics/E0007-repohub-gui historic-workspace-option --title "Historic workspace option" --json',
+        root: spacedRoot,
+      },
+      {
+        id: "T594",
+        slug: "historic-direct-cd-wrapper",
+        title: "Historic direct cd wrapper",
+        command:
+          'cd "/Users/eyeone/Application Support/km-repo-tasks" && pivan-harness create-task-stub epics/E0007-repohub-gui historic-direct-cd-wrapper --title "Historic direct cd wrapper" --json',
+        root: spacedRoot,
+      },
+    ];
+    const historicWorkspace = workspaceForFixtures(historicFixtures, spacedRoot);
+
+    for (const fixture of historicFixtures) {
+      expect(
+        validateGuidedTaskCreationEvidence({
+          workspace: historicWorkspace,
+          toolName: "functions.bash",
+          toolInput: { command: fixture.command },
+          resultContent: stubResult(fixture.id, fixture.slug, spacedRoot),
+          isError: false,
+        })?.taskId,
+      ).toBe(fixture.id);
+    }
   });
 
   it("accepts the T615 safe-prelude absolute-epic helper output with tracked-warning prefix", () => {
@@ -166,6 +364,30 @@ describe("validateGuidedTaskCreationEvidence", () => {
     [
       "absolute epic path outside the workspace",
       { toolInput: { command: absoluteEpicCommand.replace("/ws/epics", "/tmp/epics") } },
+    ],
+    [
+      "unsafe variable lookalike with extra command",
+      {
+        toolInput: {
+          command: `EPIC=epics/E0007-repohub-gui\npivan-harness create-task-stub $EPIC guided-session-association --title "Guided session association" --json\necho done`,
+        },
+      },
+    ],
+    [
+      "unused epic variable before literal helper",
+      {
+        toolInput: {
+          command: `EPIC=epics/E0007-repohub-gui\npivan-harness create-task-stub epics/E0007-repohub-gui guided-session-association --title "Guided session association" --json`,
+        },
+      },
+    ],
+    [
+      "workspace option outside workspace",
+      {
+        toolInput: {
+          command: `pivan-harness --workspace /tmp create-task-stub epics/E0007-repohub-gui guided-session-association --title "Guided session association" --json`,
+        },
+      },
     ],
     ["malformed result", { resultContent: "not json" }],
     ["arbitrary prefix", { resultContent: `helper succeeded\n${result}` }],

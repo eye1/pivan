@@ -8,7 +8,7 @@ const TASK_ID_PATTERN = /^T\d{3,}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EPIC_PATH_PATTERN = /^epics\/(E\d{4}-[a-z0-9][a-z0-9-]*)$/;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/i;
-const SAFE_STUB_COMMAND_PRELUDE = "set -euo pipefail";
+const SAFE_STUB_COMMAND_PRELUDES = new Set(["set -eu", "set -euo pipefail"]);
 const GIT_STATUS_LINE_PATTERN = /^[ MADRCUT?!]{2} .+$/;
 const STUB_WARNING_HEADERS = new Set([
   "warning: reconciling deterministic generated summary paths while publishing task stub:",
@@ -19,6 +19,11 @@ const STUB_WARNING_HEADERS = new Set([
 interface CanonicalStubInvocation {
   epicPath: string;
   slug: string;
+}
+
+interface CanonicalStubCommand {
+  tokens: string[];
+  epicVariable: { name: "EPIC" | "epic"; epicPath: string } | null;
 }
 
 interface StubResult {
@@ -154,7 +159,32 @@ function tokenizeCanonicalStubLine(line: string, workspaceRoot: string): string[
   return tokenizeBoundedShellCommand(right);
 }
 
-function tokenizeCanonicalStubCommand(command: string, workspaceRoot: string): string[] | null {
+function parseWorkspaceCdLine(line: string, workspaceRoot: string): boolean {
+  const tokens = tokenizeBoundedShellCommand(line);
+  return (
+    tokens?.length === 2 &&
+    tokens[0] === "cd" &&
+    normalizePath(tokens[1]) === normalizePath(workspaceRoot)
+  );
+}
+
+function parseEpicVariableLine(
+  line: string,
+  workspaceRoot: string,
+): { name: "EPIC" | "epic"; epicPath: string } | null {
+  const tokens = tokenizeBoundedShellCommand(line);
+  if (!tokens || tokens.length !== 1) return null;
+  const match = /^(EPIC|epic)=(.+)$/.exec(tokens[0]);
+  if (!match) return null;
+  const epicPath = canonicalEpicPath(match[2], workspaceRoot);
+  if (!epicPath) return null;
+  return { name: match[1] as "EPIC" | "epic", epicPath };
+}
+
+function tokenizeCanonicalStubCommand(
+  command: string,
+  workspaceRoot: string,
+): CanonicalStubCommand | null {
   if (!command.trim() || command.length > MAX_COMMAND_CHARS) return null;
   if (command.includes("`") || command.includes("$(")) return null;
 
@@ -165,11 +195,16 @@ function tokenizeCanonicalStubCommand(command: string, workspaceRoot: string): s
     .map((line) => line.trim())
     .filter(Boolean);
 
-  if (lines.length === 1) return tokenizeCanonicalStubLine(lines[0], workspaceRoot);
-  if (lines.length === 2 && lines[0] === SAFE_STUB_COMMAND_PRELUDE) {
-    return tokenizeCanonicalStubLine(lines[1], workspaceRoot);
-  }
-  return null;
+  let index = 0;
+  if (SAFE_STUB_COMMAND_PRELUDES.has(lines[index])) index += 1;
+  if (index < lines.length && parseWorkspaceCdLine(lines[index], workspaceRoot)) index += 1;
+  const epicVariable =
+    index < lines.length ? parseEpicVariableLine(lines[index], workspaceRoot) : null;
+  if (epicVariable) index += 1;
+
+  if (index !== lines.length - 1) return null;
+  const tokens = tokenizeCanonicalStubLine(lines[index], workspaceRoot);
+  return tokens ? { tokens, epicVariable } : null;
 }
 
 function canonicalEpicPath(epicArg: string, workspaceRoot: string): string | null {
@@ -215,17 +250,35 @@ function canonicalStubInvocation(
   if (!inputRecord) return null;
   const command = inputRecord.command;
   if (typeof command !== "string") return null;
-  const tokens = tokenizeCanonicalStubCommand(command, workspaceRoot);
-  if (!tokens || tokens.length < 7) return null;
-  if (tokens[0] !== "pivan-harness" || tokens[1] !== "create-task-stub") return null;
+  const parsedCommand = tokenizeCanonicalStubCommand(command, workspaceRoot);
+  if (!parsedCommand) return null;
+  const { tokens, epicVariable } = parsedCommand;
+  if (tokens.length < 7) return null;
+  if (tokens[0] !== "pivan-harness") return null;
 
-  const epicPath = canonicalEpicPath(tokens[2], workspaceRoot);
-  const slug = tokens[3];
+  let commandIndex = 1;
+  if (tokens[commandIndex] === "--workspace") {
+    const helperWorkspace = tokens[commandIndex + 1];
+    if (!helperWorkspace || normalizePath(helperWorkspace) !== normalizePath(workspaceRoot))
+      return null;
+    commandIndex += 2;
+  }
+  if (tokens[commandIndex] !== "create-task-stub") return null;
+
+  const epicArg = tokens[commandIndex + 1];
+  const variableReferences = epicVariable
+    ? new Set([`$${epicVariable.name}`, `\${${epicVariable.name}}`])
+    : null;
+  const epicPath = variableReferences?.has(epicArg)
+    ? epicVariable?.epicPath
+    : canonicalEpicPath(epicArg, workspaceRoot);
+  if (epicVariable && !variableReferences?.has(epicArg)) return null;
+  const slug = tokens[commandIndex + 2];
   if (!epicPath || !SLUG_PATTERN.test(slug)) return null;
 
   let titleCount = 0;
   let jsonCount = 0;
-  for (let index = 4; index < tokens.length; index += 1) {
+  for (let index = commandIndex + 3; index < tokens.length; index += 1) {
     const token = tokens[index];
     if (token === "--title") {
       const title = tokens[index + 1];
