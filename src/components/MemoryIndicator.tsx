@@ -33,24 +33,29 @@ function formatRatio(ratio: number | null): string {
   return `${ratio > 0 ? "+" : ratio < 0 ? "−" : ""}${percent}%`;
 }
 
-function rssBucketLine(label: string, bucket: MemorySnapshot["webContent"]): string {
-  return `${label}: ${formatMemoryKb(bucket.totalRssKb)} RSS across ${bucket.count} process${bucket.count === 1 ? "" : "es"}; largest ${formatMemoryKb(bucket.largestRssKb)}`;
+function primaryFootprintKb(snapshot: MemorySnapshot): number | null {
+  if (snapshot.footprintStatus !== "available") return null;
+  const appKb = snapshot.appFootprintKb ?? 0;
+  const frontendKb = snapshot.webContentFootprint.totalKb;
+  const totalKb = appKb + frontendKb;
+  return totalKb > 0 ? totalKb : null;
 }
 
-function footprintBucketLine(label: string, bucket: MemorySnapshot["webContentFootprint"]): string {
-  return `${label}: ${formatMemoryKb(bucket.totalKb)} footprint across ${bucket.count} process${bucket.count === 1 ? "" : "es"}; largest ${formatMemoryKb(bucket.largestKb)}`;
-}
-
-function hasFootprint(snapshot: MemorySnapshot): boolean {
-  return snapshot.footprintStatus === "available" && (snapshot.footprintTotalKb ?? 0) > 0;
+function hasPrimaryFootprint(snapshot: MemorySnapshot): boolean {
+  return primaryFootprintKb(snapshot) !== null;
 }
 
 function footprintStatusLine(snapshot: MemorySnapshot): string {
-  if (hasFootprint(snapshot)) {
-    return `Physical footprint total: ${formatMemoryKb(snapshot.footprintTotalKb)} (${formatAge(snapshot.footprintAgeMs)}, collection ${snapshot.footprintDurationMs ?? "—"} ms)`;
+  const primaryKb = primaryFootprintKb(snapshot);
+  if (primaryKb !== null) {
+    return `Primary: ${formatMemoryKb(primaryKb)} backend + frontend physical footprint (backend ${formatMemoryKb(snapshot.appFootprintKb)} + frontend ${formatMemoryKb(snapshot.webContentFootprint.totalKb)}; ${formatAge(snapshot.footprintAgeMs)}, collection ${snapshot.footprintDurationMs ?? "—"} ms).`;
   }
   const reason = snapshot.footprintError ? ` — ${snapshot.footprintError}` : "";
-  return `Physical footprint unavailable (${snapshot.footprintStatus || "unknown"}${reason}); primary value is RSS fallback.`;
+  return `Physical footprint unavailable (${snapshot.footprintStatus || "unknown"}${reason}); showing RSS fallback instead.`;
+}
+
+function diagnosticLine(snapshot: MemorySnapshot): string {
+  return `Diagnostics: RSS fallback ${formatMemoryKb(snapshot.totalRssKb)} (backend + largest frontend); process-tree RSS ${formatMemoryKb(snapshot.processTreeTotalRssKb)}; helper footprint GPU ${formatMemoryKb(snapshot.webKitGpuFootprint.totalKb)}, Networking ${formatMemoryKb(snapshot.webKitNetworkingFootprint.totalKb)}; live Pi children ${formatMemoryKb(snapshot.directPiChildren.totalRssKb)} RSS (${snapshot.directPiChildren.count} live, ${snapshot.defunctDirectPiChildren} defunct).`;
 }
 
 function trendLines(trend: MemoryTrendResult): string[] {
@@ -66,7 +71,7 @@ function trendLines(trend: MemoryTrendResult): string[] {
 }
 
 function tooltip(snapshot: MemorySnapshot, trend: MemoryTrendResult): string {
-  const trendSection = hasFootprint(snapshot)
+  const trendSection = hasPrimaryFootprint(snapshot)
     ? trendLines(trend)
     : [
         "Footprint trend signal",
@@ -74,34 +79,20 @@ function tooltip(snapshot: MemorySnapshot, trend: MemoryTrendResult): string {
       ];
 
   return [
-    "Physical footprint (macOS)",
+    "Backend + frontend physical footprint (macOS best effort)",
     footprintStatusLine(snapshot),
+    "Excludes WebKit GPU/Networking helpers and spawned Pi sessions from the primary number.",
     ...trendSection,
-    `Pivan backend: ${formatMemoryKb(snapshot.appFootprintKb)} footprint (pid ${snapshot.appPid})`,
-    footprintBucketLine("WebContent", snapshot.webContentFootprint),
-    footprintBucketLine("WebKit GPU", snapshot.webKitGpuFootprint),
-    footprintBucketLine("WebKit Networking", snapshot.webKitNetworkingFootprint),
-    "",
-    "RSS diagnostics",
-    `Pivan backend: ${formatMemoryKb(snapshot.appRssKb)} RSS (pid ${snapshot.appPid})`,
-    rssBucketLine("WebContent", snapshot.webContent),
-    rssBucketLine("WebKit GPU", snapshot.webKitGpu),
-    rssBucketLine("WebKit Networking", snapshot.webKitNetworking),
-    `Badge-equivalent RSS fallback: backend + largest WebContent = ${formatMemoryKb(snapshot.totalRssKb)} RSS`,
-    `Process-tree total: ${formatMemoryKb(snapshot.processTreeTotalRssKb)} RSS`,
-    "",
-    "Live child processes",
-    rssBucketLine("Direct Pi children", snapshot.directPiChildren),
-    `Defunct direct Pi children: ${snapshot.defunctDirectPiChildren}`,
-    rssBucketLine("Other direct children", snapshot.otherDirectChildren),
+    diagnosticLine(snapshot),
   ].join("\n");
 }
 
 function accessibleLabel(snapshot: MemorySnapshot, trend: MemoryTrendResult): string {
-  if (!hasFootprint(snapshot)) {
-    return `Memory ${formatMemoryKb(snapshot.totalRssKb)}, RSS fallback. Physical footprint unavailable; trend signal disabled.`;
+  const primaryKb = primaryFootprintKb(snapshot);
+  if (primaryKb === null) {
+    return `Memory ${formatMemoryKb(snapshot.totalRssKb)}, RSS fallback. Backend plus frontend physical footprint unavailable; trend signal disabled.`;
   }
-  return `Memory ${formatMemoryKb(snapshot.footprintTotalKb)}, physical footprint trend ${trend.level}. ${trend.reason}`;
+  return `Memory ${formatMemoryKb(primaryKb)}, backend plus frontend physical footprint, trend ${trend.level}. Excludes WebKit helpers and Pi sessions. ${trend.reason}`;
 }
 
 function indicatorState(
@@ -110,7 +101,7 @@ function indicatorState(
   failed: boolean,
 ) {
   if (!snapshot) return failed ? "error" : "loading";
-  if (!hasFootprint(snapshot)) return "fallback";
+  if (!hasPrimaryFootprint(snapshot)) return "fallback";
   return trend.level;
 }
 
@@ -130,11 +121,12 @@ export function MemoryIndicator() {
       void getMemorySnapshot()
         .then((next) => {
           if (cancelled) return;
+          const primaryKb = primaryFootprintKb(next);
           trendStateRef.current = recordMemoryObservation(trendStateRef.current, {
-            metric: hasFootprint(next) ? "footprint" : "rss",
-            valueKb: hasFootprint(next) ? next.footprintTotalKb : next.totalRssKb,
+            metric: primaryKb !== null ? "footprint" : "rss",
+            valueKb: primaryKb ?? next.totalRssKb,
             observedAtMs: Date.now(),
-            sourceAgeMs: hasFootprint(next) ? next.footprintAgeMs : null,
+            sourceAgeMs: primaryKb !== null ? next.footprintAgeMs : null,
           });
           setTrend(classifyMemoryTrend(trendStateRef.current));
           setSnapshot(next);
@@ -165,7 +157,7 @@ export function MemoryIndicator() {
       ? "Memory snapshot unavailable"
       : "Loading memory snapshot";
   const value = snapshot
-    ? formatMemoryKb(hasFootprint(snapshot) ? snapshot.footprintTotalKb : snapshot.totalRssKb)
+    ? formatMemoryKb(primaryFootprintKb(snapshot) ?? snapshot.totalRssKb)
     : "—";
 
   return (

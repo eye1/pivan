@@ -75,7 +75,7 @@ describe("MemoryIndicator", () => {
     vi.useRealTimers();
   });
 
-  it("renders a compact footprint value with detailed neutral trend diagnostics", async () => {
+  it("renders a compact backend plus frontend footprint value with concise neutral diagnostics", async () => {
     mockGetMemorySnapshot.mockResolvedValueOnce(snapshot());
 
     render(<MemoryIndicator />);
@@ -85,19 +85,21 @@ describe("MemoryIndicator", () => {
 
     await act(async () => {});
 
-    const indicator = screen.getByText("112M");
+    const indicator = screen.getByText("96M");
     expect(indicator).toHaveClass("memory-indicator--neutral");
     expect(indicator).toHaveAttribute("data-memory-state", "neutral");
     expect(indicator).toHaveAttribute(
       "aria-label",
-      expect.stringContaining("physical footprint trend neutral"),
+      expect.stringContaining("backend plus frontend physical footprint, trend neutral"),
     );
     expect(indicator).toHaveAttribute(
       "title",
-      expect.stringContaining("Physical footprint total: 112M (fresh, collection 123 ms)"),
+      expect.stringContaining(
+        "Primary: 96M backend + frontend physical footprint (backend 32M + frontend 64M; fresh, collection 123 ms).",
+      ),
     );
     expect(indicator).toHaveAttribute("title", expect.stringContaining("Classification: neutral"));
-    expect(indicator).toHaveAttribute("title", expect.stringContaining("Baseline: 112M"));
+    expect(indicator).toHaveAttribute("title", expect.stringContaining("Baseline: 96M"));
     expect(indicator).toHaveAttribute("title", expect.stringContaining("Delta: 0M (0%)"));
     expect(indicator).toHaveAttribute(
       "title",
@@ -105,7 +107,13 @@ describe("MemoryIndicator", () => {
     );
     expect(indicator).toHaveAttribute(
       "title",
-      expect.stringContaining("WebContent: 64M footprint across 2 processes; largest 48M"),
+      expect.stringContaining(
+        "Excludes WebKit GPU/Networking helpers and spawned Pi sessions from the primary number.",
+      ),
+    );
+    expect(indicator).toHaveAttribute(
+      "title",
+      expect.stringContaining("helper footprint GPU 12M, Networking 4M"),
     );
     expect(indicator.textContent).not.toMatch(/Mem|footprint|RSS/);
   });
@@ -120,12 +128,12 @@ describe("MemoryIndicator", () => {
     expect(indicator).toHaveClass("memory-indicator--fallback");
     expect(indicator).toHaveAttribute(
       "aria-label",
-      "Memory 160M, RSS fallback. Physical footprint unavailable; trend signal disabled.",
+      "Memory 160M, RSS fallback. Backend plus frontend physical footprint unavailable; trend signal disabled.",
     );
     expect(indicator).toHaveAttribute(
       "title",
       expect.stringContaining(
-        "Physical footprint unavailable (timeout — footprint timed out after 2500 ms); primary value is RSS fallback.",
+        "Physical footprint unavailable (timeout — footprint timed out after 2500 ms); showing RSS fallback instead.",
       ),
     );
     expect(indicator).toHaveAttribute(
@@ -146,6 +154,8 @@ describe("MemoryIndicator", () => {
       return Promise.resolve(
         snapshot({
           footprintTotalKb: freshValuesMb[freshIndex] * 1024,
+          appFootprintKb: freshValuesMb[freshIndex] * 1024,
+          webContentFootprint: footprintBucket(0, 0),
           footprintAgeMs: elapsed % 30_000,
         }),
       );
@@ -185,9 +195,23 @@ describe("MemoryIndicator", () => {
 
   it("resets trend evidence across an RSS fallback and footprint recovery", async () => {
     mockGetMemorySnapshot
-      .mockResolvedValueOnce(snapshot({ footprintTotalKb: 500 * 1024, footprintAgeMs: 0 }))
+      .mockResolvedValueOnce(
+        snapshot({
+          footprintTotalKb: 500 * 1024,
+          appFootprintKb: 500 * 1024,
+          webContentFootprint: footprintBucket(0, 0),
+          footprintAgeMs: 0,
+        }),
+      )
       .mockResolvedValueOnce(fallbackSnapshot())
-      .mockResolvedValueOnce(snapshot({ footprintTotalKb: 700 * 1024, footprintAgeMs: 0 }));
+      .mockResolvedValueOnce(
+        snapshot({
+          footprintTotalKb: 700 * 1024,
+          appFootprintKb: 700 * 1024,
+          webContentFootprint: footprintBucket(0, 0),
+          footprintAgeMs: 0,
+        }),
+      );
 
     render(<MemoryIndicator />);
     await act(async () => {});
@@ -210,7 +234,13 @@ describe("MemoryIndicator", () => {
   it("shows an unavailable error before any snapshot and recovers on a later poll", async () => {
     mockGetMemorySnapshot
       .mockRejectedValueOnce(new Error("bridge unavailable"))
-      .mockResolvedValueOnce(snapshot({ footprintTotalKb: 200 * 1024 }));
+      .mockResolvedValueOnce(
+        snapshot({
+          footprintTotalKb: 200 * 1024,
+          appFootprintKb: 200 * 1024,
+          webContentFootprint: footprintBucket(0, 0),
+        }),
+      );
 
     render(<MemoryIndicator />);
 
@@ -237,9 +267,7 @@ describe("MemoryIndicator", () => {
     expect(screen.getByText("—")).toHaveClass("memory-indicator--fallback");
     expect(screen.getByText("—")).toHaveAttribute(
       "title",
-      expect.stringContaining(
-        "Badge-equivalent RSS fallback: backend + largest WebContent = — RSS",
-      ),
+      expect.stringContaining("Diagnostics: RSS fallback — (backend + largest frontend)"),
     );
 
     await act(async () => {
