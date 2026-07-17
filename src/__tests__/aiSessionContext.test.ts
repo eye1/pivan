@@ -86,7 +86,7 @@ describe("deriveAiSessionContext", () => {
     ]);
   });
 
-  it("detects startup, canonical agent command, and skill docs from nested config paths", () => {
+  it("detects startup, canonical agent command, core AGENTS, and skill docs from nested config paths", () => {
     const context = deriveAiSessionContext([
       {
         type: "tool-use",
@@ -125,19 +125,37 @@ describe("deriveAiSessionContext", () => {
       },
       {
         type: "tool-use",
+        id: "agents-md",
+        name: "read",
+        input: { path: "/workspace/AGENTS.md" },
+        ts: 12.5,
+      },
+      {
+        type: "tool-use",
         id: "generic-read",
         name: "read",
         input: { path: "/workspace/src/commands/not-a-slash-command.ts" },
         ts: 13,
       },
+      {
+        type: "tool-use",
+        id: "generic-skill-folder",
+        name: "read",
+        input: { path: "/workspace/src/skills/example/SKILL.md" },
+        ts: 14,
+      },
     ]);
 
     expect(context.contextLoads).toEqual([
+      expect.objectContaining({ kind: "skill", name: "AGENTS.md", readCount: 1 }),
       expect.objectContaining({ kind: "skill", name: "ast-grep", readCount: 1 }),
       expect.objectContaining({ kind: "command", name: "rh-hygiene", readCount: 1 }),
       expect.objectContaining({ kind: "command", name: "session-audit", readCount: 1 }),
       expect.objectContaining({ kind: "command", name: "code-review", readCount: 1 }),
     ]);
+    expect(
+      context.contextLoads.some((load) => load.path === "/workspace/src/skills/example/SKILL.md"),
+    ).toBe(false);
   });
 
   it("aggregates exact read-size metadata across deduped context reads", () => {

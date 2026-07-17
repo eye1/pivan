@@ -106,9 +106,23 @@ function contextLoadFromPath(
   if (!path) return null;
   const parts = path.split(/[\\/]+/).filter(Boolean);
   const lowerParts = parts.map((part) => part.toLowerCase());
+  const lastPart = parts[parts.length - 1] ?? "";
+  const lastPartLower = lastPart.toLowerCase();
+
+  if (lastPartLower === "agents.md") {
+    return { kind: "skill", name: "AGENTS.md", path };
+  }
+
+  const configRootIndex = Math.max(
+    lowerParts.lastIndexOf(".agents"),
+    lowerParts.lastIndexOf(".claude"),
+    lowerParts.lastIndexOf(".pi"),
+  );
 
   const skillIndex = lowerParts.lastIndexOf("skills");
-  if (skillIndex !== -1) {
+  const isSkillDoc =
+    configRootIndex !== -1 && skillIndex > configRootIndex && lastPartLower === "skill.md";
+  if (isSkillDoc) {
     const next = parts[skillIndex + 1];
     if (next && next.toLowerCase() !== "skill.md") {
       return { kind: "skill", name: next, path };
@@ -116,12 +130,6 @@ function contextLoadFromPath(
   }
 
   const commandsIndex = lowerParts.lastIndexOf("commands");
-  const configRootIndex = Math.max(
-    lowerParts.lastIndexOf(".agents"),
-    lowerParts.lastIndexOf(".claude"),
-    lowerParts.lastIndexOf(".pi"),
-  );
-  const lastPart = parts[parts.length - 1] ?? "";
   const isCommandDoc =
     configRootIndex !== -1 && commandsIndex > configRootIndex && /\.md$/i.test(lastPart);
   if (isCommandDoc) {
@@ -131,6 +139,10 @@ function contextLoadFromPath(
   }
 
   return null;
+}
+
+export function isContextLoadPath(path: string | null | undefined): boolean {
+  return contextLoadFromPath(path) !== null;
 }
 
 function fileNameFromPath(path: string): string {

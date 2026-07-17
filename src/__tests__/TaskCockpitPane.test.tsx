@@ -1217,6 +1217,23 @@ describe("TaskCockpitPane — with data", () => {
               },
               {
                 type: "tool-use",
+                id: "read-agents",
+                name: "read",
+                input: { path: "/ws/AGENTS.md" },
+                ts: 1004.25,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "read-agents",
+                toolName: "read",
+                filePath: "/ws/AGENTS.md",
+                content: "agents",
+                isError: false,
+                resultMeta: "15 lines",
+                ts: 1004.5,
+              },
+              {
+                type: "tool-use",
                 id: "read-markdown",
                 name: "read",
                 input: { path: "/ws/epics/E0007/T001-test/v1/plan.md" },
@@ -1290,7 +1307,7 @@ describe("TaskCockpitPane — with data", () => {
       "Total 1.5 KB",
     );
     expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
-      "3 reads size unavailable",
+      "1 read size unavailable",
     );
     const largestFilesWidgetText = document.querySelector(
       ".task-cockpit-largest-files-widget",
@@ -1298,6 +1315,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(largestFilesWidgetText).toContain("1.5 KB");
     expect(largestFilesWidgetText).toContain("size unavailable");
     expect(largestFilesWidgetText).not.toContain("trace.md");
+    expect(largestFilesWidgetText).not.toContain("AGENTS.md");
+    expect(largestFilesWidgetText).not.toContain("rh-gh-git");
+    expect(largestFilesWidgetText).not.toContain("rh-task-state");
     const largestFileRows = document.querySelectorAll(
       ".task-cockpit-largest-files-widget .cockpit-read-file-row",
     );
@@ -1326,8 +1346,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Skills & commands read")).toBeTruthy();
     expect(screen.getByText("rh-gh-git")).toBeTruthy();
     expect(screen.getByText("rh-task-state")).toBeTruthy();
+    expect(screen.getByText("AGENTS.md")).toBeTruthy();
     expect(screen.getByLabelText("Skills and commands read totals").textContent).toContain(
-      "Total 12 B",
+      "Total 18 B",
     );
     const skillsWidgetText = document.querySelector(".task-cockpit-skills-widget")?.textContent;
     expect(skillsWidgetText).toContain("skill");
@@ -1335,10 +1356,11 @@ describe("TaskCockpitPane — with data", () => {
     expect(skillsWidgetText).toContain("1 read");
     expect(skillsWidgetText).toContain("5 B");
     expect(skillsWidgetText).toContain("7 B");
+    expect(skillsWidgetText).toContain("6 B");
     const contextRows = document.querySelectorAll(
       ".task-cockpit-skills-widget .cockpit-read-file-row",
     );
-    expect(contextRows).toHaveLength(2);
+    expect(contextRows).toHaveLength(3);
     contextRows.forEach((row) => {
       expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-name")).toBeTruthy();
       expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-path")).toBeTruthy();

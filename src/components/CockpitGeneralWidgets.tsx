@@ -294,8 +294,8 @@ export function CockpitGeneralWidgets({
               <h3>Skills & commands read</h3>
               <p>
                 {contextLoads.length === 0
-                  ? "No skill or command files detected in read activity."
-                  : "Skills and slash-command docs detected from read tool activity."}
+                  ? "No skill, command, or core context files detected in read activity."
+                  : "Skills, slash-command docs, and core context files detected from read tool activity."}
               </p>
             </div>
             {contextLoads.length > 0 ? (
@@ -313,7 +313,9 @@ export function CockpitGeneralWidgets({
             ) : null}
           </div>
           {contextLoads.length === 0 ? (
-            <div className="cockpit-read-files-empty">No skills or commands read yet.</div>
+            <div className="cockpit-read-files-empty">
+              No skills, commands, or core context files read yet.
+            </div>
           ) : (
             <div className="task-cockpit-skill-list">
               {contextLoads.map((load) => (

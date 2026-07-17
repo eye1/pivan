@@ -1,4 +1,5 @@
 import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../store/slices/piRpcSlice";
+import { isContextLoadPath } from "./aiSessionContext";
 import { isReadEquivalentTool } from "./pi";
 
 export interface LargestToolResultRow {
@@ -455,7 +456,7 @@ export function deriveLargestExactFileReads(
       const name = entry.toolName ?? toolUse?.name ?? null;
       if (!isReadToolResult(name) || entry.isError) continue;
       const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(toolUse?.input) ?? null;
-      if (!filePath) continue;
+      if (!filePath || isContextLoadPath(filePath)) continue;
       completedReadCount += 1;
       const row = rowFromFileReadResult(entry, filePath);
       if (row) addAggregatedFileReadRow(rowsByPath, row);
@@ -475,7 +476,7 @@ export function deriveLargestExactFileReads(
         toolUse?.path ??
         toolInputPath(toolUse?.input) ??
         null;
-      if (!filePath) continue;
+      if (!filePath || isContextLoadPath(filePath)) continue;
       completedReadCount += 1;
       const row = rowFromCompactFileReadResult(entry, filePath);
       if (row) addAggregatedFileReadRow(rowsByPath, row);

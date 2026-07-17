@@ -284,7 +284,7 @@ describe("deriveLargestExactToolResults", () => {
 });
 
 describe("deriveLargestExactFileReads", () => {
-  it("includes all successful read-equivalent file types and ranks exact bytes largest first", () => {
+  it("excludes context reads and ranks ordinary successful read-equivalent files largest first", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "md", name: "read", input: { path: "/ws/task/plan.md" }, ts: 1 },
       {
@@ -342,22 +342,34 @@ describe("deriveLargestExactFileReads", () => {
         isError: false,
         ts: 8,
       },
+      {
+        type: "tool-use",
+        id: "agents",
+        name: "read",
+        input: { path: "/ws/AGENTS.md" },
+        ts: 9,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "agents",
+        toolName: "read",
+        filePath: "/ws/AGENTS.md",
+        content: "retained agents output",
+        exactResultBytes: 6000,
+        isError: false,
+        ts: 10,
+      },
     ];
 
     const result = deriveLargestExactFileReads(log);
 
-    expect(result.completedReadCount).toBe(4);
-    expect(result.exactReadCount).toBe(4);
+    expect(result.completedReadCount).toBe(2);
+    expect(result.exactReadCount).toBe(2);
     expect(result.unavailableReadCount).toBe(0);
-    expect(result.totalExactBytes).toBe(13000);
-    expect(result.totalExactSizeLabel).toBe("13 KB");
-    expect(result.rows.map((row) => row.filePath)).toEqual([
-      "/ws/src/App.tsx",
-      "/ws/.agents/commands/rh-hygiene.md",
-      "/ws/.agents/skills/rh-task/SKILL.md",
-      "/ws/task/plan.md",
-    ]);
-    expect(result.rows.map((row) => row.readCount)).toEqual([1, 1, 1, 1]);
+    expect(result.totalExactBytes).toBe(7000);
+    expect(result.totalExactSizeLabel).toBe("6.8 KB");
+    expect(result.rows.map((row) => row.filePath)).toEqual(["/ws/src/App.tsx", "/ws/task/plan.md"]);
+    expect(result.rows.map((row) => row.readCount)).toEqual([1, 1]);
   });
 
   it("aggregates repeated file reads by returned exact bytes and ranks by consumed total", () => {
@@ -552,6 +564,33 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/unknown.md",
         isError: false,
         ts: 3,
+      },
+      {
+        type: "compact",
+        id: "agents-compact",
+        title: "Result: read",
+        detail: "/ws/AGENTS.md",
+        meta: "compacted",
+        originalType: "tool-result",
+        toolUseId: "agents",
+        toolName: "read",
+        filePath: "/ws/AGENTS.md",
+        isError: false,
+        exactResultBytes: 16384,
+        ts: 4,
+      },
+      {
+        type: "compact",
+        id: "skill-compact",
+        title: "Result: read",
+        detail: "/ws/.pi/agent/skills/agent-skill/ast-grep/skills/ast-grep/SKILL.md",
+        meta: "100 MB",
+        originalType: "tool-result",
+        toolUseId: "skill",
+        toolName: "read",
+        filePath: "/ws/.pi/agent/skills/agent-skill/ast-grep/skills/ast-grep/SKILL.md",
+        isError: false,
+        ts: 5,
       },
     ];
 
