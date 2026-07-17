@@ -145,7 +145,31 @@ describe("ActivityFeed", () => {
     expect(plan.hiddenStreamingToolIndexes.has(0)).toBe(true);
   });
 
-  it("renders the session initial prompt as a collapsed activity entry", () => {
+  it("keeps a recent session initial prompt expanded by default", () => {
+    const prompt = "You are the single Pivan Kanban task-run session.\n\nTask: T175";
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "initial-prompt",
+        text: prompt,
+        source: "kanban-dispatcher",
+        runId: "workflow-1",
+        taskPath: "/ws/task",
+        ts: 1,
+      },
+      { type: "text", delta: "Session started", ts: 2 },
+    ];
+
+    const { container, getByText } = renderFeed(log, false);
+    const entry = container.querySelector(".pi-entry-initial-prompt");
+
+    expect(getByText("Initial prompt")).toBeTruthy();
+    expect(entry).not.toBeNull();
+    expect(entry?.hasAttribute("open")).toBe(true);
+    expect(container.textContent).toContain("Copy prompt");
+    expect(container.textContent).toContain(prompt);
+  });
+
+  it("collapses the session initial prompt after later activity pushes it into backlog", () => {
     const prompt = "You are the single Pivan Kanban task-run session.\n\nTask: T175";
     const log: PiRpcActivityEntry[] = [
       {
@@ -157,6 +181,15 @@ describe("ActivityFeed", () => {
         ts: 1,
       },
     ];
+    for (let i = 1; i <= 40; i += 1) {
+      log.push({
+        type: "compact",
+        id: `compact-${i}`,
+        title: `Later entry ${i}`,
+        originalType: "text",
+        ts: i + 1,
+      });
+    }
 
     const { container, getByText } = renderFeed(log, false);
     const entry = container.querySelector(".pi-entry-initial-prompt");
@@ -164,6 +197,12 @@ describe("ActivityFeed", () => {
     expect(getByText("Initial prompt")).toBeTruthy();
     expect(entry).not.toBeNull();
     expect(entry?.hasAttribute("open")).toBe(false);
+    expect(container.textContent).toContain("You are the single Pivan Kanban task-run session.");
+    expect(container.textContent).not.toContain(prompt);
+    expect(container.textContent).not.toContain("Copy prompt");
+
+    fireEvent.click(entry!.querySelector("summary")!);
+
     expect(container.textContent).toContain("Copy prompt");
     expect(container.textContent).toContain(prompt);
   });

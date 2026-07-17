@@ -281,15 +281,21 @@ export const ActivityEntry = React.memo(function ActivityEntry({
 
     case "initial-prompt":
       return (
-        <details className="pi-entry-collapsible pi-entry-initial-prompt">
-          <summary className="pi-entry-summary pi-tool-summary">
-            <span className="pi-tool-icon">🚀</span>
-            <strong>Initial prompt</strong>
-            <span className="pi-tool-detail pi-tool-detail-text">
-              {truncatePromptPreview(entry.text)}
-            </span>
-            <span className="pi-tool-meta">{piPromptMeta(entry.text)}</span>
-          </summary>
+        <LazyActivityDetails
+          className="pi-entry-collapsible pi-entry-initial-prompt"
+          summaryClassName="pi-entry-summary pi-tool-summary"
+          defaultOpen={!collapsed}
+          summary={
+            <>
+              <span className="pi-tool-icon">🚀</span>
+              <strong>Initial prompt</strong>
+              <span className="pi-tool-detail pi-tool-detail-text">
+                {truncatePromptPreview(entry.text)}
+              </span>
+              <span className="pi-tool-meta">{piPromptMeta(entry.text)}</span>
+            </>
+          }
+        >
           <div className="pi-entry-body pi-initial-prompt-body">
             <div className="pi-initial-prompt-actions">
               <span>
@@ -305,7 +311,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             </div>
             <pre className="pi-entry-pre">{entry.text}</pre>
           </div>
-        </details>
+        </LazyActivityDetails>
       );
 
     case "tool-call-streaming":

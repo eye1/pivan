@@ -306,6 +306,7 @@ export function ActivityFeed({
     if (entry.type === "thinking" && hideThinking) continue;
 
     const isUser = entry.type === "user-input";
+    const isInitialPrompt = entry.type === "initial-prompt";
     const isInLatestTurn = i >= currentTurnStartIdx;
 
     // Keep current-turn text/thinking in raw <pre> mode for the whole turn.
@@ -323,7 +324,9 @@ export function ActivityFeed({
       ? entry.type === "thinking"
         ? !expandedThinkingIndexes.has(i)
         : !recentMarkdownIndexes.has(i)
-      : !isUser && !isInLatestTurn && !recentVisibleNonUserIndexes.has(i) && !isStreaming;
+      : isInitialPrompt
+        ? !recentVisibleNonUserIndexes.has(i)
+        : !isUser && !isInLatestTurn && !recentVisibleNonUserIndexes.has(i) && !isStreaming;
 
     // ── Pending tool detection (only when session is running) ──
     const isPendingTool =
