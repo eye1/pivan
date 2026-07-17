@@ -1,59 +1,11 @@
-# Legacy nested-clone containment only; canonical clones use PIVAN_REPOSITORIES_ROOT.
-# Keep ignored until existing operator clones are migrated separately.
-repos/
-
-# Root repo catalog is retired; per-epic catalogs live at epics/*/repos.md
-/repos.md
-
-# Local-only Claude Code settings
-.claude/settings.local.json
-.statusline-extra.*
-
-# Environment and credentials
-.env
-.env.*
-credentials.json
-
-# IDE files
-.idea/
-*.iml
-.obsidian/
-
 # OS files
 .DS_Store
 
-# Root Node dependencies and generated tool caches
-/node_modules/
-
-# NotebookLM downloaded sources (local scratch)
+# Pivan related
 epics/*/*/tmp/
+tmp/
+/.pivan-state-log/
 
 # Python bytecode
 __pycache__/
-*.pyc
-*.pyo
-
-# Claude Code runtime lock files
-.claude/scheduled_tasks.lock
-.claude/hooks/.auto-commit.lock
-.claude/hooks/.auto-commit.pending
-
-
-# Session handoff files are local-only (personal session artifacts)
-handoffs/
-tmp/
-
-# Task lock files are intentionally tracked — guard against accidental *.lock rules
-!epics/**/.lock
-
-/repohub-gui/coverage/
-/.pivan-state-log/
-.playwright-mcp/
-.claire/
-.claude/worktrees/
-
-# Legacy Pivan runtime artifacts remain ignored during transition cleanup; do not generate them.
-/.repohub-gui-state-log/
-.repohub-gui-bridge.json
-.repohub-gui-bridge-dev.json
-.repohub-gui-settings.json
+/.pytest_cache/

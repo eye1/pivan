@@ -40,8 +40,13 @@ Scope-tag registry:
 
 ## Create a new epic
 
-1. Determine the next E-number from `README.md`; find the highest existing E-number and increment.
-2. Create:
+1. Clarify the complete epic contract before writing: slug, title, kind (`initiative` fixed-scope or `ongoing` perpetual), Goal, Why, Scope, optional `repos.md` catalog, owner/dependencies, and whether remote-visible helper publication is required.
+2. Prefer the packaged helper when the installed command is available. Check capability first with `pivan-harness create-epic --help`; do not assume every machine has a compatible runtime yet.
+3. For the helper path, write rich Goal/Why/Scope/Repo catalog text to UTF-8 files under task-local `tmp/` or another scratch path, then run `pivan-harness create-epic <slug> --title "<title>" --kind initiative|ongoing --goal-file <goal> --why-file <why> --scope-file <scope> [--repo-catalog-file <repos>] --json`. Record the returned epic ID/path/commit/push metadata in task state, then continue with first-task creation only after the helper succeeds.
+4. If the helper is unavailable or incompatible:
+   - If remote-visible atomic publication/collision recovery is required, stop with a clear no-helper handoff: compatible `pivan-harness create-epic` is not installed, so epic publication must wait for install or operator-approved manual fallback.
+   - If the operator accepts manual/local fallback, create the files manually using the exact canonical schema below, then run validation/sync before creating the first task.
+5. Manual fallback creates:
 
    ```text
    epics/E000N-<name>/
@@ -49,20 +54,22 @@ Scope-tag registry:
    └── INDEX.md
    ```
 
-3. Ask the user for goal and scope.
-4. Write `epic.md`:
+6. Manual `epic.md` must include:
    - First line: `← [README](../../README.md)`
    - Heading
-   - Canonical status line `**Status:** 🟡 In progress`, or `🔵 Active — ongoing` for perpetual epics
-   - Goal, Owner, Scope bullets
+   - Canonical status line `**Status:** 🟡 In progress`, or `**Status:** 🔵 Active — ongoing` for perpetual epics
+   - Goal, Why, Owner, Scope bullets, and dependencies when present
    - `See [INDEX.md](INDEX.md) for task-level status.`
-   - Dependencies on other epics, if any
-5. Initialize `INDEX.md`:
-   - First line: `← [README](../../README.md)`
-   - Heading `# <Epic Name> — Task Index`
-   - Empty task table
-   - Do not add epic-level `**Status:**`; canonical status belongs only in `epic.md`.
-6. Update `README.md` with the new epic row.
+7. Manual `INDEX.md` must include the exact empty task table accepted by `rh-sync-progress.py` and `create-task-stub`:
+
+   ```markdown
+   | # | Slug | Versions | Progress | Status |
+   |---|---|---|---|---|
+   ```
+
+   Do not add epic-level `**Status:**`; canonical status belongs only in `epic.md`.
+8. Update `README.md` with the new epic row: ongoing epics go under `## Ongoing` with task counts; fixed-scope initiatives go under `## Initiatives` with `□□□□□□□□□□   0%`, `🟡 In progress`, and `0 done`.
+9. Before first-task creation, verify the new epic artifacts with `pivan-harness index-audit --scope epics/E000N-<name>` where available, then run `pivan-harness create-task-stub` for the first task.
 
 ## Cross-epic status summary
 
