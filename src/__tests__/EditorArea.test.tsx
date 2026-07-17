@@ -1054,9 +1054,11 @@ describe("EditorArea component", () => {
     expect(prompt).toContain("E0007 — repohub-gui");
     expect(prompt).toContain("/ws/epics/E0007-repohub-gui/epic.md");
     expect(prompt).toContain("advisory and operational companion");
+    expect(prompt).toContain("Task-creation decision order:");
     expect(prompt).toContain(
-      "Not every analysis, opinion, status check, or short transient operation needs task artifacts",
+      "Operational/read-only requests do not imply or authorize task creation",
     );
+    expect(prompt).toContain("Do not create task files while waiting for that answer");
     expect(prompt).toContain("Do not bypass ticket boundaries");
   });
 
