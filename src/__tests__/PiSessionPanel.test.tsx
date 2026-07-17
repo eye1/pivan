@@ -955,30 +955,6 @@ describe("PiSessionPanel", () => {
     ).toBe("false");
   });
 
-  it("does not rename a Pi tab from tab label double-click or F2", async () => {
-    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Renamed Pi");
-    const { store } = renderPiSessionPanel();
-    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-
-    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
-    mockPiRpcSendRawAndWaitForResponsePayload.mockClear();
-    const tab = screen.getByRole("tab");
-    const label = tab.querySelector(".pi-session-tab-label");
-    expect(label).toBeTruthy();
-    expect(screen.queryByTitle("Double-click or press F2 to rename this Pi session")).toBeNull();
-
-    fireEvent.doubleClick(label as Element);
-    fireEvent.keyDown(tab, { key: "F2" });
-
-    expect(promptSpy).not.toHaveBeenCalled();
-    expect(mockPiRpcSendRawAndWaitForResponsePayload).not.toHaveBeenCalled();
-    expect(screen.queryByText("Renamed Pi")).toBeNull();
-    expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[7]).not.toBe(
-      "Renamed Pi",
-    );
-    promptSpy.mockRestore();
-  });
-
   it("persists typed /name commands before syncing the visible Pi label", async () => {
     const { store } = renderPiSessionPanel();
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));

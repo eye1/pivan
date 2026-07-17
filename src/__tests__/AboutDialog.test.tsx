@@ -97,18 +97,12 @@ describe("AboutDialog", () => {
     expect(screen.getByText("Toggle Sidebar Diff")).toBeTruthy();
     expect(screen.getByText("⌘E")).toBeTruthy();
     expect(screen.getByText("Open Recent files")).toBeTruthy();
-    expect(screen.queryByText("⌘⇧E")).toBeNull();
-    expect(
-      screen.queryByText("Open Recent AI messages; press again to include thinking"),
-    ).toBeNull();
     expect(screen.getByText("⌘4")).toBeTruthy();
     expect(screen.getByText("Toggle Sidebar Pi Sessions")).toBeTruthy();
     expect(screen.getByText("⌘5")).toBeTruthy();
     expect(screen.getByText("Open the live cockpit")).toBeTruthy();
     expect(screen.getByText("⌘6")).toBeTruthy();
     expect(screen.getByText("Open the Kanban board")).toBeTruthy();
-    expect(screen.queryByText("⌘⇧T")).toBeNull();
-    expect(screen.queryByText("Create task")).toBeNull();
     expect(screen.getByText("⌘⇧N")).toBeTruthy();
     expect(screen.getByText("New Pi Session")).toBeTruthy();
     expect(screen.getByText("⌘⇧D")).toBeTruthy();

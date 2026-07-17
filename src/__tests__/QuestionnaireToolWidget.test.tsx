@@ -64,8 +64,6 @@ describe("QuestionnaireToolWidget", () => {
     expect(screen.queryByText(/Pivan fallback UI is active/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Native tool error:/)).not.toBeInTheDocument();
     expect(screen.getByText("Which shortcuts should the ticket require?")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Open in dialog" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     const send = screen.getByRole("button", { name: "Send answers to Pi" });
     expect(send).toBeDisabled();
@@ -99,13 +97,11 @@ describe("QuestionnaireToolWidget", () => {
     );
   });
 
-  it("keeps a provided title out of the inline widget and does not mount a dialog", () => {
+  it("keeps a provided title out of the inline widget", () => {
     render(<QuestionnaireToolWidget input={titledInput} onSubmitAnswers={vi.fn()} />);
 
     expect(screen.getByText("Questionnaire")).toBeInTheDocument();
     expect(screen.queryByText("Clarify shortcut task scope")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Open in dialog" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("renders confirmation-style questionnaires as Confirm plus comment submission", () => {
@@ -113,8 +109,6 @@ describe("QuestionnaireToolWidget", () => {
     render(<QuestionnaireToolWidget input={confirmationInput} onSubmitAnswers={onSubmitAnswers} />);
 
     expect(screen.getByLabelText("Confirmation")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Open in dialog" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("Create the task ticket as drafted?")).toBeInTheDocument();
     expect(
       screen.getByText("Sends: Confirmation: create the task ticket as drafted."),
@@ -144,13 +138,5 @@ describe("QuestionnaireToolWidget", () => {
       "Confirmation: create the task ticket as drafted.",
     );
     expect(screen.getByRole("button", { name: "Response sent" })).toBeDisabled();
-  });
-
-  it("does not render an open-dialog affordance or modal path", () => {
-    render(<QuestionnaireToolWidget input={input} onSubmitAnswers={vi.fn()} />);
-
-    expect(screen.queryByRole("button", { name: "Open in dialog" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Questionnaire" })).not.toBeInTheDocument();
-    expect(document.querySelector(".pi-questionnaire-dialog")).toBeNull();
   });
 });

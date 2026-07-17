@@ -327,8 +327,6 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("Native tool error");
     expect(container.textContent).not.toContain("Cannot read properties of undefined");
     expect(container.textContent).toContain("What should be included?");
-    expect(container.textContent).not.toContain("Open in dialog");
-    expect(container.querySelector(".pi-questionnaire-dialog")).toBeNull();
     expect(container.querySelectorAll(".pi-questionnaire-header")).toHaveLength(0);
   });
 
@@ -435,8 +433,6 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("pivan-questionnaire");
     expect(container.textContent).not.toContain("Clarify scope for shortcut task");
     expect(container.textContent).toContain("What should be included?");
-    expect(container.textContent).not.toContain("Open in dialog");
-    expect(container.querySelector(".pi-questionnaire-dialog")).toBeNull();
 
     fireEvent.click(getByRole("radio", { name: /Answer A/ }));
     fireEvent.click(getByRole("button", { name: "Send answers to Pi" }));

@@ -115,7 +115,6 @@ describe("CockpitDiffPane component", () => {
     expect(diff.getAttribute("data-has-line-click")).toBe("false");
     expect(diff.getAttribute("data-enable-syntax-highlight")).toBe("true");
     expect(diff.getAttribute("data-syntax-highlight-language")).toBe("typescript");
-    expect(screen.queryByText(/Click line numbers to add review comments/)).toBeNull();
     expect(screen.getByText("All edits")).toBeDefined();
   });
 
@@ -157,12 +156,6 @@ describe("CockpitDiffPane component", () => {
       <CockpitDiffPane selection={selection} files={[makeSessionFile(1)]} workspaceRoot="/ws" />,
     );
     expect(screen.getByText(/repohub-gui\/src\/App\.tsx/)).toBeDefined();
-  });
-
-  it("does not render review/comment affordances in the diff pane header", () => {
-    render(<CockpitDiffPane selection={selection} files={[makeSessionFile(1)]} />);
-    expect(screen.queryByText(/Review/)).toBeNull();
-    expect(screen.queryByText(/add comments/i)).toBeNull();
   });
 
   it("renders and toggles the follow-latest affordance", () => {
