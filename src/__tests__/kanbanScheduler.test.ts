@@ -210,6 +210,28 @@ describe("kanbanScheduler", () => {
     ).toContain("cockpit session 7 / Pi RPC session kanban-task-workflow-1");
   });
 
+  it("renders validation output-budget guardrails in one-session prompts", () => {
+    const prompt = renderSingleCardDispatcherPrompt({
+      task: task(),
+      metadata: metadata(),
+      runId: "workflow-1",
+      deadline: "2026-06-05 10:30",
+    });
+
+    expect(prompt).toContain("Keep validation, CI, and log output bounded");
+    expect(prompt).toContain("npm run ci:local-full");
+    expect(prompt).toContain("GitHub Actions log/check polling");
+    expect(prompt).toContain("gh pr checks --watch");
+    expect(prompt).toContain("gh run view --log-failed");
+    expect(prompt).toContain("broad logs");
+    expect(prompt).toContain("broad searches");
+    expect(prompt).toContain(
+      "save the full output under task-local `tmp/` or another task artifact path",
+    );
+    expect(prompt).toContain("command result, artifact path, and a bounded excerpt");
+    expect(prompt).toContain("80 lines and 220 columns");
+  });
+
   it("renders workspace-repo worktree preflight instructions in one-session prompts", () => {
     const prompt = renderSingleCardDispatcherPrompt({
       task: task(),
@@ -278,6 +300,9 @@ describe("kanbanScheduler", () => {
     );
     expect(prompt).toContain("planning and analysis as implicit prerequisites of ticket creation");
     expect(prompt).toContain("not separate Kanban lanes");
+    expect(prompt).toContain("Keep validation, CI, and log output bounded");
+    expect(prompt).toContain("save the full output under task-local `tmp/`");
+    expect(prompt).toContain("80 lines and 220 columns");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
     expect(prompt).toContain(
       "pivan-harness task-worktree --repo repohub-gui --task T148-pi-rpc-scheduler-poc",
