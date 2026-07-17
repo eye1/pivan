@@ -24,6 +24,9 @@ jobs:
       full_ci: ${{ steps.classify.outputs.full_ci }}
       docs_only: ${{ steps.classify.outputs.docs_only }}
       release_notes_changed: ${{ steps.classify.outputs.release_notes_changed }}
+      node_ci: ${{ steps.classify.outputs.node_ci }}
+      rust_ci: ${{ steps.classify.outputs.rust_ci }}
+      harness_ci: ${{ steps.classify.outputs.harness_ci }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -44,28 +47,16 @@ jobs:
           import sys
           from pathlib import Path
 
+          from scripts.ci_path_classifier import classify_paths, fail_closed as fail_closed_classification, write_github_outputs
+
           before = os.environ.get("BEFORE", "")
           after = os.environ["AFTER"]
           ref = os.environ.get("REF", "")
           output_path = Path(os.environ["GITHUB_OUTPUT"])
           summary_path = Path(os.environ["GITHUB_STEP_SUMMARY"])
 
-          def emit(*, full_ci: bool, docs_only: bool, release_notes_changed: bool, reason: str, files: list[str] | None = None) -> None:
-              with output_path.open("a", encoding="utf-8") as output:
-                  output.write(f"full_ci={'true' if full_ci else 'false'}\n")
-                  output.write(f"docs_only={'true' if docs_only else 'false'}\n")
-                  output.write(f"release_notes_changed={'true' if release_notes_changed else 'false'}\n")
-              files = files or []
-              with summary_path.open("a", encoding="utf-8") as summary:
-                  summary.write("### CI path classification\n\n")
-                  summary.write(f"- Full CI: `{'yes' if full_ci else 'no'}`\n")
-                  summary.write(f"- Docs/release-note only: `{'yes' if docs_only else 'no'}`\n")
-                  summary.write(f"- Release notes changed: `{'yes' if release_notes_changed else 'no'}`\n")
-                  summary.write(f"- Reason: {reason}\n")
-                  if files:
-                      summary.write("\nChanged files:\n")
-                      for path in files:
-                          summary.write(f"- `{path}`\n")
+          def emit_classification(classification) -> None:
+              write_github_outputs(classification, output_path, summary_path)
 
           def is_zero_sha(value: str) -> bool:
               return bool(re.fullmatch(r"0+", value or ""))
@@ -95,14 +86,7 @@ jobs:
               return sorted(files)
 
           def fail_closed(reason: str) -> None:
-              files = event_changed_files()
-              emit(
-                  full_ci=True,
-                  docs_only=False,
-                  release_notes_changed=any(path.startswith("release-notes/") for path in files),
-                  reason=reason,
-                  files=files,
-              )
+              emit_classification(fail_closed_classification(event_changed_files(), reason))
               sys.exit(0)
 
           files: list[str] = []
@@ -131,24 +115,7 @@ jobs:
               if not files:
                   fail_closed("No changed files detected; fail closed to full CI.")
 
-          def is_docs_or_release_asset(path: str) -> bool:
-              return (
-                  path.endswith(".md")
-                  or path.startswith("docs/")
-                  or path.startswith("release-notes/")
-                  or path.startswith(".github/pr-assets/")
-              )
-
-          release_notes_changed = any(path.startswith("release-notes/") for path in files)
-          docs_only = all(is_docs_or_release_asset(path) for path in files)
-          full_ci = not docs_only
-          if full_ci:
-              reason = "At least one changed path is source, workflow, dependency/config, script, asset, or otherwise outside the docs/release-note allowlist."
-          elif release_notes_changed:
-              reason = "All changed paths are docs/release-note allowlisted; run release-note validation and skip heavy CI."
-          else:
-              reason = "All changed paths are docs/pr-asset allowlisted; skip heavy CI."
-          emit(full_ci=full_ci, docs_only=docs_only, release_notes_changed=release_notes_changed, reason=reason, files=files)
+          emit_classification(classify_paths(files))
           PY
 
   release-note-fragments:
@@ -165,7 +132,7 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     needs: classify-changes
-    if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
+    if: ${{ needs.classify-changes.outputs.node_ci == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -223,7 +190,7 @@ jobs:
     name: Harness tooling (Linux)
     runs-on: ubuntu-latest
     needs: classify-changes
-    if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
+    if: ${{ needs.classify-changes.outputs.harness_ci == 'true' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -242,7 +209,7 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     needs: classify-changes
-    if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
+    if: ${{ needs.classify-changes.outputs.rust_ci == 'true' }}
     strategy:
       fail-fast: false
       matrix:
