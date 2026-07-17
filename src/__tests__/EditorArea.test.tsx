@@ -873,16 +873,16 @@ describe("EditorArea component", () => {
     expect(mockOpenPiSession).not.toHaveBeenCalled();
   });
 
-  it("opens the New Pi Session mode dialog with the toolbar button and ⌘⇧N shortcut", async () => {
+  it("opens the New AI Session mode dialog with the toolbar button and ⌘⇧N shortcut", async () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
     fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
     // Dialog should appear instead of calling openPiSession immediately
     await waitFor(() =>
-      expect(screen.getByRole("dialog", { name: "New Pi Session" })).toBeTruthy(),
+      expect(screen.getByRole("dialog", { name: "New AI Session" })).toBeTruthy(),
     );
-    const dialog = screen.getByRole("dialog", { name: "New Pi Session" });
+    const dialog = screen.getByRole("dialog", { name: "New AI Session" });
     const modeGroup = within(dialog).getByRole("group", { name: "Session mode" });
     expect(
       within(modeGroup)
@@ -900,12 +900,12 @@ describe("EditorArea component", () => {
     expect(within(modeGroup).getByLabelText(/Plain session/)).toBeChecked();
     fireEvent.click(screen.getByText("Cancel"));
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "New Pi Session" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "New AI Session" })).toBeNull(),
     );
 
     // ⌘⇧N opens the dialog too
     fireEvent.keyDown(window, { key: "n", metaKey: true, shiftKey: true });
-    const reopenedDialog = await screen.findByRole("dialog", { name: "New Pi Session" });
+    const reopenedDialog = await screen.findByRole("dialog", { name: "New AI Session" });
     expect(within(reopenedDialog).getByLabelText(/Create task/)).toBeChecked();
 
     // Plain mode triggers the existing manual open contract: no name, label, prompt, or resume picker.
@@ -938,14 +938,36 @@ describe("EditorArea component", () => {
     renderEditorArea(store);
 
     fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
-    const dialog = await screen.findByRole("dialog", { name: "New Pi Session" });
+    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
     expect(within(dialog).getByLabelText(/Create task/)).toBeChecked();
 
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     expect(screen.getByText(/standard guided task flow/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Task type")).toBeInTheDocument();
-    expect(screen.getByLabelText("Rough idea")).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Optional Pi session overrides" })).toBeTruthy();
+    const taskTypeSelect = within(dialog).getByLabelText("Task type");
+    const epicSelect = within(dialog).getByLabelText("Epic");
+    const roughIdeaInput = within(dialog).getByLabelText("Rough idea");
+    const targetGroup = within(dialog).getByRole("group", { name: "Target" });
+    const categoryHelp = dialog.querySelector(".guided-create-task-category-help");
+
+    expect(taskTypeSelect).toBeInTheDocument();
+    expect(epicSelect).toBeInTheDocument();
+    expect(roughIdeaInput).toBeInTheDocument();
+    expect(categoryHelp).not.toBeNull();
+    expect(
+      taskTypeSelect.compareDocumentPosition(epicSelect) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      categoryHelp!.compareDocumentPosition(epicSelect) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      epicSelect.compareDocumentPosition(roughIdeaInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      epicSelect.compareDocumentPosition(targetGroup) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByRole("group", { name: "Optional Pi session overrides" }),
+    ).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Task type"), {
       target: { value: "improve-documentation" },
@@ -979,7 +1001,7 @@ describe("EditorArea component", () => {
     renderEditorArea(store);
 
     fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
-    await screen.findByRole("dialog", { name: "New Pi Session" });
+    await screen.findByRole("dialog", { name: "New AI Session" });
     fireEvent.click(screen.getByLabelText(/Resume existing session/));
     fireEvent.click(screen.getByText("Start resume existing session"));
 
@@ -1015,7 +1037,7 @@ describe("EditorArea component", () => {
     renderEditorArea(store);
 
     fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
-    await screen.findByRole("dialog", { name: "New Pi Session" });
+    await screen.findByRole("dialog", { name: "New AI Session" });
     fireEvent.click(screen.getByLabelText(/Epic assistant/));
 
     const startButton = screen.getByText("Start epic assistant");

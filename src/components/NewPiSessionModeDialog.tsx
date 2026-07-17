@@ -118,9 +118,9 @@ export function NewPiSessionModeDialog({
         className="modal-card new-pi-session-mode-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="New Pi Session"
+        aria-label="New AI Session"
       >
-        <h2>New Pi Session</h2>
+        <h2>New AI Session</h2>
         <p className="modal-help-text">
           Choose how this manual Pi session should start. Optional model and thinking overrides
           apply to every mode before any resume picker or initial prompt.
@@ -263,6 +263,25 @@ export function NewPiSessionModeDialog({
               </label>
             ) : null}
 
+            {targetMode === "existing" ? (
+              <label className="modal-label">
+                Epic
+                <select
+                  className="modal-input"
+                  value={createTaskEpicId}
+                  onChange={(event) => setCreateTaskEpicId(event.target.value)}
+                  disabled={!workspace || starting}
+                >
+                  <option value="">Choose an epic…</option>
+                  {workspace?.epics.map((epic) => (
+                    <option key={epic.path} value={epic.id}>
+                      {epic.id} — {epic.slug}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+
             <label className="modal-label" htmlFor="guided-task-idea">
               Rough idea
             </label>
@@ -300,24 +319,7 @@ export function NewPiSessionModeDialog({
               </label>
             </fieldset>
 
-            {targetMode === "existing" ? (
-              <label className="modal-label">
-                Epic
-                <select
-                  className="modal-input"
-                  value={createTaskEpicId}
-                  onChange={(event) => setCreateTaskEpicId(event.target.value)}
-                  disabled={!workspace || starting}
-                >
-                  <option value="">Choose an epic…</option>
-                  {workspace?.epics.map((epic) => (
-                    <option key={epic.path} value={epic.id}>
-                      {epic.id} — {epic.slug}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
+            {targetMode === "new" ? (
               <label className="modal-label">
                 Proposed new epic name
                 <input
@@ -328,7 +330,7 @@ export function NewPiSessionModeDialog({
                   disabled={starting}
                 />
               </label>
-            )}
+            ) : null}
 
             {targetMode === "new" ? (
               <p className="guided-create-task-warning">
