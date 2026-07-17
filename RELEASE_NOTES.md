@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.21
+**Current app version:** 0.1.22
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,124 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.22 — 2026-07-17
+
+### Added
+
+- T161 — Added `pivan-harness create-epic`, a canonical helper that creates remote-visible Pivan epics with schema-compatible `INDEX.md` files, README rows, optional repo catalogs, JSON output, rollback, and bounded remote-race recovery.
+  - Technical: Uses UTF-8 body files for rich Markdown input and validates narrow staging before publishing to `origin/main`.
+  - Risk/Migration: Workspace `rh-epic` callers should require a compatible installed harness before depending on the command, with the documented manual fallback for older installations.
+
+### Changed
+
+- T634 — Cut Pivan `0.1.22` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T602 — Improved the release helper so release managers can capture readiness, publish, and local-install evidence as structured summaries instead of scraping long build logs.
+  - Technical: adds non-mutating release status, publish summary JSON, and local install verification commands while keeping tag/GitHub release publication behind explicit execution and approval gates.
+  - Risk/Migration: none.
+
+- T606 — Kanban lanes now show newer tasks first based on Created at, while keeping undated or tied cards in stable order.
+  - Risk/Migration: none.
+
+- T608 — Decoupled routine push CI from macOS runners while preserving Linux build/test guardrails, adding a required local full Tauri/coverage profile for applicable changes, and introducing change-aware nightly macOS validation.
+  - Technical: source-impacting push CI now runs uninstrumented Vitest and Rust format/guardrails/clippy/build/tests on Ubuntu; macOS full Tauri build plus frontend/Rust coverage runs through the local profile and the single scheduled/manual nightly workflow.
+  - Risk/Migration: contributors must run `npm run ci:local-full` for source, dependency, workflow/build/config/script, or mixed changes before PR handoff; docs/release-note/PR-asset-only changes remain exempt.
+
+- T609 — Reduced routine source-impacting PR CI wall-clock by splitting Linux Rust validation into parallel format/guardrail, clippy, build, and test jobs while keeping push CI non-coverage and Linux-only.
+  - Technical: preserves path classification, frontend checks, harness tooling, local full-profile, and nightly macOS validation contracts.
+  - Risk/Migration: CI uses more parallel Linux runner jobs to recover feedback latency; no operator migration required.
+
+- T610 — Split routine push CI's uninstrumented Vitest check into two shards so source-impacting PR feedback can finish closer to the Rust critical path without dropping frontend test coverage.
+  - Technical: preserves Linux-only, non-coverage push CI while running `npm test -- --shard=1/2` and `npm test -- --shard=2/2` as separate matrix jobs.
+  - Risk/Migration: none.
+
+- T612 — Narrowed routine push CI so frontend-only, Rust-only, and harness-only changes run only their relevant heavyweight job sets while ambiguous workflow/dependency/config/script changes continue to fail closed to the full guardrail set.
+  - Technical: adds a tested path classifier that emits separate Node, Rust, and harness CI gates while preserving docs/release-note-only lightweight validation.
+  - Risk/Migration: workflow, dependency, config, script, and unknown path changes still run all heavyweight CI jobs to avoid hidden guardrail reduction.
+
+- T613 — Renamed the manual session launcher dialog to “New AI Session” and moved Create task epic selection next to the Task type choice.
+  - Risk/Migration: none.
+
+- T614 — Changed the toolbar memory indicator's primary number to show backend plus frontend physical footprint, excluding WebKit helper processes and spawned Pi sessions from the main leak-relevance signal.
+  - Technical: trend history, tooltip text, and accessible labels now use the same backend+frontend footprint metric while keeping RSS/helper/Pi details as concise fallback diagnostics.
+  - Risk/Migration: none.
+
+- T616 — Kept new Cockpit Session initial prompts expanded while they are recent context, then let them collapse once later activity pushes them into the backlog.
+  - Technical: Reuses the ActivityFeed recent visible non-user window for initial-prompt entries while preserving summary metadata and Copy prompt access.
+  - Risk/Migration: none.
+
+- T617 — Made the local full CI profile validate the Pivan release binary and macOS app bundle without generating the raw Tauri DMG, keeping local validation non-interactive.
+  - Technical: `npm run ci:local-full` now calls `./build-prod.sh --bundles app`, while default production/release packaging still uses the configured bundle targets and explicit DMG helpers.
+  - Risk/Migration: contributors should use explicit packaging helpers when they need DMG or installer artifacts; local full CI no longer creates them as a side effect.
+
+- T619 — Collapsed stale questionnaire widgets in the Cockpit Session activity feed while keeping current and recent questionnaires expanded for answering.
+  - Technical: applies the existing recent visible activity backlog policy to native questionnaire fallback rows and Pivan questionnaire protocol messages.
+  - Risk/Migration: none.
+
+- T623 — Added compact agent-facing source routing for guided Create task intake, questionnaire rendering, prompt templates, and created-task association so future Pivan GUI work starts from the right owner files.
+  - Technical: documents the durable owner paths in the codebase guide and links the route from the required quickstart and task-assignment event reference.
+  - Risk/Migration: none.
+
+- T627 — Guided task creation now tells planners to put proven implementation details into an explicit plan fix contract, while avoiding invented code-level details.
+  - Technical: Adds prompt coverage for known target files/functions, behavior changes, accepted/rejected cases, schemas, commands, snippets, pseudocode, fixtures, and examples.
+  - Risk/Migration: none.
+
+- T628 — Added Kanban task-run prompt guidance that keeps chatty validation, CI, and log output bounded by saving full logs to artifacts and showing concise excerpts in the session.
+  - Technical: The one-session dispatcher prompt now names common high-output command families and an excerpt budget so future runs preserve evidence without flooding the Pi context.
+  - Risk/Migration: none.
+
+- T631 — Hardened Epic assistant startup guidance so bounded operational or read-only requests proceed without automatic task creation, while durable work asks before creating or using a task.
+  - Technical: Adds prompt-template coverage for proceed, ask-before-task, explicit task, and discovered-follow-up paths.
+  - Risk/Migration: none.
+
+### Fixed
+
+- T603 — Synced the bundled workspace scaffold with the current `rh-gh-git` PR-helper guidance so startup/About readiness no longer reports stale template drift for canonical Pivan workspaces.
+  - Technical: Updates only the scaffold copy; real workspace-template drift warnings remain enabled.
+  - Risk/Migration: Existing installed builds continue to show the old warning until updated to a build containing this fix.
+
+- T605 — Fixed guided task creation registration when the helper is run through the current workspace-scoped shell wrapper, so newly created tasks appear in Cockpit with their artifacts inspectable.
+  - Technical: preserves strict workspace, task identity, and originating-session validation before assigning the created task.
+  - Risk/Migration: none.
+
+- T618 — Fixed guided Create task sessions so successful deterministic `pivan-harness create-task-stub --json` results register the created task in Cockpit even when the Pi provider reports tool-call arguments in the `arguments` field.
+  - Technical: Preserves streamed `toolcall_end` arguments for backend-to-frontend tool-result correlation and adds T615 regression coverage for artifact loading.
+  - Risk/Migration: none.
+
+- T620 — Kept Cockpit General's Largest files read focused on project files by moving skill, slash-command, and AGENTS.md context reads into Skills & commands read only.
+  - Technical: reuses the context-read classifier for largest-file aggregation so context reads no longer inflate exact, unavailable, or total read counts.
+  - Risk/Migration: none.
+
+- T621 — Synced the app-maintained workspace scaffold with the current Pivan workspace templates so startup template-drift diagnostics no longer warn about the current `rh-epic` skill or root `.gitignore`.
+  - Technical: updates only the two reported scaffold-owned files; warning-only drift detection remains unchanged.
+  - Risk/Migration: none.
+
+- T624 — Fixed guided Create task assignment so Cockpit recognizes successful `pivan-harness create-task-stub --json` runs wrapped in safe preludes, workspace `cd` lines, simple epic variables, or `--workspace`.
+  - Technical: Keeps assignment fail-closed by preserving exact workspace, epic, slug, returned task path, version, commit, and pushed-result validation.
+  - Risk/Migration: none.
+
+### Removed
+
+- T607 — Removed the duplicated Hide completed tasks control from App Settings while keeping the Sidebar Epics completed-filter toggle and persisted preference behavior available.
+  - Risk/Migration: none.
+
+- T622 — Removed the Cockpit task header `📁 Folder` and `Reveal` buttons while keeping task metadata and raw artifact opening available.
+  - Risk/Migration: Task folder and reveal affordances remain available elsewhere in the app.
+
+- T629 — Removed the Cockpit header's raw task-artifact buttons so Checklist, Trace, Friction, and Plan stay focused on rendered task views.
+  - Technical: Other task-artifact navigation surfaces remain available.
+  - Risk/Migration: none.
+
+### Internal
+
+- T604 — Local harness checks now fail when a latest non-cancelled task checklist is missing canonical `**Created at:**` metadata, while intentionally cancelled tasks remain exempt.
+  - Technical: validation runs through `pivan-harness validate-harness` so the GUI local-harness Check surfaces actionable checklist paths and repair guidance.
+  - Risk/Migration: legacy non-cancelled tasks without creation metadata must be backfilled before the stricter check can pass.
 
 
 ## 0.1.21 — 2026-07-16
