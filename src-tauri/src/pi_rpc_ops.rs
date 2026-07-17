@@ -552,10 +552,7 @@ fn map_toolcall_end_event(assistant_event: &serde_json::Value) -> PiRpcEvent {
             .and_then(|v| v.as_str())
             .unwrap_or("tool")
             .to_string(),
-        args_json: tool_call
-            .get("input")
-            .map(|v| v.to_string())
-            .unwrap_or_else(|| "{}".to_string()),
+        args_json: tool_call_block_input(tool_call).to_string(),
     }
 }
 
@@ -4220,6 +4217,25 @@ mod tests {
                 assert_eq!(tool_call_id, "call_9");
                 assert_eq!(tool_name, "write");
                 assert!(args_json.contains("notes.md"));
+            }
+            other => panic!("Expected ToolCallEnd, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_toolcall_end_preserves_arguments_shape() {
+        let end = r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end","contentIndex":0,"toolCall":{"id":"call_stub","name":"bash","arguments":{"command":"set -euo pipefail\npivan-harness create-task-stub \"/ws/epics/E0007-repohub-gui\" \"current-webcontent-memory-bucket-rca-fix\" --title \"Profile current WebContent memory and fix if proven\" --json"}}}}"#;
+        match map_raw_event(end) {
+            PiRpcEvent::ToolCallEnd {
+                tool_call_id,
+                tool_name,
+                args_json,
+                ..
+            } => {
+                assert_eq!(tool_call_id, "call_stub");
+                assert_eq!(tool_name, "bash");
+                assert!(args_json.contains("create-task-stub"));
+                assert!(args_json.contains("current-webcontent-memory-bucket-rca-fix"));
             }
             other => panic!("Expected ToolCallEnd, got {:?}", other),
         }

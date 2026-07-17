@@ -214,6 +214,84 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.harness.sessionActivity[2]).toBeUndefined();
   });
 
+  it("loads the T615 created task artifacts from deterministic safe-prelude stub evidence", async () => {
+    const t615Path = "/ws/epics/E0007-repohub-gui/T615-current-webcontent-memory-bucket-rca-fix";
+    const t615Workspace = makeWorkspaceSummary({
+      root: "/ws",
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "In progress",
+          tasks: [
+            {
+              id: "T615",
+              slug: "current-webcontent-memory-bucket-rca-fix",
+              path: t615Path,
+              hasChecklist: true,
+              latestVersion: "v1",
+              statusText: "Not started",
+              progressText: "0%",
+              progressPercent: 0,
+              lock: null,
+            },
+          ],
+        },
+      ],
+    });
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(t615Workspace));
+    mockScan.mockResolvedValue(t615Workspace);
+    mockReadFile.mockImplementation((path: string) =>
+      Promise.resolve(`# T615 ${path.split("/").pop()}`),
+    );
+    store.dispatch({ type: "sessions/sessionCreated", payload: 3 });
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: {
+        cockpitSessionId: 3,
+        rpcSessionId: "guided-create-task-20260717-081753Z",
+        label: "Create task · general task · E0007",
+      },
+    });
+
+    await store.dispatch(
+      processGuidedTaskCreationEvidence({
+        sessionId: 3,
+        rpcSessionId: "guided-create-task-20260717-081753Z",
+        toolName: "bash",
+        toolInput: {
+          command:
+            'set -euo pipefail\npivan-harness create-task-stub "/ws/epics/E0007-repohub-gui" "current-webcontent-memory-bucket-rca-fix" --title "Profile current WebContent memory and fix if proven" --json',
+        },
+        resultContent: [
+          "warning: leaving unrelated tracked paths unstaged while publishing task stub:",
+          " M epics/E0007-repohub-gui/T613-new-ai-session-dialog-epic-under-task-type/v1/plan.md",
+          JSON.stringify({
+            attempts: [{ attempt: 1, commit: "c".repeat(40), result: "pushed", task_id: "T615" }],
+            base_sha: "d".repeat(40),
+            commit: "c".repeat(40),
+            push_status: "pushed",
+            task_dir: t615Path,
+            task_id: "T615",
+            version: "v1",
+            version_dir: `${t615Path}/v1`,
+          }),
+        ].join("\n"),
+        isError: false,
+      }),
+    );
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[3]?.taskPath).toBe(t615Path);
+    expect(state.sessions.byId[3]?.cockpitChecklistContent).toBe("# T615 checklist.md");
+    expect(state.sessions.byId[3]?.cockpitTraceContent).toBe("# T615 trace.md");
+    expect(state.sessions.byId[3]?.cockpitFrictionContent).toBe("# T615 friction.md");
+    expect(state.sessions.byId[3]?.cockpitPlanContent).toBe("# T615 plan.md");
+    expect(state.harness.sessionActivity[3]).toBeUndefined();
+  });
+
   it("refreshes all guided Create artifacts from direct Pi writes on the originating session", async () => {
     const store = createHarnessStore();
     const guidedWorkspace = {

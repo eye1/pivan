@@ -105,6 +105,46 @@ describe("validateGuidedTaskCreationEvidence", () => {
     );
   });
 
+  it("accepts the T615 safe-prelude absolute-epic helper output with tracked-warning prefix", () => {
+    const t615Path = "/ws/epics/E0007-repohub-gui/T615-current-webcontent-memory-bucket-rca-fix";
+    const t615Task = makeTaskSummary({
+      id: "T615",
+      slug: "current-webcontent-memory-bucket-rca-fix",
+      path: t615Path,
+      taskCreationState: "creating",
+    });
+    const t615Workspace = makeWorkspaceSummary({
+      root: "/ws",
+      epics: [makePivanEpicWithTasks([t615Task], { id: "E0007", slug: "repohub-gui" })],
+    });
+    const t615Command =
+      'set -euo pipefail\npivan-harness create-task-stub "/ws/epics/E0007-repohub-gui" "current-webcontent-memory-bucket-rca-fix" --title "Profile current WebContent memory and fix if proven" --json';
+    const t615Result = [
+      "warning: leaving unrelated tracked paths unstaged while publishing task stub:",
+      " M epics/E0007-repohub-gui/T613-new-ai-session-dialog-epic-under-task-type/v1/plan.md",
+      JSON.stringify({
+        attempts: [{ attempt: 1, commit: "c".repeat(40), result: "pushed", task_id: "T615" }],
+        base_sha: "d".repeat(40),
+        commit: "c".repeat(40),
+        push_status: "pushed",
+        task_dir: t615Path,
+        task_id: "T615",
+        version: "v1",
+        version_dir: `${t615Path}/v1`,
+      }),
+    ].join("\n");
+
+    expect(
+      validateGuidedTaskCreationEvidence({
+        workspace: t615Workspace,
+        toolName: "bash",
+        toolInput: { command: t615Command },
+        resultContent: t615Result,
+        isError: false,
+      }),
+    ).toMatchObject({ task: t615Task, taskPath: t615Path, taskId: "T615", commit: "c".repeat(40) });
+  });
+
   it.each([
     ["failed tool", { isError: true }],
     ["arbitrary tool", { toolName: "read" }],
