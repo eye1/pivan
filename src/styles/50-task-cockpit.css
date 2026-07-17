@@ -298,14 +298,6 @@
   margin-top: 3px;
 }
 
-.task-cockpit-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .agent-activity-dot {
   flex-shrink: 0;
   width: 7px;

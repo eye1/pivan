@@ -685,9 +685,10 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Plan/i }));
     expect(screen.getByTestId("markdown-content").textContent).toContain("# Test Plan");
+    expect(screen.queryByRole("button", { name: "Open raw plan.md" })).toBeNull();
   });
 
-  it("omits Cockpit header Folder and Reveal actions while preserving raw artifact access", async () => {
+  it("omits Cockpit header Folder, Reveal, and raw artifact actions", () => {
     const task = makeTaskSummary({
       id: "T001",
       slug: "test",
@@ -695,7 +696,7 @@ describe("TaskCockpitPane — with data", () => {
       latestVersion: "v1",
     });
 
-    const { store } = renderCockpit({
+    renderCockpit({
       workspace: {
         summary: makePivanWorkspaceWithTasks([task]),
       },
@@ -721,27 +722,15 @@ describe("TaskCockpitPane — with data", () => {
     });
 
     expect(screen.getByText("T001 — test")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Open raw friction.md" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "📁 Folder" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Reveal" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Open raw friction.md" }));
-    await waitFor(() =>
-      expect(readWorkspaceFileMock).toHaveBeenCalledWith(
-        "/ws/epics/E0007/T001-test/v1/friction.md",
-      ),
-    );
-    expect(Object.values(store.getState().tabs.byId)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: "/ws/epics/E0007/T001-test/v1/friction.md",
-          kind: "task-artifact",
-        }),
-      ]),
-    );
+    expect(screen.queryByRole("button", { name: "Open raw checklist.md" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open raw trace.md" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open raw plan.md" })).toBeNull();
   });
 
-  it("renders the Friction tab with markdown content and raw-open behavior", async () => {
+  it("renders the Friction tab with markdown content without a raw-open action", () => {
     const task = makeTaskSummary({
       id: "T001",
       slug: "test",
@@ -749,7 +738,7 @@ describe("TaskCockpitPane — with data", () => {
       latestVersion: "v1",
     });
 
-    const { store } = renderCockpit({
+    renderCockpit({
       workspace: {
         summary: makePivanWorkspaceWithTasks([task]),
       },
@@ -776,21 +765,7 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(screen.getByRole("button", { name: /Friction/i }));
     expect(screen.getByTestId("markdown-content").textContent).toContain("# Friction");
     expect(screen.getByTestId("markdown-content").textContent).toContain("slow docs");
-
-    fireEvent.click(screen.getByRole("button", { name: "Open raw friction.md" }));
-    await waitFor(() =>
-      expect(readWorkspaceFileMock).toHaveBeenCalledWith(
-        "/ws/epics/E0007/T001-test/v1/friction.md",
-      ),
-    );
-    expect(Object.values(store.getState().tabs.byId)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: "/ws/epics/E0007/T001-test/v1/friction.md",
-          kind: "task-artifact",
-        }),
-      ]),
-    );
+    expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
   });
 
   it("renders an explicit Friction empty state without a raw-open action when friction.md is absent", () => {

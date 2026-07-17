@@ -698,16 +698,6 @@ export function TaskCockpitPane() {
   }
 
   const diffFileCount = diffEditCount;
-  const activeArtifact =
-    activeCockpitTab === "checklist"
-      ? { task, fileName: "checklist.md", enabled: Boolean(task) }
-      : activeCockpitTab === "trace"
-        ? { task, fileName: "trace.md", enabled: Boolean(task?.latestVersion) }
-        : activeCockpitTab === "friction" && frictionContent !== null
-          ? { task, fileName: "friction.md", enabled: Boolean(task?.latestVersion) }
-          : activeCockpitTab === "plan"
-            ? { task, fileName: "plan.md", enabled: Boolean(task?.latestVersion) }
-            : null;
 
   return (
     <div className="task-cockpit-surface task-cockpit-pane">
@@ -738,26 +728,6 @@ export function TaskCockpitPane() {
                 {workspaceRelativePath(editingNowPath, workspaceRoot)}
               </button>
             </div>
-          ) : null}
-        </div>
-        <div className="task-cockpit-actions">
-          {activeArtifact?.task ? (
-            <button
-              className="secondary-button compact-button"
-              onClick={() =>
-                activeArtifact.task &&
-                dispatch(
-                  openTaskArtifactForTask({
-                    task: activeArtifact.task,
-                    fileName: activeArtifact.fileName,
-                    source: "task-cockpit",
-                  }),
-                )
-              }
-              disabled={!activeArtifact.enabled}
-            >
-              Open raw {activeArtifact.fileName}
-            </button>
           ) : null}
         </div>
       </section>
