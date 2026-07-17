@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { classifyNetworkFailure } from "../lib/networkAvailability";
+import { syncWorkspaceOnPiStart } from "../services/git";
 import {
   networkAvailabilityCleared,
   networkAvailabilitySlice,
@@ -8,7 +9,19 @@ import {
   networkUnavailableDetected,
 } from "../store/slices/networkAvailabilitySlice";
 import { selectNetworkAvailabilityIndicator } from "../store/selectors/networkAvailabilitySelectors";
+import { runNetworkAvailabilityRecoveryCheck } from "../store/thunks/networkAvailabilityThunks";
 import { createTestStore } from "./factories";
+
+vi.mock("../services/git", () => ({
+  syncWorkspaceOnPiStart: vi.fn(),
+}));
+
+const syncWorkspaceOnPiStartMock = vi.mocked(syncWorkspaceOnPiStart);
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
 
 describe("network availability", () => {
   it("classifies covered GitHub/git network failures conservatively", () => {
@@ -71,6 +84,133 @@ describe("network availability", () => {
 
     store.dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
     expect(selectNetworkAvailabilityIndicator(store.getState()).visible).toBe(false);
+  });
+
+  it("does not run recovery sync when there is no active outage", async () => {
+    const store = createTestStore();
+    syncWorkspaceOnPiStartMock.mockResolvedValue("ok");
+
+    await store.dispatch(runNetworkAvailabilityRecoveryCheck());
+
+    expect(syncWorkspaceOnPiStartMock).not.toHaveBeenCalled();
+    expect(store.getState().networkAvailability).toEqual({
+      outage: null,
+      recovery: {
+        inFlight: false,
+        lastCheckedAt: null,
+        lastError: null,
+      },
+    });
+  });
+
+  it("does not run recovery sync while a recovery check is already in flight", async () => {
+    const store = createTestStore();
+    store.dispatch(
+      networkUnavailableDetected({
+        classification: { kind: "dns", dependency: "github", summary: "no such host" },
+        sourceAction: "CI monitor",
+        failedAt: 1,
+      }),
+    );
+    store.dispatch(networkRecoveryCheckStarted());
+    syncWorkspaceOnPiStartMock.mockResolvedValue("ok");
+
+    await store.dispatch(runNetworkAvailabilityRecoveryCheck());
+
+    expect(syncWorkspaceOnPiStartMock).not.toHaveBeenCalled();
+    expect(store.getState().networkAvailability.recovery).toMatchObject({
+      inFlight: true,
+      lastCheckedAt: null,
+      lastError: null,
+    });
+    expect(store.getState().networkAvailability.outage?.sourceAction).toBe("CI monitor");
+  });
+
+  it("clears an active outage after a successful recovery sync", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(2_000);
+    const store = createTestStore();
+    store.dispatch(
+      networkUnavailableDetected({
+        classification: { kind: "timeout", dependency: "github", summary: "timed out" },
+        sourceAction: "CI monitor",
+        failedAt: 1,
+      }),
+    );
+    syncWorkspaceOnPiStartMock.mockResolvedValue("synced");
+
+    await store.dispatch(runNetworkAvailabilityRecoveryCheck());
+
+    expect(syncWorkspaceOnPiStartMock).toHaveBeenCalledOnce();
+    expect(store.getState().networkAvailability).toEqual({
+      outage: null,
+      recovery: {
+        inFlight: false,
+        lastCheckedAt: 2_000,
+        lastError: null,
+      },
+    });
+  });
+
+  it("refreshes the outage and records recovery metadata after covered network failures", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(3_000);
+    const store = createTestStore();
+    store.dispatch(
+      networkUnavailableDetected({
+        classification: { kind: "timeout", dependency: "github", summary: "timed out" },
+        sourceAction: "CI monitor",
+        failedAt: 1,
+      }),
+    );
+    syncWorkspaceOnPiStartMock.mockRejectedValue(
+      new Error("fatal: unable to access: Could not resolve host: github.com"),
+    );
+
+    await store.dispatch(runNetworkAvailabilityRecoveryCheck());
+
+    expect(syncWorkspaceOnPiStartMock).toHaveBeenCalledOnce();
+    expect(store.getState().networkAvailability.outage).toMatchObject({
+      dependency: "git",
+      kind: "dns",
+      sourceAction: "network recovery check",
+      lastFailedAt: 3_000,
+    });
+    expect(store.getState().networkAvailability.recovery).toMatchObject({
+      inFlight: false,
+      lastCheckedAt: 3_000,
+      lastError: "fatal: unable to access: Could not resolve host: github.com",
+    });
+  });
+
+  it("keeps the existing outage classification after non-network recovery failures", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(4_000);
+    const store = createTestStore();
+    store.dispatch(
+      networkUnavailableDetected({
+        classification: { kind: "dns", dependency: "github", summary: "no such host" },
+        sourceAction: "CI monitor",
+        failedAt: 1,
+      }),
+    );
+    syncWorkspaceOnPiStartMock.mockRejectedValue(new Error("Permission denied (publickey)."));
+
+    await store.dispatch(runNetworkAvailabilityRecoveryCheck());
+
+    expect(syncWorkspaceOnPiStartMock).toHaveBeenCalledOnce();
+    expect(store.getState().networkAvailability.outage).toMatchObject({
+      dependency: "github",
+      kind: "dns",
+      sourceAction: "CI monitor",
+      lastFailureSummary: "no such host",
+      lastFailedAt: 1,
+    });
+    expect(store.getState().networkAvailability.recovery).toMatchObject({
+      inFlight: false,
+      lastCheckedAt: 4_000,
+      lastError: "Permission denied (publickey).",
+    });
   });
 
   it("records recovery check failures without clearing the outage", () => {
