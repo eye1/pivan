@@ -36,7 +36,7 @@ npm run ci:local-full                  # required full local profile when applic
 npm run ci:local-full:applicability    # diff origin/main...HEAD and print the rule result
 ```
 
-The full local profile verifies Bash 3.2 harness syntax, Rust clippy/build/tests, cargo-udeps, frontend coverage, Rust coverage, and the canonical full Tauri build path. If local prerequisites such as `cargo-llvm-cov`, the udeps toolchain, or `cargo-udeps` are missing, install them and rerun; do not claim the profile passed from partial evidence.
+The full local profile verifies Bash 3.2 harness syntax, Rust clippy/build/tests, cargo-udeps, frontend coverage, Rust coverage, and a non-interactive Tauri release app build. Its build step runs `./build-prod.sh --bundles app`, proving the release binary and macOS `.app` bundle without generating the raw Tauri DMG or invoking DMG Finder/AppleScript helpers. If local prerequisites such as `cargo-llvm-cov`, the udeps toolchain, or `cargo-udeps` are missing, install them and rerun; do not claim the profile passed from partial evidence.
 
 Nightly macOS validation is separate from push CI. The scheduled workflow runs at 02:00 UTC, skips unchanged `main` after the latest successful scheduled validation, retries commits until a scheduled run succeeds, and manual dispatch always runs. The single macOS job performs full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
 

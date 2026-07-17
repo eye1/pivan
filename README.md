@@ -261,6 +261,11 @@ npm run -s test:coverage              # Frontend tests + coverage
 npx knip --production                 # Dead code check
 python3 scripts/check-rust-backend-guardrails.py
 cargo test --manifest-path src-tauri/Cargo.toml
+
+# Required before PR handoff for Tauri/build-impacting changes.
+# This keeps coverage/Rust guardrails and validates the release binary + .app
+# bundle without generating the raw Tauri DMG/Finder flow.
+npm run ci:local-full
 ```
 
 ### Vitest command quick reference
@@ -284,7 +289,7 @@ Notes:
 - `--run` is a Vitest boolean that disables watch mode; prefer the clearer `vitest run` command in docs.
 - The Vitest UI package is not installed in this repo; document headless/watch commands unless a task intentionally adds `@vitest/ui`.
 
-CI also runs macOS Rust clippy/build, Rust coverage, and `cargo +nightly udeps`; see the workflow for exact commands and runner requirements.
+Routine push CI is Linux-only and intentionally omits macOS coverage/bundling; `npm run ci:local-full` owns the local coverage, `cargo +nightly udeps`, and no-DMG Tauri app-bundle validation profile for build-impacting task branches. Nightly macOS validation remains separate; see the workflows for exact commands and runner requirements.
 
 ## Smoke evidence
 

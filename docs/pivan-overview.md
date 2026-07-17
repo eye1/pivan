@@ -75,7 +75,7 @@ For Tauri/build-impacting changes — source, dependencies, workflow/build/confi
 npm run ci:local-full
 ```
 
-Docs, release-note fragments, and committed PR smoke assets are exempt. Check the deterministic applicability rule with `npm run ci:local-full:applicability -- <paths>` or let the command diff the branch against `origin/main`.
+The local full profile keeps the expensive guardrails and validates the release binary plus macOS `.app` bundle with `./build-prod.sh --bundles app`; it intentionally skips raw Tauri DMG generation so local validation does not invoke Finder/AppleScript DMG helpers. Docs, release-note fragments, and committed PR smoke assets are exempt. Check the deterministic applicability rule with `npm run ci:local-full:applicability -- <paths>` or let the command diff the branch against `origin/main`.
 
 Nightly macOS validation runs separately at 02:00 UTC and on manual dispatch. The scheduled job skips the expensive profile when `main` matches the latest successful scheduled validation; otherwise it runs a full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
 

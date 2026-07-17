@@ -86,7 +86,7 @@ npm run -s test:coverage
 step "Rust coverage"
 RUST_TEST_THREADS=1 cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json
 
-step "Full Tauri build"
-./build-prod.sh
+step "Tauri app build (no raw DMG)"
+./build-prod.sh --bundles app
 
 printf '\n✅ Pivan local full CI profile passed\n'

@@ -65,6 +65,8 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
 def test_local_full_ci_profile_contains_required_moved_checks():
     package = (ROOT / "package.json").read_text()
     script = LOCAL_FULL_CI.read_text()
+    build_prod = (ROOT / "build-prod.sh").read_text()
+    install_prod = (ROOT / "install-prod.sh").read_text()
 
     assert '"ci:local-full": "bash scripts/local-full-ci.sh"' in package
     assert "/bin/bash --version" in script
@@ -75,7 +77,15 @@ def test_local_full_ci_profile_contains_required_moved_checks():
     assert "cargo +\"$UDEPS_TOOLCHAIN\" udeps" in script
     assert "npm run -s test:coverage" in script
     assert "cargo llvm-cov" in script
-    assert "./build-prod.sh" in script
+    assert "./build-prod.sh --bundles app" in script
+    assert "Tauri app build (no raw DMG)" in script
+    assert 'if [ "${#TAURI_BUILD_ARGS[@]}" -gt 0 ]; then' in build_prod
+    assert "npx tauri build \"${TAURI_BUILD_ARGS[@]}\"" in build_prod
+    assert "PATH=\"$PATH:/Users/eyeone/.cargo/bin\" npx tauri build\n" in build_prod
+    assert "--app-bundle-only" in build_prod
+    assert "Raw Tauri DMG: skipped" in build_prod
+    assert "./build-prod.sh\n" in install_prod
+    assert "./build-prod.sh --bundles app" not in install_prod
 
 
 def test_local_full_ci_applicability_rule():
