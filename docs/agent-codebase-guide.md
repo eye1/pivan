@@ -119,6 +119,23 @@ Do not maintain an exhaustive per-file Kanban inventory in this guide; it drifts
 
 Recent shared Kanban/Cockpit detail work illustrates why category routing is safer than a file table: `src/components/kanban/KanbanTaskDetailContent.tsx` may be extracted or reshaped without changing the durable ownership rule. Inspect `components/kanban/` and `lib/kanban*.ts` before editing, and use [`state-architecture.md`](state-architecture.md) for slice/state rules.
 
+## Guided Create and questionnaire source routing
+
+Guided task creation is the **New AI Session → Create task** path. Do not confuse it with `src/components/CreateEntryModal.tsx`, which owns file/folder creation in the workspace tree.
+
+Use these durable routes before broad searches:
+
+- Intake UI and per-session model/thinking overrides: `src/components/NewPiSessionModeDialog.tsx`.
+- Guided category, target, validation, friction-lookback, and session-ID policy: `src/lib/guidedTaskCreation.ts`.
+- Clarification prompt contract and workspace/epic context formatting: `src/promptTemplates/guidedCreateTaskPrompt.ts` and `src/promptTemplates/guidedCreateTaskPromptBuilder.ts`.
+- Pi RPC session startup, task-specific naming, and first prompt dispatch: `src/store/thunks/guidedTaskCreationThunks.ts`.
+- Questionnaire protocol parsing, confirmation detection, and answer formatting: `src/lib/questionnaire.ts`.
+- Inline questionnaire/confirmation rendering and answer submission: `src/components/QuestionnaireToolWidget.tsx`; transcript/backlog/recent collapse behavior is in `src/components/ActivityFeed.tsx`.
+- Deterministic stub-created task evidence and fail-closed Cockpit association: `src/lib/guidedTaskCreationAssociation.ts`; session/task inference helpers live nearby under `src/lib/piSessionTask*.ts` and feed the assignment thunks.
+- Regression tests usually start in `src/__tests__/guidedTaskCreation*.test.ts`, `src/__tests__/guidedTaskCreationAssociation.test.ts`, `src/__tests__/questionnaire.test.ts`, `src/__tests__/QuestionnaireToolWidget.test.tsx`, `src/__tests__/ActivityFeed.test.tsx`, `src/__tests__/PiHarnessPanelStreamingRegression.test.tsx`, and assignment coverage such as `src/__tests__/harnessThunks.test.ts`.
+
+For task assignment semantics, keep this section as source routing and link to [`integration-event-sources.md#task-assignment-and-activation`](integration-event-sources.md#task-assignment-and-activation) instead of duplicating the event decision matrix.
+
 ## State ownership and restart philosophy
 
 Pi RPC and file-watcher facts own live cockpit data. The GUI intentionally does not persist an active task across restarts: startup begins with blank task selection and the editor lands on the Kanban projection until user or live-session activity says otherwise.

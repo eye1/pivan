@@ -53,14 +53,14 @@ Cockpit task assignment is a per-Pi-RPC-cockpit-session fact stored in `sessions
 
 Decision matrix:
 
-| Evidence source | Assign/switch behavior |
-| --- | --- |
-| Kanban Start/Resume explicit context | Assigns the originating cockpit session before the first prompt and loads the task artifacts. |
-| Explicit same-session task activation/switch evidence | May replace that same session's previous assignment and clears/reloads task artifacts for the new task. |
-| Watcher-only `.lock` write | Assigns only when exactly one registered Pi RPC cockpit session can own the event and there is no conflicting explicit Kanban context; otherwise no-ops rather than guessing. |
-| Guided Create validated stub evidence | Assigns only the originating guided Create Pi session to the created task, then refreshes artifacts as the stub is finalized. |
-| Resume persisted activity/session metadata | Assigns only a single confident candidate from the resumed session's own initial prompt, validated guided-create evidence, session metadata, or unambiguous activity; conflicting or missing candidates leave the session unassigned. |
-| Pi RPC/file-watcher artifact writes | Refresh loaded artifacts only for sessions already assigned to the touched artifact paths; stale async reads are rejected if the session switched tasks. |
+| Evidence source                                       | Assign/switch behavior                                                                                                                                                                                                                |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kanban Start/Resume explicit context                  | Assigns the originating cockpit session before the first prompt and loads the task artifacts.                                                                                                                                         |
+| Explicit same-session task activation/switch evidence | May replace that same session's previous assignment and clears/reloads task artifacts for the new task.                                                                                                                               |
+| Watcher-only `.lock` write                            | Assigns only when exactly one registered Pi RPC cockpit session can own the event and there is no conflicting explicit Kanban context; otherwise no-ops rather than guessing.                                                         |
+| Guided Create validated stub evidence                 | Assigns only the originating guided Create Pi session to the created task, then refreshes artifacts as the stub is finalized.                                                                                                         |
+| Resume persisted activity/session metadata            | Assigns only a single confident candidate from the resumed session's own initial prompt, validated guided-create evidence, session metadata, or unambiguous activity; conflicting or missing candidates leave the session unassigned. |
+| Pi RPC/file-watcher artifact writes                   | Refresh loaded artifacts only for sessions already assigned to the touched artifact paths; stale async reads are rejected if the session switched tasks.                                                                              |
 
 Watcher-only task activation flow:
 
@@ -77,6 +77,8 @@ Watcher-only task activation flow:
 ```
 
 A `.lock` write outside a registered Pi RPC cockpit session, or one that is ambiguous across sessions, does not activate cockpit state.
+
+For guided Create source owners (intake dialog, prompt templates, questionnaire rendering, and deterministic stub association), see [`agent-codebase-guide.md#guided-create-and-questionnaire-source-routing`](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing).
 
 ---
 
