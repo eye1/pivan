@@ -1,16 +1,8 @@
 import { createContext, useContext } from "react";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
+import type { PiSessionTabView as PiSessionModelTabView } from "../lib/piSessionShellModel";
 
-interface PiTabInfo {
-  sessionId: string;
-  cockpitSessionId: number | null;
-  label: string;
-}
-
-export interface PiSessionTabView extends PiTabInfo {
-  status: string;
-  isActive: boolean;
-}
+export type PiSessionTabView = PiSessionModelTabView;
 
 export interface PiSessionShellContextValue {
   tabs: PiSessionTabView[];

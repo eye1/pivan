@@ -1,0 +1,129 @@
+import { EmptyState } from "../sharedComponents";
+import { usePiSessionShell, type PiSessionTabView } from "../hooks/usePiSessionShell";
+import { piSessionStatusClass } from "../lib/piSessionShellModel";
+import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
+
+export function PiSessionHarnessStack({
+  tabs,
+  effectiveActivePiSessionId,
+  focusCounter,
+  renamePiSession,
+  commandRenamePiSession,
+  generateDefaultSessionName,
+  inputDraftsBySessionId,
+  setInputDraftForSession,
+  onResponseListenerReady,
+}: {
+  tabs: PiSessionTabView[];
+  effectiveActivePiSessionId: string | null;
+  focusCounter: number;
+  renamePiSession: (sessionId: string, name: string) => void;
+  commandRenamePiSession: (sessionId: string, name: string) => Promise<void>;
+  generateDefaultSessionName: () => string;
+  inputDraftsBySessionId: Record<string, string>;
+  setInputDraftForSession: (sessionId: string, value: string) => void;
+  onResponseListenerReady: (sessionId: string) => void;
+}) {
+  const showPlaceholder = tabs.length === 0;
+
+  return (
+    <div className="pi-session-stack pi-session-stack--cockpit">
+      {tabs.map((tab) => {
+        const isActive = effectiveActivePiSessionId === tab.sessionId;
+        return (
+          <div key={tab.sessionId} className={isActive ? "pi-session active" : "pi-session hidden"}>
+            <PiHarnessPanel
+              sessionId={tab.sessionId}
+              cockpitSessionId={tab.cockpitSessionId}
+              focusCounter={isActive ? focusCounter : undefined}
+              onRename={(name) => renamePiSession(tab.sessionId, name)}
+              onCommandRename={(name) => commandRenamePiSession(tab.sessionId, name)}
+              defaultSessionName={tab.label}
+              generateDefaultSessionName={generateDefaultSessionName}
+              draftText={inputDraftsBySessionId[tab.sessionId] ?? ""}
+              onDraftTextChange={(value) => setInputDraftForSession(tab.sessionId, value)}
+              onResponseListenerReady={() => onResponseListenerReady(tab.sessionId)}
+              isActive={isActive}
+            />
+          </div>
+        );
+      })}
+      {showPlaceholder ? (
+        <div className="pi-session-placeholder pi-session-placeholder--cockpit">
+          <div className="pi-session-line prompt">No Pi session open</div>
+          <div className="pi-session-line">
+            Use the Editor toolbar 🤖 action or ⌘⇧N to start a Pi Harness session.
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function PiSessionsSidebarPane() {
+  const { tabs, canOpenPiSession, selectPiSession, closePiSession } = usePiSessionShell();
+
+  return (
+    <section className="task-surface pi-sessions-sidebar-surface" aria-label="Pi Sessions">
+      <div className="section-title-row">
+        <div className="section-title no-margin">Pi Sessions</div>
+        <div className="task-filter-row">
+          <span className="muted-note pi-sessions-shortcut-hint">⌘4</span>
+        </div>
+      </div>
+      {tabs.length === 0 ? (
+        <EmptyState
+          title="No Pi sessions"
+          body={
+            canOpenPiSession
+              ? "Use the Editor toolbar 🤖 action or ⌘⇧N to start a Pi Harness session."
+              : "Open a workspace before starting a Pi Harness session."
+          }
+        />
+      ) : (
+        <div
+          className="pi-session-tab-list pi-session-sidebar-list"
+          role="tablist"
+          aria-label="Pi sessions"
+        >
+          {tabs.map((tab) => (
+            <button
+              key={tab.sessionId}
+              type="button"
+              className={`tree-button pi-session-tab-button ${piSessionStatusClass(tab.status)}${tab.isActive ? " active" : ""}`}
+              onClick={() => selectPiSession(tab.sessionId)}
+              role="tab"
+              aria-selected={tab.isActive}
+              title={`Pi Harness · ${tab.label}`}
+            >
+              <span className="pi-session-tab-main">
+                <span className="pi-session-tab-label">
+                  <span className="pi-session-tab-status-dot" aria-hidden="true" />
+                  <span>{tab.label}</span>
+                </span>
+                <span className="pi-session-tab-subtitle">{tab.status}</span>
+              </span>
+              <span
+                className="pi-session-close-button"
+                role="button"
+                aria-label={`Close ${tab.label}`}
+                title={`Close ${tab.label}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void closePiSession(tab.sessionId);
+                }}
+              >
+                ×
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function PiSessionHarnessDock() {
+  const { registerHarnessHost } = usePiSessionShell();
+  return <div className="pi-session-cockpit-dock" ref={registerHarnessHost} />;
+}

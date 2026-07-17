@@ -43,20 +43,16 @@ import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { formatError } from "../lib/format";
 import { assertSuccessfulPiNameResponse } from "../lib/piSessionName";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
-import { EmptyState } from "../sharedComponents";
+import { PiSessionShellContext, type PiSessionShellContextValue } from "../hooks/usePiSessionShell";
 import {
-  PiSessionShellContext,
-  usePiSessionShell,
-  type PiSessionShellContextValue,
-  type PiSessionTabView,
-} from "../hooks/usePiSessionShell";
-import { PiHarnessPanel } from "./PiHarnessPanel";
-
-interface PiTabInfo {
-  sessionId: string; // UUID for piRpcSlice / pi RPC stdin routing
-  cockpitSessionId: number | null; // numeric cockpit session ID for Pi RPC activity
-  label: string;
-}
+  buildPiSessionTabViews,
+  findLiveRegisteredPiTab,
+  mergePiSessionTabs,
+  planPiSessionClose,
+  shouldAutoFocusRegisteredPiSession,
+  type PiSessionTabInfo,
+} from "../lib/piSessionShellModel";
+import { PiSessionHarnessStack } from "../components/PiSessionShellPresentation";
 
 interface PiRpcResponseReadiness {
   promise: Promise<boolean>;
@@ -82,92 +78,6 @@ function createPiRpcResponseReadiness(): PiRpcResponseReadiness {
 }
 
 let piTabCounter = 0;
-
-function labelForRegisteredPiSession(
-  sessionId: string,
-  cockpitSessionId: number,
-  registeredLabel?: string | null,
-): string {
-  const label = registeredLabel?.trim();
-  if (label) return label;
-  if (sessionId.startsWith("kanban-task-")) return "Kanban task";
-  return `Pi ${cockpitSessionId}`;
-}
-
-function shouldAutoFocusRegisteredPiSession(
-  sessionId: string,
-  context?: { taskPath?: string | null } | null,
-): boolean {
-  if (sessionId.startsWith("guided-create-task-")) return true;
-  return (
-    sessionId.startsWith("kanban-task-") &&
-    !sessionId.includes("-resume-") &&
-    Boolean(context?.taskPath)
-  );
-}
-
-function statusClass(status: string) {
-  if (status === "running" || status === "connecting") return "pi-session-tab-status-busy";
-  if (status === "connected" || status === "idle") return "pi-session-tab-status-idle";
-  return "pi-session-tab-status-unknown";
-}
-
-function PiSessionHarnessStack({
-  tabs,
-  effectiveActivePiSessionId,
-  focusCounter,
-  renamePiSession,
-  commandRenamePiSession,
-  generateDefaultSessionName,
-  inputDraftsBySessionId,
-  setInputDraftForSession,
-  onResponseListenerReady,
-}: {
-  tabs: PiSessionTabView[];
-  effectiveActivePiSessionId: string | null;
-  focusCounter: number;
-  renamePiSession: (sessionId: string, name: string) => void;
-  commandRenamePiSession: (sessionId: string, name: string) => Promise<void>;
-  generateDefaultSessionName: () => string;
-  inputDraftsBySessionId: Record<string, string>;
-  setInputDraftForSession: (sessionId: string, value: string) => void;
-  onResponseListenerReady: (sessionId: string) => void;
-}) {
-  const showPlaceholder = tabs.length === 0;
-
-  return (
-    <div className="pi-session-stack pi-session-stack--cockpit">
-      {tabs.map((tab) => {
-        const isActive = effectiveActivePiSessionId === tab.sessionId;
-        return (
-          <div key={tab.sessionId} className={isActive ? "pi-session active" : "pi-session hidden"}>
-            <PiHarnessPanel
-              sessionId={tab.sessionId}
-              cockpitSessionId={tab.cockpitSessionId}
-              focusCounter={isActive ? focusCounter : undefined}
-              onRename={(name) => renamePiSession(tab.sessionId, name)}
-              onCommandRename={(name) => commandRenamePiSession(tab.sessionId, name)}
-              defaultSessionName={tab.label}
-              generateDefaultSessionName={generateDefaultSessionName}
-              draftText={inputDraftsBySessionId[tab.sessionId] ?? ""}
-              onDraftTextChange={(value) => setInputDraftForSession(tab.sessionId, value)}
-              onResponseListenerReady={() => onResponseListenerReady(tab.sessionId)}
-              isActive={isActive}
-            />
-          </div>
-        );
-      })}
-      {showPlaceholder ? (
-        <div className="pi-session-placeholder pi-session-placeholder--cockpit">
-          <div className="pi-session-line prompt">No Pi session open</div>
-          <div className="pi-session-line">
-            Use the Editor toolbar 🤖 action or ⌘⇧N to start a Pi Harness session.
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
@@ -215,7 +125,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  const [piTabs, setPiTabs] = useState<PiTabInfo[]>([]);
+  const [piTabs, setPiTabs] = useState<PiSessionTabInfo[]>([]);
   const [activePiSessionId, setActivePiSessionId] = useState<string | null>(null);
   const [inputDraftsBySessionId, setInputDraftsBySessionId] = useState<Record<string, string>>({});
   const [piFocusCounter, setPiFocusCounter] = useState(0);
@@ -242,40 +152,15 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const displayedPiTabs = useMemo<PiTabInfo[]>(() => {
-    const next: PiTabInfo[] = registeredPiTabs.map((registered) => ({
-      sessionId: registered.sessionId,
-      cockpitSessionId: registered.cockpitSessionId,
-      label: labelForRegisteredPiSession(
-        registered.sessionId,
-        registered.cockpitSessionId,
-        registered.label,
-      ),
-    }));
-    for (const localTab of piTabs) {
-      const existingIndex = next.findIndex((tab) => tab.sessionId === localTab.sessionId);
-      if (existingIndex >= 0) {
-        next[existingIndex] = {
-          ...localTab,
-          cockpitSessionId: next[existingIndex].cockpitSessionId,
-        };
-        continue;
-      }
-      next.push(localTab);
-    }
-    return next;
-  }, [piTabs, registeredPiTabs]);
-  const liveRegisteredPiTab =
-    registeredPiTabs.find((tab) => tab.cockpitSessionId === liveCockpitSessionId) ?? null;
+  const displayedPiTabs = useMemo(
+    () => mergePiSessionTabs(registeredPiTabs, piTabs),
+    [piTabs, registeredPiTabs],
+  );
+  const liveRegisteredPiTab = findLiveRegisteredPiTab(registeredPiTabs, liveCockpitSessionId);
   const liveRegisteredSessionId = liveRegisteredPiTab?.sessionId ?? null;
   const effectiveActivePiSessionId = activePiSessionId ?? liveRegisteredSessionId;
-  const tabs = useMemo<PiSessionTabView[]>(
-    () =>
-      displayedPiTabs.map((tab) => ({
-        ...tab,
-        status: piStatuses[tab.sessionId] ?? "disconnected",
-        isActive: effectiveActivePiSessionId === tab.sessionId,
-      })),
+  const tabs = useMemo(
+    () => buildPiSessionTabViews(displayedPiTabs, effectiveActivePiSessionId, piStatuses),
     [displayedPiTabs, effectiveActivePiSessionId, piStatuses],
   );
   const activeTab = tabs.find((tab) => tab.sessionId === effectiveActivePiSessionId) ?? null;
@@ -549,16 +434,15 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 
   const closePiSession = useCallback(
     async (sessionId: string) => {
-      const closingTab = displayedPiTabs.find((t) => t.sessionId === sessionId);
+      const { closingTab, remainingLocalTabs, wasActive, nextActiveTab } = planPiSessionClose(
+        sessionId,
+        piTabs,
+        displayedPiTabs,
+        effectiveActivePiSessionId,
+      );
       const closingCockpitSessionId = closingTab?.cockpitSessionId;
-      const remainingLocal = piTabs.filter((t) => t.sessionId !== sessionId);
-      const remainingDisplayed = displayedPiTabs.filter((t) => t.sessionId !== sessionId);
-      const wasActive = effectiveActivePiSessionId === sessionId;
-      const nextActiveTab = wasActive
-        ? (remainingDisplayed[remainingDisplayed.length - 1] ?? null)
-        : null;
 
-      setPiTabs(remainingLocal);
+      setPiTabs(remainingLocalTabs);
       setInputDraftForSession(sessionId, "");
       setActivePiSessionId((prev) => {
         const currentActiveSessionId = prev ?? effectiveActivePiSessionId;
@@ -716,70 +600,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function PiSessionsSidebarPane() {
-  const { tabs, canOpenPiSession, selectPiSession, closePiSession } = usePiSessionShell();
-
-  return (
-    <section className="task-surface pi-sessions-sidebar-surface" aria-label="Pi Sessions">
-      <div className="section-title-row">
-        <div className="section-title no-margin">Pi Sessions</div>
-        <div className="task-filter-row">
-          <span className="muted-note pi-sessions-shortcut-hint">⌘4</span>
-        </div>
-      </div>
-      {tabs.length === 0 ? (
-        <EmptyState
-          title="No Pi sessions"
-          body={
-            canOpenPiSession
-              ? "Use the Editor toolbar 🤖 action or ⌘⇧N to start a Pi Harness session."
-              : "Open a workspace before starting a Pi Harness session."
-          }
-        />
-      ) : (
-        <div
-          className="pi-session-tab-list pi-session-sidebar-list"
-          role="tablist"
-          aria-label="Pi sessions"
-        >
-          {tabs.map((tab) => (
-            <button
-              key={tab.sessionId}
-              type="button"
-              className={`tree-button pi-session-tab-button ${statusClass(tab.status)}${tab.isActive ? " active" : ""}`}
-              onClick={() => selectPiSession(tab.sessionId)}
-              role="tab"
-              aria-selected={tab.isActive}
-              title={`Pi Harness · ${tab.label}`}
-            >
-              <span className="pi-session-tab-main">
-                <span className="pi-session-tab-label">
-                  <span className="pi-session-tab-status-dot" aria-hidden="true" />
-                  <span>{tab.label}</span>
-                </span>
-                <span className="pi-session-tab-subtitle">{tab.status}</span>
-              </span>
-              <span
-                className="pi-session-close-button"
-                role="button"
-                aria-label={`Close ${tab.label}`}
-                title={`Close ${tab.label}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void closePiSession(tab.sessionId);
-                }}
-              >
-                ×
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-export function PiSessionHarnessDock() {
-  const { registerHarnessHost } = usePiSessionShell();
-  return <div className="pi-session-cockpit-dock" ref={registerHarnessHost} />;
-}
+export {
+  PiSessionHarnessDock,
+  PiSessionsSidebarPane,
+} from "../components/PiSessionShellPresentation";
