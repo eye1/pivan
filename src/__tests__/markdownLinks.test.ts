@@ -22,11 +22,11 @@ describe("resolveMarkdownLinkTarget", () => {
     expect(
       resolveMarkdownLinkTarget(
         "/ws/__pi_rpc_activity__.md",
-        "file:///Users/eyeone/IdeaProjects/km-repo-tasks/README.md",
+        "file:///Users/eyeone/IdeaProjects/pivan-workspace/README.md",
       ),
     ).toEqual({
       type: "workspace",
-      path: "/Users/eyeone/IdeaProjects/km-repo-tasks/README.md",
+      path: "/Users/eyeone/IdeaProjects/pivan-workspace/README.md",
     });
   });
 

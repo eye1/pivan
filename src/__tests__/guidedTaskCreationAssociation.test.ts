@@ -245,14 +245,14 @@ describe("validateGuidedTaskCreationEvidence", () => {
   });
 
   it("accepts representative historic wrapper families without accepting a broader shell", () => {
-    const spacedRoot = "/Users/eyeone/Application Support/km-repo-tasks";
+    const spacedRoot = "/Users/eyeone/Application Support/pivan-workspace";
     const historicFixtures: StubFixture[] = [
       {
         id: "T590",
         slug: "historic-standalone-cd",
         title: "Historic standalone cd",
         command:
-          'cd "/Users/eyeone/Application Support/km-repo-tasks"\npivan-harness create-task-stub epics/E0007-repohub-gui historic-standalone-cd --title "Historic standalone cd" --json',
+          'cd "/Users/eyeone/Application Support/pivan-workspace"\npivan-harness create-task-stub epics/E0007-repohub-gui historic-standalone-cd --title "Historic standalone cd" --json',
         root: spacedRoot,
       },
       {
@@ -268,7 +268,7 @@ describe("validateGuidedTaskCreationEvidence", () => {
         slug: "historic-epic-variable",
         title: "Historic EPIC variable",
         command:
-          'EPIC="/Users/eyeone/Application Support/km-repo-tasks/epics/E0007-repohub-gui"\npivan-harness create-task-stub ${EPIC} historic-epic-variable --title "Historic EPIC variable" --json',
+          'EPIC="/Users/eyeone/Application Support/pivan-workspace/epics/E0007-repohub-gui"\npivan-harness create-task-stub ${EPIC} historic-epic-variable --title "Historic EPIC variable" --json',
         root: spacedRoot,
       },
       {
@@ -276,7 +276,7 @@ describe("validateGuidedTaskCreationEvidence", () => {
         slug: "historic-workspace-option",
         title: "Historic workspace option",
         command:
-          'pivan-harness --workspace "/Users/eyeone/Application Support/km-repo-tasks" create-task-stub epics/E0007-repohub-gui historic-workspace-option --title "Historic workspace option" --json',
+          'pivan-harness --workspace "/Users/eyeone/Application Support/pivan-workspace" create-task-stub epics/E0007-repohub-gui historic-workspace-option --title "Historic workspace option" --json',
         root: spacedRoot,
       },
       {
@@ -284,7 +284,7 @@ describe("validateGuidedTaskCreationEvidence", () => {
         slug: "historic-direct-cd-wrapper",
         title: "Historic direct cd wrapper",
         command:
-          'cd "/Users/eyeone/Application Support/km-repo-tasks" && pivan-harness create-task-stub epics/E0007-repohub-gui historic-direct-cd-wrapper --title "Historic direct cd wrapper" --json',
+          'cd "/Users/eyeone/Application Support/pivan-workspace" && pivan-harness create-task-stub epics/E0007-repohub-gui historic-direct-cd-wrapper --title "Historic direct cd wrapper" --json',
         root: spacedRoot,
       },
     ];

@@ -1041,7 +1041,7 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
         start_workspace_runtime(&app.handle().clone(), &workspace_root)?;
     } else {
         eprintln!(
-            "Pivan starting without a resolved km-repo-tasks workspace; setup wizard will guide connection."
+            "Pivan starting without a resolved Pivan workspace; setup wizard will guide connection."
         );
     }
 
@@ -1395,7 +1395,7 @@ mod tests {
             "# Sample command\n\nbody",
         )
         .unwrap();
-        let _root = EnvVarGuard::set("KM_REPO_TASKS_ROOT", workspace.path());
+        let _root = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", workspace.path());
         let _cwd = CwdGuard::set(workspace.path());
         let app = test_app();
         let capture = insert_capture_session(&app, "s4");
@@ -1468,7 +1468,7 @@ mod tests {
         std::fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
         std::fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
         std::fs::write(workspace.join("README.md"), "# test\n").unwrap();
-        let _root = EnvVarGuard::set("KM_REPO_TASKS_ROOT", &workspace);
+        let _root = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &workspace);
         let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));
         let app = test_app();
 

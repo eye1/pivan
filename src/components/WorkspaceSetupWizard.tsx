@@ -31,7 +31,7 @@ import { PiReadinessPanel } from "./PiReadinessPanel";
 type SetupStep = "select" | "clone" | "create";
 
 const UNIFIED_INSTALLER_DOCS_URL =
-  "https://github.com/OWNER/repohub-gui#new-machine-install-with-km-repo-tasks";
+  "https://github.com/OWNER/repohub-gui#new-machine-install-with-pivan-workspace";
 
 type WorkspaceSetupWizardProps = {
   onWorkspaceReady: (summary: WorkspaceSummary) => void;
@@ -46,7 +46,7 @@ function formatCommand(command: string[]) {
 
 function lastPathSegment(path: string | null | undefined) {
   const parts = (path ?? "").split(/[\\/]+/).filter(Boolean);
-  return parts[parts.length - 1] || "km-repo-tasks";
+  return parts[parts.length - 1] || "pivan-workspace";
 }
 
 function joinPath(parent: string, child: string) {

@@ -129,7 +129,7 @@ Use the `rh-epic` skill workflow to enter a scope, then the `rh-task` skill work
 
 **Never commit or push directly to protected/base/shared branches in subrepos under `/repos`.** For repo-changing tasks, use a task-scoped worktree, commit source changes on its feature branch, push it, and open/update the required PR when task/epic rules call for PR delivery.
 
-**Primary harness checkout invariant:** the primary `km-repo-tasks` checkout stays on `main` for operational sync. Workspace-repo implementation must happen in an app-owned task worktree created with `pivan-harness task-worktree --repo-path <absolute-primary-workspace-checkout> --branch <branch>`; do not run `git checkout -b` or `git switch -c` in the primary checkout. Use `--allow-dirty-primary` only after classifying primary dirt as explained operational/task state; unexplained dirt remains a stop.
+**Primary harness checkout invariant:** the primary `pivan-workspace` checkout stays on `main` for operational sync. Workspace-repo implementation must happen in an app-owned task worktree created with `pivan-harness task-worktree --repo-path <absolute-primary-workspace-checkout> --branch <branch>`; do not run `git checkout -b` or `git switch -c` in the primary checkout. Use `--allow-dirty-primary` only after classifying primary dirt as explained operational/task state; unexplained dirt remains a stop.
 
 The auto-commit hook persists harness/control workspace state after file writes and Bash calls; it does **not** replace normal source-repo feature-branch commits and PRs.
 

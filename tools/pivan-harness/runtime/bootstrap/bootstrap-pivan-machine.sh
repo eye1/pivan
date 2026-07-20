@@ -27,7 +27,7 @@ usage() {
 Usage: pivan-harness bootstrap [options]
 
 Default: operator profile (lightweight)
-  - checks the km-repo-tasks harness workspace
+  - checks the pivan-workspace harness workspace
   - checks Git, pi, optional gh, and the installed Pivan.app path
   - does NOT require the repohub-gui source repo, Node/npm, Rust/Cargo, Tauri,
     or Xcode build tooling
@@ -146,7 +146,7 @@ echo "Profile:            $(if [ "$GUI_DEV" -eq 1 ]; then echo "GUI contributor/
 echo ""
 
 if [ ! -d "$ROOT_DIR/epics" ] || [ ! -f "$ROOT_DIR/AGENTS.md" ] || [ ! -f "$ROOT_DIR/README.md" ]; then
-  fail "This script must run from a km-repo-tasks checkout with epics/, AGENTS.md, and README.md"
+  fail "This script must run from a Pivan workspace checkout with epics/, AGENTS.md, and README.md"
 fi
 
 info "Checking operator prerequisites"
@@ -259,7 +259,7 @@ cd "$ROOT_DIR"
 pi
 
 # Launch installed Pivan app (operator profile)
-KM_REPO_TASKS_ROOT="$ROOT_DIR" open -n "$APP_PATH"
+PIVAN_WORKSPACE_ROOT="$ROOT_DIR" open -n "$APP_PATH"
 EOF
 
 if [ "$GUI_DEV" -eq 1 ]; then
@@ -267,7 +267,7 @@ if [ "$GUI_DEV" -eq 1 ]; then
 
 # GUI source dev mode (GUI contributor profile)
 cd "$GUI_PATH"
-KM_REPO_TASKS_ROOT="$ROOT_DIR" ./launch-dev.sh
+PIVAN_WORKSPACE_ROOT="$ROOT_DIR" ./launch-dev.sh
 
 # Build/install production from GUI source
 cd "$GUI_PATH"
@@ -277,7 +277,7 @@ if [ -n "\$IDENTITY" ]; then
 else
   ./install-prod.sh --no-sign
 fi
-KM_REPO_TASKS_ROOT="$ROOT_DIR" ./launch-prod.sh
+PIVAN_WORKSPACE_ROOT="$ROOT_DIR" ./launch-prod.sh
 EOF
 fi
 

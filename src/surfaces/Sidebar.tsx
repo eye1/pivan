@@ -397,7 +397,7 @@ export function Sidebar({
             ) : (
               <EmptyState
                 title="Workspace unavailable"
-                body="The app resolves the km-repo-tasks workspace root automatically from its runtime location. If discovery fails, verify it is running from inside the km-repo-tasks checkout."
+                body="The app resolves the Pivan workspace root automatically from its runtime location. If discovery fails, verify it is running from inside the Pivan workspace checkout."
               />
             )
           ) : sidebarView === "tasks" && hasWorkspace ? (
@@ -585,7 +585,7 @@ export function Sidebar({
           ) : (
             <EmptyState
               title="Epics browser unavailable"
-              body="The app needs to be running from inside the km-repo-tasks checkout so it can resolve the workspace root and discover epics automatically."
+              body="The app needs to be running from inside the Pivan workspace checkout so it can resolve the workspace root and discover epics automatically."
             />
           )}
         </div>

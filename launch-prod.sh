@@ -21,11 +21,11 @@ find_harness_root() {
   return 1
 }
 
-if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
-  if KM_REPO_TASKS_ROOT=$(find_harness_root "$(pwd -P)"); then
-    export KM_REPO_TASKS_ROOT
+if [ -z "${PIVAN_WORKSPACE_ROOT:-}" ]; then
+  if PIVAN_WORKSPACE_ROOT=$(find_harness_root "$(pwd -P)"); then
+    export PIVAN_WORKSPACE_ROOT
   else
-    echo "KM_REPO_TASKS_ROOT is not set and the harness root could not be inferred; export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks" >&2
+    echo "PIVAN_WORKSPACE_ROOT is not set and the harness root could not be inferred; export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace" >&2
     exit 1
   fi
 fi
@@ -55,11 +55,11 @@ launch_app() {
     exit 1
   fi
   if [ "$DRY_RUN" = "1" ]; then
-    echo "🧪 Dry run: KM_REPO_TASKS_ROOT=$KM_REPO_TASKS_ROOT nohup $app_binary > $LOG_FILE 2>&1 &"
+    echo "🧪 Dry run: PIVAN_WORKSPACE_ROOT=$PIVAN_WORKSPACE_ROOT nohup $app_binary > $LOG_FILE 2>&1 &"
     return
   fi
   # Launch the binary inside the stable .app directly instead of using `open`.
-  # The direct child process inherits KM_REPO_TASKS_ROOT and the production
+  # The direct child process inherits PIVAN_WORKSPACE_ROOT and the production
   # capture endpoint environment, and app-owned screencapture keeps the stable
   # bundle path/signing identity that macOS TCC grants Screen Recording to.
   nohup "$app_binary" > "$LOG_FILE" 2>&1 &
@@ -67,7 +67,7 @@ launch_app() {
   echo "📦 App: $app_path"
   echo "⚙️  Binary: $app_binary"
   echo "🧩 PID: $pid"
-  echo "📁 Harness root: $KM_REPO_TASKS_ROOT"
+  echo "📁 Harness root: $PIVAN_WORKSPACE_ROOT"
   echo "📖 Logs: tail -f $LOG_FILE"
   echo '⚠️  To stop: pkill -f "Pivan.app/Contents/MacOS/Pivan"'
 }

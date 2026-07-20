@@ -26,14 +26,14 @@ function record(overrides: Partial<CiMonitorRecord>): CiMonitorRecord {
 function workspaceHealth(overrides: Partial<CiMonitorSnapshot["workspaceHealth"]> = {}) {
   return {
     source: "harness-control" as const,
-    repository: "acme/km-repo-tasks",
+    repository: "acme/pivan-workspace",
     branch: "main",
     state: "passed" as const,
     summary: "Harness/control CI passed: Harness Guardrails",
     checkedAt: "2026-06-19T00:01:00Z",
     runId: 42,
     runName: "Harness Guardrails",
-    runUrl: "https://github.com/acme/km-repo-tasks/actions/runs/42",
+    runUrl: "https://github.com/acme/pivan-workspace/actions/runs/42",
     headSha: "abc123",
     failingChecks: [],
     pendingChecks: [],
@@ -199,7 +199,7 @@ describe("ciMonitor", () => {
                 name: "Harness Guardrails",
                 status: "completed",
                 conclusion: "failure",
-                detailsUrl: "https://github.com/acme/km-repo-tasks/actions/runs/42",
+                detailsUrl: "https://github.com/acme/pivan-workspace/actions/runs/42",
               },
             ],
           }),
@@ -208,6 +208,6 @@ describe("ciMonitor", () => {
     );
     expect(state.recordsByTaskPath[taskPath].state).toBe("passed");
     expect(state.workspaceHealth?.state).toBe("failed");
-    expect(state.workspaceHealth?.repository).toBe("acme/km-repo-tasks");
+    expect(state.workspaceHealth?.repository).toBe("acme/pivan-workspace");
   });
 });

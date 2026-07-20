@@ -160,7 +160,7 @@ export function evaluateStartupReadiness({
     blockers.push({
       id: "workspace-pending",
       title: "Workspace",
-      explanation: "Pivan is still resolving the selected km-repo-tasks workspace.",
+      explanation: "Pivan is still resolving the selected Pivan workspace.",
       source: "workspace",
       status: "pending",
     });
@@ -172,7 +172,7 @@ export function evaluateStartupReadiness({
     blockers.push({
       id: "workspace-invalid",
       title: "Workspace",
-      explanation: "Select or clone a valid km-repo-tasks workspace before opening the main app.",
+      explanation: "Select or clone a valid Pivan workspace before opening the main app.",
       source: "workspace",
       status: "failed",
     });

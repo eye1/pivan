@@ -26,7 +26,7 @@ Pivan source lives in this dedicated repo. The harness/control workspace is a se
 Typical local layout keeps task state and primary source clones in separate roots:
 
 ```text
-$KM_REPO_TASKS_ROOT/                                            # harness/control repo
+$PIVAN_WORKSPACE_ROOT/                                            # harness/control repo
 $HOME/Library/Application Support/com.pivan.app/repositories/   # canonical primary clones
   repohub-gui/                                                   # this source repo clone
 $HOME/Library/Application Support/com.pivan.app/worktrees/      # task worktrees
@@ -35,22 +35,22 @@ $HOME/Library/Application Support/com.pivan.app/worktrees/      # task worktrees
 Choose whatever harness path fits your machine. The repositories root defaults to the app-owned Application Support path and supports a portable override:
 
 ```bash
-export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
+export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace
 export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"
 ```
 
-The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then source/current-directory ancestry, then a built-in local development fallback. It resolves primary clones through `PIVAN_REPOSITORIES_ROOT` or the Application Support default and never implicitly scans `$KM_REPO_TASKS_ROOT/repos`.
+The app resolves the harness workspace through `PIVAN_WORKSPACE_ROOT` first, then source/current-directory ancestry, then a built-in local development fallback. It resolves primary clones through `PIVAN_REPOSITORIES_ROOT` or the Application Support default and never implicitly scans `$PIVAN_WORKSPACE_ROOT/repos`.
 
 ## New-machine install with a Pivan workspace
 
 See the canonical setup guide in [`SETUP.md`](SETUP.md) for the full normal-operator, contributor, and release-maintainer paths.
 
-Most operators do **not** need this source repo. If you use Pivan to work on other applications, download the latest `Install.Pivan_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/OWNER/repohub-gui/releases/latest), verify its published `sha256`, then run the one-step `Install Pivan.pkg` flow. The unified installer installs `Pivan.app` to `/Applications/Pivan.app`, installs the versioned `pivan-harness` CLI/runtime under `/usr/local`, and installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; when Pi is missing after npm is ready, it installs Pi into a Pivan-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`. It never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, use startup setup to clone any SSH/HTTPS Git repository that contains the canonical Pivan workspace markers, or clone one manually and run the lightweight harness check. This example uses `km-repo-tasks`; it is not a required repository name or host:
+Most operators do **not** need this source repo. If you use Pivan to work on other applications, download the latest `Install.Pivan_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/OWNER/repohub-gui/releases/latest), verify its published `sha256`, then run the one-step `Install Pivan.pkg` flow. The unified installer installs `Pivan.app` to `/Applications/Pivan.app`, installs the versioned `pivan-harness` CLI/runtime under `/usr/local`, and installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; when Pi is missing after npm is ready, it installs Pi into a Pivan-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`. It never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, use startup setup to clone any SSH/HTTPS Git repository that contains the canonical Pivan workspace markers, or clone one manually and run the lightweight harness check. This example uses `pivan-workspace`; it is not a required repository name or host:
 
 ```bash
-export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
-git clone git@github.com:OWNER/km-repo-tasks.git "$KM_REPO_TASKS_ROOT"
-cd "$KM_REPO_TASKS_ROOT"
+export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace
+git clone git@github.com:OWNER/pivan-workspace.git "$PIVAN_WORKSPACE_ROOT"
+cd "$PIVAN_WORKSPACE_ROOT"
 pivan-harness --version
 pivan-harness bootstrap
 nohup /Applications/Pivan.app/Contents/MacOS/Pivan >/tmp/pivan-prod.log 2>&1 &
@@ -64,13 +64,13 @@ shasum -a 256 ~/Downloads/Install.Pivan_<version>_aarch64.pkg
 
 DMG artifacts remain available for maintainer/support flows that need to inspect or hand off the app bundle directly, but normal operators should run the unified installer first and use startup readiness only to recheck software, auth, model, and workspace configuration. If the release notes say the build is not notarized, macOS may require an explicit operator trust decision on first open. Broad distribution, notarization, tags, and GitHub release publication remain maintainer/operator-gated.
 
-The full operator-facing guide lives in `km-repo-tasks/docs/install-new-machine.md`.
+The full operator-facing guide lives in `pivan-workspace/docs/install-new-machine.md`.
 
 Clone/build this repo only when contributing to Pivan itself:
 
 ```bash
-export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
-cd "$KM_REPO_TASKS_ROOT"
+export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace
+cd "$PIVAN_WORKSPACE_ROOT"
 pivan-harness bootstrap --gui-dev --clone-gui --install-gui-deps
 cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui"
 ```
@@ -78,7 +78,7 @@ cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/r
 Manual source-clone equivalent:
 
 ```bash
-export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
+export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace
 export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"
 mkdir -p "$PIVAN_REPOSITORIES_ROOT"
 git clone git@github.com:OWNER/repohub-gui.git "$PIVAN_REPOSITORIES_ROOT/repohub-gui"
@@ -201,8 +201,8 @@ Repo-changing tasks should add one task-prefixed fragment under [`release-notes/
 Pivan task work should use the installed all-repository helper so relative `git -C` paths cannot create nested worktrees under a source clone:
 
 ```bash
-export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
-cd "$KM_REPO_TASKS_ROOT"
+export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace
+cd "$PIVAN_WORKSPACE_ROOT"
 pivan-harness task-worktree --repo repohub-gui \
   --branch e0007-t123-pivan-worktree-pr-helpers --base origin/main
 cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-pivan-worktree-pr-helpers"

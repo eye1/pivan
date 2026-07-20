@@ -64,7 +64,7 @@ pub(crate) fn cleanup_stale_dev_processes(
         ])
         .current_dir(root)
         .env("PATH", crate::exec_env::augmented_path())
-        .env("KM_REPO_TASKS_ROOT", root)
+        .env("PIVAN_WORKSPACE_ROOT", root)
         .output()
         .map_err(|err| format!("failed to run stale dev-process cleanup: {err}"))?;
 

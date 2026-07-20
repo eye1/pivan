@@ -35,8 +35,8 @@ def write_jsonl(path: Path, rows):
 
 class TestEncodeAndDiscovery(unittest.TestCase):
     def test_encode_workspace_root(self):
-        encoded = mod.encode_workspace_root(Path("/Users/eyeone/IdeaProjects/km-repo-tasks"))
-        self.assertEqual(encoded, "--Users-eyeone-IdeaProjects-km-repo-tasks--")
+        encoded = mod.encode_workspace_root(Path("/Users/eyeone/IdeaProjects/pivan-workspace"))
+        self.assertEqual(encoded, "--Users-eyeone-IdeaProjects-pivan-workspace--")
 
     def test_encode_simple_path(self):
         self.assertEqual(mod.encode_workspace_root(Path("/home/foo/proj")), "--home-foo-proj--")
@@ -44,7 +44,7 @@ class TestEncodeAndDiscovery(unittest.TestCase):
     def test_discover_session_dir_direct(self):
         with tempfile.TemporaryDirectory() as tmp:
             pi_root = Path(tmp)
-            workspace = Path("/Users/eyeone/IdeaProjects/km-repo-tasks")
+            workspace = Path("/Users/eyeone/IdeaProjects/pivan-workspace")
             expected = pi_root / mod.encode_workspace_root(workspace)
             expected.mkdir(parents=True)
             found = mod.discover_session_dir(workspace, pi_root)
@@ -512,7 +512,7 @@ class TestCLI(unittest.TestCase):
     def test_cli_scan_json_against_temp_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
             pi_root = Path(tmp) / "sessions"
-            ws = Path("/Users/eyeone/IdeaProjects/km-repo-tasks")
+            ws = Path("/Users/eyeone/IdeaProjects/pivan-workspace")
             sdir = pi_root / mod.encode_workspace_root(ws)
             sdir.mkdir(parents=True)
             p = sdir / "s.jsonl"

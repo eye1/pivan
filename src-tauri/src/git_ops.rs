@@ -392,7 +392,7 @@ pub(crate) fn commit_and_push_selected(
         .ok_or_else(|| "No git repository found for the workspace root.".to_string())?;
     if repo_root != workspace_repo_root {
         return Err(
-            "Selected-file commits are only supported for the km-repo-tasks harness repo."
+            "Selected-file commits are only supported for the pivan-workspace harness repo."
                 .to_string(),
         );
     }
@@ -3926,7 +3926,7 @@ print(f"synced {epic} {task}")
         let _env_guard = crate::test_support::env_guard();
         let workspace = init_workspace(false);
         let _remote = attach_bare_origin(workspace.path());
-        std::env::set_var("KM_REPO_TASKS_ROOT", workspace.path());
+        std::env::set_var("PIVAN_WORKSPACE_ROOT", workspace.path());
 
         fs::write(workspace.path().join("README.md"), "selected edit\n").unwrap();
         fs::write(workspace.path().join("selected-new.md"), "selected new\n").unwrap();
@@ -3948,7 +3948,7 @@ print(f"synced {epic} {task}")
         )
         .unwrap();
 
-        std::env::remove_var("KM_REPO_TASKS_ROOT");
+        std::env::remove_var("PIVAN_WORKSPACE_ROOT");
         assert!(
             message.contains("3 selected files"),
             "unexpected message: {message}"
@@ -3982,7 +3982,7 @@ print(f"synced {epic} {task}")
         let workspace = init_workspace(true);
         let nested = init_legacy_nested_repo(workspace.path(), "km-payment");
         let _remote = attach_bare_origin(workspace.path());
-        std::env::set_var("KM_REPO_TASKS_ROOT", workspace.path());
+        std::env::set_var("PIVAN_WORKSPACE_ROOT", workspace.path());
         fs::write(nested.join("src/main.ts"), "dirty nested\n").unwrap();
 
         let err = commit_and_push_selected(
@@ -3992,8 +3992,8 @@ print(f"synced {epic} {task}")
         )
         .unwrap_err();
 
-        std::env::remove_var("KM_REPO_TASKS_ROOT");
-        assert!(err.contains("only supported for the km-repo-tasks harness repo"));
+        std::env::remove_var("PIVAN_WORKSPACE_ROOT");
+        assert!(err.contains("only supported for the pivan-workspace harness repo"));
     }
 
     #[test]

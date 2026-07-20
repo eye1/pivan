@@ -33,7 +33,7 @@ const setupState = {
   workspaceRoot: "/workspace",
   validation: { path: "/workspace", valid: true, markers: [], errors: [] },
   recommendedPath: "/workspace",
-  cloneRemote: "git@github.com:OWNER/km-repo-tasks.git",
+  cloneRemote: "git@github.com:OWNER/pivan-workspace.git",
   cloneCommand: ["git", "clone"],
 };
 
@@ -179,7 +179,8 @@ describe("evaluateStartupReadiness", () => {
             outputSummary:
               "checked 8 template-owned harness file(s); changed: AGENTS.md; 2 workspace-side extra file(s) ignored as informational; sample: local.md",
             remediationCommand: "Update scaffold-owned files from current Pivan release notes.",
-            docsUrl: "https://github.com/OWNER/repohub-gui#new-machine-install-with-km-repo-tasks",
+            docsUrl:
+              "https://github.com/OWNER/repohub-gui#new-machine-install-with-pivan-workspace",
           },
         ],
         setupLog: [],

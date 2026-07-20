@@ -15,11 +15,11 @@ find_harness_root() {
 }
 
 REPO_ROOT=$(pwd -P)
-if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
-  if KM_REPO_TASKS_ROOT=$(find_harness_root "$REPO_ROOT"); then
-    export KM_REPO_TASKS_ROOT
+if [ -z "${PIVAN_WORKSPACE_ROOT:-}" ]; then
+  if PIVAN_WORKSPACE_ROOT=$(find_harness_root "$REPO_ROOT"); then
+    export PIVAN_WORKSPACE_ROOT
   else
-    echo "KM_REPO_TASKS_ROOT is not set and the harness root could not be inferred; export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks" >&2
+    echo "PIVAN_WORKSPACE_ROOT is not set and the harness root could not be inferred; export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace" >&2
     exit 1
   fi
 fi
@@ -102,14 +102,14 @@ cat > "$CONFIG_FILE" <<EOF
 }
 EOF
 
-KM_REPO_TASKS_ROOT="$KM_REPO_TASKS_ROOT" \
+PIVAN_WORKSPACE_ROOT="$PIVAN_WORKSPACE_ROOT" \
 PIVAN_DEV_BRIDGE_PORT="$PIVAN_DEV_BRIDGE_PORT" \
 PIVAN_STATE_LOG_DIR="$PIVAN_STATE_LOG_DIR" \
 nohup npx tauri dev --config "$CONFIG_FILE" > "$LOG_FILE" 2>&1 &
 
 cat <<EOF
 🚀 Pivan launching...
-📁 Harness root: $KM_REPO_TASKS_ROOT
+📁 Harness root: $PIVAN_WORKSPACE_ROOT
 🧩 Instance: $PIVAN_DEV_INSTANCE_ID
 🌐 Vite / WebView: http://pivan.localhost:$PIVAN_DEV_PORT
 🌉 Bridge: http://127.0.0.1:$PIVAN_DEV_BRIDGE_PORT

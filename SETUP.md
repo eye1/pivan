@@ -2,13 +2,13 @@
 
 ← [README](README.md)
 
-This is the canonical setup guide for Pivan, the macOS desktop app. The harness/control workspace (`km-repo-tasks`) owns task state and operational docs; this repo owns product install, contributor setup, packaging, and release handoff guidance.
+This is the canonical setup guide for Pivan, the macOS desktop app. The harness/control workspace (`pivan-workspace`) owns task state and operational docs; this repo owns product install, contributor setup, packaging, and release handoff guidance.
 
 ## Choose your path
 
 | Profile            | Use when                                                                  | Required Pivan artifact                                                           |
 | ------------------ | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Normal operator    | You use Pivan to run agentic tasks in `km-repo-tasks` or other app repos. | Unified installer PKG: `Install.Pivan_<version>_<arch>.pkg` / `Install Pivan.pkg` |
+| Normal operator    | You use Pivan to run agentic tasks in `pivan-workspace` or other app repos. | Unified installer PKG: `Install.Pivan_<version>_<arch>.pkg` / `Install Pivan.pkg` |
 | GUI contributor    | You edit, test, build, or release Pivan itself.                           | Source checkout under the app-owned repositories root                             |
 | Release maintainer | You cut or publish Pivan releases.                                        | Task worktree plus the unified installer packaging helper                         |
 
@@ -81,7 +81,7 @@ Keep the primary checkout on `main`. Reviewed source changes should use task-sco
 Run the lightweight harness check:
 
 ```bash
-cd ~/IdeaProjects/km-repo-tasks
+cd ~/IdeaProjects/pivan-workspace
 pivan-harness --version
 pivan-harness doctor
 pivan-harness bootstrap
@@ -90,7 +90,7 @@ pivan-harness bootstrap
 Launch Pivan:
 
 ```bash
-KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks open -n /Applications/Pivan\ GUI.app
+PIVAN_WORKSPACE_ROOT=~/IdeaProjects/pivan-workspace open -n /Applications/Pivan\ GUI.app
 ```
 
 Then use Pivan startup readiness and App Settings to recheck:
@@ -116,7 +116,7 @@ Useful checks:
 sudo tail -n 200 /var/log/pivan-prerequisites.log
 
 # Harness readiness check
-cd ~/IdeaProjects/km-repo-tasks
+cd ~/IdeaProjects/pivan-workspace
 pivan-harness bootstrap
 
 # Pi direct check from a new Terminal session in the harness workspace
@@ -125,7 +125,7 @@ pi
 
 If `pi` is still not found in a new Terminal, inspect `/var/log/pivan-prerequisites.log`. The setup helper defers instead of overwriting an existing non-Pivan `/usr/local/bin/pi`; resolve that conflict or run Pi's interactive installer from Terminal with `curl -fsSL https://pi.dev/install.sh | sh`, then open a new Terminal and retry `pi`.
 
-If the app opens but does not show tasks, confirm that `KM_REPO_TASKS_ROOT` points to a directory containing `epics/`, `AGENTS.md`, and `README.md`.
+If the app opens but does not show tasks, confirm that `PIVAN_WORKSPACE_ROOT` points to a directory containing `epics/`, `AGENTS.md`, and `README.md`.
 
 ## GUI contributor setup
 
@@ -134,7 +134,7 @@ Only follow this path if you will modify, test, rebuild, or release Pivan itself
 Typical source layout:
 
 ```text
-~/IdeaProjects/km-repo-tasks/                                      # harness/control workspace
+~/IdeaProjects/pivan-workspace/                                      # harness/control workspace
 ~/Library/Application Support/com.pivan.app/repositories/repohub-gui/ # this source repo clone
 ~/Library/Application Support/com.pivan.app/worktrees/repohub-gui/   # task worktrees
 ```
@@ -149,7 +149,7 @@ Install source/build prerequisites:
 Bootstrap the source checkout from the harness workspace:
 
 ```bash
-cd ~/IdeaProjects/km-repo-tasks
+cd ~/IdeaProjects/pivan-workspace
 pivan-harness bootstrap --gui-dev --clone-gui --install-gui-deps
 cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui"
 ```
@@ -164,12 +164,12 @@ cd "$PIVAN_REPOSITORIES_ROOT/repohub-gui"
 npm ci
 ```
 
-`PIVAN_REPOSITORIES_ROOT` overrides the whole canonical clone root; `PIVAN_GUI_PATH`/`--gui-path` explicitly overrides only the GUI clone. Pivan never discovers `$KM_REPO_TASKS_ROOT/repos` implicitly. Existing nested clones are not migrated automatically: first verify dirty and untracked files, unpushed commits, remotes, and `git worktree list --porcelain`; never move a primary clone with linked worktrees. Prefer a fresh external clone, verify it, and retire the old ignored clone only through a separate operator-controlled migration.
+`PIVAN_REPOSITORIES_ROOT` overrides the whole canonical clone root; `PIVAN_GUI_PATH`/`--gui-path` explicitly overrides only the GUI clone. Pivan never discovers `$PIVAN_WORKSPACE_ROOT/repos` implicitly. Existing nested clones are not migrated automatically: first verify dirty and untracked files, unpushed commits, remotes, and `git worktree list --porcelain`; never move a primary clone with linked worktrees. Prefer a fresh external clone, verify it, and retire the old ignored clone only through a separate operator-controlled migration.
 
 Run dev mode:
 
 ```bash
-KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks ./launch-dev.sh
+PIVAN_WORKSPACE_ROOT=~/IdeaProjects/pivan-workspace ./launch-dev.sh
 ```
 
 Run an isolated task-worktree dev instance:
@@ -178,7 +178,7 @@ Run an isolated task-worktree dev instance:
 PIVAN_DEV_INSTANCE_ID=t123 \
 PIVAN_DEV_PORT=15123 \
 PIVAN_DEV_BRIDGE_PORT=18123 \
-KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks \
+PIVAN_WORKSPACE_ROOT=~/IdeaProjects/pivan-workspace \
 ./launch-dev.sh
 ```
 
@@ -191,7 +191,7 @@ if [ -n "$IDENTITY" ]; then
 else
   ./install-prod.sh --no-sign
 fi
-KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks ./launch-prod.sh
+PIVAN_WORKSPACE_ROOT=~/IdeaProjects/pivan-workspace ./launch-prod.sh
 ```
 
 Do not use `build-prod.sh` plus direct target-bundle launch as the normal production path; `install-prod.sh` and `launch-prod.sh` preserve the stable installed-app path used by macOS permissions.

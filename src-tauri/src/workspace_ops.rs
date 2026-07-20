@@ -16,9 +16,9 @@ use crate::{
     WorkspaceCurrentUser, WorkspaceSummary, MAX_FILE_SIZE,
 };
 
-const DEFAULT_WORKSPACE_REMOTE: &str = "git@github.com:OWNER/km-repo-tasks.git";
-const HTTPS_WORKSPACE_REMOTE: &str = "https://github.com/OWNER/km-repo-tasks.git";
-const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/km-repo-tasks";
+const DEFAULT_WORKSPACE_REMOTE: &str = "git@github.com:OWNER/pivan-workspace.git";
+const HTTPS_WORKSPACE_REMOTE: &str = "https://github.com/OWNER/pivan-workspace.git";
+const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/pivan-workspace";
 
 // Durable persistence for the operator-selected workspace root. Stored under the
 // macOS app-support directory so a Finder/Spotlight launch (no env var, no
@@ -534,11 +534,11 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
     // authoritative over weaker discovery: an invalid override should surface
     // setup guidance instead of silently falling back to an unrelated
     // ancestor/default workspace.
-    if let Ok(root) = env::var("KM_REPO_TASKS_ROOT") {
+    if let Ok(root) = env::var("PIVAN_WORKSPACE_ROOT") {
         if !root.trim().is_empty() {
             let configured = PathBuf::from(root);
             return resolve_workspace_root(&configured)
-                .map_err(|err| format!("KM_REPO_TASKS_ROOT is set but invalid: {}", err));
+                .map_err(|err| format!("PIVAN_WORKSPACE_ROOT is set but invalid: {}", err));
         }
     }
 
@@ -559,7 +559,7 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
 
     // 5. Common development location fallback for Finder/Spotlight launches
     if let Ok(home) = env::var("HOME") {
-        candidates.push(PathBuf::from(home).join("IdeaProjects/km-repo-tasks"));
+        candidates.push(PathBuf::from(home).join("IdeaProjects/pivan-workspace"));
     }
 
     // Deduplicate and check each candidate
@@ -572,7 +572,10 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
         }
     }
 
-    Err("Could not resolve km-repo-tasks workspace root. Set KM_REPO_TASKS_ROOT environment variable.".to_string())
+    Err(
+        "Could not resolve Pivan workspace root. Set PIVAN_WORKSPACE_ROOT environment variable."
+            .to_string(),
+    )
 }
 
 pub(crate) fn ensure_workspace_path(
@@ -1540,7 +1543,7 @@ fn resolve_workspace_root(start_dir: &Path) -> Result<PathBuf, String> {
     }
 
     Err(format!(
-        "Could not resolve km-repo-tasks workspace root from {}",
+        "Could not resolve Pivan workspace root from {}",
         start_dir.display()
     ))
 }
@@ -2017,19 +2020,19 @@ mod tests {
     #[test]
     fn test_current_workspace_root_treats_invalid_env_as_authoritative() {
         let _guard = crate::test_support::env_guard();
-        let previous = env::var_os("KM_REPO_TASKS_ROOT");
-        env::set_var("KM_REPO_TASKS_ROOT", "/definitely/not/a/pivan/workspace");
+        let previous = env::var_os("PIVAN_WORKSPACE_ROOT");
+        env::set_var("PIVAN_WORKSPACE_ROOT", "/definitely/not/a/pivan/workspace");
 
         let result = current_workspace_root();
 
         match previous {
-            Some(value) => env::set_var("KM_REPO_TASKS_ROOT", value),
-            None => env::remove_var("KM_REPO_TASKS_ROOT"),
+            Some(value) => env::set_var("PIVAN_WORKSPACE_ROOT", value),
+            None => env::remove_var("PIVAN_WORKSPACE_ROOT"),
         }
         assert!(result.is_err());
         assert!(result
             .unwrap_err()
-            .contains("KM_REPO_TASKS_ROOT is set but invalid"));
+            .contains("PIVAN_WORKSPACE_ROOT is set but invalid"));
     }
 
     // -----------------------------------------------------------------------
@@ -2414,8 +2417,8 @@ mod tests {
     #[test]
     fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
         let _guard = crate::test_support::env_guard();
-        let previous_env = env::var_os("KM_REPO_TASKS_ROOT");
-        env::remove_var("KM_REPO_TASKS_ROOT");
+        let previous_env = env::var_os("PIVAN_WORKSPACE_ROOT");
+        env::remove_var("PIVAN_WORKSPACE_ROOT");
         clear_runtime_workspace_root();
 
         let dir = tempfile::tempdir().unwrap();
@@ -2442,8 +2445,8 @@ mod tests {
 
         clear_runtime_workspace_root();
         match previous_env {
-            Some(value) => env::set_var("KM_REPO_TASKS_ROOT", value),
-            None => env::remove_var("KM_REPO_TASKS_ROOT"),
+            Some(value) => env::set_var("PIVAN_WORKSPACE_ROOT", value),
+            None => env::remove_var("PIVAN_WORKSPACE_ROOT"),
         }
     }
 
@@ -2775,8 +2778,8 @@ mod tests {
         let _home = crate::test_support::HomeGuard::set(home.path());
 
         // Ensure no env override and no leftover runtime selection from other tests.
-        let previous_env = env::var_os("KM_REPO_TASKS_ROOT");
-        env::remove_var("KM_REPO_TASKS_ROOT");
+        let previous_env = env::var_os("PIVAN_WORKSPACE_ROOT");
+        env::remove_var("PIVAN_WORKSPACE_ROOT");
         clear_runtime_workspace_root();
 
         let workspace = home.path().join("selected-workspace");
@@ -2788,8 +2791,8 @@ mod tests {
         // Restore global state before asserting.
         clear_runtime_workspace_root();
         match previous_env {
-            Some(value) => env::set_var("KM_REPO_TASKS_ROOT", value),
-            None => env::remove_var("KM_REPO_TASKS_ROOT"),
+            Some(value) => env::set_var("PIVAN_WORKSPACE_ROOT", value),
+            None => env::remove_var("PIVAN_WORKSPACE_ROOT"),
         }
 
         assert_eq!(resolved.unwrap(), workspace);
@@ -2801,7 +2804,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let _home = crate::test_support::HomeGuard::set(home.path());
 
-        let previous_env = env::var_os("KM_REPO_TASKS_ROOT");
+        let previous_env = env::var_os("PIVAN_WORKSPACE_ROOT");
         clear_runtime_workspace_root();
 
         let selected = home.path().join("selected-workspace");
@@ -2809,14 +2812,14 @@ mod tests {
         create_current_harness_root(&selected);
         create_current_harness_root(&fallback);
         persist_workspace_selection(&selected);
-        env::set_var("KM_REPO_TASKS_ROOT", &fallback);
+        env::set_var("PIVAN_WORKSPACE_ROOT", &fallback);
 
         let resolved = current_workspace_root();
 
         clear_runtime_workspace_root();
         match previous_env {
-            Some(value) => env::set_var("KM_REPO_TASKS_ROOT", value),
-            None => env::remove_var("KM_REPO_TASKS_ROOT"),
+            Some(value) => env::set_var("PIVAN_WORKSPACE_ROOT", value),
+            None => env::remove_var("PIVAN_WORKSPACE_ROOT"),
         }
 
         assert_eq!(resolved.unwrap(), selected);
@@ -2828,8 +2831,8 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let _home = crate::test_support::HomeGuard::set(home.path());
 
-        let previous_env = env::var_os("KM_REPO_TASKS_ROOT");
-        env::remove_var("KM_REPO_TASKS_ROOT");
+        let previous_env = env::var_os("PIVAN_WORKSPACE_ROOT");
+        env::remove_var("PIVAN_WORKSPACE_ROOT");
         clear_runtime_workspace_root();
 
         // Persist a path that is not a valid workspace; hydration must skip it.
@@ -2839,8 +2842,8 @@ mod tests {
 
         clear_runtime_workspace_root();
         match previous_env {
-            Some(value) => env::set_var("KM_REPO_TASKS_ROOT", value),
-            None => env::remove_var("KM_REPO_TASKS_ROOT"),
+            Some(value) => env::set_var("PIVAN_WORKSPACE_ROOT", value),
+            None => env::remove_var("PIVAN_WORKSPACE_ROOT"),
         }
 
         assert!(!hydrated);

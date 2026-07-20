@@ -4,24 +4,24 @@ import type { GitRepoStatus } from "../types";
 
 function harnessStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {
-    repoRoot: "/workspace/km-repo-tasks",
-    displayName: "km-repo-tasks",
+    repoRoot: "/workspace/pivan-workspace",
+    displayName: "pivan-workspace",
     rootKind: "harness-control",
     rootKindLabel: "Harness control root",
-    repoName: "km-repo-tasks",
+    repoName: "pivan-workspace",
     worktreeName: null,
     branch: "main",
     upstream: "origin/main",
     aheadBy: 1,
     behindBy: 2,
     files: [
-      { path: "/workspace/km-repo-tasks/README.md", repoRelativePath: "README.md", status: "M" },
+      { path: "/workspace/pivan-workspace/README.md", repoRelativePath: "README.md", status: "M" },
       {
-        path: "/workspace/km-repo-tasks/epics/E0007/INDEX.md",
+        path: "/workspace/pivan-workspace/epics/E0007/INDEX.md",
         repoRelativePath: "epics/E0007/INDEX.md",
         status: "M",
       },
-      { path: "/workspace/km-repo-tasks/trace.md", repoRelativePath: "trace.md", status: "??" },
+      { path: "/workspace/pivan-workspace/trace.md", repoRelativePath: "trace.md", status: "??" },
     ],
     ...overrides,
   };
@@ -30,7 +30,7 @@ function harnessStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
 describe("buildHarnessSyncRepairPrompt", () => {
   it("renders bounded harness diagnostics and safety instructions", () => {
     const prompt = buildHarnessSyncRepairPrompt({
-      workspaceRoot: "/workspace/km-repo-tasks",
+      workspaceRoot: "/workspace/pivan-workspace",
       statuses: [harnessStatus()],
       indicator: {
         visible: true,
@@ -42,8 +42,8 @@ describe("buildHarnessSyncRepairPrompt", () => {
       changedFileLimit: 2,
     });
 
-    expect(prompt).toContain("Workspace root: /workspace/km-repo-tasks");
-    expect(prompt).toContain("Harness repo/root: km-repo-tasks (/workspace/km-repo-tasks)");
+    expect(prompt).toContain("Workspace root: /workspace/pivan-workspace");
+    expect(prompt).toContain("Harness repo/root: pivan-workspace (/workspace/pivan-workspace)");
     expect(prompt).toContain("Ahead by: 1");
     expect(prompt).toContain("Behind by: 2");
     expect(prompt).toContain("Toolbar indicator: Git ⇅ 1/2");

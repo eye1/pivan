@@ -239,9 +239,9 @@ describe("kanbanScheduler", () => {
       deadline: "2026-06-05 10:30",
     });
 
-    expect(prompt).toContain("For workspace-repo (`km-repo-tasks`) source changes");
+    expect(prompt).toContain("For workspace-repo (`pivan-workspace`) source changes");
     expect(prompt).toContain(
-      "pivan-harness task-worktree --repo km-repo-tasks --branch <branch> --base origin/main",
+      "pivan-harness task-worktree --repo pivan-workspace --branch <branch> --base origin/main",
     );
     expect(prompt).toContain("app-owned canonical worktree");
     expect(prompt).toContain("`--allow-dirty-primary`");

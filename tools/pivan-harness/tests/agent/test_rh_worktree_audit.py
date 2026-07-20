@@ -34,7 +34,7 @@ def init_workspace(root: Path) -> None:
 def test_unregistered_empty_directory_never_inherits_parent_git_state(tmp_path: Path):
     workspace = tmp_path / "workspace"
     init_workspace(workspace)
-    legacy_repo = workspace / "repos/_worktrees/km-repo-tasks"
+    legacy_repo = workspace / "repos/_worktrees/pivan-workspace"
     registered = legacy_repo / "t123-active"
     residual = legacy_repo / "task"
     legacy_repo.mkdir(parents=True)
@@ -48,7 +48,7 @@ def test_unregistered_empty_directory_never_inherits_parent_git_state(tmp_path: 
     residual_file.write_text("preserve for explicit resolution\n")
     (workspace / "untracked-parent-file").write_text("must not leak into residual status\n")
     env = os.environ.copy()
-    env["KM_REPO_TASKS_ROOT"] = str(workspace)
+    env["PIVAN_WORKSPACE_ROOT"] = str(workspace)
     env["PIVAN_WORKTREE_ROOT"] = str(tmp_path / "canonical")
 
     result = subprocess.run(
@@ -98,7 +98,7 @@ def test_external_canonical_repository_is_registered_and_cleanup_is_qualified(tm
     env = os.environ.copy()
     env.update(
         {
-            "KM_REPO_TASKS_ROOT": str(workspace),
+            "PIVAN_WORKSPACE_ROOT": str(workspace),
             "PIVAN_REPOSITORIES_ROOT": str(repositories_root),
             "PIVAN_WORKTREE_ROOT": str(canonical_root),
         }
@@ -128,10 +128,10 @@ def test_external_canonical_repository_is_registered_and_cleanup_is_qualified(tm
 def test_migration_plan_is_read_only_and_reports_unregistered_blocker(tmp_path: Path):
     workspace = tmp_path / "workspace"
     init_workspace(workspace)
-    residual = workspace / "repos/_worktrees/km-repo-tasks/task"
+    residual = workspace / "repos/_worktrees/pivan-workspace/task"
     residual.mkdir(parents=True)
     env = os.environ.copy()
-    env["KM_REPO_TASKS_ROOT"] = str(workspace)
+    env["PIVAN_WORKSPACE_ROOT"] = str(workspace)
     env["PIVAN_WORKTREE_ROOT"] = str(tmp_path / "canonical")
 
     result = subprocess.run(

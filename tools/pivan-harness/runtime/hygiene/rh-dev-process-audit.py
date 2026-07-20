@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_WORKSPACE = Path(__file__).resolve().parents[2]
-WORKSPACE = Path(os.environ.get("KM_REPO_TASKS_ROOT", str(SCRIPT_WORKSPACE))).resolve()
+WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", str(SCRIPT_WORKSPACE))).resolve()
 APP_WORKTREES_ROOT = Path(
     os.environ.get(
         "PIVAN_WORKTREE_ROOT",

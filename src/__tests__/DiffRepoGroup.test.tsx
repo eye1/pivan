@@ -144,7 +144,7 @@ describe("DiffRepoGroup", () => {
   it("shows commit action when repo allows it", () => {
     render(
       <DiffRepoGroup
-        label="km-repo-tasks (harness)"
+        label="pivan-workspace (harness)"
         repoStatus={{ ...repoStatus, repoRoot: "/ws" }}
         selectedDiffPath={null}
         isExpanded={true}
@@ -161,7 +161,7 @@ describe("DiffRepoGroup", () => {
   it("opens selected-file commit modal and validates message before confirming", () => {
     render(
       <DiffRepoGroup
-        label="km-repo-tasks (harness)"
+        label="pivan-workspace (harness)"
         repoStatus={{ ...repoStatus, repoRoot: "/ws" }}
         selectedDiffPath={null}
         isExpanded={true}
@@ -173,7 +173,7 @@ describe("DiffRepoGroup", () => {
       />,
     );
 
-    fireEvent.click(screen.getByLabelText("Commit selected files in km-repo-tasks (harness)"));
+    fireEvent.click(screen.getByLabelText("Commit selected files in pivan-workspace (harness)"));
 
     expect(screen.getByRole("dialog", { name: "Commit selected harness files" })).toBeDefined();
     expect(screen.getByDisplayValue("wip: commit selected harness files")).toBeDefined();
@@ -187,7 +187,7 @@ describe("DiffRepoGroup", () => {
     const onCommitSelected = vi.fn().mockResolvedValue("selected ok");
     render(
       <DiffRepoGroup
-        label="km-repo-tasks (harness)"
+        label="pivan-workspace (harness)"
         repoStatus={{ ...repoStatus, repoRoot: "/ws" }}
         selectedDiffPath={null}
         isExpanded={true}
@@ -199,7 +199,7 @@ describe("DiffRepoGroup", () => {
       />,
     );
 
-    fireEvent.click(screen.getByLabelText("Commit selected files in km-repo-tasks (harness)"));
+    fireEvent.click(screen.getByLabelText("Commit selected files in pivan-workspace (harness)"));
     fireEvent.click(screen.getByLabelText(/ai-mvps\/new.txt/));
     fireEvent.change(screen.getByLabelText("Commit message"), {
       target: { value: "wip: selected files" },

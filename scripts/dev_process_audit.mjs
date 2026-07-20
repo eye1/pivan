@@ -141,7 +141,7 @@ function main() {
   const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
   const harnessRoot = resolve(
     options.harnessRoot ||
-      process.env.KM_REPO_TASKS_ROOT ||
+      process.env.PIVAN_WORKSPACE_ROOT ||
       findHarnessRoot(repoRoot) ||
       resolve(repoRoot, "../.."),
   );

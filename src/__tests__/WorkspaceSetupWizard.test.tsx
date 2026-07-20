@@ -61,13 +61,13 @@ const cloneRemoteOptions = [
   {
     id: "ssh",
     label: "SSH (default)",
-    remote: "git@github.com:OWNER/km-repo-tasks.git",
+    remote: "git@github.com:OWNER/pivan-workspace.git",
     isDefault: true,
   },
   {
     id: "https",
     label: "HTTPS",
-    remote: "https://github.com/OWNER/km-repo-tasks.git",
+    remote: "https://github.com/OWNER/pivan-workspace.git",
     isDefault: false,
   },
 ];
@@ -88,13 +88,13 @@ const selectedWorkspaceSetupState = {
     ],
     errors: [],
   },
-  recommendedPath: "/Users/dev/IdeaProjects/km-repo-tasks",
-  cloneRemote: "git@github.com:OWNER/km-repo-tasks.git",
+  recommendedPath: "/Users/dev/IdeaProjects/pivan-workspace",
+  cloneRemote: "git@github.com:OWNER/pivan-workspace.git",
   cloneCommand: [
     "git",
     "clone",
-    "git@github.com:OWNER/km-repo-tasks.git",
-    "/Users/dev/IdeaProjects/km-repo-tasks",
+    "git@github.com:OWNER/pivan-workspace.git",
+    "/Users/dev/IdeaProjects/pivan-workspace",
   ],
   cloneRemoteOptions,
 };
@@ -194,13 +194,13 @@ const setupState = {
   hasWorkspace: false,
   workspaceRoot: null,
   validation: null,
-  recommendedPath: "/Users/dev/IdeaProjects/km-repo-tasks",
-  cloneRemote: "git@github.com:OWNER/km-repo-tasks.git",
+  recommendedPath: "/Users/dev/IdeaProjects/pivan-workspace",
+  cloneRemote: "git@github.com:OWNER/pivan-workspace.git",
   cloneCommand: [
     "git",
     "clone",
-    "git@github.com:OWNER/km-repo-tasks.git",
-    "/Users/dev/IdeaProjects/km-repo-tasks",
+    "git@github.com:OWNER/pivan-workspace.git",
+    "/Users/dev/IdeaProjects/pivan-workspace",
   ],
   cloneRemoteOptions,
 };
@@ -487,7 +487,7 @@ describe("WorkspaceSetupWizard", () => {
     expect(await screen.findByText("Install Pivan.pkg")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open installer docs" }));
     expect(mockOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/OWNER/repohub-gui#new-machine-install-with-km-repo-tasks",
+      "https://github.com/OWNER/repohub-gui#new-machine-install-with-pivan-workspace",
     );
   });
 
@@ -529,7 +529,7 @@ describe("WorkspaceSetupWizard", () => {
     expect(cloneButton).toBeDisabled();
     expect(screen.getByLabelText("Clone target path")).toHaveValue(setupState.recommendedPath);
     expect(screen.getByLabelText("Clone command preview")).toHaveTextContent(
-      "git clone git@github.com:OWNER/km-repo-tasks.git /Users/dev/IdeaProjects/km-repo-tasks",
+      "git clone git@github.com:OWNER/pivan-workspace.git /Users/dev/IdeaProjects/pivan-workspace",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Choose parent folder…" }));
@@ -676,9 +676,9 @@ describe("WorkspaceSetupWizard", () => {
   it("keeps clone confirmation disabled when the reviewed target has errors", async () => {
     mockPrepareWorkspaceClone.mockResolvedValue({
       remote: setupState.cloneRemote,
-      targetPath: "/tmp/km-repo-tasks",
+      targetPath: "/tmp/pivan-workspace",
       parentPath: "/tmp",
-      command: ["git", "clone", setupState.cloneRemote, "/tmp/km-repo-tasks"],
+      command: ["git", "clone", setupState.cloneRemote, "/tmp/pivan-workspace"],
       canClone: false,
       targetExists: true,
       errors: ["Target path already exists; select it instead of cloning."],

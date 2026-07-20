@@ -10,7 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const INSTALL_DOCS_URL: &str =
-    "https://github.com/OWNER/km-repo-tasks/blob/main/docs/install-new-machine.md";
+    "https://github.com/OWNER/pivan-workspace/blob/main/docs/install-new-machine.md";
 const GITHUB_SSH_DOCS_URL: &str =
     "https://docs.github.com/en/authentication/connecting-to-github-with-ssh";
 const GITHUB_KEYCHAIN_DOCS_URL: &str =
@@ -20,7 +20,7 @@ const PI_CLI_DOCS_URL: &str = "https://pi.dev/docs/latest#quick-start";
 const PI_PROVIDERS_DOCS_URL: &str = "https://pi.dev/docs/latest/providers";
 const PI_SETTINGS_DOCS_URL: &str = "https://pi.dev/docs/latest/settings";
 const UNIFIED_INSTALLER_DOCS_URL: &str =
-    "https://github.com/OWNER/repohub-gui#new-machine-install-with-km-repo-tasks";
+    "https://github.com/OWNER/repohub-gui#new-machine-install-with-pivan-workspace";
 
 /// Canonical manual Pi install command for Terminal remediation.
 const PI_INSTALL_COMMAND: &str = "curl -fsSL https://pi.dev/install.sh | sh";
@@ -457,7 +457,7 @@ fn check_git() -> PrerequisiteCheckResult {
             "Git",
             "required",
             "failed",
-            "Git is required to clone km-repo-tasks and keep task state synced. Install Pivan.pkg can launch the Apple Command Line Tools installer prompt for Git, then you can retry checks.",
+            "Git is required to clone pivan-workspace and keep task state synced. Install Pivan.pkg can launch the Apple Command Line Tools installer prompt for Git, then you can retry checks.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("xcode-select --install"),
@@ -972,10 +972,10 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
             "Harness validation",
             "required",
             "pending",
-            "Connect or validate a km-repo-tasks workspace before running harness validation.",
+            "Connect or validate a Pivan workspace before running harness validation.",
             None,
             None,
-            Some("Select an existing km-repo-tasks folder or confirm the workspace clone flow"),
+            Some("Select an existing pivan-workspace folder or confirm the workspace clone flow"),
             Some(INSTALL_DOCS_URL),
             true,
         );
@@ -1010,7 +1010,7 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
             "Harness validation",
             "required",
             "passed",
-            "The selected km-repo-tasks workspace passed the Pivan harness validation script.",
+            "The selected Pivan workspace passed the Pivan harness validation script.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,

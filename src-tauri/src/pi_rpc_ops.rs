@@ -3592,7 +3592,7 @@ mod tests {
                     },
                     {
                         "type": "text",
-                        "text": "This repo is **`km-repo-tasks`**: an AI-operated engineering workspace / task hub.\n\n- `epics/` — larger bodies of work\n- `.agents/skills/` — operational workflows"
+                        "text": "This repo is **`pivan-workspace`**: an AI-operated engineering workspace / task hub.\n\n- `epics/` — larger bodies of work\n- `.agents/skills/` — operational workflows"
                     }
                 ]
             }
@@ -4147,7 +4147,7 @@ mod tests {
         fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
         fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
         fs::write(workspace.join("README.md"), "# test\n").unwrap();
-        let _root = EnvVarGuard::set("KM_REPO_TASKS_ROOT", &workspace);
+        let _root = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &workspace);
 
         let path = build_kanban_session_path(
             workspace
@@ -4177,7 +4177,7 @@ mod tests {
         fs::create_dir_all(workspace.join("epics")).unwrap();
         fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
         fs::write(workspace.join("README.md"), "# test\n").unwrap();
-        let _root = EnvVarGuard::set("KM_REPO_TASKS_ROOT", &workspace);
+        let _root = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &workspace);
 
         let err = build_kanban_session_path("notes/not-a-task", "workflow-1", 1).unwrap_err();
 

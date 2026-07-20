@@ -381,7 +381,7 @@ export async function startFileWatcherListener(
     // Only run the startup harness git cleanup once a workspace is resolved.
     // Scheduling it before workspace selection (e.g. first run on a fresh
     // machine) makes the backend fail to resolve the workspace root and surfaces
-    // a scary "Could not resolve km-repo-tasks workspace root" error banner.
+    // a scary "Could not resolve Pivan workspace root" error banner.
     const startupWorkspaceRoot = getState().workspace.summary?.root ?? null;
     if (startupWorkspaceRoot) {
       void requestStaleDevProcessCleanup(dispatch, startupWorkspaceRoot, {

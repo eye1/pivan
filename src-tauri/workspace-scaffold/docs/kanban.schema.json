@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/spletnik/km-repo-tasks/blob/main/docs/kanban.schema.json",
+  "$id": "https://github.com/spletnik/pivan-workspace/blob/main/docs/kanban.schema.json",
   "title": "Pivan Kanban operational state",
   "type": "object",
   "additionalProperties": false,

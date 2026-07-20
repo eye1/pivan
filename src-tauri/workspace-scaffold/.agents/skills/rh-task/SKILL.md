@@ -124,7 +124,7 @@ For tasks with a technical specification, the coder may deviate from proposed fi
 
 ### Worktree topology
 
-Keep the primary workspace checkout on `main` for operational task-state sync. This is mandatory for every repo-changing task, including changes to `km-repo-tasks` itself. Do not perform feature-branch implementation or create feature branches in the primary checkout.
+Keep the primary workspace checkout on `main` for operational task-state sync. This is mandatory for every repo-changing task, including changes to `pivan-workspace` itself. Do not perform feature-branch implementation or create feature branches in the primary checkout.
 
 For reviewed deliverable changes, create/use a task-scoped Git worktree under the app-owned root, defaulting on macOS to `~/Library/Application Support/com.pivan.app/worktrees/<repo>/<task-or-branch>`. Use `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>` so repository and branch segments are normalized collision-safely, markers are created before content, and absolute paths are passed to Git. `PIVAN_WORKTREE_ROOT` and `--root` are supported overrides. `--repo <repo-name>` resolves workspace-catalog source clones. For this primary workspace repo, use `pivan-harness task-worktree --repo-path <absolute-primary-workspace-checkout> --branch <feature-branch>`; never run `git checkout -b` or `git switch -c` from the primary workspace checkout. `--allow-dirty-primary` is limited to classified operational/task-state dirt; unexplained dirt remains a stop.
 

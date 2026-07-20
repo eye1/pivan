@@ -346,8 +346,8 @@ while [ $# -gt 0 ]; do
 done
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd -P)
-if [ -z "$HARNESS_ROOT" ] && [ -n "${KM_REPO_TASKS_ROOT:-}" ]; then
-  HARNESS_ROOT=$(abspath "$KM_REPO_TASKS_ROOT")
+if [ -z "$HARNESS_ROOT" ] && [ -n "${PIVAN_WORKSPACE_ROOT:-}" ]; then
+  HARNESS_ROOT=$(abspath "$PIVAN_WORKSPACE_ROOT")
 fi
 if [ -z "$HARNESS_ROOT" ]; then
   if HARNESS_ROOT=$(find_harness_root "$(pwd -P)"); then
@@ -355,7 +355,7 @@ if [ -z "$HARNESS_ROOT" ]; then
   elif HARNESS_ROOT=$(find_harness_root "$SCRIPT_DIR"); then
     :
   else
-    fail "harness root could not be inferred; pass --harness-root /path/to/workspace or set KM_REPO_TASKS_ROOT"
+    fail "harness root could not be inferred; pass --harness-root /path/to/workspace or set PIVAN_WORKSPACE_ROOT"
   fi
 fi
 if [ -z "$REPO_NAME" ] && [ -n "$PRIMARY_REPO" ]; then

@@ -249,13 +249,13 @@ describe("describeWorkspaceCiIndicator", () => {
     const view = describeWorkspaceCiIndicator(
       record({
         source: "harness-control",
-        repository: "OWNER/km-repo-tasks",
+        repository: "OWNER/pivan-workspace",
         branch: "main",
         state: "pending",
         summary: "Harness/control CI running",
         runId: 42,
         runName: "Harness Guardrails",
-        runUrl: "https://github.com/OWNER/km-repo-tasks/actions/runs/42",
+        runUrl: "https://github.com/OWNER/pivan-workspace/actions/runs/42",
       }),
     );
 
@@ -263,7 +263,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.navigationTarget).toEqual({
       kind: "current-run",
       label: "Open current run",
-      url: "https://github.com/OWNER/km-repo-tasks/actions/runs/42",
+      url: "https://github.com/OWNER/pivan-workspace/actions/runs/42",
     });
     expect(view.tooltip).toContain("Harness/control CI: Harness/control CI running");
   });

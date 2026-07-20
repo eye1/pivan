@@ -25,7 +25,7 @@ from repository_paths import repository_path  # noqa: E402
 from worktree_paths import canonical_root, worktree_path  # noqa: E402
 
 SCRIPT_WORKSPACE = Path(__file__).resolve().parents[2]
-WORKSPACE = Path(os.environ.get("KM_REPO_TASKS_ROOT", str(SCRIPT_WORKSPACE))).resolve()
+WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", str(SCRIPT_WORKSPACE))).resolve()
 APP_WORKTREES_ROOT = canonical_root()
 LEGACY_WORKTREES_ROOT = WORKSPACE / "repos" / "_worktrees"
 TASK_ID_RE = re.compile(r"\bT\d{3}\b", re.IGNORECASE)
@@ -122,7 +122,7 @@ def discover_worktrees(root: Path) -> list[tuple[str, Path]]:
 
 
 def primary_repo_for(repo_name: str) -> Path | None:
-    if repo_name == WORKSPACE.name or repo_name == "km-repo-tasks":
+    if repo_name == WORKSPACE.name or repo_name == "pivan-workspace":
         return WORKSPACE
     candidate = repository_path(repo_name)
     if candidate.exists():

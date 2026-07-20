@@ -5,7 +5,7 @@ export function makeWorkspaceCiMonitorRecord(
 ): WorkspaceCiMonitorRecord {
   return {
     source: "harness-control",
-    repository: "acme/km-repo-tasks",
+    repository: "acme/pivan-workspace",
     branch: "main",
     state: "passed",
     summary: "ok",

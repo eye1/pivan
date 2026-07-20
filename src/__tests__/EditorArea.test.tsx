@@ -222,10 +222,10 @@ function renderEditorArea(store = createTestStore()) {
 function harnessGitStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {
     repoRoot: "/ws",
-    displayName: "km-repo-tasks",
+    displayName: "pivan-workspace",
     rootKind: "harness-control",
     rootKindLabel: "Harness control root",
-    repoName: "km-repo-tasks",
+    repoName: "pivan-workspace",
     worktreeName: null,
     branch: "main",
     upstream: "origin/main",
@@ -733,14 +733,14 @@ describe("EditorArea component", () => {
       recordsByTaskPath: {},
       workspaceHealth: {
         source: "harness-control",
-        repository: "OWNER/km-repo-tasks",
+        repository: "OWNER/pivan-workspace",
         branch: "main",
         state: "pending",
         summary: "Harness/control CI running: Harness Guardrails",
         checkedAt: "2026-06-19T00:01:00Z",
         runId: 42,
         runName: "Harness Guardrails",
-        runUrl: "https://github.com/OWNER/km-repo-tasks/actions/runs/42",
+        runUrl: "https://github.com/OWNER/pivan-workspace/actions/runs/42",
         headSha: "abc123",
         failingChecks: [],
         pendingChecks: [
@@ -764,17 +764,19 @@ describe("EditorArea component", () => {
     });
     expect(ciButton).toHaveTextContent("CI …");
     expect(ciButton).toHaveClass("workspace-ci-indicator--pending");
-    expect(ciButton.getAttribute("title")).toContain("Repository/branch: OWNER/km-repo-tasks@main");
+    expect(ciButton.getAttribute("title")).toContain(
+      "Repository/branch: OWNER/pivan-workspace@main",
+    );
     expect(ciButton.getAttribute("title")).toContain(
       "Run/check: Harness Guardrails #42 · Harness Guardrails",
     );
     expect(ciButton.getAttribute("title")).toContain(
-      "Navigation: Open current run: https://github.com/OWNER/km-repo-tasks/actions/runs/42",
+      "Navigation: Open current run: https://github.com/OWNER/pivan-workspace/actions/runs/42",
     );
 
     fireEvent.click(ciButton);
     expect(mockCiIndicatorOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/OWNER/km-repo-tasks/actions/runs/42",
+      "https://github.com/OWNER/pivan-workspace/actions/runs/42",
     );
   });
 
@@ -785,14 +787,14 @@ describe("EditorArea component", () => {
       recordsByTaskPath: {},
       workspaceHealth: {
         source: "harness-control",
-        repository: "OWNER/km-repo-tasks",
+        repository: "OWNER/pivan-workspace",
         branch: "main",
         state: "failed",
         summary: "Harness/control CI failed: Harness Guardrails",
         checkedAt: "2026-06-19T00:01:00Z",
         runId: 42,
         runName: "Harness Guardrails",
-        runUrl: "https://github.com/OWNER/km-repo-tasks/actions/runs/42",
+        runUrl: "https://github.com/OWNER/pivan-workspace/actions/runs/42",
         headSha: "abc123",
         failingChecks: [
           {
@@ -817,12 +819,12 @@ describe("EditorArea component", () => {
     expect(ciButton).toHaveTextContent("CI !");
     expect(ciButton).toHaveClass("workspace-ci-indicator--danger");
     expect(ciButton.getAttribute("title")).toContain(
-      "Navigation: Open repository Actions: https://github.com/OWNER/km-repo-tasks/actions",
+      "Navigation: Open repository Actions: https://github.com/OWNER/pivan-workspace/actions",
     );
 
     fireEvent.click(ciButton);
     expect(mockCiIndicatorOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/OWNER/km-repo-tasks/actions",
+      "https://github.com/OWNER/pivan-workspace/actions",
     );
   });
 

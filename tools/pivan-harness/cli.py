@@ -76,7 +76,7 @@ def find_workspace(start: Path) -> Path | None:
 
 
 def resolve_workspace(explicit: str | None) -> Path:
-    candidates = [explicit, os.environ.get("PIVAN_WORKSPACE_ROOT"), os.environ.get("KM_REPO_TASKS_ROOT")]
+    candidates = [explicit, os.environ.get("PIVAN_WORKSPACE_ROOT")]
     for raw in candidates:
         if raw:
             resolved = find_workspace(Path(raw))
@@ -203,7 +203,6 @@ def main(argv: list[str] | None = None) -> int:
     env.update(
         {
             "PIVAN_WORKSPACE_ROOT": str(workspace),
-            "KM_REPO_TASKS_ROOT": str(workspace),
             "PIVAN_HARNESS_RUNTIME_ROOT": str(RUNTIME_ROOT),
             "PIVAN_HARNESS_PACKAGE_ROOT": str(PACKAGE_ROOT),
             "PIVAN_HARNESS_VERSION": version(),

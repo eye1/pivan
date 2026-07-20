@@ -76,7 +76,7 @@ export async function pickDirectory(title: string) {
 }
 
 export function pickWorkspaceRoot() {
-  return pickDirectory("Select km-repo-tasks workspace folder");
+  return pickDirectory("Select Pivan workspace folder");
 }
 
 export function validateWorkspaceRoot(path: string) {

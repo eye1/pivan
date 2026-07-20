@@ -6,7 +6,7 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
 
 1. **Create the task worktree with installed Pivan tooling** and record the printed facts before edits:
    ```bash
-   cd /path/to/km-repo-tasks
+   cd /path/to/pivan-workspace
    pivan-harness task-worktree --repo repohub-gui --branch e0007-t123-task-slug
    cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-task-slug"
    scripts/prepare_dev_checkout.sh
@@ -19,11 +19,11 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
 
 ## Scaffold-owned workspace files
 
-Tasks that touch `src-tauri/workspace-scaffold/**`, the embedded scaffold manifest, or startup/About scaffold-drift behavior use a source-first sequence. The selected maintained workspace for this flow is `/Users/eyeone/IdeaProjects/km-repo-tasks`; do not generalize the task into multi-workspace synchronization.
+Tasks that touch `src-tauri/workspace-scaffold/**`, the embedded scaffold manifest, or startup/About scaffold-drift behavior use a source-first sequence. The selected maintained workspace for this flow is the configured Pivan workspace; do not generalize the task into multi-workspace synchronization.
 
-1. **Audit first from the GUI task worktree.** Run `python3 scripts/check_workspace_scaffold_drift.py --workspace-root /Users/eyeone/IdeaProjects/km-repo-tasks --scaffold-root src-tauri/workspace-scaffold` before editing, and record whether required drift is zero or classified.
+1. **Audit first from the GUI task worktree.** Run `python3 scripts/check_workspace_scaffold_drift.py --workspace-root "$PIVAN_WORKSPACE_ROOT" --scaffold-root src-tauri/workspace-scaffold` before editing, and record whether required drift is zero or classified.
 2. **Fix the `repohub-gui` source baseline first.** Update scaffold/runtime source, docs, tests, and release-note fragments on the GUI task branch and PR. Do not patch the selected workspace as the source of truth before the GUI scaffold/source change is reviewed.
-3. **Update the selected workspace second only when needed.** If the audited change requires `/Users/eyeone/IdeaProjects/km-repo-tasks` to align with the new scaffold or policy, use a separate `km-repo-tasks` task worktree, branch, commit, and PR. The workspace PR body must point back to the GUI source PR and say why workspace alignment is required.
+3. **Update the selected workspace second only when needed.** If the audited change requires the configured Pivan workspace to align with the new scaffold or policy, use a separate workspace task worktree, branch, commit, and PR. The workspace PR body must point back to the GUI source PR and say why workspace alignment is required.
 4. **Rerun drift after source/workspace changes.** Record the final drift-script output. Required drift must be zero or explicitly classified; workspace-only extras and seeded fixture variance remain informational.
 5. **Handoff install/rebuild guidance explicitly.** A released unified installer/reinstall is required when normal operators need installer-managed runtime/scripts, launcher behavior, packaged harness behavior, or a new embedded scaffold baseline. For local verification of source/app scaffold changes without a release, use the repo-local `install-prod.sh`/`launch-prod.sh` rebuild/relaunch flow. Docs-only or workspace-only policy changes require no install action.
 
@@ -73,7 +73,7 @@ For repeatable dev smoke, launch an isolated instance from the task worktree and
 
 ```bash
 PIVAN_DEV_INSTANCE_ID=t123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
-  KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
+  PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh wait-health 60000
 ```
 

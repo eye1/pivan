@@ -115,9 +115,9 @@ describe("service invoke wrappers", () => {
     mockDialogOpen.mockResolvedValueOnce("/picked-parent");
     mockInvoke.mockResolvedValueOnce({ root: "/ws", epics: [], repos: [] });
     mockInvoke.mockResolvedValueOnce({
-      remote: "git@github.com:OWNER/km-repo-tasks.git",
+      remote: "git@github.com:OWNER/pivan-workspace.git",
       targetPath: "/ws",
-      command: ["git", "clone", "git@github.com:OWNER/km-repo-tasks.git", "/ws"],
+      command: ["git", "clone", "git@github.com:OWNER/pivan-workspace.git", "/ws"],
       canClone: true,
       errors: [],
     });
@@ -156,25 +156,25 @@ describe("service invoke wrappers", () => {
       errors: [],
     });
     await expect(pickWorkspaceRoot()).resolves.toBe("/picked-ws");
-    await expect(pickDirectory("Choose destination folder for km-repo-tasks clone")).resolves.toBe(
-      "/picked-parent",
-    );
+    await expect(
+      pickDirectory("Choose destination folder for pivan-workspace clone"),
+    ).resolves.toBe("/picked-parent");
     await expect(selectWorkspaceRoot("/ws")).resolves.toEqual({
       root: "/ws",
       epics: [],
       repos: [],
     });
     await expect(
-      prepareWorkspaceClone("/ws", "git@github.com:OWNER/km-repo-tasks.git"),
+      prepareWorkspaceClone("/ws", "git@github.com:OWNER/pivan-workspace.git"),
     ).resolves.toEqual({
-      remote: "git@github.com:OWNER/km-repo-tasks.git",
+      remote: "git@github.com:OWNER/pivan-workspace.git",
       targetPath: "/ws",
-      command: ["git", "clone", "git@github.com:OWNER/km-repo-tasks.git", "/ws"],
+      command: ["git", "clone", "git@github.com:OWNER/pivan-workspace.git", "/ws"],
       canClone: true,
       errors: [],
     });
     await expect(
-      cloneWorkspace("/ws", true, "git@github.com:OWNER/km-repo-tasks.git"),
+      cloneWorkspace("/ws", true, "git@github.com:OWNER/pivan-workspace.git"),
     ).resolves.toEqual({ root: "/ws", epics: [], repos: [] });
     await expect(prepareWorkspaceScaffold("/new-ws")).resolves.toEqual({
       targetPath: "/new-ws",
@@ -212,21 +212,21 @@ describe("service invoke wrappers", () => {
     expect(mockDialogOpen).toHaveBeenNthCalledWith(1, {
       directory: true,
       multiple: false,
-      title: "Select km-repo-tasks workspace folder",
+      title: "Select Pivan workspace folder",
     });
     expect(mockDialogOpen).toHaveBeenNthCalledWith(2, {
       directory: true,
       multiple: false,
-      title: "Choose destination folder for km-repo-tasks clone",
+      title: "Choose destination folder for pivan-workspace clone",
     });
     expect(mockInvoke).toHaveBeenNthCalledWith(5, "select_workspace_root", { path: "/ws" });
     expect(mockInvoke).toHaveBeenNthCalledWith(6, "prepare_workspace_clone", {
       targetPath: "/ws",
-      remote: "git@github.com:OWNER/km-repo-tasks.git",
+      remote: "git@github.com:OWNER/pivan-workspace.git",
     });
     expect(mockInvoke).toHaveBeenNthCalledWith(7, "clone_workspace", {
       targetPath: "/ws",
-      remote: "git@github.com:OWNER/km-repo-tasks.git",
+      remote: "git@github.com:OWNER/pivan-workspace.git",
       confirmed: true,
     });
     expect(mockInvoke).toHaveBeenNthCalledWith(8, "prepare_workspace_scaffold", {

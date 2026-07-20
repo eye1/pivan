@@ -5,8 +5,8 @@ cd "$(dirname "$0")"
 
 export PATH="$PATH:/Users/eyeone/.cargo/bin"
 
-if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
-  export KM_REPO_TASKS_ROOT="$HOME/IdeaProjects/km-repo-tasks"
+if [ -z "${PIVAN_WORKSPACE_ROOT:-}" ]; then
+  export PIVAN_WORKSPACE_ROOT="$HOME/IdeaProjects/pivan-workspace"
 fi
 
 echo "━━━ Python script tests ━━━"

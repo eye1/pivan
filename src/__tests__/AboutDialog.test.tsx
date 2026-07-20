@@ -170,7 +170,7 @@ describe("AboutDialog", () => {
           outputSummary:
             "checked 8 template-owned harness file(s); changed: AGENTS.md; 2 workspace-side extra file(s) ignored as informational; sample: local.md",
           remediationCommand: "Update the workspace harness files from the current scaffold",
-          docsUrl: "https://github.com/OWNER/repohub-gui#new-machine-install-with-km-repo-tasks",
+          docsUrl: "https://github.com/OWNER/repohub-gui#new-machine-install-with-pivan-workspace",
         },
       ],
     });

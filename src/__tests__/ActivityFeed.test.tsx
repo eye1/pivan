@@ -1067,7 +1067,7 @@ describe("ActivityFeed", () => {
         type: "text",
         ts: 1,
         delta:
-          "Open [external](https://example.com), [workspace](epics/E0007/README.md), and [file](file:///Users/eyeone/IdeaProjects/km-repo-tasks/README.md).",
+          "Open [external](https://example.com), [workspace](epics/E0007/README.md), and [file](file:///Users/eyeone/IdeaProjects/pivan-workspace/README.md).",
       },
     ];
 
@@ -1082,7 +1082,7 @@ describe("ActivityFeed", () => {
     expect(onOpenMarkdownLink).toHaveBeenNthCalledWith(2, "epics/E0007/README.md");
     expect(onOpenMarkdownLink).toHaveBeenNthCalledWith(
       3,
-      "file:///Users/eyeone/IdeaProjects/km-repo-tasks/README.md",
+      "file:///Users/eyeone/IdeaProjects/pivan-workspace/README.md",
     );
   });
 

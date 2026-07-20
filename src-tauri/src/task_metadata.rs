@@ -518,13 +518,13 @@ mod tests {
     fn test_deserializes_schema_v1_multi_repo_multi_pr_shape() {
         let content = canonical_kanban(serde_json::json!([
             {
-                "name": "km-repo-tasks",
+                "name": "pivan-workspace",
                 "baseBranch": "main",
                 "featureBranch": "task/t542",
                 "deployTarget": null,
                 "pullRequests": [{
                     "number": 120,
-                    "url": "https://github.com/spletnik/km-repo-tasks/pull/120",
+                    "url": "https://github.com/spletnik/pivan-workspace/pull/120",
                     "state": "open",
                     "ci": "pending",
                     "taskLink": "epics/E0007/T542/checklist.md"

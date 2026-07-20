@@ -56,7 +56,7 @@ def test_explicit_workspace_wins_over_environment(tmp_path: Path):
     explicit = workspace(tmp_path / "explicit")
     other = workspace(tmp_path / "other")
     env = os.environ.copy()
-    env["KM_REPO_TASKS_ROOT"] = str(other)
+    env["PIVAN_WORKSPACE_ROOT"] = str(other)
     result = run("--workspace", str(explicit), "doctor", "--json", env=env)
 
     assert json.loads(result.stdout)["workspace"] == str(explicit)

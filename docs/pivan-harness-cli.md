@@ -9,7 +9,7 @@ Pivan owns and distributes the operational harness implementation. Workspaces ow
 Examples:
 
 ```bash
-pivan-harness --workspace /path/to/km-repo-tasks lock epics/E0007-task/T001-task/.lock
+pivan-harness --workspace /path/to/pivan-workspace lock epics/E0007-task/T001-task/.lock
 pivan-harness checklist verify epics/E0007-task/T001-task/checklist.md
 pivan-harness trace append epics/E0007-task/T001-task/trace.md --bullet "Recorded validation."
 pivan-harness create-epic ai-training --title "AI Training" --kind initiative --goal-file /tmp/goal.md --why-file /tmp/why.md --scope-file /tmp/scope.md --json
@@ -20,7 +20,7 @@ pivan-harness task-pr --repo /path/to/source-worktree --title "T001 — Change" 
 pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T001-task/checklist.md
 ```
 
-The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `KM_REPO_TASKS_ROOT`, and `PIVAN_HARNESS_RUNTIME_ROOT` for bundled helpers.
+The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_WORKSPACE_ROOT`, and `PIVAN_HARNESS_RUNTIME_ROOT` for bundled helpers.
 
 ## Canonical package layout
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check app workspace scaffold files against a canonical km-repo-tasks checkout.
+"""Check app workspace scaffold files against a canonical Pivan workspace checkout.
 
 The check is intentionally scoped to reusable harness files that a fresh Pivan
 workspace should inherit. Live workspace indexes, seeded E0001 fixtures, and
@@ -75,7 +75,7 @@ def main() -> int:
         "--workspace-root",
         required=True,
         type=Path,
-        help="Canonical km-repo-tasks workspace to compare against",
+        help="Canonical Pivan workspace to compare against",
     )
     parser.add_argument(
         "--scaffold-root",

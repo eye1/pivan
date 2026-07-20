@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate km-repo-tasks harness markdown consistency.
+"""Validate pivan-workspace harness markdown consistency.
 
 Read-only guardrail for CI and local checks. It validates:
 - core harness files exist and are non-empty

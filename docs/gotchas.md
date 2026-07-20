@@ -52,7 +52,7 @@ PY
 **Dev memory profiling:** dev builds include React/Vite dev overhead and the Redux action log by default. For memory profiling that should approximate production more closely, launch dev with action logging disabled at store creation:
 
 ```bash
-VITE_PIVAN_STATE_LOG_DEFAULT=off KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
+VITE_PIVAN_STATE_LOG_DEFAULT=off PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 ```
 
 Runtime overrides still work after restart: `localStorage.setItem("pivan.state-log", "force-on")` or `"force-off"`.
@@ -102,7 +102,7 @@ Runtime overrides still work after restart: `localStorage.setItem("pivan.state-l
 pkill -f "/tmp/pivan-tauri-dev-<instance>.json" 2>/dev/null
 lsof -ti:<vite-port> | xargs kill -9
 # Then start:
-KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
+PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 ```
 
 **Accumulated stale smoke/dev servers:** Review the process audit before cleanup. The helper groups Pivan npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, current-task/locked/non-closed task groups, and refuses ambiguous groups. Cleanup requires an explicit execute flag and never uses broad repository-name `pkill` patterns.

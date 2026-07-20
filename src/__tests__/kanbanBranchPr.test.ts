@@ -94,21 +94,21 @@ describe("kanban branch/PR snapshots", () => {
         repositories: [
           repository,
           {
-            name: "km-repo-tasks",
+            name: "pivan-workspace",
             baseBranch: "main",
             featureBranch: "task/t145",
             deployTarget: null,
             pullRequests: [
               {
                 number: 120,
-                url: "https://github.com/spletnik/km-repo-tasks/pull/120",
+                url: "https://github.com/spletnik/pivan-workspace/pull/120",
                 state: "open",
                 ci: "pending",
                 taskLink: "epics/E0007/T145/checklist.md",
               },
               {
                 number: 121,
-                url: "https://github.com/spletnik/km-repo-tasks/pull/121",
+                url: "https://github.com/spletnik/pivan-workspace/pull/121",
                 state: "merged",
                 ci: "passed",
                 taskLink: null,
@@ -132,7 +132,7 @@ describe("kanban branch/PR snapshots", () => {
       snapshot.repositoryRecords.flatMap((repo) =>
         repo.pullRequests.map((pr) => `${repo.repoLabel}:${pr.correlationLabel}`),
       ),
-    ).toEqual(["repohub-gui:#5", "km-repo-tasks:#120", "km-repo-tasks:#121"]);
+    ).toEqual(["repohub-gui:#5", "pivan-workspace:#120", "pivan-workspace:#121"]);
     expect(snapshot.repositoryRecords[1].pullRequests.map((pr) => pr.ciLabel)).toEqual([
       "pending",
       "passed",

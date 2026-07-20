@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_PATH = Path(__file__).resolve()
-WORKSPACE = Path(os.environ.get("KM_REPO_TASKS_ROOT", str(SCRIPT_PATH.parent.parent))).resolve()
+WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", str(SCRIPT_PATH.parent.parent))).resolve()
 DEFAULT_PI_ROOT = Path.home() / ".pi" / "agent" / "sessions"
 DEFAULT_LIMIT = 20
 DEFAULT_MIN_TOOLS = 5
@@ -143,8 +143,8 @@ EPIC_PATH_RE = re.compile(r"epics/(E\d{4})-[a-z0-9-]+", re.IGNORECASE)
 def encode_workspace_root(workspace_root: Path) -> str:
     """Encode a workspace cwd into the Pi session-log directory name.
 
-    Pi encodes `/Users/eyeone/IdeaProjects/km-repo-tasks` as
-    `--Users-eyeone-IdeaProjects-km-repo-tasks--` (slashes -> `-`, wrapped in
+    Pi encodes `/Users/eyeone/IdeaProjects/pivan-workspace` as
+    `--Users-eyeone-IdeaProjects-pivan-workspace--` (slashes -> `-`, wrapped in
     double dashes). Uses `os.path.abspath` (no symlink resolution) so the
     encoded name matches the cwd string Pi was launched with.
     """

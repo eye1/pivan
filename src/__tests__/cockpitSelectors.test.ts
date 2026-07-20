@@ -221,13 +221,13 @@ describe("selectCockpitSessionFiles", () => {
   it("filters root harness/task-state edits by default while retaining repos/** paths", () => {
     const store = seedTurns(createStore(), [
       { path: "/ws/epics/E0007/T001-test/checklist.md", editCount: 2 },
-      { path: "/ws/repos/km-repo-tasks/epics/E0007/T001-test/checklist.md", editCount: 3 },
+      { path: "/ws/repos/pivan-workspace/epics/E0007/T001-test/checklist.md", editCount: 3 },
       { path: "/ws/repos/repohub-gui/src/App.tsx", editCount: 1 },
     ]);
 
     const files = selectCockpitSessionFiles(store.getState() as RootState);
     expect(files.map((file) => file.path)).toEqual([
-      "/ws/repos/km-repo-tasks/epics/E0007/T001-test/checklist.md",
+      "/ws/repos/pivan-workspace/epics/E0007/T001-test/checklist.md",
       "/ws/repos/repohub-gui/src/App.tsx",
     ]);
     expect(files.reduce((total, file) => total + file.editCount, 0)).toBe(4);
@@ -236,13 +236,13 @@ describe("selectCockpitSessionFiles", () => {
   it("can opt in to root harness/task-state edits for Cockpit Diff", () => {
     const store = seedTurns(createStore(), [
       { path: "/ws/epics/E0007/T001-test/checklist.md", editCount: 2 },
-      { path: "/ws/repos/km-repo-tasks/epics/E0007/T001-test/checklist.md", editCount: 3 },
+      { path: "/ws/repos/pivan-workspace/epics/E0007/T001-test/checklist.md", editCount: 3 },
       { path: "/ws/repos/repohub-gui/src/App.tsx", editCount: 1 },
     ]);
 
     const files = selectCockpitSessionFilesIncludingHarness(store.getState() as RootState);
     expect(files.map((file) => file.path)).toEqual([
-      "/ws/repos/km-repo-tasks/epics/E0007/T001-test/checklist.md",
+      "/ws/repos/pivan-workspace/epics/E0007/T001-test/checklist.md",
       "/ws/epics/E0007/T001-test/checklist.md",
       "/ws/repos/repohub-gui/src/App.tsx",
     ]);

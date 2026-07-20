@@ -30,7 +30,7 @@ const repositories = [
     ],
   },
   {
-    name: "km-repo-tasks",
+    name: "pivan-workspace",
     baseBranch: "main",
     featureBranch: "task/t542",
     deployTarget: null,

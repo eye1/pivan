@@ -135,8 +135,8 @@ if ! grep -q 'wait-health' scripts/dev_bridge.sh; then
   fail "scripts/dev_bridge.sh must provide wait-health before dev smoke"
 fi
 
-if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
-  warn "KM_REPO_TASKS_ROOT is not set; set it to your local km-repo-tasks checkout before dev smoke if workspace discovery is ambiguous"
+if [ -z "${PIVAN_WORKSPACE_ROOT:-}" ]; then
+  warn "PIVAN_WORKSPACE_ROOT is not set; set it to your local Pivan workspace checkout before dev smoke if workspace discovery is ambiguous"
 fi
 
 cat <<'READY'
@@ -150,7 +150,7 @@ Ready for validation. Common commands:
 
 Dev-app smoke pattern for isolated task worktrees:
   PIVAN_DEV_INSTANCE_ID=t199 PIVAN_DEV_PORT=15299 PIVAN_DEV_BRIDGE_PORT=18299 \
-    KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
+    PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
   PIVAN_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh wait-health 60000
   PIVAN_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh open-cockpit
   PIVAN_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh open-pi-session

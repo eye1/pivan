@@ -41,7 +41,7 @@ import type { AvailableModel } from "../types/piRpc";
 
 function lastPathSegment(path: string | null | undefined) {
   const parts = (path ?? "").split(/[\\/]+/).filter(Boolean);
-  return parts[parts.length - 1] || "km-repo-tasks";
+  return parts[parts.length - 1] || "pivan-workspace";
 }
 
 function joinPath(parent: string, child: string) {

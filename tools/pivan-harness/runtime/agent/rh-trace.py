@@ -16,7 +16,7 @@ class TraceError(ValueError):
 
 
 def _workspace_root() -> Path:
-    raw = os.environ.get("PIVAN_WORKSPACE_ROOT") or os.environ.get("KM_REPO_TASKS_ROOT")
+    raw = os.environ.get("PIVAN_WORKSPACE_ROOT")
     if not raw:
         raise TraceError("selected Pivan workspace is unavailable")
     try:

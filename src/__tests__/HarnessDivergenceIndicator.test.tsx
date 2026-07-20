@@ -9,11 +9,11 @@ import { renderWithProviders } from "./test-utils";
 
 function harnessStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {
-    repoRoot: "/workspace/km-repo-tasks",
-    displayName: "km-repo-tasks",
+    repoRoot: "/workspace/pivan-workspace",
+    displayName: "pivan-workspace",
     rootKind: "harness-control",
     rootKindLabel: "Harness control root",
-    repoName: "km-repo-tasks",
+    repoName: "pivan-workspace",
     worktreeName: null,
     branch: "main",
     upstream: "origin/main",

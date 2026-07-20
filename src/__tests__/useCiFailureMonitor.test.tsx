@@ -171,7 +171,7 @@ describe("useCiFailureMonitor", () => {
     expect(store.getState().ciMonitor.inFlight).toBe(false);
     expect(store.getState().ciMonitor.lastSweepAt).toBe("2026-06-19T00:00:00Z");
     expect(store.getState().ciMonitor.lastError).toBeNull();
-    expect(store.getState().ciMonitor.workspaceHealth?.repository).toBe("acme/km-repo-tasks");
+    expect(store.getState().ciMonitor.workspaceHealth?.repository).toBe("acme/pivan-workspace");
   });
 
   it("records a listener failure as a sweep error", async () => {

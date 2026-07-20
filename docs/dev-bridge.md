@@ -28,7 +28,7 @@ The bridge is local and opt-in:
 2. **Launch the app** with an explicit task instance when repeatability matters:
    ```bash
    PIVAN_DEV_INSTANCE_ID=t123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
-     KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
+     PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
    ```
 3. **Wait for both bridge layers** before driving the app:
    ```bash
@@ -53,7 +53,7 @@ Do not launch `src-tauri/target/debug/Pivan` directly for dev smoke; Vite will n
 For ordinary feature work, launch from the repo or task worktree:
 
 ```bash
-KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
+PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 ```
 
 Feature worktrees get isolated Vite/bridge ports and a unique dev app id. Use the bridge port printed by `launch-dev.sh`, or set all ports explicitly as shown in the quick path.
@@ -72,14 +72,14 @@ else
   ./install-prod.sh --no-sign
 fi
 pkill -f "Pivan.app/Contents/MacOS/Pivan" 2>/dev/null || true
-KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-prod.sh
+PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-prod.sh
 ```
 
 For full UI-driving production smoke, use the helper that launches the installed app binary with bridge env inherited:
 
 ```bash
-KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks scripts/launch_prod_smoke_bridge.sh
-KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks PIVAN_DRY_RUN=1 scripts/launch_prod_smoke_bridge.sh
+PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace scripts/launch_prod_smoke_bridge.sh
+PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace PIVAN_DRY_RUN=1 scripts/launch_prod_smoke_bridge.sh
 ```
 
 Do not rely on `PIVAN_SMOKE_BRIDGE=1 open "Pivan.app"`; LaunchServices is not reliable for passing shell env vars into the app.
@@ -180,7 +180,7 @@ To smoke first-run setup without mutating a real workspace or Pi global config, 
 
 ```bash
 PIVAN_DEV_INSTANCE_ID=t270 PIVAN_DEV_PORT=15270 PIVAN_DEV_BRIDGE_PORT=18270 \
-  KM_REPO_TASKS_ROOT=/tmp/pivan-missing-t270 ./launch-dev.sh
+  PIVAN_WORKSPACE_ROOT=/tmp/pivan-missing-t270 ./launch-dev.sh
 PIVAN_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
 ```
 
@@ -242,7 +242,7 @@ Run it against an isolated dev app:
 scripts/prepare_dev_checkout.sh
 
 PIVAN_DEV_INSTANCE_ID=t471 PIVAN_DEV_PORT=15371 PIVAN_DEV_BRIDGE_PORT=18371 \
-  KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
+  PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 
 PIVAN_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh wait-health 60000
 PIVAN_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh get-memory
@@ -282,7 +282,7 @@ Run it against an isolated dev app and keep the JSON under `tmp/` unless a task 
 
 ```bash
 PIVAN_DEV_INSTANCE_ID=t535 PIVAN_DEV_PORT=15535 PIVAN_DEV_BRIDGE_PORT=18535 \
-  VITE_PIVAN_STATE_LOG_DEFAULT=off KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
+  VITE_PIVAN_STATE_LOG_DEFAULT=off PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 PIVAN_DEV_BRIDGE_PORT=18535 scripts/dev_bridge.sh wait-health 60000
 PIVAN_DEV_BRIDGE_PORT=18535 npm run session-lifecycle:profile -- \
   --port 18535 \

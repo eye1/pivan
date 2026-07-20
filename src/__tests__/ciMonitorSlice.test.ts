@@ -31,14 +31,14 @@ function workspaceHealth(
 ): WorkspaceCiMonitorRecord {
   return {
     source: "harness-control",
-    repository: "acme/km-repo-tasks",
+    repository: "acme/pivan-workspace",
     branch: "main",
     state: "passed",
     summary: "Harness/control CI passed",
     checkedAt: "2026-06-19T00:01:00Z",
     runId: 42,
     runName: "Harness Guardrails",
-    runUrl: "https://github.com/acme/km-repo-tasks/actions/runs/42",
+    runUrl: "https://github.com/acme/pivan-workspace/actions/runs/42",
     headSha: "abc123",
     failingChecks: [],
     pendingChecks: [],
