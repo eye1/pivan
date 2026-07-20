@@ -13,9 +13,9 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
    ```
 2. **Confirm CI scope** from [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Mirror relevant jobs locally where practical; do not claim full CI parity unless you ran equivalent checks.
 3. **Implement only reviewed repo deliverables** on the task branch. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui` on `main`.
-4. **Validate for the changed files**, including `git diff --check` and release-note fragment validation when fragments change.
-5. **Run final smoke evidence** before close. Visual changes need a targeted screenshot path; docs-only/non-visual changes need `Screenshot: not applicable — <reason>` plus alternate evidence.
-6. **Commit, push, and open/update the PR** with the task backlink, summary, validation, smoke evidence, release-note decision, CI/check state, and remaining gates.
+4. **Validate for the changed files after syncing with current `origin/main`**, including `git diff --check`, the applicable local full profile, and release-note fragment validation when fragments change.
+5. **Run final smoke evidence before the first planned branch publication.** Visual changes need a targeted screenshot path and pre-PR asset promotion when applicable; docs-only/non-visual changes need `Screenshot: not applicable — <reason>` plus alternate evidence.
+6. **Commit, push once on the normal successful path, and open/update the PR** with the task backlink, summary, validation, smoke evidence, release-note decision, CI/check state, and remaining gates.
 
 ## Scaffold-owned workspace files
 
@@ -46,7 +46,7 @@ npm run ci:local-full                  # required full local profile when applic
 npm run ci:local-full:applicability    # diff origin/main...HEAD and print the rule result
 ```
 
-The full local profile runs cheap Node push checks first — cacheless JS/TS/CSS/MD formatting (`format:js:ci`), ESLint, TypeScript/Vite build, and dead-code detection (`knip --production`) — so the most common Node CI failures surface before expensive stages. It then verifies Bash 3.2 harness syntax, Rust clippy/build/tests, cargo-udeps, frontend coverage, Rust coverage, and a non-interactive Tauri release app build. Its build step runs `./build-prod.sh --bundles app`, proving the release binary and macOS `.app` bundle without generating the raw Tauri DMG or invoking DMG Finder/AppleScript helpers. If local prerequisites such as `cargo-llvm-cov`, the udeps toolchain, or `cargo-udeps` are missing, install them and rerun; do not claim the profile passed from partial evidence.
+The full local profile runs cheap push-parity checks first — cacheless JS/TS/CSS/MD formatting (`format:js`), ESLint, TypeScript/Vite build, uninstrumented Vitest, dead-code detection (`knip --production`), release-note validation, portable harness pytest, and Bash syntax — so common push-CI failures surface before expensive stages. It then verifies Rust clippy/build/tests, cargo-udeps, frontend coverage, Rust coverage, and a non-interactive Tauri release app build. Its build step runs `./build-prod.sh --bundles app`, proving the release binary and macOS `.app` bundle without generating the raw Tauri DMG or invoking DMG Finder/AppleScript helpers. If local prerequisites such as `pytest`, `cargo-llvm-cov`, the udeps toolchain, or `cargo-udeps` are missing, install them and rerun; do not claim the profile passed from partial evidence.
 
 Nightly macOS validation is separate from push CI. The scheduled workflow runs at 02:00 UTC with a Linux change-gate job that skips macOS allocation when `main` already matches the latest successful scheduled validation, retries commits until a scheduled run succeeds, and manual dispatch always runs. The conditional macOS job performs full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
 
@@ -55,8 +55,7 @@ Useful targeted local commands from the repo root:
 ```bash
 git diff --check
 npm run -s format       # Prettier + rustfmt, quiet npm wrapper
-npm run -s format:js    # Prettier check for JS/TS/CSS/MD as configured (cached)
-npm run -s format:js:ci # Cacheless Prettier check for CI/PR preflight
+npm run -s format:js    # Cacheless Prettier check for JS/TS/CSS/MD as configured
 npm run -s lint
 npm run -s build
 npm test                # Vitest; do not use Jest-only flags
@@ -67,6 +66,21 @@ python3 scripts/collect_release_note_fragments.py --check
 ```
 
 For docs-only changes, a normal local set is formatting or targeted Prettier, `git diff --check`, Markdown link/anchor/stale-reference checks, and release-note validation when a fragment is added. Record skipped source, local-full-profile, or nightly-only jobs as not applicable, not as passed.
+
+## Single-publish PR handoff
+
+The normal successful source-task path targets one complete feature-branch CI run plus one complete post-merge `main` CI run. Use this order before the first planned branch publication:
+
+1. Complete implementation and any local source commits needed to get a clean branch for synchronization.
+2. Fetch and merge current `origin/main` before publication.
+3. Run required post-sync validation, including `npm run ci:local-full` when the local full applicability rule says it is required.
+4. Run final applicable smoke against the synchronized branch.
+5. For visual smoke, run `scripts/pr_smoke_assets.sh` before the first branch push and review the generated durable links.
+6. Commit all reviewed source, docs, release-note, and smoke-asset deliverables locally.
+7. Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR.
+8. Let hosted feature CI validate that published head; after merge, observe the uncancelled `main` run.
+
+Every real post-push content change requires another feature CI run. Bounded exceptions include source-first follow-up repositories, review-dependent smoke that genuinely requires an open PR, conflict-resolution commits, review changes, or fixes that were impossible to validate before publication; record the reason and never suppress CI for changed content.
 
 ## Dev app and smoke evidence
 

@@ -38,23 +38,41 @@ function collectTextFiles(path: string): string[] {
 }
 
 describe("validation command documentation", () => {
-  it("local-full-ci.sh includes Node push checks (cacheless JS format, lint, build, knip)", () => {
+  it("local-full-ci.sh includes cheap push-parity checks before expensive stages", () => {
     const script = readFileSync("scripts/local-full-ci.sh", "utf8");
-    expect(script).toMatch(/npm run -s format:js:ci/);
-    expect(script).toMatch(/npm run -s lint/);
-    expect(script).toMatch(/npm run -s build/);
-    expect(script).toMatch(/npx knip --production/);
-    // Node push checks must appear before expensive Rust stages.
-    const nodeIdx = script.indexOf("npm run -s format:js:ci");
-    const rustFmtIdx = script.indexOf("npm run -s format:rust");
-    expect(nodeIdx).toBeLessThan(rustFmtIdx);
+    const cheapCommands = [
+      "npm run -s format:js",
+      "npm run -s lint",
+      "npm run -s build",
+      "npm test",
+      "npx knip --production",
+      "python3 scripts/collect_release_note_fragments.py --check",
+      "python3 -m pytest tools/pivan-harness/tests -q",
+      "xargs -0 /bin/bash -n",
+    ];
+    const expensiveCommands = [
+      "npm run -s format:rust",
+      "cargo clippy --all-targets",
+      "cargo build",
+      'cargo +"$UDEPS_TOOLCHAIN" udeps',
+      "npm run -s test:coverage",
+      "cargo llvm-cov",
+      "./build-prod.sh --bundles app",
+    ];
+    for (const command of cheapCommands) {
+      expect(script).toContain(command);
+    }
+    for (const expensive of expensiveCommands) {
+      expect(script).toContain(expensive);
+      expect(script.indexOf("npm run -s format:js")).toBeLessThan(script.indexOf(expensive));
+    }
   });
 
-  it("format:js:ci script is cacheless (no --cache flag)", () => {
+  it("canonical format:js script is cacheless (no --cache flag)", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8"));
-    expect(pkg.scripts["format:js:ci"]).toBeDefined();
-    expect(pkg.scripts["format:js:ci"]).not.toContain("--cache");
-    expect(pkg.scripts["format:js:ci"]).toContain("prettier --check");
+    expect(pkg.scripts["format:js"]).toBeDefined();
+    expect(pkg.scripts["format:js"]).not.toContain("--cache");
+    expect(pkg.scripts["format:js"]).toContain("prettier --check");
   });
 
   it("does not reintroduce unsupported Jest-only flags as runnable commands", () => {

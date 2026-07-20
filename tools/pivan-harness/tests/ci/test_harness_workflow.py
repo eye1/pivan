@@ -1,4 +1,6 @@
 import importlib.util
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -10,6 +12,8 @@ NIGHTLY_WORKFLOW = ROOT / ".github" / "workflows" / "nightly-macos-validation.ya
 LOCAL_FULL_CI = ROOT / "scripts" / "local-full-ci.sh"
 LOCAL_APPLICABILITY = ROOT / "scripts" / "local_full_ci_applicability.py"
 SCAN_SCRIPT = HARNESS_ROOT / "runtime" / "ci" / "scan-open-kanban.sh"
+OVERVIEW_DOC = ROOT / "docs" / "pivan-overview.md"
+AGENT_WORKFLOW_DOC = ROOT / "docs" / "agent-task-workflow.md"
 
 
 def load_applicability_module():
@@ -21,6 +25,20 @@ def load_applicability_module():
     return module
 
 
+def local_full_steps() -> dict[str, int]:
+    script = LOCAL_FULL_CI.read_text()
+    steps: dict[str, int] = {}
+    for match in re.finditer(r'^step "(.+)"', script, re.MULTILINE):
+        steps[match.group(1)] = match.start()
+    return steps
+
+
+def assert_before(steps: dict[str, int], earlier: str, later: str):
+    assert earlier in steps, f"missing local full step: {earlier}"
+    assert later in steps, f"missing local full step: {later}"
+    assert steps[earlier] < steps[later], f"{earlier} should run before {later}"
+
+
 def test_pivan_ci_owns_portable_harness_tests():
     text = WORKFLOW.read_text()
 
@@ -29,6 +47,17 @@ def test_pivan_ci_owns_portable_harness_tests():
     assert "python3 -m pytest tools/pivan-harness/tests" in text
     assert "find tools/pivan-harness/runtime" in text
     assert "scripts/ci/run-script-tests.sh" not in text
+
+
+def test_push_ci_keeps_single_push_trigger_and_safe_concurrency():
+    text = WORKFLOW.read_text()
+
+    assert "# Triggered on push (any branch) only." in text
+    assert re.search(r"^on:\n  push:\n", text, re.MULTILINE)
+    assert "pull_request:" not in text
+    assert "concurrency:" in text
+    assert "group: ${{ github.workflow }}-${{ github.ref }}" in text
+    assert "cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}" in text
 
 
 def test_push_ci_uses_linux_only_non_coverage_guardrails():
@@ -62,22 +91,71 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1" in text
 
 
-def test_local_full_ci_profile_contains_required_moved_checks():
-    package = (ROOT / "package.json").read_text()
+def test_local_full_ci_profile_matches_routine_push_ci_before_expensive_work():
+    package = json.loads((ROOT / "package.json").read_text())
     script = LOCAL_FULL_CI.read_text()
     build_prod = (ROOT / "build-prod.sh").read_text()
     install_prod = (ROOT / "install-prod.sh").read_text()
+    steps = local_full_steps()
 
-    assert '"ci:local-full": "bash scripts/local-full-ci.sh"' in package
-    assert "/bin/bash --version" in script
-    assert "xargs -0 /bin/bash -n" in script
-    assert "cargo clippy --all-targets" in script
-    assert "cargo build" in script
-    assert "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1" in script
-    assert "cargo +\"$UDEPS_TOOLCHAIN\" udeps" in script
-    assert "npm run -s test:coverage" in script
-    assert "cargo llvm-cov" in script
-    assert "./build-prod.sh --bundles app" in script
+    assert package["scripts"]["ci:local-full"] == "bash scripts/local-full-ci.sh"
+    assert package["scripts"]["format:js"] == "prettier --check src/ --log-level warn"
+    assert "--cache" not in package["scripts"]["format:js"]
+
+    required_commands = [
+        "npm ci --no-audit --no-fund",
+        "npm run -s version:check",
+        "npm run -s format:js",
+        "npm run -s lint",
+        "npm run -s build",
+        "npm test",
+        "npx knip --production",
+        "python3 scripts/collect_release_note_fragments.py --check",
+        "require_python_module pytest",
+        "python3 -m pytest tools/pivan-harness/tests -q",
+        "/bin/bash --version",
+        "xargs -0 /bin/bash -n",
+        "npm run -s format:rust",
+        "python3 scripts/check-rust-backend-guardrails.py",
+        "cargo clippy --all-targets",
+        "cargo build",
+        "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
+        "cargo +\"$UDEPS_TOOLCHAIN\" udeps",
+        "npm run -s test:coverage",
+        "cargo llvm-cov",
+        "./build-prod.sh --bundles app",
+    ]
+    for command in required_commands:
+        assert command in script
+
+    cheap_steps = [
+        "Version consistency",
+        "JavaScript format",
+        "ESLint",
+        "TypeScript/Vite build",
+        "Frontend tests (uninstrumented)",
+        "Dead code check (knip)",
+        "Release-note fragments",
+        "Portable harness prerequisites",
+        "Portable harness tests",
+        "Bash 3.2 compatibility",
+    ]
+    expensive_steps = [
+        "Rust format",
+        "Rust clippy",
+        "Rust build",
+        "Rust tests",
+        "cargo-udeps",
+        "Frontend coverage",
+        "Rust coverage",
+        "Tauri app build (no raw DMG)",
+    ]
+    for cheap in cheap_steps:
+        for expensive in expensive_steps:
+            assert_before(steps, cheap, expensive)
+
+    assert "Missing required Python module: $1" in script
+    assert "python3 -m pip install $1" in script
     assert "Tauri app build (no raw DMG)" in script
     assert 'if [ "${#TAURI_BUILD_ARGS[@]}" -gt 0 ]; then' in build_prod
     assert "npx tauri build \"${TAURI_BUILD_ARGS[@]}\"" in build_prod
@@ -106,6 +184,20 @@ def test_local_full_ci_applicability_rule():
 
     mixed = module.evaluate(["docs/pivan-overview.md", "package.json"])
     assert mixed.required is True
+
+
+def test_agent_docs_pin_single_publish_handoff_order_and_exception():
+    overview = OVERVIEW_DOC.read_text()
+    workflow = AGENT_WORKFLOW_DOC.read_text()
+
+    assert "one planned feature-branch publication plus one post-merge `main` CI run" in overview
+    assert "post-sync validation → final smoke → asset promotion → final local commit → single push → PR" in overview
+    assert "## Single-publish PR handoff" in workflow
+    assert "Fetch and merge current `origin/main` before publication." in workflow
+    assert "Run final applicable smoke against the synchronized branch." in workflow
+    assert "run `scripts/pr_smoke_assets.sh` before the first branch push" in workflow
+    assert "Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR." in workflow
+    assert "Every real post-push content change requires another feature CI run" in workflow
 
 
 def test_nightly_macos_validation_contract():

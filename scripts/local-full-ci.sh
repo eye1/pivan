@@ -20,6 +20,23 @@ require_command() {
   fi
 }
 
+require_python_module() {
+  if ! python3 - "$1" <<'PY'
+import importlib.util
+import sys
+
+module = sys.argv[1]
+if importlib.util.find_spec(module) is None:
+    sys.exit(1)
+PY
+  then
+    echo "Missing required Python module: $1" >&2
+    echo "Install it in this checkout's Python environment, for example: python3 -m pip install $1" >&2
+    echo "Then rerun scripts/local-full-ci.sh." >&2
+    exit 1
+  fi
+}
+
 step "Applicability"
 python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD
 
@@ -28,20 +45,6 @@ require_command python3
 require_command npm
 require_command cargo
 require_command rustup
-if ! cargo llvm-cov --version >/dev/null 2>&1; then
-  echo "Missing cargo-llvm-cov. Install it with: cargo install cargo-llvm-cov" >&2
-  exit 1
-fi
-if ! cargo +"$UDEPS_TOOLCHAIN" udeps --version >/dev/null 2>&1; then
-  echo "Missing cargo-udeps for $UDEPS_TOOLCHAIN." >&2
-  echo "Install with: rustup toolchain install $UDEPS_TOOLCHAIN -c rust-src && cargo +$UDEPS_TOOLCHAIN install cargo-udeps --locked --version 0.1.61" >&2
-  exit 1
-fi
-
-step "Bash 3.2 compatibility"
-/bin/bash --version | head -n 1
-test "$(/bin/bash -c 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"')" = "3.2"
-find tools/pivan-harness/runtime -type f -name '*.sh' -print0 | xargs -0 /bin/bash -n
 
 step "npm dependencies"
 npm ci --no-audit --no-fund
@@ -49,11 +52,34 @@ npm ci --no-audit --no-fund
 step "Version consistency"
 npm run -s version:check
 
-step "Node push checks — format (cacheless), lint, build, knip"
-npm run -s format:js:ci
+step "JavaScript format"
+npm run -s format:js
+
+step "ESLint"
 npm run -s lint
+
+step "TypeScript/Vite build"
 npm run -s build
+
+step "Frontend tests (uninstrumented)"
+npm test
+
+step "Dead code check (knip)"
 npx knip --production
+
+step "Release-note fragments"
+python3 scripts/collect_release_note_fragments.py --check
+
+step "Portable harness prerequisites"
+require_python_module pytest
+
+step "Portable harness tests"
+python3 -m pytest tools/pivan-harness/tests -q
+
+step "Bash 3.2 compatibility"
+/bin/bash --version | head -n 1
+test "$(/bin/bash -c 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"')" = "3.2"
+find tools/pivan-harness/runtime -type f -name '*.sh' -print0 | xargs -0 /bin/bash -n
 
 step "Rust format"
 npm run -s format:rust
@@ -84,12 +110,21 @@ step "Rust tests"
 cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
 
 step "cargo-udeps"
+if ! cargo +"$UDEPS_TOOLCHAIN" udeps --version >/dev/null 2>&1; then
+  echo "Missing cargo-udeps for $UDEPS_TOOLCHAIN." >&2
+  echo "Install with: rustup toolchain install $UDEPS_TOOLCHAIN -c rust-src && cargo +$UDEPS_TOOLCHAIN install cargo-udeps --locked --version 0.1.61" >&2
+  exit 1
+fi
 cargo +"$UDEPS_TOOLCHAIN" udeps --manifest-path src-tauri/Cargo.toml --all-targets
 
 step "Frontend coverage"
 npm run -s test:coverage
 
 step "Rust coverage"
+if ! cargo llvm-cov --version >/dev/null 2>&1; then
+  echo "Missing cargo-llvm-cov. Install it with: cargo install cargo-llvm-cov" >&2
+  exit 1
+fi
 RUST_TEST_THREADS=1 cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json
 
 step "Tauri app build (no raw DMG)"

@@ -16,7 +16,7 @@ This is the required E0007 pre-read for Pivan tasks. It is intentionally short: 
 4. Check [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml) before claiming guardrails passed. Mirror relevant jobs locally where practical.
 5. Keep the final task phase as E0007 smoke evidence. Visual changes need a saved screenshot path; docs-only/non-visual changes need an explicit screenshot-not-applicable reason plus alternate evidence.
 6. Before close, decide release-note impact using [`release-notes.md`](release-notes.md). Add a fragment under `release-notes/unreleased/` when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs.
-7. Commit reviewed repo deliverables on the task branch, open/update the PR with the harness-owned `pivan-harness task-pr --repo <source-worktree>` helper, and record PR/validation/smoke evidence in task state.
+7. For normal source tasks, target one planned feature-branch publication plus one post-merge `main` CI run by following the source handoff order: post-sync validation → final smoke → asset promotion → final local commit → single push → PR. Commit reviewed repo deliverables on the task branch, open/update the PR with the harness-owned `pivan-harness task-pr --repo <source-worktree>` helper, and record PR/validation/smoke evidence in task state.
 
 ## What the app is
 
@@ -71,13 +71,15 @@ Detailed boundaries and file tables live in [`agent-codebase-guide.md`](agent-co
 
 Routine push CI is Linux-only: path classification keeps docs/release-note-only pushes lightweight, while source-impacting pushes run Node format/lint/TypeScript/Vite build, uninstrumented Vitest, knip, portable harness tooling checks, and split Rust format/backend guardrails, clippy, build, and test jobs on Ubuntu. Per-push CI intentionally does not run coverage or macOS runners.
 
+The successful-path publication target is one planned feature-branch publication plus one post-merge `main` CI run. Treat that as an ordering discipline, not a validation cap: every real post-push content change must be pushed normally and receive another feature CI run.
+
 For Tauri/build-impacting changes — source, dependencies, workflow/build/config/script edits, or mixed changes — run the required local full profile before PR handoff:
 
 ```bash
 npm run ci:local-full
 ```
 
-The local full profile first runs cheap Node push checks — cacheless JS/TS/CSS/MD formatting (`format:js:ci`), ESLint, TypeScript/Vite build, and dead-code detection (`knip --production`) — so the most common Node CI failures surface before expensive Rust and app-build stages. It then runs the expensive guardrails and validates the release binary plus macOS `.app` bundle with `./build-prod.sh --bundles app`; it intentionally skips raw Tauri DMG generation so local validation does not invoke Finder/AppleScript DMG helpers. Docs, release-note fragments, and committed PR smoke assets are exempt. Check the deterministic applicability rule with `npm run ci:local-full:applicability -- <paths>` or let the command diff the branch against `origin/main`. Use `npm run -s format:js:ci` directly when only a targeted cacheless JS format preflight is needed.
+The local full profile first runs cheap push-parity checks — cacheless JS/TS/CSS/MD formatting (`format:js`), ESLint, TypeScript/Vite build, uninstrumented Vitest, dead-code detection (`knip --production`), release-note validation, portable harness pytest, and Bash syntax — so common push-CI failures surface before expensive Rust, coverage, and app-build stages. It then runs the expensive guardrails and validates the release binary plus macOS `.app` bundle with `./build-prod.sh --bundles app`; it intentionally skips raw Tauri DMG generation so local validation does not invoke Finder/AppleScript DMG helpers. Docs, release-note fragments, and committed PR smoke assets are exempt. Check the deterministic applicability rule with `npm run ci:local-full:applicability -- <paths>` or let the command diff the branch against `origin/main`. Use `npm run -s format:js` directly when only a targeted cacheless JS format preflight is needed.
 
 Nightly macOS validation runs separately at 02:00 UTC and on manual dispatch. A cheap Linux preflight compares `main` with the latest successful scheduled validation before any macOS runner is allocated; unchanged scheduled runs stop after the preflight, while changed, first-use, uncertain, or manually dispatched runs execute the macOS job with a full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
 
