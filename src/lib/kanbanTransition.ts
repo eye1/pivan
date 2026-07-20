@@ -1,4 +1,5 @@
 import type { KanbanLane, KanbanMetadata, TaskSummary } from "../types";
+import { formatKanbanLane } from "./kanbanBoard";
 import {
   DEFAULT_KANBAN_TRANSITION_RESUME_PROMPT,
   buildKanbanTransitionResumePrompt,
@@ -92,11 +93,11 @@ function deriveHandoffFields({
   return {
     nextAction: firstNonEmpty(
       metadata?.handoffNextAction,
-      `Continue ${targetLane} after transition: ${transitionReason}`,
+      `Continue ${formatKanbanLane(targetLane)} after transition: ${transitionReason}`,
     ),
     resumePrompt: firstNonEmpty(
       metadata?.handoffResumePrompt,
-      buildKanbanTransitionResumePrompt(targetLane),
+      buildKanbanTransitionResumePrompt(formatKanbanLane(targetLane)),
     ),
     evidence: firstNonEmpty(
       metadata?.handoffEvidence,
@@ -181,7 +182,7 @@ export function buildKanbanTransitionFiles({
   const returnCount =
     (existingMetadata.returnCount ?? metadata?.returnCount ?? 0) + (isReturnTransition ? 1 : 0);
   const transitionReason = normalizeSingleLine(request.reason);
-  const transitionLine = `${timestamp} — ${previousLane} → ${request.targetLane} — ${transitionReason}`;
+  const transitionLine = `${timestamp} — ${formatKanbanLane(previousLane)} → ${formatKanbanLane(request.targetLane)} — ${transitionReason}`;
   const targetReturnLane = isReturnTransition ? request.targetLane : null;
   const derivedSubstate = deriveTransitionSubstate(request.targetLane, isReturnTransition);
   const handoff = deriveHandoffFields({
@@ -226,7 +227,7 @@ export function buildKanbanTransitionFiles({
       : [];
 
   const traceEntry = [
-    `### ${timestamp} — Kanban transition: ${previousLane} → ${request.targetLane}`,
+    `### ${timestamp} — Kanban transition: ${formatKanbanLane(previousLane)} → ${formatKanbanLane(request.targetLane)}`,
     "",
     `- Transition reason: ${transitionReason}`,
     `- Derived substate: ${derivedSubstate}`,

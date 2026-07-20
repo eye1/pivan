@@ -98,6 +98,19 @@ class TestKanbanSessionTransition(unittest.TestCase):
             check=False,
         )
 
+
+    def test_implementation_phase_alias_writes_canonical_coding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = self.make_workspace(Path(tmp))
+            result = self.run_transition(v1, "implementation")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Implementation -> Implementation", result.stdout)
+            kanban = json.loads((v1 / "kanban.json").read_text())
+            self.assertEqual(kanban["currentLane"], "Coding")
+            self.assertEqual(kanban["substate"], "Running")
+            self.assertEqual(kanban["scheduler"]["runState"], "running")
+            self.assertEqual(kanban["transitions"][-1]["toLane"], "Coding")
+
     def test_review_pr_transition_keeps_autonomous_run_running(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = self.make_workspace(Path(tmp))

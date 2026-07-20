@@ -1,4 +1,5 @@
 import type { KanbanMetadata, TaskSummary } from "../types";
+import { formatKanbanLane } from "../lib/kanbanBoard";
 import { DEFAULT_HITL_GATES, type KanbanStartHitlGates } from "../lib/kanbanSchedulerTypes";
 import {
   formatHitlGateSummary,
@@ -29,7 +30,7 @@ export function renderSingleCardDispatcherPrompt({
   const hitlGateSummary = formatHitlGateSummary(selectedHitlGates);
   const taskStatePath = task.path;
   const transitionCommand =
-    'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path> --phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
+    'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path> --phase implementation|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
   const worktreeCommand = `pivan-harness task-worktree --repo repohub-gui --task ${task.id}-${task.slug}`;
   const prHelperCommand =
     'pivan-harness task-pr --repo <source-worktree> --title "<task title>" --body-file <pr-body.md>';
@@ -44,7 +45,7 @@ Task: ${task.id} ${task.slug}
 Task path: ${task.path}
 Task-state path: ${taskStatePath}
 Run ID: ${runId}
-Lane: ${metadata?.currentLane ?? "Coding"}
+Lane: ${formatKanbanLane(metadata?.currentLane)}
 Session model: one Pi RPC session for this task
 Deadline: ${deadline}
 
@@ -84,7 +85,7 @@ Run-contract execution notes:
 - After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.
 - Keep kanban.json current with run state, lane/substate, linked session, next action, evidence, PR metadata, and blockers. Use only canonical schema-v1 repository records: \`name\`, \`baseBranch\`, \`featureBranch\`, \`deployTarget\`, and \`pullRequests[]\` with \`number\`, \`url\`, \`state\`, string/null \`ci\`, and \`taskLink\`. Put worktree paths, filesystem paths, base/head refs or SHAs, rich CI/check objects, helper logs, and screenshots in trace/checklist/PR evidence rather than ad-hoc \`kanban.json\` fields; active local Check may warn on bounded in-flight metadata, but terminal validation remains strict. For phase/lane moves, prefer:
 ${transitionCommand}
-- After opening/updating a task PR, promptly transition to Review/PR and populate PR metadata; Review/PR lane movement is not itself a human gate. Use \`needs-operator\` only when a selected HITL gate, terminal verifier result, failure, or policy block requires operator intervention; do not leave an open PR in Coding except transiently within the same tool batch.
+- After opening/updating a task PR, promptly transition to Review/PR and populate PR metadata; Review/PR lane movement is not itself a human gate. Use \`needs-operator\` only when a selected HITL gate, terminal verifier result, failure, or policy block requires operator intervention; do not leave an open PR in Implementation except transiently within the same tool batch.
 - Use QA when validation/smoke is the durable current state, a selected QA/manual-smoke gate exists, or validation/smoke fails and needs visible routing. Do not add artificial QA churn for instantaneous local validation with no durable wait, gate, or failure.
 - When opening or updating the task PR, include this backlink section so GitHub → task navigation is reliable:
 
@@ -98,7 +99,7 @@ Final operator-facing response:
 - Use truthful gated outcomes: PR open, Review/PR approval required, CI failed, validation/smoke failed, blocked, no-PR task, or merged/close-eligible as applicable. Do not claim Done while any preserved terminalization gate remains.
 
 Terminalization:
-- Do not leave terminal states in Coding and do not start another worker/session.
+- Do not leave terminal states in Implementation and do not start another worker/session.
 - If a PR is open, first evaluate selected HITL gates and task/epic/repo safe-auto-merge policy; perform any allowed ordinary checked PR merge before terminal verifier close routing. An ordinary checked PR merge is not a protected-branch bypass/direct push.
 - Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the workspace terminal verifier and route by its printed RESULT:
 ${terminalVerifierCommand}

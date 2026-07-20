@@ -64,6 +64,22 @@ describe("kanbanBlockerPresentation", () => {
     ]);
   });
 
+  it("deduplicates legacy Coding and current Implementation lane wording", () => {
+    const presentation = deriveKanbanBlockerPresentation({
+      workflowEligibilityReasons: ["Coding lane requires A2/A3 local implementation authority."],
+      dispatcherEligibilityReasons: [],
+      autonomyGates: ["Implementation lane requires A2/A3 local implementation authority."],
+      metadataWarnings: [],
+    });
+
+    expect(presentation.actionableBlockers).toEqual([
+      "Coding lane requires A2/A3 local implementation authority.",
+    ]);
+    expect(presentation.suppressedDuplicates).toEqual([
+      "Implementation lane requires A2/A3 local implementation authority.",
+    ]);
+  });
+
   it("treats missing policy as normal Start initialization state", () => {
     const presentation = deriveKanbanBlockerPresentation({
       workflowEligibilityReasons: [],

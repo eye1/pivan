@@ -249,7 +249,7 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByLabelText("Status: QA failed")).toBeNull();
     expect(screen.queryByLabelText("Status: PR ready")).toBeNull();
     expect(screen.getByLabelText("Epic: E0007 — repohub-gui")).toBeDefined();
-    expect(screen.getByLabelText("Lane: Coding")).toBeDefined();
+    expect(screen.getByLabelText("Lane: Implementation")).toBeDefined();
     expect(screen.getByText("projection-board")).toBeDefined();
     expect(screen.getByText("metadata-parser")).toBeDefined();
     const projectionCard = screen.getByText("projection-board").closest("article")!;
@@ -257,7 +257,7 @@ describe("KanbanBoardPane", () => {
     expect(within(projectionCard).queryByText("Task status")).toBeNull();
     expect(within(projectionCard).queryByText("Active")).toBeNull();
     expect(within(projectionCard).queryByText("Not started")).toBeNull();
-    expect(screen.getByLabelText("Coding lane")).toBeDefined();
+    expect(screen.getByLabelText("Implementation lane")).toBeDefined();
     const qaCard = screen.getByText("qa-task").closest("article")!;
     expect(within(qaCard).getByText("E0008")).toBeDefined();
   });
@@ -538,13 +538,13 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "No Kanban cards match the current filters. Clear filters to bring cards back.",
     );
-    expect(screen.queryByLabelText("Coding lane")).toBeNull();
+    expect(screen.queryByLabelText("Implementation lane")).toBeNull();
     expect(screen.queryByLabelText("QA lane")).toBeNull();
-    expect(screen.getByLabelText("Lane: Coding")).not.toBeChecked();
+    expect(screen.getByLabelText("Lane: Implementation")).not.toBeChecked();
     expect(screen.getByLabelText("Lane: QA")).not.toBeChecked();
 
     fireEvent.click(within(laneGroup).getByRole("button", { name: "Select all" }));
-    expect(screen.getByLabelText("Coding lane")).toBeDefined();
+    expect(screen.getByLabelText("Implementation lane")).toBeDefined();
     expect(screen.getByLabelText("QA lane")).toBeDefined();
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -558,8 +558,8 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByText("projection-board")).toBeDefined();
     expect(screen.queryByText("qa-task")).toBeNull();
 
-    fireEvent.click(screen.getByLabelText("Lane: Coding"));
-    expect(screen.queryByLabelText("Coding lane")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Lane: Implementation"));
+    expect(screen.queryByLabelText("Implementation lane")).toBeNull();
     expect(screen.queryByLabelText("Plan lane")).toBeNull();
     expect(screen.queryByLabelText("Analysis lane")).toBeNull();
     expect(screen.getByLabelText("Kanban lanes").style.gridTemplateColumns).toContain("repeat(5");
@@ -570,7 +570,7 @@ describe("KanbanBoardPane", () => {
       "true",
     );
     expect(screen.getByLabelText("Lane: QA")).toBeChecked();
-    expect(screen.getByLabelText("Lane: Coding")).not.toBeChecked();
+    expect(screen.getByLabelText("Lane: Implementation")).not.toBeChecked();
     expect(screen.queryByLabelText("Lane: Plan")).toBeNull();
   });
 
@@ -626,8 +626,8 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByLabelText("Task age"), { target: { value: "all" } });
 
-    const codingLane = screen.getByLabelText("Coding lane");
-    const cardSlugs = within(codingLane)
+    const implementationLane = screen.getByLabelText("Implementation lane");
+    const cardSlugs = within(implementationLane)
       .getAllByTestId("kanban-card")
       .map((card) => card.querySelector(".kanban-card-title")?.textContent);
     expect(cardSlugs).toEqual([
@@ -2041,6 +2041,7 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(detail).getByText("Raw transitions and warnings"));
     fireEvent.click(within(detail).getByText("Open transition form"));
     expect(screen.getByLabelText("Kanban transition form")).toBeDefined();
+    expect(screen.getByRole("option", { name: "Implementation" })).toBeDefined();
     expect(screen.queryByLabelText("Substate")).toBeNull();
     expect(screen.queryByLabelText("Next action")).toBeNull();
     expect(screen.queryByLabelText("Resume prompt")).toBeNull();

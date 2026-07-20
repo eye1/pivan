@@ -1,6 +1,7 @@
 import type { TaskSummary, WorkspaceSummary } from "../../types";
 import {
   KANBAN_LANES,
+  getKanbanLaneCanonicalValue,
   getKanbanLaneTitle,
   type KanbanCard,
   type KanbanLaneId,
@@ -116,10 +117,14 @@ export function currentLaneLabel(card: KanbanCard): string {
   return getKanbanLaneTitle(card.laneId);
 }
 
+export function currentLaneCanonicalValue(card: KanbanCard): KanbanTransitionLane {
+  return getKanbanLaneCanonicalValue(card.laneId) as KanbanTransitionLane;
+}
+
 export function nextLaneSuggestion(card: KanbanCard): KanbanTransitionLane {
   const currentIndex = KANBAN_LANES.findIndex((lane) => lane.id === card.laneId);
   const nextLane = KANBAN_LANES[Math.min(currentIndex + 1, KANBAN_LANES.length - 1)];
-  return nextLane.title as KanbanTransitionLane;
+  return nextLane.canonicalValue as KanbanTransitionLane;
 }
 
 export function emptyPushback(): KanbanPushbackInput {

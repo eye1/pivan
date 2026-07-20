@@ -1,4 +1,5 @@
 import type { KanbanMetadata } from "../types";
+import { formatKanbanLane } from "./kanbanBoard";
 import { KANBAN_COMPACT_SAFETY_GATES, buildTaskSpecificKanbanPolicy } from "./kanbanAutonomy";
 import type {
   EffectiveSchedulerRequest,
@@ -58,7 +59,7 @@ export function formatHitlGateSummary(gates: KanbanStartHitlGates) {
 export function formatPolicyExceptions(metadata: KanbanMetadata | null | undefined) {
   const exceptions = buildTaskSpecificKanbanPolicy(metadata);
   const lines = [
-    `Mode ${metadata?.modeType ?? "Dispatcher-managed"}; autonomy ${metadata?.autonomyLevel ?? "A3"}; lane ${metadata?.currentLane ?? "Coding"}.`,
+    `Mode ${metadata?.modeType ?? "Dispatcher-managed"}; autonomy ${metadata?.autonomyLevel ?? "A3"}; lane ${formatKanbanLane(metadata?.currentLane)}.`,
     `Safety gates: ${KANBAN_COMPACT_SAFETY_GATES}`,
   ];
   if (exceptions.allowedActions.length > 0) {

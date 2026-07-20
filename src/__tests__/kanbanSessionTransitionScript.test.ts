@@ -70,6 +70,33 @@ function writeFixtureKanban(dir: string) {
 }
 
 describe("kanban_session_transition.py", () => {
+  it("accepts implementation as the preferred display phase alias while writing Coding", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-implementation-"));
+    const kanbanPath = writeFixtureKanban(dir);
+
+    const output = execFileSync("python3", [
+      scriptPath,
+      dir,
+      "--phase",
+      "implementation",
+      "--next-action",
+      "Continue implementation.",
+      "--evidence",
+      "Implementation is active.",
+      "--timestamp",
+      "2026-06-08 19:10",
+    ]).toString();
+
+    const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
+    expect(output).toContain("Implementation -> Implementation / Running (running)");
+    expect(content.currentLane).toBe("Coding");
+    expect(content.transitions.at(-1)).toMatchObject({
+      fromLane: "Coding",
+      toLane: "Coding",
+      reason: "Implementation is active.",
+    });
+  });
+
   it("updates parser-compatible one-session phase fields and transition history", () => {
     const dir = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-"));
     const kanbanPath = writeFixtureKanban(dir);

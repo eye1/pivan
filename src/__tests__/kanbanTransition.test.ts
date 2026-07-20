@@ -96,6 +96,8 @@ describe("kanbanTransition", () => {
     expect(result.isReturnTransition).toBe(true);
     expect(kanban.returnCount).toBe(2);
     expect(kanban.targetReturnLane).toBe("Coding");
+    expect(result.traceContent).toContain("Kanban transition: QA → Implementation");
+    expect(kanban.transitions[kanban.transitions.length - 1]?.toLane).toBe("Coding");
     expect(kanban.pushback?.failedCheck).toBe("Dev smoke");
     expect(result.traceContent).toContain("- Structured pushback: failed check `Dev smoke`");
   });
@@ -148,6 +150,7 @@ describe("kanbanTransition", () => {
       "Continue QA after transition: Implementation ready for guardrails.",
     );
     expect(kanban.handoffResumePrompt).toContain("continue from QA");
+    expect(result.traceContent).toContain("Kanban transition: Implementation → QA");
     expect(kanban.handoffEvidence).toContain("Kanban transition recorded at 2026-06-04 12:20");
   });
 });

@@ -126,7 +126,7 @@ class TestKanbanTerminalState(unittest.TestCase):
             last_outcome="PR #12 open; merge gate.",
         )
         self.assertEqual(result.outcome, "failed")
-        self.assertTrue(any("still in Coding" in f.message for f in result.findings))
+        self.assertTrue(any("still in Implementation" in f.message for f in result.findings))
 
     def test_done_with_merged_nested_pr_is_close_eligible_without_pr_json_or_prose(self):
         result = self.verify_task(
@@ -532,7 +532,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 result = mod.scan_open_tasks(root)
             code, stdout, stderr = self.run_main([str(root), "--scan-open"])
         self.assertEqual(result.outcome, "failed")
-        self.assertTrue(any("still in Coding" in f.message for f in result.findings))
+        self.assertTrue(any("still in Implementation" in f.message for f in result.findings))
         self.assertEqual(code, 3)
         self.assertIn("RESULT: failed", stdout)
         self.assertEqual(stderr, "")

@@ -2,6 +2,7 @@ import type {
   EpicSummary,
   KanbanGuardrail,
   KanbanGuardrailStatus,
+  KanbanLane as CanonicalKanbanLane,
   KanbanMetadata,
   TaskSummary,
 } from "../types";
@@ -13,17 +14,48 @@ export type KanbanTaskAgeFilterValue = "1d" | "2d" | "3d" | "7d" | "14d" | "30d"
 
 export type KanbanLane = {
   id: KanbanLaneId;
+  canonicalValue: CanonicalKanbanLane;
   title: string;
   description: string;
 };
 
 export const KANBAN_LANES: KanbanLane[] = [
-  { id: "intake", title: "Intake", description: "Captured task tickets awaiting activation" },
-  { id: "coding", title: "Coding", description: "Implementation or artifact production" },
-  { id: "qa", title: "QA", description: "Guardrails, tests, and smoke evidence" },
-  { id: "review-pr", title: "Review/PR", description: "PR and review feedback" },
-  { id: "integrate", title: "Integrate", description: "Merge, build, deploy, and release gates" },
-  { id: "done", title: "Done", description: "Accepted, closed, or cancelled" },
+  {
+    id: "intake",
+    canonicalValue: "Intake",
+    title: "Intake",
+    description: "Captured task tickets awaiting activation",
+  },
+  {
+    id: "coding",
+    canonicalValue: "Coding",
+    title: "Implementation",
+    description: "Implementation or artifact production",
+  },
+  {
+    id: "qa",
+    canonicalValue: "QA",
+    title: "QA",
+    description: "Guardrails, tests, and smoke evidence",
+  },
+  {
+    id: "review-pr",
+    canonicalValue: "Review/PR",
+    title: "Review/PR",
+    description: "PR and review feedback",
+  },
+  {
+    id: "integrate",
+    canonicalValue: "Integrate",
+    title: "Integrate",
+    description: "Merge, build, deploy, and release gates",
+  },
+  {
+    id: "done",
+    canonicalValue: "Done",
+    title: "Done",
+    description: "Accepted, closed, or cancelled",
+  },
 ];
 
 const KANBAN_TASK_AGE_FILTER_DAYS: Record<Exclude<KanbanTaskAgeFilterValue, "all">, number> = {
@@ -77,14 +109,7 @@ const LANE_BY_ID = Object.fromEntries(KANBAN_LANES.map((lane) => [lane.id, lane]
 >;
 
 const KANBAN_LANE_BY_CANONICAL_VALUE: Partial<Record<KanbanMetadata["currentLane"], KanbanLaneId>> =
-  {
-    Intake: "intake",
-    Coding: "coding",
-    QA: "qa",
-    "Review/PR": "review-pr",
-    Integrate: "integrate",
-    Done: "done",
-  };
+  Object.fromEntries(KANBAN_LANES.map((lane) => [lane.canonicalValue, lane.id]));
 
 function laneFromMetadata(metadata: KanbanMetadata | null): KanbanLaneId | null {
   return metadata ? (KANBAN_LANE_BY_CANONICAL_VALUE[metadata.currentLane] ?? null) : null;
@@ -484,9 +509,9 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
       const laneId = staleTerminalLane ? "done" : (explicitLane ?? derived.laneId);
       const laneSource = explicitLane && !staleTerminalLane ? "explicit" : "derived";
       const laneReason = staleTerminalLane
-        ? `terminal task status overrides stale kanban.json current lane: ${metadata?.currentLane}`
+        ? `terminal task status overrides stale kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
         : explicitLane
-          ? `kanban.json current lane: ${metadata?.currentLane}`
+          ? `kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
           : derived.reason;
       const nextAction = metadata?.handoffNextAction ?? nextActionForLane(laneId);
       const epicTag = epic.id;
@@ -543,4 +568,14 @@ export function groupKanbanCardsByLane(cards: KanbanCard[]) {
 
 export function getKanbanLaneTitle(laneId: KanbanLaneId) {
   return LANE_BY_ID[laneId].title;
+}
+
+export function getKanbanLaneCanonicalValue(laneId: KanbanLaneId) {
+  return LANE_BY_ID[laneId].canonicalValue;
+}
+
+export function formatKanbanLane(value: string | null | undefined) {
+  if (!value) return "Implementation";
+  const laneId = KANBAN_LANE_BY_CANONICAL_VALUE[value as KanbanMetadata["currentLane"]];
+  return laneId ? getKanbanLaneTitle(laneId) : value;
 }

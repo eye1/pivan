@@ -333,13 +333,13 @@ describe("kanbanScheduler", () => {
       'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path>',
     );
     expect(prompt).toContain(
-      "--phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done",
+      "--phase implementation|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done",
     );
     expect(prompt).not.toContain("use 'scripts/kanban_session_transition.py'");
     expect(prompt).toContain("After opening/updating a task PR, promptly transition to Review/PR");
     expect(prompt).toContain("Review/PR lane movement is not itself a human gate");
     expect(prompt).toContain("Use `needs-operator` only when a selected HITL gate");
-    expect(prompt).toContain("do not leave an open PR in Coding except transiently");
+    expect(prompt).toContain("do not leave an open PR in Implementation except transiently");
     expect(prompt).toContain("Use QA when validation/smoke is the durable current state");
     expect(prompt).toContain("Do not add artificial QA churn for instantaneous local validation");
     expect(prompt).toContain("## Pivan task");
@@ -355,7 +355,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("final task/Kanban state");
     expect(prompt).toContain("exact next action/gate");
     expect(prompt).toContain("Terminalization:");
-    expect(prompt).toContain("Do not leave terminal states in Coding");
+    expect(prompt).toContain("Do not leave terminal states in Implementation");
     expect(prompt).toContain("pivan-harness kanban-terminal-state --soft-exit <task-path>");
     expect(prompt).not.toContain("python3 scripts/rh-kanban-terminal-state.py --soft-exit");
     expect(prompt).toContain("RESULT close-eligible");

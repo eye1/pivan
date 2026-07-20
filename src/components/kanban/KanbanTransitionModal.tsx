@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { KanbanCard } from "../../lib/kanbanBoard";
+import { formatKanbanLane, type KanbanCard } from "../../lib/kanbanBoard";
 import {
   KANBAN_TRANSITION_LANES,
   isReturnKanbanTransition,
@@ -9,6 +9,7 @@ import {
   type KanbanTransitionRequest,
 } from "../../lib/kanbanTransition";
 import {
+  currentLaneCanonicalValue,
   currentLaneLabel,
   emptyPushback,
   nextLaneSuggestion,
@@ -30,11 +31,14 @@ export function KanbanTransitionModal({
   onCancel: () => void;
   onSubmit: (request: KanbanTransitionRequest) => void;
 }) {
-  const previousLane = currentLaneLabel(card);
+  const previousLane = currentLaneCanonicalValue(card);
+  const previousLaneLabel = currentLaneLabel(card);
   const initialTargetLane = initialDraft?.targetLane ?? nextLaneSuggestion(card);
   const [targetLane, setTargetLane] = useState<KanbanTransitionLane>(initialTargetLane);
   const [reason, setReason] = useState(
-    () => initialDraft?.reason ?? `Move ${previousLane} to ${initialTargetLane}.`,
+    () =>
+      initialDraft?.reason ??
+      `Move ${previousLaneLabel} to ${formatKanbanLane(initialTargetLane)}.`,
   );
   const [pushback, setPushback] = useState<KanbanPushbackInput>(() => ({
     ...emptyPushback(),
@@ -68,7 +72,7 @@ export function KanbanTransitionModal({
           <div>
             <div className="section-title no-margin">Transition {card.task.id}</div>
             <p>
-              {card.task.slug} · {previousLane} → {targetLane}
+              {card.task.slug} · {previousLaneLabel} → {formatKanbanLane(targetLane)}
             </p>
           </div>
         </header>
@@ -82,7 +86,7 @@ export function KanbanTransitionModal({
             >
               {KANBAN_TRANSITION_LANES.map((lane) => (
                 <option key={lane} value={lane}>
-                  {lane}
+                  {formatKanbanLane(lane)}
                 </option>
               ))}
             </select>

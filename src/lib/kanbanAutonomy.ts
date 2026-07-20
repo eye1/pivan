@@ -153,7 +153,7 @@ function laneGate(laneId: KanbanLaneId, level: KnownAutonomyLevel) {
     return "Review/PR lane requires A3 end-to-end autonomy or guided operator control.";
   }
   if (laneId === "coding" && (level === "A0" || level === "A1")) {
-    return "Coding lane requires A2/A3 local implementation authority.";
+    return "Implementation lane requires A2/A3 local implementation authority.";
   }
   return null;
 }

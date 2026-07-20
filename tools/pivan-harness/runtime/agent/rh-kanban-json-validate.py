@@ -407,6 +407,10 @@ ACTIVE_LOCK_RUN_STATES = {"queued", "preflight", "starting", "running", "pausing
 ACTIVE_LOCK_LANES = {"Intake", "Coding", "QA", "Review/PR", "Integrate"}
 
 
+def display_lane(value: str) -> str:
+    return "Implementation" if value == "Coding" else (value or "missing")
+
+
 def lock_lifecycle_diagnostics(
     path: Path,
     data: Any,
@@ -442,7 +446,7 @@ def lock_lifecycle_diagnostics(
         if terminal.outcome == "close-eligible":
             return [
                 f"close-eligible task lock: {label} owner={owner} started={started} "
-                f"lane={lane} substate={substate}; next: run terminal verifier then task-finalize --close-authorized"
+                f"lane={display_lane(lane)} substate={substate}; next: run terminal verifier then task-finalize --close-authorized"
             ]
         finding_text = "; ".join(f"{finding.severity}: {finding.message}" for finding in terminal.findings) or terminal.outcome
         raise ValidationError(f"unsafe Done evidence pending task lock at {lock_path}: terminal verifier returned {terminal.outcome} ({finding_text})")
@@ -456,13 +460,13 @@ def lock_lifecycle_diagnostics(
     ):
         return [
             f"active-task-lock-warning: {label} owner={owner} started={started} "
-            f"status={status} lane={lane} substate={substate or 'missing'} runState={run_state}; "
+            f"status={status} lane={display_lane(lane)} substate={substate or 'missing'} runState={run_state}; "
             "local Check treats this as in-flight task activity; terminal validation remains strict"
         ]
 
     raise ValidationError(
         f"unsafe active task lock at {lock_path}: owner={owner}, started={started}, "
-        f"status={status or 'missing'}, lane={lane or 'missing'}, substate={substate or 'missing'}, runState={run_state or 'missing'}"
+        f"status={status or 'missing'}, lane={display_lane(lane)}, substate={substate or 'missing'}, runState={run_state or 'missing'}"
     )
 
 

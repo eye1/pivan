@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 PHASE_DEFAULTS = {
+    "implementation": ("Coding", "Running", "running"),
     "coding": ("Coding", "Running", "running"),
     "qa": ("QA", "Running", "running"),
     "review-pr": ("Review/PR", "PR open", "running"),
@@ -35,6 +36,10 @@ class Transition:
 
 def normalize_single_line(value: str | None) -> str:
     return " ".join((value or "").split())
+
+
+def format_lane(value: str | None) -> str:
+    return "Implementation" if value == "Coding" else (value or "Implementation")
 
 
 def timestamp() -> str:
@@ -364,7 +369,10 @@ def main() -> int:
     write_metadata(kanban_path, metadata)
     if transition.lane == "Done":
         sync_index_row_on_done(kanban_path)
-    print(f"updated {kanban_path}: {previous_lane} -> {transition.lane} / {transition.substate} ({transition.run_state})")
+    print(
+        f"updated {kanban_path}: {format_lane(previous_lane)} -> "
+        f"{format_lane(transition.lane)} / {transition.substate} ({transition.run_state})"
+    )
     return 0
 
 

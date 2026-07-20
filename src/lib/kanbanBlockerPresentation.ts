@@ -43,8 +43,8 @@ function actionableSemanticKey(reason: string) {
   const normalized = normalizedReason(reason);
   if (normalized.includes("guardrail")) return "guardrail";
 
-  const lane = /\b(coding|integrate|review\/pr|done) lane\b/.exec(normalized)?.[1];
-  if (lane) return `lane:${lane}`;
+  const lane = /\b(coding|implementation|integrate|review\/pr|done) lane\b/.exec(normalized)?.[1];
+  if (lane) return `lane:${lane === "implementation" ? "coding" : lane}`;
 
   if (
     normalized.includes("autonomy level") ||

@@ -336,7 +336,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         run_state_norm in TERMINAL_RUN_STATES and lane_norm == "coding",
         findings,
         "failed",
-        f"terminal scheduler state `{run_state}` is still in Coding lane; move Kanban to Review/PR, Done, or a blocker lane",
+        f"terminal scheduler state `{run_state}` is still in Implementation lane; move Kanban to Review/PR, Done, or a blocker lane",
     )
 
     add_if(

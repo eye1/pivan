@@ -129,7 +129,7 @@ describe("describeWorkspaceCiIndicator", () => {
           },
         ],
         error:
-          "WARN: /workspace/epics/E0007/T583/kanban.json: active-task-lock-warning: E0007/T583 owner=tester status=🟡 In progress lane=Coding substate=Running runState=running",
+          "WARN: /workspace/epics/E0007/T583/kanban.json: active-task-lock-warning: E0007/T583 owner=tester status=🟡 In progress lane=Implementation substate=Running runState=running",
       }),
     );
 
