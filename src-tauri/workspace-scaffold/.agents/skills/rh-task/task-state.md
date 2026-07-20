@@ -23,14 +23,14 @@ Capture a finding when any category applies:
 
 Hidden friction does not require an operator-visible correction. If a better harness rule/helper would predictably prevent the drag across future sessions, record and route it. For repeated command-composition retries, note the unsafe construction pattern and the avoided safer form (often covered by `bash-cli`); for repeated large tool results, include the source pattern (for example broad read/search, validation log, CI log flood), why a bounded excerpt/artifact would have sufficed, and route to an existing output-budget task when one covers it.
 
-When findings exist, append them to task-local `vN/friction.md` instead of `trace.md`. If there are no findings, do not create or update `friction.md`; an existing file remains unchanged.
+When findings exist, append them to task-local `friction.md` instead of `trace.md`. If there are no findings, do not create or update `friction.md`; an existing file remains unchanged.
 
 Use this compact, parser-friendly shape:
 
 ```markdown
 ← [checklist](checklist.md)
 
-# Friction — <task title> (vN)
+# Friction — <task title>
 
 ### YYYY-MM-DD HH:MM — <short label>
 
@@ -65,14 +65,14 @@ For each finding:
 
 Never implement a harness improvement without an approved task. If no friction/learning is found, skip silently.
 
-## 1. Append `vN/trace.md`
+## 1. Append `trace.md`
 
 Append only the delta since the last trace entry: decisions/outcomes, current state, validation evidence, and next action. Do not write transcript-style summaries.
 
 Use the installed helper so it owns the current local timestamp, canonical heading, spacing, and final newline. Do not compose or insert a date/heading manually:
 
 ```bash
-pivan-harness trace append <task>/vN/trace.md \
+pivan-harness trace append <task>/trace.md \
   --note "<optional single-line note>" \
   --bullet "<outcome/decision>" \
   --bullet "<current state>" \
@@ -81,7 +81,7 @@ pivan-harness trace append <task>/vN/trace.md \
 
 Omit `--note` when no heading note is needed. For Markdown containing backticks, shell variables, pipes, quotes, or other shell-sensitive text, write a temporary UTF-8 body file under task-local `tmp/` with one nonempty canonical `- ` bullet per nonblank line, then pass `--body-file <path>` instead of `--bullet`; never interpolate rich Markdown directly into a shell command. `--bullet` and `--body-file` are mutually exclusive.
 
-## 2. Sync `vN/checklist.md` to reality
+## 2. Sync `checklist.md` to reality
 
 Update the active/latest checklist so a fresh session can resume from the top:
 
@@ -103,10 +103,10 @@ The verifier is schema/readiness only and never writes. It rejects active/open c
 For dispatcher-managed Kanban runs whose `kanban.json` is or will become `succeeded`, `needs-operator`, `failed`, `blocked`, `Done evidence pending`, `PR open`, `CI failed`, `Validation failed`, or `close-eligible`, run and route by:
 
 ```bash
-pivan-harness kanban-terminal-state --soft-exit <task-or-vN-path> [--pr-json <task>/tmp/pr-<number>.json]
+pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <task>/tmp/pr-<number>.json]
 ```
 
-PR metadata JSON is scratch; do not place it next to `plan.md`, `checklist.md`, or `trace.md` in the `vN/` root. For a Kanban task, pass current PR JSON whenever available: merged metadata is authoritative over stale scheduler text such as `PR open`, so rerun the verifier rather than manually repairing that stale wording. The `done` transition records `Done evidence pending`; finalization normalizes it to `Complete`.
+PR metadata JSON is scratch; do not place it next to `plan.md`, `checklist.md`, or `trace.md` beside root task-state files. For a Kanban task, pass current PR JSON whenever available: merged metadata is authoritative over stale scheduler text such as `PR open`, so rerun the verifier rather than manually repairing that stale wording. The `done` transition records `Done evidence pending`; finalization normalizes it to `Complete`.
 
 - `RESULT: close-eligible` permits the close ceremony only when no task/epic/deploy/protected-branch/failed-guardrail/scope-change/human gate remains.
 - `RESULT: needs-operator`, `failed`, or `blocked` must be reflected in `kanban.json` with the exact gate/evidence.
@@ -122,7 +122,7 @@ pivan-harness sync-progress <epic-slug> <task-id>
 
 Do not manually edit generated task rows in `INDEX.md`, epic rows in `README.md`, or canonical epic status in `epic.md`.
 
-Default progress weights: not started 0%, coding/PR open 70%, merged to staging 85%, complete 100%. Fleet-ops epics use the fleet skill's milestone weights. Multi-version tasks average version percentages.
+Default progress weights: not started 0%, coding/PR open 70%, merged to staging 85%, complete 100%. Fleet-ops epics use the fleet skill's milestone weights. Each task reports the percentage from its root checklist.
 
 ## 5. Close-only artifact promotion
 

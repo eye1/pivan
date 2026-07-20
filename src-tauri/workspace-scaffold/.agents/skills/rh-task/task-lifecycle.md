@@ -1,6 +1,6 @@
 # rh-task helper — task lifecycle
 
-Read this helper for task creation, next-version iteration, release, and close ceremonies.
+Read this helper for task creation, release, and close ceremonies.
 
 ## List tasks
 
@@ -17,30 +17,28 @@ Operator-driven task creation uses the remote-visible stub helper. E0001 auto-ge
    pivan-harness create-task-stub epics/E000N-<epic-name> <slug> --title "<Task title>" --json
    ```
 
-   The helper fetches/pulls `origin/main`, reserves the ID, writes schema-valid `v1/` stubs, records `**Created by:** <git config user.name>` from the workspace Git config (failing instead of guessing when unavailable), verifies the checklist, syncs generated summaries, commits only the stub/generated summary paths, and pushes to `origin/main`.
-3. Expand `v1/plan.md` before checklist expansion or execution. Include the durable task contract: goal/problem, desired outcome, scope/non-goals, acceptance criteria, analyzed context, constraints, risks, assumption resolutions, and high-level implementation strategy. Plan phase names/sequence may align with the checklist, but do not put the granular per-item execution checklist or the code-level technical specification in `plan.md`.
-4. Decide whether the finalized task needs a standalone technical specification. Create `v1/tech-spec.md` when the task's primary execution changes tracked application or harness implementation: source code, tests, scripts, configuration, workflows, schemas, build/install behavior, or packaged runtime behavior. Mixed tasks with implementation work are applicable. Docs-only tasks, durable research/audit/report deliverables, and bounded mechanical/operational actions with no implementation component are exempt; record `Technical specification: not applicable — <reason>` instead of creating an empty artifact.
-5. For applicable tasks, write `v1/tech-spec.md` with navigation back to `checklist.md` and `plan.md`, a task/version heading, and these compact sections: Execution outcome and guardrails; Current behavior and evidence; Target files and symbols; Required behavior; Interfaces and data shapes; Edge cases and rejected cases; Tests and validation; Compatibility, rollout, and observability; Open technical decisions; Coder deviation authority. Inapplicable sections may say `Not applicable — <reason>`. Do not invent unproven code details; unresolved material ambiguity remains a creation-time clarification blocker, while a bounded delegated decision belongs under open technical decisions with constraints.
-6. Decide status before rewriting `checklist.md`:
+   The helper fetches/pulls `origin/main`, reserves the ID, writes schema-valid root task stubs, records `**Created by:** <git config user.name>` from the workspace Git config (failing instead of guessing when unavailable), verifies the checklist, syncs generated summaries, commits only the stub/generated summary paths, and pushes to `origin/main`.
+3. Expand `plan.md` before checklist expansion or execution. Include the durable task contract: goal/problem, desired outcome, scope/non-goals, acceptance criteria, analyzed context, constraints, risks, assumption resolutions, and high-level implementation strategy. Plan phase names/sequence may align with the checklist, but do not put the granular per-item execution checklist in `plan.md`.
+4. Decide status before rewriting `checklist.md`:
    - `🟡 Not started` — default for ordinary newly-created tasks.
    - `🟡 In progress` — only when the operator explicitly asks to start immediately and all gates pass.
    - `🔵 Proposed` — reserved for E0001 harness-improvement proposal stubs only.
-   - E0001 user-initiated harness tasks: when the operator explicitly creates an E0001 task (not an auto friction-scan proposal), require a **Target layer** table and a best-effort preliminary **Cost estimate** in `v1/plan.md`, then finalize as `🟡 Not started`. The complete creation contract is the approval; do not impose a `🔵 Proposed` gate. Auto friction-scan proposals still use `🔵 Proposed` via `e0001-proposals.md`.
-7. Rewrite `v1/checklist.md` with canonical H1/nav/status/progress/goal/phase sections. Preserve the stub's `**Created by:**` metadata line in the status metadata block. The checklist owns current execution state and granular actionable checkbox items; it should not duplicate the plan's acceptance criteria, analyzed context, risk narrative, assumption-resolution narrative, or technical specification. Include `**Task creation state:** finalized` after full expansion and link `tech-spec.md` when applicable or record the exemption reason.
-8. Run `pivan-harness checklist verify <path>`. The verifier rejects `creating` task checklists without non-empty `**Created by:**`; do not remove the helper-written creator metadata before verification.
-9. For finalized new tasks, run `pivan-harness plan-checklist-lint <vN-dir>` to catch duplicated checklist-style action steps in `plan.md` while allowing shared phase names/high-level sequencing.
-10. Keep `v1/trace.md` as the standard nav/heading unless there is real trace activity to append.
-11. Verify `plan.md`, `checklist.md`, `trace.md`, and any applicable `tech-spec.md` have nav links.
-12. Update `epic.md` only if the new task introduces workstreams or motivations not already described.
-13. Run `pivan-harness sync-progress <epic-slug> <task-id>`.
+   - E0001 user-initiated harness tasks: when the operator explicitly creates an E0001 task (not an auto friction-scan proposal), require a **Target layer** table and a best-effort preliminary **Cost estimate** in `plan.md`, then finalize as `🟡 Not started`. The complete creation contract is the approval; do not impose a `🔵 Proposed` gate. Auto friction-scan proposals still use `🔵 Proposed` via `e0001-proposals.md`.
+5. Rewrite `checklist.md` with canonical H1/nav/status/progress/goal/phase sections. Preserve the stub's `**Created by:**` metadata line in the status metadata block. The checklist owns current execution state and granular actionable checkbox items; it should not duplicate the plan's acceptance criteria, analyzed context, risk narrative, or assumption-resolution narrative. Include `**Task creation state:** finalized` after full expansion.
+6. Run `pivan-harness checklist verify <path>`. The verifier rejects `creating` task checklists without non-empty `**Created by:**`; do not remove the helper-written creator metadata before verification.
+7. For finalized new tasks, run `pivan-harness plan-checklist-lint <task-dir>` to catch duplicated checklist-style action steps in `plan.md` while allowing shared phase names/high-level sequencing.
+8. Keep `trace.md` as the standard nav/heading unless there is real trace activity to append.
+9. Verify all three files have nav links.
+10. Update `epic.md` only if the new task introduces workstreams or motivations not already described.
+11. Run `pivan-harness sync-progress <epic-slug> <task-id>`.
 
 ## Start a new iteration
 
 1. Find `TNNN-*/` within the active epic.
-2. Read current checklist and highest `vN/` to understand what was done.
-3. Determine next version number.
+2. Read current checklist and root task state to understand what was done.
+3. Determine whether the next iteration is new scope within the same root task state or should be a new task.
 4. Claim the lock with `pivan-harness lock <task>/.lock`.
-5. Create `TNNN-slug/vN+1/{plan.md, trace.md}`.
+5. Do not create a version folder; update root `plan.md`/`trace.md`/`checklist.md` or create a new task when scope changed materially.
 6. Ask the user what the new iteration covers.
 7. Write `plan.md` before touching code.
 8. Update the checklist nav block to link the new version.
@@ -61,7 +59,7 @@ Release ceremony:
 2. Append a concise trace entry with the installed helper (use the `task-state.md` Step 1 body-file path instead when an optional note contains shell-sensitive Markdown):
 
    ```bash
-   pivan-harness trace append <task>/vN/trace.md \
+   pivan-harness trace append <task>/trace.md \
      --note "released by {owner}" \
      --bullet "Released lock — task available for pickup."
    ```
@@ -93,10 +91,10 @@ For contracted Kanban autoclose, any failed precondition is not a close. Set `ka
 3. Run:
 
    ```bash
-   pivan-harness task-finalize <task-or-vN-path> --close-authorized [--pr-json <task>/tmp/pr-<number>.json]
+   pivan-harness task-finalize <task-path> --close-authorized [--pr-json <task>/tmp/pr-<number>.json]
    ```
 
-   Keep PR metadata JSON under task-local `tmp/` (or workspace `tmp/`) because it is scratch input for finalization, not durable `vN/` task state. For Kanban tasks it lets the verifier distinguish a merged PR from stale `PR open` evidence. The terminal verifier is not used for non-Kanban tasks, even if optional PR JSON is retained as close evidence.
+   Keep PR metadata JSON under task-local `tmp/` (or workspace `tmp/`) because it is scratch input for finalization, not durable root task state. For Kanban tasks it lets the verifier distinguish a merged PR from stale `PR open` evidence. The terminal verifier is not used for non-Kanban tasks, even if optional PR JSON is retained as close evidence.
 
    The helper verifies the checklist and lock owner, runs terminal verifier when applicable, marks final Done/Kanban state only on an authorized close-eligible path, syncs generated progress, and removes `.lock` only after successful sync.
 4. Route helper results:

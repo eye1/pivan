@@ -12,7 +12,7 @@ description: >
 
 # rh-task — Pivan task workflow
 
-Canonical task state lives in `plan.md`, `trace.md`, `checklist.md`, applicable `tech-spec.md`, and task-local `friction.md` when retrospective findings exist. Read to resume; write to persist. This skill replaces the former operational task command docs.
+Canonical task state lives in `plan.md`, `trace.md`, `checklist.md`, and task-local `friction.md` when retrospective findings exist. Read to resume; write to persist. This skill replaces the former operational task command docs.
 
 ## Helper refs — read on demand
 
@@ -31,7 +31,7 @@ Activation steps:
 1. Resolve any explicit previous active task for this session. Before switching away, run the task-state sweep for that task and then delete that task's `.lock`. Do not infer the previous active task from same-owner locks alone.
 2. Find `TNNN-*/` within the active epic, unless the exact task path is already known.
 3. Lock the task with `pivan-harness lock <task>/.lock`. Do not skip this even if the lock appears to be yours; the script refreshes timestamp state.
-4. Read the latest `vN/checklist.md`. For repo-changing implementation tasks with `vN/tech-spec.md`, read `checklist.md` plus `tech-spec.md` as the primary coder execution packet; on resume also read the latest relevant `trace.md` delta. Open `plan.md` and broader repo docs on demand when the packet references them or a decision requires omitted rationale/constraints. If no technical specification exists because the task is exempt or predates the procedure, read the existing `checklist.md`/`plan.md`/`trace.md` path. Only the highest-numbered version is active.
+4. Read root `checklist.md`, `plan.md`, and `trace.md`; these are the only active task-state artifacts.
 5. If `epics/E000N-<epic>/repos.md` exists, read it in full. It is the per-epic repo router.
 6. If the task references shared artifacts, inspect the epic-level `content/` folder for relevant references.
 7. Print a brief current-state summary, then execute the next unfinished checklist/plan item unless a real gate blocks.
@@ -40,8 +40,8 @@ Activation steps:
 
 E0001 has two distinct creation paths:
 
-- **Operator-initiated task** — the operator explicitly asks to create a harness-improvement task. The creation contract is the approval: `v1/plan.md` must include a **Target layer** table and a best-effort preliminary **Cost estimate**. Once both are present, finalize as `🟡 Not started` (`**Task creation state:** finalized`). No separate `🔵 Proposed` activation gate remains. Implementation later recomputes the final script-backed cost from actual deltas with `pivan-harness calc-proposal-cost`.
-- **Auto friction-scan proposal** — the task-state sweep surfaces a harness-scope finding. Create a `🔵 Proposed` stub and stop. Present the **Target layer** and **Cost estimate** from `v1/plan.md` together. Treat `pivan-harness calc-proposal-cost` output as source of truth; do not recompute manually. If structured inputs are missing, say cost is unavailable pending script input. Do not lock or execute until the operator confirms both layer and cost in one response.
+- **Operator-initiated task** — the operator explicitly asks to create a harness-improvement task. The creation contract is the approval: `plan.md` must include a **Target layer** table and a best-effort preliminary **Cost estimate**. Once both are present, finalize as `🟡 Not started` (`**Task creation state:** finalized`). No separate `🔵 Proposed` activation gate remains. Implementation later recomputes the final script-backed cost from actual deltas with `pivan-harness calc-proposal-cost`.
+- **Auto friction-scan proposal** — the task-state sweep surfaces a harness-scope finding. Create a `🔵 Proposed` stub and stop. Present the **Target layer** and **Cost estimate** from `plan.md` together. Treat `pivan-harness calc-proposal-cost` output as source of truth; do not recompute manually. If structured inputs are missing, say cost is unavailable pending script input. Do not lock or execute until the operator confirms both layer and cost in one response.
 
 If an E0001 task status is `🟡 Not started`, it is operator-created/finalized rather than a proposed stub. No approval gate remains: lock it, update status to `🟡 In progress`, then continue.
 
@@ -69,7 +69,6 @@ Minimum sync expectation:
 - `trace.md` — concise deltas: outcome/decision, current state, validation, next step.
 - `friction.md` — retrospective friction/learning findings only, created/updated when Step 0 finds something to record.
 - `checklist.md` — current `## 👉 What's left`, phase rows, blockers, outputs, and progress. Historical narrative belongs in `trace.md`.
-- `tech-spec.md` — for applicable implementation tasks, update before phase completion or handoff when repository evidence materially changes the technical contract; minor local adaptations can wait for the next normal task-state update.
 - `plan.md` — update only when the intended approach or scope materially changes.
 
 After completing a named phase, mark all matching phase checklist items `[x]`, then run `pivan-harness checklist verify <path>`. Do not proceed with unchecked items from a completed phase.
@@ -113,14 +112,10 @@ Execution defaults:
 - State target/base branch before the first repo edit when branch selection is material.
 - In dispatcher-managed Kanban runs, after creating or reusing a source worktree, upsert its schema-v1 `repositories[]` record before the first source edit. Prefer transition-helper scalar flags for the common one-repo path: `--repo <name> --base-branch <base> --feature-branch <branch> [--deploy-target <target>]`; for one PR, add `--pr-number`, `--pr-url`, `--pr-state`, `--pr-ci`, and `--pr-task-link`. When full JSON is required, repository objects use only `name`, `baseBranch`, `featureBranch`, `deployTarget`, and `pullRequests`; each PR uses only `number`, `url`, `state`, `ci`, and `taskLink`. Keep worktree paths, SHAs, check details, and helper logs in trace/checklist/PR/task-local artifacts, not ad-hoc `kanban.json` keys. Keep every PR under that repository's `pullRequests[]`; never delimiter-pack multiple repos, branches, or PRs into one value.
 - In dispatcher-managed Kanban runs, after opening or updating a task PR, promptly transition Kanban to Review/PR with PR metadata recorded; do not leave an open PR in Coding except transiently within the same tool batch.
-- PR metadata JSON used for `--pr-json` or intermediate `gh` evidence is scratch: write it under task-local `tmp/` (preferred) or workspace `tmp/`, never directly in a `vN/` root next to task-state files. Summarize durable PR facts in checklist/trace/kanban instead.
+- PR metadata JSON used for `--pr-json` or intermediate `gh` evidence is scratch: write it under task-local `tmp/` (preferred) or workspace `tmp/`, never directly next to root task-state files. Summarize durable PR facts in checklist/trace/kanban instead.
 - Use QA when validation/smoke is the durable current state, a selected QA/manual-smoke gate exists, or validation/smoke fails and needs visible routing. Avoid artificial QA churn for instantaneous local validation with no durable wait, gate, or failure.
 - After implementation, report repos changed, branches, targets, PRs, and validation. In dispatcher-managed Kanban runs, after merge, update each affected `repositories[].pullRequests[]` record with its merged state and final CI/check summary.
 - For harness/control repo or protocol-file changes, completion evidence must include relevant harness CI/guardrails green on the PR head or merged commit unless an explicit operator-approved bypass is recorded.
-
-### Bounded implementation deviation
-
-For tasks with a technical specification, the coder may deviate from proposed files, functions, pseudocode, or local design when repository evidence shows a safer, simpler, or more correct implementation and the change stays within the task goal, scope, acceptance criteria, policy gates, and safety constraints. Record minor adaptations in the next normal task-state update. Update `tech-spec.md` and task state before phase completion or handoff for a material technical-contract change. Stop for clarification before changing scope, acceptance, public behavior not already authorized, policy/safety boundaries, deploy/release authority, or another explicit human gate.
 
 ### Worktree topology
 
@@ -210,4 +205,4 @@ Friction and reusable learning are captured by the mandatory task-state sweep. R
 
 Do not mark a task `✅ Done` until the active run contract authorizes lifecycle close and completion evidence appropriate to scope exists. For repo-code/harness tasks, evidence usually means a merged PR plus relevant guardrails/CI on the PR head or merged commit. Local-only implementation work remains `🟡 In progress`.
 
-When completion is possible, read `task-lifecycle.md` and follow the close ceremony exactly: final task-state sweep first, then `pivan-harness task-finalize <task-or-vN-path> --close-authorized [--pr-json <file>]` only on an authorized close-eligible path. Do not pre-mark the checklist Done; after validating the close gates, the finalizer owns the Done/progress transition.
+When completion is possible, read `task-lifecycle.md` and follow the close ceremony exactly: final task-state sweep first, then `pivan-harness task-finalize <task-path> --close-authorized [--pr-json <file>]` only on an authorized close-eligible path. Do not pre-mark the checklist Done; after validating the close gates, the finalizer owns the Done/progress transition.

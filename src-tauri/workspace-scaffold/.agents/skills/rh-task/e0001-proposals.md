@@ -2,7 +2,7 @@
 
 Use this helper only when the task-state sweep surfaces a harness-scope finding that should become an E0001 proposal.
 
-This helper covers the **auto friction-scan proposal** path only (`🔵 Proposed` stubs gated on layer+cost). Operator-initiated E0001 task creation is a different path: use the normal task-creation workflow in `task-lifecycle.md` and finalize as `🟡 Not started` once `v1/plan.md` includes a Target layer table and a preliminary Cost estimate. Do not route operator-initiated E0001 tasks through this `🔵 Proposed` helper.
+This helper covers the **auto friction-scan proposal** path only (`🔵 Proposed` stubs gated on layer+cost). Operator-initiated E0001 task creation is a different path: use the normal task-creation workflow in `task-lifecycle.md` and finalize as `🟡 Not started` once `plan.md` includes a Target layer table and a preliminary Cost estimate. Do not route operator-initiated E0001 tasks through this `🔵 Proposed` helper.
 
 ## Promotion filter
 
@@ -16,13 +16,13 @@ Before writing files, reserve the ID atomically:
 pivan-harness reserve-task-id epics/E0001-harness-improvements <slug> --json
 ```
 
-Use the returned `task_id`, `task_dir`, and `version_dir`; do not scan/increment task IDs manually. Stop on allocator errors, including duplicate IDs or invalid slugs. Resolve the creator with workspace `git config user.name` and stop if it is unavailable; proposal checklists in `creating` state must include non-empty `**Created by:**` before verification.
+Use the returned `task_id` and `task_dir`; do not scan/increment task IDs manually. Stop on allocator errors, including duplicate IDs or invalid slugs. Resolve the creator with workspace `git config user.name` and stop if it is unavailable; proposal checklists in `creating` state must include non-empty `**Created by:**` before verification.
 
 ## Stub layout
 
 Split proposal narrative and checklist state so the checklist remains thin and GUI-friendly.
 
-### `v1/plan.md` — full proposal narrative
+### `plan.md` — full proposal narrative
 
 Required shape:
 
@@ -33,21 +33,21 @@ Required shape:
 - **Cost estimate** table + decision line
 - Acceptance criteria
 
-### `v1/checklist.md` — thin canonical-schema stub
+### `checklist.md` — thin canonical-schema stub
 
 Required shape:
 
-- H1-first checklist nav: `# Task TNNN — <title>`, then `← [E000N-<epic>](../../INDEX.md)` and `→ [v1 plan](plan.md) · [v1 trace](trace.md)`
+- H1-first checklist nav: `# Task TNNN — <title>`, then `← [E000N-<epic>](../../INDEX.md)` and `→ [plan](plan.md) · [trace](trace.md)`
 - `## Status: 🔵 Proposed`
 - `**Epic:** harness-improvements`
 - `**Created by:** <git config user.name>`
 - `**Progress:** □□□□□□□□□□   0%`
 - `**Task creation state:** creating`
-- `## 👉 What's left` → `Awaiting operator approval (layer + cost) — see [plan](v1/plan.md)`
+- `## 👉 What's left` → `Awaiting operator approval (layer + cost) — see [plan](plan.md)`
 - `## Goal` → 1–3 line summary
 - No `## Phases` yet; add phases only when execution starts
 
-Also create an empty `v1/trace.md` with standard nav and heading.
+Also create an empty `trace.md` with standard nav and heading.
 
 ## Mandatory Target layer table
 

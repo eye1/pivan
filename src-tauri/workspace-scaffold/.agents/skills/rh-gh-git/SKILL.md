@@ -53,7 +53,7 @@ If the shell is in a source worktree or other directory, either `cd` to the Piva
 mkdir -p <task>/tmp
 gh pr view <number> --repo <owner>/<repo> --json number,url,state,headRefName,baseRefName,mergeCommit,statusCheckRollup > <task>/tmp/pr-<number>.json
 ```
-Keep summaries/links in checklist, trace, kanban, or the PR body; do not save `pr-*.json` directly in a `vN/` root.
+Keep summaries/links in checklist, trace, kanban, or the PR body; do not save `pr-*.json` directly in the root task directory.
 
 ---
 

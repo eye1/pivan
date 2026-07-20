@@ -78,7 +78,7 @@ Classify every unresolved path as `safe/generated`, `unsafe`, or `ambiguous`. Tr
 
 Build the smallest deterministic sync set:
 
-- For `epics/<epic>/INDEX.md`, include all latest `vN/checklist.md` files under that epic, or at minimum every task whose row appears in conflicted hunks.
+- For `epics/<epic>/INDEX.md`, include all latest `checklist.md` files under that epic, or at minimum every task whose row appears in conflicted hunks.
 - For `README.md`, infer epic slugs from conflicted rows. If unclear, include every epic that has task checklists.
 - For `epics/<epic>/epic.md`, include at least one valid task from that epic so sync recomputes epic status; when in doubt, include every task in the epic.
 
@@ -101,11 +101,11 @@ Do not run checkout on unsafe or ambiguous paths.
 For each affected `<epic> <task>` pair, run:
 
 ```bash
-pivan-harness checklist verify epics/<epic>/<task-slug>/vN/checklist.md
+pivan-harness checklist verify epics/<epic>/<task-slug>/checklist.md
 pivan-harness sync-progress <epic> <task-id>
 ```
 
-Use the latest `vN` checklist. Running sync for every task in an affected epic is acceptable when the smaller row set is unclear.
+Use the root checklist. Running sync for every task in an affected epic is acceptable when the smaller row set is unclear.
 
 Verify no conflict markers remain in resolved generated files:
 
@@ -173,10 +173,10 @@ You are a Pivan generated-summary conflict-resolution delegate for <task-id/task
 Read first:
 1. AGENTS.md
 2. .agents/skills/rh-resolve-conflicts/SKILL.md
-3. <active task>/vN/checklist.md
-4. <active task>/vN/plan.md
-5. <active task>/vN/trace.md
-6. <active task>/vN/kanban.json, if present
+3. <active task>/checklist.md
+4. <active task>/plan.md
+5. <active task>/trace.md
+6. <active task>/kanban.json, if present
 
 Goal: inspect the current git conflict state and resolve only conflicts that .agents/skills/rh-resolve-conflicts/SKILL.md classifies as safe/generated Pivan summary files. Regenerate summaries from checklist source-of-truth with pivan-harness sync-progress rather than hand-merging generated Markdown.
 

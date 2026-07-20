@@ -45,10 +45,11 @@ Each task lives in `epics/E000N-<epic-name>/TNNN-slug/` and follows this layout:
 TNNN-slug/
 ├── content/            ← git-tracked input material: prompts, specs, source docs
 ├── tmp/                ← local scratch: downloads, converted files, WIP not meant to persist
-└── vN/
-    ├── checklist.md    ← per-version state, updated after every action (only v<latest> is active)
-    ├── plan.md         ← written before any execution begins
-    └── trace.md        ← running log, appended after every action
+├── checklist.md        ← current task state, updated after every action
+├── plan.md             ← written before any execution begins
+├── trace.md            ← running log, appended after every action
+├── friction.md         ← optional retrospective friction/learning findings
+└── kanban.json         ← optional dispatcher-managed Kanban state
 ```
 
 **Root task artifacts:** Every task has exactly one active root-level `checklist.md`, `plan.md`, and `trace.md`. Do not create `vN/` task-state folders or select a latest version. The epic `INDEX.md` links directly to the root checklist.
@@ -58,6 +59,10 @@ TNNN-slug/
 ---
 
 ## Working Conventions
+
+### Operator override of Pivan-authored guidance
+
+For Pivan-authored prompts, skills, commands, and workspace-process guidance, the operator is the final authority. If an operator request conflicts with those rules, identify the conflict; if the override is not already explicit, ask for explicit override; record the override in task state when relevant; then proceed under the operator's direction. This does not bypass higher-priority model/provider/system/tool constraints, missing credentials/network, protected-branch safety gates, failed guardrails, or low-level harness implementation limits.
 
 ### Blocked by: format
 
