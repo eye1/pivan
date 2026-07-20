@@ -304,6 +304,10 @@ export function WorkspaceSetupWizard({
       .then((state) => {
         if (cancelled) return;
         setSetupState(state);
+        if (state.workspaceRoot) {
+          setSelectedPath(state.workspaceRoot);
+          setValidation(state.validation);
+        }
         setCloneRemote(state.cloneRemote);
         setCloneTarget(state.recommendedPath);
         setCreateTarget(state.recommendedPath);

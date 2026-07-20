@@ -322,6 +322,22 @@ describe("WorkspaceSetupWizard", () => {
     expect(screen.getByText("All strict startup checks passed.")).toBeTruthy();
   });
 
+  it("hydrates a remembered workspace selection on relaunch without asking for the folder again", async () => {
+    const onStartupReady = vi.fn();
+    mockGetSetupState.mockResolvedValue(selectedWorkspaceSetupState);
+    mockRunPrerequisiteChecks.mockResolvedValue(readyPrerequisiteReport);
+
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} onStartupReady={onStartupReady} />);
+
+    await waitFor(() => expect(mockRunPrerequisiteChecks).toHaveBeenCalledWith("/workspace"));
+
+    expect(screen.getByLabelText("Selected workspace folder")).toHaveTextContent("/workspace");
+    expect(screen.getByRole("button", { name: "Use this workspace" })).toBeEnabled();
+    await waitFor(() => expect(onStartupReady).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("No folder selected yet")).toBeNull();
+    expect(mockValidateWorkspaceRoot).not.toHaveBeenCalled();
+  });
+
   it("renders invalid workspace markers and keeps connect disabled", async () => {
     mockValidateWorkspaceRoot.mockResolvedValue({
       path: "/not-a-workspace",
