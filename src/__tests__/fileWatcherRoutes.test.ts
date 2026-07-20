@@ -118,7 +118,7 @@ describe("computeFileWatchRoutes", () => {
     });
 
     it("still sets refreshTabs and refreshWorkspaceSummary for deleted files", () => {
-      const checkPath = `${ROOT}/epics/E0001-sample/T001-task/v1/checklist.md`;
+      const checkPath = `${ROOT}/epics/E0001-sample/T001-task/checklist.md`;
       const routes = computeFileWatchRoutes(
         fileEvent(checkPath, "deleted"),
         state({
@@ -138,7 +138,7 @@ describe("computeFileWatchRoutes", () => {
     });
 
     it("sets refreshTabs to the matched path when a task-artifact tab matches", () => {
-      const checkPath = `${ROOT}/epics/E0001-sample/T001-task/v1/checklist.md`;
+      const checkPath = `${ROOT}/epics/E0001-sample/T001-task/checklist.md`;
       const s = state({
         tabs: { byId: { "tab-1": artifactTab(checkPath) } },
       });
@@ -156,31 +156,27 @@ describe("computeFileWatchRoutes", () => {
     it("sets refreshWorkspaceSummary only for summary-relevant task artifacts", () => {
       expect(
         computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/v1/checklist.md`),
+          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/checklist.md`),
           state(),
         ).refreshWorkspaceSummary,
       ).toBe(true);
       expect(
         computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/v1/kanban.json`),
+          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/kanban.json`),
           state(),
         ).refreshWorkspaceSummary,
       ).toBe(true);
       expect(
-        computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0002-sample/T005-task/v1/plan.md`),
-          state(),
-        ).refreshWorkspaceSummary,
+        computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0002-sample/T005-task/plan.md`), state())
+          .refreshWorkspaceSummary,
+      ).toBe(false);
+      expect(
+        computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0001-sample/T001-task/trace.md`), state())
+          .refreshWorkspaceSummary,
       ).toBe(false);
       expect(
         computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/v1/trace.md`),
-          state(),
-        ).refreshWorkspaceSummary,
-      ).toBe(false);
-      expect(
-        computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/v1/friction.md`),
+          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/friction.md`),
           state(),
         ).refreshWorkspaceSummary,
       ).toBe(false);
@@ -192,7 +188,7 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(true);
       expect(
         computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/v1/checklist.md`),
+          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/checklist.md`),
           state(),
         ).requestLocalHarnessCheck,
       ).toBe(true);
@@ -209,7 +205,7 @@ describe("computeFileWatchRoutes", () => {
     it("does not request local harness checks for deleted files during non-atomic edits", () => {
       expect(
         computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/v1/checklist.md`, "deleted"),
+          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/checklist.md`, "deleted"),
           state(),
         ).requestLocalHarnessCheck,
       ).toBe(false);

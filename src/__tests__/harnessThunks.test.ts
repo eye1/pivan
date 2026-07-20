@@ -41,7 +41,6 @@ const WS = makeWorkspaceSummary({
           slug: "test-task",
           path: TASK_PATH,
           hasChecklist: true,
-          latestVersion: "v1",
           statusText: "In progress",
           progressText: "60%",
           progressPercent: 60,
@@ -52,7 +51,6 @@ const WS = makeWorkspaceSummary({
           slug: "other-task",
           path: OTHER_TASK_PATH,
           hasChecklist: true,
-          latestVersion: "v1",
           statusText: "In progress",
           progressText: "10%",
           progressPercent: 10,
@@ -103,9 +101,9 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
     expect(state.harness.sessionActivity[1]).toBeDefined();
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toContain("# Test checklist");
-    expect(state.sessions.byId[1]?.cockpitFrictionPath).toBe(`${TASK_PATH}/v1/friction.md`);
+    expect(state.sessions.byId[1]?.cockpitFrictionPath).toBe(`${TASK_PATH}/friction.md`);
     expect(state.sessions.byId[1]?.cockpitFrictionContent).toContain("# Test checklist");
-    expect(state.sessions.byId[1]?.cockpitPlanPath).toBe(`${TASK_PATH}/v1/plan.md`);
+    expect(state.sessions.byId[1]?.cockpitPlanPath).toBe(`${TASK_PATH}/plan.md`);
     expect(state.sessions.byId[1]?.cockpitPlanContent).toContain("# Test checklist");
     expect(state.uiPrefs.cockpitVisible).toBe(false);
   });
@@ -121,7 +119,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     await store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH }));
 
     const state = store.getState() as RootState;
-    expect(state.sessions.byId[1]?.cockpitFrictionPath).toBe(`${TASK_PATH}/v1/friction.md`);
+    expect(state.sessions.byId[1]?.cockpitFrictionPath).toBe(`${TASK_PATH}/friction.md`);
     expect(state.sessions.byId[1]?.cockpitFrictionContent).toBeNull();
   });
 
@@ -145,13 +143,13 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       type: "sessions/cockpitContentLoaded",
       payload: {
         sessionId: 1,
-        checklistPath: `${OTHER_TASK_PATH}/v1/checklist.md`,
+        checklistPath: `${OTHER_TASK_PATH}/checklist.md`,
         checklistContent: "# stale checklist",
-        tracePath: `${OTHER_TASK_PATH}/v1/trace.md`,
+        tracePath: `${OTHER_TASK_PATH}/trace.md`,
         traceContent: "# stale trace",
-        frictionPath: `${OTHER_TASK_PATH}/v1/friction.md`,
+        frictionPath: `${OTHER_TASK_PATH}/friction.md`,
         frictionContent: "# stale friction",
-        planPath: `${OTHER_TASK_PATH}/v1/plan.md`,
+        planPath: `${OTHER_TASK_PATH}/plan.md`,
         planContent: "# stale plan",
       },
     });
@@ -196,8 +194,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
           base_sha: "b".repeat(40),
           task_id: "T002",
           task_dir: OTHER_TASK_PATH,
-          version: "v1",
-          version_dir: `${OTHER_TASK_PATH}/v1`,
+          version: null,
+          version_dir: OTHER_TASK_PATH,
           commit: "a".repeat(40),
           push_status: "pushed",
         }),
@@ -207,7 +205,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
     const state = store.getState() as RootState;
     expect(state.sessions.byId[2]?.taskPath).toBe(OTHER_TASK_PATH);
-    expect(state.sessions.byId[2]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/v1/checklist.md`);
+    expect(state.sessions.byId[2]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/checklist.md`);
     expect(state.sessions.byId[1]?.taskPath).toBeNull();
     expect(state.harness.liveCockpitSessionId).toBe(1);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("plan");
@@ -230,7 +228,6 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
               slug: "current-webcontent-memory-bucket-rca-fix",
               path: t615Path,
               hasChecklist: true,
-              latestVersion: "v1",
               statusText: "Not started",
               progressText: "0%",
               progressPercent: 0,
@@ -267,7 +264,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         },
         resultContent: [
           "warning: leaving unrelated tracked paths unstaged while publishing task stub:",
-          " M epics/E0007-repohub-gui/T613-new-ai-session-dialog-epic-under-task-type/v1/plan.md",
+          " M epics/E0007-repohub-gui/T613-new-ai-session-dialog-epic-under-task-type/plan.md",
           JSON.stringify({
             attempts: [{ attempt: 1, commit: "c".repeat(40), result: "pushed", task_id: "T615" }],
             base_sha: "d".repeat(40),
@@ -275,8 +272,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
             push_status: "pushed",
             task_dir: t615Path,
             task_id: "T615",
-            version: "v1",
-            version_dir: `${t615Path}/v1`,
+            version: null,
+            version_dir: t615Path,
           }),
         ].join("\n"),
         isError: false,
@@ -339,8 +336,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         resultContent: JSON.stringify({
           task_id: "T002",
           task_dir: OTHER_TASK_PATH,
-          version: "v1",
-          version_dir: `${OTHER_TASK_PATH}/v1`,
+          version: null,
+          version_dir: OTHER_TASK_PATH,
           commit: "b".repeat(40),
           push_status: "pushed",
         }),
@@ -358,7 +355,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         store.dispatch(
           processPiRpcFileEdited({
             sessionId: 2,
-            filePath: `${OTHER_TASK_PATH}/v1/${filename}`,
+            filePath: `${OTHER_TASK_PATH}/${filename}`,
             diffPayload: { before: "stub", after: `final ${filename}` },
             rpcSessionId: "guided-create-task-20260715-093000Z",
             toolCallId: `write-${filename}`,
@@ -469,7 +466,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.taskPath).toBe(OTHER_TASK_PATH);
-    expect(state.sessions.byId[1]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/v1/checklist.md`);
+    expect(state.sessions.byId[1]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/checklist.md`);
     expect(selectCockpitTaskPath(state)).toBe(OTHER_TASK_PATH);
   });
 
@@ -498,7 +495,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     const state = store.getState() as RootState;
     expect(state.harness.liveCockpitSessionId).toBe(1);
     expect(state.sessions.byId[2]?.taskPath).toBe(OTHER_TASK_PATH);
-    expect(state.sessions.byId[2]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/v1/checklist.md`);
+    expect(state.sessions.byId[2]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/checklist.md`);
     expect(state.sessions.byId[1]?.taskPath).toBeNull();
     expect(state.uiPrefs.cockpitVisible).toBe(false);
   });
@@ -516,13 +513,13 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       type: "sessions/cockpitContentLoaded",
       payload: {
         sessionId: 1,
-        checklistPath: `${TASK_PATH}/v1/checklist.md`,
+        checklistPath: `${TASK_PATH}/checklist.md`,
         checklistContent: "# task one checklist",
-        tracePath: `${TASK_PATH}/v1/trace.md`,
+        tracePath: `${TASK_PATH}/trace.md`,
         traceContent: "# task one trace",
-        frictionPath: `${TASK_PATH}/v1/friction.md`,
+        frictionPath: `${TASK_PATH}/friction.md`,
         frictionContent: null,
-        planPath: `${TASK_PATH}/v1/plan.md`,
+        planPath: `${TASK_PATH}/plan.md`,
         planContent: "# task one plan",
       },
     });
@@ -532,7 +529,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     const state = store.getState() as RootState;
     expect(state.harness.liveCockpitSessionId).toBe(1);
     expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
-    expect(state.sessions.byId[1]?.cockpitChecklistPath).toBe(`${TASK_PATH}/v1/checklist.md`);
+    expect(state.sessions.byId[1]?.cockpitChecklistPath).toBe(`${TASK_PATH}/checklist.md`);
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# task one checklist");
     expect(state.sessions.byId[2]?.taskPath).toBeNull();
     expect(selectCockpitTaskPath(state)).toBe(TASK_PATH);
@@ -545,13 +542,13 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       type: "sessions/cockpitContentLoaded",
       payload: {
         sessionId: 1,
-        checklistPath: TASK_PATH + "/v1/checklist.md",
+        checklistPath: TASK_PATH + "/checklist.md",
         checklistContent: "# old content",
         tracePath: null,
         traceContent: null,
-        frictionPath: TASK_PATH + "/v1/friction.md",
+        frictionPath: TASK_PATH + "/friction.md",
         frictionContent: null,
-        planPath: TASK_PATH + "/v1/plan.md",
+        planPath: TASK_PATH + "/plan.md",
         planContent: "# old plan",
       },
     });
@@ -562,9 +559,9 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       refreshCockpitContentForTouchedFiles({
         sessionId: 1,
         filePaths: [
-          TASK_PATH + "/v1/checklist.md",
-          TASK_PATH + "/v1/friction.md",
-          TASK_PATH + "/v1/plan.md",
+          TASK_PATH + "/checklist.md",
+          TASK_PATH + "/friction.md",
+          TASK_PATH + "/plan.md",
         ],
       }),
     );
@@ -623,14 +620,14 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.taskPath).toBe(OTHER_TASK_PATH);
-    expect(state.sessions.byId[1]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/v1/checklist.md`);
+    expect(state.sessions.byId[1]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/checklist.md`);
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# new checklist");
   });
 
   it("rejects an older cockpit artifact read that completes after a newer refresh", async () => {
     const store = createHarnessStore();
     setupLiveSession(store, 1);
-    const checklistPath = TASK_PATH + "/v1/checklist.md";
+    const checklistPath = TASK_PATH + "/checklist.md";
     store.dispatch({
       type: "sessions/cockpitContentLoaded",
       payload: {
@@ -820,13 +817,13 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       type: "sessions/cockpitContentLoaded",
       payload: {
         sessionId: 1,
-        checklistPath: TASK_PATH + "/v1/checklist.md",
+        checklistPath: TASK_PATH + "/checklist.md",
         checklistContent: "# old content",
-        tracePath: TASK_PATH + "/v1/trace.md",
+        tracePath: TASK_PATH + "/trace.md",
         traceContent: "# old trace",
-        frictionPath: TASK_PATH + "/v1/friction.md",
+        frictionPath: TASK_PATH + "/friction.md",
         frictionContent: null,
-        planPath: TASK_PATH + "/v1/plan.md",
+        planPath: TASK_PATH + "/plan.md",
         planContent: "# old plan",
       },
     });
@@ -840,7 +837,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# old content");
-    expect(mockReadFile).not.toHaveBeenCalledWith(TASK_PATH + "/v1/checklist.md");
+    expect(mockReadFile).not.toHaveBeenCalledWith(TASK_PATH + "/checklist.md");
   });
 
   it("preserves previous cockpit artifact content when refresh reads fail", async () => {
@@ -850,13 +847,13 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       type: "sessions/cockpitContentLoaded",
       payload: {
         sessionId: 1,
-        checklistPath: TASK_PATH + "/v1/checklist.md",
+        checklistPath: TASK_PATH + "/checklist.md",
         checklistContent: "# old checklist",
-        tracePath: TASK_PATH + "/v1/trace.md",
+        tracePath: TASK_PATH + "/trace.md",
         traceContent: "# old trace",
-        frictionPath: TASK_PATH + "/v1/friction.md",
+        frictionPath: TASK_PATH + "/friction.md",
         frictionContent: "# old friction",
-        planPath: TASK_PATH + "/v1/plan.md",
+        planPath: TASK_PATH + "/plan.md",
         planContent: "# old plan",
       },
     });
@@ -866,10 +863,10 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       refreshCockpitContentForTouchedFiles({
         sessionId: 1,
         filePaths: [
-          TASK_PATH + "/v1/checklist.md",
-          TASK_PATH + "/v1/trace.md",
-          TASK_PATH + "/v1/friction.md",
-          TASK_PATH + "/v1/plan.md",
+          TASK_PATH + "/checklist.md",
+          TASK_PATH + "/trace.md",
+          TASK_PATH + "/friction.md",
+          TASK_PATH + "/plan.md",
         ],
       }),
     );

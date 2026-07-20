@@ -41,7 +41,7 @@ function scheduler(
     attempt: 1,
     controller: "gui-kanban-dispatcher",
     taskPath: "/ws/epics/E0007/T148",
-    version: "v1",
+    version: null,
     piSession: "rpc-1",
     piSessionName: null,
     piSessionPath: null,
@@ -63,7 +63,6 @@ function task(overrides: Partial<TaskSummary> = {}) {
   return makeTaskSummary({
     id: "T148",
     slug: "pi-rpc-scheduler-poc",
-    latestVersion: "v1",
     statusText: "🟡 In progress",
     kanban: metadata(),
     ...overrides,
@@ -262,7 +261,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Do not invent a separate Kanban workflow");
     expect(prompt).toContain("execute the existing checklist/plan end-to-end");
     expect(prompt).toContain("Session model: one Pi RPC session for this task");
-    expect(prompt).toContain("Version path: /ws/epics/E0001-test/T001-test/v1");
+    expect(prompt).toContain("Task-state path: /ws/epics/E0001-test/T001-test");
     expect(prompt).toContain("Policy summary:");
     expect(prompt).toContain(
       "Safety gates: ordinary checked merge-triggered CI/CD follows selected HITL gates",
@@ -285,7 +284,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).not.toContain("Forbidden actions: merge, deploy");
     expect(prompt).toContain("Read first — prompt-specific task-execution prereads:");
     expect(prompt).toContain("1. AGENTS.md");
-    expect(prompt).toContain("/ws/epics/E0001-test/T001-test/v1/checklist.md");
+    expect(prompt).toContain("/ws/epics/E0001-test/T001-test/checklist.md");
     expect(prompt).toContain(".agents/skills/rh-task/SKILL.md");
     expect(prompt).toContain(".agents/skills/rh-task/task-state.md");
     expect(prompt).toContain("Read helper refs such as .agents/skills/rh-task/task-lifecycle.md");
@@ -331,7 +330,7 @@ describe("kanbanScheduler", () => {
       "Run required focused validation, full validation, and the E0007 dev-app smoke",
     );
     expect(prompt).toContain(
-      'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-or-vN-path>',
+      'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path>',
     );
     expect(prompt).toContain(
       "--phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done",
@@ -357,7 +356,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("exact next action/gate");
     expect(prompt).toContain("Terminalization:");
     expect(prompt).toContain("Do not leave terminal states in Coding");
-    expect(prompt).toContain("pivan-harness kanban-terminal-state --soft-exit <task-or-vN-path>");
+    expect(prompt).toContain("pivan-harness kanban-terminal-state --soft-exit <task-path>");
     expect(prompt).not.toContain("python3 scripts/rh-kanban-terminal-state.py --soft-exit");
     expect(prompt).toContain("RESULT close-eligible");
     expect(prompt).toContain("RESULT needs-operator, failed, or blocked");
@@ -671,7 +670,7 @@ describe("kanbanScheduler", () => {
 
   it("persists task path, version, and continuation fields for resumed runs", () => {
     const built = buildKanbanSchedulerFiles({
-      task: task({ path: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc", latestVersion: "v2" }),
+      task: task({ path: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc" }),
       existingKanbanContent: JSON.stringify(metadata()),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 12:00",
@@ -693,7 +692,7 @@ describe("kanbanScheduler", () => {
 
     expect((JSON.parse(built.kanbanContent) as KanbanMetadata).scheduler).toMatchObject({
       taskPath: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc",
-      version: "v2",
+      version: null,
       piSessionPath: "/Users/test/.pi/agent/sessions/ws/run.jsonl",
       continuationOf: "kanban-task-workflow-20260605-120000 cockpit:7",
       executionModel: "anthropic/claude-sonnet (Pi current model)",

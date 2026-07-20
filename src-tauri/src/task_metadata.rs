@@ -335,12 +335,8 @@ fn looks_like_remote_published_stub(checklist_content: &str, plan_content: &str)
         || plan.contains("this is a remote-published repohub task stub")
 }
 
-pub(crate) fn read_task_kanban_metadata(
-    task_path: &Path,
-    latest_version: Option<&str>,
-) -> Option<KanbanMetadata> {
-    let version = latest_version?;
-    let kanban_path = task_path.join(version).join("kanban.json");
+pub(crate) fn read_task_kanban_metadata(task_path: &Path) -> Option<KanbanMetadata> {
+    let kanban_path = task_path.join("kanban.json");
     let content = fs::read_to_string(kanban_path).ok()?;
     let mut metadata: KanbanMetadata = match serde_json::from_str::<KanbanMetadata>(&content) {
         Ok(metadata) => match metadata.validate_schema_v1() {
@@ -361,11 +357,11 @@ pub(crate) fn read_task_kanban_metadata(
             metadata
         }
     };
-    apply_checklist_pr_fallback(task_path, version, &mut metadata);
+    apply_checklist_pr_fallback(task_path, &mut metadata);
     Some(metadata)
 }
 
-fn apply_checklist_pr_fallback(task_path: &Path, version: &str, metadata: &mut KanbanMetadata) {
+fn apply_checklist_pr_fallback(task_path: &Path, metadata: &mut KanbanMetadata) {
     if metadata
         .repositories
         .iter()
@@ -373,7 +369,7 @@ fn apply_checklist_pr_fallback(task_path: &Path, version: &str, metadata: &mut K
     {
         return;
     }
-    let checklist_path = task_path.join(version).join("checklist.md");
+    let checklist_path = task_path.join("checklist.md");
     let Ok(content) = fs::read_to_string(&checklist_path) else {
         return;
     };
@@ -461,28 +457,6 @@ fn normalize_label(value: &str) -> String {
     value.trim().to_lowercase()
 }
 
-pub(crate) fn find_latest_version_name(task_path: &Path) -> Result<Option<String>, String> {
-    let mut versions = fs::read_dir(task_path)
-        .map_err(|err| format!("Failed to read {}: {}", task_path.display(), err))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|err| format!("Failed to enumerate {}: {}", task_path.display(), err))?
-        .into_iter()
-        .filter(|entry| entry.path().is_dir())
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with('v') {
-                let version_number = name.trim_start_matches('v').parse::<u32>().ok()?;
-                Some((version_number, name))
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-
-    versions.sort_by_key(|(version, _)| *version);
-    Ok(versions.pop().map(|(_, name)| name))
-}
-
 fn parse_progress_percent(progress_text: &str) -> Option<u8> {
     let digits = progress_text
         .split(|ch: char| !ch.is_ascii_digit())
@@ -553,7 +527,7 @@ mod tests {
                     "url": "https://github.com/spletnik/km-repo-tasks/pull/120",
                     "state": "open",
                     "ci": "pending",
-                    "taskLink": "epics/E0007/T542/v1/checklist.md"
+                    "taskLink": "epics/E0007/T542/checklist.md"
                 }]
             },
             {
@@ -567,7 +541,7 @@ mod tests {
                         "url": "https://github.com/spletnik/repohub-gui/pull/410",
                         "state": "open",
                         "ci": "passed",
-                        "taskLink": "epics/E0007/T542/v1/checklist.md"
+                        "taskLink": "epics/E0007/T542/checklist.md"
                     },
                     {
                         "number": 411,
@@ -629,23 +603,19 @@ mod tests {
     #[test]
     fn test_read_task_kanban_metadata_missing_file() {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("v1")).unwrap();
-
-        assert!(read_task_kanban_metadata(dir.path(), Some("v1")).is_none());
-        assert!(read_task_kanban_metadata(dir.path(), None).is_none());
+        assert!(read_task_kanban_metadata(dir.path()).is_none());
     }
 
     #[test]
     fn test_read_task_kanban_metadata_from_latest_version() {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("v1")).unwrap();
         fs::write(
-            dir.path().join("v1").join("kanban.json"),
+            dir.path().join("kanban.json"),
             canonical_kanban(serde_json::json!([])),
         )
         .unwrap();
 
-        let metadata = read_task_kanban_metadata(dir.path(), Some("v1")).unwrap();
+        let metadata = read_task_kanban_metadata(dir.path()).unwrap();
         assert_eq!(metadata.current_lane.as_deref(), Some("Review/PR"));
         assert!(metadata.warnings.is_empty());
     }
@@ -653,9 +623,8 @@ mod tests {
     #[test]
     fn test_read_task_kanban_metadata_falls_back_to_checklist_pr() {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("v1")).unwrap();
         fs::write(
-            dir.path().join("v1").join("kanban.json"),
+            dir.path().join("kanban.json"),
             canonical_kanban(serde_json::json!([{
                 "name": "repohub-gui",
                 "baseBranch": "main",
@@ -666,12 +635,12 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            dir.path().join("v1").join("checklist.md"),
+            dir.path().join("checklist.md"),
             "## Status: 🟡 In progress\n\nPR: https://github.com/OWNER/repohub-gui/pull/55\n",
         )
         .unwrap();
 
-        let metadata = read_task_kanban_metadata(dir.path(), Some("v1")).unwrap();
+        let metadata = read_task_kanban_metadata(dir.path()).unwrap();
         let pull_request = &metadata.repositories[0].pull_requests[0];
         assert_eq!(
             pull_request.url.as_deref(),
@@ -681,7 +650,7 @@ mod tests {
         assert!(pull_request
             .task_link
             .as_deref()
-            .is_some_and(|value| value.ends_with("v1/checklist.md")));
+            .is_some_and(|value| value.ends_with("checklist.md")));
     }
 
     #[test]
@@ -873,36 +842,5 @@ mod tests {
             read_task_creation_state(&checklist, Some(&plan)),
             "creating"
         );
-    }
-
-    #[test]
-    fn test_find_latest_version_name() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("v1")).unwrap();
-        fs::create_dir(dir.path().join("v3")).unwrap();
-        fs::create_dir(dir.path().join("v2")).unwrap();
-        // Some non-version directories
-        fs::create_dir(dir.path().join("tmp")).unwrap();
-        fs::create_dir(dir.path().join("content")).unwrap();
-
-        let latest = find_latest_version_name(dir.path()).unwrap();
-        assert_eq!(latest.as_deref(), Some("v3"));
-    }
-
-    #[test]
-    fn test_find_latest_version_name_no_versions() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("tmp")).unwrap();
-        fs::create_dir(dir.path().join("content")).unwrap();
-
-        let latest = find_latest_version_name(dir.path()).unwrap();
-        assert!(latest.is_none());
-    }
-
-    #[test]
-    fn test_find_latest_version_name_empty_dir() {
-        let dir = tempfile::tempdir().unwrap();
-        let latest = find_latest_version_name(dir.path()).unwrap();
-        assert!(latest.is_none());
     }
 }

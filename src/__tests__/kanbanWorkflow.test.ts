@@ -7,7 +7,6 @@ describe("kanbanWorkflow", () => {
     const result = deriveStartWorkflowEligibility(
       makeTaskSummary({
         statusText: "🟡 Not started",
-        latestVersion: "v1",
         kanban: null,
       }),
     );
@@ -19,7 +18,6 @@ describe("kanbanWorkflow", () => {
     const result = deriveStartWorkflowEligibility(
       makeTaskSummary({
         statusText: "🟡 Not started",
-        latestVersion: "v1",
         taskCreationState: "creating",
         kanban: null,
       }),
@@ -31,15 +29,12 @@ describe("kanbanWorkflow", () => {
 
   it("blocks terminal, locked, already initialized, or active-run tasks", () => {
     expect(
-      deriveStartWorkflowEligibility(
-        makeTaskSummary({ statusText: "✅ Done", latestVersion: "v1" }),
-      ).eligible,
+      deriveStartWorkflowEligibility(makeTaskSummary({ statusText: "✅ Done" })).eligible,
     ).toBe(false);
     expect(
       deriveStartWorkflowEligibility(
         makeTaskSummary({
           statusText: "🟡 Not started",
-          latestVersion: "v1",
           lock: { owner: "someone", started: "2026-06-05T15:00:00Z" },
         }),
       ).reasons.join(" "),
@@ -48,7 +43,6 @@ describe("kanbanWorkflow", () => {
       deriveStartWorkflowEligibility(
         makeTaskSummary({
           statusText: "🟡 In progress",
-          latestVersion: "v1",
           kanban: makeKanbanMetadata({
             scheduler: {
               runState: "running",
@@ -56,7 +50,7 @@ describe("kanbanWorkflow", () => {
               attempt: 1,
               controller: "gui-kanban-one-click",
               taskPath: "/ws/task",
-              version: "v1",
+              version: null,
               piSession: null,
               piSessionName: null,
               piSessionPath: null,

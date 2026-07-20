@@ -421,7 +421,7 @@ class TestFrictionFiles(unittest.TestCase):
     def test_parse_friction_file_extracts_entries_and_redacts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            f = root / "epics" / "E0001-harness-improvements" / "T121-friction-file-and-scan-only-helper" / "v1" / "friction.md"
+            f = root / "epics" / "E0001-harness-improvements" / "T121-friction-file-and-scan-only-helper" / "friction.md"
             f.parent.mkdir(parents=True)
             f.write_text("""← [checklist](checklist.md)
 
@@ -438,7 +438,7 @@ class TestFrictionFiles(unittest.TestCase):
             summary = mod.parse_friction_file(f, root)
             self.assertEqual(summary.task_id, "T121")
             self.assertEqual(summary.epic, "E0001")
-            self.assertEqual(summary.version, "v1")
+            self.assertEqual(summary.version, "")
             self.assertEqual(summary.entry_count, 1)
             self.assertEqual(summary.categories["retry"], 1)
             entry = summary.entries[0]
@@ -449,8 +449,8 @@ class TestFrictionFiles(unittest.TestCase):
     def test_discover_friction_files_is_deterministic(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            b = root / "epics" / "E0001-x" / "T002-b" / "v1" / "friction.md"
-            a = root / "epics" / "E0001-x" / "T001-a" / "v1" / "friction.md"
+            b = root / "epics" / "E0001-x" / "T002-b" / "friction.md"
+            a = root / "epics" / "E0001-x" / "T001-a" / "friction.md"
             for f in (b, a):
                 f.parent.mkdir(parents=True)
                 f.write_text("# friction\n")
@@ -461,7 +461,7 @@ class TestFrictionFiles(unittest.TestCase):
     def test_summarize_and_render_include_friction_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            f = root / "epics" / "E0001-harness-improvements" / "T121-friction-file-and-scan-only-helper" / "v1" / "friction.md"
+            f = root / "epics" / "E0001-harness-improvements" / "T121-friction-file-and-scan-only-helper" / "friction.md"
             f.parent.mkdir(parents=True)
             f.write_text("""# Friction
 

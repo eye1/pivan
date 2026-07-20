@@ -111,7 +111,7 @@ function schedulerMetadata(
     attempt: 1,
     controller: "gui-kanban-one-click",
     taskPath: "/ws/task",
-    version: "v1",
+    version: null,
     piSession: null,
     piSessionName: null,
     piSessionPath: null,
@@ -622,7 +622,7 @@ describe("KanbanBoardPane", () => {
             attempt: 1,
             controller: "gui-kanban-one-click",
             taskPath: "/ws/epics/E0007/T141-metadata-parser",
-            version: "v1",
+            version: null,
             piSession: "kanban-task-workflow-1 cockpit:7",
             piSessionName: null,
             piSessionPath: null,
@@ -762,7 +762,7 @@ describe("KanbanBoardPane", () => {
             attempt: 1,
             controller: "gui-kanban-one-click",
             taskPath: "/ws/epics/E0007/T142-legacy-model-metadata",
-            version: "v1",
+            version: null,
             piSession: "kanban-task-workflow-legacy cockpit:7",
             piSessionName: null,
             piSessionPath: null,
@@ -805,7 +805,6 @@ describe("KanbanBoardPane", () => {
       path: "/ws/epics/E0007/T157-start-workflow",
       statusText: "🟡 Not started",
       progressPercent: 0,
-      latestVersion: "v1",
     });
     const workspace = makePivanWorkspaceWithTasks([workflowTask]);
 
@@ -1568,7 +1567,7 @@ describe("KanbanBoardPane", () => {
                   url: "https://github.com/OWNER/repohub-gui/pull/5",
                   state: "clean",
                   ci: "green",
-                  taskLink: "epics/E0007/T145-branch-pr/v1/checklist.md",
+                  taskLink: "epics/E0007/T145-branch-pr/checklist.md",
                 },
               ],
             },
@@ -1619,9 +1618,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByLabelText("Pull request review states").textContent).toContain(
       "repohub-gui · #5: clean",
     );
-    expect(
-      within(detail).getByText(/epics\/E0007\/T145-branch-pr\/v1\/checklist.md/),
-    ).toBeDefined();
+    expect(within(detail).getByText(/epics\/E0007\/T145-branch-pr\/checklist.md/)).toBeDefined();
     expect(within(detail).getByLabelText("Repository branch context")).toBeDefined();
     expect(within(detail).getAllByText("repohub-gui").length).toBeGreaterThan(0);
     expect(within(detail).getByText(/base main · feature e0007-t145/)).toBeDefined();

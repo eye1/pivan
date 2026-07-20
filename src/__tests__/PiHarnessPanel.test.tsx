@@ -798,7 +798,7 @@ describe("PiHarnessPanel — manual /resume task association", () => {
     expect(onRename).not.toHaveBeenCalled();
     expect(store.getState().sessions.byId[7]?.taskPath).toBe(task.path);
     expect(store.getState().sessions.byId[7]?.cockpitChecklistPath).toBe(
-      `${task.path}/v1/checklist.md`,
+      `${task.path}/checklist.md`,
     );
     expect(store.getState().uiPrefs.cockpitVisible).toBe(false);
     expect(store.getState().tabs.activeTabId).not.toBe("task-cockpit:live");
@@ -819,13 +819,13 @@ describe("PiHarnessPanel — manual /resume task association", () => {
       type: "sessions/cockpitContentLoaded",
       payload: {
         sessionId: 7,
-        checklistPath: `${task.path}/v1/checklist.md`,
+        checklistPath: `${task.path}/checklist.md`,
         checklistContent: "stale checklist",
-        tracePath: `${task.path}/v1/trace.md`,
+        tracePath: `${task.path}/trace.md`,
         traceContent: "stale trace",
-        frictionPath: `${task.path}/v1/friction.md`,
+        frictionPath: `${task.path}/friction.md`,
         frictionContent: "stale friction",
-        planPath: `${task.path}/v1/plan.md`,
+        planPath: `${task.path}/plan.md`,
         planContent: "stale plan",
       },
     });

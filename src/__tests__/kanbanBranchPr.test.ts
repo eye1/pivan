@@ -31,7 +31,7 @@ const repository = {
       url: "https://github.com/spletnik/repohub-gui/pull/5",
       state: "clean",
       ci: "green",
-      taskLink: "epics/E0007/T145-branch-pr/v1/checklist.md",
+      taskLink: "epics/E0007/T145-branch-pr/checklist.md",
     },
   ],
 };
@@ -83,7 +83,7 @@ describe("kanban branch/PR snapshots", () => {
       stateLabel: "clean",
       ciLabel: "green",
     });
-    expect(snapshot.prTaskLinkLabel).toBe("epics/E0007/T145-branch-pr/v1/checklist.md");
+    expect(snapshot.prTaskLinkLabel).toBe("epics/E0007/T145-branch-pr/checklist.md");
     expect(snapshot.dirtyStateLabel).toBe("2 dirty files");
     expect(snapshot.targetConfidenceLabel).toContain("Matched recorded feature branch");
   });
@@ -104,7 +104,7 @@ describe("kanban branch/PR snapshots", () => {
                 url: "https://github.com/spletnik/km-repo-tasks/pull/120",
                 state: "open",
                 ci: "pending",
-                taskLink: "epics/E0007/T145/v1/checklist.md",
+                taskLink: "epics/E0007/T145/checklist.md",
               },
               {
                 number: 121,

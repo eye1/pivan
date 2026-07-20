@@ -830,7 +830,7 @@ fn selected_pending_workspace_sync_paths(
     pending_rel_paths: &HashSet<String>,
 ) -> Result<Vec<String>, String> {
     let status = workspace_status_lines(repo_root)?;
-    Ok(filter_task_locks_without_versioned_checklist(
+    Ok(filter_task_locks_without_root_checklist(
         repo_root,
         eligible_status_paths_for_sync(&status, pending_rel_paths),
     ))
@@ -1009,7 +1009,7 @@ fn selected_requested_operational_paths(
 ) -> Result<Vec<String>, String> {
     let requested_paths = paths.iter().cloned().collect::<HashSet<_>>();
     let status = workspace_status_lines(repo_root)?;
-    Ok(filter_task_locks_without_versioned_checklist(
+    Ok(filter_task_locks_without_root_checklist(
         repo_root,
         status
             .iter()
@@ -1171,15 +1171,12 @@ fn harness_status_paths_for_cleanup(status: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn filter_task_locks_without_versioned_checklist(
-    repo_root: &Path,
-    paths: Vec<String>,
-) -> Vec<String> {
+fn filter_task_locks_without_root_checklist(repo_root: &Path, paths: Vec<String>) -> Vec<String> {
     paths
         .into_iter()
         .filter(|rel| {
             task_dir_from_lock_path(rel)
-                .map(|task_dir| task_has_versioned_checklist(repo_root, &task_dir))
+                .map(|task_dir| task_has_root_checklist(repo_root, &task_dir))
                 .unwrap_or(true)
         })
         .collect()
@@ -1201,26 +1198,14 @@ fn task_dir_from_lock_path(rel: &str) -> Option<String> {
     Some(task_dir.to_string())
 }
 
-fn task_has_versioned_checklist(repo_root: &Path, task_dir: &str) -> bool {
-    let task_path = repo_root.join(task_dir);
-    let Ok(entries) = fs::read_dir(task_path) else {
-        return false;
-    };
-
-    entries.filter_map(Result::ok).any(|entry| {
-        let file_name = entry.file_name().to_string_lossy().to_string();
-        file_name
-            .strip_prefix('v')
-            .map(|suffix| !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()))
-            .unwrap_or(false)
-            && entry.path().join("checklist.md").is_file()
-    })
+fn task_has_root_checklist(repo_root: &Path, task_dir: &str) -> bool {
+    repo_root.join(task_dir).join("checklist.md").is_file()
 }
 
 fn commit_and_push_harness_changes(workspace_root: &Path) -> Result<String, String> {
     let repo_root = resolve_git_root(workspace_root)?
         .ok_or_else(|| "No git repository found for workspace sync.".to_string())?;
-    let selected_paths = filter_task_locks_without_versioned_checklist(
+    let selected_paths = filter_task_locks_without_root_checklist(
         &repo_root,
         harness_status_paths_for_cleanup(&workspace_status_lines(&repo_root)?),
     );
@@ -1272,7 +1257,7 @@ fn is_operational_state_path(rel: &str) -> bool {
     rel == "README.md"
         || is_epic_state_path(rel)
         || is_task_lock_path(rel)
-        || is_versioned_task_state_path(rel)
+        || is_root_task_state_path(rel)
 }
 
 fn is_epic_state_path(rel: &str) -> bool {
@@ -1292,18 +1277,14 @@ fn is_task_lock_path(rel: &str) -> bool {
         && parts[3] == ".lock"
 }
 
-fn is_versioned_task_state_path(rel: &str) -> bool {
+fn is_root_task_state_path(rel: &str) -> bool {
     let parts: Vec<&str> = rel.split('/').collect();
-    parts.len() == 5
+    parts.len() == 4
         && parts[0] == "epics"
         && parts[1].starts_with('E')
         && parts[2].starts_with('T')
-        && parts[3]
-            .strip_prefix('v')
-            .map(|suffix| !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()))
-            .unwrap_or(false)
         && matches!(
-            parts[4],
+            parts[3],
             "checklist.md" | "plan.md" | "trace.md" | "kanban.json" | "friction.md"
         )
 }
@@ -1499,7 +1480,7 @@ fn is_operational_local_ahead_path(repo_root: &Path, rel: &str) -> Result<bool, 
     if epic_status_path_slug(rel).is_some() {
         return epic_status_commit_diff_is_status_only(repo_root, rel);
     }
-    Ok(is_task_lock_path(rel) || is_versioned_task_state_path(rel))
+    Ok(is_task_lock_path(rel) || is_root_task_state_path(rel))
 }
 
 fn epic_status_commit_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<bool, String> {
@@ -1833,7 +1814,7 @@ fn first_task_id_for_epic(repo_root: &Path, epic_slug: &str) -> Result<String, S
     task_ids_for_epic(repo_root, epic_slug)?
         .into_iter()
         .next()
-        .ok_or_else(|| format!("No vN/checklist.md tasks found for epic {epic_slug}"))
+        .ok_or_else(|| format!("No root checklist.md tasks found for epic {epic_slug}"))
 }
 
 fn task_ids_for_epic(repo_root: &Path, epic_slug: &str) -> Result<Vec<String>, String> {
@@ -1844,26 +1825,15 @@ fn task_ids_for_epic(repo_root: &Path, epic_slug: &str) -> Result<Vec<String>, S
         let Some(task_id) = name.split('-').next().filter(|part| part.starts_with('T')) else {
             continue;
         };
-        if task_dir_has_versioned_checklist(&entry.path())? {
+        if task_dir_has_root_checklist(&entry.path())? {
             task_ids.push(task_id.to_string());
         }
     }
     Ok(task_ids)
 }
 
-fn task_dir_has_versioned_checklist(task_dir: &Path) -> Result<bool, String> {
-    for entry in read_sorted_dirs(task_dir)? {
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name
-            .strip_prefix('v')
-            .map(|suffix| !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()))
-            .unwrap_or(false)
-            && entry.path().join("checklist.md").is_file()
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+fn task_dir_has_root_checklist(task_dir: &Path) -> Result<bool, String> {
+    Ok(task_dir.join("checklist.md").is_file())
 }
 
 fn pivan_harness_cli(_repo_root: &Path) -> Option<PathBuf> {
@@ -2732,24 +2702,22 @@ mod tests {
     #[test]
     fn test_is_harness_path_classification() {
         assert!(is_harness_path(
-            "epics/E0007-repohub-gui/T111-task/v3/checklist.md"
+            "epics/E0007-repohub-gui/T111-task/checklist.md"
         ));
         assert!(is_harness_path(
-            "epics/E0007-repohub-gui/T111-task/v3/trace.md"
+            "epics/E0007-repohub-gui/T111-task/trace.md"
         ));
         assert!(is_harness_path(
-            "epics/E0007-repohub-gui/T111-task/v3/kanban.json"
+            "epics/E0007-repohub-gui/T111-task/kanban.json"
         ));
         assert!(is_harness_path("epics/E0007-repohub-gui/T111-task/.lock"));
         assert!(is_harness_path("epics/E0007-repohub-gui/INDEX.md"));
         assert!(is_harness_path("epics/E0007-repohub-gui/epic.md"));
         assert!(is_harness_path("README.md"));
         assert!(!is_harness_path(".agents/commands/rh-task.md"));
+        assert!(is_harness_path("epics/E0007-repohub-gui/T111-task/plan.md"));
         assert!(is_harness_path(
-            "epics/E0007-repohub-gui/T111-task/v3/plan.md"
-        ));
-        assert!(is_harness_path(
-            "epics/E0007-repohub-gui/T111-task/v3/friction.md"
+            "epics/E0007-repohub-gui/T111-task/friction.md"
         ));
         assert!(!is_harness_path(
             "epics/E0007-repohub-gui/T111-task/content/spec.md"
@@ -2805,7 +2773,7 @@ mod tests {
     fn test_harness_status_paths_for_cleanup_selects_dirty_harness_paths_without_pending_gate() {
         let status = vec![
             " M README.md".to_string(),
-            " M epics/E0007-repohub-gui/T122-task/v1/trace.md".to_string(),
+            " M epics/E0007-repohub-gui/T122-task/trace.md".to_string(),
             " M repohub-gui/src/App.tsx".to_string(),
             " M repos/km-payment/src/index.ts".to_string(),
         ];
@@ -2816,7 +2784,7 @@ mod tests {
             selected,
             vec![
                 "README.md".to_string(),
-                "epics/E0007-repohub-gui/T122-task/v1/trace.md".to_string()
+                "epics/E0007-repohub-gui/T122-task/trace.md".to_string()
             ]
         );
     }
@@ -2824,8 +2792,8 @@ mod tests {
     #[test]
     fn test_harness_status_paths_for_cleanup_handles_renamed_harness_targets() {
         let status = vec![
-            "R  old.md -> epics/E0007-repohub-gui/T122-task/v1/trace.md".to_string(),
-            "R  old-plan.md -> epics/E0007-repohub-gui/T122-task/v1/plan.md".to_string(),
+            "R  old.md -> epics/E0007-repohub-gui/T122-task/trace.md".to_string(),
+            "R  old-plan.md -> epics/E0007-repohub-gui/T122-task/plan.md".to_string(),
             "R  old.ts -> repohub-gui/src/App.tsx".to_string(),
         ];
 
@@ -2834,20 +2802,20 @@ mod tests {
         assert_eq!(
             selected,
             vec![
-                "epics/E0007-repohub-gui/T122-task/v1/trace.md".to_string(),
-                "epics/E0007-repohub-gui/T122-task/v1/plan.md".to_string(),
+                "epics/E0007-repohub-gui/T122-task/trace.md".to_string(),
+                "epics/E0007-repohub-gui/T122-task/plan.md".to_string(),
             ]
         );
     }
 
     #[test]
-    fn test_filter_task_locks_without_versioned_checklist_skips_lock_only_task() {
+    fn test_filter_task_locks_without_root_checklist_skips_lock_only_task() {
         let workspace = init_workspace(false);
         let task_dir = workspace.path().join("epics/E0007-repohub-gui/T135-task");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(task_dir.join(".lock"), "{}\n").unwrap();
 
-        let selected = filter_task_locks_without_versioned_checklist(
+        let selected = filter_task_locks_without_root_checklist(
             workspace.path(),
             vec![
                 "epics/E0007-repohub-gui/T135-task/.lock".to_string(),
@@ -2859,18 +2827,14 @@ mod tests {
     }
 
     #[test]
-    fn test_filter_task_locks_without_versioned_checklist_allows_lock_with_checklist() {
+    fn test_filter_task_locks_without_root_checklist_allows_lock_with_checklist() {
         let workspace = init_workspace(false);
         let task_dir = workspace.path().join("epics/E0007-repohub-gui/T135-task");
         fs::create_dir_all(task_dir.join("v1")).unwrap();
         fs::write(task_dir.join(".lock"), "{}\n").unwrap();
-        fs::write(
-            task_dir.join("v1/checklist.md"),
-            "## Status: 🟡 In progress\n",
-        )
-        .unwrap();
+        fs::write(task_dir.join("checklist.md"), "## Status: 🟡 In progress\n").unwrap();
 
-        let selected = filter_task_locks_without_versioned_checklist(
+        let selected = filter_task_locks_without_root_checklist(
             workspace.path(),
             vec!["epics/E0007-repohub-gui/T135-task/.lock".to_string()],
         );
@@ -2926,9 +2890,7 @@ mod tests {
     #[test]
     fn test_direct_main_sync_uses_primary_checkout_when_on_main() {
         let workspace = init_workspace(false);
-        let task_dir = workspace
-            .path()
-            .join("epics/E0007-repohub-gui/T153-task/v1");
+        let task_dir = workspace.path().join("epics/E0007-repohub-gui/T153-task");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(task_dir.join("trace.md"), "old trace\n").unwrap();
         git_commit_all(workspace.path(), "add trace fixture");
@@ -2939,7 +2901,7 @@ mod tests {
         let message = sync_operational_state_paths_to_main(
             workspace.path(),
             workspace.path(),
-            &["epics/E0007-repohub-gui/T153-task/v1/trace.md".to_string()],
+            &["epics/E0007-repohub-gui/T153-task/trace.md".to_string()],
             "harness cleanup",
         )
         .unwrap();
@@ -2962,9 +2924,7 @@ mod tests {
     #[test]
     fn test_direct_main_sync_from_primary_preserves_dirty_non_operational_paths() {
         let workspace = init_workspace(false);
-        let task_dir = workspace
-            .path()
-            .join("epics/E0007-repohub-gui/T153-task/v1");
+        let task_dir = workspace.path().join("epics/E0007-repohub-gui/T153-task");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(task_dir.join("trace.md"), "old trace\n").unwrap();
         let source_dir = workspace.path().join("repohub-gui/src");
@@ -2979,7 +2939,7 @@ mod tests {
         let message = sync_operational_state_paths_to_main(
             workspace.path(),
             workspace.path(),
-            &["epics/E0007-repohub-gui/T153-task/v1/trace.md".to_string()],
+            &["epics/E0007-repohub-gui/T153-task/trace.md".to_string()],
             "harness cleanup",
         )
         .unwrap();
@@ -2997,7 +2957,7 @@ mod tests {
             workspace.path(),
             [
                 "show",
-                "origin/main:epics/E0007-repohub-gui/T153-task/v1/trace.md",
+                "origin/main:epics/E0007-repohub-gui/T153-task/trace.md",
             ],
         )
         .unwrap();
@@ -3013,9 +2973,7 @@ mod tests {
     #[test]
     fn test_primary_main_alignment_preserves_dirty_non_operational_paths() {
         let workspace = init_workspace(false);
-        let task_dir = workspace
-            .path()
-            .join("epics/E0007-repohub-gui/T154-task/v1");
+        let task_dir = workspace.path().join("epics/E0007-repohub-gui/T154-task");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(task_dir.join("trace.md"), "old trace\n").unwrap();
         let source_dir = workspace.path().join("repohub-gui/src");
@@ -3028,7 +2986,7 @@ mod tests {
         let peer = peer_parent.path().join("peer");
         clone_peer(remote.path(), &peer);
         fs::write(
-            peer.join("epics/E0007-repohub-gui/T154-task/v1/trace.md"),
+            peer.join("epics/E0007-repohub-gui/T154-task/trace.md"),
             "remote trace\n",
         )
         .unwrap();
@@ -3040,7 +2998,7 @@ mod tests {
         let message = sync_operational_state_paths_to_main(
             workspace.path(),
             workspace.path(),
-            &["epics/E0007-repohub-gui/T154-task/v1/trace.md".to_string()],
+            &["epics/E0007-repohub-gui/T154-task/trace.md".to_string()],
             "harness cleanup",
         )
         .unwrap();
@@ -3067,9 +3025,7 @@ mod tests {
     #[test]
     fn test_primary_main_alignment_materializes_upstream_added_files() {
         let workspace = init_workspace(false);
-        let task_dir = workspace
-            .path()
-            .join("epics/E0007-repohub-gui/T309-task/v1");
+        let task_dir = workspace.path().join("epics/E0007-repohub-gui/T309-task");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(task_dir.join("trace.md"), "old trace\n").unwrap();
         git_commit_all(workspace.path(), "add alignment fixtures");
@@ -3092,7 +3048,7 @@ mod tests {
         let message = sync_operational_state_paths_to_main(
             workspace.path(),
             workspace.path(),
-            &["epics/E0007-repohub-gui/T309-task/v1/trace.md".to_string()],
+            &["epics/E0007-repohub-gui/T309-task/trace.md".to_string()],
             "harness cleanup",
         )
         .unwrap();
@@ -3123,9 +3079,7 @@ mod tests {
     #[test]
     fn test_primary_main_alignment_refuses_unsafe_fast_forward_without_moving_head() {
         let workspace = init_workspace(false);
-        let task_dir = workspace
-            .path()
-            .join("epics/E0007-repohub-gui/T309-task/v1");
+        let task_dir = workspace.path().join("epics/E0007-repohub-gui/T309-task");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(task_dir.join("trace.md"), "old trace\n").unwrap();
         git_commit_all(workspace.path(), "add alignment fixtures");
@@ -3145,7 +3099,7 @@ mod tests {
         let err = sync_operational_state_paths_to_main(
             workspace.path(),
             workspace.path(),
-            &["epics/E0007-repohub-gui/T309-task/v1/trace.md".to_string()],
+            &["epics/E0007-repohub-gui/T309-task/trace.md".to_string()],
             "harness cleanup",
         )
         .unwrap_err();
@@ -3337,7 +3291,7 @@ mod tests {
 
         let trace_path = workspace
             .path()
-            .join("epics/E0001-demo/T001-generated/v1/trace.md");
+            .join("epics/E0001-demo/T001-generated/trace.md");
         fs::write(&trace_path, "local trace must survive\n").unwrap();
         fs::write(
             workspace.path().join("README.md"),
@@ -3747,9 +3701,7 @@ print(f"synced {epic} {task}")
     #[test]
     fn test_feature_branch_sync_skips_hidden_worktree_push() {
         let workspace = init_workspace(false);
-        let task_dir = workspace
-            .path()
-            .join("epics/E0007-repohub-gui/T150-task/v1");
+        let task_dir = workspace.path().join("epics/E0007-repohub-gui/T150-task");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(task_dir.join("trace.md"), "old trace\n").unwrap();
         let source_dir = workspace.path().join("repohub-gui/src");
@@ -3765,7 +3717,7 @@ print(f"synced {epic} {task}")
         let message = commit_and_push_workspace(
             workspace.path(),
             &[
-                "epics/E0007-repohub-gui/T150-task/v1/trace.md".to_string(),
+                "epics/E0007-repohub-gui/T150-task/trace.md".to_string(),
                 "repohub-gui/src/App.tsx".to_string(),
             ],
         )
@@ -3786,7 +3738,7 @@ print(f"synced {epic} {task}")
             workspace.path(),
             [
                 "show",
-                "origin/main:epics/E0007-repohub-gui/T150-task/v1/trace.md",
+                "origin/main:epics/E0007-repohub-gui/T150-task/trace.md",
             ],
         )
         .unwrap();
@@ -4059,11 +4011,11 @@ print(f"synced {epic} {task}")
     fn init_generated_sync_workspace() -> TempDir {
         let workspace = init_workspace(false);
         write_fake_sync_script(workspace.path());
-        fs::create_dir_all(workspace.path().join("epics/E0001-demo/T001-generated/v1")).unwrap();
+        fs::create_dir_all(workspace.path().join("epics/E0001-demo/T001-generated")).unwrap();
         fs::write(
             workspace
                 .path()
-                .join("epics/E0001-demo/T001-generated/v1/checklist.md"),
+                .join("epics/E0001-demo/T001-generated/checklist.md"),
             "## Status: 🟡 In progress\n**Progress:** █░░░░░░░░░  10%\n",
         )
         .unwrap();

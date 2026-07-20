@@ -90,7 +90,7 @@ describe("MarkdownPreviewPane", () => {
     mockIsTracePath.mockReturnValue(true);
     mockParseTraceDocument.mockReturnValue({ hasStructuredSurface: true, intro: "", entries: [] });
     const tab = makeTaskArtifactTab({
-      path: "/ws/epics/E0007/T001/v1/trace.md",
+      path: "/ws/epics/E0007/T001/trace.md",
       content: "trace doc",
     });
     render(
@@ -106,7 +106,7 @@ describe("MarkdownPreviewPane", () => {
 
   it("falls back to plain markdown when path is neither checklist nor trace", () => {
     const tab = makeTaskArtifactTab({
-      path: "/ws/epics/E0007/T001/v1/plan.md",
+      path: "/ws/epics/E0007/T001/plan.md",
       content: "# Plan content",
     });
     const { container } = render(

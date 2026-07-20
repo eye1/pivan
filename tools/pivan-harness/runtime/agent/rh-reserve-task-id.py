@@ -6,7 +6,7 @@ Usage:
 
 The script validates existing task IDs, takes an epic-scoped file lock, selects the
 next TNNN from filesystem folders and INDEX.md rows, and creates the task folder
-plus v1 directory before returning. Later plan/checklist/trace writes remain the
+before returning. Later plan/checklist/trace writes at the task root remain the
 responsibility of the caller.
 """
 
@@ -143,23 +143,17 @@ def reserve(epic_path: Path, slug: str) -> dict[str, str]:
             validate_unique_task_ids(epic_dir)
             task_id = next_task_id(epic_dir)
             task_dir = epic_dir / f"{task_id}-{slug}"
-            version_dir = task_dir / "v1"
             try:
                 task_dir.mkdir()
             except FileExistsError as exc:
                 raise ReservationError(f"Target task folder already exists: {task_dir}") from exc
             except OSError as exc:
                 raise ReservationError(f"Could not create target task folder {task_dir}: {exc}") from exc
-            try:
-                version_dir.mkdir()
-            except OSError as exc:
-                shutil.rmtree(task_dir, ignore_errors=True)
-                raise ReservationError(f"Could not create version folder {version_dir}: {exc}") from exc
             return {
                 "task_id": task_id,
                 "task_dir": str(task_dir),
-                "version": "v1",
-                "version_dir": str(version_dir),
+                "version": None,
+                "version_dir": str(task_dir),
             }
         finally:
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
@@ -179,8 +173,7 @@ def print_result(result: dict[str, str], as_json: bool) -> None:
         return
     print(f"TASK_ID={result['task_id']}")
     print(f"TASK_DIR={result['task_dir']}")
-    print(f"VERSION={result['version']}")
-    print(f"VERSION_DIR={result['version_dir']}")
+    print(f"TASK_STATE_DIR={result['version_dir']}")
 
 
 def main(argv: list[str] | None = None) -> int:

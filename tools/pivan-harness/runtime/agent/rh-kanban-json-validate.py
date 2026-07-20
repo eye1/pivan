@@ -337,14 +337,14 @@ def is_scratch_kanban_path(path: Path) -> bool:
 def paths_for(root: Path) -> list[Path]:
     if root.is_file():
         return [] if is_scratch_kanban_path(root) else [root]
-    pattern = "epics/**/v*/kanban.json" if (root / "epics").is_dir() else "**/kanban.json"
+    pattern = "epics/*/T*/kanban.json" if (root / "epics").is_dir() else "**/kanban.json"
     return sorted(path for path in root.glob(pattern) if not is_scratch_kanban_path(path))
 
 
 def ignored_scratch_paths_for(root: Path) -> list[Path]:
     if root.is_file():
         return [root] if is_scratch_kanban_path(root) else []
-    pattern = "epics/**/v*/kanban.json" if (root / "epics").is_dir() else "**/kanban.json"
+    pattern = "epics/**/kanban.json" if (root / "epics").is_dir() else "**/kanban.json"
     return sorted(path for path in root.glob(pattern) if is_scratch_kanban_path(path))
 
 
@@ -369,9 +369,9 @@ def terminal_state_module() -> Any:
 
 
 def task_dir_for_kanban(path: Path) -> Path | None:
-    if path.name != "kanban.json" or not re.fullmatch(r"v\d+", path.parent.name):
+    if path.name != "kanban.json":
         return None
-    task_dir = path.parent.parent
+    task_dir = path.parent
     if not re.match(r"^T\d{3,4}-", task_dir.name):
         return None
     if not re.match(r"^E\d{4}-", task_dir.parent.name):

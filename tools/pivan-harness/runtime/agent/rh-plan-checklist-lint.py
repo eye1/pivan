@@ -84,7 +84,7 @@ def resolve_paths(target: Path) -> tuple[Path, Path]:
         checklist = target
         plan = target.with_name("plan.md")
     else:
-        raise ValueError("target must be a vN directory, plan.md, or checklist.md")
+        raise ValueError("target must be a task directory, plan.md, or checklist.md")
     missing = [str(path) for path in (plan, checklist) if not path.is_file()]
     if missing:
         raise FileNotFoundError("missing required file(s): " + ", ".join(missing))
@@ -105,9 +105,9 @@ def lint(plan: Path, checklist: Path) -> list[str]:
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Lint one Pivan task version for duplicated plan/checklist action steps"
+        description="Lint one Pivan task for duplicated plan/checklist action steps"
     )
-    parser.add_argument("target", help="Path to vN directory, plan.md, or checklist.md")
+    parser.add_argument("target", help="Path to task directory, plan.md, or checklist.md")
     return parser.parse_args(argv)
 
 

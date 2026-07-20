@@ -7,7 +7,7 @@ Validate a workspace, task subtree, or individual file with the stable read-only
 ```bash
 pivan-harness kanban-json-validate .
 pivan-harness kanban-json-validate epics/E0007-repohub-gui/T564-replace-kanban-migration-with-validation
-pivan-harness kanban-json-validate epics/E0007-repohub-gui/T564-replace-kanban-migration-with-validation/v1/kanban.json
+pivan-harness kanban-json-validate epics/E0007-repohub-gui/T564-replace-kanban-migration-with-validation/kanban.json
 ```
 
 Validation never writes task state. It prints bounded file, valid, warning, and failure counts and exits nonzero when JSON is malformed, `schemaVersion` is not `1`, an object shape drifts, a value has the wrong type, or lifecycle state violates the active validation profile. Pre-v1 input is unsupported and fails closed. The optional `--local-check-noise-policy` profile is only for the Editor toolbar local Check path; it can emit warning-only active-task diagnostics but never rewrites or finalizes task state.

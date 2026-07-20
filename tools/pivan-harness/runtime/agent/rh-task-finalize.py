@@ -58,16 +58,6 @@ class FinalizeError(RuntimeError):
     pass
 
 
-def version_sort_key(path: Path) -> tuple[int, str]:
-    match = re.fullmatch(r"v(\d+)", path.name)
-    return (int(match.group(1)) if match else -1, path.name)
-
-
-def latest_version_dir(task_dir: Path) -> Path | None:
-    versions = sorted((p for p in task_dir.glob("v*") if p.is_dir()), key=version_sort_key)
-    return versions[-1] if versions else None
-
-
 def find_workspace(path: Path) -> Path:
     current = path.resolve()
     if current.is_file():
@@ -84,29 +74,25 @@ def resolve_context(input_path: Path) -> FinalizeContext:
 
     if path.is_file():
         if path.name not in {"checklist.md", "kanban.json"}:
-            raise FinalizeError(f"expected task directory, vN directory, checklist.md, or kanban.json: {path}")
-        version_dir = path.parent
+            raise FinalizeError(f"expected task directory, checklist.md, or kanban.json: {path}")
+        task_dir = path.parent
     elif (path / "checklist.md").is_file() or (path / "kanban.json").is_file():
-        version_dir = path
+        task_dir = path
     else:
-        latest = latest_version_dir(path)
-        if latest is None:
-            raise FinalizeError(f"could not find vN directory under {path}")
-        version_dir = latest
+        raise FinalizeError(f"could not find root checklist.md or kanban.json under {path}")
 
-    task_dir = version_dir.parent
     if not re.match(r"^T\d{3,4}-", task_dir.name):
-        raise FinalizeError(f"could not derive task directory from {version_dir}")
+        raise FinalizeError(f"could not derive task directory from {task_dir}")
     epic_dir = task_dir.parent
     if not re.match(r"^E\d{4}-", epic_dir.name):
         raise FinalizeError(f"could not derive epic directory from {task_dir}")
 
-    checklist_path = version_dir / "checklist.md"
-    kanban_path = version_dir / "kanban.json"
+    checklist_path = task_dir / "checklist.md"
+    kanban_path = task_dir / "kanban.json"
     return FinalizeContext(
         workspace=workspace,
         task_dir=task_dir,
-        version_dir=version_dir,
+        version_dir=task_dir,
         checklist_path=checklist_path,
         kanban_path=kanban_path if kanban_path.is_file() else None,
         lock_path=task_dir / ".lock",
@@ -496,7 +482,7 @@ def exit_code(outcome: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Finalize the deterministic tail of a Pivan task close.")
-    parser.add_argument("path", type=Path, help="task directory, vN directory, checklist.md, or kanban.json")
+    parser.add_argument("path", type=Path, help="task directory, checklist.md, or kanban.json")
     parser.add_argument("--pr-json", type=Path, help="optional PR metadata JSON to pass to the Kanban terminal verifier")
     parser.add_argument(
         "--close-authorized",

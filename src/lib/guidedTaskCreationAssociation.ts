@@ -29,8 +29,8 @@ interface CanonicalStubCommand {
 interface StubResult {
   task_id: string;
   task_dir: string;
-  version: string;
-  version_dir: string;
+  version?: string | null;
+  version_dir?: string | null;
   commit: string;
   push_status: string;
 }
@@ -322,14 +322,7 @@ function hasCanonicalWarningPrefix(lines: string[]): boolean {
   return sawHeader && pathsAfterHeader > 0;
 }
 
-const STUB_RESULT_KEYS = [
-  "task_id",
-  "task_dir",
-  "version",
-  "version_dir",
-  "commit",
-  "push_status",
-] as const;
+const STUB_RESULT_KEYS = ["task_id", "task_dir", "commit", "push_status"] as const;
 
 function stubResultFromValue(value: unknown): StubResult | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -421,7 +414,6 @@ export function validateGuidedTaskCreationEvidence({
   if (
     result.push_status !== "pushed" ||
     !TASK_ID_PATTERN.test(result.task_id) ||
-    result.version !== "v1" ||
     !COMMIT_PATTERN.test(result.commit)
   ) {
     return null;
@@ -430,7 +422,8 @@ export function validateGuidedTaskCreationEvidence({
   const expectedEpicPath = `${root}/${invocation.epicPath}`;
   const expectedTaskPath = `${expectedEpicPath}/${result.task_id}-${invocation.slug}`;
   const taskPath = normalizePath(result.task_dir);
-  if (taskPath !== expectedTaskPath || normalizePath(result.version_dir) !== `${taskPath}/v1`) {
+  const taskStateDir = result.version_dir ? normalizePath(result.version_dir) : taskPath;
+  if (taskPath !== expectedTaskPath || ![taskPath, `${taskPath}/v1`].includes(taskStateDir)) {
     return null;
   }
 

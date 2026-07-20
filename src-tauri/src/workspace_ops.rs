@@ -9,8 +9,8 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::{
     task_metadata::{
-        find_latest_version_name, read_task_created_by, read_task_created_date,
-        read_task_creation_state, read_task_kanban_metadata, read_task_status,
+        read_task_created_by, read_task_created_date, read_task_creation_state,
+        read_task_kanban_metadata, read_task_status,
     },
     EpicSummary, FileSearchResult, FileTreeEntry, LockInfo, RepoSummary, TaskSummary,
     WorkspaceCurrentUser, WorkspaceSummary, MAX_FILE_SIZE,
@@ -1686,22 +1686,14 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
 
         let task_path = entry.path();
         let (id, slug) = split_prefixed_name(&file_name, '-');
-        let latest_version = find_latest_version_name(&task_path)?;
-        let checklist_path = if let Some(ref v) = latest_version {
-            task_path.join(v).join("checklist.md")
-        } else {
-            task_path.join("checklist.md")
-        };
+        let checklist_path = task_path.join("checklist.md");
         let has_checklist = checklist_path.exists();
         let (status_text, progress_text, progress_percent) = if has_checklist {
             read_task_status(&checklist_path)
         } else {
             (None, None, None)
         };
-        let version_path = latest_version
-            .as_ref()
-            .map(|version| task_path.join(version));
-        let plan_path = version_path.as_ref().map(|path| path.join("plan.md"));
+        let plan_path = Some(task_path.join("plan.md"));
         let goal_text = read_optional_section(&checklist_path, "Goal");
         let whats_left_text =
             read_first_optional_section(&checklist_path, &["👉 What's left", "What's left"]);
@@ -1713,7 +1705,7 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
             .as_ref()
             .and_then(|path| read_optional_section(path, "Approach"));
         let lock = read_task_lock(&task_path.join(".lock"));
-        let kanban = read_task_kanban_metadata(&task_path, latest_version.as_deref());
+        let kanban = read_task_kanban_metadata(&task_path);
         let task_creation_state = read_task_creation_state(&checklist_path, plan_path.as_deref());
         let created_by = if has_checklist {
             read_task_created_by(&checklist_path)
@@ -1731,7 +1723,6 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
             slug,
             path: task_path.display().to_string(),
             has_checklist,
-            latest_version,
             status_text,
             progress_text,
             progress_percent,
@@ -2194,9 +2185,7 @@ mod tests {
         fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
 
-        let task_dir = dir
-            .path()
-            .join("epics/E0007-repohub-gui/T001-created-task/v1");
+        let task_dir = dir.path().join("epics/E0007-repohub-gui/T001-created-task");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(
             task_dir.join("checklist.md"),

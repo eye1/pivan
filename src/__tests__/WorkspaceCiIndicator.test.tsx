@@ -70,7 +70,7 @@ describe("WorkspaceCiIndicator", () => {
       <WorkspaceCiIndicator
         record={localRecord({
           error:
-            "WARN: /workspace/epics/E0007/T583/v1/kanban.json: active-task-lock-warning: owner=tester lane=Coding substate=Running",
+            "WARN: /workspace/epics/E0007/T583/kanban.json: active-task-lock-warning: owner=tester lane=Coding substate=Running",
         })}
         onRequestRepairSession={vi.fn()}
       />,

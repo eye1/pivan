@@ -85,7 +85,7 @@ def canonical(**overrides):
             "attempt": 1,
             "controller": "test",
             "taskPath": "/workspace/task",
-            "version": "v1",
+            "version": None,
             "piSession": None,
             "piSessionName": None,
             "piSessionPath": None,
@@ -115,8 +115,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_run_is_read_only_and_reports_active_forward_compatibility(self):
         with tempfile.TemporaryDirectory() as tmp:
-            version = Path(tmp) / "v1"
-            version.mkdir()
+            version = Path(tmp)
             path = version / "kanban.json"
             value = canonical()
             value["hitlGates"]["customApproval"] = True
@@ -265,20 +264,20 @@ class ValidationTests(unittest.TestCase):
     def test_paths_for_workspace_and_task_subtree_are_bounded(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            first = root / "epics/E0001-fixture/T001-one/v1/kanban.json"
-            second = root / "epics/E0001-fixture/T002-two/v1/kanban.json"
+            first = root / "epics/E0001-fixture/T001-one/kanban.json"
+            second = root / "epics/E0001-fixture/T002-two/kanban.json"
             ignored = root / "tmp/kanban.json"
             for path in (first, second, ignored):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("{}\n")
             self.assertEqual(mod.paths_for(root), [first, second])
-            self.assertEqual(mod.paths_for(first.parent.parent), [first])
+            self.assertEqual(mod.paths_for(first.parent), [first])
 
     def test_task_local_scratch_kanban_files_are_excluded_from_canonical_scan(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            canonical_path = root / "epics/E0007-gui/T001-task/v1/kanban.json"
-            scratch_path = root / "epics/E0007-gui/T001-task/tmp/smoke-workspace/epics/E0007-gui/T999-smoke/v1/kanban.json"
+            canonical_path = root / "epics/E0007-gui/T001-task/kanban.json"
+            scratch_path = root / "epics/E0007-gui/T001-task/tmp/smoke-workspace/epics/E0007-gui/T999-smoke/kanban.json"
             canonical_path.parent.mkdir(parents=True, exist_ok=True)
             scratch_path.parent.mkdir(parents=True, exist_ok=True)
             canonical_path.write_text(json.dumps(canonical()) + "\n")
@@ -299,31 +298,31 @@ class ValidationTests(unittest.TestCase):
 
     def test_done_task_lock_is_warning_not_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
-            v1 = Path(tmp) / "epics/E0001-fixture/T001-done/v1"
+            v1 = Path(tmp) / "epics/E0001-fixture/T001-done"
             v1.mkdir(parents=True)
             value = canonical(currentLane="Done", substate="Complete", repositories=[])
             value["scheduler"]["runState"] = "succeeded"
             (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
             (v1 / "checklist.md").write_text("# Task\n\n## Status: ✅ Done\n")
-            (v1.parent / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+            (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
             result = mod.run(v1 / "kanban.json")
 
             self.assertEqual(len(result.warnings), 1)
             self.assertIn("stale task lock", result.warnings[0])
             self.assertIn("E0001/T001", result.warnings[0])
-            self.assertIn("rm epics/E0001-fixture/T001-done/.lock", result.warnings[0])
+            self.assertIn("T001-done/.lock", result.warnings[0])
 
     def test_done_evidence_pending_close_eligible_lock_is_warning_not_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
-            v1 = Path(tmp) / "epics/E0001-fixture/T002-close-ready/v1"
+            v1 = Path(tmp) / "epics/E0001-fixture/T002-close-ready"
             v1.mkdir(parents=True)
             value = canonical(currentLane="Done", substate="Done evidence pending", repositories=[])
             value["scheduler"]["runState"] = "succeeded"
             value["scheduler"]["lastOutcome"] = "PR merged and checks passed."
             (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
             (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
-            (v1.parent / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+            (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
             result = mod.run(v1 / "kanban.json")
 
@@ -333,22 +332,22 @@ class ValidationTests(unittest.TestCase):
 
     def test_active_task_lock_still_fails_closed_without_local_check_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
-            v1 = Path(tmp) / "epics/E0001-fixture/T003-active/v1"
+            v1 = Path(tmp) / "epics/E0001-fixture/T003-active"
             v1.mkdir(parents=True)
             (v1 / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
             (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
-            (v1.parent / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+            (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
             with self.assertRaisesRegex(mod.ValidationError, "unsafe active task lock"):
                 mod.run(v1 / "kanban.json")
 
     def test_local_check_policy_warns_for_normal_active_task_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
-            v1 = Path(tmp) / "epics/E0001-fixture/T003-active/v1"
+            v1 = Path(tmp) / "epics/E0001-fixture/T003-active"
             v1.mkdir(parents=True)
             (v1 / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
             (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
-            (v1.parent / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+            (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
             result = mod.run(v1 / "kanban.json", local_check_noise_policy=True)
 
@@ -359,13 +358,13 @@ class ValidationTests(unittest.TestCase):
 
     def test_local_check_policy_does_not_warn_for_unsafe_active_task_lock_state(self):
         with tempfile.TemporaryDirectory() as tmp:
-            v1 = Path(tmp) / "epics/E0001-fixture/T003-active/v1"
+            v1 = Path(tmp) / "epics/E0001-fixture/T003-active"
             v1.mkdir(parents=True)
             value = canonical(currentLane="Review/PR", substate="PR open")
             value["scheduler"]["runState"] = "needs-operator"
             (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
             (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
-            (v1.parent / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+            (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
             with self.assertRaisesRegex(mod.ValidationError, "unsafe active task lock"):
                 mod.run(v1 / "kanban.json", local_check_noise_policy=True)

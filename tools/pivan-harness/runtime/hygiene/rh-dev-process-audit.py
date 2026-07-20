@@ -310,8 +310,8 @@ def task_references(task_ids: set[str]) -> list[TaskReference]:
         return refs
     for task_id in sorted(task_ids):
         for task_dir in sorted(epic_root.glob(f"E*-*/{task_id}-*/")):
-            checklists = sorted(task_dir.glob("v*/checklist.md"))
-            status = parse_status(checklists[-1]) if checklists else "unknown"
+            checklist = task_dir / "checklist.md"
+            status = parse_status(checklist) if checklist.is_file() else "unknown"
             refs.append(TaskReference(task_id, rel(task_dir), status, (task_dir / ".lock").exists()))
     return refs
 

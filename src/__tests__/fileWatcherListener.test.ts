@@ -247,17 +247,17 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     vi.setSystemTime(start + 299_999);
     handlers["file-changed"]?.({
-      payload: { path: "/ws/epics/E0007-demo/T001-demo/v1/trace.md", kind: "modified" },
+      payload: { path: "/ws/epics/E0007-demo/T001-demo/trace.md", kind: "modified" },
     });
     expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
 
     vi.setSystemTime(start + 5 * 60 * 1000);
     handlers["file-changed"]?.({
-      payload: { path: "/ws/epics/E0007-demo/T001-demo/v1/trace.md", kind: "modified" },
+      payload: { path: "/ws/epics/E0007-demo/T001-demo/trace.md", kind: "modified" },
     });
     expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(2);
     expect(mockRunHarnessGitCleanup).toHaveBeenLastCalledWith({
-      reasonPath: "/ws/epics/E0007-demo/T001-demo/v1/trace.md",
+      reasonPath: "/ws/epics/E0007-demo/T001-demo/trace.md",
     });
     stop();
   });
@@ -273,7 +273,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     vi.setSystemTime(start + 60_000);
     handlers["file-changed"]?.({
-      payload: { path: "/ws/epics/E0007-demo/T001-demo/v1/checklist.md", kind: "modified" },
+      payload: { path: "/ws/epics/E0007-demo/T001-demo/checklist.md", kind: "modified" },
     });
     expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
 
@@ -283,7 +283,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(2);
     expect(mockRunHarnessGitCleanup).toHaveBeenLastCalledWith({
-      reasonPath: "/ws/epics/E0007-demo/T001-demo/v1/checklist.md",
+      reasonPath: "/ws/epics/E0007-demo/T001-demo/checklist.md",
     });
     stop();
   });
@@ -331,10 +331,10 @@ describe("fileWatcherListener pending git sync tracking", () => {
         sessions: {
           byId: {
             7: {
-              cockpitChecklistPath: "/ws/epics/E0007-demo/T001-demo/v1/checklist.md",
-              cockpitTracePath: "/ws/epics/E0007-demo/T001-demo/v1/trace.md",
-              cockpitFrictionPath: "/ws/epics/E0007-demo/T001-demo/v1/friction.md",
-              cockpitPlanPath: "/ws/epics/E0007-demo/T001-demo/v1/plan.md",
+              cockpitChecklistPath: "/ws/epics/E0007-demo/T001-demo/checklist.md",
+              cockpitTracePath: "/ws/epics/E0007-demo/T001-demo/trace.md",
+              cockpitFrictionPath: "/ws/epics/E0007-demo/T001-demo/friction.md",
+              cockpitPlanPath: "/ws/epics/E0007-demo/T001-demo/plan.md",
             },
           },
         },
@@ -353,10 +353,10 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
   it("coalesces live cockpit refresh only for the active checklist/trace/friction/plan paths", async () => {
     const dispatch = vi.fn();
-    const checklistPath = "/ws/epics/E0007-demo/T001-demo/v1/checklist.md";
-    const tracePath = "/ws/epics/E0007-demo/T001-demo/v1/trace.md";
-    const frictionPath = "/ws/epics/E0007-demo/T001-demo/v1/friction.md";
-    const planPath = "/ws/epics/E0007-demo/T001-demo/v1/plan.md";
+    const checklistPath = "/ws/epics/E0007-demo/T001-demo/checklist.md";
+    const tracePath = "/ws/epics/E0007-demo/T001-demo/trace.md";
+    const frictionPath = "/ws/epics/E0007-demo/T001-demo/friction.md";
+    const planPath = "/ws/epics/E0007-demo/T001-demo/plan.md";
     const getState = () =>
       state({
         harness: { liveCockpitSessionId: 7, piRpcSessionIds: [7] },
@@ -395,7 +395,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
   it("refreshes a path-matched non-live guided Create session without retargeting the live session", async () => {
     const dispatch = vi.fn();
-    const guidedChecklistPath = "/ws/epics/E0007-demo/T002-guided/v1/checklist.md";
+    const guidedChecklistPath = "/ws/epics/E0007-demo/T002-guided/checklist.md";
     const getState = () =>
       state({
         harness: {
@@ -413,7 +413,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
         sessions: {
           byId: {
             7: {
-              cockpitChecklistPath: "/ws/epics/E0007-demo/T001-live/v1/checklist.md",
+              cockpitChecklistPath: "/ws/epics/E0007-demo/T001-live/checklist.md",
             },
             8: { cockpitChecklistPath: guidedChecklistPath },
           },
@@ -462,7 +462,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
   it("cannot starve live artifact refresh behind a sustained event stream", async () => {
     const dispatch = vi.fn();
-    const checklistPath = "/ws/epics/E0007-demo/T001-demo/v1/checklist.md";
+    const checklistPath = "/ws/epics/E0007-demo/T001-demo/checklist.md";
     const getState = () =>
       state({
         harness: { liveCockpitSessionId: 7, piRpcSessionIds: [7] },
@@ -481,7 +481,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
   it("runs a final quiet-window artifact refresh after the immediate bounded refresh", async () => {
     const dispatch = vi.fn();
-    const checklistPath = "/ws/epics/E0007-demo/T001-demo/v1/checklist.md";
+    const checklistPath = "/ws/epics/E0007-demo/T001-demo/checklist.md";
     const getState = () =>
       state({
         harness: { liveCockpitSessionId: 7, piRpcSessionIds: [7] },
@@ -502,7 +502,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
   it("settles a non-atomic delete-then-write artifact sequence within the bounded window", async () => {
     const dispatch = vi.fn();
-    const frictionPath = "/ws/epics/E0007-demo/T002-guided/v1/friction.md";
+    const frictionPath = "/ws/epics/E0007-demo/T002-guided/friction.md";
     const getState = () =>
       state({
         harness: {

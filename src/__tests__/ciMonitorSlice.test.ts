@@ -182,7 +182,7 @@ describe("ciMonitorSlice sweep/snapshot state transitions", () => {
                 detailsUrl: null,
               },
             ],
-            error: "missing vN/checklist.md",
+            error: "missing checklist.md",
           }),
         }),
       ),

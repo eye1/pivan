@@ -35,7 +35,7 @@ class DevProcessAuditTest(unittest.TestCase):
 
     def write_task(self, task_id="T123", status="✅ Done", locked=False):
         task_dir = self.workspace / "epics" / "E0001-test" / f"{task_id}-sample"
-        version = task_dir / "v1"
+        version = task_dir
         version.mkdir(parents=True)
         (version / "checklist.md").write_text(f"# Task {task_id}\n\n## Status: {status}\n")
         if locked:

@@ -67,7 +67,7 @@ describe("inferTaskForResumedPiSession", () => {
       entries: [
         {
           type: "user-input",
-          text: `Please continue from /ws/epics/E0007-repohub-gui/T356-pi-resume-task-cockpit-selection/v1/checklist.md`,
+          text: `Please continue from /ws/epics/E0007-repohub-gui/T356-pi-resume-task-cockpit-selection/checklist.md`,
           ts: 1,
         },
       ],
@@ -135,7 +135,7 @@ describe("inferTaskForResumedPiSession", () => {
             type: "tool-result",
             toolUseId: "read-1",
             content:
-              "/ws/epics/E0007-repohub-gui/T375-reduce-guided-task-plan-checklist-duplication/v1/checklist.md",
+              "/ws/epics/E0007-repohub-gui/T375-reduce-guided-task-plan-checklist-duplication/checklist.md",
             isError: false,
             ts: 2,
           },
@@ -164,7 +164,7 @@ describe("inferTaskForResumedPiSession", () => {
             JSON.stringify({
               task_id: task375.id,
               task_dir: task375.path,
-              version: "v1",
+              version: null,
               version_dir: `${task375.path}/v1`,
               commit: "a".repeat(40),
               push_status: "pushed",

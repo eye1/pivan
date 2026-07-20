@@ -338,7 +338,6 @@ describe("TaskCockpitPane — with data", () => {
       id: "T001",
       slug: "test",
       path: "/ws/epics/E0007/T001-test",
-      latestVersion: "v1",
     });
 
     renderCockpit({
@@ -352,11 +351,11 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "1": {
             taskPath: "/ws/epics/E0007/T001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T001-test/v1/checklist.md",
+            cockpitChecklistPath: "/ws/epics/E0007/T001-test/checklist.md",
             cockpitChecklistContent: "# Test Checklist\n\n- [ ] Item 1",
-            cockpitTracePath: "/ws/epics/E0007/T001-test/v1/trace.md",
+            cockpitTracePath: "/ws/epics/E0007/T001-test/trace.md",
             cockpitTraceContent: "# Test Trace",
-            cockpitPlanPath: "/ws/epics/E0007/T001-test/v1/plan.md",
+            cockpitPlanPath: "/ws/epics/E0007/T001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
             cockpitFollowLatest: true,
@@ -373,13 +372,11 @@ describe("TaskCockpitPane — with data", () => {
       id: "T190",
       slug: "kanban-cockpit-status-context",
       path: "/ws/epics/E0007/T190-kanban-cockpit-status-context",
-      latestVersion: "v1",
     });
     const wrongTask = makeTaskSummary({
       id: "T999",
       slug: "wrong-task",
       path: "/ws/epics/E0007/T999-wrong-task",
-      latestVersion: "v1",
     });
 
     renderCockpit({
@@ -404,7 +401,7 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "7": {
             taskPath: wrongTask.path,
-            cockpitChecklistPath: `${wrongTask.path}/v1/checklist.md`,
+            cockpitChecklistPath: `${wrongTask.path}/checklist.md`,
             cockpitChecklistContent: "# Wrong Checklist",
             cockpitTracePath: null,
             cockpitTraceContent: null,
@@ -426,7 +423,6 @@ describe("TaskCockpitPane — with data", () => {
       id: "T347",
       slug: "cockpit-details-tab-kanban-reuse",
       path: "/ws/epics/E0007/T347-cockpit-details-tab-kanban-reuse",
-      latestVersion: "v1",
       progressPercent: 10,
       goalText: "Reuse Kanban detail rendering inside Cockpit.",
       whatsLeftText: "Phase 3 — Implement Cockpit Details tab.",
@@ -443,7 +439,7 @@ describe("TaskCockpitPane — with data", () => {
                 url: "https://github.com/OWNER/repohub-gui/pull/347",
                 state: "open",
                 ci: "passed",
-                taskLink: "epics/E0007/T347-cockpit-details-tab-kanban-reuse/v1/checklist.md",
+                taskLink: "epics/E0007/T347-cockpit-details-tab-kanban-reuse/checklist.md",
               },
             ],
           },
@@ -455,7 +451,7 @@ describe("TaskCockpitPane — with data", () => {
           attempt: 1,
           controller: "gui-kanban-one-click",
           taskPath: "/ws/epics/E0007/T347-cockpit-details-tab-kanban-reuse",
-          version: "v1",
+          version: null,
           piSession: "kanban-task-workflow-20260620-0900 cockpit:9",
           executionModel: "openai/gpt-5.5 (App Settings default)",
           sessionCostUsd: 0.004321,
@@ -479,11 +475,11 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "1": {
             taskPath: task.path,
-            cockpitChecklistPath: `${task.path}/v1/checklist.md`,
+            cockpitChecklistPath: `${task.path}/checklist.md`,
             cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: `${task.path}/v1/trace.md`,
+            cockpitTracePath: `${task.path}/trace.md`,
             cockpitTraceContent: "# Test Trace",
-            cockpitPlanPath: `${task.path}/v1/plan.md`,
+            cockpitPlanPath: `${task.path}/plan.md`,
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
             cockpitFollowLatest: true,
@@ -538,7 +534,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(
       within(detail).getByLabelText("Repository pull request identities").textContent,
     ).toContain(
-      "repohub-gui: https://github.com/OWNER/repohub-gui/pull/347 · #347 · task link epics/E0007/T347-cockpit-details-tab-kanban-reuse/v1/checklist.md",
+      "repohub-gui: https://github.com/OWNER/repohub-gui/pull/347 · #347 · task link epics/E0007/T347-cockpit-details-tab-kanban-reuse/checklist.md",
     );
     expect(within(detail).getByLabelText("Pull request CI states").textContent).toContain(
       "repohub-gui · #347: passed",
@@ -632,7 +628,7 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "1": {
             taskPath: liveTask.path,
-            cockpitChecklistPath: `${liveTask.path}/v1/checklist.md`,
+            cockpitChecklistPath: `${liveTask.path}/checklist.md`,
             cockpitChecklistContent: "# Live Checklist",
             cockpitTracePath: null,
             cockpitTraceContent: null,
@@ -658,7 +654,6 @@ describe("TaskCockpitPane — with data", () => {
       id: "T001",
       slug: "test",
       path: "/ws/epics/E0007/T001-test",
-      latestVersion: "v1",
     });
 
     renderCockpit({
@@ -670,11 +665,11 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "1": {
             taskPath: "/ws/epics/E0007/T001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T001-test/v1/checklist.md",
+            cockpitChecklistPath: "/ws/epics/E0007/T001-test/checklist.md",
             cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: "/ws/epics/E0007/T001-test/v1/trace.md",
+            cockpitTracePath: "/ws/epics/E0007/T001-test/trace.md",
             cockpitTraceContent: "# Test Trace",
-            cockpitPlanPath: "/ws/epics/E0007/T001-test/v1/plan.md",
+            cockpitPlanPath: "/ws/epics/E0007/T001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
             cockpitFollowLatest: true,
@@ -693,7 +688,6 @@ describe("TaskCockpitPane — with data", () => {
       id: "T001",
       slug: "test",
       path: "/ws/epics/E0007/T001-test",
-      latestVersion: "v1",
     });
 
     renderCockpit({
@@ -705,13 +699,13 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "1": {
             taskPath: "/ws/epics/E0007/T001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T001-test/v1/checklist.md",
+            cockpitChecklistPath: "/ws/epics/E0007/T001-test/checklist.md",
             cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: "/ws/epics/E0007/T001-test/v1/trace.md",
+            cockpitTracePath: "/ws/epics/E0007/T001-test/trace.md",
             cockpitTraceContent: "# Test Trace",
-            cockpitFrictionPath: "/ws/epics/E0007/T001-test/v1/friction.md",
+            cockpitFrictionPath: "/ws/epics/E0007/T001-test/friction.md",
             cockpitFrictionContent: "# Friction\n\n- Finding: slow docs",
-            cockpitPlanPath: "/ws/epics/E0007/T001-test/v1/plan.md",
+            cockpitPlanPath: "/ws/epics/E0007/T001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
             cockpitFollowLatest: true,
@@ -735,7 +729,6 @@ describe("TaskCockpitPane — with data", () => {
       id: "T001",
       slug: "test",
       path: "/ws/epics/E0007/T001-test",
-      latestVersion: "v1",
     });
 
     renderCockpit({
@@ -747,13 +740,13 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "1": {
             taskPath: "/ws/epics/E0007/T001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T001-test/v1/checklist.md",
+            cockpitChecklistPath: "/ws/epics/E0007/T001-test/checklist.md",
             cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: "/ws/epics/E0007/T001-test/v1/trace.md",
+            cockpitTracePath: "/ws/epics/E0007/T001-test/trace.md",
             cockpitTraceContent: "# Test Trace",
-            cockpitFrictionPath: "/ws/epics/E0007/T001-test/v1/friction.md",
+            cockpitFrictionPath: "/ws/epics/E0007/T001-test/friction.md",
             cockpitFrictionContent: "# Friction\n\n- Finding: slow docs",
-            cockpitPlanPath: "/ws/epics/E0007/T001-test/v1/plan.md",
+            cockpitPlanPath: "/ws/epics/E0007/T001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
             cockpitFollowLatest: true,
@@ -773,7 +766,6 @@ describe("TaskCockpitPane — with data", () => {
       id: "T001",
       slug: "test",
       path: "/ws/epics/E0007/T001-test",
-      latestVersion: "v1",
     });
 
     renderCockpit({
@@ -785,13 +777,13 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "1": {
             taskPath: "/ws/epics/E0007/T001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T001-test/v1/checklist.md",
+            cockpitChecklistPath: "/ws/epics/E0007/T001-test/checklist.md",
             cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: "/ws/epics/E0007/T001-test/v1/trace.md",
+            cockpitTracePath: "/ws/epics/E0007/T001-test/trace.md",
             cockpitTraceContent: "# Test Trace",
-            cockpitFrictionPath: "/ws/epics/E0007/T001-test/v1/friction.md",
+            cockpitFrictionPath: "/ws/epics/E0007/T001-test/friction.md",
             cockpitFrictionContent: null,
-            cockpitPlanPath: "/ws/epics/E0007/T001-test/v1/plan.md",
+            cockpitPlanPath: "/ws/epics/E0007/T001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
             cockpitFollowLatest: true,
@@ -1258,14 +1250,14 @@ describe("TaskCockpitPane — with data", () => {
                 type: "tool-use",
                 id: "read-markdown",
                 name: "read",
-                input: { path: "/ws/epics/E0007/T001-test/v1/plan.md" },
+                input: { path: "/ws/epics/E0007/T001-test/plan.md" },
                 ts: 1005,
               },
               {
                 type: "tool-result",
                 toolUseId: "read-markdown",
                 toolName: "read",
-                filePath: "/ws/epics/E0007/T001-test/v1/plan.md",
+                filePath: "/ws/epics/E0007/T001-test/plan.md",
                 content: "",
                 isError: false,
                 readSize: {
@@ -1281,14 +1273,14 @@ describe("TaskCockpitPane — with data", () => {
                 type: "tool-use",
                 id: "read-markdown-pending",
                 name: "read",
-                input: { path: "/ws/epics/E0007/T001-test/v1/trace.md" },
+                input: { path: "/ws/epics/E0007/T001-test/trace.md" },
                 ts: 1007,
               },
               {
                 type: "tool-result",
                 toolUseId: "read-markdown-pending",
                 toolName: "read",
-                filePath: "/ws/epics/E0007/T001-test/v1/trace.md",
+                filePath: "/ws/epics/E0007/T001-test/trace.md",
                 content: "",
                 isError: false,
                 resultMeta: "9 lines",
@@ -2116,8 +2108,8 @@ describe("TaskCockpitPane — with data", () => {
       status: "complete" as const,
       promptPreview: null,
       files: {
-        "/ws/epics/E0007/T536/v1/trace.md": {
-          path: "/ws/epics/E0007/T536/v1/trace.md",
+        "/ws/epics/E0007/T536/trace.md": {
+          path: "/ws/epics/E0007/T536/trace.md",
           firstEditTs: 1000,
           lastEditTs: 1001,
           edits: [{ ts: 1001, before: "old", after: "new" }],
@@ -2176,8 +2168,8 @@ describe("TaskCockpitPane — with data", () => {
       status: "complete" as const,
       promptPreview: null,
       files: {
-        "/ws/epics/E0007/T132-t130-follow-up-known-issues/v1/checklist.md": {
-          path: "/ws/epics/E0007/T132-t130-follow-up-known-issues/v1/checklist.md",
+        "/ws/epics/E0007/T132-t130-follow-up-known-issues/checklist.md": {
+          path: "/ws/epics/E0007/T132-t130-follow-up-known-issues/checklist.md",
           firstEditTs: 1000,
           lastEditTs: 1001,
           edits: [{ ts: 1001, before: "old", after: "new" }],

@@ -96,19 +96,7 @@ export const openTaskArtifactForTask = createAsyncThunk<
 >(
   "tabs/openTaskArtifactForTask",
   async ({ task, fileName, source = "task-artifact" }, { dispatch }) => {
-    if (fileName === "checklist.md") {
-      const versionFolder = task.latestVersion;
-      if (!versionFolder) return;
-      await dispatch(
-        openFile({ path: joinPath(joinPath(task.path, versionFolder), fileName), source }),
-      ).unwrap();
-      return;
-    }
-    const versionFolder = task.latestVersion;
-    if (!versionFolder) return;
-    await dispatch(
-      openFile({ path: joinPath(joinPath(task.path, versionFolder), fileName), source }),
-    ).unwrap();
+    await dispatch(openFile({ path: joinPath(task.path, fileName), source })).unwrap();
   },
 );
 

@@ -581,7 +581,7 @@ mod tests {
     fn non_ignored_paths() {
         assert!(!is_ignored(Path::new("/ws/src/main.rs")));
         assert!(!is_ignored(Path::new(
-            "/ws/epics/E0001-foo/T001-bar/v1/checklist.md"
+            "/ws/epics/E0001-foo/T001-bar/checklist.md"
         )));
         assert!(!is_ignored(Path::new("/ws/repos/my-repo/src/App.tsx")));
         assert!(!is_ignored(Path::new("/ws/README.md")));

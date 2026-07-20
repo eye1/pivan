@@ -29,13 +29,13 @@ def run(args, cwd: Path, env=None):
 
 
 def write_checklist(epic: Path, task_dir: str, epic_slug: str, status: str, progress: str) -> None:
-    version_dir = epic / task_dir / "v1"
+    version_dir = epic / task_dir
     version_dir.mkdir(parents=True, exist_ok=True)
     task_id = task_dir.split("-", 1)[0]
     version_dir.joinpath("checklist.md").write_text(
         f"# Task {task_id} {DASH} Test Task\n"
         f"{LEFT} [{epic_slug}](../../INDEX.md)\n"
-        f"{RIGHT} [v1 plan](plan.md) · [v1 trace](trace.md)\n\n"
+        f"{RIGHT} [plan](plan.md) · [trace](trace.md)\n\n"
         f"## Status: {status}\n"
         f"**Epic:** {epic_slug}\n"
         "**Created at:** 2026-07-16T13:45:00Z\n"
@@ -57,7 +57,7 @@ def write_index(epic: Path, rows: list[str]) -> None:
     epic.joinpath("INDEX.md").write_text(
         f"{LEFT} [README](../../README.md)\n\n"
         f"# {epic.name} {DASH} Task Index\n\n"
-        "| # | Slug | Versions | Progress | Status |\n"
+        "| # | Slug | Checklist | Progress | Status |\n"
         "|---|---|---|---|---|\n"
         + "\n".join(rows)
         + "\n"
@@ -119,13 +119,13 @@ def prepare_workspace(tmp_path: Path) -> Path:
     write_checklist(epic, "T001-one", "E9999-test-epic", f"{YELLOW} In progress", bar(10))
     write_index(
         epic,
-        [f"| T001 | [one](T001-one/v1/checklist.md) | [v1](T001-one/v1/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
+        [f"| T001 | [one](T001-one/checklist.md) | [checklist](T001-one/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
     )
     other = ws / "epics" / "E9998-other-epic"
     write_checklist(other, "T001-other", "E9998-other-epic", f"{YELLOW} In progress", bar(10))
     write_index(
         other,
-        [f"| T001 | [other](T001-other/v1/checklist.md) | [v1](T001-other/v1/checklist.md) | {bar(0)} | {YELLOW} Not started |"],
+        [f"| T001 | [other](T001-other/checklist.md) | [checklist](T001-other/checklist.md) | {bar(0)} | {YELLOW} Not started |"],
     )
     init_git(ws)
     return ws
@@ -143,7 +143,7 @@ def test_clean_validation_is_noop(tmp_path):
 
 def test_active_progress_drift_warns_without_failing_or_rewriting(tmp_path):
     ws = prepare_workspace(tmp_path)
-    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "v1" / "checklist.md"
+    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "checklist.md"
     checklist.write_text(checklist.read_text().replace(bar(10), bar(20)))
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"], cwd=ws)
@@ -156,7 +156,7 @@ def test_active_progress_drift_warns_without_failing_or_rewriting(tmp_path):
 
 def test_repair_generated_progress_fixes_scoped_drift_locally(tmp_path):
     ws = prepare_workspace(tmp_path)
-    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "v1" / "checklist.md"
+    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "checklist.md"
     checklist.write_text(checklist.read_text().replace(bar(10), bar(20)))
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws)
@@ -168,7 +168,7 @@ def test_repair_generated_progress_fixes_scoped_drift_locally(tmp_path):
 
 def test_repair_scope_does_not_touch_unselected_epic(tmp_path):
     ws = prepare_workspace(tmp_path)
-    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "v1" / "checklist.md"
+    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "checklist.md"
     checklist.write_text(checklist.read_text().replace(bar(10), bar(30)))
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws)
@@ -181,7 +181,7 @@ def test_repair_scope_does_not_touch_unselected_epic(tmp_path):
 
 def test_unwritable_ci_repairs_then_fails_with_fallback(tmp_path):
     ws = prepare_workspace(tmp_path)
-    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "v1" / "checklist.md"
+    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "checklist.md"
     checklist.write_text(checklist.read_text().replace(bar(10), bar(40)))
     env = {"GITHUB_ACTIONS": "true", "PATH": "/usr/bin:/bin:/usr/local/bin"}
 

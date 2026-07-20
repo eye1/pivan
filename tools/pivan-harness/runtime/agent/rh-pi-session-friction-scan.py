@@ -2,7 +2,7 @@
 """Bounded Pi-session and task-friction scanner.
 
 This helper is read-only and deterministic. It scans recent Pi JSONL session
-logs plus task-local ``vN/friction.md`` files, computes bounded summaries (tool
+logs plus task-local ``friction.md`` files, computes bounded summaries (tool
 counts, read hotspots, failure categories, operator-correction snippets,
 friction-file categories, candidate routing hints), and prints text/json/markdown
 output suitable for task evidence. Snippets are length-bounded and
@@ -39,7 +39,7 @@ DEFAULT_MIN_TOOLS = 5
 DEFAULT_SNIPPET_CHARS = 200
 DEFAULT_MAX_SNIPPETS = 5
 DEFAULT_TOP_READS = 10
-DEFAULT_FRICTION_GLOB = "epics/*/T*/v*/friction.md"
+DEFAULT_FRICTION_GLOB = "epics/*/T*/friction.md"
 
 # Thinking-summary signal categories. These are explicit opt-in because even
 # summaries can contain private task context. Counts are per thinking record per
@@ -454,7 +454,7 @@ class FrictionFileSummary:
 FRICTION_HEADING_RE = re.compile(r"^###\s+(.+?)(?:\s+[—-]\s+(.+))?\s*$")
 FRICTION_FIELD_RE = re.compile(r"^-\s*(Scope|Category|Finding|Evidence|Routed to):\s*(.*)\s*$", re.IGNORECASE)
 FRICTION_PATH_RE = re.compile(
-    r"epics/(?P<epic>E\d{4})-[^/]+/(?P<task>T\d{3})-(?P<slug>[^/]+)/(?P<version>v\d+)/friction\.md$",
+    r"epics/(?P<epic>E\d{4})-[^/]+/(?P<task>T\d{3})-(?P<slug>[^/]+)/friction\.md$",
     re.IGNORECASE,
 )
 
@@ -488,7 +488,7 @@ def friction_ref_from_path(path: Path, workspace_root: Path) -> dict[str, str]:
         "task_id": match.group("task").upper(),
         "slug": match.group("slug"),
         "epic": match.group("epic").upper(),
-        "version": match.group("version"),
+        "version": "",
     }
 
 

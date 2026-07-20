@@ -154,7 +154,7 @@ describe("kanbanBoard derivation", () => {
                 attempt: 1,
                 controller: "gui-kanban-one-click",
                 taskPath: "/ws/epics/E0007/T001",
-                version: "v1",
+                version: null,
                 piSession: "kanban-task-workflow-1 cockpit:7",
                 piSessionName: null,
                 piSessionPath: null,

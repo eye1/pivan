@@ -261,7 +261,7 @@ def write_stub_files(
 ) -> None:
     task_id = reservation["task_id"]
     task_dir = Path(reservation["task_dir"])
-    version_dir = Path(reservation["version_dir"])
+    task_state_dir = Path(reservation["version_dir"])
     safe_title = escape_md(title)
     safe_creator = escape_md(creator)
     safe_created_at = escape_md(created_at)
@@ -269,7 +269,7 @@ def write_stub_files(
 
     plan = f"""← [checklist](checklist.md)
 
-# Plan — {safe_title} (v1)
+# Plan — {safe_title}
 
 ## Stub notice
 
@@ -285,8 +285,8 @@ Expand this stub into the full task plan before any execution starts.
 2. Update `checklist.md` so `## 👉 What's left` and `## Phases` contain the current granular execution checklist; phase names may align with the plan, but checklist action items should not be repeated as plan steps.
 3. Preserve `**Created by:** {safe_creator}` and `**Created at:** {safe_created_at}` in the checklist metadata block.
 4. Set `**Task creation state:** finalized` in `checklist.md` only after the full plan/checklist/trace expansion is complete.
-5. Run `pivan-harness checklist verify {rel(version_dir / 'checklist.md')}`.
-6. Run `pivan-harness plan-checklist-lint {rel(version_dir)}`.
+5. Run `pivan-harness checklist verify {rel(task_state_dir / 'checklist.md')}`.
+6. Run `pivan-harness plan-checklist-lint {rel(task_state_dir)}`.
 7. Run `pivan-harness sync-progress {epic_slug} {task_id}` after expansion.
 
 ## Risk notes
@@ -297,7 +297,7 @@ Expand this stub into the full task plan before any execution starts.
 
     checklist = f"""# Task {task_id} — {safe_title}
 ← [{epic_slug}](../../INDEX.md)
-→ [v1 plan](plan.md) · [v1 trace](trace.md)
+→ [plan](plan.md) · [trace](trace.md)
 
 ## Status: 🟡 Not started
 **Epic:** {epic_slug}
@@ -320,11 +320,11 @@ Remote-published stub for `{slug}`. Expand this section with the real task goal 
 
 ### Phase 1 — Expand stub
 
-- [ ] Replace `v1/plan.md` with the durable contract and high-level implementation strategy, not a copied execution checklist.
+- [ ] Replace `plan.md` with the durable contract and high-level implementation strategy, not a copied execution checklist.
 - [ ] Replace this checklist with task-specific phases and granular actionable steps.
 - [ ] Set `**Task creation state:** finalized` in the expanded checklist.
-- [ ] Run `pivan-harness checklist verify {rel(version_dir / 'checklist.md')}`.
-- [ ] Run `pivan-harness plan-checklist-lint {rel(version_dir)}`.
+- [ ] Run `pivan-harness checklist verify {rel(task_state_dir / 'checklist.md')}`.
+- [ ] Run `pivan-harness plan-checklist-lint {rel(task_state_dir)}`.
 - [ ] Run `pivan-harness sync-progress {epic_slug} {task_id}`.
 
 ## Notes
@@ -334,12 +334,12 @@ Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task
 
     trace = f"""← [checklist](checklist.md)
 
-# Trace — {safe_title} (v1)
+# Trace — {safe_title}
 """
 
-    (version_dir / "plan.md").write_text(plan)
-    (version_dir / "checklist.md").write_text(checklist)
-    (version_dir / "trace.md").write_text(trace)
+    (task_state_dir / "plan.md").write_text(plan)
+    (task_state_dir / "checklist.md").write_text(checklist)
+    (task_state_dir / "trace.md").write_text(trace)
 
 
 def verify_and_sync(epic_dir: Path, reservation: dict[str, str]) -> None:
@@ -499,8 +499,7 @@ def print_result(result: dict[str, Any], as_json: bool) -> None:
         return
     print(f"TASK_ID={result['task_id']}")
     print(f"TASK_DIR={result['task_dir']}")
-    print(f"VERSION={result['version']}")
-    print(f"VERSION_DIR={result['version_dir']}")
+    print(f"TASK_STATE_DIR={result['version_dir']}")
     print(f"COMMIT={result['commit']}")
     print(f"PUSH_STATUS={result['push_status']}")
 

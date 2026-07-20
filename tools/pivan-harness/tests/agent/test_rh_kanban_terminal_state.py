@@ -66,7 +66,7 @@ def make_task(
     whats_left="- Continue.",
     repositories=None,
 ) -> Path:
-    v1 = root / "T999-fixture" / "v1"
+    v1 = root / "T999-fixture"
     v1.mkdir(parents=True)
     (v1 / "kanban.json").write_text(
         json.dumps(
@@ -460,7 +460,7 @@ class TestKanbanTerminalState(unittest.TestCase):
     def test_scan_open_tasks_skips_closed_legacy_failures(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            open_v1 = root / "epics" / "E0001-fixture" / "T001-open" / "v1"
+            open_v1 = root / "epics" / "E0001-fixture" / "T001-open"
             open_v1.mkdir(parents=True)
             (open_v1 / "kanban.json").write_text(
                 KANBAN_TEMPLATE.format(
@@ -480,7 +480,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     whats_left="- Continue.",
                 )
             )
-            done_v1 = root / "epics" / "E0001-fixture" / "T002-done-legacy" / "v1"
+            done_v1 = root / "epics" / "E0001-fixture" / "T002-done-legacy"
             done_v1.mkdir(parents=True)
             (done_v1 / "kanban.json").write_text(
                 KANBAN_TEMPLATE.format(
@@ -508,7 +508,7 @@ class TestKanbanTerminalState(unittest.TestCase):
     def test_scan_open_tasks_fails_open_inconsistent_task(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            v1 = root / "epics" / "E0001-fixture" / "T001-open" / "v1"
+            v1 = root / "epics" / "E0001-fixture" / "T001-open"
             v1.mkdir(parents=True)
             (v1 / "kanban.json").write_text(
                 KANBAN_TEMPLATE.format(
@@ -540,7 +540,7 @@ class TestKanbanTerminalState(unittest.TestCase):
     def test_scan_open_tasks_allows_truthful_needs_operator(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            v1 = root / "epics" / "E0001-fixture" / "T001-open" / "v1"
+            v1 = root / "epics" / "E0001-fixture" / "T001-open"
             v1.mkdir(parents=True)
             (v1 / "kanban.json").write_text(
                 KANBAN_TEMPLATE.format(
@@ -568,8 +568,8 @@ class TestKanbanTerminalState(unittest.TestCase):
     def test_scan_open_tasks_scope_ignores_unrelated_inconsistent_task(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            good_v1 = root / "epics" / "E0001-fixture" / "T001-good" / "v1"
-            bad_v1 = root / "epics" / "E0012-unrelated" / "T004-bad" / "v1"
+            good_v1 = root / "epics" / "E0001-fixture" / "T001-good"
+            bad_v1 = root / "epics" / "E0012-unrelated" / "T004-bad"
             for v1, lane, substate, run_state, evidence, last_outcome in [
                 (good_v1, "Coding", "Running", "running", "Working.", "Working."),
                 (bad_v1, "Coding", "PR open", "needs-operator", "PR #12 is open.", "PR #12 open."),

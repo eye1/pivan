@@ -42,15 +42,14 @@ function relativeWorkspacePath(path: string, root: string | null | undefined): s
   return normalizedPath.slice(normalizedRoot.length + 1);
 }
 
-function isTaskVersionArtifact(relative: string, filenames: Set<string>): boolean {
+function isTaskArtifact(relative: string, filenames: Set<string>): boolean {
   const parts = relative.split("/");
   return (
-    parts.length === 5 &&
+    parts.length === 4 &&
     parts[0] === "epics" &&
     /^E\d{4}-/.test(parts[1]) &&
     /^T\d{3}-/.test(parts[2]) &&
-    /^v\d+$/.test(parts[3]) &&
-    filenames.has(parts[4])
+    filenames.has(parts[3])
   );
 }
 
@@ -62,7 +61,7 @@ function isWorkspaceSummaryPath(path: string, root: string | null | undefined): 
   if (!relative) return false;
   if (relative === "README.md") return true;
   if (/^epics\/E\d{4}-[^/]+\/(INDEX\.md|epic\.md)$/.test(relative)) return true;
-  return isTaskVersionArtifact(relative, SUMMARY_RELEVANT_TASK_FILES);
+  return isTaskArtifact(relative, SUMMARY_RELEVANT_TASK_FILES);
 }
 
 function isRepositoriesSummaryDirectory(
@@ -108,7 +107,7 @@ function isLocalHarnessCheckPath(path: string, root: string | null | undefined):
   if (!relative || relative.startsWith("repos/") || relative.startsWith("tmp/")) return false;
   if (["AGENTS.md", "CLAUDE.md", "README.md", "SETUP.md"].includes(relative)) return true;
   if (/^epics\/E\d{4}-[^/]+\/(INDEX\.md|epic\.md)$/.test(relative)) return true;
-  if (isTaskVersionArtifact(relative, LOCAL_HARNESS_CHECK_TASK_FILES)) return true;
+  if (isTaskArtifact(relative, LOCAL_HARNESS_CHECK_TASK_FILES)) return true;
   return relative.startsWith(".agents/") || relative.startsWith(".github/workflows/");
 }
 

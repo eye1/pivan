@@ -44,7 +44,7 @@ function writeFixtureKanban(dir: string) {
           attempt: 1,
           controller: "test",
           taskPath: "/ws/task",
-          version: "v1",
+          version: null,
           piSession: null,
           piSessionName: null,
           piSessionPath: null,

@@ -8,25 +8,25 @@ describe("gitSync path classification", () => {
     expect(classifyGitSyncPath(`${ROOT}/README.md`, ROOT).className).toBe("harness");
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/INDEX.md`, ROOT).className).toBe("harness");
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/epic.md`, ROOT).className).toBe("harness");
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/v1/checklist.md`, ROOT).className).toBe(
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/checklist.md`, ROOT).className).toBe(
       "harness",
     );
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/v1/trace.md`, ROOT).className).toBe(
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/trace.md`, ROOT).className).toBe(
       "harness",
     );
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/v1/kanban.json`, ROOT).className).toBe(
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/kanban.json`, ROOT).className).toBe(
       "harness",
     );
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/.lock`, ROOT).className).toBe("harness");
     expect(
       classifyGitSyncPath(
-        `${ROOT}/epics/E0007-repohub-gui/T150-main-state-sync-for-feature-branches/v1/checklist.md`,
+        `${ROOT}/epics/E0007-repohub-gui/T150-main-state-sync-for-feature-branches/checklist.md`,
         ROOT,
       ).className,
     ).toBe("harness");
     expect(
       classifyGitSyncPath(
-        `${ROOT}/epics/E0007-repohub-gui/T150-main-state-sync-for-feature-branches/v1/trace.md`,
+        `${ROOT}/epics/E0007-repohub-gui/T150-main-state-sync-for-feature-branches/trace.md`,
         ROOT,
       ).className,
     ).toBe("harness");
@@ -36,9 +36,7 @@ describe("gitSync path classification", () => {
     expect(classifyGitSyncPath(`${ROOT}/.agents/commands/rh-task.md`, ROOT).className).toBe(
       "workspace",
     );
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/v1/plan.md`, ROOT).className).toBe(
-      "workspace",
-    );
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/plan.md`, ROOT).className).toBe("harness");
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/content/spec.md`, ROOT).className).toBe(
       "workspace",
     );

@@ -13,10 +13,10 @@ import type { WorkspaceSummary } from "../types";
 function expectPostCreationArtifactLinks(prompt: string) {
   expect(prompt).toContain("clickable Markdown links");
   expect(prompt).toContain("using actual created paths");
-  expect(prompt).toContain("[checklist.md](<created-task-path>/v1/checklist.md)");
-  expect(prompt).toContain("[plan.md](<created-task-path>/v1/plan.md)");
-  expect(prompt).toContain("[trace.md](<created-task-path>/v1/trace.md)");
-  expect(prompt).toContain("[tech-spec.md](<created-task-path>/v1/tech-spec.md) when applicable");
+  expect(prompt).toContain("[checklist.md](<created-task-path>/checklist.md)");
+  expect(prompt).toContain("[plan.md](<created-task-path>/plan.md)");
+  expect(prompt).toContain("[trace.md](<created-task-path>/trace.md)");
+  expect(prompt).toContain("[tech-spec.md](<created-task-path>/tech-spec.md) when applicable");
   expect(prompt).toContain("Technical specification: not applicable — <reason>");
 }
 
@@ -65,14 +65,14 @@ function expectTechnicalSpecGuidance(prompt: string) {
   expect(prompt).toContain(
     "Technical-spec execution packet — make proven implementation details explicit without inventing unknowns",
   );
-  expect(prompt).toContain("create and link a concise standalone v1/tech-spec.md execution packet");
+  expect(prompt).toContain("create and link a concise standalone tech-spec.md execution packet");
   expect(prompt).toContain("Applicable tasks change tracked application or harness implementation");
   expect(prompt).toContain("docs-only, durable research/audit/report");
   expect(prompt).toContain("do not create an empty tech spec");
   expect(prompt).toContain(
-    "v1/tech-spec.md responsible for the implementation-ready technical contract",
+    "tech-spec.md responsible for the implementation-ready technical contract",
   );
-  expect(prompt).toContain("For applicable finalized tasks, create v1/tech-spec.md");
+  expect(prompt).toContain("For applicable finalized tasks, create tech-spec.md");
   expect(prompt).toContain("Execution outcome and guardrails");
   expect(prompt).toContain("Target files and symbols");
   expect(prompt).toContain("Interfaces and data shapes");
@@ -106,7 +106,6 @@ const workspace: WorkspaceSummary = {
           slug: "guided-create-task-ux",
           path: "/workspace/epics/E0007-repohub-gui/T221-guided-create-task-ux",
           hasChecklist: true,
-          latestVersion: "v1",
           statusText: "🟡 In progress",
           progressText: "10%",
           progressPercent: 10,
@@ -127,7 +126,6 @@ const workspace: WorkspaceSummary = {
           slug: "unrelated-task-noise",
           path: "/workspace/epics/E9998-unrelated-epic/T999-unrelated-task-noise",
           hasChecklist: true,
-          latestVersion: "v1",
           statusText: "🟡 Not started",
           progressText: "0%",
           progressPercent: 0,
@@ -178,10 +176,10 @@ describe("guided task creation prompt", () => {
     expectOperatorOverrideProtocol(prompt);
     expectExecutionFirstAnalysisGuidance(prompt);
     expect(prompt).toContain("Task artifact ownership — avoid duplicating the task contract");
-    expect(prompt).toContain("durable task contract once in v1/plan.md");
-    expect(prompt).toContain("keep v1/checklist.md concise and current-state oriented");
+    expect(prompt).toContain("durable task contract once in plan.md");
+    expect(prompt).toContain("keep checklist.md concise and current-state oriented");
     expect(prompt).toContain("use compact pointers and links instead");
-    expect(prompt).toContain("keep v1/trace.md as the running execution log");
+    expect(prompt).toContain("keep trace.md as the running execution log");
     expectTechnicalSpecGuidance(prompt);
     expect(prompt).toContain("Do not ask for a separate final approval");
     expect(prompt).toContain("After creation, provide a post-creation summary");
@@ -190,7 +188,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain(
       ".agents/skills/rh-task/task-state.md` Step 0 / `What counts as friction`",
     );
-    expect(prompt).toContain("`epics/*/T*/v*/friction.md`");
+    expect(prompt).toContain("`epics/*/T*/friction.md`");
     expect(prompt).toContain("do not substitute a local prompt taxonomy");
     expect(prompt).toContain(".agents/skills/rh-task/e0001-proposals.md");
     expect(prompt).toContain("E0001 (harness-improvements) target epic distinction");
@@ -293,7 +291,7 @@ describe("guided task creation prompt", () => {
       ".agents/skills/rh-task/task-state.md` Step 0 / `What counts as friction`",
     );
     expect(prompt).toContain("related task-local friction artifacts");
-    expect(prompt).toContain("`epics/*/T*/v*/friction.md`");
+    expect(prompt).toContain("`epics/*/T*/friction.md`");
     expect(prompt).toContain("do not substitute a local prompt taxonomy");
     expect(prompt).not.toContain("operator corrections, failed tool calls, command retries");
     expect(prompt).toContain(
@@ -363,12 +361,12 @@ describe("guided task creation prompt", () => {
       expect(prompt).toContain("duplicate/overlap result");
       expect(prompt).toContain("assumptions/resolutions");
       expect(prompt).toContain("Task artifact ownership — avoid duplicating the task contract");
-      expect(prompt).toContain("durable task contract once in v1/plan.md");
-      expect(prompt).toContain("keep v1/checklist.md concise and current-state oriented");
+      expect(prompt).toContain("durable task contract once in plan.md");
+      expect(prompt).toContain("keep checklist.md concise and current-state oriented");
       expect(prompt).toContain("granular actionable checkboxes");
       expect(prompt).toContain("Do not copy the full acceptance criteria");
       expect(prompt).toContain("use compact pointers and links instead");
-      expect(prompt).toContain("keep v1/trace.md as the running execution log");
+      expect(prompt).toContain("keep trace.md as the running execution log");
       expectTechnicalSpecGuidance(prompt);
       expect(prompt).toContain("E0001 (harness-improvements) target epic distinction");
       expect(prompt).toContain("complete creation contract is the approval");

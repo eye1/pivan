@@ -279,14 +279,14 @@ describe("deriveAiSessionContext", () => {
         type: "tool-use",
         id: "read-md-1",
         name: "read",
-        input: { path: "/ws/tasks/T001/v1/plan.md" },
+        input: { path: "/ws/tasks/T001/plan.md" },
         ts: 1,
       },
       {
         type: "tool-result",
         toolUseId: "read-md-1",
         toolName: "read",
-        filePath: "/ws/tasks/T001/v1/plan.md",
+        filePath: "/ws/tasks/T001/plan.md",
         content: "",
         isError: false,
         readSize: { lines: 2, chars: 12, bytes: 12, label: "2 lines · 12 chars" },
@@ -300,7 +300,7 @@ describe("deriveAiSessionContext", () => {
         originalType: "tool-result",
         toolUseId: "read-md-1",
         toolName: "read",
-        filePath: "/ws/tasks/T001/v1/plan.md",
+        filePath: "/ws/tasks/T001/plan.md",
         isError: false,
         readSize: { lines: 2, chars: 12, bytes: 12, label: "2 lines · 12 chars" },
         ts: 3,
@@ -309,14 +309,14 @@ describe("deriveAiSessionContext", () => {
         type: "tool-use",
         id: "read-md-2",
         name: "read",
-        input: { path: "/ws/tasks/T001/v1/checklist.md" },
+        input: { path: "/ws/tasks/T001/checklist.md" },
         ts: 4,
       },
       {
         type: "tool-result",
         toolUseId: "read-md-2",
         toolName: "read",
-        filePath: "/ws/tasks/T001/v1/checklist.md",
+        filePath: "/ws/tasks/T001/checklist.md",
         content: "",
         isError: false,
         ts: 5,
@@ -341,7 +341,7 @@ describe("deriveAiSessionContext", () => {
         type: "tool-result",
         toolUseId: "read-failed-md",
         toolName: "read",
-        filePath: "/ws/tasks/T001/v1/trace.md",
+        filePath: "/ws/tasks/T001/trace.md",
         content: "missing",
         isError: true,
         ts: 8,
@@ -360,13 +360,13 @@ describe("deriveAiSessionContext", () => {
     expect(context.markdownReads).toEqual([
       expect.objectContaining({
         name: "checklist.md",
-        path: "/ws/tasks/T001/v1/checklist.md",
+        path: "/ws/tasks/T001/checklist.md",
         readCount: 1,
         size: expect.objectContaining({ label: "size unavailable", unavailableReads: 1 }),
       }),
       expect.objectContaining({
         name: "plan.md",
-        path: "/ws/tasks/T001/v1/plan.md",
+        path: "/ws/tasks/T001/plan.md",
         readCount: 1,
         size: expect.objectContaining({
           availableReads: 1,
@@ -423,14 +423,14 @@ describe("deriveAiSessionContext", () => {
         type: "tool-use",
         id: "read-call-md",
         name: "read",
-        input: { path: "/ws/tasks/T001/v1/plan.md" },
+        input: { path: "/ws/tasks/T001/plan.md" },
         ts: 1,
       },
       {
         type: "tool-result",
         toolUseId: "read-call-md",
         toolName: "read",
-        filePath: "/ws/tasks/T001/v1/plan.md",
+        filePath: "/ws/tasks/T001/plan.md",
         content: "plan content",
         isError: false,
         readSize: { lines: 3, chars: 15, bytes: 15, label: "3 lines · 15 chars" },
@@ -475,7 +475,7 @@ describe("deriveAiSessionContext", () => {
     expect(context.markdownReads).toEqual([
       expect.objectContaining({
         name: "plan.md",
-        path: "/ws/tasks/T001/v1/plan.md",
+        path: "/ws/tasks/T001/plan.md",
         readCount: 1,
         size: expect.objectContaining({ availableReads: 1, bytes: 15 }),
       }),
@@ -498,14 +498,14 @@ describe("deriveAiSessionContext", () => {
         type: "tool-use",
         id: "read-call-fail",
         name: "read",
-        input: { path: "/ws/tasks/T001/v1/trace.md" },
+        input: { path: "/ws/tasks/T001/trace.md" },
         ts: 1,
       },
       {
         type: "tool-result",
         toolUseId: "read-call-fail",
         toolName: "read",
-        filePath: "/ws/tasks/T001/v1/trace.md",
+        filePath: "/ws/tasks/T001/trace.md",
         content: "not found",
         isError: true,
         ts: 2,
@@ -569,7 +569,7 @@ describe("deriveAiSessionContext", () => {
     // (they aren't failed, so they shouldn't be in failedToolCalls either)
     // Failed read should appear in failed tool calls
     expect(context.failedToolCalls).toEqual([
-      expect.objectContaining({ name: "read", filePath: "/ws/tasks/T001/v1/trace.md" }),
+      expect.objectContaining({ name: "read", filePath: "/ws/tasks/T001/trace.md" }),
     ]);
   });
 });

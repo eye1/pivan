@@ -138,7 +138,7 @@ def test_copied_package_dispatches_trace_append_without_source_checkout(tmp_path
     copied = tmp_path / "installed" / "pivan-harness"
     shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
     ws = workspace(tmp_path / "workspace")
-    trace = ws / "epics" / "E0001-test" / "T001-test" / "v1" / "trace.md"
+    trace = ws / "epics" / "E0001-test" / "T001-test" / "trace.md"
     trace.parent.mkdir(parents=True)
     trace.write_text("# Trace\n", encoding="utf-8")
 

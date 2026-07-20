@@ -206,36 +206,12 @@ const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
     if (!taskPath || !workspace) return;
 
     const task = findTaskForPath(workspace, taskPath)?.task;
-    if (!task?.latestVersion) {
-      const currentSession = (getState() as RootState).sessions.byId[sessionId];
-      if (
-        cockpitLoadGenerationBySession.get(sessionId) !== generation ||
-        !currentSession ||
-        currentSession.taskPath !== taskPath
-      ) {
-        return;
-      }
-      dispatch(
-        cockpitContentLoaded({
-          sessionId,
-          checklistPath: null,
-          checklistContent: "",
-          tracePath: null,
-          traceContent: null,
-          frictionPath: null,
-          frictionContent: null,
-          planPath: null,
-          planContent: null,
-        }),
-      );
-      return;
-    }
+    if (!task) return;
 
-    const versionPath = joinPath(task.path, task.latestVersion);
-    const checklistPath = joinPath(versionPath, "checklist.md");
-    const tracePath = joinPath(versionPath, "trace.md");
-    const frictionPath = joinPath(versionPath, "friction.md");
-    const planPath = joinPath(versionPath, "plan.md");
+    const checklistPath = joinPath(task.path, "checklist.md");
+    const tracePath = joinPath(task.path, "trace.md");
+    const frictionPath = joinPath(task.path, "friction.md");
+    const planPath = joinPath(task.path, "plan.md");
 
     const [checklistContent, traceContent, frictionContent, planContent] = await Promise.all([
       readWorkspaceFile(checklistPath).catch(() => ""),

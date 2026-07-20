@@ -44,9 +44,9 @@ describe("resolveMarkdownPath", () => {
   });
 
   it("collapses .. segments to workspace root", () => {
-    // from /ws/epics/E0007/T001/v1/plan.md, ../../.. goes up 3 → /ws/epics/
-    expect(resolveMarkdownPath("/ws/epics/E0007/T001/v1/plan.md", "../../../README.md")).toBe(
-      "/ws/epics/README.md",
+    // from /ws/epics/E0007/T001/plan.md, ../../.. goes up 3 → /ws/epics/
+    expect(resolveMarkdownPath("/ws/epics/E0007/T001/plan.md", "../../../README.md")).toBe(
+      "/ws/README.md",
     );
   });
 

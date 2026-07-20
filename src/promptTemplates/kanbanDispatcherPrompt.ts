@@ -7,7 +7,7 @@ import {
 } from "../lib/kanbanSchedulerPolicy";
 
 function buildPivanTaskBacklinkBlock(task: TaskSummary) {
-  const checklistPath = `${task.path}/${task.latestVersion ?? "v1"}/checklist.md`;
+  const checklistPath = `${task.path}/checklist.md`;
   return `## Pivan task\n\n- Task: ${task.id} — ${task.slug}\n- Checklist: ${checklistPath}\n- Task folder: ${task.path}`;
 }
 
@@ -27,26 +27,22 @@ export function renderSingleCardDispatcherPrompt({
   const policySummary = formatPolicyExceptions(metadata);
   const selectedHitlGates = normalizeKanbanStartHitlGates(hitlGates);
   const hitlGateSummary = formatHitlGateSummary(selectedHitlGates);
-  const latestVersion = task.latestVersion ?? "latest";
-  const taskVersionPath = task.latestVersion
-    ? `${task.path}/${task.latestVersion}`
-    : `${task.path}/<latest-vN>`;
+  const taskStatePath = task.path;
   const transitionCommand =
-    'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-or-vN-path> --phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
+    'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path> --phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
   const worktreeCommand = `pivan-harness task-worktree --repo repohub-gui --task ${task.id}-${task.slug}`;
   const prHelperCommand =
     'pivan-harness task-pr --repo <source-worktree> --title "<task title>" --body-file <pr-body.md>';
   const smokeAssetHelperCommand =
     'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>';
   const terminalVerifierCommand =
-    "pivan-harness kanban-terminal-state --soft-exit <task-or-vN-path> [--pr-json <file>]";
+    "pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <file>]";
 
   return `You are the single Pivan Kanban task-run session for ${task.id} ${task.slug}. Follow AGENTS.md and the canonical Pivan task workflow. Do not invent a separate Kanban workflow, phase plan, or handoff theater; execute the existing checklist/plan end-to-end in this one visible Pi RPC session when policy allows, and stop only for real blockers/gates.
 
 Task: ${task.id} ${task.slug}
 Task path: ${task.path}
-Version: ${latestVersion}
-Version path: ${taskVersionPath}
+Task-state path: ${taskStatePath}
 Run ID: ${runId}
 Lane: ${metadata?.currentLane ?? "Coding"}
 Session model: one Pi RPC session for this task
@@ -65,10 +61,10 @@ ${hitlGateSummary}
 
 Read first — prompt-specific task-execution prereads:
 1. AGENTS.md
-2. ${taskVersionPath}/checklist.md
-3. ${taskVersionPath}/plan.md
-4. ${taskVersionPath}/trace.md
-5. ${taskVersionPath}/kanban.json
+2. ${taskStatePath}/checklist.md
+3. ${taskStatePath}/plan.md
+4. ${taskStatePath}/trace.md
+5. ${taskStatePath}/kanban.json
 6. .agents/skills/rh-task/SKILL.md
 7. .agents/skills/rh-task/task-state.md
 

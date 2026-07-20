@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-# rh-sync-progress.py — propagate vN/checklist.md changes to INDEX.md and README.md.
+# rh-sync-progress.py — propagate checklist.md changes to INDEX.md and README.md.
 
-After v<latest>/checklist.md has been updated, call this once to sync the task
-row in INDEX.md and the epic row in README.md. Sources all values from vN/checklist.md files.
+After checklist.md has been updated, call this once to sync the task
+row in INDEX.md and the epic row in README.md. Sources all values from checklist.md files.
 
 Usage:
     pivan-harness sync-progress <epic-slug> <task-id>
@@ -21,12 +21,12 @@ from typing import Optional
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = WORKSPACE / "README.md"
 
-# INDEX.md column layout: | # | Slug | Versions | Progress | Status |
+# INDEX.md column layout: | # | Slug | Checklist | Progress | Status |
 #                                  1    2       3           4          5
 COL_PROGRESS = 4
 COL_STATUS = 5
 TASK_TABLE_HEADER_RE = re.compile(
-    r"^\|\s*#\s*\|\s*Slug\s*\|\s*Versions\s*\|\s*Progress\s*\|\s*Status\s*\|\s*$"
+    r"^\|\s*#\s*\|\s*Slug\s*\|\s*(?:Checklist|Versions)\s*\|\s*Progress\s*\|\s*Status\s*\|\s*$"
 )
 TASK_TABLE_SEPARATOR_RE = re.compile(r"^\|\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*){4}\|\s*$")
 TASK_ROW_RE = re.compile(r"^\|\s*(T\d{3,})\s*\|")
@@ -139,7 +139,7 @@ def clean_status(status: str) -> str:
 
 
 def parse_checklist(checklist: Path) -> tuple[str, str, int]:
-    """Returns (status_line, progress_bar, pct_int) from a vN/checklist.md."""
+    """Returns (status_line, progress_bar, pct_int) from a checklist.md."""
     status = ""
     pct = 0
     for line in checklist.read_text().splitlines():
@@ -171,30 +171,16 @@ def parse_checklist(checklist: Path) -> tuple[str, str, int]:
 
 
 def task_aggregate(task_dir: Path) -> Optional[tuple[str, int, str]]:
-    """Compute aggregate progress for a task from its vN/checklist.md files.
-    Returns (latest_status, avg_pct, versions_display) or None if no checklists.
-    """
-    version_checklists = sorted(task_dir.glob("v*/checklist.md"))
-    if not version_checklists:
+    """Return (status, pct, checklist_display) from root checklist.md, or None."""
+    checklist = task_dir / "checklist.md"
+    if not checklist.is_file():
         return None
-
-    pcts = []
-    latest_status = ""
-    versions = []
-    for vc in version_checklists:
-        vn = vc.parent.name
-        versions.append(vn)
-        try:
-            status, _, pct = parse_checklist(vc)
-            pcts.append(pct)
-            latest_status = status
-        except (ValueError, OSError) as e:
-            print(f"  warning: {vc}: {e}", file=sys.stderr)
-            pcts.append(0)
-
-    avg_pct = round(sum(pcts) / len(pcts)) if pcts else 0
-    versions_display = " · ".join(versions)
-    return latest_status, avg_pct, versions_display
+    try:
+        status, _, pct = parse_checklist(checklist)
+    except (ValueError, OSError) as e:
+        print(f"  warning: {checklist}: {e}", file=sys.stderr)
+        return None
+    return status, pct, "checklist.md"
 
 
 def status_emoji(status_line: str) -> str:
@@ -239,16 +225,12 @@ def format_task_index_row(
     status_line: str,
 ) -> str:
     """Build the canonical INDEX.md row for a task with at least one checklist."""
-    versions = task_version_names(task_dir)
-    if not versions:
-        raise ValueError(f"No vN/checklist.md found for {task_id}")
+    checklist = task_dir / "checklist.md"
+    if not checklist.is_file():
+        raise ValueError(f"No checklist.md found for {task_id}")
     slug = task_dir.name.split("-", 1)[1] if "-" in task_dir.name else task_dir.name
-    latest_version = versions[-1]
-    latest_link = f"{task_dir.name}/{latest_version}/checklist.md"
-    version_links = " · ".join(
-        f"[{version}]({task_dir.name}/{version}/checklist.md)" for version in versions
-    )
-    return f"| {task_id} | [{slug}]({latest_link}) | {version_links} | {progress_bar} | {status_line} |"
+    checklist_link = f"{task_dir.name}/checklist.md"
+    return f"| {task_id} | [{slug}]({checklist_link}) | [checklist]({checklist_link}) | {progress_bar} | {status_line} |"
 
 
 def find_task_table_bounds(lines: list[str]) -> tuple[int, int]:
@@ -304,13 +286,13 @@ def status_category(status_line: str) -> str:
 
 
 def build_task_list(epic_dir: Path) -> tuple[list[tuple[str, str, str, int]], str]:
-    """Scan all task vN/checklist.md files, compute aggregates."""
+    """Scan all root checklist.md files, compute aggregates."""
     tasks = []
     for task_dir in sorted(epic_dir.glob("T*/")):
         task_id = task_dir.name.split("-")[0]
         agg = task_aggregate(task_dir)
         if agg is None:
-            # Tasks with no vN/checklist.md (cancelled with no files)
+            # Tasks with no checklist.md (cancelled with no files)
             # Look for status in INDEX.md for the emoji
             continue
         status, avg_pct, _ = agg
@@ -452,10 +434,10 @@ def main() -> None:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
-    # --- Read task aggregate from vN/checklist.md ---
+    # --- Read task aggregate from checklist.md ---
     agg = task_aggregate(task_dir)
     if agg is None:
-        print(f"  warning: no vN/checklist.md found for {task_id}", file=sys.stderr)
+        print(f"  warning: no root checklist.md found for {task_id}", file=sys.stderr)
         return
     task_status, task_pct, versions_display = agg
     task_progress_bar = make_progress_bar(task_pct)

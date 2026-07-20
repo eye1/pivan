@@ -326,9 +326,9 @@ describe("actionLog middleware", () => {
       type: "sessions/cockpitContentLoaded",
       payload: {
         sessionId: 7,
-        checklistPath: "/ws/task/v1/checklist.md",
+        checklistPath: "/ws/task/checklist.md",
         checklistContent: "checklist secret",
-        tracePath: "/ws/task/v1/trace.md",
+        tracePath: "/ws/task/trace.md",
         traceContent: "trace secret",
       },
     });
@@ -360,9 +360,9 @@ describe("actionLog middleware", () => {
       type: "sessions/cockpitContentLoaded",
       payload: {
         sessionId: 7,
-        checklistPath: "/ws/task/v1/checklist.md",
+        checklistPath: "/ws/task/checklist.md",
         checklistLen: 16,
-        tracePath: "/ws/task/v1/trace.md",
+        tracePath: "/ws/task/trace.md",
         traceLen: 12,
       },
     });

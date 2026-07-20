@@ -26,7 +26,6 @@ const WS = makeWorkspaceSummary({
           slug: "test-task",
           path: "/ws/epics/E0001-test-epic/T001-test-task",
           hasChecklist: true,
-          latestVersion: "v1",
           statusText: "In progress",
           progressText: "60%",
           progressPercent: 60,

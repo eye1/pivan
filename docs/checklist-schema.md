@@ -1,6 +1,6 @@
 # Checklist Schema v1 — canonical spec
 
-The **only** valid format for `vN/checklist.md` files in this workspace.
+The **only** valid format for `checklist.md` files in this workspace.
 The installed `pivan-harness checklist` API writes and validates this format. The GUI `checklist-parser.ts` expects this format.
 
 ---

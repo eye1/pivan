@@ -24,7 +24,7 @@ describe("local CI history policy", () => {
   it("classifies bounded active Kanban warning-only metadata as recoverable", () => {
     const classification = classifyLocalHarnessCheck(
       localHarnessRecord(
-        "WARN: /workspace/epics/E0007/T588/v1/kanban.json: local-check active repositories[0].pullRequests[0].ci contains warning-only structured CI metadata; terminal validation remains strict",
+        "WARN: /workspace/epics/E0007/T588/kanban.json: local-check active repositories[0].pullRequests[0].ci contains warning-only structured CI metadata; terminal validation remains strict",
       ),
     );
 
@@ -39,7 +39,7 @@ describe("local CI history policy", () => {
   it("keeps unrelated schema drift actionable", () => {
     const classification = classifyLocalHarnessCheck(
       localHarnessRecord(
-        "ERROR: /workspace/epics/E0007/T588/v1/kanban.json: repositories[0] schema drift: missing=[], extra=['arbitraryStateBlob']",
+        "ERROR: /workspace/epics/E0007/T588/kanban.json: repositories[0] schema drift: missing=[], extra=['arbitraryStateBlob']",
       ),
     );
 

@@ -68,7 +68,7 @@ describe("describeWorkspaceCiIndicator", () => {
           },
         ],
         error:
-          "ERROR: /workspace/epics/E0007/T001/tmp/smoke-workspace/epics/E0007/T999/v1/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
+          "ERROR: /workspace/epics/E0007/T001/tmp/smoke-workspace/epics/E0007/T999/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
       }),
     );
 
@@ -95,7 +95,7 @@ describe("describeWorkspaceCiIndicator", () => {
           },
         ],
         error:
-          "WARN: /workspace/epics/E0007/T583/v1/kanban.json: active-task-lock-warning: E0007/T583 owner=tester status=🟡 In progress lane=Coding substate=Running runState=running",
+          "WARN: /workspace/epics/E0007/T583/kanban.json: active-task-lock-warning: E0007/T583 owner=tester status=🟡 In progress lane=Coding substate=Running runState=running",
       }),
     );
 

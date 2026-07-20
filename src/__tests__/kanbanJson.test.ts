@@ -18,7 +18,7 @@ const repositories = [
         url: "https://github.com/spletnik/repohub-gui/pull/410",
         state: "open",
         ci: "pending",
-        taskLink: "epics/E0007/T542/v1/checklist.md",
+        taskLink: "epics/E0007/T542/checklist.md",
       },
       {
         number: 411,

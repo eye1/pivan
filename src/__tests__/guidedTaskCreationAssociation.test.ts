@@ -29,7 +29,7 @@ const absoluteEpicCommand = command.replace(
 const result = JSON.stringify({
   task_id: "T553",
   task_dir: TASK_PATH,
-  version: "v1",
+  version: null,
   version_dir: `${TASK_PATH}/v1`,
   commit: "a".repeat(40),
   push_status: "pushed",
@@ -39,7 +39,7 @@ const mixedResult = [
   "warning: leaving unrelated untracked paths uncommitted while publishing task stub:",
   "?? epics/E0007-repohub-gui/T554-unrelated/tmp/",
   "warning: leaving unrelated tracked paths unstaged while publishing task stub:",
-  " M epics/E0007-repohub-gui/T554-unrelated/v1/trace.md",
+  " M epics/E0007-repohub-gui/T554-unrelated/trace.md",
   result,
 ].join("\n");
 const wrappedResult = JSON.stringify({ stdout: `${result}\n`, stderr: "" });
@@ -58,7 +58,7 @@ const currentHelperResult = JSON.stringify({
   push_status: "pushed",
   task_dir: TASK_PATH,
   task_id: "T553",
-  version: "v1",
+  version: null,
   version_dir: `${TASK_PATH}/v1`,
 });
 
@@ -79,7 +79,7 @@ function stubResult(id: string, slug: string, root = "/ws", commit = "e".repeat(
     push_status: "pushed",
     task_dir: taskPath,
     task_id: id,
-    version: "v1",
+    version: null,
     version_dir: `${taskPath}/v1`,
   });
 }
@@ -319,7 +319,7 @@ describe("validateGuidedTaskCreationEvidence", () => {
       'set -euo pipefail\npivan-harness create-task-stub "/ws/epics/E0007-repohub-gui" "current-webcontent-memory-bucket-rca-fix" --title "Profile current WebContent memory and fix if proven" --json';
     const t615Result = [
       "warning: leaving unrelated tracked paths unstaged while publishing task stub:",
-      " M epics/E0007-repohub-gui/T613-new-ai-session-dialog-epic-under-task-type/v1/plan.md",
+      " M epics/E0007-repohub-gui/T613-new-ai-session-dialog-epic-under-task-type/plan.md",
       JSON.stringify({
         attempts: [{ attempt: 1, commit: "c".repeat(40), result: "pushed", task_id: "T615" }],
         base_sha: "d".repeat(40),
@@ -327,7 +327,7 @@ describe("validateGuidedTaskCreationEvidence", () => {
         push_status: "pushed",
         task_dir: t615Path,
         task_id: "T615",
-        version: "v1",
+        version: null,
         version_dir: `${t615Path}/v1`,
       }),
     ].join("\n");

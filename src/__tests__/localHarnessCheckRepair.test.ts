@@ -57,7 +57,7 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
       workspaceRoot: "/ws",
       record: record({
         error:
-          "ERROR: /ws/epics/E0007/T001/tmp/smoke-workspace/epics/E0007/T999/v1/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
+          "ERROR: /ws/epics/E0007/T001/tmp/smoke-workspace/epics/E0007/T999/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
       }),
     });
 

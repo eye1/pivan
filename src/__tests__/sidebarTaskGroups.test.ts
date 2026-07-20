@@ -8,7 +8,6 @@ function task(overrides: Partial<TaskSummary> = {}): TaskSummary {
     slug: "task",
     path: "/ws/epics/E0001-alpha/T001-task",
     hasChecklist: true,
-    latestVersion: "v1",
     statusText: "🟡 In progress",
     progressText: "50%",
     progressPercent: 50,

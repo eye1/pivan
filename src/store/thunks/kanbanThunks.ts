@@ -86,15 +86,11 @@ function kanbanPiSessionContext(task: TaskSummary, runId: string) {
     taskId: task.id,
     taskSlug: task.slug,
     taskPath: task.path,
-    version: task.latestVersion,
   };
 }
 
-function versionFilePath(task: TaskSummary, fileName: string) {
-  if (!task.latestVersion) {
-    throw new Error(`Task ${task.id} has no active version folder.`);
-  }
-  return `${task.path}/${task.latestVersion}/${fileName}`;
+function taskFilePath(task: TaskSummary, fileName: string) {
+  return `${task.path}/${fileName}`;
 }
 
 async function readOptionalWorkspaceFile(path: string) {
@@ -186,10 +182,10 @@ async function writeKanbanAndTrace({
   existingKanbanContent: string | null;
   verifyFinalization?: boolean;
 }) {
-  const kanbanPath = versionFilePath(task, "kanban.json");
-  const tracePath = versionFilePath(task, "trace.md");
+  const kanbanPath = taskFilePath(task, "kanban.json");
+  const tracePath = taskFilePath(task, "trace.md");
   if (existingKanbanContent === null) {
-    await createWorkspaceFile(`${task.path}/${task.latestVersion}`, "kanban.json", kanbanContent);
+    await createWorkspaceFile(task.path, "kanban.json", kanbanContent);
   } else {
     await writeWorkspaceFile(kanbanPath, kanbanContent);
   }
@@ -204,8 +200,8 @@ export const applyKanbanTransition = createAsyncThunk<
   { task: TaskSummary; request: KanbanTransitionRequest }
 >("kanban/applyTransition", async ({ task, request }, { dispatch, rejectWithValue }) => {
   try {
-    const kanbanPath = versionFilePath(task, "kanban.json");
-    const tracePath = versionFilePath(task, "trace.md");
+    const kanbanPath = taskFilePath(task, "kanban.json");
+    const tracePath = taskFilePath(task, "trace.md");
     const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
     const existingTraceContent = await readWorkspaceFile(tracePath);
     const built = buildKanbanTransitionFiles({
@@ -248,8 +244,8 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         throw new Error(eligibility.reasons.join(" "));
       }
 
-      const kanbanPath = versionFilePath(task, "kanban.json");
-      const tracePath = versionFilePath(task, "trace.md");
+      const kanbanPath = taskFilePath(task, "kanban.json");
+      const tracePath = taskFilePath(task, "trace.md");
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       const existingTraceContent = await readWorkspaceFile(tracePath);
       const timestamp = formatTimestamp();
@@ -270,7 +266,6 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           attempt,
           controller,
           taskPath: task.path,
-          version: task.latestVersion,
           deadline,
           nextAction: "One-click task run is starting a Pi session.",
           resumePrompt: buildKanbanPreflightResumePrompt({ taskId: task.id, runId }),
@@ -417,7 +412,6 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           attempt,
           controller,
           taskPath: task.path,
-          version: task.latestVersion,
           piSession: `${rpcSessionId} cockpit:${cockpitSessionId}`,
           piSessionName: sessionName,
           piSessionPath: persistedSessionPath,
@@ -468,10 +462,10 @@ export const persistKanbanSchedulerSessionCost = createAsyncThunk<
   async ({ cockpitSessionId, rpcSessionId, cost }, { dispatch, getState }) => {
     const state = getState() as RootState;
     const context = state.harness.piRpcSessionContextByCockpitId?.[cockpitSessionId];
-    if (!context?.taskPath || !context.runId || !context.version) return;
+    if (!context?.taskPath || !context.runId) return;
     if (context.rpcSessionId !== rpcSessionId) return;
 
-    const kanbanPath = `${context.taskPath}/${context.version}/kanban.json`;
+    const kanbanPath = `${context.taskPath}/kanban.json`;
     const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
     if (existingKanbanContent === null) return;
 
@@ -498,8 +492,8 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
         throw new Error("Task has no recorded Kanban scheduler session to resume.");
       }
 
-      const kanbanPath = versionFilePath(task, "kanban.json");
-      const tracePath = versionFilePath(task, "trace.md");
+      const kanbanPath = taskFilePath(task, "kanban.json");
+      const tracePath = taskFilePath(task, "trace.md");
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       const existingTraceContent = await readWorkspaceFile(tracePath);
       const timestamp = formatTimestamp();
@@ -581,7 +575,6 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
           attempt,
           controller,
           taskPath: task.path,
-          version: task.latestVersion,
           piSession: `${rpcSessionId} cockpit:${cockpitSessionId}`,
           piSessionName: sessionName,
           piSessionPath: sessionPath,

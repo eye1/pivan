@@ -55,7 +55,6 @@ export function deriveSingleCardDispatcherEligibility(
   const runState = normalizeSingleLine(scheduler?.runState) as KanbanSchedulerRunState;
   const attempt = scheduler?.attempt ?? 0;
 
-  if (!task.latestVersion) reasons.push("Task has no active version folder.");
   if (!isTaskCreationFinalized(task)) reasons.push(taskCreationNotFinalizedReason());
   if (UNSAFE_STATUS_MARKERS.some((marker) => status.includes(marker))) {
     reasons.push(`Task lifecycle status is not dispatchable: ${status || "unknown"}.`);
@@ -203,7 +202,7 @@ export function buildMissingSessionReconciliationRequest({
     attempt: scheduler.attempt ?? 1,
     controller: scheduler.controller ?? "gui-kanban-one-click",
     taskPath: scheduler.taskPath ?? task.path,
-    version: scheduler.version ?? task.latestVersion,
+    version: scheduler.version ?? null,
     piSession: scheduler.piSession,
     piSessionName: scheduler.piSessionName,
     piSessionPath: scheduler.piSessionPath,

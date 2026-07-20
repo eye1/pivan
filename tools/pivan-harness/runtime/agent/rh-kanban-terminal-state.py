@@ -132,16 +132,6 @@ def extract_section(text: str, heading_re: str) -> str:
     return "\n".join(selected)
 
 
-def version_sort_key(path: Path) -> tuple[int, str]:
-    match = re.match(r"^v(\d+)$", path.name)
-    return (int(match.group(1)) if match else -1, path.name)
-
-
-def latest_version_dir(task_dir: Path) -> Path | None:
-    versions = sorted((p for p in task_dir.glob("v*") if p.is_dir()), key=version_sort_key)
-    return versions[-1] if versions else None
-
-
 def resolve_paths(path: Path) -> tuple[Path, Path]:
     path = path.resolve()
     if path.is_file():
@@ -149,15 +139,12 @@ def resolve_paths(path: Path) -> tuple[Path, Path]:
             return path, path.with_name("checklist.md")
         if path.name == "checklist.md":
             return path.with_name("kanban.json"), path
-        raise ValueError(f"expected kanban.json, checklist.md, or a task/version directory: {path}")
+        raise ValueError(f"expected kanban.json, checklist.md, or a task directory: {path}")
 
     if (path / "kanban.json").is_file() or (path / "checklist.md").is_file():
         return path / "kanban.json", path / "checklist.md"
 
-    latest = latest_version_dir(path)
-    if latest is None:
-        raise ValueError(f"could not find vN directory under {path}")
-    return latest / "kanban.json", latest / "checklist.md"
+    raise ValueError(f"could not find root checklist.md or kanban.json under {path}")
 
 
 def text_has(pattern: str, text: str) -> bool:
@@ -566,11 +553,10 @@ def iter_open_kanban_tasks(root: Path, scope_values: list[str] | None = None) ->
         if not task_dir.is_dir() or task_dir in seen:
             continue
         seen.add(task_dir)
-        latest = latest_version_dir(task_dir)
-        if latest is None:
+        checklist_path = task_dir / "checklist.md"
+        kanban_path = task_dir / "kanban.json"
+        if not checklist_path.is_file():
             continue
-        checklist_path = latest / "checklist.md"
-        kanban_path = latest / "kanban.json"
         status = parse_checklist_status(checklist_path) or ""
         if status in OPEN_TASK_STATUSES and kanban_path.is_file():
             tasks.append((kanban_path, checklist_path, status))
@@ -592,7 +578,7 @@ def scan_open_tasks(root: Path, scope_values: list[str] | None = None) -> Result
             findings.append(Finding("failed", f"{rel}: {result.outcome}"))
             findings.extend(Finding(f.severity, f"{rel}: {f.message}") for f in result.findings if f.severity == "failed")
     if scanned == 0:
-        print("No open Kanban task versions found.")
+        print("No open Kanban tasks found.")
     if findings:
         return Result("failed", findings)
     return Result("safe-to-continue")
@@ -600,9 +586,9 @@ def scan_open_tasks(root: Path, scope_values: list[str] | None = None) -> Result
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify Pivan Kanban terminal-state consistency (read-only).")
-    parser.add_argument("path", nargs="?", default=".", help="task directory, vN directory, kanban.json, checklist.md, or repo root with --scan-open")
+    parser.add_argument("path", nargs="?", default=".", help="task directory, kanban.json, checklist.md, or repo root with --scan-open")
     parser.add_argument("--pr-json", type=Path, help="optional PR metadata JSON from gh pr view/list")
-    parser.add_argument("--scan-open", action="store_true", help="scan latest versions of open tasks with kanban.json; pass unless a failed verifier finding is found")
+    parser.add_argument("--scan-open", action="store_true", help="scan open tasks with kanban.json; pass unless a failed verifier finding is found")
     parser.add_argument("--scope", nargs="*", help="with --scan-open, limit scan to named epic/task directories; no values means scan nothing")
     parser.add_argument(
         "--soft-exit",

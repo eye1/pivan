@@ -49,13 +49,13 @@ describe("sessionsSlice — session cleared", () => {
       s,
       sessionsSlice.actions.cockpitContentLoaded({
         sessionId: 1,
-        checklistPath: "/ws/task/v1/checklist.md",
+        checklistPath: "/ws/task/checklist.md",
         checklistContent: "# old",
-        tracePath: "/ws/task/v1/trace.md",
+        tracePath: "/ws/task/trace.md",
         traceContent: "# trace",
-        frictionPath: "/ws/task/v1/friction.md",
+        frictionPath: "/ws/task/friction.md",
         frictionContent: "# friction",
-        planPath: "/ws/task/v1/plan.md",
+        planPath: "/ws/task/plan.md",
         planContent: "# plan",
       }),
     );

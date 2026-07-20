@@ -16,7 +16,7 @@ SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-reserve-task-id.py"
 def make_epic(tmp: str) -> Path:
     epic = Path(tmp) / "E9999-test-epic"
     epic.mkdir(parents=True)
-    (epic / "INDEX.md").write_text("| # | Task | Versions | Progress | Status |\n|---|---|---|---|---|\n")
+    (epic / "INDEX.md").write_text("| # | Task | Checklist | Progress | Status |\n|---|---|---|---|---|\n")
     return epic
 
 
@@ -42,17 +42,17 @@ class TestReserveTaskId(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             payload = json.loads(result.stdout)
             self.assertEqual(payload["task_id"], "T001")
-            self.assertEqual(payload["version"], "v1")
-            self.assertTrue((epic / "T001-new-task" / "v1").is_dir())
+            self.assertEqual(payload["version"], None)
+            self.assertTrue((epic / "T001-new-task" ).is_dir())
 
     def test_existing_folder_and_index_ids_are_skipped(self):
         with tempfile.TemporaryDirectory() as tmp:
             epic = make_epic(tmp)
-            (epic / "T001-existing" / "v1").mkdir(parents=True)
+            (epic / "T001-existing" ).mkdir(parents=True)
             (epic / "INDEX.md").write_text(
-                "| # | Task | Versions | Progress | Status |\n"
+                "| # | Task | Checklist | Progress | Status |\n"
                 "|---|---|---|---|---|\n"
-                "| T002 | [indexed](T002-indexed) | [v1](T002-indexed/v1/checklist.md) | 0% | 🟡 Not started |\n"
+                "| T002 | [indexed](T002-indexed) | [checklist](T002-indexed/checklist.md) | 0% | 🟡 Not started |\n"
             )
 
             result = run_reserve(epic, "next-task")
@@ -60,7 +60,7 @@ class TestReserveTaskId(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             payload = json.loads(result.stdout)
             self.assertEqual(payload["task_id"], "T003")
-            self.assertTrue((epic / "T003-next-task" / "v1").is_dir())
+            self.assertTrue((epic / "T003-next-task" ).is_dir())
 
     def test_duplicate_existing_folder_ids_fail_before_allocation(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -79,10 +79,10 @@ class TestReserveTaskId(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             epic = make_epic(tmp)
             (epic / "INDEX.md").write_text(
-                "| # | Task | Versions | Progress | Status |\n"
+                "| # | Task | Checklist | Progress | Status |\n"
                 "|---|---|---|---|---|\n"
-                "| T007 | [one](T007-one) | [v1](T007-one/v1/checklist.md) | 0% | 🟡 Not started |\n"
-                "| T007 | [two](T007-two) | [v1](T007-two/v1/checklist.md) | 0% | 🟡 Not started |\n"
+                "| T007 | [one](T007-one) | [checklist](T007-one/checklist.md) | 0% | 🟡 Not started |\n"
+                "| T007 | [two](T007-two) | [checklist](T007-two/checklist.md) | 0% | 🟡 Not started |\n"
             )
 
             result = run_reserve(epic, "new-task")
@@ -118,7 +118,7 @@ class TestReserveTaskId(unittest.TestCase):
             ids = sorted(json.loads(result.stdout)["task_id"] for result in results)
             self.assertEqual(ids, [f"T{n:03d}" for n in range(1, 9)])
             for n in range(1, 9):
-                self.assertTrue((epic / f"T{n:03d}-parallel-task" / "v1").is_dir())
+                self.assertTrue((epic / f"T{n:03d}-parallel-task" ).is_dir())
 
 
 if __name__ == "__main__":

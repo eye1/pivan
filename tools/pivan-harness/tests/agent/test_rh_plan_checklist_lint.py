@@ -75,8 +75,8 @@ Exercise the lint helper.
 
 
 def _write_pair(tmp_path: Path, plan: str = PLAN_CONCISE, checklist: str = CHECKLIST) -> Path:
-    version = tmp_path / "v1"
-    version.mkdir()
+    version = tmp_path
+    version.mkdir(exist_ok=True)
     (version / "plan.md").write_text(plan)
     (version / "checklist.md").write_text(checklist)
     return version

@@ -79,7 +79,7 @@ def make_workspace(
     )
     epic = root / "epics" / "E9999-fixture"
     task = epic / "T999-fixture"
-    v1 = task / "v1"
+    v1 = task
     v1.mkdir(parents=True)
     (epic / "epic.md").write_text("# Epic — Fixture\n\n**Status:** 🟡 In progress\n")
     if malformed_index:
@@ -87,9 +87,9 @@ def make_workspace(
     else:
         (epic / "INDEX.md").write_text(
             "# Epic — Task Index\n\n"
-            "| # | Slug | Versions | Progress | Status |\n"
+            "| # | Slug | Checklist | Progress | Status |\n"
             "|---|---|---|---|---|\n"
-            "| T999 | [fixture](T999-fixture/v1/checklist.md) | [v1](T999-fixture/v1/checklist.md) | ■■■■■■■■■□  90% | 🟡 In progress |\n"
+            "| T999 | [fixture](T999-fixture/checklist.md) | [checklist](T999-fixture/checklist.md) | ■■■■■■■■■□  90% | 🟡 In progress |\n"
         )
     (v1 / "checklist.md").write_text(
         CHECKLIST.format(status=status, progress=progress, phase_box=phase_box)
@@ -126,7 +126,7 @@ def make_workspace(
                         "attempt": 1,
                         "controller": "fixture",
                         "taskPath": str(task),
-                        "version": "v1",
+                        "version": None,
                         "piSession": None,
                         "piSessionName": None,
                         "piSessionPath": None,
@@ -166,7 +166,7 @@ class TestTaskFinalize(unittest.TestCase):
         tmp, root, v1, result = self.finalize_workspace()
         try:
             self.assertEqual(result.outcome, "finalized")
-            self.assertFalse((v1.parent / ".lock").exists())
+            self.assertFalse((v1 / ".lock").exists())
             checklist = (v1 / "checklist.md").read_text()
             kanban = json.loads((v1 / "kanban.json").read_text())
             self.assertIn("## Status: ✅ Done", checklist)
@@ -218,7 +218,7 @@ class TestTaskFinalize(unittest.TestCase):
         )
         try:
             self.assertEqual(result.outcome, "needs-operator")
-            self.assertTrue((v1.parent / ".lock").exists())
+            self.assertTrue((v1 / ".lock").exists())
             self.assertIn("## Status: 🟡 In progress", (v1 / "checklist.md").read_text())
         finally:
             tmp.cleanup()
@@ -234,7 +234,7 @@ class TestTaskFinalize(unittest.TestCase):
         )
         try:
             self.assertEqual(result.outcome, "failed")
-            self.assertTrue((v1.parent / ".lock").exists())
+            self.assertTrue((v1 / ".lock").exists())
             self.assertIn("## Status: 🟡 In progress", (v1 / "checklist.md").read_text())
         finally:
             tmp.cleanup()
@@ -249,7 +249,7 @@ class TestTaskFinalize(unittest.TestCase):
             result = mod.finalize(ctx, close_authorized=True)
             self.assertEqual(result.outcome, "failed")
             self.assertIn("missing checklist", result.blockers[0])
-            self.assertTrue((v1.parent / ".lock").exists())
+            self.assertTrue((v1 / ".lock").exists())
         finally:
             tmp.cleanup()
 
@@ -263,7 +263,7 @@ class TestTaskFinalize(unittest.TestCase):
             result = mod.finalize(ctx, close_authorized=True)
             self.assertEqual(result.outcome, "failed")
             self.assertTrue(any("Status" in blocker for blocker in result.blockers))
-            self.assertTrue((v1.parent / ".lock").exists())
+            self.assertTrue((v1 / ".lock").exists())
         finally:
             tmp.cleanup()
 
@@ -271,7 +271,7 @@ class TestTaskFinalize(unittest.TestCase):
         tmp, root, v1, result = self.finalize_workspace(kanban=False)
         try:
             self.assertEqual(result.outcome, "finalized")
-            self.assertFalse((v1.parent / ".lock").exists())
+            self.assertFalse((v1 / ".lock").exists())
             checklist = (v1 / "checklist.md").read_text()
             self.assertIn("## Status: ✅ Done", checklist)
             self.assertIn("**Progress:** ██████████ 100%", checklist)
@@ -287,7 +287,7 @@ class TestTaskFinalize(unittest.TestCase):
         )
         try:
             self.assertEqual(result.outcome, "finalized")
-            self.assertFalse((v1.parent / ".lock").exists())
+            self.assertFalse((v1 / ".lock").exists())
         finally:
             tmp.cleanup()
 
@@ -311,7 +311,7 @@ class TestTaskFinalize(unittest.TestCase):
             )
             self.assertEqual(result.outcome, "finalized")
             self.assertIsNone(result.terminal_result)
-            self.assertFalse((v1.parent / ".lock").exists())
+            self.assertFalse((v1 / ".lock").exists())
         finally:
             tmp.cleanup()
 
@@ -319,7 +319,7 @@ class TestTaskFinalize(unittest.TestCase):
         tmp, root, v1, result = self.finalize_workspace(malformed_index=True)
         try:
             self.assertEqual(result.outcome, "failed")
-            self.assertTrue((v1.parent / ".lock").exists())
+            self.assertTrue((v1 / ".lock").exists())
             self.assertTrue(any("Canonical INDEX" in blocker for blocker in result.blockers))
         finally:
             tmp.cleanup()
@@ -332,7 +332,7 @@ class TestTaskFinalize(unittest.TestCase):
             second = mod.finalize(ctx, close_authorized=True, current_owner="tester")
             self.assertEqual(second.outcome, "finalized")
             self.assertIn("lock already absent", second.changed)
-            self.assertFalse((v1.parent / ".lock").exists())
+            self.assertFalse((v1 / ".lock").exists())
         finally:
             tmp.cleanup()
 
@@ -347,7 +347,7 @@ class TestTaskFinalize(unittest.TestCase):
                 current_owner="another-owner",
             )
             self.assertEqual(result.outcome, "blocked")
-            self.assertTrue((v1.parent / ".lock").exists())
+            self.assertTrue((v1 / ".lock").exists())
             self.assertIn("## Status: 🟡 In progress", (v1 / "checklist.md").read_text())
             self.assertIn("owned by tester", "\n".join(result.blockers))
         finally:
@@ -361,7 +361,7 @@ class TestTaskFinalize(unittest.TestCase):
             ctx = mod.resolve_context(v1)
             result = mod.finalize(ctx, close_authorized=False)
             self.assertEqual(result.outcome, "needs-operator")
-            self.assertTrue((v1.parent / ".lock").exists())
+            self.assertTrue((v1 / ".lock").exists())
         finally:
             tmp.cleanup()
 
@@ -370,7 +370,7 @@ class TestTaskFinalize(unittest.TestCase):
         try:
             self.assertEqual(result.outcome, "needs-operator")
             self.assertIn("unchecked phase", "\n".join(result.blockers))
-            self.assertTrue((v1.parent / ".lock").exists())
+            self.assertTrue((v1 / ".lock").exists())
         finally:
             tmp.cleanup()
 

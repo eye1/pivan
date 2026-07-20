@@ -51,7 +51,7 @@ TNNN-slug/
     └── trace.md        ← running log, appended after every action
 ```
 
-**Per-version checklists:** Every task has its active checklist in `vN/checklist.md`. Only the highest-numbered version is active — v2 only exists when v1 is done. No two versions are ever in-flight simultaneously. The epic `INDEX.md` links to each version's checklist directly via its Versions column.
+**Root task artifacts:** Every task has exactly one active root-level `checklist.md`, `plan.md`, and `trace.md`. Do not create `vN/` task-state folders or select a latest version. The epic `INDEX.md` links directly to the root checklist.
 
 **Epic-level shared artifacts** live at `epics/E000N-<epic-name>/content/` — one level above task folders. Use this location for output artifacts from completed tasks that serve as shared reference material across the epic (e.g. decision matrices, architecture overviews, event schemas). These are distinct from task-local `content/`, which holds input material fed into a single task's execution. When a task closes and its `content/` output is referenced by other tasks or explicitly accepted as epic documentation, move it to the epic-level folder and update any checklist links.
 

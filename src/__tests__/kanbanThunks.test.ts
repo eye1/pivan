@@ -91,7 +91,7 @@ function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
       attempt: 1,
       controller: "gui-kanban-one-click",
       taskPath: "/ws/epics/E0007/T207",
-      version: "v1",
+      version: null,
       piSession: "kanban-task-workflow-1 cockpit:7",
       piSessionName: "T207 workflow-1 kanban-cockpit-open-resume-fixes",
       piSessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
@@ -115,7 +115,6 @@ function task(overrides: Partial<TaskSummary> = {}) {
     id: "T207",
     slug: "kanban-cockpit-open-resume-fixes",
     path: "/ws/epics/E0007-repohub-gui/T207-kanban-cockpit-open-resume-fixes",
-    latestVersion: "v1",
     statusText: "🟡 In progress",
     kanban: metadata(),
     ...overrides,
@@ -187,7 +186,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
             taskId: "T207",
             taskSlug: "kanban-cockpit-open-resume-fixes",
             taskPath: "/ws/epics/E0007-repohub-gui/T207-kanban-cockpit-open-resume-fixes",
-            version: "v1",
+            version: null,
           },
         },
       },
@@ -202,7 +201,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     );
 
     expect(writeWorkspaceFile).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).toContain("/v1/kanban.json");
+    expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).toContain("/kanban.json");
     expect(
       (JSON.parse(vi.mocked(writeWorkspaceFile).mock.calls[0][1]) as KanbanMetadata).scheduler
         ?.sessionCostUsd,

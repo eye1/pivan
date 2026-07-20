@@ -2,7 +2,7 @@
 """Audit and repair epic INDEX.md task rows against checklist state.
 
 The INDEX.md task table is generated state. This script compares each epic's
-canonical task table with the actual vN/checklist.md files under task folders
+canonical task table with the actual root checklist.md files under task folders
 and reports deterministic inconsistencies. With --repair it rewrites the table
 body using the canonical row format used by rh-sync-progress.py.
 """
@@ -20,7 +20,7 @@ ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 EPICS = ROOT / "epics"
 
 TASK_TABLE_HEADER_RE = re.compile(
-    r"^\|\s*#\s*\|\s*(?:Slug|Task)\s*\|\s*Versions\s*\|\s*Progress\s*\|\s*Status\s*\|\s*$"
+    r"^\|\s*#\s*\|\s*(?:Slug|Task)\s*\|\s*(?:Checklist|Versions)\s*\|\s*Progress\s*\|\s*Status\s*\|\s*$"
 )
 TASK_TABLE_SEPARATOR_RE = re.compile(r"^\|\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*){4}\|\s*$")
 TASK_DIR_RE = re.compile(r"^(T\d{3,4})-")
@@ -33,8 +33,7 @@ class ExpectedTask:
     task_id: str
     task_dir: Path
     slug: str
-    latest_version: str
-    version_links: str
+    checklist_link: str
     slug_link: str
     progress_bar: str
     status: str
@@ -42,7 +41,7 @@ class ExpectedTask:
     @property
     def row(self) -> str:
         return (
-            f"| {self.task_id} | {self.slug_link} | {self.version_links} | "
+            f"| {self.task_id} | {self.slug_link} | {self.checklist_link} | "
             f"{self.progress_bar} | {self.status} |"
         )
 
@@ -53,7 +52,7 @@ class IndexRow:
     line_no: int
     line: str
     slug_cell: str
-    versions_cell: str
+    checklist_cell: str
     progress_cell: str
     status_cell: str
 
@@ -123,59 +122,33 @@ def read_checklist_state(checklist: Path) -> tuple[str, int]:
     return status, pct
 
 
-def version_number(version_name: str) -> tuple[int, str]:
-    match = re.fullmatch(r"v(\d+)", version_name)
-    if match:
-        return int(match.group(1)), version_name
-    return sys.maxsize, version_name
-
 
 def task_sort_key(task_id: str) -> tuple[int, str]:
     return int(task_id[1:]), task_id
 
-
-def version_checklists(task_dir: Path) -> list[Path]:
-    return sorted(
-        task_dir.glob("v*/checklist.md"),
-        key=lambda path: version_number(path.parent.name),
-    )
 
 
 def expected_task(task_dir: Path) -> ExpectedTask | None:
     match = TASK_DIR_RE.match(task_dir.name)
     if not match:
         return None
-    checklists = version_checklists(task_dir)
-    if not checklists:
+    checklist = task_dir / "checklist.md"
+    if not checklist.is_file():
         return None
 
     task_id = match.group(1)
-    pcts: list[int] = []
-    latest_status = ""
-    versions: list[str] = []
-    for checklist in checklists:
-        status, pct = read_checklist_state(checklist)
-        latest_status = status
-        pcts.append(pct)
-        versions.append(checklist.parent.name)
-
-    avg_pct = round(sum(pcts) / len(pcts)) if pcts else 0
-    progress_bar = make_progress_bar(avg_pct)
+    status, pct = read_checklist_state(checklist)
+    progress_bar = make_progress_bar(pct)
     slug = task_dir.name.split("-", 1)[1] if "-" in task_dir.name else task_dir.name
-    latest_version = versions[-1]
-    slug_link = f"[{slug}]({task_dir.name}/{latest_version}/checklist.md)"
-    version_links = " · ".join(
-        f"[{version}]({task_dir.name}/{version}/checklist.md)" for version in versions
-    )
+    checklist_href = f"{task_dir.name}/checklist.md"
     return ExpectedTask(
         task_id=task_id,
         task_dir=task_dir,
         slug=slug,
-        latest_version=latest_version,
-        version_links=version_links,
-        slug_link=slug_link,
+        checklist_link=f"[checklist]({checklist_href})",
+        slug_link=f"[{slug}]({checklist_href})",
         progress_bar=progress_bar,
-        status=latest_status,
+        status=status,
     )
 
 
@@ -223,7 +196,7 @@ def parse_index_rows(index_path: Path) -> tuple[list[str], int, int, dict[str, I
             line_no=idx + 1,
             line=line,
             slug_cell=cells[1],
-            versions_cell=cells[2],
+            checklist_cell=cells[2],
             progress_cell=cells[3],
             status_cell=cells[4],
         )
@@ -277,13 +250,13 @@ def audit_epic(
                     f"slug_found={row.slug_cell!r} slug_expected={task.slug_link!r}",
                 )
             )
-        if row.versions_cell != task.version_links:
+        if row.checklist_cell != task.checklist_link:
             issues.append(
                 Issue(
                     "VERSION_LINK_MISMATCH",
                     epic_dir.name,
                     task_id,
-                    f"versions_found={row.versions_cell!r} versions_expected={task.version_links!r}",
+                    f"checklist_found={row.checklist_cell!r} checklist_expected={task.checklist_link!r}",
                 )
             )
         if row.progress_cell != task.progress_bar:

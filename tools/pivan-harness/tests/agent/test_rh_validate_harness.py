@@ -58,14 +58,14 @@ class TestLatestTaskCreatedAt(unittest.TestCase):
     def test_accepts_latest_non_cancelled_with_created_at(self):
         with tempfile.TemporaryDirectory() as tmp:
             task = Path(tmp) / "T001-example"
-            write_checklist(task / "v1" / "checklist.md", status="🟡 In progress")
+            write_checklist(task / "checklist.md", status="🟡 In progress")
 
             self.assertEqual(mod.validate_latest_task_created_at(task), [])
 
     def test_rejects_latest_non_cancelled_without_created_at(self):
         with tempfile.TemporaryDirectory() as tmp:
             task = Path(tmp) / "T001-example"
-            checklist = task / "v1" / "checklist.md"
+            checklist = task / "checklist.md"
             write_checklist(checklist, status="✅ Done", created_at=None)
 
             violations = mod.validate_latest_task_created_at(task)
@@ -73,22 +73,24 @@ class TestLatestTaskCreatedAt(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn(str(checklist), violations[0])
             self.assertIn("missing **Created at:** metadata", violations[0])
-            self.assertIn("latest non-cancelled task checklist", violations[0])
+            self.assertIn("root non-cancelled task checklist", violations[0])
 
     def test_allows_cancelled_task_without_created_at(self):
         with tempfile.TemporaryDirectory() as tmp:
             task = Path(tmp) / "T001-example"
-            write_checklist(task / "v1" / "checklist.md", status="❌ Cancelled", created_at=None)
+            write_checklist(task / "checklist.md", status="❌ Cancelled", created_at=None)
 
             self.assertEqual(mod.validate_latest_task_created_at(task), [])
 
-    def test_checks_only_highest_numbered_version(self):
+    def test_checks_root_checklist_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             task = Path(tmp) / "T001-example"
-            write_checklist(task / "v1" / "checklist.md", status="✅ Done", created_at=None)
-            write_checklist(task / "v10" / "checklist.md", status="✅ Done")
+            write_checklist(task / "checklist.md", status="✅ Done", created_at=None)
+            write_checklist(task / "archived" / "checklist.md", status="✅ Done")
 
-            self.assertEqual(mod.validate_latest_task_created_at(task), [])
+            violations = mod.validate_latest_task_created_at(task)
+            self.assertEqual(len(violations), 1)
+            self.assertIn(str(task / "checklist.md"), violations[0])
 
 
 class TestCoreHarnessFiles(unittest.TestCase):

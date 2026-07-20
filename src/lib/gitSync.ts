@@ -48,8 +48,8 @@ function isOperationalStateSyncPath(relativePath: string): boolean {
     /^epics\/E[^/]+\/INDEX\.md$/.test(relativePath) ||
     /^epics\/E[^/]+\/epic\.md$/.test(relativePath) ||
     /^epics\/E[^/]+\/T[^/]+\/\.lock$/.test(relativePath) ||
-    /^epics\/E[^/]+\/T[^/]+\/v\d+\/(checklist|trace)\.md$/.test(relativePath) ||
-    /^epics\/E[^/]+\/T[^/]+\/v\d+\/kanban\.json$/.test(relativePath)
+    /^epics\/E[^/]+\/T[^/]+\/(checklist|plan|trace|friction)\.md$/.test(relativePath) ||
+    /^epics\/E[^/]+\/T[^/]+\/kanban\.json$/.test(relativePath)
   );
 }
 
@@ -64,8 +64,7 @@ function isDeniedReviewedDeliverable(relativePath: string): boolean {
     relativePath.startsWith(".claude/hooks/") ||
     relativePath.startsWith(".pi/") ||
     (TASK_PATH_PREFIX.test(relativePath) && relativePath.includes("/content/")) ||
-    (EPIC_PATH_PREFIX.test(relativePath) && relativePath.includes("/content/")) ||
-    /^epics\/E[^/]+\/T[^/]+\/v\d+\/plan\.md$/.test(relativePath)
+    (EPIC_PATH_PREFIX.test(relativePath) && relativePath.includes("/content/"))
   );
 }
 

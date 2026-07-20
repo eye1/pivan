@@ -67,9 +67,9 @@ class TestKanbanSessionTransition(unittest.TestCase):
         v1.mkdir(parents=True)
         (epic / "INDEX.md").write_text(
             "# Fixture\n\n"
-            "| # | Slug | Versions | Progress | Status |\n"
+            "| # | Slug | Checklist | Progress | Status |\n"
             "|---|---|---|---|---|\n"
-            "| T999 | [fixture](T999-fixture/v1/checklist.md) | [v1](T999-fixture/v1/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |\n"
+            "| T999 | [fixture](T999-fixture/checklist.md) | [checklist](T999-fixture/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |\n"
         )
         (v1 / "checklist.md").write_text(
             "# Task T999 — Fixture\n\n## Status: ✅ Done\n**Progress:** ██████████ 100%\n"

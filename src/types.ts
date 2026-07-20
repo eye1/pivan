@@ -307,7 +307,7 @@ export type TaskSummary = {
   slug: string;
   path: string;
   hasChecklist: boolean;
-  latestVersion: string | null;
+  artifactRoot?: string | null;
   statusText: string | null;
   progressText: string | null;
   progressPercent: number | null;
