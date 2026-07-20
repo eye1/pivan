@@ -1,6 +1,6 @@
 # Nightly macOS validation — Pivan
-# Runs the expensive macOS Tauri/coverage profile only when main advanced since
-# the latest successful scheduled validation, while manual dispatch always runs.
+# Uses a cheap Linux preflight to decide whether the expensive macOS
+# Tauri/coverage profile is needed. Manual dispatch always runs validation.
 
 name: Nightly macOS Validation
 
@@ -18,9 +18,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  macos-validation:
-    name: macOS Tauri / Coverage
-    runs-on: macos-15
+  change-gate:
+    name: Linux change gate
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.gate.outputs.should_run }}
+      reason: ${{ steps.gate.outputs.reason }}
     steps:
       - id: gate
         name: Decide whether scheduled validation is needed
@@ -29,6 +32,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           CURRENT_SHA: ${{ github.sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           WORKFLOW_FILE: nightly-macos-validation.yaml
         run: |
           set -euo pipefail
@@ -56,7 +60,7 @@ jobs:
             exit 0
           fi
 
-          runs_json="$(gh run list --workflow "$WORKFLOW_FILE" --event schedule --status success --branch main --limit 20 --json databaseId,headSha,createdAt 2>/tmp/nightly-gh-run-list.err || true)"
+          runs_json="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW_FILE" --event schedule --status success --branch main --limit 20 --json databaseId,headSha,createdAt 2>/tmp/nightly-gh-run-list.err || true)"
           if [ -z "$runs_json" ]; then
             reason="could not query prior successful scheduled runs; fail open to validation"
             if [ -s /tmp/nightly-gh-run-list.err ]; then
@@ -101,53 +105,50 @@ jobs:
 
           emit_run "main advanced from latest successful scheduled validation $previous_sha to $CURRENT_SHA"
 
+  macos-validation:
+    name: macOS Tauri / Coverage
+    needs: change-gate
+    if: ${{ needs.change-gate.outputs.should_run == 'true' }}
+    runs-on: macos-15
+    steps:
       - uses: actions/checkout@v6
-        if: ${{ steps.gate.outputs.should_run == 'true' }}
 
       - name: Remove preloaded untrusted aws/tap
-        if: ${{ steps.gate.outputs.should_run == 'true' }}
         run: |
           if brew tap | grep -Fxq 'aws/tap'; then
             brew untap aws/tap
           fi
 
       - uses: actions/setup-node@v6
-        if: ${{ steps.gate.outputs.should_run == 'true' }}
         with:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: package-lock.json
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
-        if: ${{ steps.gate.outputs.should_run == 'true' }}
         with:
           toolchain: stable
           components: llvm-tools-preview
           rust-src-dir: src-tauri
 
       - uses: taiki-e/install-action@cargo-llvm-cov
-        if: ${{ steps.gate.outputs.should_run == 'true' }}
 
       - name: Install npm dependencies
-        if: ${{ steps.gate.outputs.should_run == 'true' }}
         run: npm ci --no-audit --no-fund
 
       - name: Full unsigned Tauri build
-        if: ${{ steps.gate.outputs.should_run == 'true' }}
         run: ./build-prod.sh
 
       - name: Frontend coverage
-        if: ${{ steps.gate.outputs.should_run == 'true' }}
         run: npm run -s test:coverage
 
       - name: Rust coverage
-        if: ${{ steps.gate.outputs.should_run == 'true' }}
         env:
           RUST_TEST_THREADS: 1
         run: cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json
 
       - name: Coverage summary
-        if: ${{ steps.gate.outputs.should_run == 'true' && success() }}
+        if: ${{ success() }}
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json

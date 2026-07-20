@@ -113,9 +113,17 @@ def test_nightly_macos_validation_contract():
 
     assert 'cron: "0 2 * * *"' in text
     assert "workflow_dispatch:" in text
-    assert text.count("runs-on: macos-15") == 1
-    assert "gh run list --workflow" in text
+    assert "change-gate:" in text
+    assert "name: Linux change gate" in text
+    assert "runs-on: ubuntu-latest" in text
+    assert "should_run: ${{ steps.gate.outputs.should_run }}" in text
+    assert "reason: ${{ steps.gate.outputs.reason }}" in text
+    assert "GITHUB_REPOSITORY: ${{ github.repository }}" in text
+    assert 'gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW_FILE"' in text
     assert "--event schedule --status success --branch main" in text
+    assert text.count("runs-on: macos-15") == 1
+    assert "needs: change-gate" in text
+    assert "if: ${{ needs.change-gate.outputs.should_run == 'true' }}" in text
     assert "manual dispatch always runs the full validation profile" in text
     assert "fail open to validation" in text
     assert "matches the latest successful scheduled validation" in text
@@ -123,6 +131,11 @@ def test_nightly_macos_validation_contract():
     assert "npm run -s test:coverage" in text
     assert "cargo llvm-cov" in text
     assert "actions/upload-artifact" not in text
+
+    macos_job = text.split("  macos-validation:", 1)[1]
+    assert "steps.gate.outputs.should_run" not in macos_job
+    assert "id: gate" not in macos_job
+    assert "gh run list" not in macos_job
 
 
 def test_open_kanban_scan_script_declares_manual_operational_role():
