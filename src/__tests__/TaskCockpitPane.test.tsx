@@ -542,6 +542,13 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(detail).getByLabelText("Pull request review states").textContent).toContain(
       "repohub-gui · #347: open",
     );
+    const evidenceSection = within(detail).getByLabelText("Repository PR and CI evidence section");
+    expect(within(evidenceSection).getByText("Repository PR/CI evidence")).toBeTruthy();
+    expect(
+      within(evidenceSection).getByLabelText("Repository PR and CI evidence").textContent,
+    ).toContain(
+      "repohub-gui · #347: https://github.com/OWNER/repohub-gui/pull/347 · review open · CI passed",
+    );
     expect(piSessionField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(piSessionField.classList.contains("kanban-detail-field-wide")).toBe(false);
     expect(detail.textContent).toContain("Task brief");

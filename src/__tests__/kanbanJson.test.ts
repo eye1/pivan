@@ -45,6 +45,32 @@ describe("kanban JSON schema v1", () => {
     expect(parseKanbanJsonContent(rendered)).toEqual(metadata);
   });
 
+  it("accepts phase transition entries without discarding multi-repository PR metadata", () => {
+    const metadata = makeKanbanMetadata({
+      currentLane: "Done",
+      substate: "Complete",
+      repositories,
+      transitions: [
+        {
+          at: "2026-07-20T11:19:12Z",
+          phase: "review-pr",
+          fromLane: null,
+          toLane: null,
+          reason: null,
+          evidence: "Opened PRs for both repositories.",
+          nextAction: "Watch PR checks.",
+        },
+      ],
+    });
+
+    expect(parseKanbanJsonContent(JSON.stringify(metadata))?.repositories).toEqual(repositories);
+    expect(parseKanbanJsonContent(JSON.stringify(metadata))?.transitions[0]).toMatchObject({
+      phase: "review-pr",
+      evidence: "Opened PRs for both repositories.",
+      nextAction: "Watch PR checks.",
+    });
+  });
+
   it("normalizes old two-field HITL metadata to deploy/release false", () => {
     const metadata = makeKanbanMetadata({
       hitlGates: { qaManualSmoke: false, reviewPr: true },

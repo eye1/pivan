@@ -19,9 +19,12 @@ pub(crate) struct KanbanGuardrail {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct KanbanTransition {
     at: Option<String>,
+    phase: Option<String>,
     from_lane: Option<String>,
     to_lane: Option<String>,
-    reason: String,
+    reason: Option<String>,
+    evidence: Option<String>,
+    next_action: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
@@ -568,7 +571,79 @@ mod tests {
             metadata.scheduler.as_ref().unwrap().pause_requested,
             Some(false)
         );
-        assert_eq!(metadata.transitions[0].reason, "PRs opened");
+        assert_eq!(
+            metadata.transitions[0].reason.as_deref(),
+            Some("PRs opened")
+        );
+    }
+
+    #[test]
+    fn test_deserializes_phase_transition_metadata_without_discarding_repositories() {
+        let mut value: serde_json::Value = serde_json::from_str(&canonical_kanban(serde_json::json!([
+            {
+                "name": "repohub-gui",
+                "baseBranch": "main",
+                "featureBranch": "t643-scaffold-first-workspace-sync-flow",
+                "deployTarget": null,
+                "pullRequests": [{
+                    "number": 521,
+                    "url": "https://github.com/spletnik/repohub-gui/pull/521",
+                    "state": "MERGED",
+                    "ci": "passed",
+                    "taskLink": "epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md"
+                }]
+            },
+            {
+                "name": "km-repo-tasks",
+                "baseBranch": "main",
+                "featureBranch": "T643-scaffold-first-workspace-sync-flow",
+                "deployTarget": null,
+                "pullRequests": [{
+                    "number": 157,
+                    "url": "https://github.com/spletnik/km-repo-tasks/pull/157",
+                    "state": "MERGED",
+                    "ci": "none",
+                    "taskLink": "epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md"
+                }]
+            }
+        ]))).unwrap();
+        value["currentLane"] = serde_json::json!("Done");
+        value["substate"] = serde_json::json!("Complete");
+        value["transitions"] = serde_json::json!([
+            {
+                "at": "2026-07-20T11:19:12Z",
+                "phase": "review-pr",
+                "evidence": "Opened PRs: repohub-gui #521 and km-repo-tasks #157.",
+                "nextAction": "Watch PR checks."
+            },
+            {
+                "at": "2026-07-20T11:25:45Z",
+                "fromLane": "Done",
+                "toLane": "Done",
+                "reason": "finalize helper — task closed"
+            }
+        ]);
+
+        let metadata: KanbanMetadata = serde_json::from_value(value).unwrap();
+        metadata.validate_schema_v1().unwrap();
+        assert_eq!(metadata.repositories.len(), 2);
+        assert_eq!(
+            metadata.repositories[0].pull_requests[0].ci.as_deref(),
+            Some("passed")
+        );
+        assert_eq!(
+            metadata.repositories[1].pull_requests[0].ci.as_deref(),
+            Some("none")
+        );
+        assert_eq!(metadata.transitions[0].phase.as_deref(), Some("review-pr"));
+        assert_eq!(
+            metadata.transitions[0].evidence.as_deref(),
+            Some("Opened PRs: repohub-gui #521 and km-repo-tasks #157.")
+        );
+        assert_eq!(
+            metadata.transitions[1].reason.as_deref(),
+            Some("finalize helper — task closed")
+        );
     }
 
     #[test]

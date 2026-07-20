@@ -58,9 +58,12 @@ describe("kanbanTransition", () => {
     expect(kanban.handoffNextAction).toBe("Run tests.");
     expect(kanban.transitions[kanban.transitions.length - 1]).toEqual({
       at: "2026-06-04T12:00:00Z",
+      phase: null,
       fromLane: "QA",
       toLane: "Review/PR",
       reason: "Guardrails passed.",
+      evidence: null,
+      nextAction: null,
     });
     expect(result.traceContent).toContain("### 2026-06-04 12:00 — Kanban transition");
   });

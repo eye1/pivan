@@ -41,7 +41,7 @@ const KANBAN_KEYS = [
 
 const REPOSITORY_KEYS = ["name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"];
 const PR_KEYS = ["number", "url", "state", "ci", "taskLink"];
-const TRANSITION_KEYS = ["at", "fromLane", "toLane", "reason"];
+const TRANSITION_KEYS = ["at", "phase", "fromLane", "toLane", "reason", "evidence", "nextAction"];
 const GUARDRAIL_KEYS = ["label", "checked", "status", "group", "evidence", "reason", "command"];
 const PUSHBACK_KEYS = [
   "failedCheck",
@@ -230,12 +230,19 @@ function guardrail(value: unknown, path: string): KanbanGuardrail {
 
 function transition(value: unknown, path: string): KanbanTransition {
   const item = record(value, path);
-  exactKeys(item, TRANSITION_KEYS, path);
+  const allowed = new Set<string>(TRANSITION_KEYS);
+  const extra = Object.keys(item).filter((key) => !allowed.has(key));
+  if (extra.length) {
+    throw new Error(`${path} schema mismatch (extra: ${extra.join(", ")}).`);
+  }
   return {
-    at: timestamp(item.at, `${path}.at`),
-    fromLane: nullableString(item.fromLane, `${path}.fromLane`),
-    toLane: nullableString(item.toLane, `${path}.toLane`),
-    reason: typedString(item.reason, `${path}.reason`),
+    at: timestamp(item.at ?? null, `${path}.at`),
+    phase: nullableString(item.phase ?? null, `${path}.phase`),
+    fromLane: nullableString(item.fromLane ?? null, `${path}.fromLane`),
+    toLane: nullableString(item.toLane ?? null, `${path}.toLane`),
+    reason: nullableString(item.reason ?? null, `${path}.reason`),
+    evidence: nullableString(item.evidence ?? null, `${path}.evidence`),
+    nextAction: nullableString(item.nextAction ?? null, `${path}.nextAction`),
   };
 }
 

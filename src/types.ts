@@ -146,9 +146,12 @@ export type KanbanLane =
 
 export type KanbanTransition = {
   at: string | null;
+  phase?: string | null;
   fromLane: string | null;
   toLane: string | null;
-  reason: string;
+  reason: string | null;
+  evidence?: string | null;
+  nextAction?: string | null;
 };
 
 export type KanbanPullRequest = {

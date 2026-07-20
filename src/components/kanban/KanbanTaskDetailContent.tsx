@@ -84,6 +84,46 @@ function PullRequestValueList({
   );
 }
 
+function PullRequestEvidenceList({
+  repositoryRecords,
+}: {
+  repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
+}) {
+  return (
+    <ul
+      className="kanban-detail-list kanban-pr-ci-evidence-list"
+      aria-label="Repository PR and CI evidence"
+    >
+      {repositoryRecords.flatMap((repo) =>
+        repo.pullRequests.map((pr, index) => (
+          <li key={`${repo.repoLabel}:${pr.href ?? pr.correlationLabel}:evidence:${index}`}>
+            <strong>
+              {repo.repoLabel} · {pr.correlationLabel}
+            </strong>
+            {": "}
+            {pr.href ? (
+              <a
+                className="kanban-pr-link"
+                href={pr.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {pr.label}
+              </a>
+            ) : (
+              pr.label
+            )}
+            <span className="kanban-branch-muted">
+              {` · review ${pr.stateLabel} · CI ${pr.ciLabel}`}
+              {pr.taskLinkLabel !== "—" ? ` · task link ${pr.taskLinkLabel}` : ""}
+            </span>
+          </li>
+        )),
+      )}
+    </ul>
+  );
+}
+
 export function KanbanTaskDetailContent({
   card,
   onOpenArtifact,
@@ -102,6 +142,9 @@ export function KanbanTaskDetailContent({
   const task = card.task;
   const metadata = card.metadata;
   const branchPr = buildKanbanBranchPrSnapshot(metadata, allReposGitStatus);
+  const hasRecordedPullRequests = branchPr.repositoryRecords.some(
+    (repo) => repo.pullRequests.length > 0,
+  );
   const autonomy = buildKanbanAutonomyPolicy({
     metadata,
     laneId: card.laneId,
@@ -210,6 +253,15 @@ export function KanbanTaskDetailContent({
         </p>
       </section>
 
+      <section className="kanban-detail-section" aria-label="Repository PR and CI evidence section">
+        <h3>Repository PR/CI evidence</h3>
+        {hasRecordedPullRequests ? (
+          <PullRequestEvidenceList repositoryRecords={branchPr.repositoryRecords} />
+        ) : (
+          <p className="kanban-branch-muted">No repository PR/CI metadata recorded.</p>
+        )}
+      </section>
+
       <section className="kanban-detail-section">
         <h3>Operator next step</h3>
         <p className="kanban-next-action-callout">{nextActionText}</p>
@@ -225,7 +277,7 @@ export function KanbanTaskDetailContent({
             {metadataText(scheduler?.lastOutcome)}
           </DetailField>
           <DetailField label="PR" className="kanban-detail-field-wide">
-            {branchPr.repositoryRecords.some((repo) => repo.pullRequests.length > 0) ? (
+            {hasRecordedPullRequests ? (
               <ul
                 className="kanban-detail-list compact"
                 aria-label="Repository pull request identities"
@@ -261,7 +313,7 @@ export function KanbanTaskDetailContent({
             )}
           </DetailField>
           <DetailField label="CI" className="kanban-detail-field-medium">
-            {branchPr.repositoryRecords.some((repo) => repo.pullRequests.length > 0) ? (
+            {hasRecordedPullRequests ? (
               <PullRequestValueList
                 repositoryRecords={branchPr.repositoryRecords}
                 ariaLabel="Pull request CI states"
@@ -272,7 +324,7 @@ export function KanbanTaskDetailContent({
             )}
           </DetailField>
           <DetailField label="Review state" className="kanban-detail-field-medium">
-            {branchPr.repositoryRecords.some((repo) => repo.pullRequests.length > 0) ? (
+            {hasRecordedPullRequests ? (
               <PullRequestValueList
                 repositoryRecords={branchPr.repositoryRecords}
                 ariaLabel="Pull request review states"
@@ -410,19 +462,19 @@ export function KanbanTaskDetailContent({
         <summary>Raw transitions and warnings</summary>
         {metadata?.transitions.length ? (
           <ul className="kanban-detail-list">
-            {metadata.transitions.map((transition, index) => (
-              <li key={`${transition.at ?? "historical"}:${index}`}>
-                {[
-                  transition.at,
-                  transition.fromLane && transition.toLane
-                    ? `${transition.fromLane} → ${transition.toLane}`
-                    : null,
-                  transition.reason,
-                ]
-                  .filter(Boolean)
-                  .join(" — ")}
-              </li>
-            ))}
+            {metadata.transitions.map((transition, index) => {
+              const laneChange =
+                transition.fromLane && transition.toLane
+                  ? `${transition.fromLane} → ${transition.toLane}`
+                  : transition.phase;
+              const transitionDetail =
+                transition.reason ?? transition.evidence ?? transition.nextAction ?? null;
+              return (
+                <li key={`${transition.at ?? "historical"}:${index}`}>
+                  {[transition.at, laneChange, transitionDetail].filter(Boolean).join(" — ")}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p>No raw transition history yet.</p>

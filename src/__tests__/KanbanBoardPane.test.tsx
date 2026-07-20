@@ -748,6 +748,100 @@ describe("KanbanBoardPane", () => {
     ).toBeDefined();
   });
 
+  it("surfaces completed multi-repo PR and CI evidence in a dedicated Details section", () => {
+    const task = makeTaskSummary({
+      id: "T643",
+      slug: "scaffold-first-workspace-sync-flow",
+      path: "/ws/epics/E0007/T643-scaffold-first-workspace-sync-flow",
+      statusText: "✅ Done",
+      progressText: "100%",
+      progressPercent: 100,
+      goalText: "Codify scaffold-first workspace sync flow.",
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        autonomyLevel: "A3",
+        currentLane: "Done",
+        substate: "Complete",
+        handoffNextAction: "Task closed; no further action.",
+        handoffEvidence: "PRs merged, validation/smoke recorded, and post-merge CI passed.",
+        repositories: [
+          {
+            name: "repohub-gui",
+            baseBranch: "main",
+            featureBranch: "t643-scaffold-first-workspace-sync-flow",
+            deployTarget: null,
+            pullRequests: [
+              {
+                number: 521,
+                url: "https://github.com/spletnik/repohub-gui/pull/521",
+                state: "MERGED",
+                ci: "passed",
+                taskLink: "/ws/epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md",
+              },
+            ],
+          },
+          {
+            name: "km-repo-tasks",
+            baseBranch: "main",
+            featureBranch: "T643-scaffold-first-workspace-sync-flow",
+            deployTarget: null,
+            pullRequests: [
+              {
+                number: 157,
+                url: "https://github.com/spletnik/km-repo-tasks/pull/157",
+                state: "MERGED",
+                ci: "none",
+                taskLink: "/ws/epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md",
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    const workspace = makePivanWorkspaceWithTasks([task]);
+
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+      />,
+    );
+
+    const card = screen.getByText("scaffold-first-workspace-sync-flow").closest("article")!;
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    const evidenceSection = within(detail).getByLabelText("Repository PR and CI evidence section");
+    expect(within(evidenceSection).getByText("Repository PR/CI evidence")).toBeDefined();
+    const evidenceList = within(evidenceSection).getByLabelText("Repository PR and CI evidence");
+    expect(evidenceList.textContent).toContain(
+      "repohub-gui · #521: https://github.com/spletnik/repohub-gui/pull/521 · review MERGED · CI passed",
+    );
+    expect(evidenceList.textContent).toContain(
+      "km-repo-tasks · #157: https://github.com/spletnik/km-repo-tasks/pull/157 · review MERGED · CI none",
+    );
+    expect(
+      within(evidenceList).getByRole("link", {
+        name: "https://github.com/spletnik/repohub-gui/pull/521",
+      }),
+    ).toHaveAttribute("href", "https://github.com/spletnik/repohub-gui/pull/521");
+    expect(
+      within(evidenceList).getByRole("link", {
+        name: "https://github.com/spletnik/km-repo-tasks/pull/157",
+      }),
+    ).toHaveAttribute("href", "https://github.com/spletnik/km-repo-tasks/pull/157");
+    expect(
+      within(detail).getByText("Current lane").closest(".kanban-detail-field")?.textContent,
+    ).toContain("Done");
+    expect(within(detail).getByLabelText("Pull request CI states").textContent).toContain(
+      "repohub-gui · #521: passed",
+    );
+    expect(within(detail).getByLabelText("Pull request CI states").textContent).toContain(
+      "km-repo-tasks · #157: none",
+    );
+  });
+
   it("renders a placeholder execution model for legacy scheduler metadata", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
@@ -1604,7 +1698,10 @@ describe("KanbanBoardPane", () => {
 
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    const prLink = within(detail).getByRole("link", {
+    const prField = within(detail)
+      .getByText("PR", { selector: "dt" })
+      .closest(".kanban-detail-field") as HTMLElement;
+    const prLink = within(prField).getByRole("link", {
       name: "https://github.com/OWNER/repohub-gui/pull/5",
     });
     expect(prLink.getAttribute("href")).toBe("https://github.com/OWNER/repohub-gui/pull/5");
@@ -1618,7 +1715,9 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByLabelText("Pull request review states").textContent).toContain(
       "repohub-gui · #5: clean",
     );
-    expect(within(detail).getByText(/epics\/E0007\/T145-branch-pr\/checklist.md/)).toBeDefined();
+    expect(
+      within(detail).getAllByText(/epics\/E0007\/T145-branch-pr\/checklist.md/).length,
+    ).toBeGreaterThan(0);
     expect(within(detail).getByLabelText("Repository branch context")).toBeDefined();
     expect(within(detail).getAllByText("repohub-gui").length).toBeGreaterThan(0);
     expect(within(detail).getByText(/base main · feature e0007-t145/)).toBeDefined();
