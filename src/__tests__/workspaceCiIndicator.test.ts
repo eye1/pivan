@@ -54,6 +54,40 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tooltip).toContain("Checks: Harness validation");
   });
 
+  it("keeps mixed generated-progress and root-layout failures visible and repairable", () => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: "failed",
+        summary: "Local harness checks failed: Harness validation",
+        failingChecks: [
+          {
+            name: "Harness validation",
+            status: "completed",
+            conclusion: "failure",
+            detailsUrl: null,
+          },
+        ],
+        error: [
+          "Repairing generated progress summaries before strict harness validation...",
+          "ERROR: /workspace/epics/E0007/INDEX.md: canonical task table not found",
+        ].join("\n"),
+      }),
+    );
+
+    expect(view.visible).toBe(true);
+    expect(view.label).toBe("CI !");
+    expect(view.tone).toBe("danger");
+    expect(view.clickable).toBe(true);
+    expect(view.repairTarget).toEqual({
+      kind: "local-harness-repair",
+      label: "Start local harness Check repair session",
+    });
+    expect(view.tooltip).toContain(
+      "Category: actionable failure · local-check-root-layout-runtime-skew",
+    );
+    expect(view.tooltip).toContain("Update or reinstall the bundled Pivan harness runtime");
+  });
+
   it("hides recoverable scratch local harness failures from the toolbar without repair", () => {
     const view = describeWorkspaceCiIndicator(
       record({

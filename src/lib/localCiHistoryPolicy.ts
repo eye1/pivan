@@ -29,6 +29,18 @@ function category(value: LocalCiHistoryCategory): LocalCiHistoryCategory {
   return value;
 }
 
+function hasRootLayoutRuntimeSkewSignature(diagnostic: string): boolean {
+  return (
+    diagnostic.includes("canonical task table not found") ||
+    diagnostic.includes("missing vn/checklist") ||
+    /missing v\d+\/checklist/.test(diagnostic) ||
+    diagnostic.includes("could not find vn directory") ||
+    /could not find v\d+ directory/.test(diagnostic) ||
+    diagnostic.includes("target must be a vn directory") ||
+    /target must be a v\d+ directory/.test(diagnostic)
+  );
+}
+
 export function classifyLocalHarnessCheck(
   record: WorkspaceCiMonitorRecord | null | undefined,
 ): LocalCiHistoryCategory | null {
@@ -68,6 +80,17 @@ export function classifyLocalHarnessCheck(
       operatorAction:
         "Ignore task-local scratch/smoke kanban state; canonical task-state validation is unchanged.",
       actionable: false,
+    });
+  }
+
+  if (hasRootLayoutRuntimeSkewSignature(lower)) {
+    return category({
+      id: "actionable-failure",
+      severity: "actionable failure",
+      signature: "local-check-root-layout-runtime-skew",
+      operatorAction:
+        "Update or reinstall the bundled Pivan harness runtime, then rerun the local Check.",
+      actionable: true,
     });
   }
 

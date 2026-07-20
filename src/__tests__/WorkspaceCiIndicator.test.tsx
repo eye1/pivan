@@ -65,6 +65,35 @@ describe("WorkspaceCiIndicator", () => {
     expect(mockOpenUrl).not.toHaveBeenCalled();
   });
 
+  it("renders mixed generated-progress and root-layout failures as a repair button", () => {
+    const onRequestRepairSession = vi.fn();
+
+    render(
+      <WorkspaceCiIndicator
+        record={localRecord({
+          error: [
+            "Repairing generated progress summaries before strict harness validation...",
+            "ERROR: /workspace/epics/E0007/INDEX.md: canonical task table not found",
+          ].join("\n"),
+        })}
+        onRequestRepairSession={onRequestRepairSession}
+      />,
+    );
+
+    const button = screen.getByRole("button", {
+      name: /local harness Check failed.*click to start local Check repair/i,
+    });
+    expect(button).toHaveTextContent("CI !");
+    expect(button).toHaveClass("workspace-ci-indicator--danger");
+    expect(button.getAttribute("title")).toContain(
+      "Category: actionable failure · local-check-root-layout-runtime-skew",
+    );
+
+    fireEvent.click(button);
+
+    expect(onRequestRepairSession).toHaveBeenCalledTimes(1);
+  });
+
   it("suppresses recoverable local Check warnings from the toolbar", () => {
     render(
       <WorkspaceCiIndicator

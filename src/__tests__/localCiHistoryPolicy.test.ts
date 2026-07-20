@@ -21,6 +21,55 @@ function localHarnessRecord(error: string): WorkspaceCiMonitorRecord {
 }
 
 describe("local CI history policy", () => {
+  it("keeps root-layout runtime skew actionable when generated-progress repair text is present", () => {
+    const classification = classifyLocalHarnessCheck(
+      localHarnessRecord(
+        [
+          "Local harness checks failed: Harness validation",
+          "Repairing generated progress summaries before strict harness validation...",
+          "ERROR: /workspace/epics/E0007/INDEX.md: canonical task table not found",
+        ].join("\n"),
+      ),
+    );
+
+    expect(classification).toMatchObject({
+      id: "actionable-failure",
+      severity: "actionable failure",
+      signature: "local-check-root-layout-runtime-skew",
+      actionable: true,
+    });
+  });
+
+  it.each([
+    "ERROR: missing vN/checklist for E0007/T123",
+    "ERROR: missing v2/checklist for E0007/T123",
+    "ERROR: could not find vN directory for task",
+    "ERROR: target must be a v3 directory",
+  ])("classifies root-layout runtime skew signature %s as actionable", (error) => {
+    const classification = classifyLocalHarnessCheck(localHarnessRecord(error));
+
+    expect(classification).toMatchObject({
+      id: "actionable-failure",
+      signature: "local-check-root-layout-runtime-skew",
+      actionable: true,
+    });
+  });
+
+  it("keeps pure generated-progress repair diagnostics recoverable", () => {
+    const classification = classifyLocalHarnessCheck(
+      localHarnessRecord(
+        "generated progress repair completed: fixed generated progress before continuing",
+      ),
+    );
+
+    expect(classification).toMatchObject({
+      id: "repaired-generated-progress",
+      severity: "recoverable warning",
+      signature: "generated-progress-repaired",
+      actionable: false,
+    });
+  });
+
   it("classifies bounded active Kanban warning-only metadata as recoverable", () => {
     const classification = classifyLocalHarnessCheck(
       localHarnessRecord(
