@@ -38,6 +38,25 @@ function collectTextFiles(path: string): string[] {
 }
 
 describe("validation command documentation", () => {
+  it("local-full-ci.sh includes Node push checks (cacheless JS format, lint, build, knip)", () => {
+    const script = readFileSync("scripts/local-full-ci.sh", "utf8");
+    expect(script).toMatch(/npm run -s format:js:ci/);
+    expect(script).toMatch(/npm run -s lint/);
+    expect(script).toMatch(/npm run -s build/);
+    expect(script).toMatch(/npx knip --production/);
+    // Node push checks must appear before expensive Rust stages.
+    const nodeIdx = script.indexOf("npm run -s format:js:ci");
+    const rustFmtIdx = script.indexOf("npm run -s format:rust");
+    expect(nodeIdx).toBeLessThan(rustFmtIdx);
+  });
+
+  it("format:js:ci script is cacheless (no --cache flag)", () => {
+    const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+    expect(pkg.scripts["format:js:ci"]).toBeDefined();
+    expect(pkg.scripts["format:js:ci"]).not.toContain("--cache");
+    expect(pkg.scripts["format:js:ci"]).toContain("prettier --check");
+  });
+
   it("does not reintroduce unsupported Jest-only flags as runnable commands", () => {
     const violations = rootsToScan.flatMap(collectTextFiles).flatMap((file) => {
       const displayPath = relative(process.cwd(), file);

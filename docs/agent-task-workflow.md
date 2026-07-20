@@ -46,7 +46,7 @@ npm run ci:local-full                  # required full local profile when applic
 npm run ci:local-full:applicability    # diff origin/main...HEAD and print the rule result
 ```
 
-The full local profile verifies Bash 3.2 harness syntax, Rust clippy/build/tests, cargo-udeps, frontend coverage, Rust coverage, and a non-interactive Tauri release app build. Its build step runs `./build-prod.sh --bundles app`, proving the release binary and macOS `.app` bundle without generating the raw Tauri DMG or invoking DMG Finder/AppleScript helpers. If local prerequisites such as `cargo-llvm-cov`, the udeps toolchain, or `cargo-udeps` are missing, install them and rerun; do not claim the profile passed from partial evidence.
+The full local profile runs cheap Node push checks first — cacheless JS/TS/CSS/MD formatting (`format:js:ci`), ESLint, TypeScript/Vite build, and dead-code detection (`knip --production`) — so the most common Node CI failures surface before expensive stages. It then verifies Bash 3.2 harness syntax, Rust clippy/build/tests, cargo-udeps, frontend coverage, Rust coverage, and a non-interactive Tauri release app build. Its build step runs `./build-prod.sh --bundles app`, proving the release binary and macOS `.app` bundle without generating the raw Tauri DMG or invoking DMG Finder/AppleScript helpers. If local prerequisites such as `cargo-llvm-cov`, the udeps toolchain, or `cargo-udeps` are missing, install them and rerun; do not claim the profile passed from partial evidence.
 
 Nightly macOS validation is separate from push CI. The scheduled workflow runs at 02:00 UTC with a Linux change-gate job that skips macOS allocation when `main` already matches the latest successful scheduled validation, retries commits until a scheduled run succeeds, and manual dispatch always runs. The conditional macOS job performs full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
 
@@ -55,7 +55,8 @@ Useful targeted local commands from the repo root:
 ```bash
 git diff --check
 npm run -s format       # Prettier + rustfmt, quiet npm wrapper
-npm run -s format:js    # Prettier check for JS/TS/CSS/MD as configured
+npm run -s format:js    # Prettier check for JS/TS/CSS/MD as configured (cached)
+npm run -s format:js:ci # Cacheless Prettier check for CI/PR preflight
 npm run -s lint
 npm run -s build
 npm test                # Vitest; do not use Jest-only flags

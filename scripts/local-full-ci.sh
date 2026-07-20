@@ -49,6 +49,12 @@ npm ci --no-audit --no-fund
 step "Version consistency"
 npm run -s version:check
 
+step "Node push checks — format (cacheless), lint, build, knip"
+npm run -s format:js:ci
+npm run -s lint
+npm run -s build
+npx knip --production
+
 step "Rust format"
 npm run -s format:rust
 

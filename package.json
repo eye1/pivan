@@ -22,6 +22,7 @@
     "format:fix": "npm run -s format:js:fix && npm run -s format:rust:fix",
     "format:js": "prettier --check src/ --cache --log-level warn",
     "format:js:fix": "prettier --write src/ --cache --log-level warn",
+    "format:js:ci": "prettier --check src/ --log-level warn",
     "format:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml -- --check",
     "format:rust:fix": "cargo fmt --manifest-path src-tauri/Cargo.toml"
   },
