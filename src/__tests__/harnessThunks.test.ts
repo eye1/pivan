@@ -105,6 +105,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.cockpitFrictionContent).toContain("# Test checklist");
     expect(state.sessions.byId[1]?.cockpitPlanPath).toBe(`${TASK_PATH}/plan.md`);
     expect(state.sessions.byId[1]?.cockpitPlanContent).toContain("# Test checklist");
+    expect(state.sessions.byId[1]?.cockpitTechSpecPath).toBe(`${TASK_PATH}/tech-spec.md`);
+    expect(state.sessions.byId[1]?.cockpitTechSpecContent).toContain("# Test checklist");
     expect(state.uiPrefs.cockpitVisible).toBe(false);
   });
 
@@ -113,6 +115,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     setupLivePiRpcSession(store, 1);
     mockReadFile.mockImplementation((path: string) => {
       if (path.endsWith("/friction.md")) return Promise.reject(new Error("missing"));
+      if (path.endsWith("/tech-spec.md")) return Promise.reject(new Error("missing"));
       return Promise.resolve(`# content for ${path}`);
     });
 
@@ -121,6 +124,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.cockpitFrictionPath).toBe(`${TASK_PATH}/friction.md`);
     expect(state.sessions.byId[1]?.cockpitFrictionContent).toBeNull();
+    expect(state.sessions.byId[1]?.cockpitTechSpecPath).toBe(`${TASK_PATH}/tech-spec.md`);
+    expect(state.sessions.byId[1]?.cockpitTechSpecContent).toBeNull();
   });
 
   it("clears stale task content instead of assigning .lock changes to guided Create task sessions", async () => {
@@ -286,6 +291,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[3]?.cockpitTraceContent).toBe("# T615 trace.md");
     expect(state.sessions.byId[3]?.cockpitFrictionContent).toBe("# T615 friction.md");
     expect(state.sessions.byId[3]?.cockpitPlanContent).toBe("# T615 plan.md");
+    expect(state.sessions.byId[3]?.cockpitTechSpecContent).toBe("# T615 tech-spec.md");
     expect(state.harness.sessionActivity[3]).toBeUndefined();
   });
 
@@ -351,7 +357,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     );
 
     await Promise.all(
-      ["checklist.md", "trace.md", "friction.md", "plan.md"].map((filename) =>
+      ["checklist.md", "trace.md", "friction.md", "plan.md", "tech-spec.md"].map((filename) =>
         store.dispatch(
           processPiRpcFileEdited({
             sessionId: 2,
@@ -370,6 +376,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[2]?.cockpitTraceContent).toBe("# final trace.md");
     expect(state.sessions.byId[2]?.cockpitFrictionContent).toBe("# final friction.md");
     expect(state.sessions.byId[2]?.cockpitPlanContent).toBe("# final plan.md");
+    expect(state.sessions.byId[2]?.cockpitTechSpecContent).toBe("# final tech-spec.md");
     expect(state.sessions.byId[1]?.taskPath).toBeNull();
     expect(state.harness.liveCockpitSessionId).toBe(1);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("plan");
@@ -550,6 +557,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         frictionContent: null,
         planPath: TASK_PATH + "/plan.md",
         planContent: "# old plan",
+        techSpecPath: TASK_PATH + "/tech-spec.md",
+        techSpecContent: null,
       },
     });
 
@@ -562,6 +571,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
           TASK_PATH + "/checklist.md",
           TASK_PATH + "/friction.md",
           TASK_PATH + "/plan.md",
+          TASK_PATH + "/tech-spec.md",
         ],
       }),
     );
@@ -570,6 +580,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# refreshed content");
     expect(state.sessions.byId[1]?.cockpitFrictionContent).toBe("# refreshed content");
     expect(state.sessions.byId[1]?.cockpitPlanContent).toBe("# refreshed content");
+    expect(state.sessions.byId[1]?.cockpitTechSpecContent).toBe("# refreshed content");
   });
 
   it("rejects an older cockpit artifact load that completes after a same-session task switch", async () => {
@@ -583,27 +594,25 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     let resolveNewer: (value: string) => void = (_value: string) => {
       throw new Error("newer checklist read was not started");
     };
-    mockReadFile
-      .mockImplementationOnce(
-        () =>
-          new Promise<string>((resolve) => {
-            olderStarted = true;
-            resolveOlder = resolve;
-          }),
-      )
-      .mockImplementationOnce(() => Promise.resolve("# old trace"))
-      .mockImplementationOnce(() => Promise.resolve(null))
-      .mockImplementationOnce(() => Promise.resolve("# old plan"))
-      .mockImplementationOnce(
-        () =>
-          new Promise<string>((resolve) => {
-            newerStarted = true;
-            resolveNewer = resolve;
-          }),
-      )
-      .mockImplementationOnce(() => Promise.resolve("# new trace"))
-      .mockImplementationOnce(() => Promise.resolve(null))
-      .mockImplementationOnce(() => Promise.resolve("# new plan"));
+    mockReadFile.mockImplementation((path: string) => {
+      if (path === `${TASK_PATH}/checklist.md`) {
+        return new Promise<string>((resolve) => {
+          olderStarted = true;
+          resolveOlder = resolve;
+        });
+      }
+      if (path === `${OTHER_TASK_PATH}/checklist.md`) {
+        return new Promise<string>((resolve) => {
+          newerStarted = true;
+          resolveNewer = resolve;
+        });
+      }
+      if (path === `${TASK_PATH}/trace.md`) return Promise.resolve("# old trace");
+      if (path === `${TASK_PATH}/plan.md`) return Promise.resolve("# old plan");
+      if (path === `${OTHER_TASK_PATH}/trace.md`) return Promise.resolve("# new trace");
+      if (path === `${OTHER_TASK_PATH}/plan.md`) return Promise.resolve("# new plan");
+      return Promise.resolve(null);
+    });
 
     const older = store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH }));
     const newer = store.dispatch(
@@ -838,6 +847,40 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# old content");
     expect(mockReadFile).not.toHaveBeenCalledWith(TASK_PATH + "/checklist.md");
+  });
+
+  it("clears tech spec content when its refresh read fails", async () => {
+    const store = createHarnessStore();
+    setupLiveSession(store, 1);
+    store.dispatch({
+      type: "sessions/cockpitContentLoaded",
+      payload: {
+        sessionId: 1,
+        checklistPath: TASK_PATH + "/checklist.md",
+        checklistContent: "# checklist",
+        tracePath: TASK_PATH + "/trace.md",
+        traceContent: "# trace",
+        frictionPath: TASK_PATH + "/friction.md",
+        frictionContent: "# friction",
+        planPath: TASK_PATH + "/plan.md",
+        planContent: "# plan",
+        techSpecPath: TASK_PATH + "/tech-spec.md",
+        techSpecContent: "# old tech spec",
+      },
+    });
+    mockReadFile.mockRejectedValue(new Error("missing"));
+
+    await store.dispatch(
+      refreshCockpitContentForTouchedFiles({
+        sessionId: 1,
+        filePaths: [TASK_PATH + "/tech-spec.md"],
+      }),
+    );
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[1]?.cockpitTechSpecPath).toBe(TASK_PATH + "/tech-spec.md");
+    expect(state.sessions.byId[1]?.cockpitTechSpecContent).toBeNull();
+    expect(state.sessions.byId[1]?.cockpitPlanContent).toBe("# plan");
   });
 
   it("preserves previous cockpit artifact content when refresh reads fail", async () => {

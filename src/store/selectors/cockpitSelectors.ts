@@ -85,6 +85,18 @@ export const selectCockpitPlan = createSelector(
   },
 );
 
+export const selectCockpitTechSpec = createSelector(
+  [(s: RootState) => s.harness.liveCockpitSessionId, (s: RootState) => s.sessions.byId],
+  (liveSid, byId) => {
+    if (liveSid === null) return { path: null, content: null };
+    const session = byId[liveSid];
+    return {
+      path: session?.cockpitTechSpecPath ?? null,
+      content: session?.cockpitTechSpecContent ?? null,
+    };
+  },
+);
+
 // ---------------------------------------------------------------------------
 // Cockpit diff auto-select policy (T065)
 // ---------------------------------------------------------------------------

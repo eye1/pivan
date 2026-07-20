@@ -23,7 +23,7 @@ This is the required E0007 pre-read for Pivan tasks. It is intentionally short: 
 Pivan is a macOS desktop app built with Tauri 2, React 19, TypeScript, Vite, and Rust. It gives the operator one window for:
 
 - browsing/editing workspace files;
-- viewing active task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`);
+- viewing active task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, and optional `tech-spec.md`);
 - running Pi RPC harness sessions in GUI tabs;
 - inspecting git diffs;
 - watching live Pi RPC activity in the cockpit.

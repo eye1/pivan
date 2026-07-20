@@ -73,7 +73,7 @@ Watcher-only task activation flow:
   → refresh workspace summary
   → sessionsSlice.taskRemembered(sessionId, taskPath)
   → harnessSlice.taskActivated(sessionId)
-  → load cockpit checklist/trace/friction/plan content with stale-read rejection
+  → load cockpit checklist/trace/friction/plan/tech-spec content with stale-read rejection
 ```
 
 A `.lock` write outside a registered Pi RPC cockpit session, or one that is ambiguous across sessions, does not activate cockpit state.
@@ -90,7 +90,7 @@ The listener refreshes:
 
 - clean open tabs whose backing files changed;
 - workspace/task summary when task artifacts change;
-- loaded live cockpit checklist/trace/friction/plan content when the touched path matches the active cockpit task;
+- loaded live cockpit checklist/trace/friction/plan/tech-spec content when the touched path matches the active cockpit task;
 - git status/diff views when relevant files change.
 
 Git commits, checkouts, resets, rebases, and branch changes may only touch `.git` metadata, not working-tree files. The watcher observes the current selected workspace recursively, observes the canonical repositories/worktrees roots only as non-recursive listing roots, and observes discovered repository/worktree `.git` metadata roots narrowly. It does not recursively watch arbitrary source files under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}` or the app-owned worktrees root. Selecting another workspace replaces the selected-root watcher before the new one starts; clearing selection stops it. Events under legacy `<workspace>/repos/**` are rejected before filesystem classification and never reach frontend routes. Canonical repository/worktree source freshness is preserved by opening/focusing/manual-refreshing the Git/Diff surface plus low-noise metadata events, not by broad source-file watching.

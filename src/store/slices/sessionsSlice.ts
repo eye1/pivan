@@ -13,6 +13,8 @@ export interface SessionState {
   cockpitFrictionContent: string | null;
   cockpitPlanPath: string | null;
   cockpitPlanContent: string | null;
+  cockpitTechSpecPath: string | null;
+  cockpitTechSpecContent: string | null;
 }
 
 export interface SessionsState {
@@ -32,6 +34,8 @@ function createEmptySession(): SessionState {
     cockpitFrictionContent: null,
     cockpitPlanPath: null,
     cockpitPlanContent: null,
+    cockpitTechSpecPath: null,
+    cockpitTechSpecContent: null,
   };
 }
 
@@ -97,6 +101,8 @@ export const sessionsSlice = createSlice({
         frictionContent: string | null;
         planPath: string | null;
         planContent: string | null;
+        techSpecPath?: string | null;
+        techSpecContent?: string | null;
       }>,
     ) {
       const session = ensureSession(state, action.payload.sessionId);
@@ -108,6 +114,8 @@ export const sessionsSlice = createSlice({
       session.cockpitFrictionContent = action.payload.frictionContent;
       session.cockpitPlanPath = action.payload.planPath;
       session.cockpitPlanContent = action.payload.planContent;
+      session.cockpitTechSpecPath = action.payload.techSpecPath ?? null;
+      session.cockpitTechSpecContent = action.payload.techSpecContent ?? null;
     },
   },
 });

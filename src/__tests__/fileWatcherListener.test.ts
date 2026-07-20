@@ -335,6 +335,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
               cockpitTracePath: "/ws/epics/E0007-demo/T001-demo/trace.md",
               cockpitFrictionPath: "/ws/epics/E0007-demo/T001-demo/friction.md",
               cockpitPlanPath: "/ws/epics/E0007-demo/T001-demo/plan.md",
+              cockpitTechSpecPath: "/ws/epics/E0007-demo/T001-demo/tech-spec.md",
             },
           },
         },
@@ -351,12 +352,13 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
-  it("coalesces live cockpit refresh only for the active checklist/trace/friction/plan paths", async () => {
+  it("coalesces live cockpit refresh only for the active checklist/trace/friction/plan/tech-spec paths", async () => {
     const dispatch = vi.fn();
     const checklistPath = "/ws/epics/E0007-demo/T001-demo/checklist.md";
     const tracePath = "/ws/epics/E0007-demo/T001-demo/trace.md";
     const frictionPath = "/ws/epics/E0007-demo/T001-demo/friction.md";
     const planPath = "/ws/epics/E0007-demo/T001-demo/plan.md";
+    const techSpecPath = "/ws/epics/E0007-demo/T001-demo/tech-spec.md";
     const getState = () =>
       state({
         harness: { liveCockpitSessionId: 7, piRpcSessionIds: [7] },
@@ -367,6 +369,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
               cockpitTracePath: tracePath,
               cockpitFrictionPath: frictionPath,
               cockpitPlanPath: planPath,
+              cockpitTechSpecPath: techSpecPath,
             },
           },
         },
@@ -377,15 +380,19 @@ describe("fileWatcherListener pending git sync tracking", () => {
     handlers["file-changed"]?.({ payload: { path: tracePath, kind: "modified" } });
     handlers["file-changed"]?.({ payload: { path: frictionPath, kind: "modified" } });
     handlers["file-changed"]?.({ payload: { path: planPath, kind: "modified" } });
+    handlers["file-changed"]?.({ payload: { path: techSpecPath, kind: "modified" } });
     await vi.advanceTimersByTimeAsync(60);
 
     expect(mockRefreshLiveCockpitContent).toHaveBeenCalledWith({
       sessionId: 7,
-      filePaths: [checklistPath, tracePath, frictionPath, planPath],
+      filePaths: [checklistPath, tracePath, frictionPath, planPath, techSpecPath],
     });
     expect(dispatch).toHaveBeenCalledWith({
       type: "harness/refreshCockpitIfTouched",
-      payload: { sessionId: 7, filePaths: [checklistPath, tracePath, frictionPath, planPath] },
+      payload: {
+        sessionId: 7,
+        filePaths: [checklistPath, tracePath, frictionPath, planPath, techSpecPath],
+      },
     });
     expect(mockRefreshWorkspaceSummary).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(440);

@@ -57,6 +57,8 @@ describe("sessionsSlice — session cleared", () => {
         frictionContent: "# friction",
         planPath: "/ws/task/plan.md",
         planContent: "# plan",
+        techSpecPath: "/ws/task/tech-spec.md",
+        techSpecContent: "# tech spec",
       }),
     );
     s = seedFullSession(s, 2);
@@ -75,8 +77,34 @@ describe("sessionsSlice — session cleared", () => {
       cockpitFrictionContent: null,
       cockpitPlanPath: null,
       cockpitPlanContent: null,
+      cockpitTechSpecPath: null,
+      cockpitTechSpecContent: null,
     });
     expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
+  });
+});
+
+describe("sessionsSlice — cockpit content", () => {
+  it("stores optional tech spec path and content", () => {
+    const s = reduce(
+      emptyState,
+      sessionsSlice.actions.cockpitContentLoaded({
+        sessionId: 1,
+        checklistPath: "/ws/task/checklist.md",
+        checklistContent: "# checklist",
+        tracePath: "/ws/task/trace.md",
+        traceContent: "# trace",
+        frictionPath: "/ws/task/friction.md",
+        frictionContent: null,
+        planPath: "/ws/task/plan.md",
+        planContent: "# plan",
+        techSpecPath: "/ws/task/tech-spec.md",
+        techSpecContent: "# tech spec",
+      }),
+    );
+
+    expect(s.byId[1].cockpitTechSpecPath).toBe("/ws/task/tech-spec.md");
+    expect(s.byId[1].cockpitTechSpecContent).toBe("# tech spec");
   });
 });
 

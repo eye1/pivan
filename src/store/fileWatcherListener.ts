@@ -70,7 +70,8 @@ function sessionOwnsCockpitArtifactPath(
     path === session.cockpitChecklistPath ||
     path === session.cockpitTracePath ||
     path === session.cockpitFrictionPath ||
-    path === session.cockpitPlanPath
+    path === session.cockpitPlanPath ||
+    path === session.cockpitTechSpecPath
   );
 }
 

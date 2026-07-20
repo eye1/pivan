@@ -11,6 +11,7 @@ export type CockpitRailPanel =
   | "trace"
   | "friction"
   | "plan"
+  | "tech-spec"
   | "diff"
   | "ai"
   | "details";

@@ -55,6 +55,7 @@ export const processPiRpcFileEdited = createAsyncThunk<
       cockpitSession?.cockpitTracePath,
       cockpitSession?.cockpitFrictionPath,
       cockpitSession?.cockpitPlanPath,
+      cockpitSession?.cockpitTechSpecPath,
     ].filter((path): path is string => path !== null && path !== undefined);
     const cockpitPathsToRefresh = cockpitArtifactPaths.includes(canonicalPath)
       ? cockpitArtifactPaths
@@ -212,13 +213,16 @@ const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
     const tracePath = joinPath(task.path, "trace.md");
     const frictionPath = joinPath(task.path, "friction.md");
     const planPath = joinPath(task.path, "plan.md");
+    const techSpecPath = joinPath(task.path, "tech-spec.md");
 
-    const [checklistContent, traceContent, frictionContent, planContent] = await Promise.all([
-      readWorkspaceFile(checklistPath).catch(() => ""),
-      readWorkspaceFile(tracePath).catch(() => null),
-      readWorkspaceFile(frictionPath).catch(() => null),
-      readWorkspaceFile(planPath).catch(() => null),
-    ]);
+    const [checklistContent, traceContent, frictionContent, planContent, techSpecContent] =
+      await Promise.all([
+        readWorkspaceFile(checklistPath).catch(() => ""),
+        readWorkspaceFile(tracePath).catch(() => null),
+        readWorkspaceFile(frictionPath).catch(() => null),
+        readWorkspaceFile(planPath).catch(() => null),
+        readWorkspaceFile(techSpecPath).catch(() => null),
+      ]);
 
     const currentSession = (getState() as RootState).sessions.byId[sessionId];
     if (
@@ -240,6 +244,8 @@ const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
         frictionContent,
         planPath,
         planContent,
+        techSpecPath,
+        techSpecContent,
       }),
     );
   },
@@ -263,23 +269,30 @@ export const refreshCockpitContentForTouchedFiles = createAsyncThunk<
   const traceHit = session.cockpitTracePath && touchedSet.has(session.cockpitTracePath);
   const frictionHit = session.cockpitFrictionPath && touchedSet.has(session.cockpitFrictionPath);
   const planHit = session.cockpitPlanPath && touchedSet.has(session.cockpitPlanPath);
+  const techSpecHit = session.cockpitTechSpecPath && touchedSet.has(session.cockpitTechSpecPath);
 
-  if (!checklistHit && !traceHit && !frictionHit && !planHit) return;
+  if (!checklistHit && !traceHit && !frictionHit && !planHit && !techSpecHit) return;
 
-  const [checklistContent, traceContent, frictionContent, planContent] = await Promise.all([
-    checklistHit && session.cockpitChecklistPath
-      ? readWorkspaceFile(session.cockpitChecklistPath).catch(() => session.cockpitChecklistContent)
-      : Promise.resolve(session.cockpitChecklistContent),
-    traceHit && session.cockpitTracePath
-      ? readWorkspaceFile(session.cockpitTracePath).catch(() => session.cockpitTraceContent)
-      : Promise.resolve(session.cockpitTraceContent),
-    frictionHit && session.cockpitFrictionPath
-      ? readWorkspaceFile(session.cockpitFrictionPath).catch(() => session.cockpitFrictionContent)
-      : Promise.resolve(session.cockpitFrictionContent),
-    planHit && session.cockpitPlanPath
-      ? readWorkspaceFile(session.cockpitPlanPath).catch(() => session.cockpitPlanContent)
-      : Promise.resolve(session.cockpitPlanContent),
-  ]);
+  const [checklistContent, traceContent, frictionContent, planContent, techSpecContent] =
+    await Promise.all([
+      checklistHit && session.cockpitChecklistPath
+        ? readWorkspaceFile(session.cockpitChecklistPath).catch(
+            () => session.cockpitChecklistContent,
+          )
+        : Promise.resolve(session.cockpitChecklistContent),
+      traceHit && session.cockpitTracePath
+        ? readWorkspaceFile(session.cockpitTracePath).catch(() => session.cockpitTraceContent)
+        : Promise.resolve(session.cockpitTraceContent),
+      frictionHit && session.cockpitFrictionPath
+        ? readWorkspaceFile(session.cockpitFrictionPath).catch(() => session.cockpitFrictionContent)
+        : Promise.resolve(session.cockpitFrictionContent),
+      planHit && session.cockpitPlanPath
+        ? readWorkspaceFile(session.cockpitPlanPath).catch(() => session.cockpitPlanContent)
+        : Promise.resolve(session.cockpitPlanContent),
+      techSpecHit && session.cockpitTechSpecPath
+        ? readWorkspaceFile(session.cockpitTechSpecPath).catch(() => null)
+        : Promise.resolve(session.cockpitTechSpecContent),
+    ]);
 
   const currentSession = (getState() as RootState).sessions.byId[sessionId];
   if (
@@ -288,7 +301,8 @@ export const refreshCockpitContentForTouchedFiles = createAsyncThunk<
     currentSession.cockpitChecklistPath !== session.cockpitChecklistPath ||
     currentSession.cockpitTracePath !== session.cockpitTracePath ||
     currentSession.cockpitFrictionPath !== session.cockpitFrictionPath ||
-    currentSession.cockpitPlanPath !== session.cockpitPlanPath
+    currentSession.cockpitPlanPath !== session.cockpitPlanPath ||
+    currentSession.cockpitTechSpecPath !== session.cockpitTechSpecPath
   ) {
     return;
   }
@@ -304,6 +318,8 @@ export const refreshCockpitContentForTouchedFiles = createAsyncThunk<
       frictionContent,
       planPath: session.cockpitPlanPath,
       planContent,
+      techSpecPath: session.cockpitTechSpecPath,
+      techSpecContent,
     }),
   );
 });

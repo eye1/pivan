@@ -683,6 +683,78 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByRole("button", { name: "Open raw plan.md" })).toBeNull();
   });
 
+  it("renders a conditional Tech Spec tab with markdown content", () => {
+    const task = makeTaskSummary({
+      id: "T001",
+      slug: "test",
+      path: "/ws/epics/E0007/T001-test",
+    });
+
+    renderCockpit({
+      workspace: {
+        summary: makePivanWorkspaceWithTasks([task]),
+      },
+      harness: { liveCockpitSessionId: 1 },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: "/ws/epics/E0007/T001-test",
+            cockpitChecklistPath: "/ws/epics/E0007/T001-test/checklist.md",
+            cockpitChecklistContent: "# Test Checklist",
+            cockpitTracePath: "/ws/epics/E0007/T001-test/trace.md",
+            cockpitTraceContent: "# Test Trace",
+            cockpitPlanPath: "/ws/epics/E0007/T001-test/plan.md",
+            cockpitPlanContent: "# Test Plan",
+            cockpitTechSpecPath: "/ws/epics/E0007/T001-test/tech-spec.md",
+            cockpitTechSpecContent: "# Tech Spec\n\n[Plan](plan.md)",
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Tech Spec/i }));
+    expect(screen.getByTestId("markdown-content").textContent).toContain("# Tech Spec");
+    expect(screen.queryByRole("button", { name: "Open raw tech-spec.md" })).toBeNull();
+  });
+
+  it("hides the Tech Spec tab when tech-spec.md content is absent", () => {
+    const task = makeTaskSummary({
+      id: "T001",
+      slug: "test",
+      path: "/ws/epics/E0007/T001-test",
+    });
+
+    renderCockpit({
+      workspace: {
+        summary: makePivanWorkspaceWithTasks([task]),
+      },
+      harness: { liveCockpitSessionId: 1 },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: "/ws/epics/E0007/T001-test",
+            cockpitChecklistPath: "/ws/epics/E0007/T001-test/checklist.md",
+            cockpitChecklistContent: "# Test Checklist",
+            cockpitTracePath: "/ws/epics/E0007/T001-test/trace.md",
+            cockpitTraceContent: "# Test Trace",
+            cockpitPlanPath: "/ws/epics/E0007/T001-test/plan.md",
+            cockpitPlanContent: "# Test Plan",
+            cockpitTechSpecPath: "/ws/epics/E0007/T001-test/tech-spec.md",
+            cockpitTechSpecContent: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      uiPrefs: { activeCockpitRailPanel: "tech-spec" },
+    });
+
+    expect(screen.queryByRole("button", { name: /Tech Spec/i })).toBeNull();
+    expect(screen.queryByText("Tech spec unavailable")).toBeNull();
+  });
+
   it("omits Cockpit header Folder, Reveal, and raw artifact actions", () => {
     const task = makeTaskSummary({
       id: "T001",
