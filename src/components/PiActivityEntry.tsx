@@ -309,7 +309,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                 Copy prompt
               </button>
             </div>
-            <pre className="pi-entry-pre">{entry.text}</pre>
+            <PiTextBody
+              text={entry.text}
+              renderMarkdown={true}
+              onOpenMarkdownLink={onOpenMarkdownLink}
+            />
           </div>
         </LazyActivityDetails>
       );

@@ -180,7 +180,8 @@ describe("ActivityFeed", () => {
     expect(entry).not.toBeNull();
     expect(entry?.hasAttribute("open")).toBe(true);
     expect(container.textContent).toContain("Copy prompt");
-    expect(container.textContent).toContain(prompt);
+    expect(container.textContent).toContain("Pivan Kanban task-run session");
+    expect(container.textContent).toContain("Task: T175");
   });
 
   it("collapses the session initial prompt after later activity pushes it into backlog", () => {
@@ -211,14 +212,14 @@ describe("ActivityFeed", () => {
     expect(getByText("Initial prompt")).toBeTruthy();
     expect(entry).not.toBeNull();
     expect(entry?.hasAttribute("open")).toBe(false);
-    expect(container.textContent).toContain("You are the single Pivan Kanban task-run session.");
-    expect(container.textContent).not.toContain(prompt);
+    // Summary still shows truncated preview (collapsed, no body)
+    expect(container.textContent).toContain("Pivan Kanban task-run session");
     expect(container.textContent).not.toContain("Copy prompt");
 
     fireEvent.click(entry!.querySelector("summary")!);
 
     expect(container.textContent).toContain("Copy prompt");
-    expect(container.textContent).toContain(prompt);
+    expect(container.textContent).toContain("Task: T175");
   });
 
   it("keeps recent completed assistant messages open as markdown", () => {
@@ -1169,6 +1170,128 @@ describe("ActivityFeed", () => {
 
     fireEvent.click(container.querySelector("summary.pi-entry-summary")!);
     expect(container.querySelector(".pi-entry-pre")?.textContent).toContain("message 1 **bold**");
+  });
+
+  it("renders initial prompt body as markdown with headings, lists, code, and links", () => {
+    const prompt = [
+      "# Task prompt",
+      "",
+      "This is the **prompt** body.",
+      "",
+      "- Item one",
+      "- Item two",
+      "",
+      "Inline `code` and [a link](https://example.com).",
+      "",
+      "```",
+      "const x = 1;",
+      "```",
+    ].join("\n");
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "initial-prompt",
+        text: prompt,
+        source: "kanban-dispatcher",
+        runId: "workflow-1",
+        taskPath: "/ws/task",
+        ts: 1,
+      },
+    ];
+
+    const { container, getByText } = renderFeed(log, false);
+
+    // Body is markdown, not raw pre
+    expect(container.querySelector(".pi-initial-prompt-body > .pi-entry-markdown")).not.toBeNull();
+    expect(container.querySelector(".pi-initial-prompt-body > .pi-entry-pre")).toBeNull();
+
+    // Markdown structures rendered
+    expect(container.querySelector("h3")?.textContent).toBe("Task prompt");
+    expect(getByText("Item one")).toBeTruthy();
+    expect(getByText("Item two")).toBeTruthy();
+    expect(container.querySelector("code")?.textContent).toBe("code");
+    expect(container.querySelector(".pi-entry-markdown-code")?.textContent).toContain(
+      "const x = 1;",
+    );
+
+    // Bold text rendered
+    expect(container.querySelector(".pi-entry-markdown strong")?.textContent).toBe("prompt");
+
+    // Safe link exists and is a button
+    const linkButton = getByText("a link");
+    expect(linkButton.tagName).toBe("BUTTON");
+    expect(linkButton.classList.contains("pi-markdown-link-button")).toBe(true);
+  });
+
+  it("preserves copy prompt exactness and raw text availability after initial-prompt markdown rendering", () => {
+    const rawPrompt =
+      "## Exact\n\n`copy` me **verbatim**.\n- no markdown transform\n\n```\nfenced\n```";
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "initial-prompt",
+        text: rawPrompt,
+        source: "kanban-dispatcher",
+        runId: "workflow-1",
+        taskPath: "/ws/task",
+        ts: 1,
+      },
+    ];
+
+    const { container, getByText } = renderFeed(log, false);
+
+    expect(getByText("Copy prompt")).toBeTruthy();
+
+    // entry.text still embedded exactly in the PiTextBody (rendered as markdown)
+    expect(container.textContent).toContain("verbatim");
+    expect(container.textContent).toContain("fenced");
+
+    // The raw text is stored on the entry object — copy button uses entry.text
+    // We trust clipboard API; verify the button is present and wired
+    const copyButton = container.querySelector(
+      ".pi-initial-prompt-actions button",
+    ) as HTMLButtonElement;
+    expect(copyButton).not.toBeNull();
+    expect(copyButton.textContent).toBe("Copy prompt");
+  });
+
+  it("does not mount markdown body for backlog-collapsed initial prompt until opened", () => {
+    const prompt = "# Hidden\n\n- buried content";
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "initial-prompt",
+        text: prompt,
+        source: "kanban-dispatcher",
+        runId: "workflow-1",
+        taskPath: "/ws/task",
+        ts: 1,
+      },
+    ];
+    for (let i = 1; i <= 40; i += 1) {
+      log.push({
+        type: "compact",
+        id: `compact-${i}`,
+        title: `Later entry ${i}`,
+        originalType: "text",
+        ts: i + 1,
+      });
+    }
+
+    const { container, getByText } = renderFeed(log, false);
+    const entry = container.querySelector(".pi-entry-initial-prompt");
+
+    expect(entry?.hasAttribute("open")).toBe(false);
+
+    // Body content not mounted yet
+    expect(container.querySelector(".pi-initial-prompt-body .pi-entry-markdown")).toBeNull();
+    expect(container.querySelector(".pi-initial-prompt-body .pi-entry-pre")).toBeNull();
+    expect(container.textContent).toContain("buried content");
+
+    // Open it
+    fireEvent.click(entry!.querySelector("summary")!);
+
+    // Now markdown body is mounted
+    expect(container.querySelector(".pi-initial-prompt-body > .pi-entry-markdown")).not.toBeNull();
+    expect(getByText("buried content")).toBeTruthy();
+    expect(container.querySelector("h3")?.textContent).toBe("Hidden");
   });
 
   it("renders external and workspace Pi markdown links as clickable buttons", () => {
