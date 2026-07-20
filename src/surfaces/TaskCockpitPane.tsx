@@ -17,6 +17,7 @@ import {
 } from "../store/selectors/cockpitSelectors";
 import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
 import {
+  selectActivePiRpcCockpitSessionIds,
   selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
   selectEditingNowPath,
@@ -131,7 +132,7 @@ export function TaskCockpitPane() {
   const cockpitIsPlanning = useAppSelector(selectCockpitIsPlanning);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
-  const liveCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
+  const liveCockpitSessionIds = useAppSelector(selectActivePiRpcCockpitSessionIds);
   const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
   const defaultQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
   const defaultReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);

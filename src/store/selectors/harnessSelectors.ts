@@ -4,6 +4,15 @@ import type { CockpitTurn, EditRecord, SessionActivity } from "../../types";
 import { editSourceFromDiffRecordSource } from "../../lib/diffRecords";
 
 export const selectLiveCockpitSessionId = (s: RootState) => s.harness.liveCockpitSessionId;
+
+export const selectActivePiRpcCockpitSessionIds = createSelector(
+  [(s: RootState) => s.harness.piRpcSessionIds, (s: RootState) => s.harness.sessionStatuses],
+  (piRpcSessionIds, sessionStatuses): number[] =>
+    piRpcSessionIds.filter((sessionId) =>
+      Object.prototype.hasOwnProperty.call(sessionStatuses, sessionId),
+    ),
+);
+
 export const selectLivePiRpcSessionId = (s: RootState): string | null => {
   const sid = s.harness.liveCockpitSessionId;
   if (sid === null) return null;

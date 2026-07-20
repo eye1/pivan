@@ -1441,6 +1441,94 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
   });
 
+  it("shows resume action for a blocked closed session while preserving blocker context", async () => {
+    vi.mocked(piRpcResolveSessionPath).mockResolvedValue(
+      "/Users/test/.pi/agent/sessions/t124.jsonl",
+    );
+    const blockedTask = makeTaskSummary({
+      id: "T124",
+      slug: "harden-synthetic-form-cleanup",
+      path: "/ws/epics/E0012/T124-harden-synthetic-form-cleanup",
+      statusText: "🔴 Blocked",
+      progressPercent: 80,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        autonomyLevel: "A3",
+        currentLane: "Review/PR",
+        substate: "Blocked",
+        repositories: [
+          {
+            name: "staffera-v2",
+            baseBranch: "main",
+            featureBranch: "t124-harden-synthetic-form-cleanup",
+            deployTarget: "production",
+            pullRequests: [
+              {
+                number: 1007,
+                url: "https://github.com/spletnik/staffera-v2/pull/1007",
+                state: "MERGED",
+                ci: "success",
+                taskLink: "/ws/epics/E0012/T124-harden-synthetic-form-cleanup/checklist.md",
+              },
+            ],
+          },
+        ],
+        handoffNextAction:
+          "Decide next recovery path for failed Deploy PROD/fleet reprovision; no reprovision/profile sync triggered.",
+        handoffResumePrompt:
+          "Resume T124 by opening cockpit session 17 / Pi RPC session kanban-task-workflow-20260720-110645.",
+        handoffEvidence: "Durable deploy state still 0/101 succeeded and 101/101 remaining.",
+        scheduler: schedulerMetadata({
+          runState: "blocked",
+          runId: "workflow-20260720-110645",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          piSession: "kanban-task-workflow-20260720-110645 cockpit:17",
+          piSessionName: "T124 harden-synthetic-form-cleanup",
+          piSessionPath: "/Users/test/.pi/agent/sessions/t124.jsonl",
+          started: "2026-07-20T11:06:00Z",
+          deadline: "2026-07-20T11:36:00Z",
+          lastHeartbeat: "2026-07-20T13:05:33+02:00",
+          lastOutcome: "Durable deploy state still 0/101 succeeded and 101/101 remaining.",
+        }),
+      }),
+    });
+    const workspace = makePivanWorkspaceWithTasks([blockedTask]);
+
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onResumeDispatcher={onResumeDispatcher}
+        liveCockpitSessionIds={[]}
+      />,
+    );
+
+    const card = screen.getByText("harden-synthetic-form-cleanup").closest("article")!;
+    await waitFor(() =>
+      expect(piRpcResolveSessionPath).toHaveBeenCalledWith(
+        "/Users/test/.pi/agent/sessions/t124.jsonl",
+      ),
+    );
+    await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+
+    expect(within(detail).getByText("🔴 Blocked")).toBeDefined();
+    expect(within(detail).getAllByText("blocked").length).toBeGreaterThan(0);
+    expect(within(detail).getByText(/Task lifecycle status is not dispatchable/)).toBeDefined();
+    expect(within(detail).getByText(/needs operator review/)).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
+
+    fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
+    expect(onResumeDispatcher).toHaveBeenCalledWith(blockedTask);
+    expect(blockedTask.statusText).toBe("🔴 Blocked");
+    expect(blockedTask.kanban?.substate).toBe("Blocked");
+    expect(blockedTask.kanban?.scheduler?.runState).toBe("blocked");
+  });
+
   it("hides resume action when no preserved session path is recorded", async () => {
     const interruptedTask = makeTaskSummary({
       id: "T170",

@@ -772,6 +772,70 @@ describe("kanbanScheduler", () => {
     expect(deriveKanbanSessionTraceability(reviewTask, [13]).resumeAvailable).toBe(false);
   });
 
+  it("derives resume availability for blocked lifecycle and blocked scheduler runs when closed and local", () => {
+    const blockedTask = task({
+      id: "T124",
+      slug: "harden-synthetic-form-cleanup",
+      statusText: "🔴 Blocked",
+      kanban: metadata({
+        currentLane: "Review/PR",
+        substate: "Blocked",
+        handoffNextAction: "Decide next recovery path for failed Deploy PROD/fleet reprovision.",
+        handoffResumePrompt:
+          "Resume T124 by opening cockpit session 17 / Pi RPC session kanban-task-workflow-20260720-110645.",
+        handoffEvidence: "Durable deploy state still 0/101 succeeded and 101/101 remaining.",
+        scheduler: scheduler({
+          runState: "blocked",
+          runId: "workflow-20260720-110645",
+          piSession: "kanban-task-workflow-20260720-110645 cockpit:17",
+          piSessionName: "T124 harden-synthetic-form-cleanup",
+          piSessionPath: "/Users/test/.pi/agent/sessions/t124.jsonl",
+          lastOutcome: "Durable deploy state still 0/101 succeeded and 101/101 remaining.",
+        }),
+      }),
+    });
+
+    const closed = deriveKanbanSessionTraceability(blockedTask, [], {
+      localSessionPath: "/Users/test/.pi/agent/sessions/t124.jsonl",
+    });
+
+    expect(closed.resumeAvailable).toBe(true);
+    expect(closed.liveLinkedSession).toBe(false);
+    expect(closed.cockpitSessionId).toBe(17);
+    expect(closed.reason).toContain("not live");
+    expect(blockedTask.statusText).toBe("🔴 Blocked");
+    expect(blockedTask.kanban?.substate).toBe("Blocked");
+    expect(blockedTask.kanban?.scheduler?.runState).toBe("blocked");
+
+    expect(deriveKanbanSessionTraceability(blockedTask, [17]).resumeAvailable).toBe(false);
+    expect(deriveKanbanSessionTraceability(blockedTask, []).resumeAvailable).toBe(false);
+    expect(
+      deriveKanbanSessionTraceability(blockedTask, [], { localSessionPath: null }).resumeAvailable,
+    ).toBe(false);
+    expect(
+      deriveKanbanSessionTraceability(
+        task({ statusText: "✅ Done", kanban: blockedTask.kanban }),
+        [],
+        { localSessionPath: "/Users/test/.pi/agent/sessions/t124.jsonl" },
+      ).resumeAvailable,
+    ).toBe(false);
+    expect(
+      deriveKanbanSessionTraceability(
+        task({
+          statusText: "🔴 Blocked",
+          kanban: metadata({
+            scheduler: scheduler({
+              ...blockedTask.kanban!.scheduler!,
+              runState: "succeeded",
+            }),
+          }),
+        }),
+        [],
+        { localSessionPath: "/Users/test/.pi/agent/sessions/t124.jsonl" },
+      ).resumeAvailable,
+    ).toBe(false);
+  });
+
   it("does not expose resume for terminal lifecycle tasks or missing scheduler sessions", () => {
     const recorded = metadata({
       substate: "resume available",

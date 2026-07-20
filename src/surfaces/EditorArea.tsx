@@ -61,6 +61,7 @@ import {
   resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,
 } from "../store/thunks/kanbanThunks";
+import { selectActivePiRpcCockpitSessionIds } from "../store/selectors/harnessSelectors";
 import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
 import {
   selectCiMonitorRecordsByTaskPath,
@@ -266,7 +267,7 @@ export function EditorArea() {
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
   const harnessDivergenceIndicator = useAppSelector(selectHarnessDivergenceIndicator);
-  const liveCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
+  const liveCockpitSessionIds = useAppSelector(selectActivePiRpcCockpitSessionIds);
   const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
   const workspaceCiMonitorRecord = useAppSelector(selectWorkspaceCiMonitorRecord);
   const ciMonitorInFlight = useAppSelector((s: RootState) => s.ciMonitor.inFlight);

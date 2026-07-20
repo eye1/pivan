@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  selectActivePiRpcCockpitSessionIds,
   selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
   selectEditingNowPath,
@@ -10,6 +11,7 @@ import {
   agentBusy,
   fileEdited,
   agentIdle,
+  harnessSessionEnded,
   userLiveSessionChanged,
   piRpcSessionRegistered,
 } from "../store/slices/harnessSlice";
@@ -83,6 +85,16 @@ describe("harnessSelectors — populated state", () => {
     const store = makePopulatedStore();
     expect(selectLiveCockpitSessionId(store.getState() as RootState)).toBe(1);
     expect(selectLivePiRpcSessionId(store.getState() as RootState)).toBe("sid-1");
+  });
+
+  it("selectActivePiRpcCockpitSessionIds excludes ended registered Pi tabs", () => {
+    const store = makePopulatedStore();
+    expect(selectActivePiRpcCockpitSessionIds(store.getState() as RootState)).toEqual([1]);
+
+    store.dispatch(harnessSessionEnded({ sessionId: 1 }));
+
+    expect((store.getState() as RootState).harness.piRpcSessionIds).toEqual([1]);
+    expect(selectActivePiRpcCockpitSessionIds(store.getState() as RootState)).toEqual([]);
   });
 
   it("selectTurns hydrates edit payloads from diff records", () => {
