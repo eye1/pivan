@@ -128,6 +128,7 @@ struct TaskSummary {
     slug: String,
     path: String,
     has_checklist: bool,
+    has_tech_spec: bool,
     status_text: Option<String>,
     progress_text: Option<String>,
     progress_percent: Option<u8>,

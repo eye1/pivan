@@ -238,6 +238,15 @@ export function KanbanTaskDetailContent({
           >
             Trace
           </button>
+          {task.hasTechSpec ? (
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={() => onOpenArtifact(task, "tech-spec.md")}
+            >
+              Tech Spec
+            </button>
+          ) : null}
           {metadata ? (
             <button
               type="button"

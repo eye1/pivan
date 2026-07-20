@@ -867,6 +867,70 @@ describe("KanbanBoardPane", () => {
     ).toBeDefined();
   });
 
+  it("renders Tech Spec button in Task files when task has tech-spec.md", () => {
+    const workspace = makePivanWorkspaceWithTasks([
+      makeTaskSummary({
+        id: "T653",
+        slug: "task-card-tech-spec-file-button",
+        path: "/ws/epics/E0007/T653-task-card-tech-spec-file-button",
+        hasTechSpec: true,
+        statusText: "🟡 In progress",
+        progressText: "50%",
+        progressPercent: 50,
+      }),
+    ]);
+
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+      />,
+    );
+
+    const card = screen.getByText("task-card-tech-spec-file-button").closest("article")!;
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).getByRole("button", { name: "Tech Spec" })).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Checklist" })).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Plan" })).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Trace" })).toBeDefined();
+  });
+
+  it("opens tech-spec.md artifact when Tech Spec button is clicked", () => {
+    const freshOnOpenArtifact = vi.fn();
+    const workspace = makePivanWorkspaceWithTasks([
+      makeTaskSummary({
+        id: "T653",
+        slug: "task-card-tech-spec-file-button",
+        path: "/ws/epics/E0007/T653-task-card-tech-spec-file-button",
+        hasTechSpec: true,
+        statusText: "🟡 In progress",
+        progressText: "50%",
+        progressPercent: 50,
+      }),
+    ]);
+
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={freshOnOpenArtifact}
+      />,
+    );
+
+    const card = screen.getByText("task-card-tech-spec-file-button").closest("article")!;
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    fireEvent.click(within(detail).getByRole("button", { name: "Tech Spec" }));
+    expect(freshOnOpenArtifact).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/ws/epics/E0007/T653-task-card-tech-spec-file-button" }),
+      "tech-spec.md",
+    );
+  });
+
   it("surfaces completed multi-repo PR and CI evidence in a dedicated Details section", () => {
     const task = makeTaskSummary({
       id: "T643",

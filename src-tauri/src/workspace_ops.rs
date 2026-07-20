@@ -1691,6 +1691,8 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
         let (id, slug) = split_prefixed_name(&file_name, '-');
         let checklist_path = task_path.join("checklist.md");
         let has_checklist = checklist_path.exists();
+        let tech_spec_path = task_path.join("tech-spec.md");
+        let has_tech_spec = tech_spec_path.is_file();
         let (status_text, progress_text, progress_percent) = if has_checklist {
             read_task_status(&checklist_path)
         } else {
@@ -1726,6 +1728,7 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
             slug,
             path: task_path.display().to_string(),
             has_checklist,
+            has_tech_spec,
             status_text,
             progress_text,
             progress_percent,
