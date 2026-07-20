@@ -12,10 +12,11 @@ This is the required E0007 pre-read for Pivan tasks. It is intentionally short: 
    scripts/prepare_dev_checkout.sh
    ```
    `pivan-harness task-worktree` owns Git worktree creation and lifecycle. The repository-local preparation script only installs/checks Pivan development dependencies in the selected checkout.
-3. Check [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml) before claiming guardrails passed. Mirror relevant jobs locally where practical.
-4. Keep the final task phase as E0007 smoke evidence. Visual changes need a saved screenshot path; docs-only/non-visual changes need an explicit screenshot-not-applicable reason plus alternate evidence.
-5. Before close, decide release-note impact using [`release-notes.md`](release-notes.md). Add a fragment under `release-notes/unreleased/` when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs.
-6. Commit reviewed repo deliverables on the task branch, open/update the PR with the harness-owned `pivan-harness task-pr --repo <source-worktree>` helper, and record PR/validation/smoke evidence in task state.
+3. For tasks touching `src-tauri/workspace-scaffold/**` or scaffold-drift behavior, follow the source-first/workspace-second sequence in [`agent-task-workflow.md#scaffold-owned-workspace-files`](agent-task-workflow.md#scaffold-owned-workspace-files) before patching any selected workspace.
+4. Check [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml) before claiming guardrails passed. Mirror relevant jobs locally where practical.
+5. Keep the final task phase as E0007 smoke evidence. Visual changes need a saved screenshot path; docs-only/non-visual changes need an explicit screenshot-not-applicable reason plus alternate evidence.
+6. Before close, decide release-note impact using [`release-notes.md`](release-notes.md). Add a fragment under `release-notes/unreleased/` when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs.
+7. Commit reviewed repo deliverables on the task branch, open/update the PR with the harness-owned `pivan-harness task-pr --repo <source-worktree>` helper, and record PR/validation/smoke evidence in task state.
 
 ## What the app is
 
@@ -33,18 +34,18 @@ For the public product overview (positioning, the five-step product loop, operat
 
 ## Read-on-demand map
 
-| If you are touching / verifying...                                                               | Read                                                                                                |
-| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| Code location, ownership boundaries, app surfaces, workspace model, Pi session shell structure   | [`agent-codebase-guide.md`](agent-codebase-guide.md)                                                |
-| Guided Create task intake, questionnaire widgets/protocol, prompt templates, task association    | [`agent-codebase-guide.md`](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing) |
-| Worktree setup, validation, dev launch, PR, release-note, and smoke evidence flow                | [`agent-task-workflow.md`](agent-task-workflow.md)                                                  |
-| Redux slices, selectors, action naming, A13/A14/A15 state rules, action log, watcher performance | [`state-architecture.md`](state-architecture.md)                                                    |
-| Retained local harness Check errors, JSONL schema, path, and recovery semantics                  | [`local-ci-history.md`](local-ci-history.md)                                                        |
-| Pi RPC events, file watcher routes, native git sync, removed runtime paths                       | [`integration-event-sources.md`](integration-event-sources.md)                                      |
-| Bridge commands, dev/prod smoke, memory-retention diagnostics, screenshot capture contract       | [`dev-bridge.md`](dev-bridge.md)                                                                    |
-| Release-note fragment requirements and release-cut runbook                                       | [`release-notes.md`](release-notes.md)                                                              |
-| Blank window, HMR storms, cursor jumps, stale ports/processes, recurring Pi RPC gotchas          | [`gotchas.md`](gotchas.md)                                                                          |
-| Current CI source of truth                                                                       | [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml)                                         |
+| If you are touching / verifying...                                                                               | Read                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Code location, ownership boundaries, app surfaces, workspace model, Pi session shell structure                   | [`agent-codebase-guide.md`](agent-codebase-guide.md)                                                |
+| Guided Create task intake, questionnaire widgets/protocol, prompt templates, task association                    | [`agent-codebase-guide.md`](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing) |
+| Worktree setup, scaffold-owned workspace flow, validation, dev launch, PR, release-note, and smoke evidence flow | [`agent-task-workflow.md`](agent-task-workflow.md)                                                  |
+| Redux slices, selectors, action naming, A13/A14/A15 state rules, action log, watcher performance                 | [`state-architecture.md`](state-architecture.md)                                                    |
+| Retained local harness Check errors, JSONL schema, path, and recovery semantics                                  | [`local-ci-history.md`](local-ci-history.md)                                                        |
+| Pi RPC events, file watcher routes, native git sync, removed runtime paths                                       | [`integration-event-sources.md`](integration-event-sources.md)                                      |
+| Bridge commands, dev/prod smoke, memory-retention diagnostics, screenshot capture contract                       | [`dev-bridge.md`](dev-bridge.md)                                                                    |
+| Release-note fragment requirements and release-cut runbook                                                       | [`release-notes.md`](release-notes.md)                                                              |
+| Blank window, HMR storms, cursor jumps, stale ports/processes, recurring Pi RPC gotchas                          | [`gotchas.md`](gotchas.md)                                                                          |
+| Current CI source of truth                                                                                       | [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml)                                         |
 
 ## Hot code ownership map
 

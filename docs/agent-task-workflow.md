@@ -17,6 +17,16 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
 5. **Run final smoke evidence** before close. Visual changes need a targeted screenshot path; docs-only/non-visual changes need `Screenshot: not applicable — <reason>` plus alternate evidence.
 6. **Commit, push, and open/update the PR** with the task backlink, summary, validation, smoke evidence, release-note decision, CI/check state, and remaining gates.
 
+## Scaffold-owned workspace files
+
+Tasks that touch `src-tauri/workspace-scaffold/**`, the embedded scaffold manifest, or startup/About scaffold-drift behavior use a source-first sequence. The selected maintained workspace for this flow is `/Users/eyeone/IdeaProjects/km-repo-tasks`; do not generalize the task into multi-workspace synchronization.
+
+1. **Audit first from the GUI task worktree.** Run `python3 scripts/check_workspace_scaffold_drift.py --workspace-root /Users/eyeone/IdeaProjects/km-repo-tasks --scaffold-root src-tauri/workspace-scaffold` before editing, and record whether required drift is zero or classified.
+2. **Fix the `repohub-gui` source baseline first.** Update scaffold/runtime source, docs, tests, and release-note fragments on the GUI task branch and PR. Do not patch the selected workspace as the source of truth before the GUI scaffold/source change is reviewed.
+3. **Update the selected workspace second only when needed.** If the audited change requires `/Users/eyeone/IdeaProjects/km-repo-tasks` to align with the new scaffold or policy, use a separate `km-repo-tasks` task worktree, branch, commit, and PR. The workspace PR body must point back to the GUI source PR and say why workspace alignment is required.
+4. **Rerun drift after source/workspace changes.** Record the final drift-script output. Required drift must be zero or explicitly classified; workspace-only extras and seeded fixture variance remain informational.
+5. **Handoff install/rebuild guidance explicitly.** A released unified installer/reinstall is required when normal operators need installer-managed runtime/scripts, launcher behavior, packaged harness behavior, or a new embedded scaffold baseline. For local verification of source/app scaffold changes without a release, use the repo-local `install-prod.sh`/`launch-prod.sh` rebuild/relaunch flow. Docs-only or workspace-only policy changes require no install action.
+
 ## Worktree guardrails
 
 `pivan-harness task-worktree` resolves primary clones from `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<normalized-repo>` and creates or verifies `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main` for GUI, workspace, and arbitrary cataloged repositories. It refuses unsafe primary state, normalizes path segments collision-safely, creates `.metadata_never_index` at the canonical root and repository parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/worktree facts. `scripts/task_worktree.sh` is the repo-local GUI compatibility wrapper. Existing legacy roots are scanned only for bounded migration/cleanup.
