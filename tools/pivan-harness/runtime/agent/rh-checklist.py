@@ -91,9 +91,9 @@ def verify(path: Path) -> list[str]:
     is_root_checklist = path.name == "checklist.md" and not re.fullmatch(r"v\d+", path.parent.name)
     if is_root_checklist:
         for line_no, line in enumerate(lines, 1):
-            if re.search(r"\[v\d+\s+(?:plan|trace)\]\((?:\./)?(?:plan|trace)\.md\)", line):
+            if re.search(r"\[v\d+(?:\s+|/)(?:plan|trace)\]\((?:\./)?(?:plan|trace)\.md\)", line):
                 violations.append(
-                    f"R16: Stale versioned root nav label on line {line_no} (use 'plan'/'trace', not 'vN plan'/'vN trace')"
+                    f"R16: Stale versioned root nav label on line {line_no} (use 'plan'/'trace', not 'vN plan'/'vN/plan' labels)"
                 )
 
     # R4: Epic and Progress metadata

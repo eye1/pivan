@@ -39,8 +39,8 @@ def write_workspace_skeleton(ws: Path) -> None:
     (epic / "INDEX.md").write_text(
         "← [README](../../README.md)\n\n"
         "# E9999 Test Epic — Task Index\n\n"
-        "| # | Slug | Checklist | Progress | Status |\n"
-        "|---|---|---|---|---|\n"
+        "| # | Slug | Progress | Status |\n"
+        "|---|---|---|---|\n"
     )
     (epic / "epic.md").write_text("# E9999 Test Epic\n\n**Status:** 🟡 In progress\n")
     (ws / "README.md").write_text(

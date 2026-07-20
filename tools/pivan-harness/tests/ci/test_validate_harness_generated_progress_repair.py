@@ -57,8 +57,8 @@ def write_index(epic: Path, rows: list[str]) -> None:
     epic.joinpath("INDEX.md").write_text(
         f"{LEFT} [README](../../README.md)\n\n"
         f"# {epic.name} {DASH} Task Index\n\n"
-        "| # | Slug | Checklist | Progress | Status |\n"
-        "|---|---|---|---|---|\n"
+        "| # | Slug | Progress | Status |\n"
+        "|---|---|---|---|\n"
         + "\n".join(rows)
         + "\n"
     )
@@ -119,13 +119,13 @@ def prepare_workspace(tmp_path: Path) -> Path:
     write_checklist(epic, "T001-one", "E9999-test-epic", f"{YELLOW} In progress", bar(10))
     write_index(
         epic,
-        [f"| T001 | [one](T001-one/checklist.md) | root | {bar(10)} | {YELLOW} In progress |"],
+        [f"| T001 | [one](T001-one/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
     )
     other = ws / "epics" / "E9998-other-epic"
     write_checklist(other, "T001-other", "E9998-other-epic", f"{YELLOW} In progress", bar(10))
     write_index(
         other,
-        [f"| T001 | [other](T001-other/checklist.md) | root | {bar(0)} | {YELLOW} Not started |"],
+        [f"| T001 | [other](T001-other/checklist.md) | {bar(0)} | {YELLOW} Not started |"],
     )
     init_git(ws)
     return ws

@@ -19,10 +19,12 @@ from pathlib import Path
 ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 EPICS = ROOT / "epics"
 
+TASK_TABLE_HEADER = "| # | Slug | Progress | Status |"
+TASK_TABLE_SEPARATOR = "|---|---|---|---|"
 TASK_TABLE_HEADER_RE = re.compile(
-    r"^\|\s*#\s*\|\s*(?:Slug|Task)\s*\|\s*(?:Checklist|Versions)\s*\|\s*Progress\s*\|\s*Status\s*\|\s*$"
+    r"^\|\s*#\s*\|\s*(?:Slug|Task)\s*\|\s*(?:(?:Checklist|Versions)\s*\|\s*)?Progress\s*\|\s*Status\s*\|\s*$"
 )
-TASK_TABLE_SEPARATOR_RE = re.compile(r"^\|\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*){4}\|\s*$")
+TASK_TABLE_SEPARATOR_RE = re.compile(r"^\|\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*){3,4}\|\s*$")
 TASK_DIR_RE = re.compile(r"^(T\d{3,4})-")
 TASK_ROW_RE = re.compile(r"^\|\s*(T\d{3,4})\s*\|")
 STATUS_EMOJIS = "✅🟡🔴🔵⛔❌📋❓"
@@ -33,17 +35,13 @@ class ExpectedTask:
     task_id: str
     task_dir: Path
     slug: str
-    checklist_cell: str
     slug_link: str
     progress_bar: str
     status: str
 
     @property
     def row(self) -> str:
-        return (
-            f"| {self.task_id} | {self.slug_link} | {self.checklist_cell} | "
-            f"{self.progress_bar} | {self.status} |"
-        )
+        return f"| {self.task_id} | {self.slug_link} | {self.progress_bar} | {self.status} |"
 
 
 @dataclass(frozen=True)
@@ -52,7 +50,7 @@ class IndexRow:
     line_no: int
     line: str
     slug_cell: str
-    checklist_cell: str
+    legacy_checklist_cell: str | None
     progress_cell: str
     status_cell: str
 
@@ -145,7 +143,6 @@ def expected_task(task_dir: Path) -> ExpectedTask | None:
         task_id=task_id,
         task_dir=task_dir,
         slug=slug,
-        checklist_cell="root",
         slug_link=f"[{slug}]({checklist_href})",
         progress_bar=progress_bar,
         status=status,
@@ -174,6 +171,16 @@ def parse_index_rows(index_path: Path) -> tuple[list[str], int, int, dict[str, I
     header_idx, table_end = find_task_table_bounds(lines, index_path)
     rows: dict[str, IndexRow] = {}
     issues: list[Issue] = []
+    header_cells = split_table_cells(lines[header_idx])
+    if header_cells != ["#", "Slug", "Progress", "Status"]:
+        issues.append(
+            Issue(
+                "TASK_TABLE_SHAPE_MISMATCH",
+                index_path.parent.name,
+                "-",
+                "expected='| # | Slug | Progress | Status |'",
+            )
+        )
     for idx in range(header_idx + 2, table_end):
         line = lines[idx]
         match = TASK_ROW_RE.match(line.strip())
@@ -181,7 +188,20 @@ def parse_index_rows(index_path: Path) -> tuple[list[str], int, int, dict[str, I
             continue
         task_id = match.group(1)
         cells = split_table_cells(line)
-        if len(cells) < 5:
+        if len(cells) == 4:
+            slug_cell, progress_cell, status_cell = cells[1], cells[2], cells[3]
+            legacy_checklist_cell = None
+        elif len(cells) == 5:
+            slug_cell, legacy_checklist_cell, progress_cell, status_cell = cells[1], cells[2], cells[3], cells[4]
+            issues.append(
+                Issue(
+                    "TASK_TABLE_SHAPE_MISMATCH",
+                    index_path.parent.name,
+                    task_id,
+                    f"line={idx + 1} legacy_checklist_cell={legacy_checklist_cell!r}",
+                )
+            )
+        else:
             issues.append(
                 Issue("MALFORMED_ROW", index_path.parent.name, task_id, f"line={idx + 1}")
             )
@@ -195,10 +215,10 @@ def parse_index_rows(index_path: Path) -> tuple[list[str], int, int, dict[str, I
             task_id=task_id,
             line_no=idx + 1,
             line=line,
-            slug_cell=cells[1],
-            checklist_cell=cells[2],
-            progress_cell=cells[3],
-            status_cell=cells[4],
+            slug_cell=slug_cell,
+            legacy_checklist_cell=legacy_checklist_cell,
+            progress_cell=progress_cell,
+            status_cell=status_cell,
         )
     return lines, header_idx, table_end, rows, issues
 
@@ -250,15 +270,6 @@ def audit_epic(
                     f"slug_found={row.slug_cell!r} slug_expected={task.slug_link!r}",
                 )
             )
-        if row.checklist_cell != task.checklist_cell:
-            issues.append(
-                Issue(
-                    "VERSION_LINK_MISMATCH",
-                    epic_dir.name,
-                    task_id,
-                    f"checklist_found={row.checklist_cell!r} checklist_expected={task.checklist_cell!r}",
-                )
-            )
         if row.progress_cell != task.progress_bar:
             issues.append(
                 Issue(
@@ -295,7 +306,10 @@ def repair_epic(epic_dir: Path) -> bool:
     expected = expected_tasks(epic_dir)
     lines, header_idx, table_end, _, _ = parse_index_rows(index_path)
     canonical_rows = [task.row for _, task in sorted(expected.items(), key=lambda item: task_sort_key(item[0]))]
-    repaired = lines[: header_idx + 2] + canonical_rows + lines[table_end:]
+    repaired = lines[:]
+    repaired[header_idx] = TASK_TABLE_HEADER
+    repaired[header_idx + 1] = TASK_TABLE_SEPARATOR
+    repaired = repaired[: header_idx + 2] + canonical_rows + repaired[table_end:]
     if repaired == lines:
         return False
     index_path.write_text("\n".join(repaired) + "\n")

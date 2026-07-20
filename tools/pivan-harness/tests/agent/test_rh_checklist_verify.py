@@ -64,6 +64,14 @@ def test_rejects_versioned_root_nav_labels():
     assert "Stale versioned root nav label" in stderr
 
 
+def test_rejects_slash_form_versioned_root_nav_labels():
+    content = VALID.replace("[plan](plan.md)", "[v1/plan](plan.md)").replace("[trace](trace.md)", "[v1/trace](trace.md)")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R16" in stderr
+    assert "Stale versioned root nav label" in stderr
+
+
 def test_rejects_completed_whats_left_phase_with_unchecked_phase_items():
     content = VALID.replace("- [ ] Add tests", "- [x] Add tests")
     content = content.replace("- [ ] Phase 2 — Build", "- [x] Phase 2 — Build")

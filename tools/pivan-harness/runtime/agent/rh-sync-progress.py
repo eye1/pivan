@@ -21,17 +21,19 @@ from typing import Optional
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = WORKSPACE / "README.md"
 
-# INDEX.md column layout: | # | Slug | Checklist | Progress | Status |
-# The Slug cell links to the root checklist.md; the Checklist cell is a plain
-# root-layout marker so each row has only one checklist link.
-#                                  1    2       3           4          5
-COL_CHECKLIST = 3
-COL_PROGRESS = 4
-COL_STATUS = 5
+# INDEX.md column layout: | # | Slug | Progress | Status |
+# The Slug cell links to the root checklist.md; no separate Checklist/Versions
+# marker column is emitted. Older five-column tables are accepted as migration
+# input and rewritten to this four-column shape.
+#                              1    2       3          4
+COL_PROGRESS = 3
+COL_STATUS = 4
+TASK_TABLE_HEADER = "| # | Slug | Progress | Status |"
+TASK_TABLE_SEPARATOR = "|---|---|---|---|"
 TASK_TABLE_HEADER_RE = re.compile(
-    r"^\|\s*#\s*\|\s*Slug\s*\|\s*(?:Checklist|Versions)\s*\|\s*Progress\s*\|\s*Status\s*\|\s*$"
+    r"^\|\s*#\s*\|\s*Slug\s*\|\s*(?:(?:Checklist|Versions)\s*\|\s*)?Progress\s*\|\s*Status\s*\|\s*$"
 )
-TASK_TABLE_SEPARATOR_RE = re.compile(r"^\|\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*){4}\|\s*$")
+TASK_TABLE_SEPARATOR_RE = re.compile(r"^\|\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*){3,4}\|\s*$")
 TASK_ROW_RE = re.compile(r"^\|\s*(T\d{3,})\s*\|")
 
 
@@ -233,7 +235,53 @@ def format_task_index_row(
         raise ValueError(f"No checklist.md found for {task_id}")
     slug = task_dir.name.split("-", 1)[1] if "-" in task_dir.name else task_dir.name
     checklist_link = f"{task_dir.name}/checklist.md"
-    return f"| {task_id} | [{slug}]({checklist_link}) | root | {progress_bar} | {status_line} |"
+    return f"| {task_id} | [{slug}]({checklist_link}) | {progress_bar} | {status_line} |"
+
+
+def split_table_cells(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def normalize_task_index_row_shape(line: str) -> tuple[str, bool]:
+    """Return a four-column task row, dropping legacy Checklist/Versions cells."""
+    cells = split_table_cells(line)
+    if len(cells) == 5 and re.fullmatch(r"T\d{3,}", cells[0]):
+        return f"| {cells[0]} | {cells[1]} | {cells[3]} | {cells[4]} |", True
+    return line, False
+
+
+def canonicalize_task_table_shape(lines: list[str]) -> tuple[list[str], bool]:
+    """Rewrite the task table header/separator and old rows to four columns."""
+    header_idx, table_end_idx = find_task_table_bounds(lines)
+    result = list(lines)
+    changed = False
+    if result[header_idx] != TASK_TABLE_HEADER:
+        result[header_idx] = TASK_TABLE_HEADER
+        changed = True
+    if result[header_idx + 1] != TASK_TABLE_SEPARATOR:
+        result[header_idx + 1] = TASK_TABLE_SEPARATOR
+        changed = True
+    for idx in range(header_idx + 2, table_end_idx):
+        normalized, row_changed = normalize_task_index_row_shape(result[idx])
+        if row_changed:
+            result[idx] = normalized
+            changed = True
+    return result, changed
+
+
+def replace_task_row(lines: list[str], task_id: str, row: str) -> tuple[list[str], bool]:
+    """Replace an existing task row with the canonical row string."""
+    result = []
+    changed = False
+    row_key = f"| {task_id} |"
+    for line in lines:
+        if row_key in line and line.strip().startswith("|"):
+            if line != row:
+                changed = True
+            result.append(row)
+        else:
+            result.append(line)
+    return result, changed
 
 
 def find_task_table_bounds(lines: list[str]) -> tuple[int, int]:
@@ -451,21 +499,23 @@ def main() -> None:
     index_lines, table_repaired = repair_index_table(index_lines)
     if table_repaired:
         print("  INDEX.md: repaired blank-line table break")
-    index_lines, row_changed = update_row(
-        index_lines, f"| {task_id} |",
-        {COL_CHECKLIST: "root", COL_PROGRESS: task_progress_bar, COL_STATUS: task_status}
-    )
+    try:
+        index_lines, shape_repaired = canonicalize_task_table_shape(index_lines)
+        task_row = format_task_index_row(task_dir, task_id, task_progress_bar, task_status)
+        index_lines, row_changed = replace_task_row(index_lines, task_id, task_row)
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
     index_lines, status_removed = remove_status_lines(index_lines)
     row_inserted = False
-    if not row_changed:
+    if not row_changed and not any(line == task_row for line in index_lines):
         try:
-            task_row = format_task_index_row(task_dir, task_id, task_progress_bar, task_status)
             index_lines, row_inserted = insert_task_row(index_lines, task_id, task_row)
         except ValueError as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
 
-    if row_changed or row_inserted or table_repaired or status_removed:
+    if row_changed or row_inserted or table_repaired or status_removed or shape_repaired:
         index_path.write_text("\n".join(index_lines) + "\n")
         if status_removed:
             print("  INDEX.md: removed deprecated epic status line")

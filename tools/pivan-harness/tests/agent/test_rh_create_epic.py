@@ -121,7 +121,7 @@ class TestCreateEpic(unittest.TestCase):
             self.assertTrue((epic / "epic.md").is_file())
             self.assertEqual(
                 (epic / "INDEX.md").read_text(encoding="utf-8").splitlines()[-2:],
-                ["| # | Slug | Checklist | Progress | Status |", "|---|---|---|---|---|"],
+                ["| # | Slug | Progress | Status |", "|---|---|---|---|"],
             )
             readme = (ws / "README.md").read_text(encoding="utf-8")
             self.assertIn("| [E0001-new-epic](epics/E0001-new-epic/INDEX.md) | □□□□□□□□□□   0% | 🟡 In progress | 0 done |", readme)
@@ -267,7 +267,7 @@ class TestCreateEpic(unittest.TestCase):
                         "epic = other / 'epics' / 'E0001-other-epic'",
                         "epic.mkdir(parents=True)",
                         "(epic / 'epic.md').write_text('← [README](../../README.md)\\n\\n# Epic — Other Epic\\n\\n**Status:** 🟡 In progress\\n', encoding='utf-8')",
-                        "(epic / 'INDEX.md').write_text('← [README](../../README.md)\\n\\n# E0001 Other Epic — Task Index\\n\\n| # | Slug | Checklist | Progress | Status |\\n|---|---|---|---|---|\\n', encoding='utf-8')",
+                        "(epic / 'INDEX.md').write_text('← [README](../../README.md)\\n\\n# E0001 Other Epic — Task Index\\n\\n| # | Slug | Progress | Status |\\n|---|---|---|---|\\n', encoding='utf-8')",
                         "readme = other / 'README.md'",
                         "readme.write_text(readme.read_text(encoding='utf-8') + '| [E0001-other-epic](epics/E0001-other-epic/INDEX.md) | □□□□□□□□□□   0% | 🟡 In progress | 0 done |\\n', encoding='utf-8')",
                         "subprocess.run(['git', 'add', '.'], cwd=other, check=True)",

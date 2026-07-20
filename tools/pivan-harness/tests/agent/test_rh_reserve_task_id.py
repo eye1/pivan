@@ -16,7 +16,7 @@ SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-reserve-task-id.py"
 def make_epic(tmp: str) -> Path:
     epic = Path(tmp) / "E9999-test-epic"
     epic.mkdir(parents=True)
-    (epic / "INDEX.md").write_text("| # | Task | Checklist | Progress | Status |\n|---|---|---|---|---|\n")
+    (epic / "INDEX.md").write_text("| # | Task | Progress | Status |\n|---|---|---|---|\n")
     return epic
 
 
@@ -50,9 +50,9 @@ class TestReserveTaskId(unittest.TestCase):
             epic = make_epic(tmp)
             (epic / "T001-existing" ).mkdir(parents=True)
             (epic / "INDEX.md").write_text(
-                "| # | Task | Checklist | Progress | Status |\n"
-                "|---|---|---|---|---|\n"
-                "| T002 | [indexed](T002-indexed) | root | 0% | 🟡 Not started |\n"
+                "| # | Task | Progress | Status |\n"
+                "|---|---|---|---|\n"
+                "| T002 | [indexed](T002-indexed) | 0% | 🟡 Not started |\n"
             )
 
             result = run_reserve(epic, "next-task")
@@ -79,10 +79,10 @@ class TestReserveTaskId(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             epic = make_epic(tmp)
             (epic / "INDEX.md").write_text(
-                "| # | Task | Checklist | Progress | Status |\n"
-                "|---|---|---|---|---|\n"
-                "| T007 | [one](T007-one) | root | 0% | 🟡 Not started |\n"
-                "| T007 | [two](T007-two) | root | 0% | 🟡 Not started |\n"
+                "| # | Task | Progress | Status |\n"
+                "|---|---|---|---|\n"
+                "| T007 | [one](T007-one) | 0% | 🟡 Not started |\n"
+                "| T007 | [two](T007-two) | 0% | 🟡 Not started |\n"
             )
 
             result = run_reserve(epic, "new-task")
