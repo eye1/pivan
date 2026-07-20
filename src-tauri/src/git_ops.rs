@@ -1285,7 +1285,12 @@ fn is_root_task_state_path(rel: &str) -> bool {
         && parts[2].starts_with('T')
         && matches!(
             parts[3],
-            "checklist.md" | "plan.md" | "trace.md" | "kanban.json" | "friction.md"
+            "checklist.md"
+                | "plan.md"
+                | "trace.md"
+                | "kanban.json"
+                | "friction.md"
+                | "tech-spec.md"
         )
 }
 
@@ -2724,6 +2729,16 @@ mod tests {
         ));
         assert!(!is_harness_path("repohub-gui/src/App.tsx"));
         assert!(!is_harness_path("repos/km-payment/src/index.ts"));
+        assert!(is_harness_path(
+            "epics/E0007-repohub-gui/T111-task/tech-spec.md"
+        ));
+        assert!(!is_harness_path("epics/E0007-repohub-gui/tech-spec.md"));
+        assert!(!is_harness_path(
+            "epics/E0007-repohub-gui/T111-task/content/tech-spec.md"
+        ));
+        assert!(!is_harness_path(
+            "epics/E0007-repohub-gui/T111-task/tech-spec-draft.md"
+        ));
     }
 
     #[test]
@@ -2786,6 +2801,38 @@ mod tests {
                 "README.md".to_string(),
                 "epics/E0007-repohub-gui/T122-task/trace.md".to_string()
             ]
+        );
+    }
+
+    #[test]
+    fn test_harness_status_paths_for_cleanup_selects_dirty_tech_spec() {
+        let status = vec![
+            " M epics/E0007-repohub-gui/T650-task/tech-spec.md".to_string(),
+            " M epics/E0007-repohub-gui/T650-task/content/tech-spec.md".to_string(),
+            " M repohub-gui/docs/tech-spec.md".to_string(),
+        ];
+
+        let selected = harness_status_paths_for_cleanup(&status);
+
+        assert_eq!(
+            selected,
+            vec!["epics/E0007-repohub-gui/T650-task/tech-spec.md".to_string()]
+        );
+    }
+
+    #[test]
+    fn test_eligible_status_paths_for_sync_selects_pending_tech_spec() {
+        let status = vec![
+            " M epics/E0007-repohub-gui/T650-task/tech-spec.md".to_string(),
+            " M epics/E0007-repohub-gui/T650-task/content/tech-spec.md".to_string(),
+        ];
+        let pending = HashSet::from(["epics/E0007-repohub-gui/T650-task/tech-spec.md".to_string()]);
+
+        let selected = eligible_status_paths_for_sync(&status, &pending);
+
+        assert_eq!(
+            selected,
+            vec!["epics/E0007-repohub-gui/T650-task/tech-spec.md".to_string()]
         );
     }
 

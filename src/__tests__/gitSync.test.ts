@@ -30,6 +30,12 @@ describe("gitSync path classification", () => {
         ROOT,
       ).className,
     ).toBe("harness");
+    expect(
+      classifyGitSyncPath(
+        `${ROOT}/epics/E0007-repohub-gui/T650-tech-spec-harness-autocommit/tech-spec.md`,
+        ROOT,
+      ).className,
+    ).toBe("harness");
   });
 
   it("keeps reviewed deliverables out of direct-to-main harness sync", () => {
@@ -66,6 +72,30 @@ describe("gitSync path classification", () => {
     ).toBe("ignored");
     expect(classifyGitSyncPath(`/other/file.ts`, ROOT).className).toBe("ignored");
     expect(classifyGitSyncPath(ROOT, ROOT).className).toBe("ignored");
+  });
+
+  it("rejects non-root tech-spec paths from harness classification", () => {
+    // epic-level tech-spec.md is not a root task artifact
+    expect(
+      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/tech-spec.md`, ROOT).className,
+    ).toBe("workspace");
+
+    // content/ subdirectory is reviewed deliverable, not operational state
+    expect(
+      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T650-task/content/tech-spec.md`, ROOT)
+        .className,
+    ).toBe("workspace");
+
+    // differently named spec files are not operational state
+    expect(
+      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T650-task/tech-spec-draft.md`, ROOT)
+        .className,
+    ).toBe("workspace");
+
+    // source-repository specs are not operational state
+    expect(classifyGitSyncPath(`${ROOT}/repohub-gui/docs/tech-spec.md`, ROOT).className).toBe(
+      "workspace",
+    );
   });
 
   it("treats deleted or missing path strings as classifiable without filesystem access", () => {
