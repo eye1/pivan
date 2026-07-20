@@ -85,6 +85,17 @@ def verify(path: Path) -> list[str]:
             allowed = ", ".join(sorted(VALID_STATUSES))
             violations.append(f"R3: Status invalid (expected one of: {allowed})")
 
+    # R16: Root-layout checklist navigation must not show stale versioned labels.
+    # Historical vN task-state folders are retired for active task state; root
+    # plan.md/trace.md links should render as plain "plan" and "trace".
+    is_root_checklist = path.name == "checklist.md" and not re.fullmatch(r"v\d+", path.parent.name)
+    if is_root_checklist:
+        for line_no, line in enumerate(lines, 1):
+            if re.search(r"\[v\d+\s+(?:plan|trace)\]\((?:\./)?(?:plan|trace)\.md\)", line):
+                violations.append(
+                    f"R16: Stale versioned root nav label on line {line_no} (use 'plan'/'trace', not 'vN plan'/'vN trace')"
+                )
+
     # R4: Epic and Progress metadata
     meta_block = []
     in_meta = False

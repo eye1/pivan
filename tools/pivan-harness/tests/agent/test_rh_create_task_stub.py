@@ -95,7 +95,7 @@ def create_remote_task_one_script(remote: Path, marker: Path, task_id: str = "T0
           cat > epics/E9999-test-epic/{task_dir}/checklist.md <<'EOF'
         # Task {task_id} — Other Task
         ← [E9999-test-epic](../../INDEX.md)
-        → [v1 plan](plan.md) · [v1 trace](trace.md)
+        → [plan](plan.md) · [trace](trace.md)
 
         ## Status: 🟡 Not started
         **Epic:** E9999-test-epic

@@ -37,7 +37,7 @@ def canonical_kanban():
             "attempt": 1,
             "controller": "test",
             "taskPath": "/ws/task",
-            "version": "v1",
+            "version": None,
             "piSession": None,
             "piSessionName": None,
             "piSessionPath": None,
@@ -63,19 +63,18 @@ class TestKanbanSessionTransition(unittest.TestCase):
         (root / "README.md").write_text("# Fixture workspace\n")
         epic = root / "epics" / "E9999-fixture"
         task = epic / "T999-fixture"
-        v1 = task / "v1"
-        v1.mkdir(parents=True)
+        task.mkdir(parents=True)
         (epic / "INDEX.md").write_text(
             "# Fixture\n\n"
             "| # | Slug | Checklist | Progress | Status |\n"
             "|---|---|---|---|---|\n"
-            "| T999 | [fixture](T999-fixture/checklist.md) | [checklist](T999-fixture/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |\n"
+            "| T999 | [fixture](T999-fixture/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |\n"
         )
-        (v1 / "checklist.md").write_text(
+        (task / "checklist.md").write_text(
             "# Task T999 — Fixture\n\n## Status: ✅ Done\n**Progress:** ██████████ 100%\n"
         )
-        (v1 / "kanban.json").write_text(json.dumps(canonical_kanban(), indent=2) + "\n")
-        return v1
+        (task / "kanban.json").write_text(json.dumps(canonical_kanban(), indent=2) + "\n")
+        return task
 
     def run_transition(self, v1: Path, phase: str, *extra: str):
         return subprocess.run(

@@ -89,7 +89,7 @@ def make_workspace(
             "# Epic — Task Index\n\n"
             "| # | Slug | Checklist | Progress | Status |\n"
             "|---|---|---|---|---|\n"
-            "| T999 | [fixture](T999-fixture/checklist.md) | [checklist](T999-fixture/checklist.md) | ■■■■■■■■■□  90% | 🟡 In progress |\n"
+            "| T999 | [fixture](T999-fixture/checklist.md) | root | ■■■■■■■■■□  90% | 🟡 In progress |\n"
         )
     (v1 / "checklist.md").write_text(
         CHECKLIST.format(status=status, progress=progress, phase_box=phase_box)

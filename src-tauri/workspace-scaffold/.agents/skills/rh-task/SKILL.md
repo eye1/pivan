@@ -12,7 +12,7 @@ description: >
 
 # rh-task — Pivan task workflow
 
-Canonical task state lives in `plan.md`, `trace.md`, `checklist.md`, and task-local `friction.md` when retrospective findings exist. Read to resume; write to persist. This skill replaces the former operational task command docs.
+Canonical task state lives in `plan.md`, `trace.md`, `checklist.md`, applicable `tech-spec.md`, and task-local `friction.md` when retrospective findings exist. Read to resume; write to persist. This skill replaces the former operational task command docs.
 
 ## Helper refs — read on demand
 
@@ -31,7 +31,7 @@ Activation steps:
 1. Resolve any explicit previous active task for this session. Before switching away, run the task-state sweep for that task and then delete that task's `.lock`. Do not infer the previous active task from same-owner locks alone.
 2. Find `TNNN-*/` within the active epic, unless the exact task path is already known.
 3. Lock the task with `pivan-harness lock <task>/.lock`. Do not skip this even if the lock appears to be yours; the script refreshes timestamp state.
-4. Read root `checklist.md`, `plan.md`, and `trace.md`; these are the only active task-state artifacts.
+4. Read root task state. For repo-changing implementation tasks with an applicable `tech-spec.md`, read `checklist.md` plus `tech-spec.md` as the primary coder execution packet; on resume also read the latest relevant `trace.md` delta. Open `plan.md` and broader repo docs on demand when the packet references them or a decision requires omitted rationale/constraints. If no technical specification exists because the task is exempt or predates the procedure, read the existing `checklist.md`/`plan.md`/`trace.md` path.
 5. If `epics/E000N-<epic>/repos.md` exists, read it in full. It is the per-epic repo router.
 6. If the task references shared artifacts, inspect the epic-level `content/` folder for relevant references.
 7. Print a brief current-state summary, then execute the next unfinished checklist/plan item unless a real gate blocks.
@@ -69,6 +69,7 @@ Minimum sync expectation:
 - `trace.md` — concise deltas: outcome/decision, current state, validation, next step.
 - `friction.md` — retrospective friction/learning findings only, created/updated when Step 0 finds something to record.
 - `checklist.md` — current `## 👉 What's left`, phase rows, blockers, outputs, and progress. Historical narrative belongs in `trace.md`.
+- `tech-spec.md` — for applicable implementation tasks, update before phase completion or handoff when repository evidence materially changes the technical contract; minor local adaptations can wait for the next normal task-state update.
 - `plan.md` — update only when the intended approach or scope materially changes.
 
 After completing a named phase, mark all matching phase checklist items `[x]`, then run `pivan-harness checklist verify <path>`. Do not proceed with unchecked items from a completed phase.
@@ -116,6 +117,10 @@ Execution defaults:
 - Use QA when validation/smoke is the durable current state, a selected QA/manual-smoke gate exists, or validation/smoke fails and needs visible routing. Avoid artificial QA churn for instantaneous local validation with no durable wait, gate, or failure.
 - After implementation, report repos changed, branches, targets, PRs, and validation. In dispatcher-managed Kanban runs, after merge, update each affected `repositories[].pullRequests[]` record with its merged state and final CI/check summary.
 - For harness/control repo or protocol-file changes, completion evidence must include relevant harness CI/guardrails green on the PR head or merged commit unless an explicit operator-approved bypass is recorded.
+
+### Bounded implementation deviation
+
+For tasks with a technical specification, the coder may deviate from proposed files, functions, pseudocode, or local design when repository evidence shows a safer, simpler, or more correct implementation and the change stays within the task goal, scope, acceptance criteria, policy gates, and safety constraints. Record minor adaptations in the next normal task-state update. Update `tech-spec.md` and task state before phase completion or handoff for a material technical-contract change. Stop for clarification before changing scope, acceptance, public behavior not already authorized, policy/safety boundaries, deploy/release authority, or another explicit human gate.
 
 ### Worktree topology
 

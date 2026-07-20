@@ -51,8 +51,8 @@ class TestRhIndexAudit(unittest.TestCase):
             write_index(
                 epic,
                 [
-                    "| T001 | [one](T001-one/checklist.md) | [checklist](T001-one/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
-                    "| T999 | [ghost](T999-ghost/checklist.md) | [checklist](T999-ghost/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+                    "| T001 | [one](T001-one/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |",
+                    "| T999 | [ghost](T999-ghost/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |",
                 ],
             )
 
@@ -63,6 +63,21 @@ class TestRhIndexAudit(unittest.TestCase):
             self.assertTrue(any("STATUS_MISMATCH E9999-demo T001" in issue for issue in issues))
             self.assertTrue(any("MISSING_ROW E9999-demo T002" in issue for issue in issues))
             self.assertTrue(any("ORPHAN_ROW E9999-demo T999" in issue for issue in issues))
+
+    def test_audit_detects_legacy_duplicate_checklist_link_cell(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epic = root / "epics" / "E9999-demo"
+            write_checklist(epic / "T001-one", "v1", "✅ Done", 100)
+            write_index(
+                epic,
+                ["| T001 | [one](T001-one/checklist.md) | [checklist](T001-one/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"],
+            )
+
+            issues = [issue.format() for issue in mod.audit(root)]
+
+            self.assertTrue(any("VERSION_LINK_MISMATCH E9999-demo T001" in issue for issue in issues))
+            self.assertTrue(any("checklist_expected='root'" in issue for issue in issues))
 
     def test_active_progress_mismatch_is_warning_but_boundary_states_are_fatal(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -78,9 +93,9 @@ class TestRhIndexAudit(unittest.TestCase):
             write_index(
                 epic,
                 [
-                    "| T001 | [active](T001-active/checklist.md) | [checklist](T001-active/checklist.md) | □□□□□□□□□□   0% | 🟡 In progress |",
-                    "| T002 | [new](T002-new/checklist.md) | [checklist](T002-new/checklist.md) | ■□□□□□□□□□  10% | 🟡 Not started |",
-                    "| T003 | [done](T003-done/checklist.md) | [checklist](T003-done/checklist.md) | ■■■■■■■■■□  90% | ✅ Done |",
+                    "| T001 | [active](T001-active/checklist.md) | root | □□□□□□□□□□   0% | 🟡 In progress |",
+                    "| T002 | [new](T002-new/checklist.md) | root | ■□□□□□□□□□  10% | 🟡 Not started |",
+                    "| T003 | [done](T003-done/checklist.md) | root | ■■■■■■■■■□  90% | ✅ Done |",
                 ],
             )
 
@@ -115,8 +130,8 @@ class TestRhIndexAudit(unittest.TestCase):
             write_index(
                 epic,
                 [
-                    "| T001 | [one](T001-one/checklist.md) | [checklist](T001-one/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
-                    "| T999 | [ghost](T999-ghost/checklist.md) | [checklist](T999-ghost/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+                    "| T001 | [one](T001-one/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |",
+                    "| T999 | [ghost](T999-ghost/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |",
                 ],
             )
 
@@ -126,8 +141,8 @@ class TestRhIndexAudit(unittest.TestCase):
             self.assertEqual(mod.repair(root), [])
 
             index_text = epic.joinpath("INDEX.md").read_text()
-            self.assertIn("| T001 | [one](T001-one/checklist.md) | [checklist](T001-one/checklist.md) |", index_text)
-            self.assertIn("| T002 | [two](T002-two/checklist.md) | [checklist](T002-two/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |", index_text)
+            self.assertIn("| T001 | [one](T001-one/checklist.md) | root |", index_text)
+            self.assertIn("| T002 | [two](T002-two/checklist.md) | root | ■■■■■■■■■■ 100% | ✅ Done |", index_text)
             self.assertNotIn("T999", index_text)
 
     def test_epic_selector_accepts_unique_prefix(self):
@@ -137,7 +152,7 @@ class TestRhIndexAudit(unittest.TestCase):
             write_checklist(epic / "T001-one", "v1", "✅ Done", 100)
             write_index(
                 epic,
-                ["| T001 | [one](T001-one/checklist.md) | [checklist](T001-one/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"],
+                ["| T001 | [one](T001-one/checklist.md) | root | ■■■■■■■■■■ 100% | ✅ Done |"],
             )
 
             self.assertEqual(mod.audit(root, "E9999"), [])
@@ -150,12 +165,12 @@ class TestRhIndexAudit(unittest.TestCase):
             write_checklist(selected / "T001-good", "v1", "✅ Done", 100)
             write_index(
                 selected,
-                ["| T001 | [good](T001-good/checklist.md) | [checklist](T001-good/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"],
+                ["| T001 | [good](T001-good/checklist.md) | root | ■■■■■■■■■■ 100% | ✅ Done |"],
             )
             write_checklist(stale / "T005-stale", "v1", "🟡 In progress", 6)
             write_index(
                 stale,
-                ["| T005 | [stale](T005-stale/checklist.md) | [checklist](T005-stale/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |"],
+                ["| T005 | [stale](T005-stale/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |"],
             )
 
             self.assertTrue(any("E0012-other" in issue.format() for issue in mod.audit(root)))
@@ -171,12 +186,12 @@ class TestRhIndexAudit(unittest.TestCase):
                 write_checklist(epic / f"T001-{slug}", "v1", "✅ Done", 100)
                 write_index(
                     epic,
-                    [f"| T001 | [{slug}](T001-{slug}/checklist.md) | [checklist](T001-{slug}/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"],
+                    [f"| T001 | [{slug}](T001-{slug}/checklist.md) | root | ■■■■■■■■■■ 100% | ✅ Done |"],
                 )
             write_checklist(stale / "T001-bad", "v1", "✅ Done", 100)
             write_index(
                 stale,
-                ["| T001 | [bad](T001-bad/checklist.md) | [checklist](T001-bad/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |"],
+                ["| T001 | [bad](T001-bad/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |"],
             )
 
             self.assertEqual(mod.audit(root, scope=["E0007-repohub-gui", "E0008-second"]), [])
@@ -193,8 +208,8 @@ class TestRhIndexAudit(unittest.TestCase):
             write_index(
                 epic,
                 [
-                    "| T001 | [one](T001-one/checklist.md) | [checklist](T001-one/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |",
-                    "| T002 | [two](T002-two/checklist.md) | [checklist](T002-two/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+                    "| T001 | [one](T001-one/checklist.md) | root | ■■■■■■■■■■ 100% | ✅ Done |",
+                    "| T002 | [two](T002-two/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |",
                 ],
             )
 

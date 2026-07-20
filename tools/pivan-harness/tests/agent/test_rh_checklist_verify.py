@@ -10,23 +10,20 @@ VERIFY_SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-checklist.py"
 
 
 def _verify(content: str) -> tuple[int, str, str]:
-    """Run verify against a temp file, return (exit_code, stdout, stderr)."""
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False) as f:
-        f.write(content)
-        tmp = f.name
-    try:
+    """Run verify against a temp root checklist, return (exit_code, stdout, stderr)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        path = Path(tmp_dir) / "checklist.md"
+        path.write_text(content)
         result = subprocess.run(
-            [sys.executable, str(VERIFY_SCRIPT), "verify", tmp],
+            [sys.executable, str(VERIFY_SCRIPT), "verify", str(path)],
             capture_output=True, text=True,
         )
         return result.returncode, result.stdout, result.stderr
-    finally:
-        Path(tmp).unlink()
 
 
 VALID = """# Task T001 — Test Task
 ← [E0007-repohub-gui](../../INDEX.md)
-→ [v1 plan](plan.md) · [v1 trace](trace.md)
+→ [plan](plan.md) · [trace](trace.md)
 
 ## Status: 🟡 In progress
 
@@ -57,6 +54,14 @@ def test_valid_checklist_passes():
     exit_code, stdout, stderr = _verify(VALID)
     assert exit_code == 0, f"stderr: {stderr}"
     assert "✅ valid" in stdout
+
+
+def test_rejects_versioned_root_nav_labels():
+    content = VALID.replace("[plan](plan.md)", "[v1 plan](plan.md)").replace("[trace](trace.md)", "[v1 trace](trace.md)")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R16" in stderr
+    assert "Stale versioned root nav label" in stderr
 
 
 def test_rejects_completed_whats_left_phase_with_unchecked_phase_items():

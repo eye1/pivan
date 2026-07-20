@@ -199,8 +199,11 @@ def find_harness_workspace(path: Path) -> Path:
 
 
 def task_identity_from_kanban(kanban_path: Path) -> tuple[Path, str, str]:
-    version_dir = kanban_path.resolve().parent
-    task_dir = version_dir.parent
+    state_dir = kanban_path.resolve().parent
+    if re.match(r"^T\d{3,4}-", state_dir.name):
+        task_dir = state_dir
+    else:
+        task_dir = state_dir.parent
     epic_dir = task_dir.parent
     if not re.match(r"^T\d{3,4}-", task_dir.name) or not re.match(r"^E\d{4}-", epic_dir.name):
         raise SystemExit(f"could not derive task identity from {kanban_path}")

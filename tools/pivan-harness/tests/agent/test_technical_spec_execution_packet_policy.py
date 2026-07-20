@@ -19,7 +19,7 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
 
     def test_lifecycle_creates_tech_spec_only_for_applicable_implementation_tasks(self) -> None:
         for required in (
-            "Create `v1/tech-spec.md` when the task's primary execution changes tracked application or harness implementation",
+            "Create `tech-spec.md` when the task's primary execution changes tracked application or harness implementation",
             "source code, tests, scripts, configuration, workflows, schemas, build/install behavior, or packaged runtime behavior",
             "Mixed tasks with implementation work are applicable",
             "Docs-only tasks, durable research/audit/report deliverables, and bounded mechanical/operational actions",

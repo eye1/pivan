@@ -33,7 +33,7 @@ class ExpectedTask:
     task_id: str
     task_dir: Path
     slug: str
-    checklist_link: str
+    checklist_cell: str
     slug_link: str
     progress_bar: str
     status: str
@@ -41,7 +41,7 @@ class ExpectedTask:
     @property
     def row(self) -> str:
         return (
-            f"| {self.task_id} | {self.slug_link} | {self.checklist_link} | "
+            f"| {self.task_id} | {self.slug_link} | {self.checklist_cell} | "
             f"{self.progress_bar} | {self.status} |"
         )
 
@@ -145,7 +145,7 @@ def expected_task(task_dir: Path) -> ExpectedTask | None:
         task_id=task_id,
         task_dir=task_dir,
         slug=slug,
-        checklist_link=f"[checklist]({checklist_href})",
+        checklist_cell="root",
         slug_link=f"[{slug}]({checklist_href})",
         progress_bar=progress_bar,
         status=status,
@@ -250,13 +250,13 @@ def audit_epic(
                     f"slug_found={row.slug_cell!r} slug_expected={task.slug_link!r}",
                 )
             )
-        if row.checklist_cell != task.checklist_link:
+        if row.checklist_cell != task.checklist_cell:
             issues.append(
                 Issue(
                     "VERSION_LINK_MISMATCH",
                     epic_dir.name,
                     task_id,
-                    f"checklist_found={row.checklist_cell!r} checklist_expected={task.checklist_link!r}",
+                    f"checklist_found={row.checklist_cell!r} checklist_expected={task.checklist_cell!r}",
                 )
             )
         if row.progress_cell != task.progress_bar:

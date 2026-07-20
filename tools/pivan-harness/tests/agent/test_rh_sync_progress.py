@@ -169,9 +169,9 @@ class TestDuplicateTaskIdGuards(unittest.TestCase):
         lines = [
             "| # | Slug | Checklist | Progress | Status |",
             "|---|---|---|---|---|",
-            "| T123 | [one](T123-one) | [checklist](T123-one/checklist.md) | 0% | 🟡 Not started |",
-            "| T124 | [two](T124-two) | [checklist](T124-two/checklist.md) | 0% | 🟡 Not started |",
-            "| T123 | [three](T123-three) | [checklist](T123-three/checklist.md) | 0% | 🟡 Not started |",
+            "| T123 | [one](T123-one) | root | 0% | 🟡 Not started |",
+            "| T124 | [two](T124-two) | root | 0% | 🟡 Not started |",
+            "| T123 | [three](T123-three) | root | 0% | 🟡 Not started |",
         ]
 
         self.assertEqual(find_duplicate_index_rows(lines), {"T123": [3, 5]})
@@ -185,8 +185,8 @@ class TestDuplicateTaskIdGuards(unittest.TestCase):
             index.write_text(
                 "| # | Slug | Checklist | Progress | Status |\n"
                 "|---|---|---|---|---|\n"
-                "| T124 | [one](T124-one) | [checklist](T124-one/checklist.md) | 0% | 🟡 Not started |\n"
-                "| T124 | [two](T124-two) | [checklist](T124-two/checklist.md) | 0% | 🟡 Not started |\n"
+                "| T124 | [one](T124-one) | root | 0% | 🟡 Not started |\n"
+                "| T124 | [two](T124-two) | root | 0% | 🟡 Not started |\n"
             )
 
             with self.assertRaises(DuplicateTaskIdError) as ctx:
@@ -220,7 +220,7 @@ class TestDuplicateTaskIdGuards(unittest.TestCase):
             index.write_text(
                 "| # | Slug | Checklist | Progress | Status |\n"
                 "|---|---|---|---|---|\n"
-                "| T123 | [one](T123-one) | [checklist](T123-one/checklist.md) | 0% | 🟡 Not started |\n"
+                "| T123 | [one](T123-one) | root | 0% | 🟡 Not started |\n"
             )
 
             validate_unique_task_ids(epic, index)
@@ -461,8 +461,7 @@ class TestTaskIndexRowInsertion(unittest.TestCase):
 
         self.assertEqual(
             row,
-            "| T123 | [my-new-task](T123-my-new-task/checklist.md) | "
-            "[checklist](T123-my-new-task/checklist.md) | "
+            "| T123 | [my-new-task](T123-my-new-task/checklist.md) | root | "
             "■■■■■□□□□□  50% | 🟡 In progress |",
         )
 
@@ -472,12 +471,12 @@ class TestTaskIndexRowInsertion(unittest.TestCase):
             "",
             "| # | Slug | Checklist | Progress | Status |",
             "|---|---|---|---|---|",
-            "| T122 | [old](T122-old/checklist.md) | [checklist](T122-old/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |",
-            "| T124 | [newer](T124-newer/checklist.md) | [checklist](T124-newer/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+            "| T122 | [old](T122-old/checklist.md) | root | ■■■■■■■■■■ 100% | ✅ Done |",
+            "| T124 | [newer](T124-newer/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |",
             "",
             "## Notes",
         ]
-        row = "| T123 | [middle](T123-middle/checklist.md) | [checklist](T123-middle/checklist.md) | ■□□□□□□□□□  10% | 🟡 In progress |"
+        row = "| T123 | [middle](T123-middle/checklist.md) | root | ■□□□□□□□□□  10% | 🟡 In progress |"
 
         result, inserted = insert_task_row(lines, "T123", row)
 
@@ -490,9 +489,9 @@ class TestTaskIndexRowInsertion(unittest.TestCase):
         lines = [
             "| # | Slug | Checklist | Progress | Status |",
             "|---|---|---|---|---|",
-            "| T001 | [one](T001-one/checklist.md) | [checklist](T001-one/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+            "| T001 | [one](T001-one/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |",
         ]
-        row = "| T002 | [two](T002-two/checklist.md) | [checklist](T002-two/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |"
+        row = "| T002 | [two](T002-two/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |"
 
         result, inserted = insert_task_row(lines, "T002", row)
 
@@ -503,7 +502,7 @@ class TestTaskIndexRowInsertion(unittest.TestCase):
         lines = [
             "| # | Slug | Checklist | Progress | Status |",
             "|---|---|---|---|---|",
-            "| T001 | [one](T001-one/checklist.md) | [checklist](T001-one/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+            "| T001 | [one](T001-one/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |",
         ]
 
         result, inserted = insert_task_row(lines, "T001", "| T001 | different |")

@@ -12,7 +12,7 @@ Every checklist must contain sections in this exact order. Sections marked **(op
 | # | Heading | Required | Content |
 |---|---|---|---|
 | 1 | `# Task TNNN — Short Title` | ✅ | H1 — task ID + slug |
-| 2 | *(breadcrumb links)* | ❌ | `← [epic](../../INDEX.md)` + version links |
+| 2 | *(breadcrumb links)* | ❌ | `← [epic](../../INDEX.md)` + root artifact links |
 | 3 | `## Status:` … | ✅ | Single emoji status + text |
 | 4 | `**Epic:**` / optional creator metadata / `**Progress:**` | ✅ | Key-value metadata block; new task stubs in `creating` state must include `**Created by:**` and canonical `**Created at:**` metadata |
 | 5 | `## 👉 What's left` | ✅ | Prioritized `- [ ]` / `- [x]` list |
@@ -40,6 +40,7 @@ Every checklist must contain sections in this exact order. Sections marked **(op
 - `**Epic:**` and `**Progress:**` are required bold-label metadata lines immediately after Status
 - `**Created by:** <git config user.name>` records task creator identity from workspace Git config when present; it is required and nonblank for task stubs whose `**Task creation state:**` is `creating`
 - `**Created at:** <RFC3339 UTC timestamp>` records canonical task stub creation time when present; it is required for task stubs whose `**Task creation state:**` is `creating` and must use `Z` UTC form such as `2026-07-16T13:45:00Z`
+- Root checklist navigation labels must use plain root artifact names such as `[plan](plan.md)` and `[trace](trace.md)`; stale visible labels such as `v1 plan` or `v1 trace` are invalid for root `checklist.md` files.
 - Progress bar uses `█` (full) and `░` (empty) characters — 10 blocks total; percentage follows after a space
 
 Valid status emojis: `🟡` (Not started / In progress), `✅` (Done), `🔴` (Blocked), `❌` (Cancelled), `🔵` (Proposed — E0006 only)

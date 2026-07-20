@@ -48,7 +48,7 @@ Plans preserve the durable contract and high-level strategy while checklists own
 
 CHECKLIST = """# Task T999 — Example
 ← [E0001-harness-improvements](../../INDEX.md)
-→ [v1 plan](plan.md) · [v1 trace](trace.md)
+→ [plan](plan.md) · [trace](trace.md)
 
 ## Status: 🟡 In progress
 **Epic:** E0001-harness-improvements

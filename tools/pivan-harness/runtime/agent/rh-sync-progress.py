@@ -22,7 +22,10 @@ WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = WORKSPACE / "README.md"
 
 # INDEX.md column layout: | # | Slug | Checklist | Progress | Status |
+# The Slug cell links to the root checklist.md; the Checklist cell is a plain
+# root-layout marker so each row has only one checklist link.
 #                                  1    2       3           4          5
+COL_CHECKLIST = 3
 COL_PROGRESS = 4
 COL_STATUS = 5
 TASK_TABLE_HEADER_RE = re.compile(
@@ -230,7 +233,7 @@ def format_task_index_row(
         raise ValueError(f"No checklist.md found for {task_id}")
     slug = task_dir.name.split("-", 1)[1] if "-" in task_dir.name else task_dir.name
     checklist_link = f"{task_dir.name}/checklist.md"
-    return f"| {task_id} | [{slug}]({checklist_link}) | [checklist]({checklist_link}) | {progress_bar} | {status_line} |"
+    return f"| {task_id} | [{slug}]({checklist_link}) | root | {progress_bar} | {status_line} |"
 
 
 def find_task_table_bounds(lines: list[str]) -> tuple[int, int]:
@@ -450,7 +453,7 @@ def main() -> None:
         print("  INDEX.md: repaired blank-line table break")
     index_lines, row_changed = update_row(
         index_lines, f"| {task_id} |",
-        {COL_PROGRESS: task_progress_bar, COL_STATUS: task_status}
+        {COL_CHECKLIST: "root", COL_PROGRESS: task_progress_bar, COL_STATUS: task_status}
     )
     index_lines, status_removed = remove_status_lines(index_lines)
     row_inserted = False

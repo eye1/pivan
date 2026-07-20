@@ -52,7 +52,7 @@ class TestReserveTaskId(unittest.TestCase):
             (epic / "INDEX.md").write_text(
                 "| # | Task | Checklist | Progress | Status |\n"
                 "|---|---|---|---|---|\n"
-                "| T002 | [indexed](T002-indexed) | [checklist](T002-indexed/checklist.md) | 0% | 🟡 Not started |\n"
+                "| T002 | [indexed](T002-indexed) | root | 0% | 🟡 Not started |\n"
             )
 
             result = run_reserve(epic, "next-task")
@@ -81,8 +81,8 @@ class TestReserveTaskId(unittest.TestCase):
             (epic / "INDEX.md").write_text(
                 "| # | Task | Checklist | Progress | Status |\n"
                 "|---|---|---|---|---|\n"
-                "| T007 | [one](T007-one) | [checklist](T007-one/checklist.md) | 0% | 🟡 Not started |\n"
-                "| T007 | [two](T007-two) | [checklist](T007-two/checklist.md) | 0% | 🟡 Not started |\n"
+                "| T007 | [one](T007-one) | root | 0% | 🟡 Not started |\n"
+                "| T007 | [two](T007-two) | root | 0% | 🟡 Not started |\n"
             )
 
             result = run_reserve(epic, "new-task")
