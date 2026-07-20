@@ -2,6 +2,7 @@ import { EmptyState } from "../sharedComponents";
 import { usePiSessionShell, type PiSessionTabView } from "../hooks/usePiSessionShell";
 import { piSessionStatusClass } from "../lib/piSessionShellModel";
 import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
+import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../lib/questionnaire";
 
 export function PiSessionHarnessStack({
   tabs,
@@ -12,6 +13,9 @@ export function PiSessionHarnessStack({
   generateDefaultSessionName,
   inputDraftsBySessionId,
   setInputDraftForSession,
+  questionnaireDraftsBySessionId,
+  setQuestionnaireDraftForSession,
+  clearQuestionnaireDraftForSession,
   onResponseListenerReady,
 }: {
   tabs: PiSessionTabView[];
@@ -22,6 +26,13 @@ export function PiSessionHarnessStack({
   generateDefaultSessionName: () => string;
   inputDraftsBySessionId: Record<string, string>;
   setInputDraftForSession: (sessionId: string, value: string) => void;
+  questionnaireDraftsBySessionId: Record<string, QuestionnaireDraftsByInstance>;
+  setQuestionnaireDraftForSession: (
+    sessionId: string,
+    instanceKey: string,
+    draft: QuestionnaireDraft,
+  ) => void;
+  clearQuestionnaireDraftForSession: (sessionId: string, instanceKey: string) => void;
   onResponseListenerReady: (sessionId: string) => void;
 }) {
   const showPlaceholder = tabs.length === 0;
@@ -42,6 +53,13 @@ export function PiSessionHarnessStack({
               generateDefaultSessionName={generateDefaultSessionName}
               draftText={inputDraftsBySessionId[tab.sessionId] ?? ""}
               onDraftTextChange={(value) => setInputDraftForSession(tab.sessionId, value)}
+              questionnaireDrafts={questionnaireDraftsBySessionId[tab.sessionId] ?? {}}
+              onQuestionnaireDraftChange={(instanceKey, draft) =>
+                setQuestionnaireDraftForSession(tab.sessionId, instanceKey, draft)
+              }
+              onClearQuestionnaireDraft={(instanceKey) =>
+                clearQuestionnaireDraftForSession(tab.sessionId, instanceKey)
+              }
               onResponseListenerReady={() => onResponseListenerReady(tab.sessionId)}
               isActive={isActive}
             />

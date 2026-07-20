@@ -19,6 +19,33 @@ export type QuestionnaireAnswer = {
   wasCustom: boolean;
 };
 
+export type QuestionnaireDraft = {
+  answersByQuestionId: Record<string, QuestionnaireAnswer>;
+  otherTextByQuestionId: Record<string, string>;
+  confirmationComment: string;
+  submitted: boolean;
+};
+
+export type QuestionnaireDraftsByInstance = Record<string, QuestionnaireDraft>;
+
+export function createEmptyQuestionnaireDraft(): QuestionnaireDraft {
+  return {
+    answersByQuestionId: {},
+    otherTextByQuestionId: {},
+    confirmationComment: "",
+    submitted: false,
+  };
+}
+
+export function isEmptyQuestionnaireDraft(draft: QuestionnaireDraft): boolean {
+  return (
+    Object.keys(draft.answersByQuestionId).length === 0 &&
+    Object.keys(draft.otherTextByQuestionId).length === 0 &&
+    draft.confirmationComment === "" &&
+    !draft.submitted
+  );
+}
+
 export type ConfirmationQuestionnaire = {
   confirmLabel: string;
   confirmMessage: string;

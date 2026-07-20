@@ -53,6 +53,11 @@ import {
   type PiSessionTabInfo,
 } from "../lib/piSessionShellModel";
 import { PiSessionHarnessStack } from "../components/PiSessionShellPresentation";
+import {
+  isEmptyQuestionnaireDraft,
+  type QuestionnaireDraft,
+  type QuestionnaireDraftsByInstance,
+} from "../lib/questionnaire";
 
 interface PiRpcResponseReadiness {
   promise: Promise<boolean>;
@@ -125,6 +130,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const [piTabs, setPiTabs] = useState<PiSessionTabInfo[]>([]);
   const [activePiSessionId, setActivePiSessionId] = useState<string | null>(null);
   const [inputDraftsBySessionId, setInputDraftsBySessionId] = useState<Record<string, string>>({});
+  const [questionnaireDraftsBySessionId, setQuestionnaireDraftsBySessionId] = useState<
+    Record<string, QuestionnaireDraftsByInstance>
+  >({});
   const [piFocusCounter, setPiFocusCounter] = useState(0);
   const [harnessHost, setHarnessHost] = useState<HTMLDivElement | null>(null);
   const [fallbackHarnessHost, setFallbackHarnessHost] = useState<HTMLDivElement | null>(null);
@@ -172,6 +180,56 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       }
       if (prev[sessionId] === value) return prev;
       return { ...prev, [sessionId]: value };
+    });
+  }, []);
+
+  const setQuestionnaireDraftForSession = useCallback(
+    (sessionId: string, instanceKey: string, draft: QuestionnaireDraft) => {
+      setQuestionnaireDraftsBySessionId((prev) => {
+        const currentSessionDrafts = prev[sessionId] ?? {};
+        if (isEmptyQuestionnaireDraft(draft)) {
+          if (!(instanceKey in currentSessionDrafts)) return prev;
+          const nextSessionDrafts = { ...currentSessionDrafts };
+          delete nextSessionDrafts[instanceKey];
+          const next = { ...prev };
+          if (Object.keys(nextSessionDrafts).length === 0) delete next[sessionId];
+          else next[sessionId] = nextSessionDrafts;
+          return next;
+        }
+        return {
+          ...prev,
+          [sessionId]: {
+            ...currentSessionDrafts,
+            [instanceKey]: draft,
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const clearQuestionnaireDraftForSession = useCallback(
+    (sessionId: string, instanceKey: string) => {
+      setQuestionnaireDraftsBySessionId((prev) => {
+        const currentSessionDrafts = prev[sessionId];
+        if (!currentSessionDrafts || !(instanceKey in currentSessionDrafts)) return prev;
+        const nextSessionDrafts = { ...currentSessionDrafts };
+        delete nextSessionDrafts[instanceKey];
+        const next = { ...prev };
+        if (Object.keys(nextSessionDrafts).length === 0) delete next[sessionId];
+        else next[sessionId] = nextSessionDrafts;
+        return next;
+      });
+    },
+    [],
+  );
+
+  const clearQuestionnaireDraftsForSession = useCallback((sessionId: string) => {
+    setQuestionnaireDraftsBySessionId((prev) => {
+      if (!(sessionId in prev)) return prev;
+      const next = { ...prev };
+      delete next[sessionId];
+      return next;
     });
   }, []);
 
@@ -438,6 +496,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 
       setPiTabs(remainingLocalTabs);
       setInputDraftForSession(sessionId, "");
+      clearQuestionnaireDraftsForSession(sessionId);
       setActivePiSessionId((prev) => {
         const currentActiveSessionId = prev ?? effectiveActivePiSessionId;
         if (currentActiveSessionId !== sessionId) return prev;
@@ -466,6 +525,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       effectiveActivePiSessionId,
       piTabs,
       setInputDraftForSession,
+      clearQuestionnaireDraftsForSession,
       settleResponseReadiness,
     ],
   );
@@ -585,6 +645,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
               generateDefaultSessionName={generateDefaultSessionName}
               inputDraftsBySessionId={inputDraftsBySessionId}
               setInputDraftForSession={setInputDraftForSession}
+              questionnaireDraftsBySessionId={questionnaireDraftsBySessionId}
+              setQuestionnaireDraftForSession={setQuestionnaireDraftForSession}
+              clearQuestionnaireDraftForSession={clearQuestionnaireDraftForSession}
               onResponseListenerReady={(sessionId) => settleResponseReadiness(sessionId, true)}
             />,
             portalHost,

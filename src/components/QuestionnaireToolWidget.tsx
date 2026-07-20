@@ -1,9 +1,11 @@
 import { useId, useMemo, useState } from "react";
 import {
+  createEmptyQuestionnaireDraft,
   formatQuestionnaireAnswers,
   isConfirmationQuestionnaire,
   parseQuestionnairePayload,
   type QuestionnaireAnswer,
+  type QuestionnaireDraft,
   type QuestionnairePayload,
 } from "../lib/questionnaire";
 
@@ -12,6 +14,8 @@ export function QuestionnaireToolWidget({
   disabled = false,
   showHeader = true,
   onSubmitAnswers,
+  draft,
+  onDraftChange,
 }: {
   input: unknown;
   resultContent?: string;
@@ -19,12 +23,25 @@ export function QuestionnaireToolWidget({
   disabled?: boolean;
   showHeader?: boolean;
   onSubmitAnswers?: (message: string) => void;
+  draft?: QuestionnaireDraft;
+  onDraftChange?: (draft: QuestionnaireDraft) => void;
 }) {
   const payload = useMemo(() => parseQuestionnairePayload(input), [input]);
   const widgetId = useId();
-  const [answers, setAnswers] = useState<Record<string, QuestionnaireAnswer>>({});
-  const [submitted, setSubmitted] = useState(false);
-  const [confirmationComment, setConfirmationComment] = useState("");
+  const [localDraft, setLocalDraft] = useState<QuestionnaireDraft>(() =>
+    createEmptyQuestionnaireDraft(),
+  );
+  const isControlled = draft !== undefined && onDraftChange !== undefined;
+  const activeDraft = isControlled ? draft : localDraft;
+  const answers = activeDraft.answersByQuestionId;
+  const submitted = activeDraft.submitted;
+  const confirmationComment = activeDraft.confirmationComment;
+
+  function updateDraft(updater: (current: QuestionnaireDraft) => QuestionnaireDraft) {
+    const next = updater(activeDraft);
+    if (isControlled) onDraftChange(next);
+    else setLocalDraft(next);
+  }
 
   if (!payload) {
     return <pre className="pi-entry-pre">{JSON.stringify(input, null, 2)}</pre>;
@@ -43,27 +60,41 @@ export function QuestionnaireToolWidget({
   function submit() {
     if (!canSubmit) return;
     onSubmitAnswers?.(formatQuestionnaireAnswers(parsedPayload, Object.values(answers)));
-    setSubmitted(true);
+    updateDraft((current) => ({ ...current, submitted: true }));
   }
 
   function submitConfirmation() {
     if (!canSubmitConfirmation || !isConfirmationQuestionnaire(parsedPayload)) return;
     onSubmitAnswers?.(parsedPayload.confirmation.confirmMessage);
-    setSubmitted(true);
+    updateDraft((current) => ({ ...current, submitted: true }));
   }
 
   function submitComment() {
     const comment = confirmationComment.trim();
     if (!canSubmitComment || !comment) return;
     onSubmitAnswers?.(comment);
-    setSubmitted(true);
+    updateDraft((current) => ({ ...current, submitted: true }));
   }
 
-  function updateAnswer(answer: QuestionnaireAnswer) {
-    setAnswers((current) => ({
+  function updateAnswer(answer: QuestionnaireAnswer, otherText?: string) {
+    updateDraft((current) => ({
       ...current,
-      [answer.id]: answer,
+      answersByQuestionId: {
+        ...current.answersByQuestionId,
+        [answer.id]: answer,
+      },
+      otherTextByQuestionId:
+        otherText === undefined
+          ? current.otherTextByQuestionId
+          : {
+              ...current.otherTextByQuestionId,
+              [answer.id]: otherText,
+            },
     }));
+  }
+
+  function updateConfirmationComment(comment: string) {
+    updateDraft((current) => ({ ...current, confirmationComment: comment }));
   }
 
   const questionCount = `${parsedPayload.questions.length} question${parsedPayload.questions.length === 1 ? "" : "s"}`;
@@ -87,7 +118,7 @@ export function QuestionnaireToolWidget({
           submitted={submitted}
           submitDisabled={!canSubmitConfirmation}
           commentSubmitDisabled={!canSubmitComment}
-          onCommentChange={setConfirmationComment}
+          onCommentChange={updateConfirmationComment}
           onConfirm={() => submitConfirmation()}
           onSubmitComment={() => submitComment()}
         />
@@ -95,6 +126,7 @@ export function QuestionnaireToolWidget({
         <QuestionnaireQuestionList
           payload={parsedPayload}
           answers={answers}
+          otherTextByQuestionId={activeDraft.otherTextByQuestionId}
           disabled={submitted || disabled}
           onAnswer={updateAnswer}
           namePrefix={`${widgetId}-inline`}
@@ -190,14 +222,16 @@ function QuestionnaireConfirmationView({
 function QuestionnaireQuestionList({
   payload,
   answers,
+  otherTextByQuestionId,
   disabled,
   onAnswer,
   namePrefix,
 }: {
   payload: QuestionnairePayload;
   answers: Record<string, QuestionnaireAnswer>;
+  otherTextByQuestionId: Record<string, string>;
   disabled?: boolean;
-  onAnswer: (answer: QuestionnaireAnswer) => void;
+  onAnswer: (answer: QuestionnaireAnswer, otherText?: string) => void;
   namePrefix: string;
 }) {
   return (
@@ -208,6 +242,7 @@ function QuestionnaireQuestionList({
           payload={payload}
           questionIndex={questionIndex}
           answer={answers[question.id]}
+          otherText={otherTextByQuestionId[question.id] ?? ""}
           disabled={disabled}
           onAnswer={onAnswer}
           namePrefix={namePrefix}
@@ -221,6 +256,7 @@ function QuestionnaireQuestionView({
   payload,
   questionIndex,
   answer,
+  otherText,
   disabled,
   onAnswer,
   namePrefix,
@@ -228,8 +264,9 @@ function QuestionnaireQuestionView({
   payload: QuestionnairePayload;
   questionIndex: number;
   answer?: QuestionnaireAnswer;
+  otherText: string;
   disabled?: boolean;
-  onAnswer: (answer: QuestionnaireAnswer) => void;
+  onAnswer: (answer: QuestionnaireAnswer, otherText?: string) => void;
   namePrefix: string;
 }) {
   const question = payload.questions[questionIndex];
@@ -277,26 +314,37 @@ function QuestionnaireQuestionView({
               value="__other__"
               checked={isOtherSelected}
               disabled={disabled}
-              onChange={() => onAnswer({ id: question.id, value: "", label: "", wasCustom: true })}
+              onChange={() =>
+                onAnswer(
+                  { id: question.id, value: otherText, label: otherText, wasCustom: true },
+                  otherText,
+                )
+              }
             />
             <span>
               <strong>Other</strong>
               <input
                 className="modal-input pi-questionnaire-other-input"
                 aria-label={`Other answer for ${question.label}`}
-                value={isOtherSelected ? (answer?.label ?? "") : ""}
+                value={isOtherSelected ? (answer?.label ?? "") : otherText}
                 disabled={disabled || !isOtherSelected}
                 onChange={(event) =>
-                  onAnswer({
-                    id: question.id,
-                    value: event.target.value,
-                    label: event.target.value,
-                    wasCustom: true,
-                  })
+                  onAnswer(
+                    {
+                      id: question.id,
+                      value: event.target.value,
+                      label: event.target.value,
+                      wasCustom: true,
+                    },
+                    event.target.value,
+                  )
                 }
                 onFocus={() => {
                   if (!isOtherSelected) {
-                    onAnswer({ id: question.id, value: "", label: "", wasCustom: true });
+                    onAnswer(
+                      { id: question.id, value: otherText, label: otherText, wasCustom: true },
+                      otherText,
+                    );
                   }
                 }}
                 placeholder="Type something…"

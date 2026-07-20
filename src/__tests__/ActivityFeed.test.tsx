@@ -1,10 +1,12 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { act, fireEvent } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { createTestStore } from "./factories";
 import { ActivityFeed } from "../components/ActivityFeed";
 import { pendingToolElapsedSeconds } from "../lib/pendingToolElapsed";
 import { buildActivityFeedRenderPlan } from "../lib/piRpcActivityFeedPlan";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { QuestionnaireDraftsByInstance } from "../lib/questionnaire";
 import {
   flushAnimationFrames,
   installResizeObserverMock,
@@ -440,6 +442,115 @@ describe("ActivityFeed", () => {
     expect(onSubmitAnswers).toHaveBeenCalledWith(
       "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]",
     );
+  });
+
+  it("retains controlled protocol questionnaire drafts across parent rerenders and clears on manual collapse", () => {
+    const clearDraft = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "text",
+        delta:
+          '~~~json\n{"type":"pivan-questionnaire","questions":[{"id":"scope","label":"Scope","prompt":"What should be included?","options":[{"value":"a","label":"Answer A"}],"allowOther":true}]}\n~~~',
+        ts: 1,
+      },
+    ];
+
+    function ControlledFeed() {
+      const [drafts, setDrafts] = useState<QuestionnaireDraftsByInstance>({});
+      return (
+        <ActivityFeed
+          activityLog={log}
+          isRunning={false}
+          questionnaireDrafts={drafts}
+          onQuestionnaireDraftChange={(instanceKey, draft) =>
+            setDrafts((current) => ({ ...current, [instanceKey]: draft }))
+          }
+          onClearQuestionnaireDraft={(instanceKey) => {
+            clearDraft(instanceKey);
+            setDrafts((current) => {
+              const next = { ...current };
+              delete next[instanceKey];
+              return next;
+            });
+          }}
+        />
+      );
+    }
+
+    const { container, rerender } = renderWithProviders(<ControlledFeed />, {
+      store: createTestStore(),
+    });
+
+    fireEvent.click(screen.getByLabelText("Other"));
+    fireEvent.change(screen.getByLabelText("Other answer for Scope"), {
+      target: { value: "Remember this custom answer" },
+    });
+    rerender(<ControlledFeed />);
+
+    expect(screen.getByLabelText("Other answer for Scope")).toHaveValue(
+      "Remember this custom answer",
+    );
+
+    const details = container.querySelector("details.pi-tool-questionnaire") as HTMLDetailsElement;
+    details.open = false;
+    fireEvent(details, new Event("toggle", { bubbles: true }));
+
+    expect(clearDraft).toHaveBeenCalledWith("protocol:0:1:part:0");
+
+    details.open = true;
+    fireEvent(details, new Event("toggle", { bubbles: true }));
+    expect(screen.getByLabelText("Other answer for Scope")).toHaveValue("");
+  });
+
+  it("clears controlled protocol questionnaire drafts when the entry becomes stale", () => {
+    const clearDraft = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "text",
+        delta:
+          '~~~json\n{"type":"pivan-questionnaire","questions":[{"id":"scope","label":"Scope","prompt":"What should be included?","options":[{"value":"a","label":"Answer A"}],"allowOther":true}]}\n~~~',
+        ts: 1,
+      },
+    ];
+
+    const staleLog = [...log];
+    appendLaterCompactEntries(staleLog, 40);
+
+    function ControlledFeed({ activityLog }: { activityLog: PiRpcActivityEntry[] }) {
+      const [drafts, setDrafts] = useState<QuestionnaireDraftsByInstance>({});
+      return (
+        <ActivityFeed
+          activityLog={activityLog}
+          isRunning={false}
+          questionnaireDrafts={drafts}
+          onQuestionnaireDraftChange={(instanceKey, draft) =>
+            setDrafts((current) => ({ ...current, [instanceKey]: draft }))
+          }
+          onClearQuestionnaireDraft={(instanceKey) => {
+            clearDraft(instanceKey);
+            setDrafts((current) => {
+              const next = { ...current };
+              delete next[instanceKey];
+              return next;
+            });
+          }}
+        />
+      );
+    }
+
+    const { rerender } = renderWithProviders(<ControlledFeed activityLog={log} />, {
+      store: createTestStore(),
+    });
+
+    fireEvent.click(screen.getByLabelText("Other"));
+    fireEvent.change(screen.getByLabelText("Other answer for Scope"), {
+      target: { value: "Stale should clear this" },
+    });
+    rerender(<ControlledFeed activityLog={staleLog} />);
+
+    expect(clearDraft).toHaveBeenCalledWith("protocol:0:1:part:0");
+    fireEvent.click(document.querySelector("details.pi-tool-questionnaire summary")!);
+    expect(screen.getByLabelText("Other answer for Scope")).toHaveValue("");
   });
 
   it("collapses stale standalone questionnaire protocol messages until expanded", () => {

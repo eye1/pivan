@@ -4,7 +4,7 @@
  * Handles tool-use/tool-result pairing, collapse logic,
  * streaming indicators, and special-case rendering for edit/write tools.
  */
-import React from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { ActivityEntry, PiTextBody } from "./PiActivityEntry";
 import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
@@ -13,9 +13,12 @@ import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { QuestionnaireToolWidget } from "./QuestionnaireToolWidget";
 import {
+  createEmptyQuestionnaireDraft,
   isConfirmationQuestionnaire,
   parseQuestionnairePayload,
   parsePivanQuestionnaireMessageParts,
+  type QuestionnaireDraft,
+  type QuestionnaireDraftsByInstance,
   type QuestionnairePayload,
 } from "../lib/questionnaire";
 import {
@@ -34,6 +37,9 @@ interface ActivityFeedProps {
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
   onSubmitQuestionnaireAnswers?: (message: string) => void;
   onHydrateCompactEntry?: (compactId: string) => void;
+  questionnaireDrafts?: QuestionnaireDraftsByInstance;
+  onQuestionnaireDraftChange?: (instanceKey: string, draft: QuestionnaireDraft) => void;
+  onClearQuestionnaireDraft?: (instanceKey: string) => void;
 }
 
 const COMPLETED_MARKDOWN_RENDER_WINDOW = 12;
@@ -57,27 +63,61 @@ function shouldCollapseQuestionnaireDetails(
   return !recentVisibleNonUserIndexes.has(index);
 }
 
-function renderQuestionnaireProtocolDetails({
-  key,
+function questionnaireToolInstanceKey(toolUseId: string) {
+  return `tool:${toolUseId}`;
+}
+
+function questionnaireProtocolInstanceKey(
+  entry: PiRpcActivityEntry,
+  entryIndex: number,
+  partIndex: number,
+) {
+  const timestamp = "ts" in entry && typeof entry.ts === "number" ? entry.ts : "unknown";
+  return `protocol:${entryIndex}:${timestamp}:part:${partIndex}`;
+}
+
+function QuestionnaireProtocolDetails({
+  instanceKey,
   payload,
   defaultOpen,
   isRunning,
   onSubmitQuestionnaireAnswers,
+  questionnaireDrafts,
+  onQuestionnaireDraftChange,
+  onClearQuestionnaireDraft,
 }: {
-  key: React.Key;
+  instanceKey: string;
   payload: QuestionnairePayload;
   defaultOpen: boolean;
   isRunning: boolean;
   onSubmitQuestionnaireAnswers?: (message: string) => void;
+  questionnaireDrafts?: QuestionnaireDraftsByInstance;
+  onQuestionnaireDraftChange?: (instanceKey: string, draft: QuestionnaireDraft) => void;
+  onClearQuestionnaireDraft?: (instanceKey: string) => void;
 }) {
   const { label, meta } = questionnaireProtocolSummary(payload);
+  const draft = questionnaireDrafts?.[instanceKey] ?? createEmptyQuestionnaireDraft();
+  const clearedClosedDraftRef = useRef(false);
+
+  useEffect(() => {
+    if (defaultOpen) {
+      clearedClosedDraftRef.current = false;
+      return;
+    }
+    if (clearedClosedDraftRef.current) return;
+    clearedClosedDraftRef.current = true;
+    onClearQuestionnaireDraft?.(instanceKey);
+  }, [defaultOpen, instanceKey, onClearQuestionnaireDraft]);
+
   return (
     <LazyActivityDetails
-      key={key}
       className="pi-entry-collapsible pi-tool-entry pi-tool-questionnaire"
       summaryClassName="pi-entry-summary pi-tool-summary"
       defaultOpen={defaultOpen}
       lazy={!defaultOpen}
+      onOpenChange={(open) => {
+        if (!open) onClearQuestionnaireDraft?.(instanceKey);
+      }}
       summary={
         <>
           <span className="pi-tool-icon">❔</span>
@@ -92,6 +132,12 @@ function renderQuestionnaireProtocolDetails({
           disabled={isRunning}
           showHeader={false}
           onSubmitAnswers={onSubmitQuestionnaireAnswers}
+          draft={onQuestionnaireDraftChange ? draft : undefined}
+          onDraftChange={
+            onQuestionnaireDraftChange
+              ? (nextDraft) => onQuestionnaireDraftChange(instanceKey, nextDraft)
+              : undefined
+          }
         />
       </div>
     </LazyActivityDetails>
@@ -105,12 +151,14 @@ export function ActivityFeed({
   onOpenMarkdownLink,
   onSubmitQuestionnaireAnswers,
   onHydrateCompactEntry,
+  questionnaireDrafts,
+  onQuestionnaireDraftChange,
+  onClearQuestionnaireDraft,
 }: ActivityFeedProps) {
-  if (activityLog.length === 0) return null;
+  const renderPlan = useMemo(() => buildActivityFeedRenderPlan(activityLog), [activityLog]);
 
   const rendered: React.ReactNode[] = [];
   const skip = new Set<number>();
-  const renderPlan = buildActivityFeedRenderPlan(activityLog);
   const currentTurnStartIdx =
     renderPlan.latestUserInputIdx === -1 ? 0 : renderPlan.latestUserInputIdx;
 
@@ -126,6 +174,42 @@ export function ActivityFeed({
   const recentVisibleNonUserIndexes = new Set(
     visibleNonUserIndexes.slice(-RECENT_VISIBLE_NON_USER_WINDOW),
   );
+  const collapsedQuestionnaireKeys: string[] = [];
+  for (let i = 0; i < activityLog.length; i++) {
+    if (renderPlan.pairedResultIndexes.has(i)) continue;
+    const entry = activityLog[i];
+    if (!shouldCollapseQuestionnaireDetails(i, recentVisibleNonUserIndexes)) continue;
+    if (entry.type === "tool-use" && "id" in entry && entry.name === "questionnaire") {
+      collapsedQuestionnaireKeys.push(questionnaireToolInstanceKey(entry.id));
+      continue;
+    }
+    if (entry.type === "text") {
+      const protocolParts = parsePivanQuestionnaireMessageParts(entry.delta);
+      protocolParts?.forEach((part, partIndex) => {
+        if (part.type === "questionnaire") {
+          collapsedQuestionnaireKeys.push(questionnaireProtocolInstanceKey(entry, i, partIndex));
+        }
+      });
+    }
+  }
+  const collapsedQuestionnaireKeySignature = collapsedQuestionnaireKeys.join("\u0000");
+  const lastCollapsedQuestionnaireKeySignatureRef = useRef("");
+  useEffect(() => {
+    if (!collapsedQuestionnaireKeySignature) {
+      lastCollapsedQuestionnaireKeySignatureRef.current = "";
+      return;
+    }
+    if (lastCollapsedQuestionnaireKeySignatureRef.current === collapsedQuestionnaireKeySignature) {
+      return;
+    }
+    lastCollapsedQuestionnaireKeySignatureRef.current = collapsedQuestionnaireKeySignature;
+    for (const key of collapsedQuestionnaireKeySignature.split("\u0000")) {
+      onClearQuestionnaireDraft?.(key);
+    }
+  }, [collapsedQuestionnaireKeySignature, onClearQuestionnaireDraft]);
+
+  if (activityLog.length === 0) return null;
+
   const markdownIndexes: number[] = [];
   for (let i = activityLog.length - 1; i >= 0; i--) {
     const entry = activityLog[i];
@@ -195,6 +279,7 @@ export function ActivityFeed({
             i,
             recentVisibleNonUserIndexes,
           );
+          const instanceKey = questionnaireToolInstanceKey(tu.id);
           rendered.push(
             <LazyActivityDetails
               key={i}
@@ -202,6 +287,9 @@ export function ActivityFeed({
               summaryClassName="pi-entry-summary pi-tool-summary"
               defaultOpen={!collapseQuestionnaire}
               lazy={collapseQuestionnaire}
+              onOpenChange={(open) => {
+                if (!open) onClearQuestionnaireDraft?.(instanceKey);
+              }}
               summary={
                 <>
                   <span className="pi-tool-icon">❔</span>
@@ -218,6 +306,16 @@ export function ActivityFeed({
                   disabled={isRunning}
                   showHeader={false}
                   onSubmitAnswers={onSubmitQuestionnaireAnswers}
+                  draft={
+                    onQuestionnaireDraftChange
+                      ? (questionnaireDrafts?.[instanceKey] ?? createEmptyQuestionnaireDraft())
+                      : undefined
+                  }
+                  onDraftChange={
+                    onQuestionnaireDraftChange
+                      ? (nextDraft) => onQuestionnaireDraftChange(instanceKey, nextDraft)
+                      : undefined
+                  }
                 />
               </div>
             </LazyActivityDetails>,
@@ -291,15 +389,24 @@ export function ActivityFeed({
           i,
           recentVisibleNonUserIndexes,
         );
+        const questionnaireKeys = protocolParts.flatMap((part, partIndex) =>
+          part.type === "questionnaire"
+            ? [questionnaireProtocolInstanceKey(entry, i, partIndex)]
+            : [],
+        );
         if (!hasNonProtocolText && questionnaireParts.length === 1) {
           rendered.push(
-            renderQuestionnaireProtocolDetails({
-              key: i,
-              payload: questionnaireParts[0].payload,
-              defaultOpen: !collapseQuestionnaire,
-              isRunning,
-              onSubmitQuestionnaireAnswers,
-            }),
+            <QuestionnaireProtocolDetails
+              key={i}
+              instanceKey={questionnaireKeys[0] ?? questionnaireProtocolInstanceKey(entry, i, 0)}
+              payload={questionnaireParts[0].payload}
+              defaultOpen={!collapseQuestionnaire}
+              isRunning={isRunning}
+              onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
+              questionnaireDrafts={questionnaireDrafts}
+              onQuestionnaireDraftChange={onQuestionnaireDraftChange}
+              onClearQuestionnaireDraft={onClearQuestionnaireDraft}
+            />,
           );
           continue;
         }
@@ -311,6 +418,11 @@ export function ActivityFeed({
             summaryClassName="pi-entry-summary"
             defaultOpen={!collapseQuestionnaire}
             lazy={collapseQuestionnaire}
+            onOpenChange={(open) => {
+              if (!open) {
+                for (const key of questionnaireKeys) onClearQuestionnaireDraft?.(key);
+              }
+            }}
             summary="💬 Assistant"
           >
             {protocolParts.map((part, partIndex) => {
@@ -325,13 +437,19 @@ export function ActivityFeed({
                   />
                 ) : null;
               }
-              return renderQuestionnaireProtocolDetails({
-                key: `questionnaire-${partIndex}`,
-                payload: part.payload,
-                defaultOpen: !collapseQuestionnaire,
-                isRunning,
-                onSubmitQuestionnaireAnswers,
-              });
+              return (
+                <QuestionnaireProtocolDetails
+                  key={`questionnaire-${partIndex}`}
+                  instanceKey={questionnaireProtocolInstanceKey(entry, i, partIndex)}
+                  payload={part.payload}
+                  defaultOpen={!collapseQuestionnaire}
+                  isRunning={isRunning}
+                  onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
+                  questionnaireDrafts={questionnaireDrafts}
+                  onQuestionnaireDraftChange={onQuestionnaireDraftChange}
+                  onClearQuestionnaireDraft={onClearQuestionnaireDraft}
+                />
+              );
             })}
           </LazyActivityDetails>,
         );

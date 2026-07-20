@@ -7,6 +7,7 @@ export function LazyActivityDetails({
   children,
   defaultOpen = false,
   lazy = true,
+  onOpenChange,
 }: {
   className: string;
   summaryClassName: string;
@@ -14,12 +15,15 @@ export function LazyActivityDetails({
   children: ReactNode;
   defaultOpen?: boolean;
   lazy?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [attached, setAttached] = useState(defaultOpen || !lazy);
 
   function syncAttachment(event: SyntheticEvent<HTMLDetailsElement>) {
+    const open = event.currentTarget.open;
+    onOpenChange?.(open);
     if (!lazy) return;
-    setAttached(event.currentTarget.open);
+    setAttached(open);
   }
 
   function attachOnDemand() {

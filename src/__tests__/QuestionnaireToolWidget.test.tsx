@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { QuestionnaireToolWidget } from "../components/QuestionnaireToolWidget";
+import { createEmptyQuestionnaireDraft, type QuestionnaireDraft } from "../lib/questionnaire";
 
 const input = {
   questions: [
@@ -94,6 +96,70 @@ describe("QuestionnaireToolWidget", () => {
       expect.stringContaining(
         "Shortcuts (shortcut_scope): user wrote: Document only shortcuts from source code comments [Document only shortcuts from source code comments]",
       ),
+    );
+  });
+
+  it("restores cached Other text without submitting it while a predefined option is active", () => {
+    const onSubmitAnswers = vi.fn();
+    render(<QuestionnaireToolWidget input={input} onSubmitAnswers={onSubmitAnswers} />);
+
+    fireEvent.click(screen.getByLabelText("Other"));
+    fireEvent.change(screen.getByLabelText("Other answer for Shortcuts"), {
+      target: { value: "Keep this custom draft" },
+    });
+    fireEvent.click(screen.getByLabelText(/Global app shortcuts only/));
+
+    expect(screen.getByLabelText("Other answer for Shortcuts")).toHaveValue(
+      "Keep this custom draft",
+    );
+
+    fireEvent.click(screen.getByLabelText("Other"));
+    expect(screen.getByLabelText("Other answer for Shortcuts")).toHaveValue(
+      "Keep this custom draft",
+    );
+
+    fireEvent.click(screen.getByLabelText(/Global app shortcuts only/));
+    fireEvent.click(screen.getByLabelText(/Create and start immediately/));
+    fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
+
+    expect(onSubmitAnswers).toHaveBeenCalledWith(
+      "Questionnaire answers:\n- Shortcuts (shortcut_scope): user selected: Global app shortcuts only [global_only]\n- Execution (ticket_style): user selected: Create and start immediately [start_immediate]",
+    );
+    expect(onSubmitAnswers.mock.calls[0][0]).not.toContain("Keep this custom draft");
+  });
+
+  it("retains controlled answers, confirmation comments, and submitted state across remounts", () => {
+    function ControlledWidget({ mode }: { mode: "questions" | "confirmation" }) {
+      const [draft, setDraft] = useState<QuestionnaireDraft>(() => createEmptyQuestionnaireDraft());
+      return (
+        <QuestionnaireToolWidget
+          input={mode === "questions" ? input : confirmationInput}
+          onSubmitAnswers={vi.fn()}
+          draft={draft}
+          onDraftChange={setDraft}
+        />
+      );
+    }
+
+    const questionsView = render(<ControlledWidget mode="questions" />);
+    fireEvent.click(screen.getByLabelText(/Global app shortcuts only/));
+    fireEvent.click(screen.getByLabelText(/Create and start immediately/));
+    fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
+    questionsView.rerender(<ControlledWidget mode="questions" />);
+
+    expect(screen.getByLabelText(/Global app shortcuts only/)).toBeChecked();
+    expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
+
+    questionsView.unmount();
+
+    const confirmationView = render(<ControlledWidget mode="confirmation" />);
+    fireEvent.change(screen.getByPlaceholderText("Type requested edits instead of confirming…"), {
+      target: { value: "Keep my comment" },
+    });
+    confirmationView.rerender(<ControlledWidget mode="confirmation" />);
+
+    expect(screen.getByPlaceholderText("Type requested edits instead of confirming…")).toHaveValue(
+      "Keep my comment",
     );
   });
 

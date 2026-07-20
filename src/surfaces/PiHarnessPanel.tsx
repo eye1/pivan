@@ -58,6 +58,7 @@ import { usePiHarnessInputController } from "../hooks/usePiHarnessInputControlle
 import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
 import { ActivityFeed } from "../components/ActivityFeed";
 import { PiHarnessInputBar } from "../components/PiHarnessInputBar";
+import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../lib/questionnaire";
 import { PiHarnessStatusBar } from "../components/PiHarnessStatusBar";
 
 // ── Main component ──
@@ -74,6 +75,9 @@ interface PiHarnessPanelProps {
   generateDefaultSessionName?: () => string;
   draftText?: string;
   onDraftTextChange?: (value: string) => void;
+  questionnaireDrafts?: QuestionnaireDraftsByInstance;
+  onQuestionnaireDraftChange?: (instanceKey: string, draft: QuestionnaireDraft) => void;
+  onClearQuestionnaireDraft?: (instanceKey: string) => void;
   onResponseListenerReady?: () => void;
   isActive?: boolean;
 }
@@ -95,6 +99,9 @@ export function PiHarnessPanel({
   generateDefaultSessionName,
   draftText,
   onDraftTextChange,
+  questionnaireDrafts,
+  onQuestionnaireDraftChange,
+  onClearQuestionnaireDraft,
   onResponseListenerReady,
   isActive = true,
 }: PiHarnessPanelProps) {
@@ -581,6 +588,9 @@ export function PiHarnessPanel({
             onOpenMarkdownLink={handleActivityMarkdownLinkClick}
             onSubmitQuestionnaireAnswers={handleQuestionnaireAnswers}
             onHydrateCompactEntry={handleHydrateCompactEntry}
+            questionnaireDrafts={questionnaireDrafts}
+            onQuestionnaireDraftChange={onQuestionnaireDraftChange}
+            onClearQuestionnaireDraft={onClearQuestionnaireDraft}
           />
           <div ref={activityFeedBottomRef} aria-hidden="true" />
         </div>
