@@ -228,18 +228,11 @@
 }
 
 .kanban-card.selected {
-  border-color: var(--accent-color, #3b82f6);
-  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.18) inset;
-}
-
-.kanban-card.is-blocked,
-.kanban-card.is-qa-failed,
-.kanban-card.is-high-risk {
-  border-left-color: var(--danger-fg);
-}
-
-.kanban-card.is-running {
-  border-left-color: var(--warning-fg);
+  outline: 2px solid rgba(59, 130, 246, 0.65);
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 1px rgba(59, 130, 246, 0.18) inset,
+    0 0 0 4px rgba(59, 130, 246, 0.1);
 }
 
 .kanban-card-main {

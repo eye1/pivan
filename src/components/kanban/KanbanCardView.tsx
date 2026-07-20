@@ -41,6 +41,7 @@ export function CardSignalBadges({
       ) : null}
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
+      {card.overlays.running ? <KanbanBadge tone="warning">running</KanbanBadge> : null}
       {ciMonitorRecord?.state === "failed" ? (
         <KanbanBadge tone="danger">CI failed</KanbanBadge>
       ) : null}
@@ -83,16 +84,7 @@ export function KanbanCardView({
     ((!metadata && workflowEligibility.eligible) ||
       (metadata?.modeType === "Dispatcher-managed" && dispatcherEligibility.eligible)),
   );
-  const stateClasses = [
-    selected ? "selected" : "",
-    "compact",
-    card.overlays.blocked ? "is-blocked" : "",
-    card.overlays.qaFailed ? "is-qa-failed" : "",
-    card.overlays.highRisk ? "is-high-risk" : "",
-    card.overlays.running ? "is-running" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const stateClasses = [selected ? "selected" : "", "compact"].filter(Boolean).join(" ");
 
   return (
     <article className={`kanban-card ${stateClasses}`} data-testid="kanban-card">

@@ -262,6 +262,125 @@ describe("KanbanBoardPane", () => {
     expect(within(qaCard).getByText("E0008")).toBeDefined();
   });
 
+  it("renders approved card-state badges without state-colored card classes", () => {
+    const normalTask = makeTaskSummary({
+      id: "T010",
+      slug: "normal-card",
+      path: "/ws/epics/E0007/T010-normal-card",
+      progressPercent: null,
+      progressText: null,
+      kanban: makeKanbanMetadata({ substate: "Ready" }),
+    });
+    const blockedTask = makeTaskSummary({
+      id: "T011",
+      slug: "blocked-card",
+      path: "/ws/epics/E0007/T011-blocked-card",
+      statusText: "🔴 Blocked",
+      kanban: makeKanbanMetadata({ substate: "Blocked" }),
+    });
+    const qaFailedTask = makeTaskSummary({
+      id: "T012",
+      slug: "qa-failed-card",
+      path: "/ws/epics/E0007/T012-qa-failed-card",
+      kanban: makeKanbanMetadata({ substate: "QA failed" }),
+    });
+    const highRiskTask = makeTaskSummary({
+      id: "T013",
+      slug: "high-risk-card",
+      path: "/ws/epics/E0007/T013-high-risk-card",
+      kanban: makeKanbanMetadata({
+        substate: "Ready",
+        repositories: [
+          {
+            name: "repohub-gui",
+            baseBranch: "main",
+            featureBranch: "e0007-test",
+            deployTarget: "prod",
+            pullRequests: [],
+          },
+        ],
+      }),
+    });
+    const runningTask = makeTaskSummary({
+      id: "T014",
+      slug: "running-card",
+      path: "/ws/epics/E0007/T014-running-card",
+      kanban: makeKanbanMetadata({ substate: "Ready", scheduler: schedulerMetadata() }),
+    });
+    const overlappingTask = makeTaskSummary({
+      id: "T015",
+      slug: "overlapping-card",
+      path: "/ws/epics/E0007/T015-overlapping-card",
+      statusText: "🔴 Blocked",
+      kanban: makeKanbanMetadata({ substate: "QA failed", scheduler: schedulerMetadata() }),
+    });
+
+    renderBoardWithEditorToolbar({
+      workspace: makePivanWorkspaceWithTasks([
+        normalTask,
+        blockedTask,
+        qaFailedTask,
+        highRiskTask,
+        runningTask,
+        overlappingTask,
+      ]),
+      selectedTaskPath: normalTask.path,
+      onOpenTask,
+      onOpenArtifact,
+    });
+
+    const normalCard = screen.getByText("normal-card").closest("article")!;
+    expect(normalCard.classList.contains("selected")).toBe(true);
+    expect(within(normalCard).queryByText("blocked")).toBeNull();
+    expect(within(normalCard).queryByText("QA failed")).toBeNull();
+    expect(within(normalCard).queryByText("running")).toBeNull();
+
+    const blockedCard = screen.getByText("blocked-card").closest("article")!;
+    expect(within(blockedCard).getByText("blocked")).toBeDefined();
+    expect(within(blockedCard).queryByText("running")).toBeNull();
+
+    const qaFailedCard = screen.getByText("qa-failed-card").closest("article")!;
+    expect(within(qaFailedCard).getByText("QA failed")).toBeDefined();
+    expect(within(qaFailedCard).queryByText("running")).toBeNull();
+
+    const highRiskCard = screen.getByText("high-risk-card").closest("article")!;
+    expect(within(highRiskCard).queryByText("blocked")).toBeNull();
+    expect(within(highRiskCard).queryByText("QA failed")).toBeNull();
+    expect(within(highRiskCard).queryByText("running")).toBeNull();
+
+    const runningCard = screen.getByText("running-card").closest("article")!;
+    expect(within(runningCard).getByText("running")).toBeDefined();
+    expect(within(runningCard).queryByText("blocked")).toBeNull();
+    expect(within(runningCard).queryByText("QA failed")).toBeNull();
+
+    const overlappingCard = screen.getByText("overlapping-card").closest("article")!;
+    expect(within(overlappingCard).getByText("blocked")).toBeDefined();
+    expect(within(overlappingCard).getByText("QA failed")).toBeDefined();
+    expect(within(overlappingCard).getByText("running")).toBeDefined();
+
+    for (const card of [
+      normalCard,
+      blockedCard,
+      qaFailedCard,
+      highRiskCard,
+      runningCard,
+      overlappingCard,
+    ]) {
+      expect([...card.classList].filter((className) => className.startsWith("is-"))).toEqual([]);
+    }
+
+    const css = readFileSync(resolve(__dirname, "../styles/100-kanban.css"), "utf-8");
+    const cardRule = css.match(/\.kanban-card\s*\{[^}]*\}/)?.[0] ?? "";
+    const selectedRule = css.match(/\.kanban-card\.selected\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(cardRule).toContain("border-left-width: 3px;");
+    expect(selectedRule).toContain("outline:");
+    expect(selectedRule).not.toContain("border-color");
+    expect(css).not.toContain(".kanban-card.is-blocked");
+    expect(css).not.toContain(".kanban-card.is-qa-failed");
+    expect(css).not.toContain(".kanban-card.is-high-risk");
+    expect(css).not.toContain(".kanban-card.is-running");
+  });
+
   it("shows canonical completion percentages in card signal rows and hides unavailable progress", () => {
     const tasks = [
       makeTaskSummary({
