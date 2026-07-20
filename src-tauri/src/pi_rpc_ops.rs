@@ -1173,7 +1173,7 @@ fn finalize_pending_file_edit(pending: PendingFileEdit) -> Result<PiRpcDiffPaylo
 
 // ── Spawn + event loop ──
 
-/// Spawn a pi session via native pi --mode rpc.
+/// Spawn a pi session via native pi --mode rpc --no-extensions.
 pub(crate) fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
@@ -1220,7 +1220,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
 }
 
 fn pi_rpc_command_args() -> Vec<&'static str> {
-    vec!["--mode", "rpc"]
+    vec!["--mode", "rpc", "--no-extensions"]
 }
 
 fn pi_rpc_child_path() -> String {
@@ -1228,7 +1228,7 @@ fn pi_rpc_child_path() -> String {
 }
 
 fn format_pi_spawn_error(error: std::io::Error) -> String {
-    format!("Failed to spawn pi --mode rpc: {error}")
+    format!("Failed to spawn pi --mode rpc --no-extensions: {error}")
 }
 
 // ── Gap-closure helpers (file-based operations) ──
@@ -2991,8 +2991,11 @@ mod tests {
     }
 
     #[test]
-    fn pi_rpc_command_args_preserve_base_rpc_launch() {
-        assert_eq!(pi_rpc_command_args(), vec!["--mode", "rpc"]);
+    fn pi_rpc_command_args_disable_extension_discovery() {
+        assert_eq!(
+            pi_rpc_command_args(),
+            vec!["--mode", "rpc", "--no-extensions"]
+        );
     }
 
     #[test]
@@ -3012,7 +3015,7 @@ mod tests {
         let message =
             format_pi_spawn_error(std::io::Error::new(std::io::ErrorKind::NotFound, "missing"));
 
-        assert!(message.contains("pi --mode rpc"));
+        assert!(message.contains("pi --mode rpc --no-extensions"));
     }
 
     #[test]
