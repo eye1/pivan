@@ -25,6 +25,24 @@ interface MemoryFootprintBucket {
   largestKb: number;
 }
 
+interface MemoryProcessSummary {
+  pid: number;
+  ppid: number;
+  rssKb: number;
+  elapsedSeconds: number | null;
+  stat: string;
+  commandBasename: string;
+}
+
+interface MemoryProcessDetails {
+  webContent: MemoryProcessSummary[];
+  webKitGpu: MemoryProcessSummary[];
+  webKitNetworking: MemoryProcessSummary[];
+  directPiChildren: MemoryProcessSummary[];
+  otherDirectChildren: MemoryProcessSummary[];
+  defunctDirectChildren: MemoryProcessSummary[];
+}
+
 export interface MemorySnapshot {
   appPid: number;
   appRssKb: number;
@@ -37,6 +55,7 @@ export interface MemorySnapshot {
   directPiChildren: MemoryProcessBucket;
   defunctDirectPiChildren: number;
   otherDirectChildren: MemoryProcessBucket;
+  processes: MemoryProcessDetails;
   totalRssKb: number;
   processTreeTotalRssKb: number;
   footprintStatus: string;

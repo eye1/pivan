@@ -47,6 +47,14 @@ const MEMORY: MemorySnapshot = {
   directPiChildren: bucket(1, 55_000),
   defunctDirectPiChildren: 1,
   otherDirectChildren: bucket(0, 0),
+  processes: {
+    webContent: [],
+    webKitGpu: [],
+    webKitNetworking: [],
+    directPiChildren: [],
+    otherDirectChildren: [],
+    defunctDirectChildren: [],
+  },
   totalRssKb: 900_000,
   processTreeTotalRssKb: 1_247_000,
   footprintStatus: "available",
@@ -95,6 +103,15 @@ describe("memoryDiagnosticExport", () => {
           status: "idle",
           activityLog: [{ type: "user-input", text: "do not export this prompt" }],
         },
+        two: {
+          isConnected: true,
+          isRunning: true,
+          status: "running",
+          activityLog: [
+            { type: "assistant", text: "do not export this transcript" },
+            { type: "tool", text: "do not export this tool body" },
+          ],
+        },
       },
       registeredCockpitSessionIds: [1],
       harnessSessionActivity: { 1: { last: "busy" } },
@@ -125,9 +142,27 @@ describe("memoryDiagnosticExport", () => {
 
     expect(report.schemaVersion).toBe("pivan.memory-diagnostic.v1");
     expect(report.bounds.rawPromptContentIncluded).toBe(false);
-    expect(report.dom?.lifecycle.activityLogEntryCount).toBe(1);
+    expect(report.dom?.lifecycle.activityLogEntryCount).toBe(3);
     expect(report.dom?.lifecycle.activityLogEstimatedChars).toBeGreaterThan(0);
+    expect(report.dom?.lifecycle.sessionSummaries).toEqual([
+      expect.objectContaining({
+        ordinal: 1,
+        status: "idle",
+        isConnected: true,
+        isRunning: false,
+        activityLogEntryCount: 1,
+      }),
+      expect.objectContaining({
+        ordinal: 2,
+        status: "running",
+        isConnected: true,
+        isRunning: true,
+        activityLogEntryCount: 2,
+      }),
+    ]);
     expect(JSON.stringify(report)).not.toContain("do not export this prompt");
+    expect(JSON.stringify(report)).not.toContain("do not export this transcript");
+    expect(JSON.stringify(report)).not.toContain("do not export this tool body");
     expect(report.memory.webContentFootprint.totalKb).toBe(720_000);
     expect(report.profiler?.topByTotalDuration[0]?.metadata).toMatchObject({
       promptText: { length: 18 },

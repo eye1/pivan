@@ -48,6 +48,28 @@ pub(crate) struct MemoryFootprintBucket {
     largest_kb: u64,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MemoryProcessSummary {
+    pid: u32,
+    ppid: u32,
+    rss_kb: u64,
+    elapsed_seconds: Option<u64>,
+    stat: String,
+    command_basename: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MemoryProcessDetails {
+    web_content: Vec<MemoryProcessSummary>,
+    web_kit_gpu: Vec<MemoryProcessSummary>,
+    web_kit_networking: Vec<MemoryProcessSummary>,
+    direct_pi_children: Vec<MemoryProcessSummary>,
+    other_direct_children: Vec<MemoryProcessSummary>,
+    defunct_direct_children: Vec<MemoryProcessSummary>,
+}
+
 impl MemoryFootprintBucket {
     fn empty() -> Self {
         Self {
@@ -78,6 +100,7 @@ pub(crate) struct MemorySnapshot {
     direct_pi_children: MemoryProcessBucket,
     defunct_direct_pi_children: usize,
     other_direct_children: MemoryProcessBucket,
+    processes: MemoryProcessDetails,
     total_rss_kb: u64,
     process_tree_total_rss_kb: u64,
     footprint_status: String,
@@ -228,6 +251,36 @@ fn is_web_kit_networking(row: &Row) -> bool {
     is_webkit_helper_command(&row.command, "com.apple.WebKit.Networking")
 }
 
+fn command_basename(command: &str) -> String {
+    let executable = command.split_whitespace().next().unwrap_or(command).trim();
+    executable
+        .rsplit('/')
+        .next()
+        .filter(|value| !value.is_empty())
+        .unwrap_or(executable)
+        .to_string()
+}
+
+fn process_summary(row: &Row) -> MemoryProcessSummary {
+    MemoryProcessSummary {
+        pid: row.pid,
+        ppid: row.ppid,
+        rss_kb: row.rss_kb,
+        elapsed_seconds: row.elapsed_seconds,
+        stat: row.stat.clone(),
+        command_basename: command_basename(&row.command),
+    }
+}
+
+fn sort_process_summaries(processes: &mut [MemoryProcessSummary]) {
+    processes.sort_by(|left, right| {
+        right
+            .rss_kb
+            .cmp(&left.rss_kb)
+            .then_with(|| left.pid.cmp(&right.pid))
+    });
+}
+
 #[cfg(test)]
 fn parse_ps_memory_snapshot(raw: &str, app_pid: u32) -> MemorySnapshot {
     let rows = parse_ps_rows(raw);
@@ -251,6 +304,12 @@ fn build_memory_snapshot(rows: Vec<Row>, app_pid: u32, footprint: FootprintData)
     let mut direct_pi_children = MemoryProcessBucket::empty();
     let mut other_direct_children = MemoryProcessBucket::empty();
     let mut defunct_direct_pi_children = 0_usize;
+    let mut web_content_processes = Vec::new();
+    let mut web_kit_gpu_processes = Vec::new();
+    let mut web_kit_networking_processes = Vec::new();
+    let mut direct_pi_child_processes = Vec::new();
+    let mut other_direct_child_processes = Vec::new();
+    let mut defunct_direct_child_processes = Vec::new();
 
     for row in &rows {
         if row.pid == app_pid {
@@ -259,14 +318,17 @@ fn build_memory_snapshot(rows: Vec<Row>, app_pid: u32, footprint: FootprintData)
         let belongs_to_current_app = belongs_to_current_app(app_elapsed_seconds, row);
         if belongs_to_current_app && is_web_content(row) {
             web_content.add(row.rss_kb);
+            web_content_processes.push(process_summary(row));
             continue;
         }
         if belongs_to_current_app && is_web_kit_gpu(row) {
             web_kit_gpu.add(row.rss_kb);
+            web_kit_gpu_processes.push(process_summary(row));
             continue;
         }
         if belongs_to_current_app && is_web_kit_networking(row) {
             web_kit_networking.add(row.rss_kb);
+            web_kit_networking_processes.push(process_summary(row));
             continue;
         }
         if row.ppid == app_pid {
@@ -274,6 +336,7 @@ fn build_memory_snapshot(rows: Vec<Row>, app_pid: u32, footprint: FootprintData)
             let looks_defunct = row.stat.contains('Z') || command_lc.contains("defunct");
             if looks_defunct {
                 defunct_direct_pi_children += 1;
+                defunct_direct_child_processes.push(process_summary(row));
                 continue;
             }
             let looks_like_pi = command_lc.contains(" pi")
@@ -284,10 +347,23 @@ fn build_memory_snapshot(rows: Vec<Row>, app_pid: u32, footprint: FootprintData)
                 || command_lc.contains("[pi]");
             if looks_like_pi {
                 direct_pi_children.add(row.rss_kb);
+                direct_pi_child_processes.push(process_summary(row));
             } else {
                 other_direct_children.add(row.rss_kb);
+                other_direct_child_processes.push(process_summary(row));
             }
         }
+    }
+
+    for processes in [
+        &mut web_content_processes,
+        &mut web_kit_gpu_processes,
+        &mut web_kit_networking_processes,
+        &mut direct_pi_child_processes,
+        &mut other_direct_child_processes,
+        &mut defunct_direct_child_processes,
+    ] {
+        sort_process_summaries(processes);
     }
 
     let total_rss_kb = app_rss_kb + web_content.largest_rss_kb;
@@ -310,6 +386,14 @@ fn build_memory_snapshot(rows: Vec<Row>, app_pid: u32, footprint: FootprintData)
         direct_pi_children,
         defunct_direct_pi_children,
         other_direct_children,
+        processes: MemoryProcessDetails {
+            web_content: web_content_processes,
+            web_kit_gpu: web_kit_gpu_processes,
+            web_kit_networking: web_kit_networking_processes,
+            direct_pi_children: direct_pi_child_processes,
+            other_direct_children: other_direct_child_processes,
+            defunct_direct_children: defunct_direct_child_processes,
+        },
         total_rss_kb,
         process_tree_total_rss_kb,
         footprint_status: footprint.status,
@@ -628,6 +712,16 @@ mod tests {
         assert_eq!(snapshot.direct_pi_children.count, 1);
         assert_eq!(snapshot.direct_pi_children.total_rss_kb, 700);
         assert_eq!(snapshot.defunct_direct_pi_children, 1);
+        assert_eq!(
+            snapshot.processes.web_content[0].command_basename,
+            "com.apple.WebKit.WebContent"
+        );
+        assert_eq!(snapshot.processes.direct_pi_children[0].pid, 40);
+        assert_eq!(
+            snapshot.processes.direct_pi_children[0].command_basename,
+            "node"
+        );
+        assert_eq!(snapshot.processes.defunct_direct_children[0].pid, 41);
         assert_eq!(snapshot.process_tree_total_rss_kb, 4100);
     }
 
@@ -637,6 +731,7 @@ mod tests {
         let snapshot = parse_ps_memory_snapshot(raw, 10);
 
         assert_eq!(snapshot.defunct_direct_pi_children, 2);
+        assert_eq!(snapshot.processes.defunct_direct_children.len(), 2);
         assert_eq!(snapshot.other_direct_children.count, 0);
         assert_eq!(snapshot.process_tree_total_rss_kb, 1000);
     }

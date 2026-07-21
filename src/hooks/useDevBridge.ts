@@ -155,6 +155,26 @@ function estimatedActivityChars(entry: PiRpcActivityEntry): number {
   }
 }
 
+function summarizePiRpcSession(session: PiRpcSessionState, index: number) {
+  return {
+    ordinal: index + 1,
+    status: session.status,
+    isConnected: Boolean(session.isConnected),
+    isRunning: Boolean(session.isRunning),
+    hasActiveQuestion: Boolean(session.activeQuestion),
+    hasError: Boolean(session.error),
+    activityLogEntryCount: session.activityLog.length,
+    activityLogEstimatedChars: session.activityLog.reduce(
+      (total, entry) => total + estimatedActivityChars(entry),
+      0,
+    ),
+    activityLogTypeCounts: countNamed(
+      session.activityLog.map((entry) => entry.type),
+      8,
+    ),
+  };
+}
+
 function getLifecycleStats(
   piRpcSessions: Record<string, PiRpcSessionState>,
   registeredCockpitSessionIds: number[],
@@ -184,6 +204,7 @@ function getLifecycleStats(
     ),
     activityLogTypeCounts: countNamed(activityEntries.map((entry) => entry.type)),
     statusCounts: countNamed(sessions.map((session) => session.status)),
+    sessionSummaries: sessions.map(summarizePiRpcSession),
   };
 }
 

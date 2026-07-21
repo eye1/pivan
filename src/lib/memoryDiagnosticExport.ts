@@ -85,6 +85,30 @@ function estimatedActivityChars(entry: unknown): number {
   }
 }
 
+function sessionActivityType(entry: unknown): string {
+  return typeof entry === "object" && entry && "type" in entry
+    ? String((entry as { type?: unknown }).type ?? "unknown")
+    : "unknown";
+}
+
+function summarizePiRpcSession(session: MinimalPiRpcSession, index: number) {
+  const activityLog = session.activityLog ?? [];
+  return {
+    ordinal: index + 1,
+    status: session.status ?? "unknown",
+    isConnected: Boolean(session.isConnected),
+    isRunning: Boolean(session.isRunning),
+    hasActiveQuestion: Boolean(session.activeQuestion),
+    hasError: Boolean(session.error),
+    activityLogEntryCount: activityLog.length,
+    activityLogEstimatedChars: activityLog.reduce<number>(
+      (total, entry) => total + estimatedActivityChars(entry),
+      0,
+    ),
+    activityLogTypeCounts: countNamed(activityLog.map(sessionActivityType), 8),
+  };
+}
+
 export function getMemoryDiagnosticLifecycleStats(input: MemoryDiagnosticLifecycleInput) {
   const sessions = Object.values(input.piRpcSessions);
   const activityEntries = sessions.flatMap((session) => session.activityLog ?? []);
@@ -105,14 +129,9 @@ export function getMemoryDiagnosticLifecycleStats(input: MemoryDiagnosticLifecyc
       (total, entry) => total + estimatedActivityChars(entry),
       0,
     ),
-    activityLogTypeCounts: countNamed(
-      activityEntries.map((entry) =>
-        typeof entry === "object" && entry && "type" in entry
-          ? String((entry as { type?: unknown }).type ?? "unknown")
-          : "unknown",
-      ),
-    ),
+    activityLogTypeCounts: countNamed(activityEntries.map(sessionActivityType)),
     statusCounts: countNamed(sessions.map((session) => session.status ?? "unknown")),
+    sessionSummaries: sessions.map(summarizePiRpcSession),
   };
 }
 

@@ -188,7 +188,7 @@ The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder h
 
 ### Production memory diagnostic export
 
-Use the production-safe memory diagnostic export when a `pivan://localhost` app is already running and memory is high enough that restarting would lose evidence. The export is read-only and bounded: it combines About/build identity, WebView origin, memory RSS and physical-footprint buckets, WebKit helper and direct Pi child buckets, DOM/session/activity counters, and a redacted UI-profiler summary. It does not include raw prompts, transcripts, tool bodies, file contents, secrets, or unbounded activity payloads.
+Use the production-safe memory diagnostic export when a `pivan://localhost` app is already running and memory is high enough that restarting would lose evidence. The export is read-only and bounded: it combines About/build identity, WebView origin, memory RSS and physical-footprint buckets, WebKit helper and direct Pi child buckets, redacted per-process summaries, aggregate/per-session DOM/session/activity counters, and a redacted UI-profiler summary. It does not include raw prompts, transcripts, tool bodies, file contents, secrets, full command lines, or unbounded activity payloads.
 
 From a production capture-only bridge or an isolated dev/prod-smoke bridge:
 
@@ -202,8 +202,9 @@ The same export is available in the app from About → Diagnostics → **Copy me
 Interpretation guidance:
 
 - Use physical footprint when `footprintStatus` is `available`; otherwise treat RSS as a fallback and record the status/error.
-- Compare `webContent`, `webKitGpu`, `webKitNetworking`, direct Pi child, and defunct Pi child buckets before attributing memory to a product leak.
-- DOM/lifecycle counters are proxies for mounted surfaces and activity-log volume; they do not expose WebKit IOSurface/backing-store allocation stacks.
+- Compare `webContent`, `webKitGpu`, `webKitNetworking`, direct Pi child, defunct Pi child, and `otherDirectChildren` buckets before attributing memory to a product leak.
+- Use `memory.processes` to identify which redacted process cohorts own RSS. The summaries include PID, parent PID, RSS, elapsed seconds, process state, and executable basename only; full commands and arguments stay excluded.
+- DOM/lifecycle counters are proxies for mounted surfaces and activity-log volume; per-session lifecycle summaries include ordinal, connection/running/error flags, status, activity-entry counts, estimated JSON size, and type counts without session IDs or raw content. They do not expose WebKit IOSurface/backing-store allocation stacks.
 - Stable WebKit plateaus are not proof of a leak. File a follow-up leak-fix task only when repeated exports or profiler runs show bounded-repro growth and a contained source owner.
 
 ### UI-blocking profiler smoke
