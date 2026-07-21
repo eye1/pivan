@@ -1,5 +1,5 @@
 ← [checklist](checklist.md)
 
-# Plan — Fake completed scaffold task (v1)
+# Plan — Example completed scaffold task
 
 Seed a valid completed task shape for a new Pivan workspace.

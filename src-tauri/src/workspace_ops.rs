@@ -2567,9 +2567,24 @@ mod tests {
         assert!(target.join(".agents/skills/rh-task/SKILL.md").is_file());
         assert!(target.join("docs/kanban-json-schema.md").is_file());
         assert!(target.join("docs/kanban.schema.json").is_file());
-        assert!(target
-            .join("epics/E0001-harness-improvements/INDEX.md")
-            .is_file());
+        let scaffold_index_path = target.join("epics/E0001-harness-improvements/INDEX.md");
+        assert!(scaffold_index_path.is_file());
+        let scaffold_index = fs::read_to_string(&scaffold_index_path).unwrap();
+        assert!(scaffold_index.contains("| # | Slug | Progress | Status |"));
+        assert!(scaffold_index.contains(
+            "| T001 | [example-completed](T001-example-completed/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"
+        ));
+        let seed_task_path = target.join("epics/E0001-harness-improvements/T001-example-completed");
+        assert!(seed_task_path.join("checklist.md").is_file());
+        assert!(seed_task_path.join("plan.md").is_file());
+        assert!(seed_task_path.join("trace.md").is_file());
+        let seed_checklist = fs::read_to_string(seed_task_path.join("checklist.md")).unwrap();
+        assert!(seed_checklist.contains("**Created by:** pivan-scaffold"));
+        assert!(seed_checklist.contains("**Created at:** 2026-06-30T00:00:00Z"));
+        assert!(!seed_task_path.join("v1").exists());
+        assert!(!target
+            .join("epics/E0001-harness-improvements/T001-fake-completed")
+            .exists());
         assert!(target.join(".git").is_dir());
         assert!(validate_workspace_candidate(&target).valid);
         assert!(summary.epics.iter().any(|epic| epic.id == "E0001"));
@@ -2583,6 +2598,64 @@ mod tests {
         match previous_env {
             Some(value) => env::set_var("PIVAN_WORKSPACE_ROOT", value),
             None => env::remove_var("PIVAN_WORKSPACE_ROOT"),
+        }
+    }
+
+    #[test]
+    fn test_workspace_scaffold_seed_uses_canonical_example_task_shape() {
+        let index_path = "epics/E0001-harness-improvements/INDEX.md";
+        let index = WORKSPACE_SCAFFOLD_FILES
+            .iter()
+            .find(|file| file.path == index_path)
+            .expect("scaffold E0001 index is embedded");
+        let index_text = std::str::from_utf8(index.bytes).unwrap();
+        assert!(index_text.contains("| # | Slug | Progress | Status |"));
+        assert!(index_text.contains(
+            "| T001 | [example-completed](T001-example-completed/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"
+        ));
+
+        let checklist_path = "epics/E0001-harness-improvements/T001-example-completed/checklist.md";
+        let checklist = WORKSPACE_SCAFFOLD_FILES
+            .iter()
+            .find(|file| file.path == checklist_path)
+            .expect("scaffold seed checklist is embedded");
+        let checklist_text = std::str::from_utf8(checklist.bytes).unwrap();
+        assert!(checklist_text.contains("**Created by:** pivan-scaffold"));
+        assert!(checklist_text.contains("**Created at:** 2026-06-30T00:00:00Z"));
+
+        for path in [
+            checklist_path,
+            "epics/E0001-harness-improvements/T001-example-completed/plan.md",
+            "epics/E0001-harness-improvements/T001-example-completed/trace.md",
+            "epics/E0001-harness-improvements/T001-example-completed/content/.gitkeep",
+            "epics/E0001-harness-improvements/T001-example-completed/tmp/.gitkeep",
+        ] {
+            assert!(
+                WORKSPACE_SCAFFOLD_FILES
+                    .iter()
+                    .any(|file| file.path == path),
+                "missing scaffold seed path {path}"
+            );
+        }
+
+        for file in WORKSPACE_SCAFFOLD_FILES {
+            assert!(
+                !file.path.contains("fake"),
+                "disallowed scaffold term remains in path {}",
+                file.path
+            );
+            assert!(
+                !file.path.contains("T001-example-completed/v1/"),
+                "seed task artifact should be root-level: {}",
+                file.path
+            );
+            if let Ok(text) = std::str::from_utf8(file.bytes) {
+                assert!(
+                    !text.to_lowercase().contains("fake"),
+                    "disallowed scaffold term remains in {}",
+                    file.path
+                );
+            }
         }
     }
 

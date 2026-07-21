@@ -130,23 +130,23 @@
       "ownership": "workspace-mutable-seed"
     },
     {
-      "path": "epics/E0001-harness-improvements/T001-fake-completed/content/.gitkeep",
+      "path": "epics/E0001-harness-improvements/T001-example-completed/content/.gitkeep",
       "ownership": "workspace-mutable-seed"
     },
     {
-      "path": "epics/E0001-harness-improvements/T001-fake-completed/tmp/.gitkeep",
+      "path": "epics/E0001-harness-improvements/T001-example-completed/tmp/.gitkeep",
       "ownership": "workspace-mutable-seed"
     },
     {
-      "path": "epics/E0001-harness-improvements/T001-fake-completed/v1/checklist.md",
+      "path": "epics/E0001-harness-improvements/T001-example-completed/checklist.md",
       "ownership": "workspace-mutable-seed"
     },
     {
-      "path": "epics/E0001-harness-improvements/T001-fake-completed/v1/plan.md",
+      "path": "epics/E0001-harness-improvements/T001-example-completed/plan.md",
       "ownership": "workspace-mutable-seed"
     },
     {
-      "path": "epics/E0001-harness-improvements/T001-fake-completed/v1/trace.md",
+      "path": "epics/E0001-harness-improvements/T001-example-completed/trace.md",
       "ownership": "workspace-mutable-seed"
     },
     {

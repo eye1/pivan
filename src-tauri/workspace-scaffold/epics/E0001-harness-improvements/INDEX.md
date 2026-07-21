@@ -2,6 +2,6 @@
 
 # E0001 — Harness improvements
 
-| ID | Task | Status | Progress | Versions |
-|---|---|---|---|---|
-| T001 | [Fake completed scaffold task](T001-fake-completed/) | ✅ Done | ██████████ 100% | [checklist](T001-fake-completed/checklist.md) |
+| # | Slug | Progress | Status |
+|---|---|---|---|
+| T001 | [example-completed](T001-example-completed/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |
