@@ -182,9 +182,10 @@ pub(crate) fn select_workspace_root(path: String) -> Result<WorkspaceSummary, St
             validation.errors.join("; ")
         ));
     }
-    set_runtime_workspace_root(candidate.clone());
-    persist_workspace_selection(&candidate);
-    scan_workspace(candidate)
+    persist_workspace_selection(&candidate)?;
+    let summary = scan_workspace(candidate.clone())?;
+    set_runtime_workspace_root(candidate);
+    Ok(summary)
 }
 
 pub(crate) fn prepare_workspace_clone(
@@ -235,9 +236,10 @@ pub(crate) fn create_workspace_scaffold(
         ));
     }
 
-    set_runtime_workspace_root(target.clone());
-    persist_workspace_selection(&target);
-    scan_workspace(target)
+    persist_workspace_selection(&target)?;
+    let summary = scan_workspace(target.clone())?;
+    set_runtime_workspace_root(target);
+    Ok(summary)
 }
 
 pub(crate) fn clone_workspace(
@@ -950,26 +952,42 @@ fn persisted_workspace_state_path() -> Option<PathBuf> {
     pivan_app_support_dir().map(|dir| dir.join(WORKSPACE_STATE_FILE_NAME))
 }
 
-/// Persist a validated workspace root so it survives app relaunch. Best-effort:
-/// a write failure is logged but never blocks selection (the in-memory slot is
-/// already set by the caller).
-fn persist_workspace_selection(path: &Path) {
-    let Some(state_path) = persisted_workspace_state_path() else {
-        return;
-    };
+/// Persist a validated workspace root so it survives app relaunch. Selection is
+/// an acknowledged durable transaction: callers must not report success or set
+/// the runtime slot when the state file cannot be written.
+fn persist_workspace_selection(path: &Path) -> Result<(), String> {
+    let state_path = persisted_workspace_state_path()
+        .ok_or_else(|| "Failed to persist workspace selection: HOME is not set".to_string())?;
     if let Some(parent) = state_path.parent() {
-        if let Err(err) = fs::create_dir_all(parent) {
-            eprintln!("Failed to create workspace state dir: {err}");
-            return;
-        }
+        fs::create_dir_all(parent).map_err(|err| {
+            format!(
+                "Failed to create workspace state dir {}: {}",
+                parent.display(),
+                err
+            )
+        })?;
     }
     let payload = format!(
         "{{\n  \"workspaceRoot\": {}\n}}\n",
         json_string(&path.display().to_string())
     );
-    if let Err(err) = fs::write(&state_path, payload) {
-        eprintln!("Failed to persist workspace selection: {err}");
-    }
+    let tmp_path = state_path.with_extension("json.tmp");
+    fs::write(&tmp_path, payload).map_err(|err| {
+        format!(
+            "Failed to write workspace state {}: {}",
+            tmp_path.display(),
+            err
+        )
+    })?;
+    fs::rename(&tmp_path, &state_path).map_err(|err| {
+        let _ = fs::remove_file(&tmp_path);
+        format!(
+            "Failed to commit workspace state {}: {}",
+            state_path.display(),
+            err
+        )
+    })?;
+    Ok(())
 }
 
 /// Read the persisted workspace root, if any. Returns `None` when the file is
@@ -1125,9 +1143,9 @@ fn finalize_cloned_workspace(target: PathBuf) -> Result<WorkspaceCloneResult, St
         });
     }
 
-    set_runtime_workspace_root(target.clone());
-    persist_workspace_selection(&target);
+    persist_workspace_selection(&target)?;
     let workspace = scan_workspace(target.clone())?;
+    set_runtime_workspace_root(target.clone());
     Ok(WorkspaceCloneResult {
         target_path: target.display().to_string(),
         selected: true,
@@ -2721,16 +2739,71 @@ mod tests {
         let _home = crate::test_support::HomeGuard::set(home.path());
 
         let selected = home.path().join("some/workspace");
-        persist_workspace_selection(&selected);
+        persist_workspace_selection(&selected).unwrap();
 
         let state_file = home
             .path()
             .join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
             .join(WORKSPACE_STATE_FILE_NAME);
         assert!(state_file.is_file(), "state file should be written");
+        assert!(
+            !state_file.with_extension("json.tmp").exists(),
+            "temporary state file should be atomically committed"
+        );
 
         let loaded = load_persisted_workspace_root().expect("persisted root should load");
         assert_eq!(loaded, selected);
+    }
+
+    #[test]
+    fn test_persist_workspace_selection_errors_when_home_missing() {
+        let _guard = crate::test_support::env_guard();
+        let previous_home = env::var_os("HOME");
+        env::remove_var("HOME");
+
+        let result = persist_workspace_selection(Path::new("/tmp/pivan-workspace"));
+
+        match previous_home {
+            Some(value) => env::set_var("HOME", value),
+            None => env::remove_var("HOME"),
+        }
+        assert!(result.unwrap_err().contains("HOME is not set"));
+    }
+
+    #[test]
+    fn test_select_workspace_root_does_not_set_runtime_on_persist_failure() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let workspace = home.path().join("selected-workspace");
+        create_current_harness_root(&workspace);
+        let previous_home = env::var_os("HOME");
+        let previous_env = env::var_os("PIVAN_WORKSPACE_ROOT");
+        env::remove_var("HOME");
+        env::remove_var("PIVAN_WORKSPACE_ROOT");
+        clear_runtime_workspace_root();
+
+        let result = select_workspace_root(workspace.display().to_string());
+        let runtime = runtime_workspace_root();
+
+        clear_runtime_workspace_root();
+        match previous_home {
+            Some(value) => env::set_var("HOME", value),
+            None => env::remove_var("HOME"),
+        }
+        match previous_env {
+            Some(value) => env::set_var("PIVAN_WORKSPACE_ROOT", value),
+            None => env::remove_var("PIVAN_WORKSPACE_ROOT"),
+        }
+
+        let err = match result {
+            Ok(_) => panic!("selection should fail when durable persistence fails"),
+            Err(err) => err,
+        };
+        assert!(err.contains("Failed to persist workspace selection"));
+        assert!(
+            runtime.is_none(),
+            "runtime slot must not claim durable success"
+        );
     }
 
     #[test]
@@ -2761,7 +2834,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let _home = crate::test_support::HomeGuard::set(home.path());
 
-        persist_workspace_selection(&home.path().join("ws"));
+        persist_workspace_selection(&home.path().join("ws")).unwrap();
         let state_file = home
             .path()
             .join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
@@ -2787,7 +2860,7 @@ mod tests {
 
         let workspace = home.path().join("selected-workspace");
         create_current_harness_root(&workspace);
-        persist_workspace_selection(&workspace);
+        persist_workspace_selection(&workspace).unwrap();
 
         let resolved = current_workspace_root();
 
@@ -2814,7 +2887,7 @@ mod tests {
         let fallback = home.path().join("fallback-workspace");
         create_current_harness_root(&selected);
         create_current_harness_root(&fallback);
-        persist_workspace_selection(&selected);
+        persist_workspace_selection(&selected).unwrap();
         env::set_var("PIVAN_WORKSPACE_ROOT", &fallback);
 
         let resolved = current_workspace_root();
@@ -2839,7 +2912,7 @@ mod tests {
         clear_runtime_workspace_root();
 
         // Persist a path that is not a valid workspace; hydration must skip it.
-        persist_workspace_selection(&home.path().join("deleted-workspace"));
+        persist_workspace_selection(&home.path().join("deleted-workspace")).unwrap();
         let stale = load_persisted_workspace_root().unwrap();
         let hydrated = is_workspace_root(&stale);
 

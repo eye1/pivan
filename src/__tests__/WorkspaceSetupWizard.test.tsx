@@ -322,7 +322,7 @@ describe("WorkspaceSetupWizard", () => {
     expect(screen.getByText("All strict startup checks passed.")).toBeTruthy();
   });
 
-  it("hydrates a remembered workspace selection on relaunch without asking for the folder again", async () => {
+  it("bypasses first-run selection controls for a remembered workspace on relaunch", async () => {
     const onStartupReady = vi.fn();
     mockGetSetupState.mockResolvedValue(selectedWorkspaceSetupState);
     mockRunPrerequisiteChecks.mockResolvedValue(readyPrerequisiteReport);
@@ -331,11 +331,35 @@ describe("WorkspaceSetupWizard", () => {
 
     await waitFor(() => expect(mockRunPrerequisiteChecks).toHaveBeenCalledWith("/workspace"));
 
-    expect(screen.getByLabelText("Selected workspace folder")).toHaveTextContent("/workspace");
-    expect(screen.getByRole("button", { name: "Use this workspace" })).toBeEnabled();
+    expect(screen.getByLabelText("Remembered workspace folder")).toHaveTextContent("/workspace");
+    expect(screen.queryByRole("tablist", { name: "Workspace setup options" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Choose folder…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Recheck selected folder" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use this workspace" })).toBeNull();
+    expect(screen.queryByText("Clone workspace")).toBeNull();
+    expect(screen.queryByText("Create new workspace")).toBeNull();
     await waitFor(() => expect(onStartupReady).toHaveBeenCalledTimes(1));
     expect(screen.queryByText("No folder selected yet")).toBeNull();
     expect(mockValidateWorkspaceRoot).not.toHaveBeenCalled();
+  });
+
+  it("keeps readiness blockers visible without selection controls for a remembered workspace", async () => {
+    const onContinueAnyway = vi.fn();
+    mockGetSetupState.mockResolvedValue(selectedWorkspaceSetupState);
+    mockRunPrerequisiteChecks.mockResolvedValue({
+      ...readyPrerequisiteReport,
+      checks: readyPrerequisiteReport.checks.map((check) =>
+        check.id === "harness-validation" ? { ...check, status: "failed" } : check,
+      ),
+    });
+
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} onContinueAnyway={onContinueAnyway} />);
+
+    expect(await screen.findByLabelText("Startup blockers")).toBeTruthy();
+    expect(screen.getByText("Startup blocker: Harness validation")).toBeTruthy();
+    expect(screen.getByLabelText("Remembered workspace folder")).toHaveTextContent("/workspace");
+    expect(screen.queryByRole("button", { name: "Use this workspace" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue anyway for this launch" })).toBeTruthy();
   });
 
   it("renders invalid workspace markers and keeps connect disabled", async () => {

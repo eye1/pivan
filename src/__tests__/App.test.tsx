@@ -240,10 +240,19 @@ vi.mock("../surfaces/PiSessionPanel", () => ({
 }));
 
 vi.mock("../components/WorkspaceSetupWizard", () => ({
-  WorkspaceSetupWizard: ({ onContinueAnyway }: { onContinueAnyway?: () => void }) => (
+  WorkspaceSetupWizard: ({
+    onContinueAnyway,
+    onStartupReady,
+  }: {
+    onContinueAnyway?: () => void;
+    onStartupReady?: () => void;
+  }) => (
     <div data-testid="startup-readiness-wizard">
       <button type="button" onClick={onContinueAnyway}>
         Continue anyway for this launch
+      </button>
+      <button type="button" onClick={onStartupReady}>
+        Mark startup ready
       </button>
     </div>
   ),
@@ -275,6 +284,37 @@ describe("App", () => {
     expect(container.querySelector(".top-layout")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Continue anyway for this launch" }));
+
+    expect(screen.queryByTestId("startup-readiness-wizard")).toBeNull();
+    expect(container.querySelector(".top-layout")).toBeDefined();
+  });
+
+  it("waits for Redux workspace hydration when startup readiness resolves first", async () => {
+    const { fireEvent, render, screen } = await import("@testing-library/react");
+    const { default: App } = await import("../App");
+    const { container, rerender } = render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark startup ready" }));
+    expect(container.querySelector(".top-layout")).toBeNull();
+    expect(screen.getByTestId("startup-readiness-wizard")).toBeTruthy();
+
+    mocks.workspaceSummary = { root: "/workspace", epics: [] };
+    rerender(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Mark startup ready" }));
+
+    expect(screen.queryByTestId("startup-readiness-wizard")).toBeNull();
+    expect(container.querySelector(".top-layout")).toBeDefined();
+  });
+
+  it("opens the main app when workspace hydration resolves before startup readiness", async () => {
+    mocks.workspaceSummary = { root: "/workspace", epics: [] };
+
+    const { fireEvent, render, screen } = await import("@testing-library/react");
+    const { default: App } = await import("../App");
+    const { container } = render(<App />);
+
+    expect(screen.getByTestId("startup-readiness-wizard")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mark startup ready" }));
 
     expect(screen.queryByTestId("startup-readiness-wizard")).toBeNull();
     expect(container.querySelector(".top-layout")).toBeDefined();

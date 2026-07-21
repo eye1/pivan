@@ -340,6 +340,9 @@ export function WorkspaceSetupWizard({
     return "Enter a Git SSH or HTTPS remote and review the exact clone command";
   }, [clonePlan, setupState]);
 
+  const rememberedWorkspace = Boolean(
+    setupState?.hasWorkspace && setupState.workspaceRoot && setupState.validation?.valid,
+  );
   const activeWorkspaceForChecks = validation?.valid ? selectedPath : setupState?.workspaceRoot;
   const startupReadiness = useMemo(
     () =>
@@ -664,263 +667,292 @@ export function WorkspaceSetupWizard({
                 <div className="workspace-setup-step-badge">1</div>
                 <div>
                   <div className="workspace-setup-eyebrow">Workspace</div>
-                  <h2>Connect your Pivan workspace</h2>
+                  <h2>
+                    {rememberedWorkspace
+                      ? "Remembered workspace is selected"
+                      : "Connect your Pivan workspace"}
+                  </h2>
                   <p>
-                    Pivan stores task state, commands, scripts, and harness rules in a compatible
-                    versioned workspace repository.
+                    {rememberedWorkspace
+                      ? "Pivan found your durable workspace selection and is checking startup readiness for that root."
+                      : "Pivan stores task state, commands, scripts, and harness rules in a compatible versioned workspace repository."}
                   </p>
                 </div>
               </div>
-              <div
-                className="workspace-setup-tabs"
-                role="tablist"
-                aria-label="Workspace setup options"
-              >
-                <button
-                  type="button"
-                  className={step === "select" ? "active" : ""}
-                  onClick={() => setStep("select")}
-                >
-                  Select existing
-                </button>
-                <button
-                  type="button"
-                  className={step === "clone" ? "active" : ""}
-                  onClick={() => setStep("clone")}
-                >
-                  Clone workspace
-                </button>
-                <button
-                  type="button"
-                  className={step === "create" ? "active" : ""}
-                  onClick={() => setStep("create")}
-                >
-                  Create new workspace
-                </button>
-              </div>
-
-              {step === "select" ? (
-                <div className="workspace-setup-panel">
-                  <div className="workspace-picker-card">
-                    <div>
-                      <h3>Pick the existing workspace folder</h3>
-                      <p>
-                        Use the native folder picker and select a Pivan workspace checkout. Pivan
-                        validates the canonical folder markers before enabling connect.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={handlePickSelected}
-                      disabled={busy}
-                    >
-                      {busy ? "Opening…" : "Choose folder…"}
-                    </button>
+              {rememberedWorkspace ? (
+                <div className="workspace-setup-panel remembered-workspace-panel">
+                  <div
+                    className="workspace-selected-folder"
+                    aria-label="Remembered workspace folder"
+                  >
+                    <span>Remembered workspace</span>
+                    <code>{setupState?.workspaceRoot}</code>
                   </div>
-                  <div className="workspace-selected-folder" aria-label="Selected workspace folder">
-                    <span>Selected folder</span>
-                    <code>{selectedPath || "No folder selected yet"}</code>
-                  </div>
-                  <div className="workspace-setup-actions">
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={handleValidateSelected}
-                      disabled={busy || selectedPath.trim().length === 0}
-                    >
-                      Recheck selected folder
-                    </button>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={handleConnectSelected}
-                      disabled={busy || !validation?.valid}
-                    >
-                      Use this workspace
-                    </button>
-                  </div>
-                  <MarkerList validation={validation} />
+                  <MarkerList validation={setupState?.validation ?? null} />
                 </div>
-              ) : null}
+              ) : (
+                <>
+                  <div
+                    className="workspace-setup-tabs"
+                    role="tablist"
+                    aria-label="Workspace setup options"
+                  >
+                    <button
+                      type="button"
+                      className={step === "select" ? "active" : ""}
+                      onClick={() => setStep("select")}
+                    >
+                      Select existing
+                    </button>
+                    <button
+                      type="button"
+                      className={step === "clone" ? "active" : ""}
+                      onClick={() => setStep("clone")}
+                    >
+                      Clone workspace
+                    </button>
+                    <button
+                      type="button"
+                      className={step === "create" ? "active" : ""}
+                      onClick={() => setStep("create")}
+                    >
+                      Create new workspace
+                    </button>
+                  </div>
 
-              {step === "clone" ? (
-                <div className="workspace-setup-panel">
-                  <div className="workspace-picker-card">
-                    <div>
-                      <h3>Clone a compatible workspace repository</h3>
-                      <p>
-                        Enter an SSH or HTTPS Git remote from any host. Pivan derives a safe folder
-                        name, lets you edit the exact target, and validates workspace markers after
-                        cloning.
-                      </p>
+                  {step === "select" ? (
+                    <div className="workspace-setup-panel">
+                      <div className="workspace-picker-card">
+                        <div>
+                          <h3>Pick the existing workspace folder</h3>
+                          <p>
+                            Use the native folder picker and select a Pivan workspace checkout.
+                            Pivan validates the canonical folder markers before enabling connect.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          onClick={handlePickSelected}
+                          disabled={busy}
+                        >
+                          {busy ? "Opening…" : "Choose folder…"}
+                        </button>
+                      </div>
+                      <div
+                        className="workspace-selected-folder"
+                        aria-label="Selected workspace folder"
+                      >
+                        <span>Selected folder</span>
+                        <code>{selectedPath || "No folder selected yet"}</code>
+                      </div>
+                      <div className="workspace-setup-actions">
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={handleValidateSelected}
+                          disabled={busy || selectedPath.trim().length === 0}
+                        >
+                          Recheck selected folder
+                        </button>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          onClick={handleConnectSelected}
+                          disabled={busy || !validation?.valid}
+                        >
+                          Use this workspace
+                        </button>
+                      </div>
+                      <MarkerList validation={validation} />
                     </div>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={handlePickCloneDestination}
-                      disabled={busy}
-                    >
-                      {busy ? "Opening…" : "Choose parent folder…"}
-                    </button>
-                  </div>
-                  <div className="workspace-clone-fields">
-                    <label>
-                      <span>Git remote (SSH or HTTPS)</span>
-                      <input
-                        aria-label="Git clone remote"
-                        type="text"
-                        value={cloneRemote}
-                        onChange={(event) => handleCloneRemoteChange(event.currentTarget.value)}
-                        placeholder="git@code.example:team/pivan-workspace.git"
-                        autoComplete="off"
-                        spellCheck={false}
-                        disabled={busy}
-                      />
-                    </label>
-                    <label>
-                      <span>Exact clone target</span>
-                      <input
-                        aria-label="Clone target path"
-                        type="text"
-                        value={cloneTarget}
-                        onChange={(event) => handleCloneTargetChange(event.currentTarget.value)}
-                        placeholder="/Users/you/IdeaProjects/pivan-workspace"
-                        autoComplete="off"
-                        spellCheck={false}
-                        disabled={busy}
-                      />
-                    </label>
-                  </div>
-                  <div className="workspace-setup-command" aria-label="Clone command preview">
-                    <span>Command preview</span>
-                    <code>{displayedCommand}</code>
-                  </div>
-                  {clonePlan?.errors.length ? (
-                    <ul className="workspace-setup-errors">
-                      {clonePlan.errors.map((error) => (
-                        <li key={error}>{error}</li>
-                      ))}
-                    </ul>
                   ) : null}
-                  <div className="workspace-setup-actions">
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={handlePrepareClone}
-                      disabled={
-                        busy || cloneRemote.trim().length === 0 || cloneTarget.trim().length === 0
-                      }
-                    >
-                      Recheck clone command
-                    </button>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={handleClone}
-                      disabled={busy || !clonePlan?.canClone}
-                    >
-                      Confirm and run git clone
-                    </button>
-                  </div>
-                  {cloneValidation ? (
-                    <div
-                      className="workspace-clone-compatibility"
-                      aria-label="Cloned workspace compatibility"
-                    >
-                      <strong>Cloned repository retained, but not connected</strong>
-                      <code>{cloneValidation.path}</code>
-                      <MarkerList validation={cloneValidation} />
-                      {cloneValidation.errors.length ? (
+
+                  {step === "clone" ? (
+                    <div className="workspace-setup-panel">
+                      <div className="workspace-picker-card">
+                        <div>
+                          <h3>Clone a compatible workspace repository</h3>
+                          <p>
+                            Enter an SSH or HTTPS Git remote from any host. Pivan derives a safe
+                            folder name, lets you edit the exact target, and validates workspace
+                            markers after cloning.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={handlePickCloneDestination}
+                          disabled={busy}
+                        >
+                          {busy ? "Opening…" : "Choose parent folder…"}
+                        </button>
+                      </div>
+                      <div className="workspace-clone-fields">
+                        <label>
+                          <span>Git remote (SSH or HTTPS)</span>
+                          <input
+                            aria-label="Git clone remote"
+                            type="text"
+                            value={cloneRemote}
+                            onChange={(event) => handleCloneRemoteChange(event.currentTarget.value)}
+                            placeholder="git@code.example:team/pivan-workspace.git"
+                            autoComplete="off"
+                            spellCheck={false}
+                            disabled={busy}
+                          />
+                        </label>
+                        <label>
+                          <span>Exact clone target</span>
+                          <input
+                            aria-label="Clone target path"
+                            type="text"
+                            value={cloneTarget}
+                            onChange={(event) => handleCloneTargetChange(event.currentTarget.value)}
+                            placeholder="/Users/you/IdeaProjects/pivan-workspace"
+                            autoComplete="off"
+                            spellCheck={false}
+                            disabled={busy}
+                          />
+                        </label>
+                      </div>
+                      <div className="workspace-setup-command" aria-label="Clone command preview">
+                        <span>Command preview</span>
+                        <code>{displayedCommand}</code>
+                      </div>
+                      {clonePlan?.errors.length ? (
                         <ul className="workspace-setup-errors">
-                          {cloneValidation.errors.map((error) => (
+                          {clonePlan.errors.map((error) => (
                             <li key={error}>{error}</li>
                           ))}
                         </ul>
                       ) : null}
-                    </div>
-                  ) : null}
-                  <p className="workspace-setup-note">
-                    Clone is a mutating setup action and uses separate process arguments, never
-                    shell interpolation. It runs only after this view shows the remote, exact
-                    target, and command. Incompatible cloned files remain at the target for operator
-                    review.
-                  </p>
-                </div>
-              ) : null}
-
-              {step === "create" ? (
-                <div className="workspace-setup-panel">
-                  <div className="workspace-picker-card">
-                    <div>
-                      <h3>Create a fresh local Pivan workspace</h3>
-                      <p>
-                        Choose an empty or nonexistent destination. Pivan copies the app-maintained
-                        scaffold, initializes local git, and does not configure a remote.
+                      <div className="workspace-setup-actions">
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={handlePrepareClone}
+                          disabled={
+                            busy ||
+                            cloneRemote.trim().length === 0 ||
+                            cloneTarget.trim().length === 0
+                          }
+                        >
+                          Recheck clone command
+                        </button>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          onClick={handleClone}
+                          disabled={busy || !clonePlan?.canClone}
+                        >
+                          Confirm and run git clone
+                        </button>
+                      </div>
+                      {cloneValidation ? (
+                        <div
+                          className="workspace-clone-compatibility"
+                          aria-label="Cloned workspace compatibility"
+                        >
+                          <strong>Cloned repository retained, but not connected</strong>
+                          <code>{cloneValidation.path}</code>
+                          <MarkerList validation={cloneValidation} />
+                          {cloneValidation.errors.length ? (
+                            <ul className="workspace-setup-errors">
+                              {cloneValidation.errors.map((error) => (
+                                <li key={error}>{error}</li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      <p className="workspace-setup-note">
+                        Clone is a mutating setup action and uses separate process arguments, never
+                        shell interpolation. It runs only after this view shows the remote, exact
+                        target, and command. Incompatible cloned files remain at the target for
+                        operator review.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={handlePickCreateDestination}
-                      disabled={busy}
-                    >
-                      {busy ? "Opening…" : "Choose destination…"}
-                    </button>
-                  </div>
-                  <div className="workspace-selected-folder" aria-label="Scaffold target folder">
-                    <span>Scaffold target folder</span>
-                    <code>{createTarget || "No destination selected yet"}</code>
-                  </div>
-                  <div className="workspace-setup-command" aria-label="Scaffold summary">
-                    <span>Scaffold summary</span>
-                    <code>
-                      {scaffoldPlan
-                        ? `${scaffoldPlan.fileCount} files and ${scaffoldPlan.directoryCount} folders; local git only, no remote`
-                        : "Review scaffold contents before creating files"}
-                    </code>
-                  </div>
-                  {scaffoldPlan?.entries.length ? (
-                    <ul className="workspace-scaffold-preview" aria-label="Scaffold preview">
-                      {scaffoldPlan.entries.slice(0, 12).map((entry) => (
-                        <li key={`${entry.kind}:${entry.path}`}>
-                          <code>{entry.path}</code> <span>{entry.kind}</span>
-                        </li>
-                      ))}
-                    </ul>
                   ) : null}
-                  {scaffoldPlan?.errors.length ? (
-                    <ul className="workspace-setup-errors">
-                      {scaffoldPlan.errors.map((error) => (
-                        <li key={error}>{error}</li>
-                      ))}
-                    </ul>
+
+                  {step === "create" ? (
+                    <div className="workspace-setup-panel">
+                      <div className="workspace-picker-card">
+                        <div>
+                          <h3>Create a fresh local Pivan workspace</h3>
+                          <p>
+                            Choose an empty or nonexistent destination. Pivan copies the
+                            app-maintained scaffold, initializes local git, and does not configure a
+                            remote.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          onClick={handlePickCreateDestination}
+                          disabled={busy}
+                        >
+                          {busy ? "Opening…" : "Choose destination…"}
+                        </button>
+                      </div>
+                      <div
+                        className="workspace-selected-folder"
+                        aria-label="Scaffold target folder"
+                      >
+                        <span>Scaffold target folder</span>
+                        <code>{createTarget || "No destination selected yet"}</code>
+                      </div>
+                      <div className="workspace-setup-command" aria-label="Scaffold summary">
+                        <span>Scaffold summary</span>
+                        <code>
+                          {scaffoldPlan
+                            ? `${scaffoldPlan.fileCount} files and ${scaffoldPlan.directoryCount} folders; local git only, no remote`
+                            : "Review scaffold contents before creating files"}
+                        </code>
+                      </div>
+                      {scaffoldPlan?.entries.length ? (
+                        <ul className="workspace-scaffold-preview" aria-label="Scaffold preview">
+                          {scaffoldPlan.entries.slice(0, 12).map((entry) => (
+                            <li key={`${entry.kind}:${entry.path}`}>
+                              <code>{entry.path}</code> <span>{entry.kind}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {scaffoldPlan?.errors.length ? (
+                        <ul className="workspace-setup-errors">
+                          {scaffoldPlan.errors.map((error) => (
+                            <li key={error}>{error}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <div className="workspace-setup-actions">
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={handlePrepareScaffold}
+                          disabled={busy || createTarget.trim().length === 0}
+                        >
+                          Recheck scaffold
+                        </button>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          onClick={handleCreateScaffold}
+                          disabled={busy || !scaffoldPlan?.canCreate}
+                        >
+                          Create and use workspace
+                        </button>
+                      </div>
+                      <p className="workspace-setup-note">
+                        Creation refuses non-empty folders and overwrites nothing. The resulting
+                        repository is initialized with local git only; no GitHub remote is created
+                        or pushed.
+                      </p>
+                    </div>
                   ) : null}
-                  <div className="workspace-setup-actions">
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={handlePrepareScaffold}
-                      disabled={busy || createTarget.trim().length === 0}
-                    >
-                      Recheck scaffold
-                    </button>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={handleCreateScaffold}
-                      disabled={busy || !scaffoldPlan?.canCreate}
-                    >
-                      Create and use workspace
-                    </button>
-                  </div>
-                  <p className="workspace-setup-note">
-                    Creation refuses non-empty folders and overwrites nothing. The resulting
-                    repository is initialized with local git only; no GitHub remote is created or
-                    pushed.
-                  </p>
-                </div>
-              ) : null}
+                </>
+              )}
 
               {message ? <div className="workspace-setup-message">{message}</div> : null}
             </div>
