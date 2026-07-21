@@ -68,7 +68,8 @@ pub(crate) mod test_support {
     }
 }
 
-const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024; // 50 MB — guard against reading huge binaries over IPC
+const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024; // 50 MB — guard against oversized editor writes
+const MAX_PREVIEW_FILE_SIZE: u64 = 2 * 1024 * 1024; // 2 MiB — guard internal preview reads over IPC
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

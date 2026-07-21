@@ -74,6 +74,42 @@ describe("tabsThunks — openFile", () => {
     expect(state.tabs.activeTabId).toBe(tab?.id);
   });
 
+  it("opens JSON files internally with JSON language", async () => {
+    mockReadFile.mockResolvedValue('{"ok": true}\n');
+    const store = createStore();
+    store.dispatch(workspaceLoaded(WS));
+
+    await store.dispatch(openFile({ path: "/ws/config.json", source: "project" }));
+
+    const state = store.getState() as RootState;
+    const tab = Object.values(state.tabs.byId)[0];
+    expect(tab?.path).toBe("/ws/config.json");
+    expect(tab?.content).toBe('{"ok": true}\n');
+    expect(tab?.language).toBe("json");
+    expect(tab?.kind).toBe("project-file");
+    expect(mockReadFile).toHaveBeenCalledWith("/ws/config.json");
+    expect(mockOpenDefault).not.toHaveBeenCalled();
+  });
+
+  it("opens JSONL files internally instead of using the default app", async () => {
+    mockReadFile.mockResolvedValue('{"event":"one"}\n{"event":"two"}\n');
+    const store = createStore();
+    store.dispatch(workspaceLoaded(WS));
+
+    await store.dispatch(
+      openFile({ path: "/ws/local-ci-history/2026-07-21.jsonl", source: "project" }),
+    );
+
+    const state = store.getState() as RootState;
+    const tab = Object.values(state.tabs.byId)[0];
+    expect(tab?.path).toBe("/ws/local-ci-history/2026-07-21.jsonl");
+    expect(tab?.content).toBe('{"event":"one"}\n{"event":"two"}\n');
+    expect(tab?.language).toBe("json");
+    expect(tab?.kind).toBe("project-file");
+    expect(mockReadFile).toHaveBeenCalledWith("/ws/local-ci-history/2026-07-21.jsonl");
+    expect(mockOpenDefault).not.toHaveBeenCalled();
+  });
+
   it("activates an existing tab instead of creating a duplicate", async () => {
     mockReadFile.mockResolvedValue("# Content");
     const store = createStore();

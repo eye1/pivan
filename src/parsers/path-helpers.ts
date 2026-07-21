@@ -21,6 +21,7 @@ export function inferLanguage(path: string) {
       return "javascript";
     case "json":
     case "jsonc":
+    case "jsonl":
       return "json";
     case "md":
       return "markdown";
@@ -138,6 +139,7 @@ export function isTextPreviewPath(path: string) {
     "cjs",
     "json",
     "jsonc",
+    "jsonl",
     "rs",
     "css",
     "scss",

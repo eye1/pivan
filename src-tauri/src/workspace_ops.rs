@@ -13,7 +13,7 @@ use crate::{
         read_task_kanban_metadata, read_task_status,
     },
     EpicSummary, FileSearchResult, FileTreeEntry, LockInfo, RepoSummary, TaskSummary,
-    WorkspaceCurrentUser, WorkspaceSummary, MAX_FILE_SIZE,
+    WorkspaceCurrentUser, WorkspaceSummary, MAX_FILE_SIZE, MAX_PREVIEW_FILE_SIZE,
 };
 
 const DEFAULT_WORKSPACE_REMOTE: &str = "git@github.com:OWNER/pivan-workspace.git";
@@ -322,6 +322,13 @@ pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry
     Ok(entries)
 }
 
+fn preview_size_error(size: u64) -> String {
+    format!(
+        "File too large to preview in Pivan ({} bytes; limit 2 MiB)",
+        size
+    )
+}
+
 pub(crate) fn read_workspace_file(path: String) -> Result<String, String> {
     let workspace_root = current_workspace_root()?;
     let file_path = ensure_workspace_path(&workspace_root, &path)?;
@@ -331,11 +338,8 @@ pub(crate) fn read_workspace_file(path: String) -> Result<String, String> {
     }
 
     let size = file_path.metadata().map(|m| m.len()).unwrap_or(0);
-    if size > MAX_FILE_SIZE {
-        return Err(format!(
-            "File too large to open ({} MB)",
-            size / 1024 / 1024
-        ));
+    if size > MAX_PREVIEW_FILE_SIZE {
+        return Err(preview_size_error(size));
     }
 
     fs::read_to_string(&file_path)
@@ -351,11 +355,8 @@ pub(crate) fn read_workspace_asset_data_url(path: String) -> Result<String, Stri
     }
 
     let size = file_path.metadata().map(|m| m.len()).unwrap_or(0);
-    if size > MAX_FILE_SIZE {
-        return Err(format!(
-            "File too large to open ({} MB)",
-            size / 1024 / 1024
-        ));
+    if size > MAX_PREVIEW_FILE_SIZE {
+        return Err(preview_size_error(size));
     }
 
     let bytes = fs::read(&file_path)
@@ -1950,6 +1951,71 @@ mod tests {
         )
         .is_err());
         env::remove_var("PIVAN_REPOSITORIES_ROOT");
+    }
+
+    #[test]
+    fn test_read_workspace_file_allows_exact_preview_limit() {
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        create_current_harness_root(workspace.path());
+        let file_path = workspace.path().join("exact.jsonl");
+        fs::write(&file_path, vec![b'a'; MAX_PREVIEW_FILE_SIZE as usize]).unwrap();
+        let workspace_root = workspace.path().canonicalize().unwrap();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &workspace_root);
+        set_runtime_workspace_root(workspace_root);
+
+        let content = read_workspace_file("exact.jsonl".to_string()).unwrap();
+
+        assert_eq!(content.len(), MAX_PREVIEW_FILE_SIZE as usize);
+    }
+
+    #[test]
+    fn test_read_workspace_file_rejects_over_preview_limit() {
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        create_current_harness_root(workspace.path());
+        let file_path = workspace.path().join("oversized.jsonl");
+        fs::write(&file_path, vec![b'a'; MAX_PREVIEW_FILE_SIZE as usize + 1]).unwrap();
+        let workspace_root = workspace.path().canonicalize().unwrap();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &workspace_root);
+        set_runtime_workspace_root(workspace_root);
+
+        let error = read_workspace_file("oversized.jsonl".to_string()).unwrap_err();
+
+        assert!(error.contains("File too large to preview in Pivan"));
+        assert!(error.contains("limit 2 MiB"));
+    }
+
+    #[test]
+    fn test_read_workspace_asset_data_url_rejects_over_preview_limit() {
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        create_current_harness_root(workspace.path());
+        let file_path = workspace.path().join("oversized.png");
+        fs::write(&file_path, vec![0_u8; MAX_PREVIEW_FILE_SIZE as usize + 1]).unwrap();
+        let workspace_root = workspace.path().canonicalize().unwrap();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &workspace_root);
+        set_runtime_workspace_root(workspace_root);
+
+        let error = read_workspace_asset_data_url("oversized.png".to_string()).unwrap_err();
+
+        assert!(error.contains("File too large to preview in Pivan"));
+        assert!(error.contains("limit 2 MiB"));
+    }
+
+    #[test]
+    fn test_write_workspace_file_keeps_larger_write_limit() {
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        create_current_harness_root(workspace.path());
+        let file_path = workspace.path().join("large-edit.txt");
+        fs::write(&file_path, "initial").unwrap();
+        let workspace_root = workspace.path().canonicalize().unwrap();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &workspace_root);
+        set_runtime_workspace_root(workspace_root);
+        let content = "a".repeat(MAX_PREVIEW_FILE_SIZE as usize + 1);
+
+        write_workspace_file("large-edit.txt".to_string(), content).unwrap();
     }
 
     #[test]

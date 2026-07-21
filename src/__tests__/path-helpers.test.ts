@@ -7,6 +7,7 @@ import {
   isNewGitStatus,
   buildTabId,
   inferLanguage,
+  isTextPreviewPath,
 } from "../parsers/path-helpers";
 
 // ═══════════════════════════════════════════════════════════════════
@@ -157,6 +158,14 @@ describe("buildTabId", () => {
   });
 });
 
+describe("isTextPreviewPath", () => {
+  it("treats JSON and JSONL files as internal text previews", () => {
+    expect(isTextPreviewPath("/ws/config.json")).toBe(true);
+    expect(isTextPreviewPath("/ws/local-ci-history/2026-07-21.jsonl")).toBe(true);
+    expect(isTextPreviewPath("/ws/local-ci-history/2026-07-21.JSONL")).toBe(true);
+  });
+});
+
 describe("inferLanguage", () => {
   it("infers markdown", () => {
     expect(inferLanguage("/ws/file.md")).toBe("markdown");
@@ -166,8 +175,9 @@ describe("inferLanguage", () => {
     expect(inferLanguage("/ws/App.tsx")).toBe("typescript");
   });
 
-  it("infers json", () => {
+  it("infers json and jsonl as json", () => {
     expect(inferLanguage("/ws/config.json")).toBe("json");
+    expect(inferLanguage("/ws/local-ci-history/2026-07-21.jsonl")).toBe("json");
   });
 
   it("infers practical syntax-highlight languages for common code/config files", () => {
