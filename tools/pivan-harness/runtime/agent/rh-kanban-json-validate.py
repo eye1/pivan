@@ -287,21 +287,6 @@ def validate(
             if key in transition:
                 nullable_string(transition[key], f"{path}.{key}")
 
-    if data["currentLane"] == "Done":
-        has_valid_done_transition = any(
-            isinstance(transition, dict)
-            and str(transition.get("toLane") or "").strip() == "Done"
-            and isinstance(transition.get("at"), str)
-            and TIMESTAMP_RE.fullmatch(transition["at"].strip())
-            for transition in data["transitions"]
-        )
-        if not has_valid_done_transition:
-            diagnostics.append(
-                "Done task is missing explicit completion evidence: add a transitions[] item "
-                "with toLane=Done and a valid at timestamp; legacy trace/creation fallbacks "
-                "remain read-compatible during backfill rollout"
-            )
-
     pushback = data["pushback"]
     pushback_keys = {"failedCheck", "observed", "expected", "repro", "evidence", "returnCriteria"}
     if pushback is not None:

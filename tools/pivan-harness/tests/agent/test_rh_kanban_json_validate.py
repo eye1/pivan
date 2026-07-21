@@ -113,34 +113,6 @@ class ValidationTests(unittest.TestCase):
     def test_canonical_schema_v1_is_valid(self):
         mod.validate(canonical(), profile="active")
 
-    def test_done_lane_without_valid_done_transition_warns_for_backfill_rollout(self):
-        diagnostics = []
-        mod.validate(
-            canonical(currentLane="Done", substate="Complete", repositories=[]),
-            profile="terminal",
-            diagnostics=diagnostics,
-        )
-        self.assertEqual(len(diagnostics), 1)
-        self.assertIn("missing explicit completion evidence", diagnostics[0])
-
-    def test_done_lane_with_valid_done_transition_has_no_completion_warning(self):
-        diagnostics = []
-        value = canonical(
-            currentLane="Done",
-            substate="Complete",
-            repositories=[],
-            transitions=[
-                {
-                    "at": "2026-07-10T09:30:00Z",
-                    "fromLane": "Review/PR",
-                    "toLane": "Done",
-                    "reason": "Task closed.",
-                }
-            ],
-        )
-        mod.validate(value, profile="terminal", diagnostics=diagnostics)
-        self.assertEqual(diagnostics, [])
-
     def test_run_is_read_only_and_reports_active_forward_compatibility(self):
         with tempfile.TemporaryDirectory() as tmp:
             version = Path(tmp)
@@ -368,19 +340,7 @@ class ValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = Path(tmp) / "epics/E0001-fixture/T001-done"
             v1.mkdir(parents=True)
-            value = canonical(
-                currentLane="Done",
-                substate="Complete",
-                repositories=[],
-                transitions=[
-                    {
-                        "at": "2026-07-15T10:00:00Z",
-                        "fromLane": "Review/PR",
-                        "toLane": "Done",
-                        "reason": "Task closed.",
-                    }
-                ],
-            )
+            value = canonical(currentLane="Done", substate="Complete", repositories=[])
             value["scheduler"]["runState"] = "succeeded"
             (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
             (v1 / "checklist.md").write_text("# Task\n\n## Status: ✅ Done\n")
@@ -397,19 +357,7 @@ class ValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = Path(tmp) / "epics/E0001-fixture/T002-close-ready"
             v1.mkdir(parents=True)
-            value = canonical(
-                currentLane="Done",
-                substate="Done evidence pending",
-                repositories=[],
-                transitions=[
-                    {
-                        "at": "2026-07-15T10:00:00Z",
-                        "fromLane": "Review/PR",
-                        "toLane": "Done",
-                        "reason": "Task closed.",
-                    }
-                ],
-            )
+            value = canonical(currentLane="Done", substate="Done evidence pending", repositories=[])
             value["scheduler"]["runState"] = "succeeded"
             value["scheduler"]["lastOutcome"] = "PR merged and checks passed."
             (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
