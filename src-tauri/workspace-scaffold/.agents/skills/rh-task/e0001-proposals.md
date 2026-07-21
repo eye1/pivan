@@ -8,6 +8,10 @@ This helper covers the **auto friction-scan proposal** path only (`🔵 Proposed
 
 Promote only when the fix targets a T1/T2 harness layer. Task/epic-scoped findings resolve inline, not as E0001 tasks.
 
+## Approved learning target
+
+Auto friction-scan proposals that extend existing scaffold skill guidance must target an additive workspace plugin skill plus a `.agents/skills/plugins.json` registry entry. The proposal should name the base scaffold skill in `extends`, inherit the target layer/tier/frequency evidence from that base skill, and keep the scaffold skill authoritative on conflicts. After approval, implementation may create or update only the proposed plugin skill and registry entry. Promoting a proven local plugin into generic scaffold guidance is a separately scoped Pivan-developer task, not part of the auto-learning proposal.
+
 ## Reserve the task ID
 
 Before writing files, reserve the ID atomically:

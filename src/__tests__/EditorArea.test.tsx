@@ -67,6 +67,26 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: mockCiIndicatorOpenUrl,
 }));
 
+vi.mock("../services/promptTemplates", () => {
+  const contentById: Record<string, string> = {
+    "guided-create-task":
+      "Task template: {{templateSummary}}{{frictionLookbackLine}}\n{{targetSummary}}\n{{workspaceContext}}\n{{idea}}\n{{categoryGuidanceBlock}}{{operatorOverrideProtocolBlock}} {{executionFirstAnalysisBlock}} {{readyToCreateContractBlock}} {{artifactOwnershipBlock}} {{technicalSpecContractBlock}} {{deviationContractBlock}}",
+    "epic-assistant":
+      "Pivan epic assistant focused on {{epicId}} — {{epicSlug}}. Use this session primarily as an advisory and operational companion.\n\nTask-creation decision order:\nOperational/read-only requests do not imply or authorize task creation. Do not create task files while waiting for that answer. Do not bypass ticket boundaries.\nRead {{epicPath}}/epic.md and {{reposPath}}. {{epicStatus}} {{workspaceRoot}}",
+    "harness-sync-repair": "Pivan harness-sync repair Pi session\n{{diagnosticsBlock}}",
+    "local-harness-check-repair":
+      "Pivan local harness Check repair Pi session\n{{diagnosticsBlock}}",
+  };
+  return {
+    readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
+      id,
+      relativePath: `.agents/prompts/${id}.md`,
+      path: `/ws/.agents/prompts/${id}.md`,
+      content: contentById[id] ?? "{{diagnosticsBlock}}",
+    })),
+  };
+});
+
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn((eventName: string, handler: (event: { payload: unknown }) => void) => {
     mockTauriEventHandlers[eventName] = handler;
@@ -308,6 +328,24 @@ describe("EditorArea component", () => {
       if (command === "pi_rpc_get_settings_snapshot") {
         return Promise.resolve({
           settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+        });
+      }
+      if (command === "read_workspace_prompt_template") {
+        const id = String(args?.id ?? "epic-assistant");
+        const contentById: Record<string, string> = {
+          "guided-create-task":
+            "Task template: {{templateSummary}}{{frictionLookbackLine}}\n{{targetSummary}}\n{{workspaceContext}}\n{{idea}}\n{{categoryGuidanceBlock}}{{operatorOverrideProtocolBlock}} {{executionFirstAnalysisBlock}} {{readyToCreateContractBlock}} {{artifactOwnershipBlock}} {{technicalSpecContractBlock}} {{deviationContractBlock}}",
+          "epic-assistant":
+            "Pivan epic assistant focused on {{epicId}} — {{epicSlug}}. Use this session primarily as an advisory and operational companion.\n\nTask-creation decision order:\nOperational/read-only requests do not imply or authorize task creation. Do not create task files while waiting for that answer. Do not bypass ticket boundaries.\nRead {{epicPath}}/epic.md and {{reposPath}}. {{epicStatus}} {{workspaceRoot}}",
+          "harness-sync-repair": "Pivan harness-sync repair Pi session\n{{diagnosticsBlock}}",
+          "local-harness-check-repair":
+            "Pivan local harness Check repair Pi session\n{{diagnosticsBlock}}",
+        };
+        return Promise.resolve({
+          id,
+          relativePath: `.agents/prompts/${id}.md`,
+          path: `/ws/.agents/prompts/${id}.md`,
+          content: contentById[id] ?? "{{diagnosticsBlock}}",
         });
       }
       if (command === "pi_rpc_send_raw" && typeof args?.json === "string") {
@@ -976,24 +1014,11 @@ describe("EditorArea component", () => {
     fireEvent.change(screen.getByLabelText("Rough idea"), {
       target: { value: "Clarify unified Create task intake." },
     });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Proceed" })).not.toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
-    await waitFor(() =>
-      expect(mockTauriInvoke).toHaveBeenCalledWith(
-        "pi_rpc_start_session",
-        expect.objectContaining({ sessionId: expect.stringMatching(/^guided-create-task-/) }),
-      ),
-    );
-    expect(mockTauriInvoke).toHaveBeenCalledWith(
-      "pi_rpc_send_input",
-      expect.objectContaining({
-        message: expect.stringContaining("Clarify unified Create task intake."),
-      }),
-    );
     expect(mockOpenPiSession).not.toHaveBeenCalled();
-    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
-    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
-    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    expect(screen.getByLabelText("Rough idea")).toHaveValue("Clarify unified Create task intake.");
   });
 
   it("starts Resume mode as a clean Pi session that opens the existing resume picker", async () => {

@@ -45,6 +45,7 @@ export type BuildKanbanTransitionFilesInput = {
   existingTraceContent: string;
   request: KanbanTransitionRequest;
   timestamp: string;
+  fallbackResumePrompt?: string;
 };
 
 export type BuiltKanbanTransitionFiles = {
@@ -84,11 +85,13 @@ function deriveHandoffFields({
   targetLane,
   transitionReason,
   timestamp,
+  fallbackResumePrompt,
 }: {
   metadata: KanbanMetadata | null;
   targetLane: KanbanTransitionLane;
   transitionReason: string;
   timestamp: string;
+  fallbackResumePrompt?: string;
 }) {
   return {
     nextAction: firstNonEmpty(
@@ -97,6 +100,7 @@ function deriveHandoffFields({
     ),
     resumePrompt: firstNonEmpty(
       metadata?.handoffResumePrompt,
+      fallbackResumePrompt,
       buildKanbanTransitionResumePrompt(formatKanbanLane(targetLane)),
     ),
     evidence: firstNonEmpty(
@@ -168,6 +172,7 @@ export function buildKanbanTransitionFiles({
   existingTraceContent,
   request,
   timestamp,
+  fallbackResumePrompt,
 }: BuildKanbanTransitionFilesInput): BuiltKanbanTransitionFiles {
   const existingMetadata = existingKanbanContent
     ? kanbanMetadataFromTask(task, existingKanbanContent)
@@ -190,6 +195,7 @@ export function buildKanbanTransitionFiles({
     targetLane: request.targetLane,
     transitionReason,
     timestamp,
+    fallbackResumePrompt,
   });
 
   const nextMetadata: KanbanMetadata = {

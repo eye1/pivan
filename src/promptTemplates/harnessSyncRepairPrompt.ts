@@ -1,3 +1,5 @@
+import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
+import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import type { GitRepoStatus, MultiRepoGitStatus } from "../types";
 import type { HarnessDivergenceIndicatorView } from "../store/selectors/gitSelectors";
 
@@ -38,6 +40,38 @@ function changedFilesSection(harness: GitRepoStatus | null, limit: number): stri
   }
   if (overflow > 0) lines.push(`  - … ${overflow} more changed file(s) omitted by the prompt cap.`);
   return lines;
+}
+
+function buildHarnessSyncRepairDiagnostics({
+  workspaceRoot,
+  statuses,
+  indicator,
+  changedFileLimit = DEFAULT_CHANGED_FILE_LIMIT,
+}: HarnessSyncRepairPromptInput): string {
+  const harness = findHarnessStatus(statuses);
+  const visibleIndicator = indicator?.visible ? indicator : null;
+  return [
+    "## GUI snapshot diagnostics",
+    "",
+    `- Workspace root: ${unavailable(workspaceRoot)}`,
+    `- Harness repo/root: ${unavailable(harness?.displayName)} (${unavailable(harness?.repoRoot)})`,
+    `- Root kind label: ${unavailable(harness?.rootKindLabel)}`,
+    `- Branch: ${unavailable(harness?.branch)}`,
+    `- Upstream: ${unavailable(harness?.upstream)}`,
+    `- Ahead by: ${countLabel(harness?.aheadBy)}`,
+    `- Behind by: ${countLabel(harness?.behindBy)}`,
+    `- Toolbar indicator: ${visibleIndicator ? `${visibleIndicator.label} — ${visibleIndicator.tooltip}` : "not visible or unavailable"}`,
+    ...changedFilesSection(harness, changedFileLimit),
+  ].join("\n");
+}
+
+export async function buildWorkspaceHarnessSyncRepairPrompt(
+  input: HarnessSyncRepairPromptInput,
+): Promise<string> {
+  const template = await readWorkspacePromptTemplate("harness-sync-repair");
+  return renderWorkspacePromptTemplate(template, ["diagnosticsBlock"], ["diagnosticsBlock"], {
+    diagnosticsBlock: buildHarnessSyncRepairDiagnostics(input),
+  });
 }
 
 export function buildHarnessSyncRepairPrompt({

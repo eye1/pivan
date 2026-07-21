@@ -1,5 +1,20 @@
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ScaffoldOwnershipManifest {
+    schema_version: u64,
+    files: Vec<ScaffoldOwnershipRecord>,
+}
+
+#[derive(Deserialize)]
+struct ScaffoldOwnershipRecord {
+    path: String,
+    ownership: String,
+}
 
 fn package_json_version() -> Option<String> {
     let package_json = std::fs::read_to_string("../package.json").ok()?;
@@ -38,6 +53,115 @@ fn collect_scaffold_paths(
     Ok(())
 }
 
+fn validate_manifest_path(path: &str) -> Result<(), String> {
+    if path.is_empty() || path.starts_with('/') || path.contains('\\') {
+        return Err("must be non-empty, relative, and use / separators".to_string());
+    }
+    let parsed = Path::new(path);
+    for component in parsed.components() {
+        match component {
+            Component::Normal(_) => {}
+            _ => {
+                return Err(
+                    "must not contain absolute, prefix, current, or parent components".to_string(),
+                )
+            }
+        }
+    }
+    Ok(())
+}
+
+fn load_scaffold_ownership(
+    root: &Path,
+    embedded_files: &[String],
+) -> Result<BTreeMap<String, String>, Box<dyn std::error::Error>> {
+    let manifest_path = root.join("scaffold-ownership.json");
+    println!("cargo:rerun-if-changed={}", manifest_path.display());
+    let manifest_text = std::fs::read_to_string(&manifest_path)?;
+    let manifest: ScaffoldOwnershipManifest = serde_json::from_str(&manifest_text)?;
+    if manifest.schema_version != 1 {
+        return Err(format!(
+            "{}: unsupported schemaVersion {}; expected 1",
+            manifest_path.display(),
+            manifest.schema_version
+        )
+        .into());
+    }
+
+    let embedded_set = embedded_files.iter().cloned().collect::<BTreeSet<_>>();
+    let mut ownership = BTreeMap::new();
+    for record in manifest.files {
+        if let Err(reason) = validate_manifest_path(&record.path) {
+            return Err(format!(
+                "{}: invalid path {:?}: {reason}",
+                manifest_path.display(),
+                record.path
+            )
+            .into());
+        }
+        if record.path == "scaffold-ownership.json" {
+            return Err(format!(
+                "{}: manifest must not classify itself",
+                manifest_path.display()
+            )
+            .into());
+        }
+        match record.ownership.as_str() {
+            "scaffold-owned" | "workspace-mutable-seed" => {}
+            other => {
+                return Err(format!(
+                    "{}: {} has invalid ownership {:?}",
+                    manifest_path.display(),
+                    record.path,
+                    other
+                )
+                .into())
+            }
+        }
+        if ownership
+            .insert(record.path.clone(), record.ownership)
+            .is_some()
+        {
+            return Err(format!(
+                "{}: duplicate manifest path {}",
+                manifest_path.display(),
+                record.path
+            )
+            .into());
+        }
+    }
+
+    for path in &embedded_set {
+        if !ownership.contains_key(path) {
+            return Err(format!(
+                "{}: embedded scaffold file {} is unclassified",
+                manifest_path.display(),
+                path
+            )
+            .into());
+        }
+    }
+    for path in ownership.keys() {
+        if !embedded_set.contains(path) {
+            return Err(format!(
+                "{}: manifest path {} is stale or missing from scaffold",
+                manifest_path.display(),
+                path
+            )
+            .into());
+        }
+    }
+    Ok(ownership)
+}
+
+fn ownership_variant(value: &str) -> &'static str {
+    match value {
+        "scaffold-owned" => "WorkspaceScaffoldOwnership::ScaffoldOwned",
+        "workspace-mutable-seed" => "WorkspaceScaffoldOwnership::WorkspaceMutableSeed",
+        _ => unreachable!("validated ownership value"),
+    }
+}
+
 fn generate_workspace_scaffold_manifest() -> Result<(), Box<dyn std::error::Error>> {
     let root = PathBuf::from("workspace-scaffold");
     println!("cargo:rerun-if-changed={}", root.display());
@@ -48,6 +172,8 @@ fn generate_workspace_scaffold_manifest() -> Result<(), Box<dyn std::error::Erro
     let mut dirs = Vec::new();
     let mut files = Vec::new();
     collect_scaffold_paths(&root, &root, &mut dirs, &mut files)?;
+    files.retain(|path| path != "scaffold-ownership.json");
+    let ownership = load_scaffold_ownership(&root, &files)?;
 
     let mut generated = String::new();
     generated.push_str("const WORKSPACE_SCAFFOLD_DIRS: &[&str] = &[\n");
@@ -55,11 +181,15 @@ fn generate_workspace_scaffold_manifest() -> Result<(), Box<dyn std::error::Erro
         let _ = writeln!(generated, "    {dir:?},");
     }
     generated.push_str("];\n\n");
-    generated.push_str("const WORKSPACE_SCAFFOLD_FILES: &[(&str, &[u8])] = &[\n");
+    generated.push_str("const WORKSPACE_SCAFFOLD_FILES: &[WorkspaceScaffoldFile] = &[\n");
     for file in files {
+        let ownership_value = ownership
+            .get(&file)
+            .ok_or_else(|| format!("validated manifest missing ownership for {file}"))?;
+        let variant = ownership_variant(ownership_value.as_str());
         let _ = writeln!(
             generated,
-            "    ({file:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/workspace-scaffold/{file}\"))),"
+            "    WorkspaceScaffoldFile {{ path: {file:?}, ownership: {variant}, bytes: include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/workspace-scaffold/{file}\")) }},"
         );
     }
     generated.push_str("];\n");

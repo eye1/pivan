@@ -184,10 +184,12 @@ export function buildMissingSessionReconciliationRequest({
   task,
   timestamp,
   deadlineExceeded = false,
+  resumePrompt,
 }: {
   task: TaskSummary;
   timestamp: string;
   deadlineExceeded?: boolean;
+  resumePrompt?: string;
 }) {
   const scheduler = task.kanban?.scheduler;
   if (!scheduler?.runId || !scheduler.piSession) return null;
@@ -212,7 +214,9 @@ export function buildMissingSessionReconciliationRequest({
     lastOutcome: outcome,
     nextAction:
       "Resume task run or review the interrupted Pi RPC session before starting another run.",
-    resumePrompt: buildKanbanInterruptedResumePrompt({ taskId: task.id, runId: scheduler.runId }),
+    resumePrompt:
+      resumePrompt ??
+      buildKanbanInterruptedResumePrompt({ taskId: task.id, runId: scheduler.runId }),
     evidence: outcome,
     traceSummary: `Kanban reconciliation marked run ${scheduler.runId} as ${deadlineExceeded ? "timeout" : "interrupted"}: ${outcome}`,
   };

@@ -34,6 +34,34 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
 }));
 
+vi.mock("../services/promptTemplates", () => {
+  const contentFor = (id: string) => {
+    switch (id) {
+      case "kanban-dispatcher":
+        return "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{deadline}} {{policySummary}} {{hitlGateSummary}} {{executionNotesBlock}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}";
+      case "kanban-preflight-resume":
+      case "kanban-interrupted-resume":
+        return "{{taskId}} {{runId}}";
+      case "kanban-running-resume":
+        return "{{taskId}} {{cockpitSessionId}} {{rpcSessionId}} {{runId}}";
+      case "kanban-clean-session-resume":
+        return "{{taskId}} {{rpcSessionId}} {{sessionPath}} {{resumeInstruction}}";
+      case "kanban-transition-resume":
+        return "{{targetLane}}";
+      default:
+        return "{{taskId}}";
+    }
+  };
+  return {
+    readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
+      id,
+      relativePath: `.agents/prompts/${id}.md`,
+      path: `/ws/.agents/prompts/${id}.md`,
+      content: contentFor(id),
+    })),
+  };
+});
+
 vi.mock("../services/workspace", () => ({
   readWorkspaceFile: vi.fn(async (path: string) => {
     if (path.endsWith("trace.md")) return "# Trace\n";

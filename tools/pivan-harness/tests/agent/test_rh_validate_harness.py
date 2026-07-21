@@ -93,6 +93,47 @@ class TestLatestTaskCreatedAt(unittest.TestCase):
             self.assertIn(str(task / "checklist.md"), violations[0])
 
 
+class TestPluginRegistry(unittest.TestCase):
+    def test_accepts_valid_additive_plugin_and_independent_skill(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_minimal_core(root)
+            skills = root / ".agents" / "skills"
+            (skills / "pivan-local-rh-task-output-budget").mkdir(parents=True)
+            (skills / "pivan-local-rh-task-output-budget" / "SKILL.md").write_text(
+                "---\nname: pivan-local-rh-task-output-budget\ndescription: Extends rh-task.\n---\n\n# Plugin\n",
+                encoding="utf-8",
+            )
+            (skills / "independent-skill").mkdir(parents=True)
+            (skills / "independent-skill" / "SKILL.md").write_text(
+                "---\nname: independent-skill\ndescription: Independent.\n---\n\n# Independent\n",
+                encoding="utf-8",
+            )
+            (skills / "plugins.json").write_text(
+                '{"schemaVersion":1,"plugins":[{"name":"pivan-local-rh-task-output-budget","path":"pivan-local-rh-task-output-budget/SKILL.md","extends":["rh-task"],"enabled":true,"origin":"E0001/T999"}]}',
+                encoding="utf-8",
+            )
+
+            self.assertEqual(mod.validate_plugin_registry(root), [])
+
+    def test_rejects_plugin_escape_collision_and_unknown_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_minimal_core(root)
+            skills = root / ".agents" / "skills"
+            (skills / "plugins.json").write_text(
+                '{"schemaVersion":1,"plugins":[{"name":"rh-task","path":"../outside/SKILL.md","extends":["unknown"],"enabled":"yes"}]}',
+                encoding="utf-8",
+            )
+
+            violations = mod.validate_plugin_registry(root)
+
+            self.assertTrue(any("must not collide with scaffold skill rh-task" in item for item in violations))
+            self.assertTrue(any("unknown scaffold skill unknown" in item for item in violations))
+            self.assertTrue(any("enabled: must be boolean" in item for item in violations))
+            self.assertTrue(any("contained relative */SKILL.md path" in item for item in violations))
+
+
 class TestCoreHarnessFiles(unittest.TestCase):
     def test_accepts_agents_only_layout(self):
         with tempfile.TemporaryDirectory() as tmp:

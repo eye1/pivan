@@ -1,0 +1,31 @@
+import { buildSingleCardDispatcherPrompt as buildSingleCardDispatcherPromptFromScheduler } from "./kanbanScheduler";
+import { buildSingleCardDispatcherPrompt as buildSingleCardDispatcherPromptFromTemplate } from "./kanbanPromptTemplate";
+import { PromptTemplateRenderError } from "./workspacePromptRenderer";
+import { buildEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
+import { buildGuidedCreateTaskPrompt } from "../promptTemplates/guidedCreateTaskPromptBuilder";
+import { buildHarnessSyncRepairPrompt } from "../promptTemplates/harnessSyncRepairPrompt";
+import { renderSingleCardDispatcherPrompt } from "../promptTemplates/kanbanDispatcherPrompt";
+import {
+  buildKanbanCleanSessionResumePrompt,
+  buildKanbanPreflightResumePrompt,
+  buildKanbanRunningResumePrompt,
+} from "../promptTemplates/kanbanHandoffPrompts";
+import { buildLocalHarnessCheckRepairPrompt } from "../promptTemplates/localHarnessCheckRepairPrompt";
+
+// Legacy synchronous prompt builders remain exported for focused unit tests and
+// diff-stability while runtime call sites use selected-workspace templates.
+// Reference them from production entry analysis so dead-code checks do not
+// mistake that compatibility surface for accidental exports.
+void [
+  buildSingleCardDispatcherPromptFromScheduler,
+  buildSingleCardDispatcherPromptFromTemplate,
+  PromptTemplateRenderError,
+  buildEpicAssistantPrompt,
+  buildGuidedCreateTaskPrompt,
+  buildHarnessSyncRepairPrompt,
+  renderSingleCardDispatcherPrompt,
+  buildKanbanCleanSessionResumePrompt,
+  buildKanbanPreflightResumePrompt,
+  buildKanbanRunningResumePrompt,
+  buildLocalHarnessCheckRepairPrompt,
+];

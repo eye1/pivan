@@ -75,9 +75,9 @@ import {
   buildEpicAssistantPiSessionLabel,
   buildEpicAssistantPiSessionName,
 } from "../lib/newPiSessionModes";
-import { buildEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
-import { buildHarnessSyncRepairPrompt } from "../promptTemplates/harnessSyncRepairPrompt";
-import { buildLocalHarnessCheckRepairPrompt } from "../promptTemplates/localHarnessCheckRepairPrompt";
+import { buildWorkspaceEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
+import { buildWorkspaceHarnessSyncRepairPrompt } from "../promptTemplates/harnessSyncRepairPrompt";
+import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../promptTemplates/localHarnessCheckRepairPrompt";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
@@ -375,6 +375,11 @@ export function EditorArea() {
         return;
       }
 
+      const initialPrompt =
+        mode === "epic-assistant" && epic
+          ? await buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot })
+          : undefined;
+
       setShowManualPiSession(false);
       hideKanbanBoard();
       dispatch(sidebarViewChanged("pi-sessions"));
@@ -385,13 +390,13 @@ export function EditorArea() {
         openPiSession({ showCockpit: true, overrides, openResumePicker: true });
         return;
       }
-      if (mode === "epic-assistant" && epic) {
+      if (mode === "epic-assistant" && epic && initialPrompt) {
         openPiSession({
           showCockpit: true,
           overrides,
           label: buildEpicAssistantPiSessionLabel(epic),
           sessionName: buildEpicAssistantPiSessionName(epic),
-          initialPrompt: buildEpicAssistantPrompt({ epic, workspaceRoot }),
+          initialPrompt,
         });
         return;
       }
@@ -401,12 +406,17 @@ export function EditorArea() {
   );
 
   const startHarnessSyncRepairPiSession = useCallback(
-    (overrides?: PiSessionOverrides) => {
-      const prompt = buildHarnessSyncRepairPrompt({
-        workspaceRoot,
-        statuses: allReposGitStatus,
-        indicator: harnessDivergenceIndicator,
-      });
+    async (overrides?: PiSessionOverrides) => {
+      let prompt: string;
+      try {
+        prompt = await buildWorkspaceHarnessSyncRepairPrompt({
+          workspaceRoot,
+          statuses: allReposGitStatus,
+          indicator: harnessDivergenceIndicator,
+        });
+      } catch (error) {
+        throw error instanceof Error ? error : new Error(String(error));
+      }
       setShowHarnessSyncRepairSession(false);
       hideKanbanBoard();
       dispatch(sidebarViewChanged("pi-sessions"));
@@ -432,14 +442,19 @@ export function EditorArea() {
   );
 
   const startLocalHarnessCheckRepairPiSession = useCallback(
-    (overrides?: PiSessionOverrides) => {
-      const prompt = buildLocalHarnessCheckRepairPrompt({
-        workspaceRoot,
-        record: workspaceCiMonitorRecord,
-        sweepInFlight: ciMonitorInFlight,
-        lastSweepAt: ciMonitorLastSweepAt,
-        lastError: ciMonitorLastError,
-      });
+    async (overrides?: PiSessionOverrides) => {
+      let prompt: string;
+      try {
+        prompt = await buildWorkspaceLocalHarnessCheckRepairPrompt({
+          workspaceRoot,
+          record: workspaceCiMonitorRecord,
+          sweepInFlight: ciMonitorInFlight,
+          lastSweepAt: ciMonitorLastSweepAt,
+          lastError: ciMonitorLastError,
+        });
+      } catch (error) {
+        throw error instanceof Error ? error : new Error(String(error));
+      }
       setShowLocalHarnessCheckRepairSession(false);
       hideKanbanBoard();
       dispatch(sidebarViewChanged("pi-sessions"));

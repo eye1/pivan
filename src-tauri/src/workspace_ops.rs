@@ -29,6 +29,19 @@ const PIVAN_REPOSITORIES_DIR_NAME: &str = "repositories";
 const PIVAN_WORKTREES_DIR_NAME: &str = "worktrees";
 const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan workspace scaffold";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WorkspaceScaffoldOwnership {
+    ScaffoldOwned,
+    WorkspaceMutableSeed,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct WorkspaceScaffoldFile {
+    path: &'static str,
+    ownership: WorkspaceScaffoldOwnership,
+    bytes: &'static [u8],
+}
+
 include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"));
 
 const TEMPLATE_REQUIRED_ROOT_FILES: &[&str] = &["AGENTS.md", ".gitignore"];
@@ -1350,8 +1363,8 @@ fn build_scaffold_plan(target: PathBuf) -> WorkspaceScaffoldPlan {
         .chain(
             WORKSPACE_SCAFFOLD_FILES
                 .iter()
-                .map(|(path, _)| WorkspaceScaffoldPreviewEntry {
-                    path: (*path).to_string(),
+                .map(|file| WorkspaceScaffoldPreviewEntry {
+                    path: file.path.to_string(),
                     kind: "file".to_string(),
                 }),
         )
@@ -1430,28 +1443,29 @@ pub(crate) fn check_workspace_template_drift(
 ) -> WorkspaceTemplateDriftReport {
     let required_template_files = WORKSPACE_SCAFFOLD_FILES
         .iter()
-        .filter(|(relative, _)| is_template_required_file(relative))
+        .filter(|file| file.ownership == WorkspaceScaffoldOwnership::ScaffoldOwned)
+        .filter(|file| is_template_required_file(file.path))
         .collect::<Vec<_>>();
     let mut missing_required_files = Vec::new();
     let mut changed_required_files = Vec::new();
 
-    for (relative, bytes) in &required_template_files {
-        let workspace_file = workspace_root.join(relative);
+    for file in &required_template_files {
+        let workspace_file = workspace_root.join(file.path);
         if !workspace_file.is_file() {
-            missing_required_files.push((*relative).to_string());
+            missing_required_files.push(file.path.to_string());
             continue;
         }
         match fs::read(&workspace_file) {
             Ok(existing)
                 if normalize_template_file_bytes(&existing)
-                    == normalize_template_file_bytes(bytes) => {}
-            Ok(_) | Err(_) => changed_required_files.push((*relative).to_string()),
+                    == normalize_template_file_bytes(file.bytes) => {}
+            Ok(_) | Err(_) => changed_required_files.push(file.path.to_string()),
         }
     }
 
-    let mut template_required_set = required_template_files
+    let embedded_scaffold_set = WORKSPACE_SCAFFOLD_FILES
         .iter()
-        .map(|(relative, _)| (*relative).to_string())
+        .map(|file| file.path.to_string())
         .collect::<std::collections::HashSet<_>>();
     let mut extra_workspace_files = Vec::new();
     for prefix in TEMPLATE_EXTRA_INFO_PREFIXES {
@@ -1461,7 +1475,7 @@ pub(crate) fn check_workspace_template_drift(
             &mut extra_workspace_files,
         );
     }
-    extra_workspace_files.retain(|relative| !template_required_set.remove(relative));
+    extra_workspace_files.retain(|relative| !embedded_scaffold_set.contains(relative));
     extra_workspace_files.sort();
     extra_workspace_files.dedup();
     let extra_workspace_file_count = extra_workspace_files.len();
@@ -1486,8 +1500,8 @@ fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
             .map_err(|err| format!("Failed to create {}: {}", destination.display(), err))?;
     }
 
-    for (relative, bytes) in WORKSPACE_SCAFFOLD_FILES {
-        let destination = target.join(relative);
+    for scaffold_file in WORKSPACE_SCAFFOLD_FILES {
+        let destination = target.join(scaffold_file.path);
         if destination.exists() {
             return Err(format!(
                 "Refusing to overwrite scaffold path {}",
@@ -1498,12 +1512,13 @@ fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
             fs::create_dir_all(parent)
                 .map_err(|err| format!("Failed to create {}: {}", parent.display(), err))?;
         }
-        let mut file = OpenOptions::new()
+        let mut output = OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&destination)
             .map_err(|err| format!("Failed to create {}: {}", destination.display(), err))?;
-        file.write_all(bytes)
+        output
+            .write_all(scaffold_file.bytes)
             .map_err(|err| format!("Failed to write {}: {}", destination.display(), err))?;
     }
 
@@ -2572,15 +2587,17 @@ mod tests {
     }
 
     fn write_required_template_files(root: &Path) {
-        for (relative, bytes) in WORKSPACE_SCAFFOLD_FILES {
-            if !is_template_required_file(relative) {
+        for file in WORKSPACE_SCAFFOLD_FILES {
+            if file.ownership != WorkspaceScaffoldOwnership::ScaffoldOwned
+                || !is_template_required_file(file.path)
+            {
                 continue;
             }
-            let destination = root.join(relative);
+            let destination = root.join(file.path);
             if let Some(parent) = destination.parent() {
                 fs::create_dir_all(parent).unwrap();
             }
-            fs::write(destination, bytes).unwrap();
+            fs::write(destination, file.bytes).unwrap();
         }
     }
 

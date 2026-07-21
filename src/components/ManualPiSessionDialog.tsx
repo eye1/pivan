@@ -16,7 +16,7 @@ export function ManualPiSessionDialog({
   startingLabel = "Starting…",
 }: {
   onCancel: () => void;
-  onStart: (overrides?: PiSessionOverrides) => void;
+  onStart: (overrides?: PiSessionOverrides) => void | Promise<void>;
   title?: string;
   description?: string;
   overridesHelp?: string;
@@ -24,14 +24,21 @@ export function ManualPiSessionDialog({
   startingLabel?: string;
 }) {
   const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
 
   useModalEscapeClose(onCancel);
 
-  function handleSubmit() {
+  async function handleSubmit() {
     if (starting) return;
     setStarting(true);
-    onStart(overridesRef.current?.buildOverrides());
+    setStartError(null);
+    try {
+      await onStart(overridesRef.current?.buildOverrides());
+    } catch (error) {
+      setStartError(error instanceof Error ? error.message : String(error));
+      setStarting(false);
+    }
   }
 
   return (
@@ -54,6 +61,11 @@ export function ManualPiSessionDialog({
           className="manual-pi-session-overrides"
         />
         <p className="modal-help-text manual-pi-session-overrides-help">{overridesHelp}</p>
+        {startError ? (
+          <div className="modal-error" role="alert">
+            {startError}
+          </div>
+        ) : null}
 
         <div className="modal-actions">
           <button type="button" className="secondary-button" onClick={onCancel} disabled={starting}>
@@ -62,7 +74,7 @@ export function ManualPiSessionDialog({
           <button
             type="button"
             className="primary-button"
-            onClick={handleSubmit}
+            onClick={() => void handleSubmit()}
             disabled={starting}
           >
             {starting ? startingLabel : startLabel}

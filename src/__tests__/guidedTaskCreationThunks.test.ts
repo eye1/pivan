@@ -23,6 +23,16 @@ const piRpcSendInputMock = vi.hoisted(() => vi.fn());
 const piRpcGetAvailableModelsSnapshotMock = vi.hoisted(() => vi.fn());
 const piRpcGetSettingsSnapshotMock = vi.hoisted(() => vi.fn());
 
+vi.mock("../services/promptTemplates", () => ({
+  readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
+    id,
+    relativePath: `.agents/prompts/${id}.md`,
+    path: `/workspace/.agents/prompts/${id}.md`,
+    content:
+      "Launch metadata:\n- Started: {{startedIso}}\n- Task template: {{templateSummary}}{{frictionLookbackLine}}\n- Target: {{targetSummary}}\n{{workspaceContext}}\nOperator's rough idea:\n{{idea}}\n{{categoryGuidanceBlock}}{{operatorOverrideProtocolBlock}} {{executionFirstAnalysisBlock}} {{readyToCreateContractBlock}} {{artifactOwnershipBlock}} {{technicalSpecContractBlock}} {{deviationContractBlock}}",
+  })),
+}));
+
 vi.mock("../services/piRpc", () => ({
   piRpcStartSession: piRpcStartSessionMock,
   piRpcSendRaw: piRpcSendRawMock,

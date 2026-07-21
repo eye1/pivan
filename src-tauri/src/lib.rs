@@ -9,6 +9,7 @@ mod local_ci_history;
 mod memory_ops;
 mod pi_rpc_ops;
 mod prerequisite_ops;
+mod prompt_template_ops;
 mod screenshot_ops;
 mod session_id_ops;
 pub mod single_instance;
@@ -378,6 +379,13 @@ fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> 
 #[tauri::command]
 fn read_workspace_file(path: String) -> Result<String, String> {
     workspace_ops::read_workspace_file(path)
+}
+
+#[tauri::command]
+fn read_workspace_prompt_template(
+    id: String,
+) -> Result<prompt_template_ops::WorkspacePromptTemplate, String> {
+    prompt_template_ops::read_workspace_prompt_template(id)
 }
 
 #[tauri::command]
@@ -930,6 +938,7 @@ pub fn run() {
             run_pi_readiness_check,
             read_workspace_directory,
             read_workspace_file,
+            read_workspace_prompt_template,
             read_workspace_asset_data_url,
             open_workspace_path_in_default_app,
             write_workspace_file,

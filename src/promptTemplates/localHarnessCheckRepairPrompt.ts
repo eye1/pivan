@@ -1,4 +1,6 @@
 import { classifyLocalHarnessCheck } from "../lib/localCiHistoryPolicy";
+import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
+import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import type { WorkspaceCiMonitorRecord } from "../types";
 
 const DEFAULT_CHECK_LIMIT = 8;
@@ -42,6 +44,47 @@ function checksSection(
   }
   if (overflow > 0) lines.push(`  - … ${overflow} more check(s) omitted by the prompt cap.`);
   return lines;
+}
+
+function buildLocalHarnessCheckRepairDiagnostics({
+  workspaceRoot,
+  record,
+  sweepInFlight = false,
+  lastSweepAt = null,
+  lastError = null,
+  checkLimit = DEFAULT_CHECK_LIMIT,
+  errorCharLimit = DEFAULT_ERROR_CHAR_LIMIT,
+}: LocalHarnessCheckRepairPromptInput): string {
+  const classification = classifyLocalHarnessCheck(record);
+  return [
+    "## GUI snapshot diagnostics",
+    "",
+    `- Workspace root: ${unavailable(workspaceRoot)}`,
+    `- Source: ${unavailable(record?.source)}`,
+    `- State: ${unavailable(record?.state)}`,
+    `- Summary: ${unavailable(record?.summary)}`,
+    `- Checked at: ${unavailable(record?.checkedAt)}`,
+    `- Local check sweep in flight: ${sweepInFlight ? "yes" : "no"}`,
+    `- Last local check sweep completion: ${unavailable(lastSweepAt)}`,
+    `- Last local check scheduler error: ${unavailable(lastError)}`,
+    `- Local Check category: ${classification ? `${classification.severity} / ${classification.signature}` : "unclassified"}`,
+    `- Category operator action: ${classification?.operatorAction ?? "confirm live state before repair"}`,
+    ...checksSection("Failing checks", record?.failingChecks ?? [], checkLimit),
+    ...checksSection("Pending checks", record?.pendingChecks ?? [], checkLimit),
+    "- Bounded error/output snapshot:",
+    ...boundedText(record?.error ?? lastError, errorCharLimit)
+      .split("\n")
+      .map((line) => `  ${line}`),
+  ].join("\n");
+}
+
+export async function buildWorkspaceLocalHarnessCheckRepairPrompt(
+  input: LocalHarnessCheckRepairPromptInput,
+): Promise<string> {
+  const template = await readWorkspacePromptTemplate("local-harness-check-repair");
+  return renderWorkspacePromptTemplate(template, ["diagnosticsBlock"], ["diagnosticsBlock"], {
+    diagnosticsBlock: buildLocalHarnessCheckRepairDiagnostics(input),
+  });
 }
 
 export function buildLocalHarnessCheckRepairPrompt({

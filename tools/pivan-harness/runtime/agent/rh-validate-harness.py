@@ -18,10 +18,11 @@ Read-only guardrail for CI and local checks. It validates:
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = ROOT / "README.md"
@@ -39,6 +40,9 @@ EXPECTED_SKILL_FILES = [
 EXPECTED_COMMAND_FILES = [
     Path("rh-hygiene.md"),
 ]
+PLUGIN_REGISTRY = Path("plugins.json")
+SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
+FRONTMATTER_NAME_PATTERN = re.compile(r"^name:\s*([a-z0-9][a-z0-9-]{0,62})\s*$", re.MULTILINE)
 
 
 def _load_checklist_module():
@@ -139,6 +143,99 @@ def _relative_file_set(root: Path) -> set[Path]:
     return {path.relative_to(root) for path in root.rglob("*") if path.is_file()}
 
 
+def validate_plugin_registry(root: Path = ROOT) -> list[str]:
+    violations: list[str] = []
+    skills_root = root / ".agents" / "skills"
+    registry = skills_root / PLUGIN_REGISTRY
+    if not registry.exists():
+        return violations
+    try:
+        data = json.loads(registry.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f".agents/skills/{PLUGIN_REGISTRY}: invalid plugin registry JSON: {exc}"]
+
+    if data.get("schemaVersion") != 1:
+        violations.append(f".agents/skills/{PLUGIN_REGISTRY}: schemaVersion must be 1")
+    plugins = data.get("plugins")
+    if not isinstance(plugins, list):
+        violations.append(f".agents/skills/{PLUGIN_REGISTRY}: plugins must be a list")
+        return violations
+
+    scaffold_skill_names = {
+        path.parent.as_posix()
+        for path in EXPECTED_SKILL_FILES
+        if path.name == "SKILL.md"
+    }
+    known_skill_names = set(scaffold_skill_names)
+    for skill_file in sorted(skills_root.rglob("SKILL.md")) if skills_root.is_dir() else []:
+        rel = skill_file.relative_to(skills_root)
+        text = skill_file.read_text(encoding="utf-8", errors="replace")
+        match = FRONTMATTER_NAME_PATTERN.search(text)
+        if match:
+            known_skill_names.add(match.group(1))
+
+    seen_names: set[str] = set()
+    seen_paths: set[str] = set()
+    for index, plugin in enumerate(plugins):
+        prefix = f".agents/skills/{PLUGIN_REGISTRY}: plugins[{index}]"
+        if not isinstance(plugin, dict):
+            violations.append(f"{prefix}: entry must be an object")
+            continue
+        name = plugin.get("name")
+        path = plugin.get("path")
+        extends = plugin.get("extends")
+        enabled = plugin.get("enabled")
+        if not isinstance(name, str) or not SKILL_NAME_PATTERN.fullmatch(name):
+            violations.append(f"{prefix}.name: invalid Pi skill name")
+        elif name in scaffold_skill_names:
+            violations.append(f"{prefix}.name: must not collide with scaffold skill {name}")
+        elif name in seen_names:
+            violations.append(f"{prefix}.name: duplicate plugin name {name}")
+        else:
+            seen_names.add(name)
+        if enabled is not None and not isinstance(enabled, bool):
+            violations.append(f"{prefix}.enabled: must be boolean when present")
+        if not isinstance(extends, list) or not extends or not all(isinstance(item, str) for item in extends):
+            violations.append(f"{prefix}.extends: must list one or more scaffold skill names")
+        else:
+            for target in extends:
+                if target not in scaffold_skill_names:
+                    violations.append(f"{prefix}.extends: unknown scaffold skill {target}")
+        if not isinstance(path, str):
+            violations.append(f"{prefix}.path: must be a string")
+            continue
+        parsed = PurePosixPath(path)
+        if path.startswith("/") or "\\" in path or parsed.name != "SKILL.md" or any(part in {"", ".", ".."} for part in parsed.parts):
+            violations.append(f"{prefix}.path: must be a contained relative */SKILL.md path")
+            continue
+        if path in seen_paths:
+            violations.append(f"{prefix}.path: duplicate plugin path {path}")
+        seen_paths.add(path)
+        skill_path = skills_root / path
+        try:
+            resolved = skill_path.resolve(strict=False)
+            skills_resolved = skills_root.resolve(strict=True)
+        except OSError as exc:
+            violations.append(f"{prefix}.path: failed to resolve path: {exc}")
+            continue
+        if not resolved.is_relative_to(skills_resolved):
+            violations.append(f"{prefix}.path: escapes .agents/skills")
+            continue
+        if not skill_path.is_file():
+            violations.append(f"{prefix}.path: plugin SKILL.md is missing")
+            continue
+        text = skill_path.read_text(encoding="utf-8", errors="replace")
+        match = FRONTMATTER_NAME_PATTERN.search(text)
+        if not match:
+            violations.append(f"{prefix}.path: plugin SKILL.md missing frontmatter name")
+        elif isinstance(name, str) and match.group(1) != name:
+            violations.append(f"{prefix}.path: frontmatter name {match.group(1)} does not match registry name {name}")
+        if isinstance(name, str) and name in known_skill_names - {name}:
+            violations.append(f"{prefix}.name: collides with existing skill {name}")
+
+    return violations
+
+
 def validate_core_harness_files(root: Path = ROOT) -> list[str]:
     violations: list[str] = []
     agents = root / "AGENTS.md"
@@ -171,6 +268,7 @@ def validate_core_harness_files(root: Path = ROOT) -> list[str]:
         if not (commands / rel).is_file():
             violations.append(f".agents/commands/{rel}: missing")
 
+    violations.extend(validate_plugin_registry(root))
     return violations
 
 

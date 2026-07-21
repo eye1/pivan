@@ -10,27 +10,30 @@ import {
   type KanbanTransitionRequest,
 } from "../../lib/kanbanTransition";
 import { updateKanbanSchedulerSessionCostContent } from "../../lib/kanbanMetadataWriter";
+import { formatKanbanLane } from "../../lib/kanbanBoard";
 import { formatError } from "../../lib/format";
 import { formatTaskPiSessionLabel } from "../../lib/piSessionTaskLabel";
 import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../lib/piSessionName";
 import { applyDefaultPiModelPreference, formatPiModelLabel } from "../../lib/defaultPiModel";
 import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
 import {
-  buildKanbanCleanSessionResumePrompt,
-  buildKanbanPreflightResumePrompt,
-  buildKanbanRunningResumePrompt,
+  buildWorkspaceKanbanCleanSessionResumePrompt,
+  buildWorkspaceKanbanInterruptedResumePrompt,
+  buildWorkspaceKanbanPreflightResumePrompt,
+  buildWorkspaceKanbanRunningResumePrompt,
+  buildWorkspaceKanbanTransitionResumePrompt,
 } from "../../promptTemplates/kanbanHandoffPrompts";
 import {
   assertKanbanFinalizationState,
   buildKanbanSchedulerFiles,
   buildMissingSessionReconciliationRequest,
-  buildSingleCardDispatcherPrompt,
   createSchedulerRunId,
   normalizeKanbanStartHitlGates,
   type KanbanStartHitlGates,
   type KanbanStartSessionOverrides,
   deriveSingleCardDispatcherEligibility,
 } from "../../lib/kanbanScheduler";
+import { renderWorkspaceSingleCardDispatcherPrompt } from "../../promptTemplates/kanbanDispatcherPrompt";
 import {
   piRpcBuildKanbanSessionPath,
   piRpcLoadSessionActivity,
@@ -204,6 +207,9 @@ export const applyKanbanTransition = createAsyncThunk<
     const tracePath = taskFilePath(task, "trace.md");
     const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
     const existingTraceContent = await readWorkspaceFile(tracePath);
+    const fallbackResumePrompt = await buildWorkspaceKanbanTransitionResumePrompt(
+      formatKanbanLane(request.targetLane),
+    );
     const built = buildKanbanTransitionFiles({
       task,
       metadata: task.kanban ?? null,
@@ -211,6 +217,7 @@ export const applyKanbanTransition = createAsyncThunk<
       existingTraceContent,
       request,
       timestamp: formatTimestamp(),
+      fallbackResumePrompt,
     });
 
     await writeKanbanAndTrace({
@@ -268,7 +275,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           taskPath: task.path,
           deadline,
           nextAction: "One-click task run is starting a Pi session.",
-          resumePrompt: buildKanbanPreflightResumePrompt({ taskId: task.id, runId }),
+          resumePrompt: await buildWorkspaceKanbanPreflightResumePrompt({ taskId: task.id, runId }),
           evidence: `One-click task run preflight passed for ${task.id}.`,
           traceSummary: `One-click Kanban task run ${runId} passed preflight and is starting a Pi RPC session.`,
           executionModel:
@@ -288,7 +295,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
       const rpcSessionId = `kanban-task-${runId}`;
       const sessionName = kanbanPiSessionName(task, runId);
       const sessionLabel = sessionName;
-      const prompt = buildSingleCardDispatcherPrompt({
+      const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
         task,
         metadata: task.kanban ?? null,
         runId,
@@ -423,7 +430,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
               : "Pi RPC session started",
           nextAction:
             "One Pi session is active for this task. Watch the Sidebar Pi Sessions tab and Cockpit Session tab for progress.",
-          resumePrompt: buildKanbanRunningResumePrompt({
+          resumePrompt: await buildWorkspaceKanbanRunningResumePrompt({
             taskId: task.id,
             cockpitSessionId,
             rpcSessionId,
@@ -509,7 +516,17 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
         );
       }
       const rpcSessionId = `kanban-task-${runId}-resume-${attempt + 1}`;
-      const reconciliationRequest = buildMissingSessionReconciliationRequest({ task, timestamp });
+      const interruptedResumePrompt = task.kanban?.scheduler?.runId
+        ? await buildWorkspaceKanbanInterruptedResumePrompt({
+            taskId: task.id,
+            runId: task.kanban.scheduler.runId,
+          })
+        : undefined;
+      const reconciliationRequest = buildMissingSessionReconciliationRequest({
+        task,
+        timestamp,
+        resumePrompt: interruptedResumePrompt,
+      });
       const resumeInput = "resume work";
 
       dispatch(sessionConnecting(rpcSessionId));
@@ -588,7 +605,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
           nextAction: autoPromptDecision.shouldSend
             ? "Preserved Pi session is resumed in a clean GUI Pi shell; continue from canonical task files after the short `resume work` input."
             : "Preserved Pi session is resumed in the Cockpit Session tab and appears to be awaiting operator input; review the resumed session and provide the next operator input if needed.",
-          resumePrompt: buildKanbanCleanSessionResumePrompt({
+          resumePrompt: await buildWorkspaceKanbanCleanSessionResumePrompt({
             taskId: task.id,
             rpcSessionId,
             sessionPath,

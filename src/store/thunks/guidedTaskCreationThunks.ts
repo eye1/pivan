@@ -4,7 +4,7 @@ import {
   guidedCreateTaskCategoryLabel,
   type GuidedCreateTaskIntake,
 } from "../../lib/guidedTaskCreation";
-import { buildGuidedCreateTaskPrompt } from "../../promptTemplates/guidedCreateTaskPromptBuilder";
+import { buildWorkspaceGuidedCreateTaskPrompt } from "../../promptTemplates/guidedCreateTaskPromptBuilder";
 import { formatError } from "../../lib/format";
 import {
   piRpcSendInput,
@@ -51,7 +51,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       if (!workspace) throw new Error("Workspace summary is not loaded.");
 
       const rpcSessionId = createGuidedTaskSessionId();
-      const prompt = buildGuidedCreateTaskPrompt({ intake, workspace });
+      const prompt = await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace });
       const sessionName = sessionNameFor(intake);
 
       dispatch(sessionConnecting(rpcSessionId));

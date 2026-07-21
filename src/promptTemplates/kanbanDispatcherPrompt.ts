@@ -1,3 +1,5 @@
+import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
+import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import type { KanbanMetadata, TaskSummary } from "../types";
 import { formatKanbanLane } from "../lib/kanbanBoard";
 import { DEFAULT_HITL_GATES, type KanbanStartHitlGates } from "../lib/kanbanSchedulerTypes";
@@ -10,6 +12,72 @@ import {
 function buildPivanTaskBacklinkBlock(task: TaskSummary) {
   const checklistPath = `${task.path}/checklist.md`;
   return `## Pivan task\n\n- Task: ${task.id} — ${task.slug}\n- Checklist: ${checklistPath}\n- Task folder: ${task.path}`;
+}
+
+function buildDispatcherPromptContext({
+  task,
+  metadata,
+  runId,
+  deadline,
+  hitlGates = DEFAULT_HITL_GATES,
+}: {
+  task: TaskSummary;
+  metadata: KanbanMetadata | null | undefined;
+  runId: string;
+  deadline: string;
+  hitlGates?: Partial<KanbanStartHitlGates> | null;
+}) {
+  const policySummary = formatPolicyExceptions(metadata);
+  const selectedHitlGates = normalizeKanbanStartHitlGates(hitlGates);
+  const hitlGateSummary = formatHitlGateSummary(selectedHitlGates);
+  const taskStatePath = task.path;
+  const transitionCommand =
+    'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path> --phase implementation|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
+  const worktreeCommand = `pivan-harness task-worktree --repo repohub-gui --task ${task.id}-${task.slug}`;
+  const prHelperCommand =
+    'pivan-harness task-pr --repo <source-worktree> --title "<task title>" --body-file <pr-body.md>';
+  const smokeAssetHelperCommand =
+    'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>';
+  const terminalVerifierCommand =
+    "pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <file>]";
+  const executionNotesBlock = [
+    "- Execute the next unfinished checklist/plan work directly; do not ask the operator unless a real blocker/gate occurs.",
+    "- Treat planning and analysis as implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand the task scope before editing.",
+    "- Keep validation, CI, and log output bounded: for chatty commands, save full output under task-local tmp/ and print only the command result, artifact path, and bounded excerpt.",
+    "- Preserve hard task/epic policy gates even when this run contract allows end-to-end execution.",
+    `- For E0007 GUI source changes, prefer the canonical worktree helper before source edits: ${worktreeCommand}.`,
+    `- For Pivan PR creation, prefer the shared harness helper after committing reviewed source changes: ${prHelperCommand}.`,
+    `- When automatic visual smoke captured screenshots, run the PR asset helper from the source worktree before terminalization: ${smokeAssetHelperCommand}.`,
+    "- After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.",
+    `- For phase/lane moves, prefer:\n${transitionCommand}`,
+  ].join("\n");
+  return {
+    taskId: task.id,
+    taskSlug: task.slug,
+    taskPath: task.path,
+    taskStatePath,
+    runId,
+    lane: formatKanbanLane(metadata?.currentLane),
+    deadline,
+    policySummary,
+    hitlGateSummary,
+    executionNotesBlock,
+    pivanTaskBacklinkBlock: buildPivanTaskBacklinkBlock(task),
+    terminalVerifierCommand,
+  };
+}
+
+export async function renderWorkspaceSingleCardDispatcherPrompt(input: {
+  task: TaskSummary;
+  metadata: KanbanMetadata | null | undefined;
+  runId: string;
+  deadline: string;
+  hitlGates?: Partial<KanbanStartHitlGates> | null;
+}) {
+  const template = await readWorkspacePromptTemplate("kanban-dispatcher");
+  const values = buildDispatcherPromptContext(input);
+  const keys = Object.keys(values);
+  return renderWorkspacePromptTemplate(template, keys, keys, values);
 }
 
 export function renderSingleCardDispatcherPrompt({

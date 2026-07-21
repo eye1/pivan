@@ -1,27 +1,18 @@
 #!/usr/bin/env python3
 """Check app workspace scaffold files against a canonical Pivan workspace checkout.
 
-The check is intentionally scoped to reusable harness files that a fresh Pivan
-workspace should inherit. Live workspace indexes, seeded E0001 fixtures, and
-workspace-side extra files are reported as informational detail instead of
-failures.
+The check uses the explicit scaffold ownership manifest. Only scaffold-owned
+files are required byte-for-byte drift inputs; mutable seeds and workspace-owned
+additions are reported as informational detail instead of failures.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-REQUIRED_ROOT_FILES = {
-    "AGENTS.md",
-    ".gitignore",
-    "docs/kanban.schema.json",
-    "docs/kanban-json-schema.md",
-}
-REQUIRED_PREFIXES = (
-    ".agents/",
-)
 INSPECTED_EXTRA_PREFIXES = (
     ".agents",
     ".githooks",
@@ -33,6 +24,61 @@ INTENTIONAL_TEMPLATE_VARIANCE = (
     "epics/E0001-harness-improvements/INDEX.md",
     "epics/E0001-harness-improvements/epic.md",
 )
+OWNERSHIP_MANIFEST = "scaffold-ownership.json"
+VALID_OWNERSHIPS = {"scaffold-owned", "workspace-mutable-seed"}
+
+
+def validate_manifest_path(path: str) -> str | None:
+    if not path or path.startswith("/") or "\\" in path:
+        return "path must be non-empty, relative, and use / separators"
+    parsed = PurePosixPath(path)
+    if any(part in {"", ".", ".."} for part in parsed.parts):
+        return "path must not contain empty, current, or parent components"
+    return None
+
+
+def load_ownership_manifest(scaffold: Path) -> dict[str, str]:
+    manifest_path = scaffold / OWNERSHIP_MANIFEST
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise SystemExit(f"{manifest_path}: failed to read ownership manifest: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"{manifest_path}: invalid JSON: {exc}") from exc
+
+    if manifest.get("schemaVersion") != 1:
+        raise SystemExit(f"{manifest_path}: unsupported schemaVersion {manifest.get('schemaVersion')!r}; expected 1")
+    files = manifest.get("files")
+    if not isinstance(files, list):
+        raise SystemExit(f"{manifest_path}: files must be a list")
+
+    ownership: dict[str, str] = {}
+    for index, record in enumerate(files):
+        if not isinstance(record, dict):
+            raise SystemExit(f"{manifest_path}: files[{index}] must be an object")
+        path = record.get("path")
+        value = record.get("ownership")
+        if not isinstance(path, str):
+            raise SystemExit(f"{manifest_path}: files[{index}].path must be a string")
+        reason = validate_manifest_path(path)
+        if reason:
+            raise SystemExit(f"{manifest_path}: files[{index}].path {path!r}: {reason}")
+        if path == OWNERSHIP_MANIFEST:
+            raise SystemExit(f"{manifest_path}: manifest must not classify itself")
+        if value not in VALID_OWNERSHIPS:
+            raise SystemExit(f"{manifest_path}: {path}: invalid ownership {value!r}")
+        if path in ownership:
+            raise SystemExit(f"{manifest_path}: duplicate path {path}")
+        ownership[path] = value
+
+    embedded = rel_files(scaffold) - {OWNERSHIP_MANIFEST}
+    missing = sorted(embedded - set(ownership))
+    stale = sorted(set(ownership) - embedded)
+    if missing:
+        raise SystemExit(f"{manifest_path}: embedded files missing ownership records: {', '.join(missing[:20])}")
+    if stale:
+        raise SystemExit(f"{manifest_path}: stale ownership records: {', '.join(stale[:20])}")
+    return ownership
 
 
 def rel_files(root: Path, paths: tuple[str, ...] | None = None) -> set[str]:
@@ -59,10 +105,6 @@ def rel_files(root: Path, paths: tuple[str, ...] | None = None) -> set[str]:
     return files
 
 
-def is_required(path: str) -> bool:
-    return path in REQUIRED_ROOT_FILES or path.startswith(REQUIRED_PREFIXES)
-
-
 def normalize_template_bytes(data: bytes) -> bytes:
     while data.endswith(b"\n\n"):
         data = data[:-1]
@@ -87,15 +129,15 @@ def main() -> int:
 
     scaffold = args.scaffold_root.resolve()
     workspace = args.workspace_root.resolve()
-    inspected_paths = tuple(sorted(REQUIRED_ROOT_FILES)) + INSPECTED_EXTRA_PREFIXES
-    scaffold_files = rel_files(scaffold, inspected_paths)
+    ownership = load_ownership_manifest(scaffold)
+    inspected_paths = INSPECTED_EXTRA_PREFIXES
     workspace_files = rel_files(workspace, inspected_paths)
-    required_scaffold = sorted(path for path in scaffold_files if is_required(path))
+    scaffold_owned = sorted(path for path, role in ownership.items() if role == "scaffold-owned")
+    mutable_seeds = sorted(path for path, role in ownership.items() if role == "workspace-mutable-seed")
 
     missing_in_workspace: list[str] = []
     changed: list[str] = []
-    missing_in_scaffold: list[str] = []
-    for path in required_scaffold:
+    for path in scaffold_owned:
         scaffold_path = scaffold / path
         workspace_path = workspace / path
         if not workspace_path.is_file():
@@ -105,46 +147,35 @@ def main() -> int:
         ):
             changed.append(path)
 
-    required_workspace = sorted(path for path in workspace_files if is_required(path))
-    scaffold_required_set = set(required_scaffold)
-    for path in required_workspace:
-        if path not in scaffold_required_set:
-            missing_in_scaffold.append(path)
-
     existing_intentional = [
         path
         for path in INTENTIONAL_TEMPLATE_VARIANCE
         if (scaffold / path).is_file() and (workspace / path).is_file()
     ]
+    embedded = set(ownership)
     extras = sorted(
         path
         for prefix in INSPECTED_EXTRA_PREFIXES
         for path in workspace_files
         if path == prefix or path.startswith(f"{prefix}/")
     )
-    extras = sorted(set(extras) - scaffold_required_set)
+    extras = sorted(set(extras) - embedded)
 
-    print(f"scaffold required files checked: {len(required_scaffold)}")
-    print(f"missing in workspace: {len(missing_in_workspace)}")
-    print(f"changed required files: {len(changed)}")
-    print(f"workspace-only required-scope files: {len(missing_in_scaffold)}")
+    print(f"scaffold owned files checked: {len(scaffold_owned)}")
+    print(f"mutable workspace seeds classified: {len(mutable_seeds)}")
+    print(f"missing scaffold-owned files in workspace: {len(missing_in_workspace)}")
+    print(f"changed scaffold-owned files: {len(changed)}")
     print(f"intentional fixture variance paths: {len(existing_intentional)}")
     print(f"workspace-side extra informational files: {len(extras)}")
 
     if changed:
-        print("\nChanged required files:")
+        print("\nChanged scaffold-owned files:")
         for path in changed:
             print(f"- {path}")
     if missing_in_workspace:
-        print("\nMissing required files in workspace:")
+        print("\nMissing scaffold-owned files in workspace:")
         for path in missing_in_workspace:
             print(f"- {path}")
-    if missing_in_scaffold:
-        print("\nRequired-scope workspace files missing from scaffold:")
-        for path in missing_in_scaffold[:40]:
-            print(f"- {path}")
-        if len(missing_in_scaffold) > 40:
-            print(f"- … +{len(missing_in_scaffold) - 40} more")
     if existing_intentional:
         print("\nIntentional scaffold fixture/live workspace variance (not failures):")
         for path in existing_intentional:
@@ -156,7 +187,7 @@ def main() -> int:
         if len(extras) > 20:
             print(f"- … +{len(extras) - 20} more")
 
-    if missing_in_workspace or changed or missing_in_scaffold:
+    if missing_in_workspace or changed:
         return 1
     return 0
 
