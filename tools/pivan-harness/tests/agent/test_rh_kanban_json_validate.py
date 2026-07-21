@@ -193,6 +193,46 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(mod.ValidationError, "values must be booleans"):
             mod.validate(value, profile="active", diagnostics=[])
 
+    def test_transition_known_metadata_with_canonical_fields_is_valid(self):
+        value = canonical()
+        value["transitions"][0].update({"phase": None, "evidence": None, "nextAction": None})
+        mod.validate(value)
+
+        value = canonical()
+        value["transitions"][0].update({
+            "phase": "review-pr",
+            "evidence": "Opened PR #42.",
+            "nextAction": "Watch PR checks.",
+        })
+        mod.validate(value)
+
+    def test_transition_metadata_only_record_preserves_known_fields(self):
+        value = canonical()
+        value["transitions"] = [
+            {
+                "at": "2026-07-20T11:19:12Z",
+                "phase": "review-pr",
+                "evidence": "Opened PR #42.",
+                "nextAction": "Watch PR checks.",
+            }
+        ]
+
+        mod.validate(value)
+        self.assertEqual(value["transitions"][0]["phase"], "review-pr")
+        self.assertEqual(value["transitions"][0]["evidence"], "Opened PR #42.")
+        self.assertEqual(value["transitions"][0]["nextAction"], "Watch PR checks.")
+
+    def test_transition_unknown_or_empty_metadata_drift_fails_closed(self):
+        value = canonical()
+        value["transitions"][0]["arbitraryFutureField"] = True
+        with self.assertRaisesRegex(mod.ValidationError, "transitions\\[0\\] schema drift"):
+            mod.validate(value)
+
+        value = canonical()
+        value["transitions"] = [{"at": "2026-07-20T11:19:12Z", "phase": None}]
+        with self.assertRaisesRegex(mod.ValidationError, "transition metadata"):
+            mod.validate(value)
+
     def test_checklist_lifecycle_profile_fails_safe(self):
         with tempfile.TemporaryDirectory() as tmp:
             version = Path(tmp)

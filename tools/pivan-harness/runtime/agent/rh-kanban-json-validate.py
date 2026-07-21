@@ -30,6 +30,8 @@ ACTIVE_PULL_REQUEST_EXTRA_SCALAR_FIELDS = {
     "mergeCommit", "mergeCommitSha", "commit", "commitSha",
 }
 ACTIVE_PULL_REQUEST_EXTRA_STRUCTURED_FIELDS = {"checks", "statusCheckRollup"}
+TRANSITION_CANONICAL_FIELDS = {"at", "fromLane", "toLane", "reason"}
+TRANSITION_METADATA_FIELDS = {"phase", "evidence", "nextAction"}
 PR_URL_RE = re.compile(r"https://github\.com/([^/\s;,]+)/([^/\s;,]+)/pull/(\d+)", re.I)
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
 VALIDATION_PROFILES = {"active", "not-started", "terminal", "strict"}
@@ -253,12 +255,37 @@ def validate(
         raise ValidationError("transitions must be an array")
     for index, transition in enumerate(data["transitions"]):
         path = f"transitions[{index}]"
-        transition = exact_object(transition, {"at", "fromLane", "toLane", "reason"}, path)
+        if not isinstance(transition, dict):
+            raise ValidationError(
+                f"{path} schema drift: missing={sorted(TRANSITION_CANONICAL_FIELDS)}, extra=[]"
+            )
+        actual = set(transition)
+        allowed = TRANSITION_CANONICAL_FIELDS | TRANSITION_METADATA_FIELDS
+        missing_required = {"at"} - actual
+        extra = actual - allowed
+        if missing_required or extra:
+            raise ValidationError(
+                f"{path} schema drift: missing={sorted(missing_required)}, extra={sorted(extra)}"
+            )
+        canonical_present = {"fromLane", "toLane", "reason"} <= actual
+        metadata_evidence_present = any(
+            isinstance(transition.get(key), str) and bool(transition[key].strip())
+            for key in TRANSITION_METADATA_FIELDS
+        )
+        if not canonical_present and not metadata_evidence_present:
+            raise ValidationError(
+                f"{path} transition metadata must preserve phase/evidence/nextAction when "
+                "canonical lane/reason fields are missing"
+            )
         nullable_timestamp(transition["at"], f"{path}.at")
-        nullable_string(transition["fromLane"], f"{path}.fromLane")
-        nullable_string(transition["toLane"], f"{path}.toLane")
-        if not isinstance(transition["reason"], str):
+        for key in ("fromLane", "toLane"):
+            if key in transition:
+                nullable_string(transition[key], f"{path}.{key}")
+        if "reason" in transition and not isinstance(transition["reason"], str):
             raise ValidationError(f"{path}.reason must be a string")
+        for key in sorted(TRANSITION_METADATA_FIELDS):
+            if key in transition:
+                nullable_string(transition[key], f"{path}.{key}")
 
     pushback = data["pushback"]
     pushback_keys = {"failedCheck", "observed", "expected", "repro", "evidence", "returnCriteria"}
