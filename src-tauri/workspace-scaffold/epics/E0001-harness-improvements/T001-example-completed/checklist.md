@@ -1,6 +1,6 @@
 # Task T001 — Example completed scaffold task
 ← [E0001-harness-improvements](../INDEX.md)
-→ [plan](plan.md) · [trace](trace.md)
+→ [plan](plan.md) · [trace](trace.md) · [tech spec](tech-spec.md)
 
 ## Status: ✅ Done
 **Epic:** E0001-harness-improvements
@@ -21,11 +21,11 @@ Provide a harmless completed example task for validating a freshly scaffolded wo
 
 ### Phase 1 — Seed example
 
-- [x] Add root-level checklist, plan, and trace files.
+- [x] Add root-level checklist, plan, trace, and tech-spec files.
 
 ## Outputs
 
-- [x] Completed example task artifacts.
+- [x] Completed example task artifacts, including an optional tech spec.
 
 ## Notes
 

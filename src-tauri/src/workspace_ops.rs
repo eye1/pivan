@@ -2578,6 +2578,7 @@ mod tests {
         assert!(seed_task_path.join("checklist.md").is_file());
         assert!(seed_task_path.join("plan.md").is_file());
         assert!(seed_task_path.join("trace.md").is_file());
+        assert!(seed_task_path.join("tech-spec.md").is_file());
         let seed_checklist = fs::read_to_string(seed_task_path.join("checklist.md")).unwrap();
         assert!(seed_checklist.contains("**Created by:** pivan-scaffold"));
         assert!(seed_checklist.contains("**Created at:** 2026-06-30T00:00:00Z"));
@@ -2627,6 +2628,7 @@ mod tests {
             checklist_path,
             "epics/E0001-harness-improvements/T001-example-completed/plan.md",
             "epics/E0001-harness-improvements/T001-example-completed/trace.md",
+            "epics/E0001-harness-improvements/T001-example-completed/tech-spec.md",
             "epics/E0001-harness-improvements/T001-example-completed/content/.gitkeep",
             "epics/E0001-harness-improvements/T001-example-completed/tmp/.gitkeep",
         ] {

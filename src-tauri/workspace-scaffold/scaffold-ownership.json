@@ -150,6 +150,10 @@
       "ownership": "workspace-mutable-seed"
     },
     {
+      "path": "epics/E0001-harness-improvements/T001-example-completed/tech-spec.md",
+      "ownership": "workspace-mutable-seed"
+    },
+    {
       "path": "epics/E0001-harness-improvements/content/.gitkeep",
       "ownership": "workspace-mutable-seed"
     },
