@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.22
+**Current app version:** 0.1.23
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,115 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.23 — 2026-07-21
+
+### Added
+
+- T632 — Added a production-safe memory diagnostic export that operators can copy from About Diagnostics or fetch from the capture-only bridge when a high-memory `pivan://localhost` run needs bounded evidence without restarting.
+  - Technical: the export includes build/origin identity, memory RSS and physical-footprint buckets, WebKit helper and Pi child buckets, DOM/session/activity counters, and redacted UI-profiler summary data.
+  - Risk/Migration: none; production capture-only bridge remains limited to read-only diagnostics and self-snapshot capture.
+
+- T645 — Added a conditional Cockpit Tech Spec tab for live tasks that include a readable `tech-spec.md` artifact.
+  - Technical: Loads and refreshes the optional artifact with the existing Cockpit task-artifact state flow.
+  - Risk/Migration: none.
+
+- T653 — Added a conditional **Tech Spec** button to Kanban task Details and Cockpit Details so operators can open a task's root `tech-spec.md` from the existing Task files shortcuts section without navigating away from the detail view.
+  - Technical: Scans root `tech-spec.md` presence during workspace summary and renders the button only when the file exists; absent tasks keep the unchanged button set.
+  - Risk/Migration: none.
+
+### Changed
+
+- T659 — Cut Pivan `0.1.23` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T633 — Clarified the guided task-creation prompt so explicit operator overrides win for Pivan-authored prompt, skill, command, and workspace-process guidance while preserving real system/tool/safety blockers.
+  - Risk/Migration: none.
+
+- T636 — Guided Create now asks planners to produce a concise `tech-spec.md` execution packet for repo-changing implementation tasks, while fresh workspace scaffold guidance teaches coders to use checklist plus tech spec as the primary implementation context.
+  - Technical: Non-applicable docs/research/mechanical tasks record an explicit no-spec reason, and packaged `rh-task` guidance now permits bounded evidence-based technical deviations without changing scope, acceptance, policy, or safety gates.
+  - Risk/Migration: Existing tasks without a technical spec continue to use the prior checklist/plan/trace activation path.
+
+- T637 — Removed Pivan task-version routing so the GUI and bundled harness read task artifacts directly from each task folder.
+  - Technical: Task scanning, Cockpit/Kanban artifact loading, task creation/progress/finalization helpers, and validation now use root `checklist.md`, `plan.md`, `trace.md`, and optional `kanban.json`/`friction.md` paths.
+  - Risk/Migration: Existing workspace task folders must be migrated once so obsolete `vN/` state folders are archived or removed before using the new runtime.
+
+- T638 / PR #515 — Nightly macOS validation now uses a Linux preflight to skip unchanged scheduled runs before allocating a macOS runner while preserving manual, fail-open, and retry behavior.
+  - Technical: qualifies scheduled-run history lookup with the repository and gates the macOS Tauri/coverage job through preflight outputs.
+  - Risk/Migration: none.
+
+- T639 — GUI-started Pi RPC sessions now disable user-installed Pi extension discovery so stale global plugins do not affect normal Pivan sessions.
+  - Technical: the native launch path adds Pi's supported `--no-extensions` flag while preserving session resume routing and built-in Pivan features.
+  - Risk/Migration: none.
+
+- T641 — Cleaned Pivan task indexes and root checklist navigation so task rows have one checklist link and root task headers no longer show stale `vN plan`/`vN trace` labels.
+  - Technical: Updates harness sync/audit/repair behavior, checklist validation, and Kanban Done row-sync identity handling for root task-state layouts.
+  - Risk/Migration: Existing workspace INDEX rows and root checklist headers are mechanically repaired; no operator action required.
+
+- T643 — Clarified the scaffold-owned workspace development flow so Pivan source scaffold changes happen before selected-workspace alignment PRs.
+  - Technical: Adds source-first/workspace-second guidance to the repo-local agent workflow and quickstart docs.
+  - Risk/Migration: No install action is required for this docs-only workflow guidance; future scaffold/runtime changes should state whether a local rebuild or released installer is needed.
+
+- T644 — Removed live `km-repo-tasks` workspace naming from Pivan setup, launch, readiness, docs, and packaged helper paths; `PIVAN_WORKSPACE_ROOT` and `pivan-workspace` are now the canonical workspace-root variable and default placeholder.
+  - Risk/Migration: Operators using the old `KM_REPO_TASKS_ROOT` environment variable must switch to `PIVAN_WORKSPACE_ROOT` or select/create a workspace in the app.
+
+- T649 — Renamed the Kanban Coding lane presentation to Implementation across the board, task-run prompts, helper diagnostics, and packaged scaffold guidance while preserving existing `currentLane: "Coding"` metadata compatibility.
+  - Risk/Migration: no task metadata migration is required; contributors need a rebuilt/reinstalled app or harness package to see packaged runtime and scaffold wording updates.
+
+- T652 — Kanban cards now use a neutral emphasized left edge for every state and show running tasks with an explicit `running` badge alongside the existing blocked and QA failed badges.
+  - Risk/Migration: none.
+
+- T655 — Strengthened the local full CI and PR handoff workflow so normal source tasks catch routine push-CI failures locally and publish the reviewed branch once before opening the PR.
+  - Technical: adds deterministic JavaScript formatting, Node/build/test, knip, release-note, and portable harness parity gates to `npm run ci:local-full` before expensive Rust/coverage/app-build checks.
+  - Risk/Migration: contributors should run the stricter local full profile for build-impacting changes; every post-push content change still requires normal feature CI.
+
+- T657 — Cockpit Session Initial prompt cards now render the prompt body as Markdown using the existing Pi panel console-style renderer while preserving exact Copy prompt behavior and T616 collapse policy.
+  - Risk/Migration: none.
+
+- T658 — `npm run ci:local-full` now runs Node push checks before expensive Rust stages, matching the GitHub push CI gate so formatting/lint/build failures surface locally before PR handoff.
+  - Technical: the local full profile now runs cacheless `format:js`, `lint`, `build`, and `npx knip --production` after `npm ci` and version check.
+  - Risk/Migration: none. Agents running `npm run ci:local-full` should now see faster format/lint/build/knip errors before the expensive Rust/coverage stages.
+
+### Fixed
+
+- T640 — Kept actionable local harness Check failures visible in the editor toolbar even when generated-progress repair text appears earlier in the diagnostic.
+  - Technical: prioritizes root-layout/runtime-skew failure signatures over recoverable generated-progress noise in local Check classification.
+  - Risk/Migration: none.
+
+- T642 — Updated the bundled workspace scaffold guidance to the root task-artifact contract so startup template-drift checks no longer suggest copying stale `vN` task-state instructions into selected workspaces.
+
+- T646 — Made Kanban and Cockpit Details surface repository PR/review/CI evidence in a dedicated section for completed multi-repo tasks.
+  - Technical: Reuses canonical `kanban.json` `repositories[].pullRequests[]` metadata and preserves recorded `ci: "none"` values distinctly from missing CI.
+  - Risk/Migration: none.
+
+- T647 — Restored Kanban **Resume task run** availability for blocked dispatcher tasks whose recorded Pi session has ended and whose exact local session file is available.
+  - Technical: Kanban surfaces now classify live Pi RPC sessions from active session status instead of every registered Pi tab, preserving the existing exact-path and live-session safety gates.
+  - Risk/Migration: none.
+
+- T648 — Preserved pending Pi questionnaire choices, Other text, confirmation comments, and submitted state while switching tabs or Pi sessions until the questionnaire is collapsed.
+  - Technical: Questionnaire drafts remain runtime-only and are isolated by Pi session plus questionnaire instance.
+  - Risk/Migration: none.
+
+- T650 — Pivan's native git-sync operational-state classifiers now recognize root task `tech-spec.md` files symmetrically alongside checklist, plan, trace, friction, kanban.json, and .lock artifacts. New or changed technical specifications are auto-committed and pushed through the existing direct-main operational sync path on Pi turn completion, scheduled harness cleanup, and primary checkout alignment.
+  - Technical: extended the frontend `isOperationalStateSyncPath()` classifier and the Rust `is_root_task_state_path()` predicate to include `tech-spec.md`; both layers independently validate root task depth and reject nested, epic-level, and arbitrary paths.
+  - Risk/Migration: existing dirty root task `tech-spec.md` files become eligible for auto-commit when a Pivan build containing this fix runs native operational cleanup. No task migration or config change is required.
+
+- T654 — Fixed Pivan-generated epic task indexes so root-layout task tables remove the stale `Checklist` column, and checklist validation now catches visible `vN/plan` or `vN/trace` root navigation labels.
+  - Technical: Keeps legacy five-column INDEX tables repairable while emitting the four-column `#`, `Slug`, `Progress`, `Status` contract.
+  - Risk/Migration: Existing maintained workspaces should run the updated generated-state repair before expecting clean local harness checks.
+
+- T656 — Fixed relaunch startup so a remembered valid workspace selection is shown as selected instead of asking the operator to choose the folder again.
+  - Technical: hydrates the setup wizard's selected workspace path and validation state from persisted setup state while preserving invalid workspace recovery.
+  - Risk/Migration: none.
+
+### Removed
+
+- T635 — Removed the experimental Pi Hypa safe-tools mode from App Settings and all new GUI-started Pi sessions; sessions now launch through the single supported plain Pi RPC path.
+  - Technical: removed the frontend preference, TypeScript/Tauri launch flag, runtime package attachment, native process environment branches, and named historical tool compatibility.
+  - Risk/Migration: existing browser storage keys are left inert; historical release records and retained PR screenshots remain as audit evidence.
 
 
 ## 0.1.22 — 2026-07-17
