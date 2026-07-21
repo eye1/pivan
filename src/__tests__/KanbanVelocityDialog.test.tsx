@@ -92,6 +92,22 @@ describe("KanbanVelocityDialog", () => {
     ).toBeTruthy();
   });
 
+  it("keeps the chart inside a discoverable scroll region", () => {
+    const { container } = render(
+      <KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />,
+    );
+
+    const scrollRegion = screen.getByLabelText("Velocity chart details");
+    expect(scrollRegion).toHaveClass("kanban-velocity-body");
+    expect(scrollRegion).toHaveAttribute("tabindex", "0");
+    expect(
+      screen.getByText("Scroll inside this panel to review the full chart and epic legend."),
+    ).toBeTruthy();
+    expect(container.querySelectorAll(".kanban-velocity-bucket")).toHaveLength(30);
+    expect(container.querySelectorAll(".kanban-velocity-bar-target")).toHaveLength(30);
+    expect(container.querySelectorAll(".kanban-velocity-axis-label")).toHaveLength(30);
+  });
+
   it("shows a truthful empty state while retaining range controls", () => {
     render(<KanbanVelocityDialog workspace={makeWorkspaceSummary()} onClose={vi.fn()} />);
 

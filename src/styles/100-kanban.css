@@ -798,10 +798,10 @@
 .kanban-velocity-dialog {
   width: min(1080px, calc(100vw - 48px));
   max-height: min(820px, calc(100vh - 48px));
-  overflow: auto;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .kanban-velocity-header {
@@ -829,6 +829,40 @@
   margin: 6px 0 0;
   color: var(--muted-text, #687083);
   max-width: 720px;
+}
+
+.kanban-velocity-body {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px 8px 4px 0;
+  border-top: 1px solid var(--border-subtle, #d7dce8);
+  border-bottom: 1px solid var(--border-subtle, #d7dce8);
+}
+
+.kanban-velocity-body:focus-visible {
+  outline: 3px solid var(--focus-ring, #4f8cff);
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+
+.kanban-velocity-scroll-hint {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  align-self: flex-start;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle, #d7dce8);
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  color: var(--muted-text, #687083);
+  font-size: 0.78rem;
+  font-weight: 700;
+  box-shadow: 0 8px 18px rgb(15 23 42 / 10%);
 }
 
 .kanban-velocity-controls {
@@ -877,21 +911,24 @@
 }
 
 .kanban-velocity-chart {
-  min-height: 280px;
+  min-height: 320px;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(34px, 1fr);
   gap: 8px;
-  align-items: end;
+  align-items: stretch;
   overflow-x: auto;
-  padding: 14px 4px 2px;
+  padding: 14px 4px 8px;
 }
 
 .kanban-velocity-bucket {
+  position: relative;
   min-width: 34px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  min-height: 292px;
+  display: grid;
+  grid-template-rows: 238px 46px;
+  align-items: end;
+  justify-items: stretch;
   gap: 8px;
 }
 
@@ -899,11 +936,10 @@
   position: relative;
   width: 100%;
   min-width: 28px;
-  height: 220px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: stretch;
+  height: 238px;
+  display: grid;
+  grid-template-rows: 22px 1fr;
+  align-items: end;
   gap: 6px;
   border: 0;
   background: transparent;
@@ -926,7 +962,7 @@
 }
 
 .kanban-velocity-bar-track {
-  height: 190px;
+  height: 210px;
   display: flex;
   flex-direction: column-reverse;
   justify-content: flex-start;
@@ -944,11 +980,16 @@
 }
 
 .kanban-velocity-axis-label {
+  align-self: start;
+  justify-self: center;
+  max-width: 92px;
   color: var(--muted-text, #687083);
   font-size: 0.72rem;
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
+  line-height: 1.1;
+  text-align: right;
   white-space: nowrap;
+  transform: rotate(-45deg);
+  transform-origin: top center;
 }
 
 .kanban-velocity-tooltip {

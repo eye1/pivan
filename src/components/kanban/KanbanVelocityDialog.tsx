@@ -53,81 +53,93 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
           </button>
         </header>
 
-        <div className="kanban-velocity-controls" role="group" aria-label="Velocity range">
-          <button
-            type="button"
-            className={mode === "daily" ? "active" : ""}
-            aria-pressed={mode === "daily"}
-            onClick={() => setMode("daily")}
-          >
-            Daily
-          </button>
-          <button
-            type="button"
-            className={mode === "weekly" ? "active" : ""}
-            aria-pressed={mode === "weekly"}
-            onClick={() => setMode("weekly")}
-          >
-            Weekly
-          </button>
-        </div>
+        <div
+          className="kanban-velocity-body"
+          role="region"
+          aria-label="Velocity chart details"
+          tabIndex={0}
+        >
+          <p className="kanban-velocity-scroll-hint">
+            Scroll inside this panel to review the full chart and epic legend.
+          </p>
 
-        <div className="kanban-velocity-summary" aria-live="polite">
-          <strong>{model.grandTotal}</strong> completed {model.grandTotal === 1 ? "task" : "tasks"}
-          <span>{mode === "daily" ? "Last 30 days" : "Last 12 weeks"}</span>
-        </div>
-
-        {model.grandTotal === 0 ? (
-          <div className="kanban-velocity-empty" role="status">
-            No completed tasks with dated completion evidence were found in this {mode} range.
+          <div className="kanban-velocity-controls" role="group" aria-label="Velocity range">
+            <button
+              type="button"
+              className={mode === "daily" ? "active" : ""}
+              aria-pressed={mode === "daily"}
+              onClick={() => setMode("daily")}
+            >
+              Daily
+            </button>
+            <button
+              type="button"
+              className={mode === "weekly" ? "active" : ""}
+              aria-pressed={mode === "weekly"}
+              onClick={() => setMode("weekly")}
+            >
+              Weekly
+            </button>
           </div>
-        ) : null}
 
-        <div className="kanban-velocity-chart" aria-label="Velocity chart">
-          {model.buckets.map((bucket) => {
-            const bucketDescription = describeVelocityBucket(bucket);
-            return (
-              <div className="kanban-velocity-bucket" key={bucket.key}>
-                <button
-                  type="button"
-                  className="kanban-velocity-bar-target"
-                  aria-label={bucketDescription}
-                >
-                  <span className="kanban-velocity-total" aria-hidden="true">
-                    {bucket.total > 0 ? bucket.total : ""}
-                  </span>
-                  <span className="kanban-velocity-bar-track" aria-hidden="true">
-                    {bucket.segments.map((segment: KanbanVelocitySegment) => (
-                      <span
-                        key={segment.epicId}
-                        className="kanban-velocity-segment"
-                        style={
-                          {
-                            "--segment-color": segment.color,
-                            "--segment-height": `${Math.max(8, (segment.count / maxBucketTotal) * 100)}%`,
-                          } as SegmentStyle
-                        }
-                      />
-                    ))}
-                  </span>
-                  <span className="kanban-velocity-tooltip" role="presentation">
-                    {bucketDescription}
-                  </span>
-                </button>
-                <span className="kanban-velocity-axis-label">{bucket.label}</span>
-              </div>
-            );
-          })}
-        </div>
+          <div className="kanban-velocity-summary" aria-live="polite">
+            <strong>{model.grandTotal}</strong> completed{" "}
+            {model.grandTotal === 1 ? "task" : "tasks"}
+            <span>{mode === "daily" ? "Last 30 days" : "Last 12 weeks"}</span>
+          </div>
 
-        <div className="kanban-velocity-legend" aria-label="Epic legend">
-          {model.legend.map((entry: KanbanVelocityLegendEntry) => (
-            <div className="kanban-velocity-legend-item" key={entry.epicId}>
-              <span className="kanban-velocity-swatch" style={{ background: entry.color }} />
-              <span>{entry.epicLabel}</span>
-              <strong>{entry.total}</strong>
+          {model.grandTotal === 0 ? (
+            <div className="kanban-velocity-empty" role="status">
+              No completed tasks with dated completion evidence were found in this {mode} range.
             </div>
-          ))}
+          ) : null}
+
+          <div className="kanban-velocity-chart" aria-label="Velocity chart">
+            {model.buckets.map((bucket) => {
+              const bucketDescription = describeVelocityBucket(bucket);
+              return (
+                <div className="kanban-velocity-bucket" key={bucket.key}>
+                  <button
+                    type="button"
+                    className="kanban-velocity-bar-target"
+                    aria-label={bucketDescription}
+                  >
+                    <span className="kanban-velocity-total" aria-hidden="true">
+                      {bucket.total > 0 ? bucket.total : ""}
+                    </span>
+                    <span className="kanban-velocity-bar-track" aria-hidden="true">
+                      {bucket.segments.map((segment: KanbanVelocitySegment) => (
+                        <span
+                          key={segment.epicId}
+                          className="kanban-velocity-segment"
+                          style={
+                            {
+                              "--segment-color": segment.color,
+                              "--segment-height": `${Math.max(8, (segment.count / maxBucketTotal) * 100)}%`,
+                            } as SegmentStyle
+                          }
+                        />
+                      ))}
+                    </span>
+                    <span className="kanban-velocity-tooltip" role="presentation">
+                      {bucketDescription}
+                    </span>
+                  </button>
+                  <span className="kanban-velocity-axis-label">{bucket.label}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="kanban-velocity-legend" aria-label="Epic legend">
+            {model.legend.map((entry: KanbanVelocityLegendEntry) => (
+              <div className="kanban-velocity-legend-item" key={entry.epicId}>
+                <span className="kanban-velocity-swatch" style={{ background: entry.color }} />
+                <span>{entry.epicLabel}</span>
+                <strong>{entry.total}</strong>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
     </div>
