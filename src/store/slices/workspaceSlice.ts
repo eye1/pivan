@@ -42,13 +42,6 @@ export const workspaceSlice = createSlice({
     summaryRefreshed(state, action: PayloadAction<WsSummary>) {
       state.summary = action.payload;
     },
-    workspaceCleared(state) {
-      state.summary = null;
-      state.directoryEntries = {};
-      state.loadingDirectories = [];
-      state.expandedPaths = [];
-      state.projectSelectedPath = null;
-    },
     directoryLoaded(state, action: PayloadAction<{ path: string; entries: FileTreeEntry[] }>) {
       const { path, entries } = action.payload;
       state.loadingDirectories = state.loadingDirectories.filter((d) => d !== path);
@@ -83,7 +76,6 @@ export const workspaceSlice = createSlice({
 export const {
   workspaceLoaded,
   summaryRefreshed,
-  workspaceCleared,
   directoryLoaded,
   directoryLoadStarted,
   expandedPathsSet,

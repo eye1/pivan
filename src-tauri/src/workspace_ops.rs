@@ -30,6 +30,12 @@ const PIVAN_WORKTREES_DIR_NAME: &str = "worktrees";
 const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan workspace scaffold";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WorkspaceEnvFallbackPolicy {
+    Disabled,
+    Enabled,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WorkspaceScaffoldOwnership {
     ScaffoldOwned,
     WorkspaceMutableSeed,
@@ -520,18 +526,28 @@ pub(crate) fn delete_workspace_entry(path: String) -> Result<(), String> {
 }
 
 pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
+    let env_policy = if cfg!(any(debug_assertions, test)) {
+        WorkspaceEnvFallbackPolicy::Enabled
+    } else {
+        WorkspaceEnvFallbackPolicy::Disabled
+    };
+    current_workspace_root_with_policy(env_policy)
+}
+
+fn current_workspace_root_with_policy(
+    env_policy: WorkspaceEnvFallbackPolicy,
+) -> Result<PathBuf, String> {
     if let Some(root) = runtime_workspace_root() {
         if is_workspace_root(&root) {
             return Ok(root);
         }
     }
 
-    // 1. Durably persisted operator selection (survives relaunch on installed
-    // builds). Hydrate the in-memory slot so later calls in this session are
-    // cheap. A stale/moved persisted path is ignored so the setup wizard can
-    // recover gracefully instead of erroring. Once the operator has selected a
-    // valid workspace, that selection must win over environment/default/ancestor
-    // fallback discovery on later launches.
+    // Durably persisted operator selection survives relaunches and remains the
+    // production source of truth. Hydrate the in-memory slot so later calls in
+    // this process are cheap. Stale/moved persisted paths are ignored so the
+    // startup wizard can recover gracefully instead of silently selecting a
+    // different workspace through hidden discovery.
     if let Some(persisted) = load_persisted_workspace_root() {
         if is_workspace_root(&persisted) {
             set_runtime_workspace_root(persisted.clone());
@@ -539,57 +555,21 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
         }
     }
 
-    // Collect candidate directories to check.
-    // Pivan source may live outside the harness/control repository, so
-    // explicit harness-root configuration wins over source-tree ancestry only
-    // when no valid persisted operator selection exists.
-    let mut candidates: Vec<PathBuf> = Vec::new();
-
-    // 2. Environment variable override (preferred for split-repo dev/smoke when
-    // no workspace has been selected yet). If explicitly set, treat it as
-    // authoritative over weaker discovery: an invalid override should surface
-    // setup guidance instead of silently falling back to an unrelated
-    // ancestor/default workspace.
-    if let Ok(root) = env::var("PIVAN_WORKSPACE_ROOT") {
-        if !root.trim().is_empty() {
-            let configured = PathBuf::from(root);
-            return resolve_workspace_root(&configured)
-                .map_err(|err| format!("PIVAN_WORKSPACE_ROOT is set but invalid: {}", err));
-        }
-    }
-
-    // 3. Current directory (works when launched from a nested local clone/worktree)
-    if let Ok(dir) = env::current_dir() {
-        candidates.push(dir);
-    }
-
-    // 4. Executable's directory (works when .app is near the workspace)
-    if let Ok(mut exe_path) = env::current_exe() {
-        // Pop to get the directory containing the executable
-        exe_path.pop();
-        // Also try walking up from the executable's directory
-        for ancestor in exe_path.ancestors() {
-            candidates.push(ancestor.to_path_buf());
-        }
-    }
-
-    // 5. Common development location fallback for Finder/Spotlight launches
-    if let Ok(home) = env::var("HOME") {
-        candidates.push(PathBuf::from(home).join("IdeaProjects/pivan-workspace"));
-    }
-
-    // Deduplicate and check each candidate
-    let mut seen = std::collections::HashSet::new();
-    for candidate in &candidates {
-        if seen.insert(candidate.clone()) {
-            if let Ok(root) = resolve_workspace_root(candidate) {
-                return Ok(root);
+    // Development and tests may use an explicit environment fallback, but only
+    // after runtime/persisted selection is unavailable. Release builds ignore
+    // PIVAN_WORKSPACE_ROOT and route unresolved state to startup setup.
+    if env_policy == WorkspaceEnvFallbackPolicy::Enabled {
+        if let Ok(root) = env::var("PIVAN_WORKSPACE_ROOT") {
+            if !root.trim().is_empty() {
+                let configured = PathBuf::from(root);
+                return resolve_workspace_root(&configured)
+                    .map_err(|err| format!("PIVAN_WORKSPACE_ROOT is set but invalid: {}", err));
             }
         }
     }
 
     Err(
-        "Could not resolve Pivan workspace root. Set PIVAN_WORKSPACE_ROOT environment variable."
+        "No Pivan workspace is selected. Use startup setup to connect, clone, or create a workspace."
             .to_string(),
     )
 }
@@ -1020,7 +1000,6 @@ fn load_persisted_workspace_root() -> Option<PathBuf> {
 /// Forget the persisted and in-memory workspace selection so the next launch
 /// returns to first-run setup. Used by the "change/reset workspace" action.
 pub(crate) fn clear_workspace_selection() -> Result<(), String> {
-    clear_runtime_workspace_root();
     if let Some(state_path) = persisted_workspace_state_path() {
         match fs::remove_file(&state_path) {
             Ok(()) => {}
@@ -1028,6 +1007,7 @@ pub(crate) fn clear_workspace_selection() -> Result<(), String> {
             Err(err) => return Err(format!("Failed to clear workspace selection: {err}")),
         }
     }
+    clear_runtime_workspace_root();
     Ok(())
 }
 
@@ -1845,6 +1825,22 @@ fn validate_new_entry_name(name: &str) -> Result<&str, String> {
 mod tests {
     use super::*;
 
+    struct CwdGuard(PathBuf);
+
+    impl CwdGuard {
+        fn set(path: &Path) -> Self {
+            let previous = env::current_dir().unwrap();
+            env::set_current_dir(path).unwrap();
+            Self(previous)
+        }
+    }
+
+    impl Drop for CwdGuard {
+        fn drop(&mut self) {
+            let _ = env::set_current_dir(&self.0);
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Pure function tests
     // -----------------------------------------------------------------------
@@ -2125,19 +2121,55 @@ mod tests {
     #[test]
     fn test_current_workspace_root_treats_invalid_env_as_authoritative() {
         let _guard = crate::test_support::env_guard();
-        let previous = env::var_os("PIVAN_WORKSPACE_ROOT");
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        clear_runtime_workspace_root();
         env::set_var("PIVAN_WORKSPACE_ROOT", "/definitely/not/a/pivan/workspace");
 
-        let result = current_workspace_root();
+        let result = current_workspace_root_with_policy(WorkspaceEnvFallbackPolicy::Enabled);
 
-        match previous {
-            Some(value) => env::set_var("PIVAN_WORKSPACE_ROOT", value),
-            None => env::remove_var("PIVAN_WORKSPACE_ROOT"),
-        }
+        clear_runtime_workspace_root();
         assert!(result.is_err());
         assert!(result
             .unwrap_err()
             .contains("PIVAN_WORKSPACE_ROOT is set but invalid"));
+    }
+
+    #[test]
+    fn test_release_workspace_root_ignores_env_without_persisted_selection() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        let fallback = home.path().join("env-workspace");
+        create_current_harness_root(&fallback);
+        clear_runtime_workspace_root();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &fallback);
+
+        let result = current_workspace_root_with_policy(WorkspaceEnvFallbackPolicy::Disabled);
+
+        clear_runtime_workspace_root();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("startup setup"));
+    }
+
+    #[test]
+    fn test_workspace_root_does_not_discover_current_directory_or_default_home() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        let cwd_workspace = home.path().join("cwd-workspace");
+        let default_workspace = home.path().join(DEFAULT_WORKSPACE_RELATIVE_PATH);
+        create_current_harness_root(&cwd_workspace);
+        create_current_harness_root(&default_workspace);
+        let _cwd = CwdGuard::set(&cwd_workspace);
+        clear_runtime_workspace_root();
+        env::remove_var("PIVAN_WORKSPACE_ROOT");
+
+        let result = current_workspace_root_with_policy(WorkspaceEnvFallbackPolicy::Enabled);
+
+        clear_runtime_workspace_root();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("startup setup"));
     }
 
     // -----------------------------------------------------------------------
@@ -3037,6 +3069,27 @@ mod tests {
         assert!(!state_file.exists());
         // Clearing again with no file present must not error.
         clear_workspace_selection().unwrap();
+    }
+
+    #[test]
+    fn test_clear_workspace_selection_keeps_runtime_when_durable_clear_fails() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        let workspace = home.path().join("ws");
+        create_current_harness_root(&workspace);
+        set_runtime_workspace_root(workspace.clone());
+        let state_file = home
+            .path()
+            .join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
+            .join(WORKSPACE_STATE_FILE_NAME);
+        fs::create_dir_all(&state_file).unwrap();
+
+        let error = clear_workspace_selection().unwrap_err();
+
+        assert!(error.contains("Failed to clear workspace selection"));
+        assert_eq!(runtime_workspace_root(), Some(workspace));
+        clear_runtime_workspace_root();
     }
 
     #[test]

@@ -8,25 +8,13 @@ const {
   mockRunPiReadinessCheck,
   mockGetAvailableModels,
   mockGetSettings,
-  mockPickDirectory,
-  mockPickWorkspaceRoot,
-  mockPrepareWorkspaceScaffold,
-  mockSelectWorkspaceRoot,
-  mockCreateWorkspaceScaffold,
-  mockClearWorkspaceSelection,
-  mockReadWorkspaceDirectory,
+  mockResetWorkspaceAndRestart,
   mockGetPivanWorktreeRootInfo,
 } = vi.hoisted(() => ({
   mockRunPiReadinessCheck: vi.fn(),
   mockGetAvailableModels: vi.fn(),
   mockGetSettings: vi.fn(),
-  mockPickDirectory: vi.fn(),
-  mockPickWorkspaceRoot: vi.fn(),
-  mockPrepareWorkspaceScaffold: vi.fn(),
-  mockSelectWorkspaceRoot: vi.fn(),
-  mockCreateWorkspaceScaffold: vi.fn(),
-  mockClearWorkspaceSelection: vi.fn(),
-  mockReadWorkspaceDirectory: vi.fn(),
+  mockResetWorkspaceAndRestart: vi.fn(),
   mockGetPivanWorktreeRootInfo: vi.fn(),
 }));
 
@@ -41,14 +29,7 @@ vi.mock("../services/piRpc", () => ({
 }));
 
 vi.mock("../services/workspace", () => ({
-  pickDirectory: (title: string) => mockPickDirectory(title),
-  pickWorkspaceRoot: () => mockPickWorkspaceRoot(),
-  prepareWorkspaceScaffold: (targetPath?: string) => mockPrepareWorkspaceScaffold(targetPath),
-  selectWorkspaceRoot: (path: string) => mockSelectWorkspaceRoot(path),
-  createWorkspaceScaffold: (path: string, confirmed: boolean) =>
-    mockCreateWorkspaceScaffold(path, confirmed),
-  clearWorkspaceSelection: () => mockClearWorkspaceSelection(),
-  readWorkspaceDirectory: (path: string) => mockReadWorkspaceDirectory(path),
+  resetWorkspaceAndRestart: () => mockResetWorkspaceAndRestart(),
   getPivanWorktreeRootInfo: () => mockGetPivanWorktreeRootInfo(),
   scanCurrentWorkspace: vi.fn(),
 }));
@@ -75,17 +56,7 @@ beforeEach(() => {
   mockGetSettings.mockResolvedValue({
     settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
   });
-  mockPickDirectory.mockResolvedValue(null);
-  mockPickWorkspaceRoot.mockResolvedValue(null);
-  mockPrepareWorkspaceScaffold.mockResolvedValue({
-    targetPath: "/new-ws",
-    canCreate: true,
-    errors: [],
-  });
-  mockSelectWorkspaceRoot.mockResolvedValue({ root: "/other-ws", epics: [], repos: [] });
-  mockCreateWorkspaceScaffold.mockResolvedValue({ root: "/new-ws", epics: [], repos: [] });
-  mockClearWorkspaceSelection.mockResolvedValue(undefined);
-  mockReadWorkspaceDirectory.mockResolvedValue([]);
+  mockResetWorkspaceAndRestart.mockResolvedValue(undefined);
   mockGetPivanWorktreeRootInfo.mockResolvedValue({
     root: "/Users/dev/Library/Application Support/com.pivan.app/worktrees",
   });
@@ -130,7 +101,25 @@ describe("AppSettingsModal", () => {
     expect(screen.getByText(/default to the app-owned Application Support root/)).toBeTruthy();
   });
 
-  it("blocks workspace switch and create controls while Pi sessions are registered", () => {
+  it("renders reset-only workspace controls and omits former settings actions", () => {
+    renderModal({
+      workspace: {
+        summary: { root: "/ws", epics: [], repos: [] },
+        directoryEntries: {},
+        expandedPaths: [],
+        loadingDirectories: [],
+        projectSelectedPath: null,
+      },
+    });
+
+    expect(screen.getByText(/Pivan remembers \/ws across restarts/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reset workspace" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Switch workspace" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create new workspace" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
+  });
+
+  it("keeps reset available and warns while Pi sessions are registered", () => {
     renderModal({
       workspace: {
         summary: { root: "/ws", epics: [], repos: [] },
@@ -150,10 +139,72 @@ describe("AppSettingsModal", () => {
       },
     });
 
-    expect(screen.getByText(/Workspace switching and creation are blocked/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Switch workspace" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Create new workspace" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Clear selection" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reset workspace" })).toBeEnabled();
+    expect(
+      screen.getByText(/Reset is available while 1 GUI Pi session is registered/),
+    ).toBeTruthy();
+  });
+
+  it("opens confirmation, cancels without mutation, and confirms reset once", async () => {
+    renderModal({
+      workspace: {
+        summary: { root: "/ws", epics: [], repos: [] },
+        directoryEntries: {},
+        expandedPaths: [],
+        loadingDirectories: [],
+        projectSelectedPath: null,
+      },
+      harness: {
+        sessionStatuses: {},
+        sessionActivity: {},
+        liveCockpitSessionId: 7,
+        piRpcSessionIds: [7, 8],
+        piRpcSessionIdByCockpitId: { 7: "rpc-7", 8: "rpc-8" },
+        piRpcSessionLabelByCockpitId: {},
+        piRpcSessionContextByCockpitId: {},
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset workspace" }));
+    const confirmation = screen.getByRole("dialog", { name: "Reset workspace?" });
+    expect(
+      within(confirmation).getByText(/Files in the workspace directory will not be deleted/),
+    ).toBeTruthy();
+    expect(within(confirmation).getByText(/All 2 active GUI Pi sessions will end/)).toBeTruthy();
+    expect(within(confirmation).getByText(/startup setup will be required/)).toBeTruthy();
+
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }));
+    expect(mockResetWorkspaceAndRestart).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "Reset workspace?" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset workspace" }));
+    const confirmAgain = screen.getByRole("dialog", { name: "Reset workspace?" });
+    fireEvent.click(within(confirmAgain).getByRole("button", { name: "Reset and restart" }));
+    fireEvent.click(within(confirmAgain).getByRole("button", { name: "Resetting…" }));
+
+    await waitFor(() => expect(mockResetWorkspaceAndRestart).toHaveBeenCalledTimes(1));
+  });
+
+  it("surfaces reset preparation errors without closing settings", async () => {
+    mockResetWorkspaceAndRestart.mockRejectedValueOnce(new Error("disk denied"));
+    renderModal({
+      workspace: {
+        summary: { root: "/ws", epics: [], repos: [] },
+        directoryEntries: {},
+        expandedPaths: [],
+        loadingDirectories: [],
+        projectSelectedPath: null,
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset and restart" }));
+
+    expect(
+      await screen.findByText(/Failed to reset workspace selection: disk denied/),
+    ).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "App Settings" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reset workspace" })).toBeEnabled();
   });
 
   it("keeps the existing Close action outside the settings scroll body", () => {

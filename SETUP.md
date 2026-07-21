@@ -87,10 +87,10 @@ pivan-harness doctor
 pivan-harness bootstrap
 ```
 
-Launch Pivan:
+Launch Pivan and select or clone the workspace through startup setup. Production launches use the persisted startup selection, not `PIVAN_WORKSPACE_ROOT`:
 
 ```bash
-PIVAN_WORKSPACE_ROOT=~/IdeaProjects/pivan-workspace open -n /Applications/Pivan\ GUI.app
+open -n /Applications/Pivan.app
 ```
 
 Then use Pivan startup readiness and App Settings to recheck:
@@ -125,7 +125,7 @@ pi
 
 If `pi` is still not found in a new Terminal, inspect `/var/log/pivan-prerequisites.log`. The setup helper defers instead of overwriting an existing non-Pivan `/usr/local/bin/pi`; resolve that conflict or run Pi's interactive installer from Terminal with `curl -fsSL https://pi.dev/install.sh | sh`, then open a new Terminal and retry `pi`.
 
-If the app opens but does not show tasks, confirm that `PIVAN_WORKSPACE_ROOT` points to a directory containing `epics/`, `AGENTS.md`, and `README.md`.
+If the app opens but does not show tasks, use startup setup to select a directory containing `epics/`, `.agents/skills/`, `AGENTS.md`, and `README.md`. App Settings can reset the remembered selection and relaunch Pivan back to startup setup without deleting workspace files.
 
 ## GUI contributor setup
 
@@ -191,10 +191,10 @@ if [ -n "$IDENTITY" ]; then
 else
   ./install-prod.sh --no-sign
 fi
-PIVAN_WORKSPACE_ROOT=~/IdeaProjects/pivan-workspace ./launch-prod.sh
+./launch-prod.sh
 ```
 
-Do not use `build-prod.sh` plus direct target-bundle launch as the normal production path; `install-prod.sh` and `launch-prod.sh` preserve the stable installed-app path used by macOS permissions.
+Do not use `build-prod.sh` plus direct target-bundle launch as the normal production path; `install-prod.sh` and `launch-prod.sh` preserve the stable installed-app path used by macOS permissions. If the production app has no remembered workspace, startup setup is the supported way to select, clone, or create one.
 
 ## Release maintainer setup
 

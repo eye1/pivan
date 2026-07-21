@@ -1,18 +1,11 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { WorkspaceSummary } from "../../types";
-import {
-  scanCurrentWorkspace,
-  readWorkspaceDirectory,
-  clearWorkspaceSelection,
-  selectWorkspaceRoot,
-  createWorkspaceScaffold,
-} from "../../services/workspace";
+import { scanCurrentWorkspace, readWorkspaceDirectory } from "../../services/workspace";
 import { buildAncestorPaths } from "../../parsers";
 import {
   workspaceLoaded,
   summaryRefreshed,
-  workspaceCleared,
   directoryLoaded,
   directoryLoadStarted,
   expandedPathsSet,
@@ -20,7 +13,6 @@ import {
   projectSelectedPathSet,
 } from "../slices/workspaceSlice";
 import { userSelectionCleared } from "../slices/selectionSlice";
-import { tabsCleared } from "../slices/tabsSlice";
 import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
 import { formatError } from "../../lib/format";
 
@@ -65,57 +57,6 @@ export const hydrateSelectedWorkspace = createAsyncThunk<void, WorkspaceSummary>
   "workspace/hydrateSelectedWorkspace",
   async (summary, { dispatch }) => {
     await loadWorkspaceSummary(summary, dispatch);
-  },
-);
-
-type WorkspaceResetAction =
-  | ReturnType<typeof workspaceCleared>
-  | ReturnType<typeof userSelectionCleared>
-  | ReturnType<typeof tabsCleared>
-  | ReturnType<typeof workspaceErrorSet>;
-
-function resetWorkspaceUi(dispatch: (action: WorkspaceResetAction) => unknown) {
-  dispatch(workspaceCleared());
-  dispatch(userSelectionCleared());
-  dispatch(tabsCleared());
-  dispatch(workspaceErrorSet(null));
-}
-
-export const changeWorkspaceSelection = createAsyncThunk<void, void>(
-  "workspace/changeSelection",
-  async (_unused, { dispatch }) => {
-    try {
-      await clearWorkspaceSelection();
-      resetWorkspaceUi(dispatch);
-    } catch (error) {
-      dispatch(workspaceErrorSet(formatError(error, "change workspace")));
-    }
-  },
-);
-
-export const switchWorkspaceSelection = createAsyncThunk<void, { path: string }>(
-  "workspace/switchSelection",
-  async ({ path }, { dispatch }) => {
-    try {
-      const summary = await selectWorkspaceRoot(path);
-      resetWorkspaceUi(dispatch);
-      await loadWorkspaceSummary(summary, dispatch);
-    } catch (error) {
-      dispatch(workspaceErrorSet(formatError(error, "switch workspace")));
-    }
-  },
-);
-
-export const createScaffoldedWorkspaceSelection = createAsyncThunk<void, { path: string }>(
-  "workspace/createScaffoldedSelection",
-  async ({ path }, { dispatch }) => {
-    try {
-      const summary = await createWorkspaceScaffold(path, true);
-      resetWorkspaceUi(dispatch);
-      await loadWorkspaceSummary(summary, dispatch);
-    } catch (error) {
-      dispatch(workspaceErrorSet(formatError(error, "create workspace")));
-    }
   },
 );
 

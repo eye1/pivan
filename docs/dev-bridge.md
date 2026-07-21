@@ -75,14 +75,14 @@ scripts/prod_app_identity.sh --app "$HOME/Applications/Pivan.app"
 open "$HOME/Applications/Pivan.app"
 ```
 
-For full UI-driving production smoke, use the helper that launches the installed app binary with bridge env inherited. The explicit `PIVAN_SMOKE_BRIDGE=1` mode used by the helper disables the release single-instance lock so smoke can run alongside an active operator app without killing it. If you need to exercise `/Applications/Pivan.app` instead of the default `$HOME/Applications/Pivan.app`, pass `PIVAN_PROD_APP_PATH=/Applications/Pivan.app` explicitly:
+For full UI-driving production smoke, use the helper that launches the installed app binary with bridge env inherited. The explicit `PIVAN_SMOKE_BRIDGE=1` mode used by the helper disables the release single-instance lock so smoke can run alongside an active operator app without killing it. Release builds ignore `PIVAN_WORKSPACE_ROOT` as a live workspace fallback, so the helper uses that variable only as smoke input: it writes an isolated persisted `workspace.json` under a temporary HOME before launch. If you need to exercise `/Applications/Pivan.app` instead of the default `$HOME/Applications/Pivan.app`, pass `PIVAN_PROD_APP_PATH=/Applications/Pivan.app` explicitly:
 
 ```bash
 PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace scripts/launch_prod_smoke_bridge.sh
 PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace PIVAN_DRY_RUN=1 scripts/launch_prod_smoke_bridge.sh
 ```
 
-Do not rely on `PIVAN_SMOKE_BRIDGE=1 open "Pivan.app"`; LaunchServices is not reliable for passing shell env vars into the app.
+Do not rely on `PIVAN_SMOKE_BRIDGE=1 open "Pivan.app"`; LaunchServices is not reliable for passing shell env vars into the app, and production workspace selection must come from persisted startup setup state.
 
 ## Command wrapper
 

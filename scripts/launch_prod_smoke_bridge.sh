@@ -4,16 +4,26 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP_NAME="Pivan.app"
-INSTALLED_APP="${PIVAN_PROD_APP_PATH:-$HOME/Applications/$APP_NAME}"
+HOST_HOME="$HOME"
+INSTALLED_APP="${PIVAN_PROD_APP_PATH:-$HOST_HOME/Applications/$APP_NAME}"
 TARGET_APP="src-tauri/target/release/bundle/macos/$APP_NAME"
 PORT="${PIVAN_SMOKE_BRIDGE_PORT:-17654}"
 LOG="${PIVAN_PROD_SMOKE_LOG:-/tmp/pivan-prod-smoke.log}"
 DRY_RUN="${PIVAN_DRY_RUN:-0}"
+DEFAULT_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOST_HOME/Library/Application Support/com.pivan.app/repositories}"
+
+is_harness_root() {
+  candidate="$1"
+  [ -d "$candidate/epics" ] && \
+    [ -f "$candidate/README.md" ] && \
+    [ -f "$candidate/AGENTS.md" ] && \
+    [ -d "$candidate/.agents/skills" ]
+}
 
 find_harness_root() {
   current="$1"
   while [ "$current" != "/" ]; do
-    if [ -d "$current/epics" ] && [ -f "$current/README.md" ] && [ -d "$current/scripts" ] && [ -f "$current/AGENTS.md" ] && { [ -d "$current/scripts/agent" ] || [ -d "$current/.agents/commands" ] || [ -f "$current/scripts/rh-checklist.py" ]; }; then
+    if is_harness_root "$current"; then
       printf '%s\n' "$current"
       return 0
     fi
@@ -26,9 +36,14 @@ if [ -z "${PIVAN_WORKSPACE_ROOT:-}" ]; then
   if PIVAN_WORKSPACE_ROOT=$(find_harness_root "$(pwd -P)"); then
     export PIVAN_WORKSPACE_ROOT
   else
-    echo "PIVAN_WORKSPACE_ROOT is not set and the harness root could not be inferred; export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace" >&2
+    echo "PIVAN_WORKSPACE_ROOT is not set and the harness root could not be inferred; export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace for smoke seeding" >&2
     exit 1
   fi
+fi
+
+if ! is_harness_root "$PIVAN_WORKSPACE_ROOT"; then
+  echo "PIVAN_WORKSPACE_ROOT does not look like a compatible Pivan workspace: $PIVAN_WORKSPACE_ROOT" >&2
+  exit 1
 fi
 
 app_binary_for() {
@@ -41,6 +56,35 @@ app_binary_for() {
     executable="Pivan"
   fi
   printf '%s/Contents/MacOS/%s\n' "$app_path" "$executable"
+}
+
+smoke_home_for_run() {
+  if [ -n "${PIVAN_PROD_SMOKE_HOME:-}" ]; then
+    mkdir -p "$PIVAN_PROD_SMOKE_HOME"
+    printf '%s\n' "$PIVAN_PROD_SMOKE_HOME"
+  else
+    mktemp -d "${TMPDIR:-/tmp}/pivan-prod-smoke-home.XXXXXX"
+  fi
+}
+
+seed_workspace_selection() {
+  smoke_home="$1"
+  workspace_root="$2"
+  python3 - "$smoke_home" "$workspace_root" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+home = Path(sys.argv[1])
+workspace_root = sys.argv[2]
+state_dir = home / "Library" / "Application Support" / "com.pivan.app"
+state_dir.mkdir(parents=True, exist_ok=True)
+(state_dir / "workspace.json").write_text(
+    json.dumps({"workspaceRoot": workspace_root}, ensure_ascii=False) + "\n",
+    encoding="utf-8",
+)
+print(state_dir / "workspace.json")
+PY
 }
 
 APP_BIN=""
@@ -76,21 +120,38 @@ if [ -x "scripts/prod_app_identity.sh" ]; then
 fi
 
 if [ "$DRY_RUN" = "1" ]; then
+  if [ -n "${PIVAN_PROD_SMOKE_HOME:-}" ]; then
+    SMOKE_HOME="$PIVAN_PROD_SMOKE_HOME"
+  else
+    SMOKE_HOME="<temporary smoke HOME>"
+  fi
   echo "Dry run: Pivan production smoke bridge"
   echo "port=$PORT"
   echo "log=$LOG"
   echo "app=$APP_BIN"
   echo "app_bundle=$APP_PATH"
   echo "mode=$APP_LABEL"
-  echo "harness_root=$PIVAN_WORKSPACE_ROOT"
-  echo "command=PIVAN_WORKSPACE_ROOT=$PIVAN_WORKSPACE_ROOT PIVAN_SMOKE_BRIDGE=1 PIVAN_SMOKE_BRIDGE_PORT=$PORT nohup $APP_BIN > $LOG 2>&1 &"
+  echo "workspace_root=$PIVAN_WORKSPACE_ROOT"
+  echo "smoke_home=$SMOKE_HOME"
+  echo "repositories_root=$DEFAULT_REPOSITORIES_ROOT"
+  echo "selection_seed=$SMOKE_HOME/Library/Application Support/com.pivan.app/workspace.json"
+  echo "command=HOME=$SMOKE_HOME PIVAN_REPOSITORIES_ROOT=$DEFAULT_REPOSITORIES_ROOT PIVAN_SMOKE_BRIDGE=1 PIVAN_SMOKE_BRIDGE_PORT=$PORT nohup $APP_BIN > $LOG 2>&1 &"
   echo "health=http://127.0.0.1:$PORT/health"
   exit 0
 fi
 
+SMOKE_HOME=$(smoke_home_for_run)
+SELECTION_STATE=$(seed_workspace_selection "$SMOKE_HOME" "$PIVAN_WORKSPACE_ROOT")
+
 # Launch the app binary directly so the smoke-bridge environment is inherited.
-# LaunchServices `open` is not reliable for bridge/capture environment or screenshot smoke.
-PIVAN_WORKSPACE_ROOT="$PIVAN_WORKSPACE_ROOT" PIVAN_SMOKE_BRIDGE=1 PIVAN_SMOKE_BRIDGE_PORT="$PORT" nohup "$APP_BIN" > "$LOG" 2>&1 &
+# Release builds ignore PIVAN_WORKSPACE_ROOT for workspace selection; production
+# smoke seeds the same persisted selection file that startup setup writes, under
+# an isolated HOME so the operator's normal app state is not changed.
+HOME="$SMOKE_HOME" \
+PIVAN_REPOSITORIES_ROOT="$DEFAULT_REPOSITORIES_ROOT" \
+PIVAN_SMOKE_BRIDGE=1 \
+PIVAN_SMOKE_BRIDGE_PORT="$PORT" \
+nohup "$APP_BIN" > "$LOG" 2>&1 &
 PID=$!
 
 echo "Started Pivan production smoke bridge"
@@ -100,5 +161,8 @@ echo "log=$LOG"
 echo "app=$APP_BIN"
 echo "app_bundle=$APP_PATH"
 echo "mode=$APP_LABEL"
-echo "harness_root=$PIVAN_WORKSPACE_ROOT"
+echo "workspace_root=$PIVAN_WORKSPACE_ROOT"
+echo "smoke_home=$SMOKE_HOME"
+echo "selection_state=$SELECTION_STATE"
+echo "repositories_root=$DEFAULT_REPOSITORIES_ROOT"
 echo "health=http://127.0.0.1:$PORT/health"

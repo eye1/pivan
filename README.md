@@ -32,28 +32,27 @@ $HOME/Library/Application Support/com.pivan.app/repositories/   # canonical prim
 $HOME/Library/Application Support/com.pivan.app/worktrees/      # task worktrees
 ```
 
-Choose whatever harness path fits your machine. The repositories root defaults to the app-owned Application Support path and supports a portable override:
+Choose whatever harness path fits your machine. Normal production launches remember the workspace selected in startup setup; release builds do not discover a workspace from environment variables, the current directory, executable ancestry, or a default home path. `PIVAN_WORKSPACE_ROOT` remains a contributor/debug fallback for dev and test launches when no valid persisted selection exists. The repositories root is separate and still supports a portable override:
 
 ```bash
-export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace
+export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace # dev/test fallback only
 export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"
 ```
 
-The app resolves the harness workspace through `PIVAN_WORKSPACE_ROOT` first, then source/current-directory ancestry, then a built-in local development fallback. It resolves primary clones through `PIVAN_REPOSITORIES_ROOT` or the Application Support default and never implicitly scans `$PIVAN_WORKSPACE_ROOT/repos`.
+The app resolves primary clones through `PIVAN_REPOSITORIES_ROOT` or the Application Support default and never implicitly scans `$PIVAN_WORKSPACE_ROOT/repos`.
 
 ## New-machine install with a Pivan workspace
 
 See the canonical setup guide in [`SETUP.md`](SETUP.md) for the full normal-operator, contributor, and release-maintainer paths.
 
-Most operators do **not** need this source repo. If you use Pivan to work on other applications, download the latest `Install.Pivan_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/OWNER/repohub-gui/releases/latest), verify its published `sha256`, then run the one-step `Install Pivan.pkg` flow. The unified installer installs `Pivan.app` to `/Applications/Pivan.app`, installs the versioned `pivan-harness` CLI/runtime under `/usr/local`, and installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; when Pi is missing after npm is ready, it installs Pi into a Pivan-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`. It never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, use startup setup to clone any SSH/HTTPS Git repository that contains the canonical Pivan workspace markers, or clone one manually and run the lightweight harness check. This example uses `pivan-workspace`; it is not a required repository name or host:
+Most operators do **not** need this source repo. If you use Pivan to work on other applications, download the latest `Install.Pivan_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/OWNER/repohub-gui/releases/latest), verify its published `sha256`, then run the one-step `Install Pivan.pkg` flow. The unified installer installs `Pivan.app` to `/Applications/Pivan.app`, installs the versioned `pivan-harness` CLI/runtime under `/usr/local`, and installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; when Pi is missing after npm is ready, it installs Pi into a Pivan-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`. It never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, launch Pivan and use startup setup to clone any SSH/HTTPS Git repository that contains the canonical Pivan workspace markers, or clone one manually and select it in startup setup. This example uses `pivan-workspace`; it is not a required repository name or host:
 
 ```bash
-export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace
-git clone git@github.com:OWNER/pivan-workspace.git "$PIVAN_WORKSPACE_ROOT"
-cd "$PIVAN_WORKSPACE_ROOT"
+git clone git@github.com:OWNER/pivan-workspace.git /path/to/pivan-workspace
+cd /path/to/pivan-workspace
 pivan-harness --version
 pivan-harness bootstrap
-nohup /Applications/Pivan.app/Contents/MacOS/Pivan >/tmp/pivan-prod.log 2>&1 &
+open /Applications/Pivan.app
 ```
 
 Unified installer assets use the canonical uploaded name `Install.Pivan_<version>_aarch64.pkg` for current Apple Silicon builds. Verify the downloaded file against the `sha256` value published in the release body before opening it:
@@ -153,7 +152,7 @@ PIVAN_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
   "tmp/screenshots/T123-app-self-$(date +%Y%m%d-%H%M%S).png"
 ```
 
-The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is still available for UI-driving commands, but screenshots do not require a second production instance.
+The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is still available for UI-driving commands. It seeds an isolated persisted workspace selection for the smoke app instead of relying on `PIVAN_WORKSPACE_ROOT`, but screenshots do not require a second production instance.
 
 ## Installer and release packaging
 

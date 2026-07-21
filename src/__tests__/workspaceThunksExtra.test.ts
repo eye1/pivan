@@ -17,9 +17,6 @@ const { mockReadDir } = vi.hoisted(() => ({
 vi.mock("../services/workspace", () => ({
   scanCurrentWorkspace: vi.fn(),
   readWorkspaceDirectory: (path: string) => mockReadDir(path),
-  clearWorkspaceSelection: vi.fn(),
-  selectWorkspaceRoot: vi.fn(),
-  createWorkspaceScaffold: vi.fn(),
 }));
 
 const WS = makeWorkspaceSummary({ root: "/ws" });

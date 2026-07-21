@@ -19,17 +19,7 @@ import {
   selectDefaultPiThinkingLevel,
   selectDefaultPiThinkingLevelLabel,
 } from "../store/selectors/uiPrefsSelectors";
-import {
-  changeWorkspaceSelection,
-  createScaffoldedWorkspaceSelection,
-  switchWorkspaceSelection,
-} from "../store/thunks/workspaceThunks";
-import {
-  getPivanWorktreeRootInfo,
-  pickDirectory,
-  pickWorkspaceRoot,
-  prepareWorkspaceScaffold,
-} from "../services/workspace";
+import { getPivanWorktreeRootInfo, resetWorkspaceAndRestart } from "../services/workspace";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import { ModelPickerModal } from "./PiModelPickerModal";
 import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
@@ -37,15 +27,6 @@ import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../se
 import { uniqueThinkingLevels } from "../lib/defaultPiThinking";
 import type { PivanWorktreeRootInfo } from "../types";
 import type { AvailableModel } from "../types/piRpc";
-
-function lastPathSegment(path: string | null | undefined) {
-  const parts = (path ?? "").split(/[\\/]+/).filter(Boolean);
-  return parts[parts.length - 1] || "pivan-workspace";
-}
-
-function joinPath(parent: string, child: string) {
-  return `${parent.replace(/[\\/]+$/, "")}/${child}`;
-}
 
 export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const dispatch = useAppDispatch();
@@ -58,9 +39,9 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const defaultPiThinkingLevelLabel = useAppSelector(selectDefaultPiThinkingLevelLabel);
   const workspaceRoot = useAppSelector((s) => s.workspace.summary?.root ?? null);
   const activePiSessionCount = useAppSelector((s) => s.harness.piRpcSessionIds.length);
-  const workspaceActionsBlocked = activePiSessionCount > 0;
   const [workspaceActionBusy, setWorkspaceActionBusy] = useState(false);
   const [workspaceActionMessage, setWorkspaceActionMessage] = useState<string | null>(null);
+  const [resetConfirmationOpen, setResetConfirmationOpen] = useState(false);
   const [modelPickerModels, setModelPickerModels] = useState<AvailableModel[]>([]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [modelPickerLoading, setModelPickerLoading] = useState(false);
@@ -69,7 +50,13 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const [thinkingPickerLoading, setThinkingPickerLoading] = useState(false);
   const [worktreeRootInfo, setWorktreeRootInfo] = useState<PivanWorktreeRootInfo | null>(null);
 
-  useModalEscapeClose(onClose);
+  useModalEscapeClose(() => {
+    if (resetConfirmationOpen) {
+      setResetConfirmationOpen(false);
+    } else {
+      onClose();
+    }
+  }, !workspaceActionBusy);
 
   useEffect(() => {
     let cancelled = false;
@@ -85,48 +72,17 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
-  async function handleSwitchWorkspace() {
-    if (workspaceActionsBlocked) return;
+  async function handleResetWorkspaceConfirmed() {
+    if (workspaceActionBusy) return;
     setWorkspaceActionBusy(true);
     setWorkspaceActionMessage(null);
     try {
-      const path = await pickWorkspaceRoot();
-      if (!path) {
-        setWorkspaceActionMessage("Choose a workspace folder to switch Pivan.");
-        return;
-      }
-      await dispatch(switchWorkspaceSelection({ path })).unwrap();
-      onClose();
+      await resetWorkspaceAndRestart();
+      setWorkspaceActionMessage("Workspace selection cleared. Restarting Pivan…");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      setWorkspaceActionMessage(`Failed to switch workspace: ${message}`);
-    } finally {
-      setWorkspaceActionBusy(false);
-    }
-  }
-
-  async function handleCreateWorkspace() {
-    if (workspaceActionsBlocked) return;
-    setWorkspaceActionBusy(true);
-    setWorkspaceActionMessage(null);
-    try {
-      const parentPath = await pickDirectory("Choose destination folder for new Pivan workspace");
-      if (!parentPath) {
-        setWorkspaceActionMessage("Choose a destination folder for the new Pivan workspace.");
-        return;
-      }
-      const targetPath = joinPath(parentPath, lastPathSegment(workspaceRoot));
-      const plan = await prepareWorkspaceScaffold(targetPath);
-      if (!plan.canCreate) {
-        setWorkspaceActionMessage(plan.errors.join(" ") || "Destination is not ready.");
-        return;
-      }
-      await dispatch(createScaffoldedWorkspaceSelection({ path: plan.targetPath })).unwrap();
-      onClose();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setWorkspaceActionMessage(`Failed to create workspace: ${message}`);
-    } finally {
+      setWorkspaceActionMessage(`Failed to reset workspace selection: ${message}`);
+      setResetConfirmationOpen(false);
       setWorkspaceActionBusy(false);
     }
   }
@@ -166,7 +122,17 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="presentation">
+    <div
+      className="modal-backdrop"
+      onClick={() => {
+        if (resetConfirmationOpen) {
+          if (!workspaceActionBusy) setResetConfirmationOpen(false);
+        } else {
+          onClose();
+        }
+      }}
+      role="presentation"
+    >
       <div
         className="modal-card app-settings-modal"
         onClick={(e) => e.stopPropagation()}
@@ -251,40 +217,22 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
               <span className="app-setting-copy">
                 <span className="app-setting-label">Selected workspace</span>
                 <span className="app-setting-description">
-                  {workspaceActionsBlocked
-                    ? `Workspace switching and creation are blocked while ${activePiSessionCount} GUI Pi session${activePiSessionCount === 1 ? "" : "s"} are registered. Close Pi session tabs first.`
-                    : workspaceRoot
-                      ? `Pivan remembers ${workspaceRoot} across restarts. Switch to another workspace or create a fresh local workspace.`
-                      : "No workspace selected yet. Choose an existing workspace or create a fresh local workspace."}
+                  {workspaceRoot
+                    ? `Pivan remembers ${workspaceRoot} across restarts. Resetting forgets this selection but does not delete workspace files.`
+                    : "No workspace selected yet. Use startup setup to connect, clone, or create a workspace."}
                 </span>
               </span>
               <span className="app-setting-actions">
                 <button
                   type="button"
-                  className="secondary-button compact-button"
-                  onClick={() => void handleSwitchWorkspace()}
-                  disabled={workspaceActionBusy || workspaceActionsBlocked}
-                >
-                  {workspaceActionBusy ? "Working…" : "Switch workspace"}
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  onClick={() => void handleCreateWorkspace()}
-                  disabled={workspaceActionBusy || workspaceActionsBlocked}
-                >
-                  Create new workspace
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
+                  className="secondary-button compact-button destructive-button"
                   onClick={() => {
-                    void dispatch(changeWorkspaceSelection());
-                    onClose();
+                    setWorkspaceActionMessage(null);
+                    setResetConfirmationOpen(true);
                   }}
-                  disabled={!workspaceRoot || workspaceActionBusy || workspaceActionsBlocked}
+                  disabled={workspaceActionBusy}
                 >
-                  Clear selection
+                  {workspaceActionBusy ? "Resetting…" : "Reset workspace"}
                 </button>
               </span>
             </div>
@@ -302,6 +250,13 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                 </span>
               </span>
             </div>
+            {activePiSessionCount > 0 ? (
+              <div className="workspace-setup-message workspace-setup-message--warning">
+                Reset is available while {activePiSessionCount} GUI Pi session
+                {activePiSessionCount === 1 ? " is" : "s are"} registered. Confirming reset will end
+                {activePiSessionCount === 1 ? " that session" : " those sessions"} during restart.
+              </div>
+            ) : null}
             {workspaceActionMessage ? (
               <div className="workspace-setup-message">{workspaceActionMessage}</div>
             ) : null}
@@ -382,6 +337,62 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
             onSelectModel={(model) => dispatch(defaultPiModelSet(model))}
             onClose={() => setModelPickerOpen(false)}
           />
+        ) : null}
+
+        {resetConfirmationOpen ? (
+          <div
+            className="modal-backdrop app-settings-confirmation-backdrop"
+            onClick={() => {
+              if (!workspaceActionBusy) setResetConfirmationOpen(false);
+            }}
+            role="presentation"
+          >
+            <div
+              className="modal-card workspace-reset-confirmation"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="workspace-reset-title"
+              aria-describedby="workspace-reset-description"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="dialog-eyebrow">Workspace reset</span>
+              <h3 id="workspace-reset-title" className="modal-title">
+                Reset workspace?
+              </h3>
+              <div id="workspace-reset-description" className="app-setting-description">
+                <p>
+                  Pivan will forget the remembered workspace selection
+                  {workspaceRoot ? ` for ${workspaceRoot}` : ""}. Files in the workspace directory
+                  will not be deleted, moved, or modified.
+                </p>
+                <p>
+                  {activePiSessionCount > 0
+                    ? `All ${activePiSessionCount} active GUI Pi session${activePiSessionCount === 1 ? "" : "s"} will end. `
+                    : "Any active workspace-bound runtime will stop. "}
+                  Pivan will restart automatically, and startup setup will be required to connect,
+                  clone, or create a workspace again.
+                </p>
+              </div>
+              <div className="artifact-actions modal-actions">
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => setResetConfirmationOpen(false)}
+                  disabled={workspaceActionBusy}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button compact-button destructive-button"
+                  onClick={() => void handleResetWorkspaceConfirmed()}
+                  disabled={workspaceActionBusy}
+                >
+                  {workspaceActionBusy ? "Resetting…" : "Reset and restart"}
+                </button>
+              </div>
+            </div>
+          </div>
         ) : null}
 
         {thinkingPickerOpen ? (
