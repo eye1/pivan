@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { deriveKanbanVelocity, describeVelocityBucket } from "../lib/kanbanVelocity";
+import { makeEpicSummary, makeTaskSummary, makeWorkspaceSummary } from "./factories";
+
+describe("deriveKanbanVelocity", () => {
+  it("builds exactly 30 local daily buckets with zero filling and epic totals", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          id: "E0007",
+          tasks: [
+            makeTaskSummary({
+              id: "T001",
+              statusText: "✅ Done",
+              completedAt: "2026-07-20T10:00:00",
+            }),
+            makeTaskSummary({
+              id: "T002",
+              statusText: "✅ Done",
+              completedAt: "2026-07-20T12:00:00",
+            }),
+          ],
+        }),
+        makeEpicSummary({
+          id: "E0001",
+          tasks: [
+            makeTaskSummary({
+              id: "T003",
+              statusText: "✅ Done",
+              completedAt: "2026-07-21T09:30:00",
+            }),
+          ],
+        }),
+      ],
+    });
+
+    const model = deriveKanbanVelocity(workspace, "daily", new Date(2026, 6, 21, 15, 0));
+
+    expect(model.buckets).toHaveLength(30);
+    expect(model.buckets[0].key).toBe("2026-06-22");
+    expect(model.buckets[model.buckets.length - 1]?.key).toBe("2026-07-21");
+    expect(model.buckets.filter((bucket) => bucket.total === 0).length).toBeGreaterThan(20);
+    expect(model.grandTotal).toBe(3);
+    expect(model.legend.map((entry) => [entry.epicId, entry.total])).toEqual([
+      ["E0007", 2],
+      ["E0001", 1],
+    ]);
+    expect(model.buckets.find((bucket) => bucket.key === "2026-07-20")?.segments).toEqual([
+      { epicId: "E0007", epicLabel: "E0007", count: 2, color: "#7c3aed" },
+    ]);
+  });
+
+  it("builds 12 Monday-start weekly buckets across an ISO-week-year boundary", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          id: "E0007",
+          tasks: [
+            makeTaskSummary({
+              id: "T001",
+              statusText: "✅ Done",
+              completedAt: "2025-12-29T00:00:00",
+            }),
+            makeTaskSummary({
+              id: "T002",
+              statusText: "✅ Done",
+              completedAt: "2026-01-04T23:59:00",
+            }),
+            makeTaskSummary({
+              id: "T003",
+              statusText: "✅ Done",
+              completedAt: "2026-01-05T10:00:00",
+            }),
+          ],
+        }),
+      ],
+    });
+
+    const model = deriveKanbanVelocity(workspace, "weekly", new Date(2026, 0, 7, 12, 0));
+
+    expect(model.buckets).toHaveLength(12);
+    expect(model.buckets[model.buckets.length - 1]?.key).toBe("2026-01-05");
+    expect(model.buckets.find((bucket) => bucket.key === "2025-12-29")?.total).toBe(2);
+    expect(model.buckets.find((bucket) => bucket.key === "2026-01-05")?.total).toBe(1);
+    expect(model.grandTotal).toBe(3);
+  });
+
+  it("uses calendar arithmetic around DST-adjacent days without duplicate keys", () => {
+    const model = deriveKanbanVelocity(
+      makeWorkspaceSummary(),
+      "daily",
+      new Date(2026, 2, 10, 12, 0),
+    );
+
+    expect(new Set(model.buckets.map((bucket) => bucket.key)).size).toBe(30);
+    expect(model.buckets[model.buckets.length - 1]?.key).toBe("2026-03-10");
+  });
+
+  it("omits ineligible, invalid, future, and out-of-range completions", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          id: "E0007",
+          tasks: [
+            makeTaskSummary({
+              id: "T001",
+              statusText: "✅ Done",
+              completedAt: "2026-07-21T10:00:00",
+            }),
+            makeTaskSummary({
+              id: "T002",
+              statusText: "❌ Cancelled",
+              completedAt: "2026-07-21T09:00:00",
+            }),
+            makeTaskSummary({
+              id: "T003",
+              statusText: "🟡 In progress",
+              completedAt: "2026-07-21T09:00:00",
+            }),
+            makeTaskSummary({ id: "T004", statusText: "✅ Done", completedAt: "not-a-date" }),
+            makeTaskSummary({
+              id: "T005",
+              statusText: "✅ Done",
+              completedAt: "2026-07-21T18:00:00",
+            }),
+            makeTaskSummary({
+              id: "T006",
+              statusText: "✅ Done",
+              completedAt: "2026-05-01T10:00:00",
+            }),
+          ],
+        }),
+      ],
+    });
+
+    const model = deriveKanbanVelocity(workspace, "daily", new Date(2026, 6, 21, 12, 0));
+
+    expect(model.grandTotal).toBe(1);
+    expect(model.legend).toHaveLength(1);
+    expect(describeVelocityBucket(model.buckets[model.buckets.length - 1]!)).toContain(
+      "1 task completed",
+    );
+  });
+
+  it("keeps colors stable across mode changes and omits zero-contribution epics from the legend", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({ id: "E0001", tasks: [] }),
+        makeEpicSummary({
+          id: "E0007",
+          tasks: [makeTaskSummary({ statusText: "✅ Done", completedAt: "2026-07-20T10:00:00" })],
+        }),
+      ],
+    });
+
+    const daily = deriveKanbanVelocity(workspace, "daily", new Date(2026, 6, 21, 12, 0));
+    const weekly = deriveKanbanVelocity(workspace, "weekly", new Date(2026, 6, 21, 12, 0));
+
+    expect(daily.legend.map((entry) => entry.epicId)).toEqual(["E0007"]);
+    expect(daily.legend[0].color).toBe(weekly.legend[0].color);
+  });
+
+  it("returns a no-data model for null workspaces", () => {
+    const model = deriveKanbanVelocity(null, "daily", new Date(2026, 6, 21, 12, 0));
+
+    expect(model.buckets).toHaveLength(30);
+    expect(model.grandTotal).toBe(0);
+    expect(model.legend).toEqual([]);
+  });
+});

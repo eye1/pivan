@@ -42,6 +42,7 @@ import { TaskCockpitPane } from "./TaskCockpitPane";
 import { usePiSessionShell } from "../hooks/usePiSessionShell";
 import { TabEditorPane } from "./TabEditorPane";
 import { KanbanBoardPane, type KanbanFilterToolbarState } from "../components/KanbanBoardPane";
+import { KanbanVelocityDialog } from "../components/kanban/KanbanVelocityDialog";
 import { AboutDialog } from "../components/AboutDialog";
 import { AppSettingsModal } from "../components/AppSettingsModal";
 import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
@@ -261,6 +262,7 @@ export function EditorArea() {
     useState(false);
   const [kanbanFilterToolbarState, setKanbanFilterToolbarState] =
     useState<KanbanFilterToolbarState | null>(null);
+  const [showKanbanVelocity, setShowKanbanVelocity] = useState(false);
   const { openPiSession, canOpenPiSession } = usePiSessionShell();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const selectedEpicId = useAppSelector((s: RootState) => s.selection.epicId);
@@ -337,10 +339,12 @@ export function EditorArea() {
   const activeTabEditorViewState = useAppSelector(selectActiveTabEditorViewState);
 
   const openKanbanBoard = useCallback(() => {
+    setShowKanbanVelocity(false);
     setKanbanAnchor({ tabId: currentKanbanAnchor, activationRequestId: tabActivationRequestId });
   }, [currentKanbanAnchor, tabActivationRequestId]);
 
   const hideKanbanBoard = useCallback(() => {
+    setShowKanbanVelocity(false);
     setKanbanAnchor(null);
   }, []);
 
@@ -625,33 +629,63 @@ export function EditorArea() {
             </button>
 
             {showKanbanBoard ? (
-              <button
-                type="button"
-                className={`editor-action-btn${kanbanFilterToolbarState && !kanbanFilterToolbarState.filtersCollapsed ? " active" : ""}`}
-                onClick={() => kanbanFilterToolbarState?.toggleFilters()}
-                title="Filters"
-                aria-label="Filters"
-                aria-expanded={
-                  kanbanFilterToolbarState ? !kanbanFilterToolbarState.filtersCollapsed : false
-                }
-                aria-controls="kanban-filter-panel"
-              >
-                <svg
-                  viewBox="0 0 16 16"
-                  width="14"
-                  height="14"
-                  aria-hidden="true"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+              <>
+                <button
+                  type="button"
+                  className={`editor-action-btn${kanbanFilterToolbarState && !kanbanFilterToolbarState.filtersCollapsed ? " active" : ""}`}
+                  onClick={() => kanbanFilterToolbarState?.toggleFilters()}
+                  title="Filters"
+                  aria-label="Filters"
+                  aria-expanded={
+                    kanbanFilterToolbarState ? !kanbanFilterToolbarState.filtersCollapsed : false
+                  }
+                  aria-controls="kanban-filter-panel"
                 >
-                  <path d="M2.5 3.5h11" />
-                  <path d="M5.5 7.5h5" />
-                  <path d="M7.3 11.5h1.4" />
-                </svg>
-              </button>
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="14"
+                    height="14"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M2.5 3.5h11" />
+                    <path d="M5.5 7.5h5" />
+                    <path d="M7.3 11.5h1.4" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className={`editor-action-btn${showKanbanVelocity ? " active" : ""}`}
+                  onClick={() => setShowKanbanVelocity(true)}
+                  title="Velocity"
+                  aria-label="Velocity"
+                  aria-pressed={showKanbanVelocity}
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="14"
+                    height="14"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M2.5 13.5h11" />
+                    <path d="M4 11V7.5" />
+                    <path d="M8 11V4.5" />
+                    <path d="M12 11V6" />
+                    <path d="M3 7.5h2" />
+                    <path d="M7 4.5h2" />
+                    <path d="M11 6h2" />
+                  </svg>
+                </button>
+              </>
             ) : null}
           </div>
 
@@ -839,6 +873,12 @@ export function EditorArea() {
         )}
       </div>
 
+      {showKanbanVelocity && showKanbanBoard ? (
+        <KanbanVelocityDialog
+          workspace={workspaceSummary}
+          onClose={() => setShowKanbanVelocity(false)}
+        />
+      ) : null}
       {showAbout ? <AboutDialog onClose={() => setShowAbout(false)} /> : null}
       {showAppSettings ? <AppSettingsModal onClose={() => setShowAppSettings(false)} /> : null}
       {showManualPiSession ? (

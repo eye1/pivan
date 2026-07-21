@@ -318,6 +318,7 @@ export type TaskSummary = {
   taskCreationState?: TaskCreationState | null;
   createdBy?: string | null;
   createdDate?: string | null;
+  completedAt?: string | null;
   goalText?: string | null;
   whatsLeftText?: string | null;
   notesText?: string | null;

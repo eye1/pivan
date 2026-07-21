@@ -136,6 +136,7 @@ struct TaskSummary {
     task_creation_state: String,
     created_by: Option<String>,
     created_date: Option<String>,
+    completed_at: Option<String>,
     goal_text: Option<String>,
     whats_left_text: Option<String>,
     notes_text: Option<String>,

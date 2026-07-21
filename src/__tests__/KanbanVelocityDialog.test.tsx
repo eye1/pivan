@@ -1,0 +1,122 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { KanbanVelocityDialog } from "../components/kanban/KanbanVelocityDialog";
+import { makeEpicSummary, makeTaskSummary, makeWorkspaceSummary } from "./factories";
+
+function velocityWorkspace() {
+  return makeWorkspaceSummary({
+    epics: [
+      makeEpicSummary({
+        id: "E0007",
+        tasks: [
+          makeTaskSummary({
+            id: "T001",
+            statusText: "✅ Done",
+            completedAt: "2026-07-20T10:00:00",
+          }),
+          makeTaskSummary({
+            id: "T002",
+            statusText: "✅ Done",
+            completedAt: "2026-07-21T09:00:00",
+          }),
+        ],
+      }),
+      makeEpicSummary({
+        id: "E0001",
+        tasks: [
+          makeTaskSummary({
+            id: "T003",
+            statusText: "✅ Done",
+            completedAt: "2026-07-21T10:00:00",
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
+describe("KanbanVelocityDialog", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 6, 21, 12, 0));
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("renders daily velocity totals, legend, and accessible bucket details by default", () => {
+    render(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
+
+    expect(screen.getByRole("dialog", { name: "Velocity" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Last 30 days")).toBeTruthy();
+    expect(screen.getByText("E0007")).toBeTruthy();
+    expect(screen.getByText("E0001")).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: /2 tasks completed .* E0007 1, E0001 1/,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("switches to weekly buckets without losing grouped totals", () => {
+    render(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
+
+    expect(screen.getByRole("button", { name: "Weekly" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Last 12 weeks")).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: /3 tasks completed .* E0007 2, E0001 1/,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("refreshes an open dialog from updated workspace props", () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <KanbanVelocityDialog workspace={makeWorkspaceSummary()} onClose={onClose} />,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent("No completed tasks");
+    rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
+
+    expect(screen.getByText("Last 30 days")).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: /2 tasks completed .* E0007 1, E0001 1/,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("shows a truthful empty state while retaining range controls", () => {
+    render(<KanbanVelocityDialog workspace={makeWorkspaceSummary()} onClose={vi.fn()} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No completed tasks with dated completion evidence were found",
+    );
+    expect(screen.getByRole("button", { name: "Daily" })).toBeTruthy();
+    expect(screen.getByText("Last 30 days")).toBeTruthy();
+  });
+
+  it("dismisses through close button, Escape, and backdrop", () => {
+    const onClose = vi.fn();
+    const { container, rerender } = render(
+      <KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Close Velocity" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(2);
+
+    rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
+    fireEvent.click(container.querySelector(".kanban-velocity-backdrop")!);
+    expect(onClose).toHaveBeenCalledTimes(3);
+  });
+});

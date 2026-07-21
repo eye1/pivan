@@ -9,8 +9,8 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::{
     task_metadata::{
-        read_task_created_by, read_task_created_date, read_task_creation_state,
-        read_task_kanban_metadata, read_task_status,
+        derive_task_completed_at, read_task_created_by, read_task_created_date,
+        read_task_creation_state, read_task_kanban_metadata, read_task_status,
     },
     EpicSummary, FileSearchResult, FileTreeEntry, LockInfo, RepoSummary, TaskSummary,
     WorkspaceCurrentUser, WorkspaceSummary, MAX_FILE_SIZE, MAX_PREVIEW_FILE_SIZE,
@@ -1741,6 +1741,8 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
         } else {
             None
         };
+        let completed_at =
+            derive_task_completed_at(&task_path, status_text.as_deref(), kanban.as_ref());
 
         tasks.push(TaskSummary {
             id,
@@ -1754,6 +1756,7 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
             task_creation_state,
             created_by,
             created_date,
+            completed_at,
             goal_text,
             whats_left_text,
             notes_text,
@@ -2291,6 +2294,37 @@ mod tests {
         assert_eq!(
             summary.epics[0].tasks[0].created_date.as_deref(),
             Some("2026-07-16")
+        );
+    }
+
+    #[test]
+    fn test_scan_workspace_serializes_completed_at_for_done_task() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+        fs::create_dir(dir.path().join("repos")).unwrap();
+        fs::write(dir.path().join("AGENTS.md"), "").unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+
+        let task_dir = dir.path().join("epics/E0007-repohub-gui/T001-done-task");
+        fs::create_dir_all(&task_dir).unwrap();
+        fs::write(
+            task_dir.join("checklist.md"),
+            "## Status: ✅ Done\n**Progress:** 100%\n",
+        )
+        .unwrap();
+        fs::write(
+            task_dir.join("trace.md"),
+            "# Trace\n\n### 2026-07-19 10:45 — task closed\n",
+        )
+        .unwrap();
+
+        let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
+        let task = &summary.epics[0].tasks[0];
+        assert_eq!(task.completed_at.as_deref(), Some("2026-07-19T10:45:00"));
+        let json = serde_json::to_value(&summary).unwrap();
+        assert_eq!(
+            json["epics"][0]["tasks"][0]["completedAt"].as_str(),
+            Some("2026-07-19T10:45:00")
         );
     }
 

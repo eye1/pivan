@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate};
+use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -188,15 +188,6 @@ impl KanbanMetadata {
                 return Err("pull-request number must be positive".to_string());
             }
         }
-        for transition in &self.transitions {
-            if transition
-                .at
-                .as_deref()
-                .is_some_and(|value| !is_kanban_timestamp(value))
-            {
-                return Err("transition timestamp is not canonical ISO-8601".to_string());
-            }
-        }
         if let Some(scheduler) = &self.scheduler {
             for value in [
                 scheduler.started.as_deref(),
@@ -362,6 +353,62 @@ pub(crate) fn read_task_kanban_metadata(task_path: &Path) -> Option<KanbanMetada
     };
     apply_checklist_pr_fallback(task_path, &mut metadata);
     Some(metadata)
+}
+
+pub(crate) fn derive_task_completed_at(
+    task_path: &Path,
+    status_text: Option<&str>,
+    kanban: Option<&KanbanMetadata>,
+) -> Option<String> {
+    if !is_successful_done_status(status_text) {
+        return None;
+    }
+    latest_kanban_done_transition_at(kanban)
+        .or_else(|| latest_trace_heading_completed_at(&task_path.join("trace.md")))
+}
+
+fn is_successful_done_status(status_text: Option<&str>) -> bool {
+    status_text
+        .map(str::trim_start)
+        .is_some_and(|value| value.starts_with('✅'))
+}
+
+fn latest_kanban_done_transition_at(kanban: Option<&KanbanMetadata>) -> Option<String> {
+    let latest = kanban?
+        .transitions
+        .iter()
+        .filter(|transition| {
+            transition
+                .to_lane
+                .as_deref()
+                .is_some_and(|lane| lane.trim() == "Done")
+        })
+        .filter_map(|transition| {
+            transition
+                .at
+                .as_deref()
+                .and_then(|value| DateTime::parse_from_rfc3339(value.trim()).ok())
+        })
+        .max()?;
+    Some(latest.to_rfc3339())
+}
+
+fn latest_trace_heading_completed_at(trace_path: &Path) -> Option<String> {
+    let content = fs::read_to_string(trace_path).ok()?;
+    let latest = content
+        .lines()
+        .filter_map(parse_trace_heading_completed_at)
+        .max()?;
+    Some(latest.format("%Y-%m-%dT%H:%M:00").to_string())
+}
+
+fn parse_trace_heading_completed_at(line: &str) -> Option<NaiveDateTime> {
+    let rest = line.trim().strip_prefix("### ")?;
+    let (timestamp, label) = rest.split_once(" — ")?;
+    if label.trim().is_empty() {
+        return None;
+    }
+    NaiveDateTime::parse_from_str(timestamp.trim(), "%Y-%m-%d %H:%M").ok()
 }
 
 fn apply_checklist_pr_fallback(task_path: &Path, metadata: &mut KanbanMetadata) {
@@ -726,6 +773,89 @@ mod tests {
             .task_link
             .as_deref()
             .is_some_and(|value| value.ends_with("checklist.md")));
+    }
+
+    fn completed_at_metadata(transitions: serde_json::Value) -> KanbanMetadata {
+        let mut value: serde_json::Value =
+            serde_json::from_str(&canonical_kanban(serde_json::json!([]))).unwrap();
+        value["transitions"] = transitions;
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn test_derive_task_completed_at_uses_latest_valid_done_transition() {
+        let dir = tempfile::tempdir().unwrap();
+        let metadata = completed_at_metadata(serde_json::json!([
+            {"at":"2026-07-20T09:30:00Z","fromLane":"Review/PR","toLane":"Done","reason":"older done"},
+            {"at":"not-a-date","fromLane":"Review/PR","toLane":"Done","reason":"malformed newer"},
+            {"at":"2026-07-20T13:30:00+02:00","fromLane":"Review/PR","toLane":"Done","reason":"latest valid done"},
+            {"at":"2026-07-21T13:30:00Z","fromLane":"Coding","toLane":"Review/PR","reason":"not done"}
+        ]));
+
+        assert_eq!(
+            derive_task_completed_at(dir.path(), Some("✅ Done"), Some(&metadata)).as_deref(),
+            Some("2026-07-20T13:30:00+02:00")
+        );
+    }
+
+    #[test]
+    fn test_derive_task_completed_at_prefers_done_transition_over_later_trace() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("trace.md"),
+            "# Trace\n\n### 2026-07-21 14:45 — later trace heading\n\n- closed\n",
+        )
+        .unwrap();
+        let metadata = completed_at_metadata(serde_json::json!([
+            {"at":"2026-07-20T09:30:00Z","fromLane":"Review/PR","toLane":"Done","reason":"done"}
+        ]));
+
+        assert_eq!(
+            derive_task_completed_at(dir.path(), Some("✅ Done"), Some(&metadata)).as_deref(),
+            Some("2026-07-20T09:30:00+00:00")
+        );
+    }
+
+    #[test]
+    fn test_derive_task_completed_at_falls_back_to_latest_canonical_trace_heading() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("trace.md"),
+            "# Trace\n\n### 2026-02-30 09:15 — impossible date\n\n### 2026-07-18 09:15 — first valid\n\nNot a heading 2026-07-22 10:00\n### 2026-07-19 10:45 — latest valid\n### 2026-07-20 10:45 —    \n",
+        )
+        .unwrap();
+
+        assert_eq!(
+            derive_task_completed_at(dir.path(), Some("✅ Done"), None).as_deref(),
+            Some("2026-07-19T10:45:00")
+        );
+    }
+
+    #[test]
+    fn test_derive_task_completed_at_rejects_non_done_and_missing_evidence() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("trace.md"),
+            "# Trace\n\n### 2026-07-19 10:45 — stale heading\n",
+        )
+        .unwrap();
+        let metadata = completed_at_metadata(serde_json::json!([
+            {"at":"2026-07-20T09:30:00Z","fromLane":"Review/PR","toLane":"Done","reason":"done"}
+        ]));
+
+        assert_eq!(
+            derive_task_completed_at(dir.path(), Some("❌ Cancelled"), Some(&metadata)),
+            None
+        );
+        assert_eq!(
+            derive_task_completed_at(dir.path(), Some("🟡 In progress"), Some(&metadata)),
+            None
+        );
+        let missing_evidence_dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            derive_task_completed_at(missing_evidence_dir.path(), Some("✅ Done"), None),
+            None
+        );
     }
 
     #[test]

@@ -595,6 +595,7 @@ describe("EditorArea component", () => {
     expect(actionTitles).toEqual([
       "New Pi Session (⌘⇧N)",
       "Filters",
+      "Velocity",
       "Open live cockpit (⌘5)",
       "Open Kanban board (⌘6)",
       "Start dictation (F5)",
@@ -612,7 +613,7 @@ describe("EditorArea component", () => {
     );
 
     expect(groupTitles).toEqual([
-      ["New Pi Session (⌘⇧N)", "Filters"],
+      ["New Pi Session (⌘⇧N)", "Filters", "Velocity"],
       ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)"],
       ["Start dictation (F5)", "App Settings", "About Pivan"],
       [],
@@ -1189,23 +1190,30 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
-  it("shows the Kanban Filters action only on the Kanban board surface", async () => {
+  it("shows the Kanban Filters and Velocity actions only on the Kanban board surface", async () => {
     const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
     const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));
     renderEditorArea(store);
 
     expect(screen.queryByRole("button", { name: "Filters" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Velocity" })).toBeNull();
 
     fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
 
     const filtersButton = screen.getByRole("button", { name: "Filters" });
+    const velocityButton = screen.getByRole("button", { name: "Velocity" });
     await waitFor(() => expect(filtersButton).toHaveAttribute("aria-expanded", "false"));
+    expect(velocityButton).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(filtersButton);
 
     expect(mockKanbanFilterToggle).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(filtersButton).toHaveAttribute("aria-expanded", "true"));
     expect(screen.getByTestId("mock-kanban-filter-panel")).toBeTruthy();
+
+    fireEvent.click(velocityButton);
+    expect(screen.getByRole("dialog", { name: "Velocity" })).toBeTruthy();
+    await waitFor(() => expect(velocityButton).toHaveAttribute("aria-pressed", "true"));
   });
 
   it("mounts only the active tab body so inactive tabs release heavyweight DOM", () => {
