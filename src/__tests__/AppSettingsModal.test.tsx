@@ -109,14 +109,16 @@ describe("AppSettingsModal", () => {
 
     expect(screen.getByRole("dialog", { name: "App Settings" })).toBeTruthy();
     expect(screen.getByText("Pivan")).toBeTruthy();
-    expect(screen.getByText(/Pivan preferences and AI session readiness/)).toBeTruthy();
+    expect(screen.getByText(/Restart-persistent Pivan preferences/)).toBeTruthy();
+    expect(screen.queryByText(/AI session readiness/)).toBeNull();
     expect(screen.getByText("Default Pi model")).toBeTruthy();
     expect(screen.getByText("Default Pi thinking level")).toBeTruthy();
     expect(screen.queryByText("Experimental safe tools mode")).toBeNull();
     expect(screen.getByText("Task worktree root")).toBeTruthy();
     // Two rows render a "Use Pi default" clear button (model + thinking).
     expect(screen.getAllByRole("button", { name: "Use Pi default" }).length).toBe(2);
-    expect(screen.getByLabelText("Pi readiness status")).toBeTruthy();
+    expect(screen.queryByLabelText("Pi readiness status")).toBeNull();
+    expect(mockRunPiReadinessCheck).not.toHaveBeenCalled();
   });
 
   it("shows the app support worktree root", async () => {
@@ -168,7 +170,9 @@ describe("AppSettingsModal", () => {
         screen.getByRole("checkbox", { name: /Default QA manual smoke confirmation gate/i }),
       ),
     ).toBe(true);
-    expect(scrollBody?.contains(screen.getByLabelText("Pi readiness status"))).toBe(true);
+    expect(scrollBody?.contains(screen.getAllByRole("button", { name: "Choose" })[0])).toBe(true);
+    expect(screen.queryByLabelText("Pi readiness status")).toBeNull();
+    expect(mockRunPiReadinessCheck).not.toHaveBeenCalled();
     expect(scrollBody?.contains(closeButton)).toBe(false);
     expect(modal.lastElementChild).toBe(actions);
   });

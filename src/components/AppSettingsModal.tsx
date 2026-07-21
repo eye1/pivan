@@ -31,7 +31,6 @@ import {
   prepareWorkspaceScaffold,
 } from "../services/workspace";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
-import { PiReadinessPanel } from "./PiReadinessPanel";
 import { ModelPickerModal } from "./PiModelPickerModal";
 import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
 import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../services/piRpc";
@@ -182,7 +181,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
               App Settings
             </h2>
             <p className="app-settings-intro">
-              Restart-persistent Pivan preferences and AI session readiness. Changes apply
+              Restart-persistent Pivan preferences for GUI-launched sessions. Changes apply
               immediately.
             </p>
           </div>
@@ -374,8 +373,6 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
               </span>
             </div>
           </section>
-
-          <PiReadinessPanel />
         </div>
 
         {modelPickerOpen ? (
