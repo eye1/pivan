@@ -58,7 +58,24 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+git_sha=$(git rev-parse --verify HEAD 2>/dev/null || true)
+git_dirty=unknown
+build_git_sha="unknown"
+if [ -n "$git_sha" ]; then
+  if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null || true)" ]; then
+    git_dirty=yes
+    build_git_sha="$git_sha-dirty"
+  else
+    git_dirty=no
+    build_git_sha="$git_sha"
+  fi
+fi
+if [ -z "${PIVAN_GIT_SHA:-}" ] && [ "$build_git_sha" != "unknown" ]; then
+  export PIVAN_GIT_SHA="$build_git_sha"
+fi
+
 npm run -s version:check
+echo "🧭 Source identity: git_sha=${PIVAN_GIT_SHA:-$build_git_sha} dirty=$git_dirty"
 echo "🔨 Building Pivan (release; bundles: $BUNDLE_SUMMARY)..."
 if [ "${#TAURI_BUILD_ARGS[@]}" -gt 0 ]; then
   PATH="$PATH:/Users/eyeone/.cargo/bin" npx tauri build "${TAURI_BUILD_ARGS[@]}"

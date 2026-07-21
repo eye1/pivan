@@ -126,11 +126,12 @@ if [ -n "$IDENTITY" ]; then
 else
   ./install-prod.sh --no-sign
 fi
-./launch-prod.sh
+scripts/prod_app_identity.sh --app "$HOME/Applications/Pivan.app"
+open "$HOME/Applications/Pivan.app"
 ```
 
 For Screen Recording/TCC prompt confusion, inspect the active production identity before asking the operator to re-add the app:
 
 ```bash
-scripts/prod_app_identity.sh
+scripts/prod_app_identity.sh --app "$HOME/Applications/Pivan.app"
 ```

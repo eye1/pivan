@@ -112,8 +112,24 @@ if [ "$PRINT_CONFIG" -eq 1 ]; then
   exit 0
 fi
 
+git_sha=$(git rev-parse --verify HEAD 2>/dev/null || true)
+git_dirty=unknown
+source_git_sha="unknown"
+if [ -n "$git_sha" ]; then
+  if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null || true)" ]; then
+    git_dirty=yes
+    source_git_sha="$git_sha-dirty"
+  else
+    git_dirty=no
+    source_git_sha="$git_sha"
+  fi
+fi
+
+echo "🧭 Checkout source identity: git_sha=$source_git_sha dirty=$git_dirty"
 if [ "$SKIP_BUILD" -eq 0 ]; then
   ./build-prod.sh
+else
+  echo "⚠️  --skip-build selected; checkout source identity may not match the existing target app bundle."
 fi
 
 if [ ! -d "$SOURCE_APP" ]; then
@@ -173,7 +189,8 @@ fi
 echo "✅ Installed: $DEST_APP"
 echo ""
 echo "Next steps for production-owned screenshot smoke tests:"
-echo "1. Launch the stable app path: ./launch-prod.sh"
-echo "2. If this is the first install, or if screenshot capture actually fails, verify Screen Recording includes 'Pivan' in macOS Settings → Privacy & Security."
-echo "3. If diagnostics show the same stable app path, bundle id, and TeamIdentifier as an already-allowed app, do not ask the operator to re-add it just because the app was rebuilt."
-echo "4. For bridge smoke: PIVAN_PROD_APP_PATH=\"$DEST_APP\" scripts/launch_prod_smoke_bridge.sh"
+echo "1. Verify the installed identity: scripts/prod_app_identity.sh --app \"$DEST_APP\""
+echo "2. Launch the installed app normally with: open \"$DEST_APP\""
+echo "3. For bridge smoke, launch with inherited bridge environment: PIVAN_PROD_APP_PATH=\"$DEST_APP\" scripts/launch_prod_smoke_bridge.sh"
+echo "4. If this is the first install, or if screenshot capture actually fails, verify Screen Recording includes 'Pivan' in macOS Settings → Privacy & Security."
+echo "5. If diagnostics show the same stable app path, bundle id, and TeamIdentifier as an already-allowed app, do not ask the operator to re-add it just because the app was rebuilt."

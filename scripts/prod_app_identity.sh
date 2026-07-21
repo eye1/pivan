@@ -147,6 +147,7 @@ Screen Recording guidance:
 - Task smoke screenshots should use scripts/capture_app_window.sh so the stable
   production Pivan app owns capture; dev builds are targets only.
 - Target-bundle/raw-binary fallback launches have less durable TCC identity; use
-  ./install-prod.sh and ./launch-prod.sh for production screenshot smoke.
+  ./install-prod.sh and scripts/launch_prod_smoke_bridge.sh with PIVAN_PROD_APP_PATH
+  for production screenshot smoke.
 GUIDANCE
 fi

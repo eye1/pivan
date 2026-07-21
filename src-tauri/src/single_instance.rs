@@ -3,8 +3,15 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 pub fn acquire_single_instance_lock_if_enabled() -> Option<SingleInstanceGuard> {
-    if !single_instance_enabled_for_build(cfg!(debug_assertions)) {
-        eprintln!("Pivan dev build: single-instance lock disabled");
+    let debug_build = cfg!(debug_assertions);
+    let smoke_bridge = production_smoke_bridge_enabled();
+    if !single_instance_enabled_for_build(debug_build, smoke_bridge) {
+        let reason = if debug_build {
+            "dev build"
+        } else {
+            "production smoke bridge"
+        };
+        eprintln!("Pivan {reason}: single-instance lock disabled");
         return None;
     }
 
@@ -51,8 +58,19 @@ impl Drop for SingleInstanceGuard {
     }
 }
 
-fn single_instance_enabled_for_build(debug_build: bool) -> bool {
-    !debug_build
+fn single_instance_enabled_for_build(debug_build: bool, smoke_bridge: bool) -> bool {
+    !debug_build && !smoke_bridge
+}
+
+fn production_smoke_bridge_enabled() -> bool {
+    matches!(
+        std::env::var("PIVAN_SMOKE_BRIDGE")
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase()
+            .as_str(),
+        "1" | "true" | "yes" | "on"
+    )
 }
 
 fn single_instance_lock_path() -> PathBuf {
@@ -115,8 +133,22 @@ mod tests {
 
     #[test]
     fn test_single_instance_enabled_for_build_keeps_release_singleton_only() {
-        assert!(!single_instance_enabled_for_build(true));
-        assert!(single_instance_enabled_for_build(false));
+        assert!(!single_instance_enabled_for_build(true, false));
+        assert!(!single_instance_enabled_for_build(true, true));
+        assert!(single_instance_enabled_for_build(false, false));
+        assert!(!single_instance_enabled_for_build(false, true));
+    }
+
+    #[test]
+    fn test_production_smoke_bridge_env_disables_release_singleton() {
+        std::env::set_var("PIVAN_SMOKE_BRIDGE", "1");
+        assert!(production_smoke_bridge_enabled());
+        std::env::set_var("PIVAN_SMOKE_BRIDGE", "true");
+        assert!(production_smoke_bridge_enabled());
+        std::env::set_var("PIVAN_SMOKE_BRIDGE", "0");
+        assert!(!production_smoke_bridge_enabled());
+        std::env::remove_var("PIVAN_SMOKE_BRIDGE");
+        assert!(!production_smoke_bridge_enabled());
     }
 
     #[test]

@@ -2,6 +2,7 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,6 +15,48 @@ struct ScaffoldOwnershipManifest {
 struct ScaffoldOwnershipRecord {
     path: String,
     ownership: String,
+}
+
+fn git_output(args: &[&str]) -> Option<String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg("..")
+        .args(args)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let value = String::from_utf8(output.stdout).ok()?.trim().to_string();
+    if value.is_empty() {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+fn emit_git_build_identity() {
+    println!("cargo:rerun-if-env-changed=PIVAN_GIT_SHA");
+    for git_path_name in ["HEAD", "index"] {
+        if let Some(path) = git_output(&["rev-parse", "--git-path", git_path_name]) {
+            println!("cargo:rerun-if-changed={path}");
+        }
+    }
+
+    if let Ok(value) = std::env::var("PIVAN_GIT_SHA") {
+        if !value.trim().is_empty() {
+            println!("cargo:rustc-env=PIVAN_GIT_SHA={}", value.trim());
+            return;
+        }
+    }
+
+    let Some(sha) = git_output(&["rev-parse", "--verify", "HEAD"]) else {
+        return;
+    };
+    let dirty = git_output(&["status", "--porcelain", "--untracked-files=no"])
+        .is_some_and(|status| !status.is_empty());
+    let value = if dirty { format!("{sha}-dirty") } else { sha };
+    println!("cargo:rustc-env=PIVAN_GIT_SHA={value}");
 }
 
 fn package_json_version() -> Option<String> {
@@ -202,6 +245,7 @@ fn generate_workspace_scaffold_manifest() -> Result<(), Box<dyn std::error::Erro
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    emit_git_build_identity();
     println!("cargo:rerun-if-changed=../package.json");
     if let Some(version) = package_json_version() {
         println!("cargo:rustc-env=PIVAN_APP_VERSION={version}");

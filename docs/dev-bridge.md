@@ -71,11 +71,11 @@ if [ -n "$IDENTITY" ]; then
 else
   ./install-prod.sh --no-sign
 fi
-pkill -f "Pivan.app/Contents/MacOS/Pivan" 2>/dev/null || true
-PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-prod.sh
+scripts/prod_app_identity.sh --app "$HOME/Applications/Pivan.app"
+open "$HOME/Applications/Pivan.app"
 ```
 
-For full UI-driving production smoke, use the helper that launches the installed app binary with bridge env inherited:
+For full UI-driving production smoke, use the helper that launches the installed app binary with bridge env inherited. The explicit `PIVAN_SMOKE_BRIDGE=1` mode used by the helper disables the release single-instance lock so smoke can run alongside an active operator app without killing it. If you need to exercise `/Applications/Pivan.app` instead of the default `$HOME/Applications/Pivan.app`, pass `PIVAN_PROD_APP_PATH=/Applications/Pivan.app` explicitly:
 
 ```bash
 PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace scripts/launch_prod_smoke_bridge.sh
