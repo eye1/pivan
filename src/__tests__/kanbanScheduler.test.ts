@@ -226,6 +226,10 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain(
       "registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene",
     );
+    expect(prompt).toContain(
+      "pending or unavailable hosted checks alone are app/runner-owned async hygiene",
+    );
+    expect(prompt).toContain("GitHub branch protection refuses the merge");
     expect(prompt).toContain("Use bounded one-shot GitHub metadata checks only when needed");
     expect(prompt).toContain("known failed required checks");
     expect(prompt).toContain("unregistered pending evidence");
@@ -318,7 +322,12 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("HITL gate selection:");
     expect(prompt).toContain("Selected HITL gates: none");
     expect(prompt).toContain("ordinary checked PR merge and its configured push-triggered CI/CD");
-    expect(prompt).toContain("manual production operations and explicit prohibitions remain gated");
+    expect(prompt).toContain(
+      "including local-CI-sufficient routing where pending hosted checks are app-owned async hygiene",
+    );
+    expect(prompt).toContain(
+      "manual production operations, GitHub branch-protection refusals, and explicit prohibitions remain gated",
+    );
     expect(prompt).not.toContain("QA manual smoke gate: run required validation");
     expect(prompt).not.toContain("Review/PR gate: open or update the PR");
     expect(prompt).toContain(
@@ -420,6 +429,10 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain(
       "registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene",
     );
+    expect(prompt).toContain(
+      "pending or unavailable hosted checks alone are app/runner-owned async hygiene",
+    );
+    expect(prompt).toContain("record that concrete protection/runner gate");
     expect(prompt).toContain("Use bounded one-shot GitHub metadata checks only when needed");
     expect(prompt).toContain("known failed required checks");
     expect(prompt).not.toContain("failed or pending checks");
@@ -445,6 +458,9 @@ describe("kanbanScheduler", () => {
       "Review/PR gate: open or update the PR, capture bounded one-shot PR/check metadata",
     );
     expect(prompt).toContain("Do not wait/poll solely for hosted remote CI");
+    expect(prompt).toContain(
+      "pending hosted checks may be app-owned async hygiene when local-CI-sufficient policy applies",
+    );
     expect(prompt).toContain("overrides safe auto-merge for this run");
     expect(prompt).toContain("Deploy/release gate: terminalize as needs-operator");
     expect(prompt).toContain("before a deployment-triggering merge or any deploy/release action");

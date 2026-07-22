@@ -31,6 +31,8 @@ DONE_SUBSTATES = {"done evidence pending", "complete", "closed", "done"}
 REVIEW_LANES = {"review/pr", "review", "pr"}
 SUCCESSFUL_CHECK_CONCLUSIONS = {"success", "skipped", "neutral"}
 PENDING_CHECK_STATUSES = {"queued", "requested", "waiting", "pending", "in_progress", "in progress"}
+ASYNC_REMOTE_CI_STATES = {"pending", "unavailable"}
+FAILED_REMOTE_CI_STATES = {"failed", "failure", "error"}
 OPEN_TASK_STATUSES = {"🟡 Not started", "🟡 In progress", "🔴 Blocked", "🔵 Proposed"}
 
 
@@ -213,21 +215,85 @@ def load_pr_metadata(path: Path | None) -> list[PrState]:
     return [parse_pr_item(item) for item in items]
 
 
-def kanban_has_active_remote_ci_pending(raw: dict[str, Any]) -> bool:
+def kanban_has_active_remote_ci_state(raw: dict[str, Any], states: set[str]) -> bool:
     remote_ci = raw.get("remoteCi")
     if not isinstance(remote_ci, dict) or not isinstance(remote_ci.get("activeRequests"), list):
         return False
     for request in remote_ci["activeRequests"]:
-        if isinstance(request, dict) and request.get("state") == "pending":
+        if not isinstance(request, dict):
+            continue
+        state = str(request.get("state") or "").strip().lower()
+        if state in states:
             return True
     return False
+
+
+def kanban_has_active_remote_ci_pending(raw: dict[str, Any]) -> bool:
+    return kanban_has_active_remote_ci_state(raw, {"pending"})
+
+
+def kanban_has_async_remote_ci_request(raw: dict[str, Any]) -> bool:
+    return kanban_has_active_remote_ci_state(raw, ASYNC_REMOTE_CI_STATES)
+
+
+def kanban_has_failed_remote_ci_request(raw: dict[str, Any]) -> bool:
+    return kanban_has_active_remote_ci_state(raw, FAILED_REMOTE_CI_STATES)
+
+
+def kanban_has_selected_hitl_gate(raw: dict[str, Any]) -> bool:
+    gates = raw.get("hitlGates")
+    if not isinstance(gates, dict):
+        return False
+    return any(bool(gates.get(name)) for name in ("qaManualSmoke", "reviewPr", "deployRelease"))
+
+
+def contains_local_ci_sufficient_pass(text: str) -> bool:
+    return text_has(
+        r"\b(ci:local-full|local[- ]full|local ci|local validation|local build|build|validation)\b[^\n.;]{0,140}\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b|\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b[^\n.;]{0,140}\b(ci:local-full|local[- ]full|local ci|local validation|local build|build|validation)\b",
+        text,
+    )
+
+
+def contains_release_note_decision(text: str) -> bool:
+    return text_has(
+        r"\brelease[- ]note(?:s)?\b[^\n]{0,160}\b(fragment|decision|not required|required|added|present|recorded|validated|check(?:s)? passed)\b|\b(release[- ]notes?/unreleased/|Release notes:)\b",
+        text,
+    )
+
+
+def is_e0007_task_path(path: Path) -> bool:
+    task_dir = path.parent if path.name == "kanban.json" else path
+    epic_dir = task_dir.parent
+    return epic_dir.name.startswith("E0007-")
+
+
+def local_ci_sufficient_async_pending_allowed(
+    kanban_path: Path,
+    kanban_raw: dict[str, Any],
+    evidence_text: str,
+    checklist_text: str,
+) -> bool:
+    if not is_e0007_task_path(kanban_path):
+        return False
+    if kanban_has_selected_hitl_gate(kanban_raw):
+        return False
+    if kanban_has_failed_remote_ci_request(kanban_raw):
+        return False
+    if not kanban_has_async_remote_ci_request(kanban_raw):
+        return False
+    text = f"{evidence_text}\n{checklist_text}"
+    return (
+        contains_local_ci_sufficient_pass(text)
+        and contains_smoke_pass(text)
+        and contains_release_note_decision(text)
+    )
 
 
 def load_kanban_pr_metadata(path: Path) -> list[PrState]:
     raw = json.loads(path.read_text())
     if not isinstance(raw, dict) or not isinstance(raw.get("repositories"), list):
         return []
-    remote_pending_registered = kanban_has_active_remote_ci_pending(raw)
+    remote_pending_registered = kanban_has_async_remote_ci_request(raw)
     states: list[PrState] = []
     for repository in raw["repositories"]:
         if not isinstance(repository, dict) or not isinstance(repository.get("pullRequests"), list):
@@ -328,7 +394,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
 
     fields, kanban_text = parse_kanban_fields(kanban_path)
     kanban_raw = json.loads(kanban_text) if kanban_text.strip() else {}
-    remote_pending_registered = kanban_has_active_remote_ci_pending(kanban_raw) if isinstance(kanban_raw, dict) else False
+    remote_pending_registered = kanban_has_async_remote_ci_request(kanban_raw) if isinstance(kanban_raw, dict) else False
     checklist_text = checklist_path.read_text()
     all_text = f"{kanban_text}\n{checklist_text}"
     checklist_status = parse_checklist_status(checklist_path) or ""
@@ -344,6 +410,12 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     stop_reason = fields.get("stop reason", "")
     evidence_text = f"{evidence}\n{last_outcome}"
     scheduler_text = f"{run_state}\n{lane}\n{substate}\n{last_outcome}\n{stop_reason}\n{evidence}"
+    async_pending_checks_allowed = local_ci_sufficient_async_pending_allowed(
+        kanban_path,
+        kanban_raw if isinstance(kanban_raw, dict) else {},
+        evidence_text,
+        checklist_text,
+    )
     whats_left_text = extract_section(checklist_text, r"^##\s+👉?\s*What'?s?\s+left")
     active_requirement_text = f"{scheduler_text}\n{whats_left_text}"
 
@@ -375,11 +447,12 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             "failed",
             f"{label} has failing checks: {', '.join(pr.checks_failed)}",
         )
+        pending_checks = [] if async_pending_checks_allowed and not pr.checks_failed else pr.checks_pending
         add_if(
-            pr.checks_pending,
+            pending_checks,
             findings,
             "needs-operator",
-            f"{label} has pending checks: {', '.join(pr.checks_pending)}",
+            f"{label} has pending checks: {', '.join(pending_checks)}",
         )
         add_if(
             pr.open_unmerged,
@@ -409,7 +482,9 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
 
     pr_ref_present = contains_pr_ref(all_text) or bool(pr_states)
     pr_open_unmerged = any(pr.open_unmerged for pr in pr_states)
-    pr_pending = any(pr.checks_pending for pr in pr_states) or (contains_ci_pending(scheduler_text) and not remote_pending_registered)
+    pr_pending = (any(pr.checks_pending for pr in pr_states) and not async_pending_checks_allowed) or (
+        contains_ci_pending(scheduler_text) and not (remote_pending_registered or async_pending_checks_allowed)
+    )
     pr_failed = any(pr.checks_failed for pr in pr_states) or contains_ci_failure(scheduler_text)
     # Supplied PR metadata is authoritative for the live PR state. Scheduler
     # evidence may still mention a now-merged PR as previously open; do not

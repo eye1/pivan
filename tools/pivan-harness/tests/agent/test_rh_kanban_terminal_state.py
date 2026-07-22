@@ -369,6 +369,98 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertEqual(result.outcome, "needs-operator")
         self.assertTrue(any("Done evidence pending" in f.message for f in result.findings))
 
+    def test_local_ci_sufficient_registered_pending_pr_checks_are_async(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added; remote CI pending as registered asynchronous hygiene.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
+                remote_ci={
+                    "activeRequests": [{
+                        "requestId": "E0007-T999-repohub-gui-feature-abc123",
+                        "epicId": "E0007",
+                        "epicPath": "epics/E0007-repohub-gui",
+                        "taskId": "T999",
+                        "taskPath": "epics/E0007-repohub-gui/T999-fixture",
+                        "repository": {"label": "repohub-gui", "owner": "spletnik", "name": "repohub-gui"},
+                        "kind": "feature",
+                        "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
+                        "requiredChecks": ["Lint / Format / TS Build"],
+                        "targetBranch": "feature",
+                        "targetRef": "refs/heads/feature",
+                        "requiredSha": "abc123",
+                        "pullRequest": {"number": 12, "url": "https://github.com/spletnik/repohub-gui/pull/12"},
+                        "registeredAt": "2026-07-22T11:00:00Z",
+                        "state": "pending",
+                        "lastObservation": None,
+                    }],
+                    "runHistory": [],
+                },
+            )
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["Rust Tests"])]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_local_ci_sufficient_pending_pr_checks_need_registration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: not required — no operator-facing change.",
+                last_outcome="Hosted checks pending but no remote CI registration exists.",
+            )
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["Rust Tests"])]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("pending checks" in f.message for f in result.findings))
+
+    def test_local_ci_sufficient_does_not_hide_failed_pr_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added; remote CI pending as registered asynchronous hygiene.",
+                last_outcome="Local CI passed and release-note decision recorded.",
+                remote_ci={"activeRequests": [{"state": "pending"}], "runHistory": []},
+            )
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_failed=["Rust Tests"])]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "failed")
+        self.assertTrue(any("failing checks" in f.message for f in result.findings))
+
+    def test_local_ci_sufficient_open_pr_still_requires_merge_or_refusal_routing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="PR open",
+                run_state="needs-operator",
+                evidence="Local CI/build validation passed; final canonical smoke passed; Release notes: fragment added; remote CI pending as registered asynchronous hygiene; GitHub branch protection refused merge while checks are pending.",
+                last_outcome="Branch protection refusal recorded; no Pi wait loop.",
+                remote_ci={"activeRequests": [{"state": "pending"}], "runHistory": []},
+            )
+            pr = [mod.PrState(number="12", state="OPEN", merged=False, checks_pending=["Rust Tests"])]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("open/unmerged" in f.message for f in result.findings))
+        self.assertFalse(any("pending checks" in f.message for f in result.findings))
+
     def test_required_smoke_missing_fails(self):
         result = self.verify_task(
             checklist_status="✅ Done",
