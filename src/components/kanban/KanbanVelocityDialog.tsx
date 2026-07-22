@@ -83,17 +83,13 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
         <header className="kanban-velocity-header">
           <div>
             <p className="kanban-velocity-eyebrow">Kanban analytics</p>
-            <h2 id="kanban-velocity-title">Velocity</h2>
-            <p className="kanban-velocity-description">
-              Completed tasks by epic with median lead time across the selected workspace. Kanban
-              filters do not change this chart.
-            </p>
+            <h2 id="kanban-velocity-title">Velocity + Median Lead time</h2>
           </div>
           <button
             type="button"
             className="modal-close"
             onClick={onClose}
-            aria-label="Close Velocity"
+            aria-label="Close Velocity + Median Lead time"
           >
             ×
           </button>
