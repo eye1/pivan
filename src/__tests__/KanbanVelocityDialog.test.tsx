@@ -20,6 +20,7 @@ function velocityWorkspace() {
     epics: [
       makeEpicSummary({
         id: "E0007",
+        slug: "repohub-gui",
         tasks: [
           makeTaskSummary({
             id: "T001",
@@ -35,6 +36,7 @@ function velocityWorkspace() {
       }),
       makeEpicSummary({
         id: "E0001",
+        slug: "harness-improvements",
         tasks: [
           makeTaskSummary({
             id: "T003",
@@ -72,9 +74,14 @@ describe("KanbanVelocityDialog", () => {
     expect(screen.getByText("Last 30 days")).toBeTruthy();
     expect(screen.getByText("E0007")).toBeTruthy();
     expect(screen.getByText("E0001")).toBeTruthy();
+    expect(screen.getByTitle("E0007 — repohub-gui: 2 completed tasks")).toHaveTextContent("E0007");
+    expect(screen.getByTitle("E0001 — harness-improvements: 1 completed task")).toHaveAttribute(
+      "aria-label",
+      "E0001 — harness-improvements: 1 completed task",
+    );
     expect(
       screen.getByRole("button", {
-        name: /2 tasks completed .* E0007 1, E0001 1/,
+        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1/,
       }),
     ).toBeTruthy();
   });
@@ -92,7 +99,7 @@ describe("KanbanVelocityDialog", () => {
     );
     expect(
       screen.getByRole("button", {
-        name: /3 tasks completed .* E0007 2, E0001 1/,
+        name: /3 tasks completed .* E0007 — repohub-gui 2, E0001 — harness-improvements 1/,
       }),
     ).toBeTruthy();
   });
@@ -109,7 +116,7 @@ describe("KanbanVelocityDialog", () => {
     expect(screen.getByText("Last 30 days")).toBeTruthy();
     expect(
       screen.getByRole("button", {
-        name: /2 tasks completed .* E0007 1, E0001 1/,
+        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1/,
       }),
     ).toBeTruthy();
   });

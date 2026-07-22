@@ -3,11 +3,12 @@ import { deriveKanbanVelocity, describeVelocityBucket } from "../lib/kanbanVeloc
 import { makeEpicSummary, makeTaskSummary, makeWorkspaceSummary } from "./factories";
 
 describe("deriveKanbanVelocity", () => {
-  it("builds exactly 30 local daily buckets with zero filling and epic totals", () => {
+  it("builds exactly 30 local daily buckets with zero filling, epic totals, and slug detail", () => {
     const workspace = makeWorkspaceSummary({
       epics: [
         makeEpicSummary({
           id: "E0007",
+          slug: "repohub-gui",
           tasks: [
             makeTaskSummary({
               id: "T001",
@@ -23,6 +24,7 @@ describe("deriveKanbanVelocity", () => {
         }),
         makeEpicSummary({
           id: "E0001",
+          slug: "harness-improvements",
           tasks: [
             makeTaskSummary({
               id: "T003",
@@ -41,12 +43,27 @@ describe("deriveKanbanVelocity", () => {
     expect(model.buckets[model.buckets.length - 1]?.key).toBe("2026-07-21");
     expect(model.buckets.filter((bucket) => bucket.total === 0).length).toBeGreaterThan(20);
     expect(model.grandTotal).toBe(3);
-    expect(model.legend.map((entry) => [entry.epicId, entry.total])).toEqual([
-      ["E0007", 2],
-      ["E0001", 1],
+    expect(
+      model.legend.map((entry) => [
+        entry.epicId,
+        entry.epicLabel,
+        entry.epicSlug,
+        entry.epicDetailLabel,
+        entry.total,
+      ]),
+    ).toEqual([
+      ["E0007", "E0007", "repohub-gui", "E0007 — repohub-gui", 2],
+      ["E0001", "E0001", "harness-improvements", "E0001 — harness-improvements", 1],
     ]);
     expect(model.buckets.find((bucket) => bucket.key === "2026-07-20")?.segments).toEqual([
-      { epicId: "E0007", epicLabel: "E0007", count: 2, color: "#7c3aed" },
+      {
+        epicId: "E0007",
+        epicLabel: "E0007",
+        epicSlug: "repohub-gui",
+        epicDetailLabel: "E0007 — repohub-gui",
+        count: 2,
+        color: "#7c3aed",
+      },
     ]);
   });
 
@@ -94,6 +111,35 @@ describe("deriveKanbanVelocity", () => {
 
     expect(new Set(model.buckets.map((bucket) => bucket.key)).size).toBe(30);
     expect(model.buckets[model.buckets.length - 1]?.key).toBe("2026-03-10");
+  });
+
+  it("keeps slug detail optional while falling back to compact ID-only labels", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          id: "E0001",
+          slug: "   ",
+          tasks: [makeTaskSummary({ statusText: "✅ Done", completedAt: "2026-07-21T10:00:00" })],
+        }),
+        makeEpicSummary({
+          id: "E0002",
+          slug: "E0002",
+          tasks: [makeTaskSummary({ statusText: "✅ Done", completedAt: "2026-07-21T11:00:00" })],
+        }),
+      ],
+    });
+
+    const model = deriveKanbanVelocity(workspace, "daily", new Date(2026, 6, 21, 12, 0));
+
+    expect(
+      model.legend.map((entry) => [entry.epicLabel, entry.epicSlug, entry.epicDetailLabel]),
+    ).toEqual([
+      ["E0001", null, "E0001"],
+      ["E0002", "E0002", "E0002"],
+    ]);
+    expect(describeVelocityBucket(model.buckets[model.buckets.length - 1]!)).toContain(
+      "E0001 1, E0002 1",
+    );
   });
 
   it("omits ineligible, invalid, future, and out-of-range completions", () => {

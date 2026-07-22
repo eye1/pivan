@@ -963,6 +963,11 @@
   font-size: 0.82rem;
 }
 
+.kanban-velocity-legend-item:focus-visible {
+  outline: 3px solid var(--focus-ring, #4f8cff);
+  outline-offset: 2px;
+}
+
 .kanban-velocity-legend-item strong {
   margin-left: auto;
 }

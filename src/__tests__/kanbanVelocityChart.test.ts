@@ -9,6 +9,7 @@ function chartWorkspace() {
     epics: [
       makeEpicSummary({
         id: "E0007",
+        slug: "repohub-gui",
         tasks: [
           makeTaskSummary({
             id: "T001",
@@ -24,6 +25,7 @@ function chartWorkspace() {
       }),
       makeEpicSummary({
         id: "E0001",
+        slug: "harness-improvements",
         tasks: [
           makeTaskSummary({
             id: "T003",
@@ -80,7 +82,7 @@ describe("kanban velocity chart options", () => {
     );
   });
 
-  it("builds one stacked series per contributing epic with bucket-aligned counts", () => {
+  it("builds one stacked series per contributing epic with bucket-aligned counts and slug tooltip metadata", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
     const option = buildKanbanVelocityChartOption(model);
     const series = Array.isArray(option.series) ? option.series : [option.series];
@@ -92,15 +94,50 @@ describe("kanban velocity chart options", () => {
           name: "E0007",
           stack: "completed",
           type: "bar",
-          data: expect.arrayContaining([1]),
+          data: expect.arrayContaining([
+            expect.objectContaining({ value: 1, epicDetailLabel: "E0007 — repohub-gui" }),
+          ]),
         }),
         expect.objectContaining({
           name: "E0001",
           stack: "completed",
           type: "bar",
-          data: expect.arrayContaining([1]),
+          data: expect.arrayContaining([
+            expect.objectContaining({ value: 1, epicDetailLabel: "E0001 — harness-improvements" }),
+          ]),
         }),
       ]),
     );
+  });
+
+  it("formats chart hover details with compact bucket labels and epic slugs", () => {
+    const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
+    const option = buildKanbanVelocityChartOption(model);
+    const tooltip = option.tooltip as { formatter?: (params: unknown) => string };
+
+    expect(
+      tooltip.formatter?.([
+        {
+          axisValueLabel: "Jul 21",
+          marker: "● ",
+          seriesName: "E0007",
+          data: { value: 2, epicDetailLabel: "E0007 — repohub-gui" },
+        },
+        {
+          axisValueLabel: "Jul 21",
+          marker: "● ",
+          seriesName: "E0001",
+          data: { value: 0, epicDetailLabel: "E0001 — harness-improvements" },
+        },
+      ]),
+    ).toContain("E0007 — repohub-gui: 2");
+    expect(
+      tooltip.formatter?.([
+        {
+          axisValueLabel: "Jul 21",
+          data: { value: 0, epicDetailLabel: "E0001 — harness-improvements" },
+        },
+      ]),
+    ).toBe("Jul 21<br/>No completed tasks");
   });
 });

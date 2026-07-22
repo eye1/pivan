@@ -159,16 +159,30 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
           </div>
 
           <div className="kanban-velocity-legend" aria-label="Epic legend">
-            {model.legend.map((entry: KanbanVelocityLegendEntry) => (
-              <div className="kanban-velocity-legend-item" key={entry.epicId}>
-                <span className="kanban-velocity-swatch" style={{ background: entry.color }} />
-                <span>{entry.epicLabel}</span>
-                <strong>{entry.total}</strong>
-              </div>
-            ))}
+            {model.legend.map((entry: KanbanVelocityLegendEntry) => {
+              const detailLabel = formatVelocityLegendDetail(entry);
+              return (
+                <div
+                  className="kanban-velocity-legend-item"
+                  key={entry.epicId}
+                  tabIndex={0}
+                  title={detailLabel}
+                  aria-label={detailLabel}
+                >
+                  <span className="kanban-velocity-swatch" style={{ background: entry.color }} />
+                  <span>{entry.epicLabel}</span>
+                  <strong>{entry.total}</strong>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
     </div>
   );
+}
+
+function formatVelocityLegendDetail(entry: KanbanVelocityLegendEntry): string {
+  const countLabel = entry.total === 1 ? "1 completed task" : `${entry.total} completed tasks`;
+  return `${entry.epicDetailLabel}: ${countLabel}`;
 }

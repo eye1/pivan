@@ -5,6 +5,8 @@ export type KanbanVelocityMode = "daily" | "weekly";
 type KanbanVelocitySegment = {
   epicId: string;
   epicLabel: string;
+  epicSlug: string | null;
+  epicDetailLabel: string;
   count: number;
   color: string;
 };
@@ -20,6 +22,8 @@ export type KanbanVelocityBucket = {
 export type KanbanVelocityLegendEntry = {
   epicId: string;
   epicLabel: string;
+  epicSlug: string | null;
+  epicDetailLabel: string;
   color: string;
   total: number;
 };
@@ -64,11 +68,16 @@ export function deriveKanbanVelocity(
   const bucketByKey = new Map(buckets.map((bucket) => [bucket.key, bucket]));
   const epicTotals = new Map<string, number>();
   const epicLabels = new Map<string, string>();
+  const epicSlugs = new Map<string, string | null>();
+  const epicDetailLabels = new Map<string, string>();
   const epicColors = new Map<string, string>();
 
   (workspace?.epics ?? []).forEach((epic, epicIndex) => {
     const epicLabel = formatEpicLabel(epic);
+    const epicSlug = formatEpicSlug(epic);
     epicLabels.set(epic.id, epicLabel);
+    epicSlugs.set(epic.id, epicSlug);
+    epicDetailLabels.set(epic.id, formatEpicDetailLabel(epicLabel, epicSlug));
     epicColors.set(epic.id, VELOCITY_COLORS[epicIndex % VELOCITY_COLORS.length]);
 
     for (const task of epic.tasks) {
@@ -97,6 +106,8 @@ export function deriveKanbanVelocity(
       .map((epicId) => ({
         epicId,
         epicLabel: epicLabels.get(epicId) ?? epicId,
+        epicSlug: epicSlugs.get(epicId) ?? null,
+        epicDetailLabel: epicDetailLabels.get(epicId) ?? epicLabels.get(epicId) ?? epicId,
         count: bucket.counts.get(epicId) ?? 0,
         color: epicColors.get(epicId) ?? VELOCITY_COLORS[0],
       }))
@@ -114,6 +125,8 @@ export function deriveKanbanVelocity(
   const legend = contributingEpicIds.map((epicId) => ({
     epicId,
     epicLabel: epicLabels.get(epicId) ?? epicId,
+    epicSlug: epicSlugs.get(epicId) ?? null,
+    epicDetailLabel: epicDetailLabels.get(epicId) ?? epicLabels.get(epicId) ?? epicId,
     color: epicColors.get(epicId) ?? VELOCITY_COLORS[0],
     total: epicTotals.get(epicId) ?? 0,
   }));
@@ -124,7 +137,7 @@ export function deriveKanbanVelocity(
 
 export function describeVelocityBucket(bucket: KanbanVelocityBucket): string {
   const breakdown = bucket.segments.length
-    ? bucket.segments.map((segment) => `${segment.epicLabel} ${segment.count}`).join(", ")
+    ? bucket.segments.map((segment) => `${segment.epicDetailLabel} ${segment.count}`).join(", ")
     : "no epic completions";
   const taskLabel = bucket.total === 1 ? "task" : "tasks";
   return `${bucket.detailLabel}: ${bucket.total} ${taskLabel} completed — ${breakdown}`;
@@ -199,5 +212,15 @@ function formatLongDate(value: Date): string {
 }
 
 function formatEpicLabel(epic: EpicSummary): string {
-  return epic.id || epic.slug || "Unlabeled epic";
+  return epic.id || formatEpicSlug(epic) || "Unlabeled epic";
+}
+
+function formatEpicSlug(epic: EpicSummary): string | null {
+  const slug = epic.slug.trim();
+  return slug ? slug : null;
+}
+
+function formatEpicDetailLabel(epicLabel: string, epicSlug: string | null): string {
+  if (!epicSlug || epicSlug === epicLabel) return epicLabel;
+  return `${epicLabel} — ${epicSlug}`;
 }
