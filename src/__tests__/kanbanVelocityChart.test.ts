@@ -59,24 +59,24 @@ describe("kanban velocity chart options", () => {
     expect(model.buckets[0]?.key).toBe("2026-06-22");
     expect(model.buckets[model.buckets.length - 1]?.key).toBe("2026-07-21");
     expect(xAxisData(option)).toEqual(model.buckets.map((bucket) => bucket.label));
-    expect(firstDataZoomRange(option)).toEqual({ startValue: 16, endValue: 29 });
+    expect(firstDataZoomRange(option)).toEqual({ startValue: 9, endValue: 29 });
     expect(dataZoom(option)).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ startValue: 16, endValue: 29, type: "inside" }),
-        expect.objectContaining({ startValue: 16, endValue: 29, type: "slider" }),
+        expect.objectContaining({ startValue: 9, endValue: 29, type: "inside" }),
+        expect.objectContaining({ startValue: 9, endValue: 29, height: 12, type: "slider" }),
       ]),
     );
   });
 
-  it("defaults weekly mode to a trailing viewport that includes the current week", () => {
+  it("defaults weekly mode to all buckets while including the current week", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "weekly", new Date(2026, 6, 21, 12, 0));
     const option = buildKanbanVelocityChartOption(model);
 
     expect(model.buckets).toHaveLength(12);
     expect(model.buckets[model.buckets.length - 1]?.key).toBe("2026-07-20");
-    expect(firstDataZoomRange(option)).toEqual({ startValue: 4, endValue: 11 });
+    expect(firstDataZoomRange(option)).toEqual({ startValue: 0, endValue: 11 });
     expect(dataZoom(option)).toEqual(
-      expect.arrayContaining([expect.objectContaining({ startValue: 4, endValue: 11 })]),
+      expect.arrayContaining([expect.objectContaining({ startValue: 0, endValue: 11 })]),
     );
   });
 

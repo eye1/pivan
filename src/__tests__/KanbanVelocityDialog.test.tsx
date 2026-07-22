@@ -114,7 +114,7 @@ describe("KanbanVelocityDialog", () => {
     ).toBeTruthy();
   });
 
-  it("keeps the chart inside a discoverable scroll region with accessible bucket details", () => {
+  it("keeps the compact chart in the details region with accessible bucket details", () => {
     const { container } = render(
       <KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />,
     );
@@ -123,8 +123,8 @@ describe("KanbanVelocityDialog", () => {
     expect(scrollRegion).toHaveClass("kanban-velocity-body");
     expect(scrollRegion).toHaveAttribute("tabindex", "0");
     expect(
-      screen.getByText("Scroll inside this panel to review the full chart and epic legend."),
-    ).toBeTruthy();
+      screen.queryByText("Scroll inside this panel to review the full chart and epic legend."),
+    ).toBeNull();
     expect(screen.getByRole("img", { name: "Velocity stacked bar chart" })).toHaveAttribute(
       "data-latest-bucket-key",
       "2026-07-21",

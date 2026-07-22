@@ -102,10 +102,6 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
           aria-label="Velocity chart details"
           tabIndex={0}
         >
-          <p className="kanban-velocity-scroll-hint">
-            Scroll inside this panel to review the full chart and epic legend.
-          </p>
-
           <div className="kanban-velocity-controls" role="group" aria-label="Velocity range">
             <button
               type="button"

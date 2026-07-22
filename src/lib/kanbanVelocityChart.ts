@@ -8,8 +8,8 @@ type KanbanVelocityDataZoomRange = {
 };
 
 const DEFAULT_VISIBLE_BUCKETS: Record<KanbanVelocityModel["mode"], number> = {
-  daily: 14,
-  weekly: 8,
+  daily: 21,
+  weekly: 12,
 };
 
 function getKanbanVelocityDefaultDataZoomRange(
@@ -38,10 +38,10 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
     },
     color: model.legend.map((entry) => entry.color),
     grid: {
-      top: 26,
-      right: 18,
-      bottom: 92,
-      left: 46,
+      top: 18,
+      right: 14,
+      bottom: 62,
+      left: 40,
     },
     tooltip: {
       trigger: "axis",
@@ -52,9 +52,10 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
       type: "category",
       data: labels,
       axisLabel: {
-        interval: 0,
-        rotate: model.mode === "daily" ? 45 : 30,
-        hideOverlap: false,
+        interval: model.mode === "daily" ? 1 : 0,
+        rotate: model.mode === "daily" ? 34 : 18,
+        hideOverlap: true,
+        fontSize: 10,
       },
     },
     yAxis: {
@@ -77,8 +78,8 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
         type: "slider",
         xAxisIndex: 0,
         filterMode: "none",
-        height: 18,
-        bottom: 28,
+        height: 12,
+        bottom: 16,
         startValue: dataZoomRange.startValue,
         endValue: dataZoomRange.endValue,
       },
@@ -87,7 +88,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
       name: entry.epicLabel,
       type: "bar",
       stack: "completed",
-      barMaxWidth: 34,
+      barMaxWidth: 28,
       emphasis: { focus: "series" },
       itemStyle: { color: entry.color },
       data: model.buckets.map(
