@@ -39,8 +39,8 @@ function App() {
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
   const startupGate = useStartupGateState(workspace?.root);
-  const mainAppAllowed = Boolean(workspace) && (startupGate.ready || startupGate.continuedAnyway);
-  const showStartupReadiness = !workspace || (!startupGate.ready && !startupGate.continuedAnyway);
+  const mainAppAllowed = Boolean(workspace);
+  const showStartupReadiness = !workspace;
   const { sidebarWidth, workspaceLayoutRef, startSidebarResize } = useShellLayout();
 
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
