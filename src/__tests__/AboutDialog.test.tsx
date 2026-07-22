@@ -7,14 +7,11 @@ import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import type { AboutInfo } from "../services/about";
 import { captureStartupDiagnostics } from "../lib/startupDiagnostics";
 
-const { mockGetAboutInfo, mockGetMemorySnapshot, mockOpenWorkspacePath, mockOpenUrl } = vi.hoisted(
-  () => ({
-    mockGetAboutInfo: vi.fn(),
-    mockGetMemorySnapshot: vi.fn(),
-    mockOpenWorkspacePath: vi.fn(),
-    mockOpenUrl: vi.fn(),
-  }),
-);
+const { mockGetAboutInfo, mockGetMemorySnapshot, mockOpenWorkspacePath } = vi.hoisted(() => ({
+  mockGetAboutInfo: vi.fn(),
+  mockGetMemorySnapshot: vi.fn(),
+  mockOpenWorkspacePath: vi.fn(),
+}));
 
 vi.mock("../services/about", () => ({
   getAboutInfo: mockGetAboutInfo,
@@ -23,10 +20,6 @@ vi.mock("../services/about", () => ({
 vi.mock("../services/workspace", () => ({
   getMemorySnapshot: mockGetMemorySnapshot,
   openWorkspacePathInDefaultApp: mockOpenWorkspacePath,
-}));
-
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openUrl: mockOpenUrl,
 }));
 
 const appCssSource = readAppCssWithImports();
@@ -216,27 +209,20 @@ describe("AboutDialog", () => {
     expect(screen.getByText("Copied memory export")).toBeTruthy();
   });
 
-  it("opens repo support links and local diagnostic paths", async () => {
+  it("opens Release notes from the Links section", async () => {
     renderAboutDialog();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
-    fireEvent.click(screen.getByRole("button", { name: "GitHub repo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Latest release" }));
-    fireEvent.click(screen.getByRole("button", { name: "Overview doc" }));
-    fireEvent.click(screen.getByRole("button", { name: "Release notes" }));
-    fireEvent.click(screen.getByRole("button", { name: "Workspace folder" }));
+    expect(screen.queryByRole("button", { name: "GitHub repo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Latest release" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Overview doc" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Workspace folder" })).toBeNull();
 
-    expect(mockOpenUrl).toHaveBeenCalledWith("https://github.com/OWNER/repohub-gui");
-    expect(mockOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/OWNER/repohub-gui/releases/latest",
-    );
-    expect(mockOpenWorkspacePath).toHaveBeenCalledWith(
-      "/application support/repositories/repohub-gui/docs/pivan-overview.md",
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Release notes" }));
+
     expect(mockOpenWorkspacePath).toHaveBeenCalledWith(
       "/application support/repositories/repohub-gui/RELEASE_NOTES.md",
     );
-    expect(mockOpenWorkspacePath).toHaveBeenCalledWith("/ws");
   });
 
   it("keeps the existing close actions in a sticky footer", () => {

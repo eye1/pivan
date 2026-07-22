@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { getAboutInfo, type AboutInfo } from "../services/about";
 import { getMemorySnapshot, openWorkspacePathInDefaultApp } from "../services/workspace";
 import { getLatestStartupDiagnostics } from "../lib/startupDiagnostics";
@@ -13,9 +12,6 @@ import { getWebviewOriginIdentity } from "../lib/webviewOrigin";
 import type { StartupReadinessWarning } from "../lib/startupReadiness";
 import { useAppSelector } from "../store/hooks";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
-
-const REPO_URL = "https://github.com/OWNER/repohub-gui";
-const LATEST_RELEASE_URL = "https://github.com/OWNER/repohub-gui/releases/latest";
 
 const APP_SHORTCUTS = [
   { keys: "⌘1", action: "Toggle Sidebar Tasks" },
@@ -158,7 +154,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     void openWorkspacePathInDefaultApp(path);
   }
 
-  const docsPath = repoPath ? `${repoPath}/docs/pivan-overview.md` : null;
   const releaseNotesPath = repoPath ? `${repoPath}/RELEASE_NOTES.md` : null;
 
   useModalEscapeClose(onClose);
@@ -267,36 +262,10 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <div className="about-link-row">
             <button
               className="secondary-button compact-button"
-              onClick={() => void openUrl(REPO_URL)}
-            >
-              GitHub repo
-            </button>
-            <button
-              className="secondary-button compact-button"
-              onClick={() => void openUrl(LATEST_RELEASE_URL)}
-            >
-              Latest release
-            </button>
-            <button
-              className="secondary-button compact-button"
-              disabled={!docsPath}
-              onClick={() => openLocalPath(docsPath)}
-            >
-              Overview doc
-            </button>
-            <button
-              className="secondary-button compact-button"
               disabled={!releaseNotesPath}
               onClick={() => openLocalPath(releaseNotesPath)}
             >
               Release notes
-            </button>
-            <button
-              className="secondary-button compact-button"
-              disabled={!aboutInfo?.workspaceRoot}
-              onClick={() => openLocalPath(aboutInfo?.workspaceRoot)}
-            >
-              Workspace folder
             </button>
           </div>
         </section>
