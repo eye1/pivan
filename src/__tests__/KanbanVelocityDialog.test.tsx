@@ -72,7 +72,7 @@ describe("KanbanVelocityDialog", () => {
   it("renders daily velocity totals, lead-time summary, legend, and accessible bucket details by default", () => {
     render(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
 
-    expect(screen.getByRole("dialog", { name: "Velocity" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Velocity + Median Lead time" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Last 30 days")).toBeTruthy();
     expect(screen.getByText(/Median lead time 1 d · 3 samples · 0 excluded/)).toBeTruthy();
@@ -196,7 +196,7 @@ describe("KanbanVelocityDialog", () => {
       <KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Close Velocity" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close Velocity + Median Lead time" }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
