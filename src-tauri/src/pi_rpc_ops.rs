@@ -13,6 +13,8 @@ use crate::workspace_ops::current_workspace_root;
 
 const MAX_RPC_DIFF_PAYLOAD_BYTES: usize = 200 * 1024;
 const MAX_RESUME_SESSIONS: usize = 30;
+const PIVAN_TOOL_BOUNDARY_GUARD_SOURCE: &str =
+    include_str!("../../src/piExtensions/pivanToolBoundaryGuard.ts");
 
 // ── Public types ──
 
@@ -1173,7 +1175,7 @@ fn finalize_pending_file_edit(pending: PendingFileEdit) -> Result<PiRpcDiffPaylo
 
 // ── Spawn + event loop ──
 
-/// Spawn a pi session via native pi --mode rpc --no-extensions.
+/// Spawn a pi session via native pi --mode rpc --no-extensions with Pivan's explicit tool-boundary guard.
 pub(crate) fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
@@ -1187,17 +1189,25 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     // Resolve pi binary: try PATH first, then known nvm location
     let pi_bin = which_pi()?;
 
+    let guard_path = materialize_pivan_tool_boundary_guard()?;
+
     let mut command_args: Vec<String> = Vec::new();
     if let Some(path) = session_file_path.filter(|path| !path.trim().is_empty()) {
         command_args.push("--session".to_string());
         command_args.push(path.to_string());
     }
-    command_args.extend(pi_rpc_command_args().into_iter().map(str::to_string));
+    command_args.extend(pi_rpc_command_args(&guard_path));
+
+    let repositories_root = pivan_repositories_root();
+    let worktree_root = pivan_worktree_root();
 
     let mut command = Command::new(&pi_bin);
     command
         .args(&command_args)
         .env("PATH", pi_rpc_child_path())
+        .env("PIVAN_WORKSPACE_ROOT", &workspace_root)
+        .env("PIVAN_REPOSITORIES_ROOT", &repositories_root)
+        .env("PIVAN_WORKTREE_ROOT", &worktree_root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1219,8 +1229,14 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     Ok(())
 }
 
-fn pi_rpc_command_args() -> Vec<&'static str> {
-    vec!["--mode", "rpc", "--no-extensions"]
+fn pi_rpc_command_args(guard_path: &Path) -> Vec<String> {
+    vec![
+        "--mode".to_string(),
+        "rpc".to_string(),
+        "--no-extensions".to_string(),
+        "--extension".to_string(),
+        guard_path.to_string_lossy().to_string(),
+    ]
 }
 
 fn pi_rpc_child_path() -> String {
@@ -1228,7 +1244,51 @@ fn pi_rpc_child_path() -> String {
 }
 
 fn format_pi_spawn_error(error: std::io::Error) -> String {
-    format!("Failed to spawn pi --mode rpc --no-extensions: {error}")
+    format!("Failed to spawn pi --mode rpc --no-extensions --extension <pivan-tool-boundary-guard>: {error}")
+}
+
+fn materialize_pivan_tool_boundary_guard() -> Result<PathBuf, String> {
+    let guard_dir = pivan_app_support_root().join("pi-extensions");
+    fs::create_dir_all(&guard_dir).map_err(|error| {
+        format!(
+            "Failed to create Pivan Pi extension directory {}: {error}",
+            guard_dir.display()
+        )
+    })?;
+    let guard_path = guard_dir.join("pivan-tool-boundary-guard.ts");
+    match fs::read_to_string(&guard_path) {
+        Ok(existing) if existing == PIVAN_TOOL_BOUNDARY_GUARD_SOURCE => return Ok(guard_path),
+        _ => {}
+    }
+    fs::write(&guard_path, PIVAN_TOOL_BOUNDARY_GUARD_SOURCE).map_err(|error| {
+        format!(
+            "Failed to write Pivan Pi tool boundary guard {}: {error}",
+            guard_path.display()
+        )
+    })?;
+    Ok(guard_path)
+}
+
+fn pivan_app_support_root() -> PathBuf {
+    Path::new(&home_dir()).join("Library/Application Support/com.pivan.app")
+}
+
+fn pivan_repositories_root() -> PathBuf {
+    std::env::var_os("PIVAN_REPOSITORIES_ROOT")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| pivan_app_support_root().join("repositories"))
+}
+
+fn pivan_worktree_root() -> PathBuf {
+    std::env::var_os("PIVAN_WORKTREE_ROOT")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| pivan_app_support_root().join("worktrees"))
+}
+
+fn home_dir() -> String {
+    std::env::var("HOME").unwrap_or_else(|_| "/".to_string())
 }
 
 // ── Gap-closure helpers (file-based operations) ──
@@ -2991,10 +3051,18 @@ mod tests {
     }
 
     #[test]
-    fn pi_rpc_command_args_disable_extension_discovery() {
+    fn pi_rpc_command_args_disable_extension_discovery_and_load_pivan_guard() {
+        let guard_path = Path::new("/pivan/guard.ts");
+
         assert_eq!(
-            pi_rpc_command_args(),
-            vec!["--mode", "rpc", "--no-extensions"]
+            pi_rpc_command_args(guard_path),
+            vec![
+                "--mode".to_string(),
+                "rpc".to_string(),
+                "--no-extensions".to_string(),
+                "--extension".to_string(),
+                "/pivan/guard.ts".to_string(),
+            ]
         );
     }
 
@@ -3011,11 +3079,50 @@ mod tests {
     }
 
     #[test]
-    fn pi_spawn_error_names_plain_rpc_command() {
+    fn pivan_root_env_defaults_use_app_owned_roots() {
+        let _env_guard = env_guard();
+        let home = tempdir().unwrap();
+        let _home = HomeGuard::set(home.path());
+
+        assert_eq!(
+            pivan_repositories_root(),
+            home.path()
+                .join("Library/Application Support/com.pivan.app/repositories")
+        );
+        assert_eq!(
+            pivan_worktree_root(),
+            home.path()
+                .join("Library/Application Support/com.pivan.app/worktrees")
+        );
+    }
+
+    #[test]
+    fn materialize_pivan_tool_boundary_guard_writes_packaged_source() {
+        let _env_guard = env_guard();
+        let home = tempdir().unwrap();
+        let _home = HomeGuard::set(home.path());
+
+        let guard_path = materialize_pivan_tool_boundary_guard().unwrap();
+
+        assert_eq!(
+            guard_path,
+            home.path().join(
+                "Library/Application Support/com.pivan.app/pi-extensions/pivan-tool-boundary-guard.ts"
+            )
+        );
+        assert_eq!(
+            fs::read_to_string(guard_path).unwrap(),
+            PIVAN_TOOL_BOUNDARY_GUARD_SOURCE
+        );
+    }
+
+    #[test]
+    fn pi_spawn_error_names_guarded_rpc_command() {
         let message =
             format_pi_spawn_error(std::io::Error::new(std::io::ErrorKind::NotFound, "missing"));
 
-        assert!(message.contains("pi --mode rpc --no-extensions"));
+        assert!(message
+            .contains("pi --mode rpc --no-extensions --extension <pivan-tool-boundary-guard>"));
     }
 
     #[test]

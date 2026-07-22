@@ -1,0 +1,115 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  decideBashCommand,
+  decideToolCall,
+  extractPathCandidates,
+  resolveAllowedRoots,
+  type AllowedRoots,
+} from "../piExtensions/pivanToolBoundaryGuard";
+
+const roots: AllowedRoots = {
+  home: "/Users/eyeone",
+  workspaceRoot: "/Users/eyeone/IdeaProjects/km-repo-tasks",
+  repositoriesRoot: "/Users/eyeone/Library/Application Support/com.pivan.app/repositories",
+  worktreeRoot: "/Users/eyeone/Library/Application Support/com.pivan.app/worktrees",
+};
+
+describe("pivanToolBoundaryGuard", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("resolves selected workspace and Pivan-owned roots from the launch environment", () => {
+    vi.stubEnv("HOME", "/Users/eyeone");
+    vi.stubEnv("PIVAN_WORKSPACE_ROOT", "/Users/eyeone/IdeaProjects/km-repo-tasks");
+    vi.stubEnv(
+      "PIVAN_REPOSITORIES_ROOT",
+      "/Users/eyeone/Library/Application Support/com.pivan.app/repositories",
+    );
+    vi.stubEnv(
+      "PIVAN_WORKTREE_ROOT",
+      "/Users/eyeone/Library/Application Support/com.pivan.app/worktrees",
+    );
+
+    expect(resolveAllowedRoots({ cwd: "/tmp/ignored" })).toEqual(roots);
+  });
+
+  it("allows exact selected-workspace paths", () => {
+    expect(
+      decideToolCall("read", { path: "/Users/eyeone/IdeaProjects/km-repo-tasks/AGENTS.md" }, roots),
+    ).toEqual({
+      action: "allow",
+    });
+    expect(
+      decideBashCommand(
+        'rg -n -- "permission" "/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui"',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+  });
+
+  it("allows concrete canonical repository and task-worktree child paths under Application Support", () => {
+    expect(
+      decideBashCommand(
+        'git -C "/Users/eyeone/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t680-bound-pi-tool-access" status --short',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+    expect(
+      decideBashCommand(
+        'rg -n -- "pi_rpc_command_args" "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/repohub-gui/src-tauri/src/pi_rpc_ops.rs"',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+  });
+
+  it("blocks broad home, user, and application-support discovery roots", () => {
+    for (const command of [
+      'find "$HOME" -name repohub-gui',
+      'rg -n "token" /Users',
+      "ls ~/Library/Application\\ Support",
+    ]) {
+      const decision = decideBashCommand(command, roots);
+      expect(decision.action).toBe("block");
+      if (decision.action === "block") {
+        expect(decision.reason).toContain("Blocked by Pivan tool boundary");
+        expect(decision.reason).toContain(
+          "exact selected workspace, repository, or task-worktree path",
+        );
+      }
+    }
+  });
+
+  it("blocks privacy roots and common app-data categories for file tools", () => {
+    const blockedInputs = [
+      { toolName: "read", input: { path: "~/Library/Messages/chat.db" } },
+      { toolName: "find", input: { path: "/Users" } },
+      { toolName: "write", input: { path: "~/Library/Containers/com.apple.mail/out.txt" } },
+      { toolName: "ls", input: { root: "~/Library/Mobile Documents" } },
+    ];
+
+    for (const { toolName, input } of blockedInputs) {
+      expect(decideToolCall(toolName, input, roots).action).toBe("block");
+    }
+  });
+
+  it("blocks inline scripts that compute home paths before execution", () => {
+    const decision = decideBashCommand(
+      "python3 - <<'PY'\nfrom pathlib import Path\nprint(Path.home().rglob('*'))\nPY",
+      roots,
+    );
+
+    expect(decision.action).toBe("block");
+    if (decision.action === "block") expect(decision.matchedRoot).toBe("Path.home()");
+  });
+
+  it("extracts path-like strings defensively from grep/find/ls shapes", () => {
+    expect(extractPathCandidates("grep", { query: "token", path: "/Users" })).toEqual(["/Users"]);
+    expect(
+      extractPathCandidates("ls", {
+        paths: ["/Users/eyeone/IdeaProjects/km-repo-tasks", "~/Library"],
+      }),
+    ).toEqual(["/Users/eyeone/IdeaProjects/km-repo-tasks", "~/Library"]);
+  });
+});

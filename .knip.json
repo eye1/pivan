@@ -3,6 +3,7 @@
     "src/__tests__/factories/**",
     "src/__tests__/setup.ts",
     "src/__tests__/test-utils.tsx",
+    "src/piExtensions/pivanToolBoundaryGuard.ts",
     "src-tauri/target/**",
     "scripts/check-version-consistency.mjs",
     "scripts/dev_process_audit.mjs",

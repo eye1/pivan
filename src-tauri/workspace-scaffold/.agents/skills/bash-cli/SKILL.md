@@ -20,7 +20,7 @@ Use Bash/CLI freely for git, validation, searches, and one-off scripts, but make
 - Put `--` before user-supplied patterns or path-like values when the CLI supports it.
 - Keep broad output bounded: scoped paths, `rg -n`, `find ... -maxdepth`, `head`/`tail`, or redirect full logs to `tmp/` and summarize.
 
-**Filesystem search roots:** Search only an exact known root. Resolve repository/worktree paths from task state, `repos.md`, configured environment paths, or `pivan-harness task-worktree`; if unresolved, ask rather than scan. Never recursively search `/`, `/Users`, `$HOME`, `~/Library`, the whole Application Support directory, or another ancestor merely to discover a repository/worktree. Exact external roots remain valid.
+**Filesystem search roots:** Search only an exact known root. Resolve repository/worktree paths from task state, `repos.md`, configured environment paths, or `pivan-harness task-worktree`; if unresolved, ask rather than scan. Never recursively search `/`, `/Users`, `$HOME`, `~`, `~/Library`, `~/Library/Application Support`, Containers, Group Containers, iCloud/Mobile Documents, Mail, Messages, Photos, Safari, Contacts, Calendars, the whole Application Support directory, or another broad macOS app-data/privacy ancestor merely to discover a repository/worktree. Use exact selected workspace, canonical repository child, task-worktree, or task-local `tmp/` roots instead; exact external roots remain valid when the task explicitly supplies them.
 
 ## Large-output hotpaths
 

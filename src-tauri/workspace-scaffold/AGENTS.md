@@ -64,6 +64,10 @@ TNNN-slug/
 
 ## Working Conventions
 
+### Pi filesystem access boundary
+
+GUI-started Pi sessions run inside the Pivan macOS app. Avoid broad filesystem probes that can trigger macOS app-data/privacy prompts: do not read, list, search, write, or script against `/`, `/Users`, `$HOME`, `~`, `~/Library`, `~/Library/Application Support`, Containers, Group Containers, iCloud/Mobile Documents, Mail, Messages, Photos, Safari, Contacts, or Calendars roots. Use exact selected workspace, repository, task-worktree, or task-local `tmp/` paths from task state, `repos.md`, or `pivan-harness task-worktree`; if the root is not resolved, ask instead of discovering it by scanning ancestors.
+
 ### Operator override of Pivan-authored guidance
 
 For Pivan-authored prompts, skills, commands, and workspace-process guidance, the operator is the final authority. If an operator request conflicts with those rules, identify the conflict; if the override is not already explicit, ask for explicit override; record the override in task state when relevant; then proceed under the operator's direction. This does not bypass higher-priority model/provider/system/tool constraints, missing credentials/network, protected-branch safety gates, failed guardrails, or low-level harness implementation limits.
