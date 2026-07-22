@@ -32,6 +32,7 @@ These canonical task files are the task truth. Kanban is only operational state 
 
 Run-contract execution notes:
 {{executionNotesBlock}}
+- Visual-smoke evidence is incomplete until the agent inspects/reads the captured screenshot/PNG and records a concise visual analysis in task state and the PR/terminal handoff: what visible UI state the screenshot shows, which changed behavior or adjacent surface it verifies, and why it passes or fails. A screenshot path, local file, or PR asset link alone is incomplete evidence; non-visual/docs-only tasks may record `Screenshot: not applicable — <reason>` plus stronger textual evidence, and capture failures still require helper diagnostics plus an explicit accepted fallback/blocker.
 
 When opening or updating the task PR, include this backlink section so GitHub → task navigation is reliable:
 

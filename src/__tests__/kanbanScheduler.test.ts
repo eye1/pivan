@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { KanbanMetadata, TaskSummary } from "../types";
 import {
@@ -229,6 +230,29 @@ describe("kanbanScheduler", () => {
     );
     expect(prompt).toContain("command result, artifact path, and a bounded excerpt");
     expect(prompt).toContain("80 lines and 220 columns");
+  });
+
+  it("requires visual screenshot analysis in Kanban task-run prompts", () => {
+    const prompt = renderSingleCardDispatcherPrompt({
+      task: task(),
+      metadata: metadata(),
+      runId: "workflow-1",
+      deadline: "2026-06-05 10:30",
+    });
+    const scaffoldPrompt = readFileSync(
+      "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
+      "utf8",
+    );
+
+    for (const text of [prompt, scaffoldPrompt]) {
+      expect(text).toContain("inspects/reads the captured screenshot/PNG");
+      expect(text).toContain("records a concise visual analysis");
+      expect(text).toContain("what visible UI state the screenshot shows");
+      expect(text).toContain("why it passes or fails");
+      expect(text).toContain("A screenshot path, local file, or PR asset link alone is incomplete");
+      expect(text).toContain("Screenshot: not applicable — <reason>");
+      expect(text).toContain("capture failures still require helper diagnostics");
+    }
   });
 
   it("renders workspace-repo worktree preflight instructions in one-session prompts", () => {
