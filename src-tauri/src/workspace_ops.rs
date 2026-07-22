@@ -1916,6 +1916,69 @@ mod tests {
     }
 
     #[test]
+    fn test_search_workspace_files_preserves_sorting_limit_empty_and_skips() {
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        create_current_harness_root(workspace.path());
+        fs::write(workspace.path().join("b-match.txt"), "b").unwrap();
+        fs::write(workspace.path().join("a-match.txt"), "a").unwrap();
+        fs::write(workspace.path().join("other.txt"), "other").unwrap();
+        fs::create_dir_all(workspace.path().join("src")).unwrap();
+        fs::write(workspace.path().join("src/c-match.ts"), "c").unwrap();
+        fs::create_dir_all(workspace.path().join("node_modules")).unwrap();
+        fs::write(workspace.path().join("node_modules/aa-match.txt"), "skip").unwrap();
+        let workspace_root = workspace.path().canonicalize().unwrap();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &workspace_root);
+        set_runtime_workspace_root(workspace_root);
+
+        let results = search_workspace_files(" MATCH ".to_string(), Some(500)).unwrap();
+        let relative_paths = results
+            .iter()
+            .map(|result| result.relative_path.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            relative_paths,
+            vec!["a-match.txt", "b-match.txt", "src/c-match.ts"]
+        );
+
+        assert!(search_workspace_files("   ".to_string(), Some(10))
+            .unwrap()
+            .is_empty());
+
+        let clamped_results = search_workspace_files("match".to_string(), Some(0)).unwrap();
+        assert_eq!(clamped_results.len(), 1);
+        assert_eq!(clamped_results[0].relative_path, "a-match.txt");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_search_workspace_files_tolerates_unreadable_directory() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        create_current_harness_root(workspace.path());
+        fs::write(workspace.path().join("visible-match.txt"), "visible").unwrap();
+        let unreadable = workspace.path().join("unreadable");
+        fs::create_dir_all(&unreadable).unwrap();
+        fs::write(unreadable.join("hidden-match.txt"), "hidden").unwrap();
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
+        let workspace_root = workspace.path().canonicalize().unwrap();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &workspace_root);
+        set_runtime_workspace_root(workspace_root);
+
+        let result = search_workspace_files("match".to_string(), Some(10));
+
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o755)).unwrap();
+        let relative_paths = result
+            .unwrap()
+            .into_iter()
+            .map(|result| result.relative_path)
+            .collect::<Vec<_>>();
+        assert_eq!(relative_paths, vec!["visible-match.txt"]);
+    }
+
+    #[test]
     fn test_normalize_workspace_candidate_relative() {
         let workspace = Path::new("/home/user/workspace");
         assert_eq!(

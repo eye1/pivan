@@ -406,11 +406,15 @@ fn open_workspace_path_in_default_app(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn search_workspace_files(
+async fn search_workspace_files(
     query: String,
     limit: Option<usize>,
 ) -> Result<Vec<FileSearchResult>, String> {
-    workspace_ops::search_workspace_files(query, limit)
+    tauri::async_runtime::spawn_blocking(move || {
+        workspace_ops::search_workspace_files(query, limit)
+    })
+    .await
+    .map_err(|err| format!("workspace file search task failed: {err}"))?
 }
 
 #[tauri::command]
