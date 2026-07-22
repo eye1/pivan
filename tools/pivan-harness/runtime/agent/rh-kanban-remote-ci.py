@@ -277,6 +277,29 @@ def merge_commit_sha(item: dict[str, Any]) -> str | None:
     return first_nonempty(merge_commit)
 
 
+def existing_request_contract(
+    kanban_path: Path,
+    owner: str,
+    name: str,
+) -> tuple[dict[str, str | None], list[str]] | None:
+    metadata = json.loads(kanban_path.read_text())
+    remote_ci = metadata.get("remoteCi") if isinstance(metadata, dict) else None
+    active = remote_ci.get("activeRequests") if isinstance(remote_ci, dict) else None
+    for request in active if isinstance(active, list) else []:
+        repository = request.get("repository") if isinstance(request, dict) else None
+        workflow = request.get("workflow") if isinstance(request, dict) else None
+        if (
+            isinstance(repository, dict)
+            and repository.get("owner") == owner
+            and repository.get("name") == name
+            and isinstance(workflow, dict)
+            and any(workflow.get(key) for key in ("name", "path", "id"))
+        ):
+            checks = request.get("requiredChecks")
+            return dict(workflow), list(checks) if isinstance(checks, list) else []
+    return None
+
+
 def register_pr_json(args: argparse.Namespace) -> int:
     kanban_path = resolve_kanban(args.task)
     repo_path = Path(args.repo_path).resolve() if args.repo_path else None
@@ -292,14 +315,30 @@ def register_pr_json(args: argparse.Namespace) -> int:
             required_sha = merge_commit_sha(item)
         if not target_branch:
             raise SystemExit(f"missing {args.kind} branch in PR metadata for {item.get('url')}")
+        workflow = workflow_from_pr(item, repo_path)
+        required_checks = required_checks_from_pr(item)
+        if not any(workflow.values()):
+            existing_contract = existing_request_contract(kanban_path, owner, name)
+            if existing_contract is None:
+                outputs.append({
+                    "changed": False,
+                    "kanban": str(kanban_path),
+                    "repository": f"{owner}/{name}",
+                    "skipped": True,
+                    "reason": "workflow identity unavailable and repository is not enrolled",
+                })
+                continue
+            workflow, existing_checks = existing_contract
+            if not required_checks:
+                required_checks = existing_checks
         request = build_request(
             kanban_path=kanban_path,
             owner=owner,
             name=name,
             repo_label=args.repo_label,
             kind=args.kind,
-            workflow=workflow_from_pr(item, repo_path),
-            required_checks=required_checks_from_pr(item),
+            workflow=workflow,
+            required_checks=required_checks,
             target_branch=target_branch,
             target_ref=f"refs/heads/{target_branch}",
             required_sha=required_sha or "",

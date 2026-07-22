@@ -172,6 +172,51 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             )
             self.assertEqual(requests[0]["requiredChecks"], ["Lint / Format / TS Build"])
 
+    def test_base_registration_reuses_enrolled_contract_and_skips_unconfigured_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = self.make_task(root)
+            self.assertEqual(mod.main(self.register_args(task)), 0)
+            pr_json = root / "merged-prs.json"
+            pr_json.write_text(
+                json.dumps([
+                    {
+                        "number": 42,
+                        "url": "https://github.com/spletnik/repohub-gui/pull/42",
+                        "state": "MERGED",
+                        "baseRefName": "main",
+                        "mergeCommit": {"oid": "def456"},
+                        "statusCheckRollup": [],
+                    },
+                    {
+                        "number": 7,
+                        "url": "https://github.com/spletnik/km-repo-tasks/pull/7",
+                        "state": "MERGED",
+                        "baseRefName": "main",
+                        "mergeCommit": {"oid": "workspace789"},
+                        "statusCheckRollup": [],
+                    },
+                ]) + "\n"
+            )
+
+            self.assertEqual(
+                mod.main([
+                    "register-pr-json",
+                    "--task", str(task),
+                    "--pr-json", str(pr_json),
+                    "--kind", "base",
+                    "--registered-at", "2026-07-22T11:02:00Z",
+                ]),
+                0,
+            )
+            metadata = json.loads((task / "kanban.json").read_text())
+            requests = metadata["remoteCi"]["activeRequests"]
+            self.assertEqual(len(requests), 2)
+            self.assertEqual({request["repository"]["name"] for request in requests}, {"repohub-gui"})
+            base = next(request for request in requests if request["kind"] == "base")
+            self.assertEqual(base["workflow"]["name"], "CI")
+            self.assertEqual(base["requiredSha"], "def456")
+
     def test_observe_clears_exact_success_and_preserves_history(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
