@@ -355,6 +355,13 @@ export function WorkspaceSetupWizard({
       }),
     [checksBusy, piBusy, piReport, prerequisiteReport, setupState],
   );
+  const heroEyebrow = rememberedWorkspace ? "Workspace startup" : "First-run setup";
+  const heroTitle = rememberedWorkspace
+    ? "Opening your remembered Pivan workspace"
+    : "Set up Pivan in a few safe steps";
+  const heroDescription = rememberedWorkspace
+    ? "Pivan found your saved workspace selection. Review startup readiness for that root without choosing or reconnecting the workspace again."
+    : "Connect a compatible Pivan workspace repository, review local prerequisites, and confirm Pi is ready before starting an AI-backed Pivan session.";
 
   useEffect(() => {
     captureStartupDiagnostics(startupReadiness);
@@ -580,20 +587,23 @@ export function WorkspaceSetupWizard({
   return (
     <section
       className={`workspace-setup-wizard${continuedAnyway ? " startup-readiness-continued" : ""}`}
-      aria-label="Startup readiness setup wizard"
+      aria-label={
+        rememberedWorkspace
+          ? "Startup readiness for remembered workspace"
+          : "Startup readiness setup wizard"
+      }
     >
       <div className="workspace-setup-shell">
         <header className="workspace-setup-hero">
           <div>
-            <div className="workspace-setup-eyebrow">First-run setup</div>
-            <h1>Set up Pivan in a few safe steps</h1>
-            <p>
-              Connect a compatible Pivan workspace repository, review local prerequisites, and
-              confirm Pi is ready before starting an AI-backed Pivan session.
-            </p>
+            <div className="workspace-setup-eyebrow">{heroEyebrow}</div>
+            <h1>{heroTitle}</h1>
+            <p>{heroDescription}</p>
           </div>
-          <ol className="workspace-setup-steps" aria-label="Setup steps">
-            <li className="active">1 Workspace</li>
+          <ol className="workspace-setup-steps" aria-label="Startup readiness steps">
+            <li className="active">
+              {rememberedWorkspace ? "1 Workspace remembered" : "1 Workspace"}
+            </li>
             <li>2 Prerequisites</li>
             <li>3 Pi readiness</li>
           </ol>

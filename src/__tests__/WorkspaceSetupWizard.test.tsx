@@ -332,6 +332,13 @@ describe("WorkspaceSetupWizard", () => {
     await waitFor(() => expect(mockRunPrerequisiteChecks).toHaveBeenCalledWith("/workspace"));
 
     expect(screen.getByLabelText("Remembered workspace folder")).toHaveTextContent("/workspace");
+    expect(screen.getByLabelText("Startup readiness for remembered workspace")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Opening your remembered Pivan workspace" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/without choosing or reconnecting the workspace again/)).toBeTruthy();
+    expect(screen.queryByText("First-run setup")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Set up Pivan in a few safe steps" })).toBeNull();
     expect(screen.queryByRole("tablist", { name: "Workspace setup options" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Choose folder…" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Recheck selected folder" })).toBeNull();
@@ -358,6 +365,8 @@ describe("WorkspaceSetupWizard", () => {
     expect(await screen.findByLabelText("Startup blockers")).toBeTruthy();
     expect(screen.getByText("Startup blocker: Harness validation")).toBeTruthy();
     expect(screen.getByLabelText("Remembered workspace folder")).toHaveTextContent("/workspace");
+    expect(screen.queryByText("First-run setup")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Set up Pivan in a few safe steps" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Use this workspace" })).toBeNull();
     expect(screen.getByRole("button", { name: "Continue anyway for this launch" })).toBeTruthy();
   });
