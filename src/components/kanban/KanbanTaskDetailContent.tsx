@@ -1,5 +1,10 @@
 import type { ReactNode } from "react";
-import type { CiMonitorRecord, MultiRepoGitStatus, TaskSummary } from "../../types";
+import type {
+  CiMonitorRecord,
+  KanbanRemoteCiRequest,
+  MultiRepoGitStatus,
+  TaskSummary,
+} from "../../types";
 import type { KanbanCard } from "../../lib/kanbanBoard";
 import { buildKanbanAutonomyPolicy } from "../../lib/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../../lib/kanbanBranchPr";
@@ -33,6 +38,7 @@ export type KanbanTaskDetailContentProps = {
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
+  onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
   mode?: KanbanTaskDetailContentMode;
   className?: string;
 };
@@ -136,6 +142,7 @@ export function KanbanTaskDetailContent({
   liveCockpitSessionIds,
   localResumeSessionPath = null,
   ciMonitorRecord,
+  onRemoteCiRepair,
   mode = "kanban",
   className,
 }: KanbanTaskDetailContentProps) {
@@ -268,6 +275,74 @@ export function KanbanTaskDetailContent({
           <PullRequestEvidenceList repositoryRecords={branchPr.repositoryRecords} />
         ) : (
           <p className="kanban-branch-muted">No repository PR/CI metadata recorded.</p>
+        )}
+      </section>
+
+      <section className="kanban-detail-section" aria-label="Remote CI hygiene section">
+        <h3>Remote CI hygiene</h3>
+        {metadata?.remoteCi ? (
+          <div className="kanban-detail-stack">
+            {metadata.remoteCi.activeRequests.length ? (
+              <ul className="kanban-detail-list compact" aria-label="Active remote CI requests">
+                {metadata.remoteCi.activeRequests.map((request) => (
+                  <li key={request.requestId}>
+                    <strong>{request.kind}</strong> · {request.repository.owner}/
+                    {request.repository.name} · {request.workflow.name ?? request.workflow.path}
+                    <span className="kanban-branch-muted">
+                      {` · ${request.state} · ${request.targetRef}@${request.requiredSha.slice(0, 12)}`}
+                    </span>
+                    {request.lastObservation?.runUrl ? (
+                      <a
+                        className="kanban-pr-link"
+                        href={request.lastObservation.runUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Open run
+                      </a>
+                    ) : null}
+                    {(request.state === "failed" || request.state === "unavailable") &&
+                    onRemoteCiRepair ? (
+                      <button
+                        type="button"
+                        className="secondary-button compact-button"
+                        onClick={() => onRemoteCiRepair(task, request)}
+                      >
+                        Repair remote CI
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="kanban-branch-muted">No active remote CI requests.</p>
+            )}
+            {metadata.remoteCi.runHistory.length ? (
+              <ul className="kanban-detail-list compact" aria-label="Remote CI run history">
+                {metadata.remoteCi.runHistory.slice(-5).map((run, index) => (
+                  <li key={`${run.runId ?? "run"}:${run.observedAt}:${index}`}>
+                    {run.runUrl ? (
+                      <a
+                        className="kanban-pr-link"
+                        href={run.runUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Run {run.runId ?? "unknown"}
+                      </a>
+                    ) : (
+                      `Run ${run.runId ?? "unknown"}`
+                    )}
+                    <span className="kanban-branch-muted">
+                      {` · ${run.conclusion ?? run.status ?? "unknown"} · ${run.branch ?? "branch unknown"}@${run.headSha?.slice(0, 12) ?? "sha unknown"}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : (
+          <p className="kanban-branch-muted">No task-linked remote CI hygiene registered.</p>
         )}
       </section>
 

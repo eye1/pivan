@@ -149,9 +149,13 @@ def normalize_metadata(raw: Any) -> dict[str, Any]:
             "run pivan-harness kanban-json-validate for diagnostics"
         )
     expected = set(empty_metadata())
-    if set(raw) != expected:
+    optional = {"remoteCi"}
+    actual = set(raw)
+    missing = expected - actual
+    extra = actual - expected - optional
+    if missing or extra:
         raise SystemExit(
-            f"kanban.json schema drift: missing={sorted(expected-set(raw))}, extra={sorted(set(raw)-expected)}"
+            f"kanban.json schema drift: missing={sorted(missing)}, extra={sorted(extra)}"
         )
     metadata = dict(raw)
     metadata["repositories"] = [normalize_repository(item) for item in raw["repositories"]]

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CiMonitorRecord, MultiRepoGitStatus, TaskSummary, WorkspaceSummary } from "../types";
+import type {
+  CiMonitorRecord,
+  KanbanRemoteCiRequest,
+  MultiRepoGitStatus,
+  TaskSummary,
+  WorkspaceSummary,
+} from "../types";
 import {
   deriveKanbanCards,
   groupKanbanCardsByLane,
@@ -58,6 +64,7 @@ export function KanbanBoardPane({
   allReposGitStatus,
   liveCockpitSessionIds = [],
   ciMonitorRecordsByTaskPath = {},
+  onRemoteCiRepair,
   onFilterToolbarStateChange,
 }: {
   workspace: WorkspaceSummary | null;
@@ -70,6 +77,7 @@ export function KanbanBoardPane({
   allReposGitStatus?: MultiRepoGitStatus | null;
   liveCockpitSessionIds?: number[];
   ciMonitorRecordsByTaskPath?: Record<string, CiMonitorRecord>;
+  onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
 }) {
   const persistedFilters = useMemo(() => loadKanbanFilterPrefs(), []);
@@ -529,6 +537,7 @@ export function KanbanBoardPane({
             liveCockpitSessionIds={liveCockpitSessionIds}
             localResumeSessionPath={localResumeSessionPathForTask(detailCard.task.path)}
             ciMonitorRecord={ciMonitorRecordsByTaskPath[detailCard.task.path]}
+            onRemoteCiRepair={onRemoteCiRepair}
           />
         ) : null}
         {startDialogCard && onStartDispatcher ? (

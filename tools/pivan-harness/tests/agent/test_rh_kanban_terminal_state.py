@@ -65,6 +65,7 @@ def make_task(
     stop_reason="none",
     whats_left="- Continue.",
     repositories=None,
+    remote_ci=None,
 ) -> Path:
     v1 = root / "T999-fixture"
     v1.mkdir(parents=True)
@@ -78,6 +79,7 @@ def make_task(
                 "handoffNextAction": next_action,
                 "handoffEvidence": evidence,
                 "repositories": repositories or [],
+                **({"remoteCi": remote_ci} if remote_ci is not None else {}),
                 "scheduler": {
                     "runState": run_state,
                     "lastOutcome": last_outcome,
@@ -181,6 +183,53 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertEqual(result.outcome, "needs-operator")
         self.assertTrue(any("open/unmerged" in finding.message for finding in result.findings))
         self.assertTrue(any("pending or failed" in finding.message for finding in result.findings))
+
+    def test_merged_pr_with_registered_pending_remote_ci_is_close_eligible(self):
+        result = self.verify_task(
+            checklist_status="✅ Done",
+            progress="██████████ 100%",
+            lane="Done",
+            substate="Complete",
+            run_state="succeeded",
+            evidence="PR #12 merged; final canonical smoke passed.",
+            last_outcome="Task finalized; CI pending as registered asynchronous remote hygiene.",
+            repositories=[{
+                "name": "repohub-gui",
+                "baseBranch": "main",
+                "featureBranch": "feature",
+                "deployTarget": None,
+                "pullRequests": [{
+                    "number": 12,
+                    "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                    "state": "merged",
+                    "ci": "pending",
+                    "taskLink": "present",
+                }],
+            }],
+            remote_ci={
+                "activeRequests": [{
+                    "requestId": "E0007-T999-repohub-gui-feature-abc123",
+                    "epicId": "E0007",
+                    "epicPath": "epics/E0007-repohub-gui",
+                    "taskId": "T999",
+                    "taskPath": "epics/E0007-repohub-gui/T999-fixture",
+                    "repository": {"label": "repohub-gui", "owner": "spletnik", "name": "repohub-gui"},
+                    "kind": "feature",
+                    "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
+                    "requiredChecks": ["Lint / Format / TS Build"],
+                    "targetBranch": "feature",
+                    "targetRef": "refs/heads/feature",
+                    "requiredSha": "abc123",
+                    "pullRequest": {"number": 12, "url": "https://github.com/spletnik/repohub-gui/pull/12"},
+                    "registeredAt": "2026-07-22T11:00:00Z",
+                    "state": "pending",
+                    "lastObservation": None,
+                }],
+                "runHistory": [],
+            },
+        )
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
 
     def test_nested_failed_ci_preserves_failed_routing(self):
         result = self.verify_task(

@@ -113,6 +113,35 @@ class ValidationTests(unittest.TestCase):
     def test_canonical_schema_v1_is_valid(self):
         mod.validate(canonical(), profile="active")
 
+    def test_optional_remote_ci_domain_is_valid_and_backward_compatible(self):
+        mod.validate(canonical(), profile="active")
+        value = canonical(
+            remoteCi={
+                "activeRequests": [
+                    {
+                        "requestId": "E0007-T679-repohub-gui-feature-abc123",
+                        "epicId": "E0007",
+                        "epicPath": "epics/E0007-repohub-gui",
+                        "taskId": "T679",
+                        "taskPath": "epics/E0007-repohub-gui/T679-async-task-linked-remote-ci-hygiene",
+                        "repository": {"label": "repohub-gui", "owner": "spletnik", "name": "repohub-gui"},
+                        "kind": "feature",
+                        "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
+                        "requiredChecks": ["Lint / Format / TS Build"],
+                        "targetBranch": "feature",
+                        "targetRef": "refs/heads/feature",
+                        "requiredSha": "abc123",
+                        "pullRequest": {"number": 42, "url": "https://github.com/spletnik/repohub-gui/pull/42"},
+                        "registeredAt": "2026-07-22T11:00:00Z",
+                        "state": "pending",
+                        "lastObservation": None,
+                    }
+                ],
+                "runHistory": [],
+            }
+        )
+        mod.validate(value, profile="terminal")
+
     def test_run_is_read_only_and_reports_active_forward_compatibility(self):
         with tempfile.TemporaryDirectory() as tmp:
             version = Path(tmp)

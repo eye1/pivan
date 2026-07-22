@@ -1,4 +1,9 @@
-import type { CiMonitorRecord, MultiRepoGitStatus, TaskSummary } from "../../types";
+import type {
+  CiMonitorRecord,
+  KanbanRemoteCiRequest,
+  MultiRepoGitStatus,
+  TaskSummary,
+} from "../../types";
 import type { KanbanCard } from "../../lib/kanbanBoard";
 import type { ResumeDispatcherHandler, StartDispatcherHandler } from "./kanbanBoardUi";
 import { KanbanTaskDetailContent } from "./KanbanTaskDetailContent";
@@ -16,6 +21,7 @@ export function KanbanDetailRail({
   liveCockpitSessionIds,
   localResumeSessionPath,
   ciMonitorRecord,
+  onRemoteCiRepair,
 }: {
   card: KanbanCard;
   onClose: () => void;
@@ -30,6 +36,7 @@ export function KanbanDetailRail({
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
+  onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
 }) {
   const task = card.task;
 
@@ -66,6 +73,7 @@ export function KanbanDetailRail({
         liveCockpitSessionIds={liveCockpitSessionIds}
         localResumeSessionPath={localResumeSessionPath}
         ciMonitorRecord={ciMonitorRecord}
+        onRemoteCiRepair={onRemoteCiRepair}
       />
     </aside>
   );

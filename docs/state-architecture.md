@@ -72,7 +72,7 @@ Pi RPC, file-watcher, native git, and backend events write only domain/session f
 - `sessionsSlice` cockpit task path, diff selection/follow flag, checklist/trace/friction/plan content;
 - `piRpcSlice` connection, running, activity, active question, and error facts;
 - `diffRecordsSlice`, `workspaceSlice`, `tabsSlice` content refreshes, and `gitSlice` status/diff/native-sync facts;
-- `ciMonitorSlice` CI sweep and PR/workspace health snapshots.
+- `ciMonitorSlice` local Check/legacy PR facts and `remoteCiMonitorSlice` asynchronous task-linked remote-CI hygiene facts.
 
 User gestures own UI intent:
 
@@ -126,7 +126,8 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | `modal`       | Create/delete file-entry modal requests                                                                                                                                         | `src/store/slices/modalSlice.ts`                                                                       |
 | `piRpc`       | Pi RPC connection/running status, activity log, streaming text/thinking/tool/question/error state                                                                               | `src/store/slices/piRpcSlice.ts`, `src/store/selectors/piRpcSelectors.ts`                              |
 | `diffRecords` | Full before/after edit records keyed by id with session/path indexes                                                                                                            | `src/store/slices/diffRecordsSlice.ts`, `src/lib/diffRecords.ts`                                       |
-| `ciMonitor`   | CI monitor records by task path, workspace health snapshot, sweep status/error                                                                                                  | `src/store/slices/ciMonitorSlice.ts`, `src/store/selectors/ciMonitorSelectors.ts`                      |
+| `ciMonitor`   | Existing task PR records plus the local harness Check snapshot and local sweep status/error                                                                                     | `src/store/slices/ciMonitorSlice.ts`, `src/store/selectors/ciMonitorSelectors.ts`                      |
+| `remoteCiMonitor` | Independent asynchronous remote-CI hygiene snapshot, aggregate counts, and remote sweep/error lifecycle                                                                       | `src/store/slices/remoteCiMonitorSlice.ts`, `src/store/selectors/remoteCiMonitorSelectors.ts`          |
 
 ### Local-state boundary
 

@@ -27,6 +27,7 @@ import { useShellLayout } from "./hooks/useShellLayout";
 import { useAppLifecycle } from "./hooks/useAppLifecycle";
 import { useDevBridge } from "./hooks/useDevBridge";
 import { useCiFailureMonitor } from "./hooks/useCiFailureMonitor";
+import { useRemoteCiMonitor } from "./hooks/useRemoteCiMonitor";
 import { useStartupGateState } from "./hooks/useStartupGateState";
 
 function App() {
@@ -63,6 +64,7 @@ function App() {
   useAppLifecycle();
   useDevBridge();
   useCiFailureMonitor();
+  useRemoteCiMonitor();
 
   const startWindowDrag = (event: MouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;

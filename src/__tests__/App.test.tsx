@@ -217,6 +217,10 @@ vi.mock("../hooks/useCiFailureMonitor", () => ({
   useCiFailureMonitor: vi.fn(),
 }));
 
+vi.mock("../hooks/useRemoteCiMonitor", () => ({
+  useRemoteCiMonitor: vi.fn(),
+}));
+
 vi.mock("../hooks/usePanelResize", () => ({
   usePanelResize: () => ({
     startSidebarResize: vi.fn(),

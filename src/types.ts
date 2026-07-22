@@ -170,6 +170,78 @@ export type KanbanRepository = {
   pullRequests: KanbanPullRequest[];
 };
 
+export type KanbanRemoteCiCheck = {
+  name: string;
+  status: string | null;
+  conclusion: string | null;
+  detailsUrl: string | null;
+};
+
+export type KanbanRemoteCiRepository = {
+  label: string | null;
+  owner: string;
+  name: string;
+};
+
+export type KanbanRemoteCiWorkflow = {
+  name: string | null;
+  path: string | null;
+  id: string | null;
+};
+
+export type KanbanRemoteCiObservation = {
+  runId: number | null;
+  runUrl: string | null;
+  branch: string | null;
+  headSha: string | null;
+  status: string | null;
+  conclusion: string | null;
+  observedAt: string | null;
+  error: string | null;
+  checks: KanbanRemoteCiCheck[];
+};
+
+export type KanbanRemoteCiRequest = {
+  requestId: string;
+  epicId: string;
+  epicPath: string;
+  taskId: string;
+  taskPath: string;
+  repository: KanbanRemoteCiRepository;
+  kind: "feature" | "base";
+  workflow: KanbanRemoteCiWorkflow;
+  requiredChecks: string[];
+  targetBranch: string | null;
+  targetRef: string;
+  requiredSha: string;
+  pullRequest: { number: number | null; url: string | null } | null;
+  registeredAt: string;
+  state: "pending" | "failed" | "unavailable";
+  lastObservation: KanbanRemoteCiObservation | null;
+};
+
+export type KanbanRemoteCiRunHistory = {
+  runId: number | null;
+  attempt: number | null;
+  runUrl: string | null;
+  repository: KanbanRemoteCiRepository;
+  workflow: KanbanRemoteCiWorkflow;
+  branch: string | null;
+  headSha: string | null;
+  status: string | null;
+  conclusion: string | null;
+  observedAt: string;
+  requestIds: string[];
+  epicId: string;
+  taskId: string;
+  checks: KanbanRemoteCiCheck[];
+};
+
+export type KanbanRemoteCi = {
+  activeRequests: KanbanRemoteCiRequest[];
+  runHistory: KanbanRemoteCiRunHistory[];
+};
+
 type KanbanHistoricalExecutionEvidence = {
   field: string;
   value: unknown;
@@ -275,6 +347,20 @@ export type CiMonitorSnapshot = {
   workspaceHealth: WorkspaceCiMonitorRecord;
 };
 
+export type RemoteCiMonitorSnapshot = {
+  checkedAt: string;
+  workspaceRoot: string;
+  state: "passed" | "pending" | "failed" | "unavailable" | "unknown";
+  summary: string;
+  active: number;
+  resolved: number;
+  failed: number;
+  unavailable: number;
+  changedTasks: number;
+  raw: unknown;
+  error: string | null;
+};
+
 export type KanbanMetadata = {
   schemaVersion: 1;
   modeType: string | null;
@@ -301,6 +387,7 @@ export type KanbanMetadata = {
   scheduler: KanbanSchedulerMetadata | null;
   warnings: string[];
   historicalExecutionEvidence: KanbanHistoricalExecutionEvidence[];
+  remoteCi?: KanbanRemoteCi;
 };
 
 type TaskCreationState = "creating" | "finalized";

@@ -1,0 +1,660 @@
+#!/usr/bin/env python3
+"""Register task-linked asynchronous remote CI requests in an existing Kanban task.
+
+This helper is intentionally narrow: it only updates the optional top-level
+remoteCi domain of an already-existing kanban.json, writes only on meaningful
+registration changes, and leaves every lifecycle/lane/evidence field untouched.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+PR_URL_RE = re.compile(r"^https://github\.com/([^/]+)/([^/]+)/pull/(\d+)$")
+TIMESTAMP_RE = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$"
+
+
+def load_validator():
+    runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1]))
+    module_path = runtime_root / "agent" / "rh-kanban-json-validate.py"
+    spec = importlib.util.spec_from_file_location("rh_kanban_json_validate_for_remote_ci", module_path)
+    if spec is None or spec.loader is None:
+        raise SystemExit(f"could not load validator at {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def resolve_kanban(path: Path) -> Path:
+    if path.is_file():
+        if path.name != "kanban.json":
+            raise SystemExit(f"expected kanban.json or task directory, got {path}")
+        return path
+    candidate = path / "kanban.json"
+    if candidate.is_file():
+        return candidate
+    raise SystemExit(f"missing existing kanban.json under {path}; remote CI enrollment is Kanban-only")
+
+
+def task_identity(kanban_path: Path) -> tuple[str, str, str, str]:
+    task_dir = kanban_path.parent
+    epic_dir = task_dir.parent
+    task_id = task_dir.name.split("-", 1)[0]
+    epic_id = epic_dir.name.split("-", 1)[0]
+    if not task_id.startswith("T") or not epic_id.startswith("E"):
+        raise SystemExit(f"could not derive epic/task identity from {kanban_path}")
+    return epic_id, str(epic_dir), task_id, str(task_dir)
+
+
+def split_repository(value: str) -> tuple[str, str]:
+    parts = value.strip().split("/")
+    if len(parts) != 2 or not all(parts):
+        raise SystemExit("--repository must be owner/name")
+    return parts[0], parts[1]
+
+
+def repository_from_pr_url(url: str | None) -> tuple[str, str]:
+    match = PR_URL_RE.fullmatch((url or "").strip())
+    if not match:
+        raise SystemExit(f"PR URL is required to derive repository identity: {url!r}")
+    return match.group(1), match.group(2)
+
+
+def now_iso() -> str:
+    completed = subprocess.run(["date", "-u", "+%Y-%m-%dT%H:%M:%SZ"], text=True, stdout=subprocess.PIPE, check=False)
+    value = completed.stdout.strip()
+    return value or "1970-01-01T00:00:00Z"
+
+
+def deterministic_request_id(payload: dict[str, Any]) -> str:
+    stable = {
+        "epicId": payload["epicId"],
+        "taskId": payload["taskId"],
+        "repository": payload["repository"],
+        "kind": payload["kind"],
+        "workflow": payload["workflow"],
+        "requiredChecks": payload["requiredChecks"],
+        "targetRef": payload["targetRef"],
+        "requiredSha": payload["requiredSha"],
+        "pullRequest": payload["pullRequest"],
+    }
+    digest = hashlib.sha256(json.dumps(stable, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:16]
+    return f"{payload['epicId']}-{payload['taskId']}-{payload['repository']['owner']}-{payload['repository']['name']}-{payload['kind']}-{digest}"
+
+
+def normalize_request(args: argparse.Namespace, kanban_path: Path) -> dict[str, Any]:
+    epic_id, epic_path, task_id, task_path = task_identity(kanban_path)
+    owner, name = split_repository(args.repository)
+    return build_request(
+        kanban_path=kanban_path,
+        owner=owner,
+        name=name,
+        repo_label=args.repo_label,
+        kind=args.kind,
+        workflow={"name": args.workflow_name, "path": args.workflow_path, "id": args.workflow_id},
+        required_checks=sorted(set(args.required_check or [])),
+        target_branch=args.target_branch,
+        target_ref=args.target_ref,
+        required_sha=args.required_sha,
+        pull_request={"number": args.pr_number, "url": args.pr_url}
+        if args.pr_number is not None or args.pr_url is not None
+        else None,
+        registered_at=args.registered_at,
+        state=args.state,
+    )
+
+
+def build_request(
+    *,
+    kanban_path: Path,
+    owner: str,
+    name: str,
+    repo_label: str | None,
+    kind: str,
+    workflow: dict[str, str | None],
+    required_checks: list[str],
+    target_branch: str | None,
+    target_ref: str,
+    required_sha: str,
+    pull_request: dict[str, Any] | None,
+    registered_at: str,
+    state: str = "pending",
+) -> dict[str, Any]:
+    epic_id, epic_path, task_id, task_path = task_identity(kanban_path)
+    if not any(workflow.values()):
+        raise SystemExit("at least one workflow identity field is required")
+    if not required_sha.strip():
+        raise SystemExit("required SHA is missing; refusing to invent remote-CI coverage identity")
+    request = {
+        "requestId": "pending",
+        "epicId": epic_id,
+        "epicPath": epic_path,
+        "taskId": task_id,
+        "taskPath": task_path,
+        "repository": {"label": repo_label, "owner": owner, "name": name},
+        "kind": kind,
+        "workflow": workflow,
+        "requiredChecks": required_checks,
+        "targetBranch": target_branch,
+        "targetRef": target_ref,
+        "requiredSha": required_sha,
+        "pullRequest": pull_request,
+        "registeredAt": registered_at,
+        "state": state,
+        "lastObservation": None,
+    }
+    request["requestId"] = deterministic_request_id(request)
+    return request
+
+
+def atomic_write_if_changed(path: Path, original_text: str, metadata: dict[str, Any]) -> bool:
+    rendered = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
+    if rendered == original_text:
+        return False
+    current_text = path.read_text()
+    if current_text != original_text:
+        raise SystemExit(f"refusing to overwrite concurrently changed kanban.json: {path}")
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(rendered)
+        os.replace(tmp_name, path)
+    finally:
+        try:
+            os.unlink(tmp_name)
+        except FileNotFoundError:
+            pass
+    return True
+
+
+def upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any]:
+    original_text = kanban_path.read_text()
+    metadata = json.loads(original_text)
+    remote_ci = metadata.setdefault("remoteCi", {"activeRequests": [], "runHistory": []})
+    if set(remote_ci) != {"activeRequests", "runHistory"}:
+        raise SystemExit("existing remoteCi domain is malformed; run kanban-json-validate for diagnostics")
+    active = remote_ci["activeRequests"]
+    if not isinstance(active, list):
+        raise SystemExit("remoteCi.activeRequests must be an array")
+    for index, existing in enumerate(active):
+        if isinstance(existing, dict) and existing.get("requestId") == request["requestId"]:
+            merged = dict(existing)
+            # Preserve actionable failure/unavailable observation if the same request is re-registered.
+            for key in ("registeredAt", "lastObservation", "state"):
+                request[key] = merged.get(key, request[key])
+            active[index] = request
+            break
+    else:
+        active.append(request)
+    # Keep active requests stable for deterministic diffs.
+    active.sort(key=lambda item: item.get("requestId", "") if isinstance(item, dict) else "")
+    validator = load_validator()
+    validator.validate(metadata, profile="active")
+    changed = atomic_write_if_changed(kanban_path, original_text, metadata)
+    return {"changed": changed, "requestId": request["requestId"], "kanban": str(kanban_path)}
+
+
+def register(args: argparse.Namespace) -> int:
+    kanban_path = resolve_kanban(args.task)
+    request = normalize_request(args, kanban_path)
+    print(json.dumps(upsert_request(kanban_path, request), sort_keys=True))
+    return 0
+
+
+def pr_items(path: Path) -> list[dict[str, Any]]:
+    raw = json.loads(path.read_text())
+    items = raw if isinstance(raw, list) else [raw]
+    return [item for item in items if isinstance(item, dict)]
+
+
+def first_nonempty(*values: Any) -> str | None:
+    for value in values:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def check_items(item: dict[str, Any]) -> list[dict[str, Any]]:
+    raw = item.get("statusCheckRollup") or item.get("checks") or []
+    if isinstance(raw, dict):
+        raw = raw.get("nodes", [])
+    return [check for check in raw if isinstance(check, dict)] if isinstance(raw, list) else []
+
+
+def workflow_from_repo(repo_path: Path | None) -> dict[str, str | None]:
+    if repo_path is None:
+        return {"name": None, "path": None, "id": None}
+    workflow_root = repo_path / ".github" / "workflows"
+    if not workflow_root.is_dir():
+        return {"name": None, "path": None, "id": None}
+    for workflow_path in sorted([*workflow_root.glob("*.yml"), *workflow_root.glob("*.yaml")]):
+        name = None
+        try:
+            for line in workflow_path.read_text(encoding="utf-8").splitlines():
+                stripped = line.strip()
+                if stripped.startswith("name:"):
+                    name = stripped.split(":", 1)[1].strip().strip('"\'') or None
+                    break
+        except OSError:
+            pass
+        return {"name": name, "path": str(workflow_path.relative_to(repo_path)), "id": None}
+    return {"name": None, "path": None, "id": None}
+
+
+def workflow_from_pr(item: dict[str, Any], repo_path: Path | None) -> dict[str, str | None]:
+    for check in check_items(item):
+        workflow_name = first_nonempty(check.get("workflowName"), check.get("workflow"))
+        if workflow_name:
+            workflow = workflow_from_repo(repo_path)
+            workflow["name"] = workflow_name
+            return workflow
+    return workflow_from_repo(repo_path)
+
+
+def required_checks_from_pr(item: dict[str, Any]) -> list[str]:
+    names = []
+    for check in check_items(item):
+        name = first_nonempty(check.get("name"), check.get("context"), check.get("title"), check.get("workflowName"))
+        if name:
+            names.append(name)
+    return sorted(set(names))
+
+
+def merge_commit_sha(item: dict[str, Any]) -> str | None:
+    merge_commit = item.get("mergeCommit") or item.get("mergeCommitOid")
+    if isinstance(merge_commit, dict):
+        return first_nonempty(merge_commit.get("oid"), merge_commit.get("commitSha"), merge_commit.get("sha"))
+    return first_nonempty(merge_commit)
+
+
+def register_pr_json(args: argparse.Namespace) -> int:
+    kanban_path = resolve_kanban(args.task)
+    repo_path = Path(args.repo_path).resolve() if args.repo_path else None
+    outputs = []
+    for item in pr_items(args.pr_json):
+        owner, name = repository_from_pr_url(item.get("url"))
+        number = item.get("number") if isinstance(item.get("number"), int) else None
+        if args.kind == "feature":
+            target_branch = first_nonempty(item.get("headRefName"))
+            required_sha = first_nonempty(item.get("headRefOid"), item.get("headSha"))
+        else:
+            target_branch = first_nonempty(item.get("baseRefName"))
+            required_sha = merge_commit_sha(item)
+        if not target_branch:
+            raise SystemExit(f"missing {args.kind} branch in PR metadata for {item.get('url')}")
+        request = build_request(
+            kanban_path=kanban_path,
+            owner=owner,
+            name=name,
+            repo_label=args.repo_label,
+            kind=args.kind,
+            workflow=workflow_from_pr(item, repo_path),
+            required_checks=required_checks_from_pr(item),
+            target_branch=target_branch,
+            target_ref=f"refs/heads/{target_branch}",
+            required_sha=required_sha or "",
+            pull_request={"number": number, "url": item.get("url")},
+            registered_at=args.registered_at or now_iso(),
+            state=args.state,
+        )
+        outputs.append(upsert_request(kanban_path, request))
+    print(json.dumps(outputs if len(outputs) != 1 else outputs[0], sort_keys=True))
+    return 0
+
+
+
+SUCCESS_CONCLUSIONS = {"success", "skipped", "neutral"}
+FAILURE_CONCLUSIONS = {"failure", "failed", "timed_out", "cancelled", "action_required", "error"}
+PENDING_STATUSES = {"queued", "requested", "waiting", "pending", "in_progress", "in progress"}
+
+
+def gh_json(args: list[str]) -> Any:
+    completed = subprocess.run(
+        ["gh", *args],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"},
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(completed.stderr.strip() or completed.stdout.strip() or "gh command failed")
+    try:
+        return json.loads(completed.stdout or "null")
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"failed to parse gh JSON: {exc}") from exc
+
+
+def workflow_selector(workflow: dict[str, Any]) -> str | None:
+    return first_nonempty(workflow.get("path"), workflow.get("name"), workflow.get("id"))
+
+
+def run_head_sha(run: dict[str, Any]) -> str | None:
+    return first_nonempty(run.get("headSha"), run.get("head_sha"))
+
+
+def run_id(run: dict[str, Any]) -> int | None:
+    value = run.get("databaseId") or run.get("runNumber") or run.get("number")
+    return value if isinstance(value, int) else None
+
+
+def run_url(run: dict[str, Any]) -> str | None:
+    return first_nonempty(run.get("url"), run.get("htmlUrl"))
+
+
+def run_branch(run: dict[str, Any]) -> str | None:
+    return first_nonempty(run.get("headBranch"), run.get("branch"))
+
+
+def run_terminal_success(run: dict[str, Any]) -> bool:
+    status = str(run.get("status") or "").lower()
+    conclusion = str(run.get("conclusion") or "").lower()
+    return status == "completed" and conclusion in SUCCESS_CONCLUSIONS
+
+
+def run_terminal_failure(run: dict[str, Any]) -> bool:
+    status = str(run.get("status") or "").lower()
+    conclusion = str(run.get("conclusion") or "").lower()
+    return status == "completed" and conclusion in FAILURE_CONCLUSIONS
+
+
+def run_pending(run: dict[str, Any]) -> bool:
+    status = str(run.get("status") or "").lower()
+    return status in PENDING_STATUSES
+
+
+def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_checks: list[str]) -> list[dict[str, Any]]:
+    rid = run_id(run)
+    if rid is None:
+        return []
+    try:
+        data = gh_json(["run", "view", str(rid), "--repo", f"{repository['owner']}/{repository['name']}", "--json", "jobs"])
+    except RuntimeError:
+        return []
+    jobs = data.get("jobs", []) if isinstance(data, dict) else []
+    normalized = []
+    required = set(required_checks)
+    for job in jobs if isinstance(jobs, list) else []:
+        if not isinstance(job, dict):
+            continue
+        name = first_nonempty(job.get("name")) or "Unnamed job"
+        if required and name not in required:
+            continue
+        normalized.append({
+            "name": name,
+            "status": first_nonempty(job.get("status")),
+            "conclusion": first_nonempty(job.get("conclusion")),
+            "detailsUrl": first_nonempty(job.get("url"), job.get("htmlUrl")),
+        })
+    return normalized
+
+
+def required_checks_passed(checks: list[dict[str, Any]], required_checks: list[str], run: dict[str, Any]) -> bool:
+    if not required_checks:
+        return run_terminal_success(run)
+    by_name = {check["name"]: str(check.get("conclusion") or "").lower() for check in checks}
+    return all(by_name.get(name) in SUCCESS_CONCLUSIONS for name in required_checks)
+
+
+def base_sha_covered(repository: dict[str, Any], required_sha: str, head_sha: str) -> bool:
+    if required_sha == head_sha:
+        return True
+    data = gh_json([
+        "api",
+        f"repos/{repository['owner']}/{repository['name']}/compare/{required_sha}...{head_sha}",
+    ])
+    status = str(data.get("status") or "").lower() if isinstance(data, dict) else ""
+    return status in {"ahead", "identical"}
+
+
+def observation_from_run(request: dict[str, Any], run: dict[str, Any], checks: list[dict[str, Any]], error: str | None = None) -> dict[str, Any]:
+    return {
+        "runId": run_id(run),
+        "runUrl": run_url(run),
+        "branch": run_branch(run),
+        "headSha": run_head_sha(run),
+        "status": first_nonempty(run.get("status")),
+        "conclusion": first_nonempty(run.get("conclusion")),
+        "observedAt": now_iso(),
+        "error": error,
+        "checks": checks,
+    }
+
+
+def history_from_observation(request: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "runId": observation["runId"],
+        "attempt": None,
+        "runUrl": observation["runUrl"],
+        "repository": request["repository"],
+        "workflow": request["workflow"],
+        "branch": observation["branch"],
+        "headSha": observation["headSha"],
+        "status": observation["status"],
+        "conclusion": observation["conclusion"],
+        "observedAt": observation["observedAt"],
+        "requestIds": [request["requestId"]],
+        "epicId": request["epicId"],
+        "taskId": request["taskId"],
+        "checks": observation["checks"],
+    }
+
+
+def dedupe_history(history: list[dict[str, Any]], entry: dict[str, Any], cap: int = 20) -> list[dict[str, Any]]:
+    key = (entry.get("runId"), tuple(entry.get("requestIds") or []), entry.get("conclusion"), entry.get("status"))
+    retained = []
+    for item in history:
+        item_key = (item.get("runId"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"))
+        if item_key != key:
+            retained.append(item)
+    retained.append(entry)
+    if len(retained) <= cap:
+        return retained
+    failures = [item for item in retained if str(item.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS]
+    successes = [item for item in retained if str(item.get("conclusion") or "").lower() in SUCCESS_CONCLUSIONS]
+    keep = []
+    if failures:
+        keep.append(failures[-1])
+    if successes:
+        keep.append(successes[-1])
+    for item in retained:
+        if item not in keep:
+            keep.append(item)
+    return keep[-cap:]
+
+
+def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
+    workflow = workflow_selector(request["workflow"])
+    if not workflow:
+        raise RuntimeError("remote CI request has no workflow identity")
+    args = [
+        "run",
+        "list",
+        "--repo", f"{request['repository']['owner']}/{request['repository']['name']}",
+        "--workflow", workflow,
+        "--branch", request["targetBranch"] or request["targetRef"].rsplit("/", 1)[-1],
+        "--limit", "20",
+        "--json", "databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle",
+    ]
+    data = gh_json(args)
+    return data if isinstance(data, list) else []
+
+
+def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None, dict[str, Any] | None]:
+    # Returns action: success-cleared | retained | unchanged, updated request, optional history.
+    runs = candidate_runs(request)
+    pending_observation = None
+    failure_observation = None
+    coverage_errors = []
+    for run in runs:
+        if not isinstance(run, dict):
+            continue
+        head_sha = run_head_sha(run)
+        if request["kind"] == "feature":
+            covered = head_sha == request["requiredSha"]
+        else:
+            try:
+                covered = bool(head_sha) and base_sha_covered(request["repository"], request["requiredSha"], head_sha)
+            except RuntimeError as exc:
+                coverage_errors.append(str(exc))
+                covered = False
+        if not covered:
+            continue
+        checks = relevant_checks(request["repository"], run, request.get("requiredChecks") or [])
+        if run_terminal_success(run) and required_checks_passed(checks, request.get("requiredChecks") or [], run):
+            observation = observation_from_run(request, run, checks)
+            return "success-cleared", None, history_from_observation(request, observation)
+        if run_terminal_failure(run):
+            failure_observation = observation_from_run(request, run, checks)
+            break
+        if run_pending(run):
+            pending_observation = observation_from_run(request, run, checks)
+    updated = dict(request)
+    if failure_observation is not None:
+        updated["state"] = "failed"
+        updated["lastObservation"] = failure_observation
+        return "retained", updated, history_from_observation(request, failure_observation)
+    if pending_observation is not None:
+        updated["state"] = "pending"
+        updated["lastObservation"] = pending_observation
+        return ("unchanged" if updated == request else "retained"), updated, None
+    if coverage_errors:
+        updated["state"] = "unavailable"
+        updated["lastObservation"] = {
+            "runId": None,
+            "runUrl": None,
+            "branch": request.get("targetBranch"),
+            "headSha": None,
+            "status": None,
+            "conclusion": None,
+            "observedAt": now_iso(),
+            "error": coverage_errors[-1],
+            "checks": [],
+        }
+        return "retained", updated, None
+    return "unchanged", request, None
+
+
+def observe_kanban(path: Path) -> dict[str, Any]:
+    original = path.read_text()
+    metadata = json.loads(original)
+    remote_ci = metadata.get("remoteCi") if isinstance(metadata, dict) else None
+    if not isinstance(remote_ci, dict) or not isinstance(remote_ci.get("activeRequests"), list):
+        return {"path": str(path), "changed": False, "active": 0, "resolved": 0, "failed": 0, "unavailable": 0}
+    active = []
+    resolved = failed = unavailable = 0
+    history = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
+    for request in remote_ci["activeRequests"]:
+        if not isinstance(request, dict):
+            active.append(request)
+            continue
+        try:
+            action, updated, entry = observe_request(request)
+        except RuntimeError as exc:
+            updated = dict(request)
+            updated["state"] = "unavailable"
+            updated["lastObservation"] = {
+                "runId": None,
+                "runUrl": None,
+                "branch": request.get("targetBranch"),
+                "headSha": None,
+                "status": None,
+                "conclusion": None,
+                "observedAt": now_iso(),
+                "error": str(exc),
+                "checks": [],
+            }
+            action = "retained"
+            entry = None
+        if entry is not None:
+            history = dedupe_history(history, entry)
+        if action == "success-cleared":
+            resolved += 1
+            continue
+        assert updated is not None
+        if updated.get("state") == "failed":
+            failed += 1
+        if updated.get("state") == "unavailable":
+            unavailable += 1
+        active.append(updated)
+    remote_ci["activeRequests"] = active
+    remote_ci["runHistory"] = history
+    validator = load_validator()
+    validator.validate(metadata, profile="active")
+    changed = atomic_write_if_changed(path, original, metadata)
+    return {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable}
+
+
+def observe_workspace(args: argparse.Namespace) -> int:
+    root = args.workspace.resolve()
+    if not root.is_dir():
+        raise SystemExit(f"workspace root is not a directory: {root}")
+    results = [observe_kanban(path) for path in sorted(root.glob("epics/*/T*/kanban.json"))]
+    summary = {
+        "workspace": str(root),
+        "tasks": len(results),
+        "changed": sum(1 for item in results if item["changed"]),
+        "active": sum(item["active"] for item in results),
+        "resolved": sum(item["resolved"] for item in results),
+        "failed": sum(item["failed"] for item in results),
+        "unavailable": sum(item["unavailable"] for item in results),
+        "items": results,
+    }
+    print(json.dumps(summary, sort_keys=True))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    reg = sub.add_parser("register")
+    reg.add_argument("--task", type=Path, required=True)
+    reg.add_argument("--kind", choices=["feature", "base"], required=True)
+    reg.add_argument("--repo-label")
+    reg.add_argument("--repository", required=True, help="GitHub owner/name")
+    reg.add_argument("--workflow-name")
+    reg.add_argument("--workflow-path")
+    reg.add_argument("--workflow-id")
+    reg.add_argument("--required-check", action="append", default=[])
+    reg.add_argument("--target-branch")
+    reg.add_argument("--target-ref", required=True)
+    reg.add_argument("--required-sha", required=True)
+    reg.add_argument("--pr-number", type=int)
+    reg.add_argument("--pr-url")
+    reg.add_argument("--registered-at", required=True)
+    reg.add_argument("--state", choices=["pending", "failed", "unavailable"], default="pending")
+    reg.set_defaults(func=register)
+
+    pr = sub.add_parser("register-pr-json")
+    pr.add_argument("--task", type=Path, required=True)
+    pr.add_argument("--pr-json", type=Path, required=True)
+    pr.add_argument("--kind", choices=["feature", "base"], required=True)
+    pr.add_argument("--repo-label")
+    pr.add_argument("--repo-path")
+    pr.add_argument("--registered-at")
+    pr.add_argument("--state", choices=["pending", "failed", "unavailable"], default="pending")
+    pr.set_defaults(func=register_pr_json)
+
+    obs = sub.add_parser("observe")
+    obs.add_argument("--workspace", type=Path, required=True)
+    obs.set_defaults(func=observe_workspace)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

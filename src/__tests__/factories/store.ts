@@ -18,6 +18,7 @@ import { modalSlice } from "../../store/slices/modalSlice";
 import { piRpcSlice } from "../../store/slices/piRpcSlice";
 import { diffRecordsSlice } from "../../store/slices/diffRecordsSlice";
 import { ciMonitorSlice } from "../../store/slices/ciMonitorSlice";
+import { remoteCiMonitorSlice } from "../../store/slices/remoteCiMonitorSlice";
 import { networkAvailabilitySlice } from "../../store/slices/networkAvailabilitySlice";
 import type { RootState } from "../../store/store";
 
@@ -34,6 +35,7 @@ const ALL_REDUCERS = {
   piRpc: piRpcSlice.reducer,
   diffRecords: diffRecordsSlice.reducer,
   ciMonitor: ciMonitorSlice.reducer,
+  remoteCiMonitor: remoteCiMonitorSlice.reducer,
   networkAvailability: networkAvailabilitySlice.reducer,
 };
 

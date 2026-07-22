@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-task-pr.sh"
-FIELDS = "number,url,state,mergeStateStatus,headRefName,baseRefName,isDraft"
+FIELDS = "number,url,state,mergeStateStatus,headRefName,baseRefName,headRefOid,isDraft,statusCheckRollup"
 
 
 class TaskPrTest(unittest.TestCase):

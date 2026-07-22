@@ -311,6 +311,50 @@ def verify_checklist(ctx: FinalizeContext, result: FinalizeResult) -> bool:
     return True
 
 
+def pr_metadata_has_merged_pr(path: Path | None) -> bool:
+    if path is None or not path.is_file():
+        return False
+    try:
+        raw = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return False
+    items = raw if isinstance(raw, list) else [raw]
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        state = str(item.get("state") or "").upper()
+        if item.get("merged") is True or item.get("mergedAt") or item.get("mergeCommit") or state == "MERGED":
+            return True
+    return False
+
+
+def register_base_remote_ci(ctx: FinalizeContext, pr_json: Path | None, result: FinalizeResult) -> bool:
+    if ctx.kanban_path is None or not pr_metadata_has_merged_pr(pr_json):
+        return True
+    assert pr_json is not None
+    command = run_command(
+        ctx,
+        [
+            "python3",
+            runtime_script("agent/rh-kanban-remote-ci.py"),
+            "register-pr-json",
+            "--task",
+            str(ctx.version_dir),
+            "--pr-json",
+            str(pr_json),
+            "--kind",
+            "base",
+        ],
+    )
+    result.commands.append(command)
+    if command.returncode != 0:
+        detail = (command.stderr or command.stdout).strip() or "base remote CI registration failed"
+        result.blockers.append(detail)
+        return False
+    result.changed.append("registered base remote CI request")
+    return True
+
+
 def run_terminal_verifier(ctx: FinalizeContext, pr_json: Path | None, result: FinalizeResult) -> str | None:
     # The terminal verifier is a Kanban-state consistency check. Non-Kanban
     # finalization must not invoke it merely because optional PR metadata was
@@ -394,6 +438,11 @@ def finalize(
 
     if not verify_checklist(ctx, result):
         result.next_action = "Fix checklist schema/status, then rerun finalization."
+        return result
+
+    if not register_base_remote_ci(ctx, pr_json, result):
+        result.outcome = "failed"
+        result.next_action = "Fix PR merge metadata or remote-CI registration before finalization."
         return result
 
     terminal = run_terminal_verifier(ctx, pr_json, result)

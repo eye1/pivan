@@ -1,6 +1,6 @@
 # Kanban JSON schema v1
 
-`docs/kanban.schema.json` is the authoritative structural contract. Every task-version `kanban.json` has `schemaVersion: 1`, rejects unknown fields, uses JSON-native null/boolean/number values, and nests branch/deploy/PR state under `repositories[]`.
+`docs/kanban.schema.json` is the authoritative structural contract. Every task-version `kanban.json` has `schemaVersion: 1`, rejects unknown fields, uses JSON-native null/boolean/number values, and nests branch/deploy/PR state under `repositories[]`. Existing records may omit the optional top-level `remoteCi` domain; it is added only for eligible Kanban tasks that register asynchronous task-linked remote-CI hygiene.
 
 Validate a workspace, task subtree, or individual file with the stable read-only command:
 
@@ -34,6 +34,8 @@ Validation never writes task state. It prints bounded file, valid, warning, and 
 | `scheduler`                                            | GUI scheduler/transition                     | resume, board, terminal verifier           | null or an exact object; timestamps include timezone and request flags are booleans/null                |
 | `warnings[]`                                           | validators/parsers                           | detail/diagnostics                         | array of strings                                                                                        |
 | `historicalExecutionEvidence[]`                        | retained schema-v1 history                   | reviewers/audit only                       | exact `{field,value,reason}` records; active lifecycle tooling must not infer current state from them   |
+| `remoteCi.activeRequests[]`                            | PR handoff/finalizer/remote-CI worker        | terminal verifier, remote-CI worker/UI     | optional exact records for registered pending/failed/unavailable feature/base CI requests with task/epic/repo/workflow/ref/SHA provenance |
+| `remoteCi.runHistory[]`                                | remote-CI worker                             | remote-CI UI/repair prompts/audit          | optional bounded exact run evidence; success clears active requests but retains task-linked history     |
 
 ## Lifecycle-aware validation
 
@@ -68,4 +70,5 @@ Writers and prompts should still produce the canonical shape: store branch/deplo
 - Each PR record has an integer/null number, canonical GitHub PR URL/null, and nullable state, CI, and task-link evidence.
 - Multiple repositories and PRs are represented as separate typed records; delimiter-packed singular values are invalid.
 - Unknown fields, sentinel strings used in place of null, malformed URLs, and ambiguous prose fail validation rather than being interpreted.
-- `historicalExecutionEvidence` is retained read-only evidence and never substitutes for active repository, PR, scheduler, guardrail, or handoff state.
+- `historicalExecutionEvidence` is retained read-only evidence and never substitutes for active repository, PR, scheduler, guardrail, handoff, or remote-CI state.
+- `remoteCi` is optional and backward-compatible. When present, every active request carries machine-readable epic/task identity, repository owner/name, workflow identity, required check names, feature/base kind, target ref, required SHA, registration timestamp, state, and bounded last-observation details. Run history records retain explicit request/task/epic linkage and are pruned deterministically by the worker.

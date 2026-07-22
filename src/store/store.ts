@@ -11,6 +11,7 @@ import { modalSlice } from "./slices/modalSlice";
 import { piRpcSlice } from "./slices/piRpcSlice";
 import { diffRecordsSlice } from "./slices/diffRecordsSlice";
 import { ciMonitorSlice } from "./slices/ciMonitorSlice";
+import { remoteCiMonitorSlice } from "./slices/remoteCiMonitorSlice";
 import { networkAvailabilitySlice } from "./slices/networkAvailabilitySlice";
 import { actionLogMiddleware } from "./middleware/actionLog";
 import { uiProfilerMiddleware } from "./middleware/uiProfiler";
@@ -37,6 +38,7 @@ export const store = configureStore({
     piRpc: piRpcSlice.reducer,
     diffRecords: diffRecordsSlice.reducer,
     ciMonitor: ciMonitorSlice.reducer,
+    remoteCiMonitor: remoteCiMonitorSlice.reducer,
     networkAvailability: networkAvailabilitySlice.reducer,
   },
   middleware: (getDefaultMiddleware) => {

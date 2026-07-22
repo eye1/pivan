@@ -21,6 +21,7 @@ TOP_LEVEL_FIELDS = {
     "handoffResumePrompt", "handoffEvidence", "transitions", "pushback",
     "scheduler", "warnings", "historicalExecutionEvidence",
 }
+OPTIONAL_TOP_LEVEL_FIELDS = {"remoteCi"}
 ACTIVE_REPOSITORY_EXTRA_FIELDS = {
     "path", "repoPath", "worktree", "worktreePath", "baseRef", "baseRefName",
     "baseSha", "headRef", "headRefName", "headSha", "upstream",
@@ -103,7 +104,109 @@ def validate(
         ):
             raise ValidationError(f"{path} must be an ISO-8601 timestamp with timezone or null")
 
-    data = exact_object(data, TOP_LEVEL_FIELDS, "top-level")
+    def non_empty_string(value: Any, path: str) -> None:
+        if not isinstance(value, str) or not value.strip():
+            raise ValidationError(f"{path} must be a non-empty string")
+
+    def nullable_non_negative_int(value: Any, path: str) -> None:
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, int) or value < 0
+        ):
+            raise ValidationError(f"{path} must be a non-negative integer or null")
+
+    def remote_ci_repository(value: Any, path: str) -> None:
+        item = exact_object(value, {"label", "owner", "name"}, path)
+        nullable_string(item["label"], f"{path}.label")
+        non_empty_string(item["owner"], f"{path}.owner")
+        non_empty_string(item["name"], f"{path}.name")
+
+    def remote_ci_workflow(value: Any, path: str) -> None:
+        item = exact_object(value, {"name", "path", "id"}, path)
+        for key in ("name", "path", "id"):
+            nullable_string(item[key], f"{path}.{key}")
+        if not any(isinstance(item[key], str) and item[key].strip() for key in ("name", "path", "id")):
+            raise ValidationError(f"{path} must identify at least one workflow name, path, or id")
+
+    def remote_ci_check(value: Any, path: str) -> None:
+        item = exact_object(value, {"name", "status", "conclusion", "detailsUrl"}, path)
+        non_empty_string(item["name"], f"{path}.name")
+        for key in ("status", "conclusion", "detailsUrl"):
+            nullable_string(item[key], f"{path}.{key}")
+
+    def remote_ci_observation(value: Any, path: str) -> None:
+        item = exact_object(value, {"runId", "runUrl", "branch", "headSha", "status", "conclusion", "observedAt", "error", "checks"}, path)
+        nullable_non_negative_int(item["runId"], f"{path}.runId")
+        for key in ("runUrl", "branch", "headSha", "status", "conclusion", "error"):
+            nullable_string(item[key], f"{path}.{key}")
+        nullable_timestamp(item["observedAt"], f"{path}.observedAt")
+        if not isinstance(item["checks"], list):
+            raise ValidationError(f"{path}.checks must be an array")
+        for index, check in enumerate(item["checks"]):
+            remote_ci_check(check, f"{path}.checks[{index}]")
+
+    def validate_remote_ci(value: Any) -> None:
+        item = exact_object(value, {"activeRequests", "runHistory"}, "remoteCi")
+        if not isinstance(item["activeRequests"], list):
+            raise ValidationError("remoteCi.activeRequests must be an array")
+        if not isinstance(item["runHistory"], list):
+            raise ValidationError("remoteCi.runHistory must be an array")
+        seen_request_ids: set[str] = set()
+        for index, request in enumerate(item["activeRequests"]):
+            path = f"remoteCi.activeRequests[{index}]"
+            req = exact_object(request, {"requestId", "epicId", "epicPath", "taskId", "taskPath", "repository", "kind", "workflow", "requiredChecks", "targetBranch", "targetRef", "requiredSha", "pullRequest", "registeredAt", "state", "lastObservation"}, path)
+            for key in ("requestId", "epicId", "epicPath", "taskId", "taskPath", "targetRef", "requiredSha"):
+                non_empty_string(req[key], f"{path}.{key}")
+            if req["requestId"] in seen_request_ids:
+                raise ValidationError(f"duplicate remote CI requestId: {req['requestId']}")
+            seen_request_ids.add(req["requestId"])
+            if req["kind"] not in {"feature", "base"}:
+                raise ValidationError(f"{path}.kind must be feature or base")
+            if req["state"] not in {"pending", "failed", "unavailable"}:
+                raise ValidationError(f"{path}.state is invalid")
+            remote_ci_repository(req["repository"], f"{path}.repository")
+            remote_ci_workflow(req["workflow"], f"{path}.workflow")
+            string_array(req["requiredChecks"], f"{path}.requiredChecks")
+            nullable_string(req["targetBranch"], f"{path}.targetBranch")
+            nullable_timestamp(req["registeredAt"], f"{path}.registeredAt")
+            if req["registeredAt"] is None:
+                raise ValidationError(f"{path}.registeredAt must be an ISO-8601 timestamp")
+            if req["pullRequest"] is not None:
+                pr = exact_object(req["pullRequest"], {"number", "url"}, f"{path}.pullRequest")
+                if pr["number"] is not None and (isinstance(pr["number"], bool) or not isinstance(pr["number"], int) or pr["number"] < 1):
+                    raise ValidationError(f"{path}.pullRequest.number must be a positive integer or null")
+                nullable_string(pr["url"], f"{path}.pullRequest.url")
+            if req["lastObservation"] is not None:
+                remote_ci_observation(req["lastObservation"], f"{path}.lastObservation")
+        for index, history in enumerate(item["runHistory"]):
+            path = f"remoteCi.runHistory[{index}]"
+            run = exact_object(history, {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks"}, path)
+            nullable_non_negative_int(run["runId"], f"{path}.runId")
+            nullable_non_negative_int(run["attempt"], f"{path}.attempt")
+            for key in ("runUrl", "branch", "headSha", "status", "conclusion"):
+                nullable_string(run[key], f"{path}.{key}")
+            nullable_timestamp(run["observedAt"], f"{path}.observedAt")
+            if run["observedAt"] is None:
+                raise ValidationError(f"{path}.observedAt must be an ISO-8601 timestamp")
+            string_array(run["requestIds"], f"{path}.requestIds")
+            non_empty_string(run["epicId"], f"{path}.epicId")
+            non_empty_string(run["taskId"], f"{path}.taskId")
+            remote_ci_repository(run["repository"], f"{path}.repository")
+            remote_ci_workflow(run["workflow"], f"{path}.workflow")
+            if not isinstance(run["checks"], list):
+                raise ValidationError(f"{path}.checks must be an array")
+            for check_index, check in enumerate(run["checks"]):
+                remote_ci_check(check, f"{path}.checks[{check_index}]")
+
+    if not isinstance(data, dict):
+        data = exact_object(data, TOP_LEVEL_FIELDS, "top-level")
+    else:
+        actual_top = set(data)
+        missing_top = TOP_LEVEL_FIELDS - actual_top
+        extra_top = actual_top - TOP_LEVEL_FIELDS - OPTIONAL_TOP_LEVEL_FIELDS
+        if missing_top or extra_top:
+            raise ValidationError(
+                f"top-level schema drift: missing={sorted(missing_top)}, extra={sorted(extra_top)}"
+            )
     active_local_check = local_check_noise_policy and profile == "active"
 
     def active_extra_fields(
@@ -130,6 +233,9 @@ def validate(
     def active_json_object_or_array(value: Any, path: str) -> None:
         if not isinstance(value, (dict, list)):
             raise ValidationError(f"{path} active warning field must be an object or array")
+
+    if "remoteCi" in data:
+        validate_remote_ci(data["remoteCi"])
 
     if data["schemaVersion"] != SCHEMA_VERSION:
         raise ValidationError("schemaVersion must be 1")

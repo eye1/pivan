@@ -7,11 +7,16 @@ import type {
   KanbanRepository,
   KanbanSchedulerRunState,
   KanbanTransition,
+  KanbanRemoteCi,
+  KanbanRemoteCiCheck,
+  KanbanRemoteCiObservation,
+  KanbanRemoteCiRepository,
+  KanbanRemoteCiWorkflow,
   TaskSummary,
 } from "../types";
 import { normalizeSingleLine } from "./kanbanSchedulerPolicy";
 
-const KANBAN_KEYS = [
+const REQUIRED_KANBAN_KEYS = [
   "schemaVersion",
   "modeType",
   "autonomyLevel",
@@ -38,6 +43,7 @@ const KANBAN_KEYS = [
   "warnings",
   "historicalExecutionEvidence",
 ] as const;
+const OPTIONAL_KANBAN_KEYS = ["remoteCi"] as const;
 
 const REPOSITORY_KEYS = ["name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"];
 const PR_KEYS = ["number", "url", "state", "ci", "taskLink"];
@@ -73,6 +79,56 @@ const SCHEDULER_KEYS = [
   "lastOutcome",
 ];
 const HISTORICAL_KEYS = ["field", "value", "reason"];
+const REMOTE_CI_KEYS = ["activeRequests", "runHistory"];
+const REMOTE_CI_REPOSITORY_KEYS = ["label", "owner", "name"];
+const REMOTE_CI_WORKFLOW_KEYS = ["name", "path", "id"];
+const REMOTE_CI_CHECK_KEYS = ["name", "status", "conclusion", "detailsUrl"];
+const REMOTE_CI_OBSERVATION_KEYS = [
+  "runId",
+  "runUrl",
+  "branch",
+  "headSha",
+  "status",
+  "conclusion",
+  "observedAt",
+  "error",
+  "checks",
+];
+const REMOTE_CI_PULL_REQUEST_KEYS = ["number", "url"];
+const REMOTE_CI_REQUEST_KEYS = [
+  "requestId",
+  "epicId",
+  "epicPath",
+  "taskId",
+  "taskPath",
+  "repository",
+  "kind",
+  "workflow",
+  "requiredChecks",
+  "targetBranch",
+  "targetRef",
+  "requiredSha",
+  "pullRequest",
+  "registeredAt",
+  "state",
+  "lastObservation",
+];
+const REMOTE_CI_HISTORY_KEYS = [
+  "runId",
+  "attempt",
+  "runUrl",
+  "repository",
+  "workflow",
+  "branch",
+  "headSha",
+  "status",
+  "conclusion",
+  "observedAt",
+  "requestIds",
+  "epicId",
+  "taskId",
+  "checks",
+];
 const HITL_KEYS = ["qaManualSmoke", "reviewPr", "deployRelease"];
 
 const LANES = new Set<KanbanLane>([
@@ -209,6 +265,159 @@ function repository(value: unknown, path: string): KanbanRepository {
   };
 }
 
+function remoteCiRepository(value: unknown, path: string): KanbanRemoteCiRepository {
+  const item = record(value, path);
+  exactKeys(item, REMOTE_CI_REPOSITORY_KEYS, path);
+  return {
+    label: nullableString(item.label, `${path}.label`),
+    owner: typedString(item.owner, `${path}.owner`),
+    name: typedString(item.name, `${path}.name`),
+  };
+}
+
+function remoteCiWorkflow(value: unknown, path: string): KanbanRemoteCiWorkflow {
+  const item = record(value, path);
+  exactKeys(item, REMOTE_CI_WORKFLOW_KEYS, path);
+  return {
+    name: nullableString(item.name, `${path}.name`),
+    path: nullableString(item.path, `${path}.path`),
+    id: nullableString(item.id, `${path}.id`),
+  };
+}
+
+function remoteCiCheck(value: unknown, path: string): KanbanRemoteCiCheck {
+  const item = record(value, path);
+  exactKeys(item, REMOTE_CI_CHECK_KEYS, path);
+  return {
+    name: typedString(item.name, `${path}.name`),
+    status: nullableString(item.status, `${path}.status`),
+    conclusion: nullableString(item.conclusion, `${path}.conclusion`),
+    detailsUrl: nullableString(item.detailsUrl, `${path}.detailsUrl`),
+  };
+}
+
+function nullableNumber(value: unknown, path: string): number | null {
+  if (value === null) return null;
+  if (!Number.isInteger(value) || Number(value) < 0) {
+    throw new Error(`${path} must be a non-negative integer or null.`);
+  }
+  return Number(value);
+}
+
+function remoteCiObservation(value: unknown, path: string): KanbanRemoteCiObservation {
+  const item = record(value, path);
+  exactKeys(item, REMOTE_CI_OBSERVATION_KEYS, path);
+  if (!Array.isArray(item.checks)) throw new Error(`${path}.checks must be an array.`);
+  return {
+    runId: nullableNumber(item.runId, `${path}.runId`),
+    runUrl: nullableString(item.runUrl, `${path}.runUrl`),
+    branch: nullableString(item.branch, `${path}.branch`),
+    headSha: nullableString(item.headSha, `${path}.headSha`),
+    status: nullableString(item.status, `${path}.status`),
+    conclusion: nullableString(item.conclusion, `${path}.conclusion`),
+    observedAt: timestamp(item.observedAt, `${path}.observedAt`),
+    error: nullableString(item.error, `${path}.error`),
+    checks: item.checks.map((check, index) => remoteCiCheck(check, `${path}.checks[${index}]`)),
+  };
+}
+
+function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi {
+  const item = record(value, path);
+  exactKeys(item, REMOTE_CI_KEYS, path);
+  if (!Array.isArray(item.activeRequests))
+    throw new Error(`${path}.activeRequests must be an array.`);
+  if (!Array.isArray(item.runHistory)) throw new Error(`${path}.runHistory must be an array.`);
+  const activeRequests = item.activeRequests.map((entry, index) => {
+    const request = record(entry, `${path}.activeRequests[${index}]`);
+    exactKeys(request, REMOTE_CI_REQUEST_KEYS, `${path}.activeRequests[${index}]`);
+    if (!Array.isArray(request.requiredChecks))
+      throw new Error(`${path}.activeRequests[${index}].requiredChecks must be an array.`);
+    const pullRequest =
+      request.pullRequest === null
+        ? null
+        : record(request.pullRequest, `${path}.activeRequests[${index}].pullRequest`);
+    if (pullRequest)
+      exactKeys(
+        pullRequest,
+        REMOTE_CI_PULL_REQUEST_KEYS,
+        `${path}.activeRequests[${index}].pullRequest`,
+      );
+    if (request.kind !== "feature" && request.kind !== "base")
+      throw new Error(`${path}.activeRequests[${index}].kind is invalid.`);
+    if (!["pending", "failed", "unavailable"].includes(String(request.state)))
+      throw new Error(`${path}.activeRequests[${index}].state is invalid.`);
+    return {
+      requestId: typedString(request.requestId, `${path}.activeRequests[${index}].requestId`),
+      epicId: typedString(request.epicId, `${path}.activeRequests[${index}].epicId`),
+      epicPath: typedString(request.epicPath, `${path}.activeRequests[${index}].epicPath`),
+      taskId: typedString(request.taskId, `${path}.activeRequests[${index}].taskId`),
+      taskPath: typedString(request.taskPath, `${path}.activeRequests[${index}].taskPath`),
+      repository: remoteCiRepository(
+        request.repository,
+        `${path}.activeRequests[${index}].repository`,
+      ),
+      kind: request.kind as "feature" | "base",
+      workflow: remoteCiWorkflow(request.workflow, `${path}.activeRequests[${index}].workflow`),
+      requiredChecks: strings(
+        request.requiredChecks,
+        `${path}.activeRequests[${index}].requiredChecks`,
+      ),
+      targetBranch: nullableString(
+        request.targetBranch,
+        `${path}.activeRequests[${index}].targetBranch`,
+      ),
+      targetRef: typedString(request.targetRef, `${path}.activeRequests[${index}].targetRef`),
+      requiredSha: typedString(request.requiredSha, `${path}.activeRequests[${index}].requiredSha`),
+      pullRequest: pullRequest
+        ? {
+            number: pullRequest.number === null ? null : Number(pullRequest.number),
+            url: nullableString(
+              pullRequest.url,
+              `${path}.activeRequests[${index}].pullRequest.url`,
+            ),
+          }
+        : null,
+      registeredAt:
+        timestamp(request.registeredAt, `${path}.activeRequests[${index}].registeredAt`) ?? "",
+      state: request.state as "pending" | "failed" | "unavailable",
+      lastObservation:
+        request.lastObservation === null
+          ? null
+          : remoteCiObservation(
+              request.lastObservation,
+              `${path}.activeRequests[${index}].lastObservation`,
+            ),
+    };
+  });
+  const runHistory = item.runHistory.map((entry, index) => {
+    const history = record(entry, `${path}.runHistory[${index}]`);
+    exactKeys(history, REMOTE_CI_HISTORY_KEYS, `${path}.runHistory[${index}]`);
+    if (!Array.isArray(history.requestIds))
+      throw new Error(`${path}.runHistory[${index}].requestIds must be an array.`);
+    if (!Array.isArray(history.checks))
+      throw new Error(`${path}.runHistory[${index}].checks must be an array.`);
+    return {
+      runId: nullableNumber(history.runId, `${path}.runHistory[${index}].runId`),
+      attempt: nullableNumber(history.attempt, `${path}.runHistory[${index}].attempt`),
+      runUrl: nullableString(history.runUrl, `${path}.runHistory[${index}].runUrl`),
+      repository: remoteCiRepository(history.repository, `${path}.runHistory[${index}].repository`),
+      workflow: remoteCiWorkflow(history.workflow, `${path}.runHistory[${index}].workflow`),
+      branch: nullableString(history.branch, `${path}.runHistory[${index}].branch`),
+      headSha: nullableString(history.headSha, `${path}.runHistory[${index}].headSha`),
+      status: nullableString(history.status, `${path}.runHistory[${index}].status`),
+      conclusion: nullableString(history.conclusion, `${path}.runHistory[${index}].conclusion`),
+      observedAt: timestamp(history.observedAt, `${path}.runHistory[${index}].observedAt`) ?? "",
+      requestIds: strings(history.requestIds, `${path}.runHistory[${index}].requestIds`),
+      epicId: typedString(history.epicId, `${path}.runHistory[${index}].epicId`),
+      taskId: typedString(history.taskId, `${path}.runHistory[${index}].taskId`),
+      checks: history.checks.map((check, checkIndex) =>
+        remoteCiCheck(check, `${path}.runHistory[${index}].checks[${checkIndex}]`),
+      ),
+    };
+  });
+  return { activeRequests, runHistory };
+}
+
 function guardrail(value: unknown, path: string): KanbanGuardrail {
   const item = record(value, path);
   exactKeys(item, GUARDRAIL_KEYS, path);
@@ -248,7 +457,19 @@ function transition(value: unknown, path: string): KanbanTransition {
 
 function validateKanbanMetadata(value: unknown): KanbanMetadata {
   const item = record(value, "kanban.json");
-  exactKeys(item, KANBAN_KEYS, "kanban.json");
+  const missingTopLevel = (REQUIRED_KANBAN_KEYS as readonly string[]).filter(
+    (key) => !(key in item),
+  );
+  const topLevelExtra = Object.keys(item).filter(
+    (key) =>
+      !(REQUIRED_KANBAN_KEYS as readonly string[]).includes(key) &&
+      !(OPTIONAL_KANBAN_KEYS as readonly string[]).includes(key),
+  );
+  if (missingTopLevel.length || topLevelExtra.length) {
+    throw new Error(
+      `kanban.json schema mismatch (missing: ${missingTopLevel.join(", ") || "none"}; extra: ${topLevelExtra.join(", ") || "none"}).`,
+    );
+  }
   if (item.schemaVersion !== 1) throw new Error("kanban.json schemaVersion must be 1.");
   if (!LANES.has(item.currentLane as KanbanLane))
     throw new Error("kanban.json currentLane is invalid.");
@@ -421,6 +642,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
       : null,
     warnings: strings(item.warnings, "kanban.json.warnings"),
     historicalExecutionEvidence: historical,
+    ...(item.remoteCi === undefined ? {} : { remoteCi: remoteCi(item.remoteCi) }),
   };
 }
 

@@ -213,10 +213,21 @@ def load_pr_metadata(path: Path | None) -> list[PrState]:
     return [parse_pr_item(item) for item in items]
 
 
+def kanban_has_active_remote_ci_pending(raw: dict[str, Any]) -> bool:
+    remote_ci = raw.get("remoteCi")
+    if not isinstance(remote_ci, dict) or not isinstance(remote_ci.get("activeRequests"), list):
+        return False
+    for request in remote_ci["activeRequests"]:
+        if isinstance(request, dict) and request.get("state") == "pending":
+            return True
+    return False
+
+
 def load_kanban_pr_metadata(path: Path) -> list[PrState]:
     raw = json.loads(path.read_text())
     if not isinstance(raw, dict) or not isinstance(raw.get("repositories"), list):
         return []
+    remote_pending_registered = kanban_has_active_remote_ci_pending(raw)
     states: list[PrState] = []
     for repository in raw["repositories"]:
         if not isinstance(repository, dict) or not isinstance(repository.get("pullRequests"), list):
@@ -242,6 +253,8 @@ def load_kanban_pr_metadata(path: Path) -> list[PrState]:
             ci_norm = ci_text.strip().lower()
             ci_failed = ci_norm in {"failed", "failing", "failure", "red"} or contains_ci_failure(ci_text)
             ci_pending = ci_norm in {"pending", "queued", "running", "in progress", "waiting"} or contains_ci_pending(ci_text)
+            if remote_pending_registered and not ci_failed:
+                ci_pending = False
             states.append(
                 PrState(
                     number=str(item.get("number")) if item.get("number") is not None else None,
@@ -314,6 +327,8 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         pr_states = load_kanban_pr_metadata(kanban_path)
 
     fields, kanban_text = parse_kanban_fields(kanban_path)
+    kanban_raw = json.loads(kanban_text) if kanban_text.strip() else {}
+    remote_pending_registered = kanban_has_active_remote_ci_pending(kanban_raw) if isinstance(kanban_raw, dict) else False
     checklist_text = checklist_path.read_text()
     all_text = f"{kanban_text}\n{checklist_text}"
     checklist_status = parse_checklist_status(checklist_path) or ""
@@ -394,7 +409,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
 
     pr_ref_present = contains_pr_ref(all_text) or bool(pr_states)
     pr_open_unmerged = any(pr.open_unmerged for pr in pr_states)
-    pr_pending = any(pr.checks_pending for pr in pr_states) or contains_ci_pending(scheduler_text)
+    pr_pending = any(pr.checks_pending for pr in pr_states) or (contains_ci_pending(scheduler_text) and not remote_pending_registered)
     pr_failed = any(pr.checks_failed for pr in pr_states) or contains_ci_failure(scheduler_text)
     # Supplied PR metadata is authoritative for the live PR state. Scheduler
     # evidence may still mention a now-merged PR as previously open; do not

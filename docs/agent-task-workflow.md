@@ -153,7 +153,7 @@ The PR body should include:
 - release-note fragment or not-required rationale;
 - CI/check state and unresolved gates.
 
-Do not bypass protected branch rules, failed checks/guardrails, deployment/release gates, conflict resolution, or ambiguous scope decisions without operator approval. Before claiming close readiness, task state must include branch/base/worktree, commit SHA(s), PR URL/number, validation, smoke evidence, release-note decision, CI/check state, merge state, and cleanup status.
+Do not bypass protected branch rules, failed checks/guardrails, deployment/release gates, conflict resolution, or ambiguous scope decisions without operator approval. For eligible tasks that already have canonical `kanban.json`, PR handoff/finalization may register task-linked feature/base remote-CI requests. Registered pending remote CI may remain asynchronous after local validation/smoke and PR merge; known failures, open PRs, unregistered pending evidence, and all other gates remain blocking. Before claiming close readiness, task state must include branch/base/worktree, commit SHA(s), PR URL/number, validation, smoke evidence, release-note decision, CI/check state, merge state, registered remote hygiene state when applicable, and cleanup status.
 
 ## Cleanup pointers
 

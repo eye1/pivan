@@ -21,6 +21,7 @@ fn prompt_relative_path(id: &str) -> Option<&'static str> {
         "epic-assistant" => Some(".agents/prompts/epic-assistant.md"),
         "harness-sync-repair" => Some(".agents/prompts/harness-sync-repair.md"),
         "local-harness-check-repair" => Some(".agents/prompts/local-harness-check-repair.md"),
+        "remote-ci-repair" => Some(".agents/prompts/remote-ci-repair.md"),
         "kanban-dispatcher" => Some(".agents/prompts/kanban-dispatcher.md"),
         "kanban-preflight-resume" => Some(".agents/prompts/kanban-preflight-resume.md"),
         "kanban-running-resume" => Some(".agents/prompts/kanban-running-resume.md"),

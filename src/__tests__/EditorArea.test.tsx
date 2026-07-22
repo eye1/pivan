@@ -640,6 +640,7 @@ describe("EditorArea component", () => {
       "App Settings",
       "About Pivan",
       "workspace-ci-indicator",
+      "workspace-ci-indicator",
       "memory-indicator",
     ]);
 
@@ -682,16 +683,17 @@ describe("EditorArea component", () => {
 
     const aboutButton = screen.getByTitle("About Pivan");
     const statusGroup = aboutButton.parentElement?.nextElementSibling?.nextElementSibling;
-    const workspaceCiIndicator = container.querySelector(".workspace-ci-indicator");
+    const ciIndicators = container.querySelectorAll(".workspace-ci-indicator");
     const memoryIndicator = container.querySelector(".memory-indicator");
     const finalDivider = aboutButton.parentElement?.nextElementSibling;
 
-    expect(workspaceCiIndicator).toBeTruthy();
+    expect(ciIndicators).toHaveLength(2);
     expect(memoryIndicator).toBeTruthy();
     expect(finalDivider).toHaveClass("editor-toolbar-divider");
     expect(statusGroup).toHaveClass("editor-toolbar-group", "editor-toolbar-group--status");
-    expect(statusGroup?.children[0]).toBe(workspaceCiIndicator);
-    expect(statusGroup?.children[1]).toBe(memoryIndicator);
+    expect(statusGroup?.children[0]).toBe(ciIndicators[0]);
+    expect(statusGroup?.children[1]).toBe(ciIndicators[1]);
+    expect(statusGroup?.children[2]).toBe(memoryIndicator);
   });
 
   it("shows bounded refresh only for individual markdown file tabs", () => {

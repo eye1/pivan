@@ -10,6 +10,7 @@ mod memory_ops;
 mod pi_rpc_ops;
 mod prerequisite_ops;
 mod prompt_template_ops;
+mod remote_ci_ops;
 mod screenshot_ops;
 mod session_id_ops;
 pub mod single_instance;
@@ -30,6 +31,7 @@ use workspace_ops::current_workspace_root;
 
 pub(crate) type DictationState = std::sync::Mutex<dictation::DictationManager>;
 pub(crate) type CiMonitorSchedulerState = ci_monitor_ops::CiMonitorSchedulerState;
+pub(crate) type RemoteCiMonitorSchedulerState = remote_ci_ops::RemoteCiMonitorSchedulerState;
 pub(crate) type LocalCiHistoryState = Arc<LocalCiHistory>;
 
 fn main_window_state_flags() -> StateFlags {
@@ -640,6 +642,55 @@ fn stop_ci_monitor_scheduler(state: State<CiMonitorSchedulerState>) -> Result<()
     ci_monitor_ops::stop_scheduler(&state)
 }
 
+#[tauri::command]
+async fn query_remote_ci_monitor_snapshot(
+    request: remote_ci_ops::RemoteCiMonitorStartRequest,
+) -> Result<remote_ci_ops::RemoteCiMonitorSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        remote_ci_ops::query_remote_ci_monitor_snapshot(request)
+    })
+    .await
+    .map_err(|err| format!("Remote CI monitor snapshot job failed to join: {err}"))
+}
+
+#[tauri::command]
+fn start_remote_ci_monitor_scheduler(
+    app: AppHandle,
+    state: State<RemoteCiMonitorSchedulerState>,
+    request: remote_ci_ops::RemoteCiMonitorStartRequest,
+) -> Result<(), String> {
+    let (command_tx, command_rx) = remote_ci_ops::scheduler_channel();
+    let interval = remote_ci_ops::scheduler_interval(&request);
+    {
+        let mut scheduler = state
+            .lock()
+            .map_err(|err| format!("Failed to lock remote CI monitor scheduler: {err}"))?;
+        scheduler.replace(command_tx);
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        remote_ci_ops::run_remote_ci_monitor_scheduler(command_rx, interval, || {
+            let snapshot = remote_ci_ops::query_remote_ci_monitor_snapshot(request.clone());
+            let _ = app.emit("remote-ci-monitor:snapshot", snapshot);
+        });
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn request_remote_ci_monitor_run(
+    state: State<RemoteCiMonitorSchedulerState>,
+) -> Result<(), String> {
+    remote_ci_ops::request_scheduler_run(&state)
+}
+
+#[tauri::command]
+fn stop_remote_ci_monitor_scheduler(
+    state: State<RemoteCiMonitorSchedulerState>,
+) -> Result<(), String> {
+    remote_ci_ops::stop_scheduler(&state)
+}
+
 // ── Pi RPC commands ──
 
 fn pi_rpc_start_session_inner<R: Runtime>(
@@ -919,6 +970,7 @@ pub fn run() {
         .manage(SessionIdState::default())
         .manage(DictationState::default())
         .manage(CiMonitorSchedulerState::default())
+        .manage(RemoteCiMonitorSchedulerState::default())
         .manage(Arc::new(LocalCiHistory::default()))
         .manage(RpcGlobalState::new())
         .setup(|app| setup_app_runtime(app))
@@ -974,6 +1026,10 @@ pub fn run() {
             start_ci_monitor_scheduler,
             request_ci_monitor_run,
             stop_ci_monitor_scheduler,
+            query_remote_ci_monitor_snapshot,
+            start_remote_ci_monitor_scheduler,
+            request_remote_ci_monitor_run,
+            stop_remote_ci_monitor_scheduler,
             pi_rpc_start_session,
             pi_rpc_build_kanban_session_path,
             pi_rpc_get_available_models_snapshot,

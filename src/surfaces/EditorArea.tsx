@@ -33,7 +33,13 @@ import {
 } from "../store/slices/uiPrefsSlice";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
-import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
+import type {
+  AgentDiffTab,
+  EditRecord,
+  KanbanRemoteCiRequest,
+  MarkdownMode,
+  TaskSummary,
+} from "../types";
 import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
 import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
@@ -54,6 +60,7 @@ import {
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
+import { RemoteCiIndicator } from "../components/RemoteCiIndicator";
 import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
 import { relativeTime } from "../utils";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
@@ -68,6 +75,11 @@ import {
   selectCiMonitorRecordsByTaskPath,
   selectWorkspaceCiMonitorRecord,
 } from "../store/selectors/ciMonitorSelectors";
+import {
+  selectRemoteCiMonitorInFlight,
+  selectRemoteCiMonitorLastError,
+  selectRemoteCiMonitorSnapshot,
+} from "../store/selectors/remoteCiMonitorSelectors";
 import { onShowAbout } from "../services/about";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
@@ -78,6 +90,7 @@ import {
 import { buildWorkspaceEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../promptTemplates/harnessSyncRepairPrompt";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../promptTemplates/localHarnessCheckRepairPrompt";
+import { buildRemoteCiRepairPrompt } from "../promptTemplates/remoteCiRepairPrompt";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
@@ -275,6 +288,9 @@ export function EditorArea() {
   const ciMonitorInFlight = useAppSelector((s: RootState) => s.ciMonitor.inFlight);
   const ciMonitorLastSweepAt = useAppSelector((s: RootState) => s.ciMonitor.lastSweepAt);
   const ciMonitorLastError = useAppSelector((s: RootState) => s.ciMonitor.lastError);
+  const remoteCiMonitorSnapshot = useAppSelector(selectRemoteCiMonitorSnapshot);
+  const remoteCiMonitorInFlight = useAppSelector(selectRemoteCiMonitorInFlight);
+  const remoteCiMonitorLastError = useAppSelector(selectRemoteCiMonitorLastError);
 
   // Tabs — from Redux
   const activeTabId = useAppSelector(selectActiveTabId);
@@ -439,6 +455,32 @@ export function EditorArea() {
       openPiSession,
       workspaceRoot,
     ],
+  );
+
+  const startRemoteCiRepairPiSession = useCallback(
+    async (task: TaskSummary, request: KanbanRemoteCiRequest) => {
+      const prompt = await buildRemoteCiRepairPrompt({
+        workspaceRoot,
+        task,
+        request,
+        run:
+          task.kanban?.remoteCi?.runHistory
+            .filter((item) => item.requestIds.includes(request.requestId))
+            .slice(-1)[0] ?? null,
+      });
+      hideKanbanBoard();
+      dispatch(sidebarViewChanged("pi-sessions"));
+      dispatch(cockpitRailPanelSet("session"));
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      openPiSession({
+        showCockpit: true,
+        label: `Remote CI repair · ${task.id}`,
+        sessionName: `Remote CI repair · ${task.id}`,
+        initialPrompt: prompt,
+      });
+    },
+    [dispatch, hideKanbanBoard, openPiSession, workspaceRoot],
   );
 
   const startLocalHarnessCheckRepairPiSession = useCallback(
@@ -801,6 +843,11 @@ export function EditorArea() {
               record={workspaceCiMonitorRecord}
               onRequestRepairSession={handleLocalHarnessCheckRepairSession}
             />
+            <RemoteCiIndicator
+              snapshot={remoteCiMonitorSnapshot}
+              inFlight={remoteCiMonitorInFlight}
+              lastError={remoteCiMonitorLastError}
+            />
             <MemoryIndicator />
           </div>
         </div>
@@ -819,6 +866,9 @@ export function EditorArea() {
             onResumeDispatcher={resumeKanbanDispatcherForTask}
             liveCockpitSessionIds={liveCockpitSessionIds}
             ciMonitorRecordsByTaskPath={ciMonitorRecordsByTaskPath}
+            onRemoteCiRepair={(task, request) => {
+              void startRemoteCiRepairPiSession(task, request);
+            }}
             onFilterToolbarStateChange={handleKanbanFilterToolbarStateChange}
           />
         ) : activeTab ? (

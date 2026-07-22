@@ -20,6 +20,7 @@ COMMANDS = {
     "create-task-stub": "agent/rh-create-task-stub.py",
     "index-audit": "agent/rh-index-audit.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
+    "kanban-remote-ci": "agent/rh-kanban-remote-ci.py",
     "kanban-terminal-state": "agent/rh-kanban-terminal-state.py",
     "lock": "agent/rh-lock.py",
     "pi-session-friction-scan": "agent/rh-pi-session-friction-scan.py",

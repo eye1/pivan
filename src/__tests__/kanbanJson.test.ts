@@ -71,6 +71,63 @@ describe("kanban JSON schema v1", () => {
     });
   });
 
+  it("accepts optional task-linked remote CI requests and bounded run history", () => {
+    const metadata = makeKanbanMetadata({
+      remoteCi: {
+        activeRequests: [
+          {
+            requestId: "E0007-T679-repohub-gui-feature-abc123",
+            epicId: "E0007",
+            epicPath: "epics/E0007-repohub-gui",
+            taskId: "T679",
+            taskPath: "epics/E0007-repohub-gui/T679-async-task-linked-remote-ci-hygiene",
+            repository: { label: "repohub-gui", owner: "spletnik", name: "repohub-gui" },
+            kind: "feature",
+            workflow: { name: "CI", path: ".github/workflows/ci.yaml", id: null },
+            requiredChecks: ["Lint / Format / TS Build"],
+            targetBranch: "t679-async-task-linked-remote-ci-hygiene",
+            targetRef: "refs/heads/t679-async-task-linked-remote-ci-hygiene",
+            requiredSha: "abc123",
+            pullRequest: { number: 679, url: "https://github.com/spletnik/repohub-gui/pull/679" },
+            registeredAt: "2026-07-22T11:00:00Z",
+            state: "pending",
+            lastObservation: null,
+          },
+        ],
+        runHistory: [
+          {
+            runId: 12345,
+            attempt: 1,
+            runUrl: "https://github.com/spletnik/repohub-gui/actions/runs/12345",
+            repository: { label: "repohub-gui", owner: "spletnik", name: "repohub-gui" },
+            workflow: { name: "CI", path: ".github/workflows/ci.yaml", id: null },
+            branch: "main",
+            headSha: "def456",
+            status: "completed",
+            conclusion: "success",
+            observedAt: "2026-07-22T11:05:00Z",
+            requestIds: ["E0007-T679-repohub-gui-feature-abc123"],
+            epicId: "E0007",
+            taskId: "T679",
+            checks: [
+              {
+                name: "Lint / Format / TS Build",
+                status: "completed",
+                conclusion: "success",
+                detailsUrl: "https://example.test/check",
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    const rendered = stringifyKanbanMetadata(metadata);
+    expect(parseKanbanJsonContent(rendered)?.remoteCi?.activeRequests[0].requestId).toBe(
+      "E0007-T679-repohub-gui-feature-abc123",
+    );
+  });
+
   it("normalizes old two-field HITL metadata to deploy/release false", () => {
     const metadata = makeKanbanMetadata({
       hitlGates: { qaManualSmoke: false, reviewPr: true },

@@ -5,6 +5,7 @@ export type PromptTemplateId =
   | "epic-assistant"
   | "harness-sync-repair"
   | "local-harness-check-repair"
+  | "remote-ci-repair"
   | "kanban-dispatcher"
   | "kanban-preflight-resume"
   | "kanban-running-resume"

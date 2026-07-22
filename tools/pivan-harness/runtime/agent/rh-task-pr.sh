@@ -8,6 +8,7 @@ HEAD=""
 TITLE=""
 BODY=""
 BODY_FILE=""
+TASK_PATH=""
 DRAFT=0
 DRY_RUN=0
 VIEW_ONLY=0
@@ -29,6 +30,7 @@ Options:
   --title <title>       PR title for a new PR
   --body <text>         Inline PR body for a new PR
   --body-file <path>    PR body file; relative paths use the caller directory
+  --task <path>         Existing Pivan task folder/kanban.json for automatic feature remote-CI registration
   --draft               Create a draft PR
   --view-only           Only query existing PR metadata
   --dry-run             Print the commands without executing GitHub mutations
@@ -77,6 +79,11 @@ while [ $# -gt 0 ]; do
     --body-file)
       [ $# -ge 2 ] || fail "--body-file requires a value"
       BODY_FILE="$2"
+      shift
+      ;;
+    --task)
+      [ $# -ge 2 ] || fail "--task requires a value"
+      TASK_PATH="$2"
       shift
       ;;
     --draft) DRAFT=1 ;;
@@ -132,7 +139,7 @@ if [ -n "$BODY_FILE" ]; then
   esac
 fi
 
-PR_JSON_FIELDS="number,url,state,mergeStateStatus,headRefName,baseRefName,isDraft"
+PR_JSON_FIELDS="number,url,state,mergeStateStatus,headRefName,baseRefName,headRefOid,isDraft,statusCheckRollup"
 
 if [ "$DRY_RUN" -eq 1 ]; then
   info "Selected repository: $REPO"
@@ -160,15 +167,35 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 command -v gh >/dev/null 2>&1 || fail "gh is required but was not found in PATH"
+if [ -n "$TASK_PATH" ]; then
+  [ -e "$TASK_PATH" ] || fail "task path does not exist: $TASK_PATH"
+fi
 info "Selected repository: $REPO"
 info "Current git status (manual commit boundary check):"
 git -C "$REPO" status --short --branch
+
+register_feature_remote_ci() {
+  [ -n "$TASK_PATH" ] || return 0
+  json_payload="$1"
+  [ -n "$json_payload" ] || return 0
+  tmp_json=$(mktemp "${TMPDIR:-/tmp}/pivan-task-pr.XXXXXX.json") || fail "could not create temporary PR metadata file"
+  printf '%s\n' "$json_payload" >"$tmp_json"
+  info "Registering feature remote CI request for task metadata"
+  python3 "$(dirname "$0")/rh-kanban-remote-ci.py" register-pr-json \
+    --task "$TASK_PATH" \
+    --pr-json "$tmp_json" \
+    --kind feature \
+    --repo-label "$(basename "$REPO")" \
+    --repo-path "$REPO"
+  rm -f "$tmp_json"
+}
 
 cd "$REPO"
 existing_json=$(gh pr view "$HEAD" --json "$PR_JSON_FIELDS" 2>/dev/null || true)
 if [ -n "$existing_json" ]; then
   info "Existing PR found for $HEAD"
   printf '%s\n' "$existing_json"
+  register_feature_remote_ci "$existing_json"
   if [ "$VIEW_ONLY" -eq 0 ]; then
     info "Update the existing PR body/title with gh pr edit if needed; not creating another PR."
   fi
@@ -191,4 +218,6 @@ fi
 info "Creating PR without gh pr create --json"
 gh "${create_args[@]}"
 info "Querying PR metadata"
-gh pr view "$HEAD" --json "$PR_JSON_FIELDS"
+created_json=$(gh pr view "$HEAD" --json "$PR_JSON_FIELDS")
+printf '%s\n' "$created_json"
+register_feature_remote_ci "$created_json"

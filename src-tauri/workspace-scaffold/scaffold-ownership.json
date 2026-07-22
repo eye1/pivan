@@ -46,6 +46,10 @@
       "ownership": "workspace-mutable-seed"
     },
     {
+      "path": ".agents/prompts/remote-ci-repair.md",
+      "ownership": "workspace-mutable-seed"
+    },
+    {
       "path": ".agents/skills/bash-cli/SKILL.md",
       "ownership": "scaffold-owned"
     },
