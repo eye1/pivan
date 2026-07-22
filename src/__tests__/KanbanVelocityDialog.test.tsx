@@ -3,6 +3,18 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { KanbanVelocityDialog } from "../components/kanban/KanbanVelocityDialog";
 import { makeEpicSummary, makeTaskSummary, makeWorkspaceSummary } from "./factories";
 
+const echartsMock = vi.hoisted(() => ({
+  dispose: vi.fn(),
+  init: vi.fn(),
+  resize: vi.fn(),
+  setOption: vi.fn(),
+}));
+
+vi.mock("echarts/core", () => ({
+  init: echartsMock.init,
+  use: vi.fn(),
+}));
+
 function velocityWorkspace() {
   return makeWorkspaceSummary({
     epics: [
@@ -39,11 +51,17 @@ describe("KanbanVelocityDialog", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 6, 21, 12, 0));
+    echartsMock.init.mockReturnValue({
+      dispose: echartsMock.dispose,
+      resize: echartsMock.resize,
+      setOption: echartsMock.setOption,
+    });
   });
 
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.clearAllMocks();
   });
 
   it("renders daily velocity totals, legend, and accessible bucket details by default", () => {
@@ -68,6 +86,10 @@ describe("KanbanVelocityDialog", () => {
 
     expect(screen.getByRole("button", { name: "Weekly" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Last 12 weeks")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Velocity stacked bar chart" })).toHaveAttribute(
+      "data-latest-bucket-key",
+      "2026-07-20",
+    );
     expect(
       screen.getByRole("button", {
         name: /3 tasks completed .* E0007 2, E0001 1/,
@@ -92,7 +114,7 @@ describe("KanbanVelocityDialog", () => {
     ).toBeTruthy();
   });
 
-  it("keeps the chart inside a discoverable scroll region", () => {
+  it("keeps the chart inside a discoverable scroll region with accessible bucket details", () => {
     const { container } = render(
       <KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />,
     );
@@ -103,9 +125,18 @@ describe("KanbanVelocityDialog", () => {
     expect(
       screen.getByText("Scroll inside this panel to review the full chart and epic legend."),
     ).toBeTruthy();
-    expect(container.querySelectorAll(".kanban-velocity-bucket")).toHaveLength(30);
-    expect(container.querySelectorAll(".kanban-velocity-bar-target")).toHaveLength(30);
-    expect(container.querySelectorAll(".kanban-velocity-axis-label")).toHaveLength(30);
+    expect(screen.getByRole("img", { name: "Velocity stacked bar chart" })).toHaveAttribute(
+      "data-latest-bucket-key",
+      "2026-07-21",
+    );
+    expect(container.querySelectorAll(".kanban-velocity-bucket-detail")).toHaveLength(30);
+    expect(echartsMock.init).toHaveBeenCalledTimes(1);
+    expect(echartsMock.setOption).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dataZoom: expect.arrayContaining([expect.objectContaining({ endValue: 29 })]),
+      }),
+      true,
+    );
   });
 
   it("shows a truthful empty state while retaining range controls", () => {

@@ -2,7 +2,7 @@ import type { EpicSummary, TaskSummary, WorkspaceSummary } from "../types";
 
 export type KanbanVelocityMode = "daily" | "weekly";
 
-export type KanbanVelocitySegment = {
+type KanbanVelocitySegment = {
   epicId: string;
   epicLabel: string;
   count: number;

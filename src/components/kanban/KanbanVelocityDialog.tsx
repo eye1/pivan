@@ -1,12 +1,21 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BarChart } from "echarts/charts";
+import {
+  AriaComponent,
+  DataZoomComponent,
+  GridComponent,
+  TooltipComponent,
+} from "echarts/components";
+import { init, use as registerEchartsModules, type ECharts } from "echarts/core";
+import { SVGRenderer } from "echarts/renderers";
 import type { WorkspaceSummary } from "../../types";
 import {
   deriveKanbanVelocity,
   describeVelocityBucket,
   type KanbanVelocityLegendEntry,
   type KanbanVelocityMode,
-  type KanbanVelocitySegment,
 } from "../../lib/kanbanVelocity";
+import { buildKanbanVelocityChartOption } from "../../lib/kanbanVelocityChart";
 import { useModalEscapeClose } from "../../hooks/useModalEscapeClose";
 
 type KanbanVelocityDialogProps = {
@@ -14,16 +23,50 @@ type KanbanVelocityDialogProps = {
   onClose: () => void;
 };
 
-type SegmentStyle = CSSProperties & {
-  "--segment-color": string;
-  "--segment-height": string;
-};
+registerEchartsModules([
+  AriaComponent,
+  BarChart,
+  SVGRenderer,
+  DataZoomComponent,
+  GridComponent,
+  TooltipComponent,
+]);
 
 export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialogProps) {
   const [mode, setMode] = useState<KanbanVelocityMode>("daily");
+  const chartContainerRef = useRef<HTMLDivElement | null>(null);
+  const chartInstanceRef = useRef<ECharts | null>(null);
   useModalEscapeClose(onClose);
   const model = useMemo(() => deriveKanbanVelocity(workspace, mode), [workspace, mode]);
-  const maxBucketTotal = Math.max(1, ...model.buckets.map((bucket) => bucket.total));
+  const chartOption = useMemo(() => buildKanbanVelocityChartOption(model), [model]);
+  const latestBucket = model.buckets[model.buckets.length - 1];
+
+  useEffect(() => {
+    const container = chartContainerRef.current;
+    if (!container) return undefined;
+
+    const chart = init(container, undefined, { renderer: "svg" });
+    chartInstanceRef.current = chart;
+    chart.setOption(chartOption, true);
+
+    const resize = () => chart.resize();
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(resize);
+      resizeObserver.observe(container);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", resize);
+      chart.dispose();
+      if (chartInstanceRef.current === chart) {
+        chartInstanceRef.current = null;
+      }
+    };
+  }, [chartOption]);
 
   return (
     <div className="modal-backdrop kanban-velocity-backdrop" onClick={onClose} role="presentation">
@@ -95,40 +138,28 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
           ) : null}
 
           <div className="kanban-velocity-chart" aria-label="Velocity chart">
-            {model.buckets.map((bucket) => {
-              const bucketDescription = describeVelocityBucket(bucket);
-              return (
-                <div className="kanban-velocity-bucket" key={bucket.key}>
-                  <button
-                    type="button"
-                    className="kanban-velocity-bar-target"
-                    aria-label={bucketDescription}
-                  >
-                    <span className="kanban-velocity-total" aria-hidden="true">
-                      {bucket.total > 0 ? bucket.total : ""}
-                    </span>
-                    <span className="kanban-velocity-bar-track" aria-hidden="true">
-                      {bucket.segments.map((segment: KanbanVelocitySegment) => (
-                        <span
-                          key={segment.epicId}
-                          className="kanban-velocity-segment"
-                          style={
-                            {
-                              "--segment-color": segment.color,
-                              "--segment-height": `${Math.max(8, (segment.count / maxBucketTotal) * 100)}%`,
-                            } as SegmentStyle
-                          }
-                        />
-                      ))}
-                    </span>
-                    <span className="kanban-velocity-tooltip" role="presentation">
-                      {bucketDescription}
-                    </span>
-                  </button>
-                  <span className="kanban-velocity-axis-label">{bucket.label}</span>
-                </div>
-              );
-            })}
+            <div
+              ref={chartContainerRef}
+              className="kanban-velocity-echarts"
+              role="img"
+              aria-label="Velocity stacked bar chart"
+              data-velocity-mode={mode}
+              data-latest-bucket-key={latestBucket?.key ?? ""}
+              data-latest-bucket-label={latestBucket?.label ?? ""}
+            />
+          </div>
+
+          <div className="kanban-velocity-accessible-buckets" aria-label="Velocity bucket details">
+            {model.buckets.map((bucket) => (
+              <button
+                type="button"
+                className="kanban-velocity-bucket-detail"
+                key={bucket.key}
+                aria-label={describeVelocityBucket(bucket)}
+              >
+                {describeVelocityBucket(bucket)}
+              </button>
+            ))}
           </div>
 
           <div className="kanban-velocity-legend" aria-label="Epic legend">
