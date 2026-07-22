@@ -42,7 +42,7 @@ export function formatHitlGateSummary(gates: KanbanStartHitlGates) {
   }
   if (gates.reviewPr) {
     lines.push(
-      "- Review/PR gate: open or update the PR and wait for green CI, then terminalize as needs-operator before merge for operator review/merge approval. This explicit gate overrides safe auto-merge for this run.",
+      "- Review/PR gate: open or update the PR, capture bounded one-shot PR/check metadata, then terminalize as needs-operator before merge for operator review/merge approval. Do not wait/poll solely for hosted remote CI; known failed checks still block and this explicit gate overrides safe auto-merge for this run.",
     );
   }
   if (gates.deployRelease) {

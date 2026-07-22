@@ -288,7 +288,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     const [, prompt] = vi.mocked(piRpcSendInput).mock.calls[0];
     expect(prompt).toContain("Selected HITL gates for this run");
     expect(prompt).toContain("QA manual smoke gate: run required validation");
-    expect(prompt).toContain("Review/PR gate: open or update the PR and wait for green CI");
+    expect(prompt).toContain(
+      "Review/PR gate: open or update the PR, capture bounded one-shot PR/check metadata",
+    );
     expect(prompt).toContain("Deploy/release gate: terminalize as needs-operator");
   });
 

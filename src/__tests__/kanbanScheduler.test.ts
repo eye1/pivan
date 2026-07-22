@@ -220,8 +220,15 @@ describe("kanbanScheduler", () => {
 
     expect(prompt).toContain("Keep validation, CI, and log output bounded");
     expect(prompt).toContain("npm run ci:local-full");
-    expect(prompt).toContain("GitHub Actions log/check polling");
-    expect(prompt).toContain("gh pr checks --watch");
+    expect(prompt).toContain("GitHub Actions log/check metadata");
+    expect(prompt).toContain("Do not run `sleep`, `gh pr checks --watch`");
+    expect(prompt).toContain("repeated `gh pr view ... statusCheckRollup`");
+    expect(prompt).toContain(
+      "registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene",
+    );
+    expect(prompt).toContain("Use bounded one-shot GitHub metadata checks only when needed");
+    expect(prompt).toContain("known failed required checks");
+    expect(prompt).toContain("unregistered pending evidence");
     expect(prompt).toContain("gh run view --log-failed");
     expect(prompt).toContain("broad logs");
     expect(prompt).toContain("broad searches");
@@ -230,6 +237,21 @@ describe("kanbanScheduler", () => {
     );
     expect(prompt).toContain("command result, artifact path, and a bounded excerpt");
     expect(prompt).toContain("80 lines and 220 columns");
+  });
+
+  it("pins asynchronous remote-CI no-wait guidance in bundled task workflow guidance", () => {
+    const scaffoldSkill = readFileSync(
+      "src-tauri/workspace-scaffold/.agents/skills/rh-task/SKILL.md",
+      "utf8",
+    );
+
+    expect(scaffoldSkill).toContain("Do not wait, sleep, watch, or repeatedly poll");
+    expect(scaffoldSkill).toContain(
+      "registered task-linked remote CI is Pivan asynchronous hygiene",
+    );
+    expect(scaffoldSkill).toContain("known failed required CI/guardrails");
+    expect(scaffoldSkill).toContain("unregistered pending evidence");
+    expect(scaffoldSkill).toContain("open/unmerged PRs");
   });
 
   it("requires visual screenshot analysis in Kanban task-run prompts", () => {
@@ -395,6 +417,12 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain(
       "allowed ordinary checked PR merge and its repository-configured push-triggered CI/CD",
     );
+    expect(prompt).toContain(
+      "registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene",
+    );
+    expect(prompt).toContain("Use bounded one-shot GitHub metadata checks only when needed");
+    expect(prompt).toContain("known failed required checks");
+    expect(prompt).not.toContain("failed or pending checks");
     expect(prompt).not.toContain("do not stop at the old PR-open merge gate");
     expect(prompt).toContain("do not start another worker/session");
   });
@@ -413,7 +441,10 @@ describe("kanbanScheduler", () => {
       "QA manual smoke gate: run required validation and agent/app smoke first",
     );
     expect(prompt).toContain("terminalize as needs-operator before Review/PR");
-    expect(prompt).toContain("Review/PR gate: open or update the PR and wait for green CI");
+    expect(prompt).toContain(
+      "Review/PR gate: open or update the PR, capture bounded one-shot PR/check metadata",
+    );
+    expect(prompt).toContain("Do not wait/poll solely for hosted remote CI");
     expect(prompt).toContain("overrides safe auto-merge for this run");
     expect(prompt).toContain("Deploy/release gate: terminalize as needs-operator");
     expect(prompt).toContain("before a deployment-triggering merge or any deploy/release action");
