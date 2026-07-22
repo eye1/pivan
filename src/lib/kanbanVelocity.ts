@@ -2,6 +2,9 @@ import type { EpicSummary, TaskSummary, WorkspaceSummary } from "../types";
 
 export type KanbanVelocityMode = "daily" | "weekly";
 
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
 type KanbanVelocitySegment = {
   epicId: string;
   epicLabel: string;
@@ -11,12 +14,19 @@ type KanbanVelocitySegment = {
   color: string;
 };
 
+export type KanbanLeadTimeStats = {
+  medianMs: number | null;
+  includedCount: number;
+  excludedCount: number;
+};
+
 export type KanbanVelocityBucket = {
   key: string;
   label: string;
   detailLabel: string;
   total: number;
   segments: KanbanVelocitySegment[];
+  leadTime: KanbanLeadTimeStats;
 };
 
 export type KanbanVelocityLegendEntry = {
@@ -33,6 +43,8 @@ export type KanbanVelocityModel = {
   buckets: KanbanVelocityBucket[];
   legend: KanbanVelocityLegendEntry[];
   grandTotal: number;
+  leadTime: KanbanLeadTimeStats;
+  unbucketedDoneCount: number;
 };
 
 type BucketSeed = {
@@ -41,6 +53,8 @@ type BucketSeed = {
   label: string;
   detailLabel: string;
   counts: Map<string, number>;
+  leadTimeDurationsMs: number[];
+  leadTimeExcludedCount: number;
 };
 
 const VELOCITY_COLORS = [
@@ -71,6 +85,9 @@ export function deriveKanbanVelocity(
   const epicSlugs = new Map<string, string | null>();
   const epicDetailLabels = new Map<string, string>();
   const epicColors = new Map<string, string>();
+  const rangeLeadTimeDurationsMs: number[] = [];
+  let rangeLeadTimeExcludedCount = 0;
+  let unbucketedDoneCount = 0;
 
   (workspace?.epics ?? []).forEach((epic, epicIndex) => {
     const epicLabel = formatEpicLabel(epic);
@@ -81,19 +98,35 @@ export function deriveKanbanVelocity(
     epicColors.set(epic.id, VELOCITY_COLORS[epicIndex % VELOCITY_COLORS.length]);
 
     for (const task of epic.tasks) {
-      const completedAt = parseCompletionDate(task.completedAt);
-      if (
-        !isVelocityEligibleTask(task) ||
-        !completedAt ||
-        completedAt.getTime() > safeNow.getTime()
-      ) {
+      if (!isVelocityEligibleTask(task)) {
         continue;
       }
+
+      const completedAt = parseCompletionDate(task.completedAt);
+      if (!completedAt) {
+        unbucketedDoneCount += 1;
+        continue;
+      }
+
+      if (completedAt.getTime() > safeNow.getTime()) {
+        continue;
+      }
+
       const key = mode === "weekly" ? dateKey(startOfWeek(completedAt)) : dateKey(completedAt);
       const bucket = bucketByKey.get(key);
       if (!bucket) continue;
+
       bucket.counts.set(epic.id, (bucket.counts.get(epic.id) ?? 0) + 1);
       epicTotals.set(epic.id, (epicTotals.get(epic.id) ?? 0) + 1);
+
+      const leadTimeDuration = deriveLeadTimeDurationMs(task.createdDate, completedAt);
+      if (leadTimeDuration === null) {
+        bucket.leadTimeExcludedCount += 1;
+        rangeLeadTimeExcludedCount += 1;
+      } else {
+        bucket.leadTimeDurationsMs.push(leadTimeDuration);
+        rangeLeadTimeDurationsMs.push(leadTimeDuration);
+      }
     }
   });
 
@@ -119,6 +152,7 @@ export function deriveKanbanVelocity(
       detailLabel: bucket.detailLabel,
       total,
       segments,
+      leadTime: buildLeadTimeStats(bucket.leadTimeDurationsMs, bucket.leadTimeExcludedCount),
     };
   });
 
@@ -132,7 +166,14 @@ export function deriveKanbanVelocity(
   }));
   const grandTotal = renderBuckets.reduce((sum, bucket) => sum + bucket.total, 0);
 
-  return { mode, buckets: renderBuckets, legend, grandTotal };
+  return {
+    mode,
+    buckets: renderBuckets,
+    legend,
+    grandTotal,
+    leadTime: buildLeadTimeStats(rangeLeadTimeDurationsMs, rangeLeadTimeExcludedCount),
+    unbucketedDoneCount,
+  };
 }
 
 export function describeVelocityBucket(bucket: KanbanVelocityBucket): string {
@@ -140,7 +181,45 @@ export function describeVelocityBucket(bucket: KanbanVelocityBucket): string {
     ? bucket.segments.map((segment) => `${segment.epicDetailLabel} ${segment.count}`).join(", ")
     : "no epic completions";
   const taskLabel = bucket.total === 1 ? "task" : "tasks";
-  return `${bucket.detailLabel}: ${bucket.total} ${taskLabel} completed — ${breakdown}`;
+  const leadTimeDescription = describeLeadTimeStats(bucket.leadTime);
+  return `${bucket.detailLabel}: ${bucket.total} ${taskLabel} completed — ${breakdown}; ${leadTimeDescription}`;
+}
+
+export function formatLeadTimeDuration(durationMs: number | null): string | null {
+  if (durationMs === null || !Number.isFinite(durationMs) || durationMs < 0) return null;
+  if (durationMs < DAY_MS) {
+    return `${formatCompactNumber(durationMs / HOUR_MS)} h`;
+  }
+  return `${formatCompactNumber(durationMs / DAY_MS)} d`;
+}
+
+function describeLeadTimeStats(stats: KanbanLeadTimeStats): string {
+  const sampleLabel = stats.includedCount === 1 ? "sample" : "samples";
+  const excludedLabel = stats.excludedCount === 1 ? "sample excluded" : "samples excluded";
+  const median = formatLeadTimeDuration(stats.medianMs);
+  if (!median) {
+    return `median lead time unavailable (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
+  }
+  return `median lead time ${median} (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
+}
+
+function buildLeadTimeStats(durationsMs: number[], excludedCount: number): KanbanLeadTimeStats {
+  return {
+    medianMs: median(durationsMs),
+    includedCount: durationsMs.length,
+    excludedCount,
+  };
+}
+
+function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[middle] ?? null;
+  const lower = sorted[middle - 1];
+  const upper = sorted[middle];
+  if (lower === undefined || upper === undefined) return null;
+  return (lower + upper) / 2;
 }
 
 function isVelocityEligibleTask(task: TaskSummary): boolean {
@@ -150,6 +229,24 @@ function isVelocityEligibleTask(task: TaskSummary): boolean {
 function parseCompletionDate(value: string | null | undefined): Date | null {
   if (!value?.trim()) return null;
   const parsed = new Date(value.trim());
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function deriveLeadTimeDurationMs(
+  createdValue: string | null | undefined,
+  completedAt: Date,
+): number | null {
+  const createdAt = parseFullCreationTimestamp(createdValue);
+  if (!createdAt) return null;
+  const durationMs = completedAt.getTime() - createdAt.getTime();
+  return Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null;
+}
+
+function parseFullCreationTimestamp(value: string | null | undefined): Date | null {
+  const trimmed = value?.trim();
+  if (!trimmed || /^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  if (!/[T\s]\d{1,2}:\d{2}/.test(trimmed)) return null;
+  const parsed = new Date(trimmed);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
@@ -163,6 +260,8 @@ function buildDailyBuckets(now: Date): BucketSeed[] {
       label: formatShortDate(start),
       detailLabel: formatLongDate(start),
       counts: new Map<string, number>(),
+      leadTimeDurationsMs: [],
+      leadTimeExcludedCount: 0,
     };
   });
 }
@@ -178,6 +277,8 @@ function buildWeeklyBuckets(now: Date): BucketSeed[] {
       label: `${formatShortDate(start)}–${formatShortDate(end)}`,
       detailLabel: `${formatLongDate(start)} through ${formatLongDate(end)}`,
       counts: new Map<string, number>(),
+      leadTimeDurationsMs: [],
+      leadTimeExcludedCount: 0,
     };
   });
 }
@@ -223,4 +324,11 @@ function formatEpicSlug(epic: EpicSummary): string | null {
 function formatEpicDetailLabel(epicLabel: string, epicSlug: string | null): string {
   if (!epicSlug || epicSlug === epicLabel) return epicLabel;
   return `${epicLabel} — ${epicSlug}`;
+}
+
+function formatCompactNumber(value: number): string {
+  if (!Number.isFinite(value)) return "0";
+  if (Number.isInteger(value)) return String(value);
+  const precision = Math.abs(value) < 10 ? 1 : 0;
+  return value.toFixed(precision).replace(/\.0$/, "");
 }

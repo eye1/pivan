@@ -14,12 +14,14 @@ function chartWorkspace() {
           makeTaskSummary({
             id: "T001",
             statusText: "✅ Done",
-            completedAt: "2026-07-21T09:00:00",
+            createdDate: "2026-07-20T09:00:00Z",
+            completedAt: "2026-07-21T09:00:00Z",
           }),
           makeTaskSummary({
             id: "T002",
             statusText: "✅ Done",
-            completedAt: "2026-07-14T09:00:00",
+            createdDate: "2026-07-14T00:00:00Z",
+            completedAt: "2026-07-14T09:00:00Z",
           }),
         ],
       }),
@@ -30,7 +32,8 @@ function chartWorkspace() {
           makeTaskSummary({
             id: "T003",
             statusText: "✅ Done",
-            completedAt: "2026-07-20T10:00:00",
+            createdDate: "2026-07-20T00:00:00Z",
+            completedAt: "2026-07-20T10:00:00Z",
           }),
         ],
       }),
@@ -41,6 +44,10 @@ function chartWorkspace() {
 function xAxisData(option: EChartsOption): string[] {
   const axis = Array.isArray(option.xAxis) ? option.xAxis[0] : option.xAxis;
   return (((axis ?? {}) as { data?: string[] }).data ?? []) as string[];
+}
+
+function yAxes(option: EChartsOption) {
+  return Array.isArray(option.yAxis) ? option.yAxis : [option.yAxis];
 }
 
 function dataZoom(option: EChartsOption) {
@@ -82,35 +89,63 @@ describe("kanban velocity chart options", () => {
     );
   });
 
-  it("builds one stacked series per contributing epic with bucket-aligned counts and slug tooltip metadata", () => {
+  it("builds one stacked series per contributing epic plus one median lead-time line", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
     const option = buildKanbanVelocityChartOption(model);
     const series = Array.isArray(option.series) ? option.series : [option.series];
 
-    expect(series).toHaveLength(2);
+    expect(series).toHaveLength(3);
+    expect(yAxes(option)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Completed", minInterval: 1, type: "value" }),
+        expect.objectContaining({ name: "Lead time", type: "value" }),
+      ]),
+    );
     expect(series).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           name: "E0007",
           stack: "completed",
           type: "bar",
+          yAxisIndex: 0,
           data: expect.arrayContaining([
-            expect.objectContaining({ value: 1, epicDetailLabel: "E0007 — repohub-gui" }),
+            expect.objectContaining({
+              value: 1,
+              epicDetailLabel: "E0007 — repohub-gui",
+              leadTime: expect.objectContaining({ includedCount: 1 }),
+            }),
           ]),
         }),
         expect.objectContaining({
           name: "E0001",
           stack: "completed",
           type: "bar",
+          yAxisIndex: 0,
           data: expect.arrayContaining([
             expect.objectContaining({ value: 1, epicDetailLabel: "E0001 — harness-improvements" }),
+          ]),
+        }),
+        expect.objectContaining({
+          name: "Median lead time",
+          type: "line",
+          yAxisIndex: 1,
+          connectNulls: false,
+          data: expect.arrayContaining([
+            expect.objectContaining({
+              value: 24,
+              leadTime: expect.objectContaining({ medianMs: 86400000 }),
+            }),
+            expect.objectContaining({
+              value: null,
+              leadTime: expect.objectContaining({ includedCount: 0 }),
+            }),
           ]),
         }),
       ]),
     );
   });
 
-  it("formats chart hover details with compact bucket labels and epic slugs", () => {
+  it("formats chart hover details with compact bucket labels, epic slugs, lead time, and escaping", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
     const option = buildKanbanVelocityChartOption(model);
     const tooltip = option.tooltip as { formatter?: (params: unknown) => string };
@@ -121,7 +156,11 @@ describe("kanban velocity chart options", () => {
           axisValueLabel: "Jul 21",
           marker: "● ",
           seriesName: "E0007",
-          data: { value: 2, epicDetailLabel: "E0007 — repohub-gui" },
+          data: {
+            value: 2,
+            epicDetailLabel: "E0007 — repohub-gui<script>",
+            leadTime: { medianMs: 86400000, includedCount: 1, excludedCount: 1 },
+          },
         },
         {
           axisValueLabel: "Jul 21",
@@ -129,15 +168,37 @@ describe("kanban velocity chart options", () => {
           seriesName: "E0001",
           data: { value: 0, epicDetailLabel: "E0001 — harness-improvements" },
         },
+        {
+          axisValueLabel: "Jul 21",
+          seriesName: "Median lead time",
+          data: { value: 24, leadTime: { medianMs: 86400000, includedCount: 1, excludedCount: 1 } },
+        },
       ]),
-    ).toContain("E0007 — repohub-gui: 2");
+    ).toContain("E0007 — repohub-gui&lt;script&gt;: 2");
     expect(
       tooltip.formatter?.([
         {
           axisValueLabel: "Jul 21",
-          data: { value: 0, epicDetailLabel: "E0001 — harness-improvements" },
+          data: {
+            value: 0,
+            epicDetailLabel: "E0001 — harness-improvements",
+            leadTime: { medianMs: null, includedCount: 0, excludedCount: 2 },
+          },
         },
       ]),
-    ).toBe("Jul 21<br/>No completed tasks");
+    ).toBe(
+      "Jul 21<br/>No completed tasks<br/>Median lead time: unavailable (0 samples, 2 excluded)",
+    );
+  });
+
+  it("formats the secondary lead-time axis adaptively", () => {
+    const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
+    const option = buildKanbanVelocityChartOption(model);
+    const [, leadAxis] = yAxes(option) as Array<{
+      axisLabel?: { formatter?: (value: number) => string };
+    }>;
+
+    expect(leadAxis?.axisLabel?.formatter?.(12)).toBe("12 h");
+    expect(leadAxis?.axisLabel?.formatter?.(36)).toBe("1.5 d");
   });
 });

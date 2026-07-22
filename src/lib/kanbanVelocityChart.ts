@@ -1,5 +1,6 @@
 import type { EChartsOption } from "echarts";
-import type { KanbanVelocityModel } from "./kanbanVelocity";
+import type { KanbanLeadTimeStats, KanbanVelocityModel } from "./kanbanVelocity";
+import { formatLeadTimeDuration } from "./kanbanVelocity";
 
 type KanbanVelocityTooltipParam = {
   axisValue?: string | number;
@@ -9,9 +10,11 @@ type KanbanVelocityTooltipParam = {
   value?: unknown;
   data?:
     | number
+    | null
     | {
-        value?: number;
+        value?: number | null;
         epicDetailLabel?: string;
+        leadTime?: KanbanLeadTimeStats;
       };
 };
 
@@ -25,6 +28,9 @@ const DEFAULT_VISIBLE_BUCKETS: Record<KanbanVelocityModel["mode"], number> = {
   daily: 21,
   weekly: 12,
 };
+const MEDIAN_LEAD_TIME_SERIES_NAME = "Median lead time";
+const LEAD_TIME_LINE_COLOR = "#f59e0b";
+const HOUR_MS = 60 * 60 * 1000;
 
 function getKanbanVelocityDefaultDataZoomRange(
   model: KanbanVelocityModel,
@@ -41,19 +47,23 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
   const labels = model.buckets.map((bucket) => bucket.label);
   const latestBucket = model.buckets[model.buckets.length - 1];
   const dataZoomRange = getKanbanVelocityDefaultDataZoomRange(model);
+  const maxLeadTimeMs = Math.max(
+    0,
+    ...model.buckets.map((bucket) => bucket.leadTime.medianMs ?? 0),
+  );
 
   return {
     animation: false,
     aria: {
       enabled: true,
       label: {
-        description: `Kanban Velocity ${model.mode} stacked bar chart ending at ${latestBucket?.detailLabel ?? "the latest bucket"}.`,
+        description: `Kanban Velocity ${model.mode} combined completion and median lead-time chart ending at ${latestBucket?.detailLabel ?? "the latest bucket"}.`,
       },
     },
-    color: model.legend.map((entry) => entry.color),
+    color: [...model.legend.map((entry) => entry.color), LEAD_TIME_LINE_COLOR],
     grid: {
-      top: 18,
-      right: 14,
+      top: 22,
+      right: 58,
       bottom: 62,
       left: 40,
     },
@@ -73,11 +83,23 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
         fontSize: 10,
       },
     },
-    yAxis: {
-      type: "value",
-      minInterval: 1,
-      name: "Completed",
-    },
+    yAxis: [
+      {
+        type: "value",
+        minInterval: 1,
+        name: "Completed",
+      },
+      {
+        type: "value",
+        name: "Lead time",
+        min: 0,
+        axisLabel: {
+          formatter: (value: number) => formatLeadTimeDuration(value * HOUR_MS) ?? "0 h",
+        },
+        splitLine: { show: false },
+        max: maxLeadTimeMs > 0 ? undefined : 1,
+      },
+    ],
     dataZoom: [
       {
         type: "inside",
@@ -99,21 +121,40 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
         endValue: dataZoomRange.endValue,
       },
     ],
-    series: model.legend.map((entry) => ({
-      name: entry.epicLabel,
-      type: "bar",
-      stack: "completed",
-      barMaxWidth: 28,
-      emphasis: { focus: "series" },
-      itemStyle: { color: entry.color },
-      data: model.buckets.map((bucket) => {
-        const segment = bucket.segments.find((item) => item.epicId === entry.epicId);
-        return {
-          value: segment?.count ?? 0,
-          epicDetailLabel: entry.epicDetailLabel,
-        };
-      }),
-    })),
+    series: [
+      ...model.legend.map((entry) => ({
+        name: entry.epicLabel,
+        type: "bar" as const,
+        stack: "completed",
+        yAxisIndex: 0,
+        barMaxWidth: 28,
+        emphasis: { focus: "series" as const },
+        itemStyle: { color: entry.color },
+        data: model.buckets.map((bucket) => {
+          const segment = bucket.segments.find((item) => item.epicId === entry.epicId);
+          return {
+            value: segment?.count ?? 0,
+            epicDetailLabel: entry.epicDetailLabel,
+            leadTime: bucket.leadTime,
+          };
+        }),
+      })),
+      {
+        name: MEDIAN_LEAD_TIME_SERIES_NAME,
+        type: "line" as const,
+        yAxisIndex: 1,
+        connectNulls: false,
+        symbol: "circle",
+        symbolSize: 7,
+        smooth: false,
+        lineStyle: { color: LEAD_TIME_LINE_COLOR, width: 2 },
+        itemStyle: { color: LEAD_TIME_LINE_COLOR },
+        data: model.buckets.map((bucket) => ({
+          value: bucket.leadTime.medianMs === null ? null : bucket.leadTime.medianMs / HOUR_MS,
+          leadTime: bucket.leadTime,
+        })),
+      },
+    ],
   };
 }
 
@@ -121,8 +162,10 @@ function formatKanbanVelocityTooltip(params: unknown): string {
   const items = (Array.isArray(params) ? params : [params]) as KanbanVelocityTooltipParam[];
   const first = items[0];
   const title = first?.axisValueLabel ?? first?.axisValue ?? "Velocity bucket";
+  const leadTime = findTooltipLeadTime(items);
   const rows = items
     .map((item) => {
+      if (item.seriesName === MEDIAN_LEAD_TIME_SERIES_NAME) return null;
       const data = typeof item.data === "object" && item.data !== null ? item.data : null;
       const rawValue = data?.value ?? item.value ?? item.data ?? 0;
       const count = typeof rawValue === "number" ? rawValue : Number(rawValue);
@@ -133,11 +176,31 @@ function formatKanbanVelocityTooltip(params: unknown): string {
     })
     .filter((row): row is string => Boolean(row));
 
+  const leadTimeRow = formatTooltipLeadTime(leadTime);
   if (!rows.length) {
-    return `${escapeHtml(String(title))}<br/>No completed tasks`;
+    return `${escapeHtml(String(title))}<br/>No completed tasks<br/>${leadTimeRow}`;
   }
 
-  return `${escapeHtml(String(title))}<br/>${rows.join("<br/>")}`;
+  return `${escapeHtml(String(title))}<br/>${rows.join("<br/>")}<br/>${leadTimeRow}`;
+}
+
+function findTooltipLeadTime(items: KanbanVelocityTooltipParam[]): KanbanLeadTimeStats | null {
+  for (const item of items) {
+    const data = typeof item.data === "object" && item.data !== null ? item.data : null;
+    if (data?.leadTime) return data.leadTime;
+  }
+  return null;
+}
+
+function formatTooltipLeadTime(stats: KanbanLeadTimeStats | null): string {
+  if (!stats) return "Median lead time: unavailable (0 samples, 0 excluded)";
+  const sampleLabel = stats.includedCount === 1 ? "sample" : "samples";
+  const excludedLabel = stats.excludedCount === 1 ? "excluded" : "excluded";
+  const median = formatLeadTimeDuration(stats.medianMs);
+  if (!median) {
+    return `Median lead time: unavailable (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
+  }
+  return `Median lead time: ${escapeHtml(median)} (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
 }
 
 function escapeHtml(value: string): string {

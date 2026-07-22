@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BarChart } from "echarts/charts";
+import { BarChart, LineChart } from "echarts/charts";
 import {
   AriaComponent,
   DataZoomComponent,
@@ -12,6 +12,7 @@ import type { WorkspaceSummary } from "../../types";
 import {
   deriveKanbanVelocity,
   describeVelocityBucket,
+  formatLeadTimeDuration,
   type KanbanVelocityLegendEntry,
   type KanbanVelocityMode,
 } from "../../lib/kanbanVelocity";
@@ -26,6 +27,7 @@ type KanbanVelocityDialogProps = {
 registerEchartsModules([
   AriaComponent,
   BarChart,
+  LineChart,
   SVGRenderer,
   DataZoomComponent,
   GridComponent,
@@ -40,6 +42,7 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
   const model = useMemo(() => deriveKanbanVelocity(workspace, mode), [workspace, mode]);
   const chartOption = useMemo(() => buildKanbanVelocityChartOption(model), [model]);
   const latestBucket = model.buckets[model.buckets.length - 1];
+  const rangeLeadTime = formatVelocityRangeLeadTime(model.leadTime);
 
   useEffect(() => {
     const container = chartContainerRef.current;
@@ -82,8 +85,8 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
             <p className="kanban-velocity-eyebrow">Kanban analytics</p>
             <h2 id="kanban-velocity-title">Velocity</h2>
             <p className="kanban-velocity-description">
-              Completed tasks by epic across the selected workspace. Kanban filters do not change
-              this chart.
+              Completed tasks by epic with median lead time across the selected workspace. Kanban
+              filters do not change this chart.
             </p>
           </div>
           <button
@@ -122,9 +125,12 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
           </div>
 
           <div className="kanban-velocity-summary" aria-live="polite">
-            <strong>{model.grandTotal}</strong> completed{" "}
-            {model.grandTotal === 1 ? "task" : "tasks"}
+            <span className="kanban-velocity-summary-completions">
+              <strong>{model.grandTotal}</strong> completed{" "}
+              {model.grandTotal === 1 ? "task" : "tasks"}
+            </span>
             <span>{mode === "daily" ? "Last 30 days" : "Last 12 weeks"}</span>
+            <span className="kanban-velocity-summary-lead-time">{rangeLeadTime}</span>
           </div>
 
           {model.grandTotal === 0 ? (
@@ -133,15 +139,24 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
             </div>
           ) : null}
 
+          {model.grandTotal > 0 && model.leadTime.includedCount === 0 ? (
+            <div className="kanban-velocity-empty" role="status">
+              No eligible lead-time samples were found for the completed tasks in this {mode} range.
+              Completion bars remain visible, but median markers are omitted.
+            </div>
+          ) : null}
+
           <div className="kanban-velocity-chart" aria-label="Velocity chart">
             <div
               ref={chartContainerRef}
               className="kanban-velocity-echarts"
               role="img"
-              aria-label="Velocity stacked bar chart"
+              aria-label="Velocity completion and median lead time chart"
               data-velocity-mode={mode}
               data-latest-bucket-key={latestBucket?.key ?? ""}
               data-latest-bucket-label={latestBucket?.label ?? ""}
+              data-lead-time-samples={model.leadTime.includedCount}
+              data-lead-time-excluded={model.leadTime.excludedCount}
             />
           </div>
 
@@ -180,6 +195,20 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
       </section>
     </div>
   );
+}
+
+function formatVelocityRangeLeadTime(stats: {
+  medianMs: number | null;
+  includedCount: number;
+  excludedCount: number;
+}) {
+  const sampleLabel = stats.includedCount === 1 ? "sample" : "samples";
+  const excludedLabel = stats.excludedCount === 1 ? "excluded" : "excluded";
+  const median = formatLeadTimeDuration(stats.medianMs);
+  if (!median) {
+    return `Median lead time unavailable · ${stats.includedCount} ${sampleLabel} · ${stats.excludedCount} ${excludedLabel}`;
+  }
+  return `Median lead time ${median} · ${stats.includedCount} ${sampleLabel} · ${stats.excludedCount} ${excludedLabel}`;
 }
 
 function formatVelocityLegendDetail(entry: KanbanVelocityLegendEntry): string {

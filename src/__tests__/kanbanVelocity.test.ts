@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { deriveKanbanVelocity, describeVelocityBucket } from "../lib/kanbanVelocity";
+import {
+  deriveKanbanVelocity,
+  describeVelocityBucket,
+  formatLeadTimeDuration,
+} from "../lib/kanbanVelocity";
 import { makeEpicSummary, makeTaskSummary, makeWorkspaceSummary } from "./factories";
 
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
 describe("deriveKanbanVelocity", () => {
-  it("builds exactly 30 local daily buckets with zero filling, epic totals, and slug detail", () => {
+  it("builds exactly 30 local daily buckets with zero filling, epic totals, slug detail, and lead-time stats", () => {
     const workspace = makeWorkspaceSummary({
       epics: [
         makeEpicSummary({
@@ -13,12 +20,14 @@ describe("deriveKanbanVelocity", () => {
             makeTaskSummary({
               id: "T001",
               statusText: "✅ Done",
-              completedAt: "2026-07-20T10:00:00",
+              createdDate: "2026-07-19T10:00:00Z",
+              completedAt: "2026-07-20T10:00:00Z",
             }),
             makeTaskSummary({
               id: "T002",
               statusText: "✅ Done",
-              completedAt: "2026-07-20T12:00:00",
+              createdDate: "2026-07-20T00:00:00Z",
+              completedAt: "2026-07-20T12:00:00Z",
             }),
           ],
         }),
@@ -29,7 +38,8 @@ describe("deriveKanbanVelocity", () => {
             makeTaskSummary({
               id: "T003",
               statusText: "✅ Done",
-              completedAt: "2026-07-21T09:30:00",
+              createdDate: "2026-07-20T09:30:00Z",
+              completedAt: "2026-07-21T09:30:00Z",
             }),
           ],
         }),
@@ -43,6 +53,7 @@ describe("deriveKanbanVelocity", () => {
     expect(model.buckets[model.buckets.length - 1]?.key).toBe("2026-07-21");
     expect(model.buckets.filter((bucket) => bucket.total === 0).length).toBeGreaterThan(20);
     expect(model.grandTotal).toBe(3);
+    expect(model.leadTime).toEqual({ medianMs: DAY_MS, includedCount: 3, excludedCount: 0 });
     expect(
       model.legend.map((entry) => [
         entry.epicId,
@@ -65,6 +76,11 @@ describe("deriveKanbanVelocity", () => {
         color: "#7c3aed",
       },
     ]);
+    expect(model.buckets.find((bucket) => bucket.key === "2026-07-20")?.leadTime).toEqual({
+      medianMs: 18 * HOUR_MS,
+      includedCount: 2,
+      excludedCount: 0,
+    });
   });
 
   it("builds 12 Monday-start weekly buckets across an ISO-week-year boundary", () => {
@@ -182,10 +198,108 @@ describe("deriveKanbanVelocity", () => {
     const model = deriveKanbanVelocity(workspace, "daily", new Date(2026, 6, 21, 12, 0));
 
     expect(model.grandTotal).toBe(1);
+    expect(model.unbucketedDoneCount).toBe(1);
     expect(model.legend).toHaveLength(1);
     expect(describeVelocityBucket(model.buckets[model.buckets.length - 1]!)).toContain(
       "1 task completed",
     );
+  });
+
+  it("computes bucket-wide and range-wide medians across epics while disclosing exclusions", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          id: "E0007",
+          tasks: [
+            makeTaskSummary({
+              id: "T001",
+              statusText: "✅ Done",
+              createdDate: "2026-07-20T00:00:00Z",
+              completedAt: "2026-07-21T00:00:00Z",
+            }),
+            makeTaskSummary({
+              id: "T002",
+              statusText: "✅ Done",
+              createdDate: "2026-07-20T00:00:00Z",
+              completedAt: "2026-07-21T12:00:00Z",
+            }),
+          ],
+        }),
+        makeEpicSummary({
+          id: "E0001",
+          tasks: [
+            makeTaskSummary({
+              id: "T003",
+              statusText: "✅ Done",
+              createdDate: "2026-07-20T00:00:00Z",
+              completedAt: "2026-07-21T06:00:00Z",
+            }),
+            makeTaskSummary({
+              id: "T004",
+              statusText: "✅ Done",
+              createdDate: "2026-07-21",
+              completedAt: "2026-07-21T07:00:00Z",
+            }),
+          ],
+        }),
+      ],
+    });
+
+    const model = deriveKanbanVelocity(workspace, "daily", new Date(2026, 6, 21, 18, 0));
+    const bucket = model.buckets[model.buckets.length - 1]!;
+
+    expect(bucket.total).toBe(4);
+    expect(bucket.leadTime).toEqual({
+      medianMs: 30 * HOUR_MS,
+      includedCount: 3,
+      excludedCount: 1,
+    });
+    expect(model.leadTime).toEqual(bucket.leadTime);
+    expect(describeVelocityBucket(bucket)).toContain(
+      "median lead time 1.3 d (3 samples, 1 sample excluded)",
+    );
+  });
+
+  it("excludes missing, malformed, date-only, and inverted creation values while retaining bars", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          tasks: [
+            makeTaskSummary({
+              id: "T001",
+              statusText: "✅ Done",
+              createdDate: null,
+              completedAt: "2026-07-21T09:00:00Z",
+            }),
+            makeTaskSummary({
+              id: "T002",
+              statusText: "✅ Done",
+              createdDate: "not-a-date",
+              completedAt: "2026-07-21T10:00:00Z",
+            }),
+            makeTaskSummary({
+              id: "T003",
+              statusText: "✅ Done",
+              createdDate: "2026-07-21",
+              completedAt: "2026-07-21T11:00:00Z",
+            }),
+            makeTaskSummary({
+              id: "T004",
+              statusText: "✅ Done",
+              createdDate: "2026-07-22T00:00:00Z",
+              completedAt: "2026-07-21T12:00:00Z",
+            }),
+          ],
+        }),
+      ],
+    });
+
+    const model = deriveKanbanVelocity(workspace, "daily", new Date(2026, 6, 21, 18, 0));
+    const bucket = model.buckets[model.buckets.length - 1]!;
+
+    expect(bucket.total).toBe(4);
+    expect(bucket.leadTime).toEqual({ medianMs: null, includedCount: 0, excludedCount: 4 });
+    expect(model.leadTime).toEqual({ medianMs: null, includedCount: 0, excludedCount: 4 });
   });
 
   it("keeps colors stable across mode changes and omits zero-contribution epics from the legend", () => {
@@ -211,6 +325,15 @@ describe("deriveKanbanVelocity", () => {
 
     expect(model.buckets).toHaveLength(30);
     expect(model.grandTotal).toBe(0);
+    expect(model.leadTime).toEqual({ medianMs: null, includedCount: 0, excludedCount: 0 });
     expect(model.legend).toEqual([]);
+  });
+
+  it("formats lead-time durations adaptively", () => {
+    expect(formatLeadTimeDuration(0)).toBe("0 h");
+    expect(formatLeadTimeDuration(90 * 60 * 1000)).toBe("1.5 h");
+    expect(formatLeadTimeDuration(DAY_MS)).toBe("1 d");
+    expect(formatLeadTimeDuration(36 * HOUR_MS)).toBe("1.5 d");
+    expect(formatLeadTimeDuration(null)).toBeNull();
   });
 });

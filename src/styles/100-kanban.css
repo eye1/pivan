@@ -879,12 +879,22 @@
   display: flex;
   gap: 10px;
   align-items: baseline;
+  flex-wrap: wrap;
   color: var(--muted-text, #687083);
 }
 
 .kanban-velocity-summary strong {
   color: var(--text-color, #172033);
   font-size: 1.35rem;
+}
+
+.kanban-velocity-summary-completions {
+  color: var(--muted-text, #687083);
+}
+
+.kanban-velocity-summary-lead-time {
+  color: var(--text-color, #172033);
+  font-weight: 700;
 }
 
 .kanban-velocity-empty {

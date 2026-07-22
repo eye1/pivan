@@ -25,12 +25,14 @@ function velocityWorkspace() {
           makeTaskSummary({
             id: "T001",
             statusText: "✅ Done",
-            completedAt: "2026-07-20T10:00:00",
+            createdDate: "2026-07-19T10:00:00Z",
+            completedAt: "2026-07-20T10:00:00Z",
           }),
           makeTaskSummary({
             id: "T002",
             statusText: "✅ Done",
-            completedAt: "2026-07-21T09:00:00",
+            createdDate: "2026-07-20T09:00:00Z",
+            completedAt: "2026-07-21T09:00:00Z",
           }),
         ],
       }),
@@ -41,7 +43,8 @@ function velocityWorkspace() {
           makeTaskSummary({
             id: "T003",
             statusText: "✅ Done",
-            completedAt: "2026-07-21T10:00:00",
+            createdDate: "2026-07-20T22:00:00Z",
+            completedAt: "2026-07-21T10:00:00Z",
           }),
         ],
       }),
@@ -66,12 +69,13 @@ describe("KanbanVelocityDialog", () => {
     vi.clearAllMocks();
   });
 
-  it("renders daily velocity totals, legend, and accessible bucket details by default", () => {
+  it("renders daily velocity totals, lead-time summary, legend, and accessible bucket details by default", () => {
     render(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
 
     expect(screen.getByRole("dialog", { name: "Velocity" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Last 30 days")).toBeTruthy();
+    expect(screen.getByText(/Median lead time 1 d · 3 samples · 0 excluded/)).toBeTruthy();
     expect(screen.getByText("E0007")).toBeTruthy();
     expect(screen.getByText("E0001")).toBeTruthy();
     expect(screen.getByTitle("E0007 — repohub-gui: 2 completed tasks")).toHaveTextContent("E0007");
@@ -81,25 +85,25 @@ describe("KanbanVelocityDialog", () => {
     );
     expect(
       screen.getByRole("button", {
-        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1/,
+        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*median lead time 18 h \(2 samples, 0 samples excluded\)/,
       }),
     ).toBeTruthy();
   });
 
-  it("switches to weekly buckets without losing grouped totals", () => {
+  it("switches to weekly buckets without losing grouped totals or median samples", () => {
     render(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
 
     expect(screen.getByRole("button", { name: "Weekly" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Last 12 weeks")).toBeTruthy();
-    expect(screen.getByRole("img", { name: "Velocity stacked bar chart" })).toHaveAttribute(
-      "data-latest-bucket-key",
-      "2026-07-20",
-    );
+    expect(screen.getByText(/Median lead time 1 d · 3 samples · 0 excluded/)).toBeTruthy();
+    expect(
+      screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
+    ).toHaveAttribute("data-latest-bucket-key", "2026-07-20");
     expect(
       screen.getByRole("button", {
-        name: /3 tasks completed .* E0007 — repohub-gui 2, E0001 — harness-improvements 1/,
+        name: /3 tasks completed .* E0007 — repohub-gui 2, E0001 — harness-improvements 1.*median lead time 1 d/,
       }),
     ).toBeTruthy();
   });
@@ -114,6 +118,7 @@ describe("KanbanVelocityDialog", () => {
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
 
     expect(screen.getByText("Last 30 days")).toBeTruthy();
+    expect(screen.getByText(/Median lead time 1 d · 3 samples/)).toBeTruthy();
     expect(
       screen.getByRole("button", {
         name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1/,
@@ -132,15 +137,18 @@ describe("KanbanVelocityDialog", () => {
     expect(
       screen.queryByText("Scroll inside this panel to review the full chart and epic legend."),
     ).toBeNull();
-    expect(screen.getByRole("img", { name: "Velocity stacked bar chart" })).toHaveAttribute(
-      "data-latest-bucket-key",
-      "2026-07-21",
-    );
+    expect(
+      screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
+    ).toHaveAttribute("data-latest-bucket-key", "2026-07-21");
+    expect(
+      screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
+    ).toHaveAttribute("data-lead-time-samples", "3");
     expect(container.querySelectorAll(".kanban-velocity-bucket-detail")).toHaveLength(30);
     expect(echartsMock.init).toHaveBeenCalledTimes(1);
     expect(echartsMock.setOption).toHaveBeenCalledWith(
       expect.objectContaining({
         dataZoom: expect.arrayContaining([expect.objectContaining({ endValue: 29 })]),
+        series: expect.arrayContaining([expect.objectContaining({ name: "Median lead time" })]),
       }),
       true,
     );
@@ -154,6 +162,32 @@ describe("KanbanVelocityDialog", () => {
     );
     expect(screen.getByRole("button", { name: "Daily" })).toBeTruthy();
     expect(screen.getByText("Last 30 days")).toBeTruthy();
+  });
+
+  it("shows a truthful no-lead-time state while retaining completion bars", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          id: "E0007",
+          tasks: [
+            makeTaskSummary({
+              statusText: "✅ Done",
+              createdDate: "2026-07-21",
+              completedAt: "2026-07-21T10:00:00Z",
+            }),
+          ],
+        }),
+      ],
+    });
+
+    render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+
+    expect(screen.getByText(/Median lead time unavailable · 0 samples · 1 excluded/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /1 task completed/ })).toBeTruthy();
+    expect(screen.getByRole("status")).toHaveTextContent("No eligible lead-time samples");
+    expect(
+      screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
+    ).toHaveAttribute("data-lead-time-samples", "0");
   });
 
   it("dismisses through close button, Escape, and backdrop", () => {
