@@ -61,3 +61,38 @@ describe("recentsSlice — fileOpened", () => {
 });
 
 // ---------------------------------------------------------------------------
+// positionSaved
+// ---------------------------------------------------------------------------
+
+describe("recentsSlice — positionSaved", () => {
+  it("updates the view position for an existing recent file", () => {
+    const opened = reducer(undefined, fileOpened({ path: "/a/first.md", source: "project" }));
+    const state = reducer(
+      opened,
+      recentsSlice.actions.positionSaved({
+        path: "/a/first.md",
+        position: { scrollTop: 42, cursorLine: 7, cursorColumn: 3 },
+      }),
+    );
+
+    expect(state.entries[0]).toMatchObject({
+      path: "/a/first.md",
+      position: { scrollTop: 42, cursorLine: 7, cursorColumn: 3 },
+    });
+  });
+
+  it("does not change entries when saving a position for a missing path", () => {
+    const opened = reducer(undefined, fileOpened({ path: "/a/first.md", source: "project" }));
+    const state = reducer(
+      opened,
+      recentsSlice.actions.positionSaved({
+        path: "/missing.md",
+        position: { scrollTop: 1, cursorLine: 2, cursorColumn: 3 },
+      }),
+    );
+
+    expect(state).toEqual(opened);
+  });
+});
+
+// ---------------------------------------------------------------------------
