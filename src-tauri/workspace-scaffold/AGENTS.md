@@ -20,26 +20,27 @@ Workspace-local skill extensions live in `.agents/skills/` and are registered in
 
 The task-state sweep is not optional at natural breakpoints — it is **mandatory** at these specific triggers:
 
-| Trigger |
-|---|
-| Before switching tasks |
-| Before ending a session |
+| Trigger                                                 |
+| ------------------------------------------------------- |
+| Before switching tasks                                  |
+| Before ending a session                                 |
 | After a significant decision that changes plan or scope |
+
 ---
 
 ## Files in This Workspace
 
-| File / Folder   | Purpose                                                                                                                                                    |
-|---|---|
-| `epics/`        | Epic folders — each contains `epic.md`, `INDEX.md`, and task subfolders                                                                                    |
-| `README.md`     | Master index of all epics — update whenever an epic is added, completed, or its status changes                                                             |
-| `repos/`        | Legacy ignored containment only; canonical primary clones live outside the workspace under `PIVAN_REPOSITORIES_ROOT`                                      |
-| `epics/*/repos.md` | Per-epic repo catalog/router: relevant repo paths, branch names, commands, quirks, and required repo-local docs. Read the active epic's catalog when present. |
-| `pivan-harness` | Installed Pivan CLI that owns task-state, validation, bootstrap, hygiene, and PR helper executables; this workspace intentionally has no tracked `scripts/` tree. |
-| `tmp/`          | One-shot temp scripts, downloads, WIP — NOT committed as permanent tooling                                                                                 |
-| `audits/`       | Dated audit artifacts (e.g. `2026-04-07-001.md`)                                                                                                          |
-| `reports/`      | Dated report artifacts (e.g. `2026-04-09-001.md`)                                                                                                         |
-| Application Support `repositories/` | Canonical primary clones: `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo>`                    |
+| File / Folder                       | Purpose                                                                                                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `epics/`                            | Epic folders — each contains `epic.md`, `INDEX.md`, and task subfolders                                                                                           |
+| `README.md`                         | Master index of all epics — update whenever an epic is added, completed, or its status changes                                                                    |
+| `repos/`                            | Legacy ignored containment only; canonical primary clones live outside the workspace under `PIVAN_REPOSITORIES_ROOT`                                              |
+| `epics/*/repos.md`                  | Per-epic repo catalog/router: relevant repo paths, branch names, commands, quirks, and required repo-local docs. Read the active epic's catalog when present.     |
+| `pivan-harness`                     | Installed Pivan CLI that owns task-state, validation, bootstrap, hygiene, and PR helper executables; this workspace intentionally has no tracked `scripts/` tree. |
+| `tmp/`                              | One-shot temp scripts, downloads, WIP — NOT committed as permanent tooling                                                                                        |
+| `audits/`                           | Dated audit artifacts (e.g. `2026-04-07-001.md`)                                                                                                                  |
+| `reports/`                          | Dated report artifacts (e.g. `2026-04-09-001.md`)                                                                                                                 |
+| Application Support `repositories/` | Canonical primary clones: `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo>`                                       |
 
 ### Task folder structure
 
@@ -81,15 +82,18 @@ Blocked by: E000N/TNNN — <reason>
 ```
 
 **Placement:**
+
 - Task-level block (entire task blocked): place directly under the `## Status:` line
 - Phase-level block (one phase blocked, rest can proceed): place under the phase heading
 
 **Multiple blockers:** one line each.
 
 **INDEX.md:** When a task has a `Blocked by:` line, its INDEX.md Status cell must include the blocker reference so status summaries can surface it without reading checklist files:
+
 ```
 🟡 Phase 4 blocked — ⛔ E0006/T008
 ```
+
 ---
 
 ### Fleet-ops epics
@@ -102,10 +106,10 @@ The agent maintains a persistent memory store at `.agents/memory/`. Use it only 
 
 **Working conventions and rules belong in AGENTS.md, not memory.** Rules in AGENTS.md benefit all developers. Only put things in memory that are personal to a specific developer or too ephemeral/project-specific to be a standing rule.
 
-| Memory type | Use for |
-|---|---|
-| `user` | Developer role, expertise, preferences — personalises responses |
-| `project` | Ongoing initiatives, decisions, deadlines — context behind current work |
+| Memory type | Use for                                                                       |
+| ----------- | ----------------------------------------------------------------------------- |
+| `user`      | Developer role, expertise, preferences — personalises responses               |
+| `project`   | Ongoing initiatives, decisions, deadlines — context behind current work       |
 | `reference` | Where to find things in external systems (Linear, dashboards, Slack channels) |
 
 `MEMORY.md` is the index — always loaded into context. Task files (`plan.md`, `trace.md`, `checklist.md`) are scoped to a single task. Memory is workspace-wide across all sessions.
@@ -127,6 +131,7 @@ Friction capture (operator corrections, retries, wrong approaches, scope discove
 ### Task workflow
 
 Use the `rh-epic` skill workflow to enter a scope, then the `rh-task` skill workflow to create or manage tasks within it. Key rules:
+
 - Write `plan.md` **before** touching code. Write `trace.md` **during/after**.
 - Update `checklist.md` and `trace.md` immediately after **each action** — never batch updates to the end of a session.
 - `checklist.md` reflects only current state — no version narratives or history. That goes in `trace.md`.
@@ -135,7 +140,7 @@ Use the `rh-epic` skill workflow to enter a scope, then the `rh-task` skill work
 
 ### Git commits
 
-**Never commit or push directly to protected/base/shared branches in subrepos under `/repos`.** For repo-changing tasks, use a task-scoped worktree, commit source changes on its feature branch, push it, and open/update the required PR when task/epic rules call for PR delivery.
+**Never commit or push directly to protected/base/shared branches.** For repo-changing tasks, use a task-scoped worktree for the relevant repository, commit source changes on its feature branch, push it, and open/update the required PR when task/epic rules call for PR delivery. This applies whether the primary clone lives under the canonical external repositories root or in legacy workspace containment.
 
 **Primary harness checkout invariant:** the primary `pivan-workspace` checkout stays on `main` for operational sync. Workspace-repo implementation must happen in an app-owned task worktree created with `pivan-harness task-worktree --repo-path <absolute-primary-workspace-checkout> --branch <branch>`; do not run `git checkout -b` or `git switch -c` in the primary checkout. Use `--allow-dirty-primary` only after classifying primary dirt as explained operational/task state; unexplained dirt remains a stop.
 
