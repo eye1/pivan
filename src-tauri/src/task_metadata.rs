@@ -93,6 +93,99 @@ pub(crate) struct KanbanHitlGates {
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct KanbanRemoteCiRepository {
+    label: Option<String>,
+    owner: String,
+    name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct KanbanRemoteCiWorkflow {
+    name: Option<String>,
+    path: Option<String>,
+    id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct KanbanRemoteCiCheck {
+    name: String,
+    status: Option<String>,
+    conclusion: Option<String>,
+    details_url: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct KanbanRemoteCiObservation {
+    run_id: Option<u64>,
+    run_url: Option<String>,
+    branch: Option<String>,
+    head_sha: Option<String>,
+    status: Option<String>,
+    conclusion: Option<String>,
+    observed_at: Option<String>,
+    error: Option<String>,
+    checks: Vec<KanbanRemoteCiCheck>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct KanbanRemoteCiPullRequest {
+    number: Option<u64>,
+    url: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct KanbanRemoteCiRequest {
+    request_id: String,
+    epic_id: String,
+    epic_path: String,
+    task_id: String,
+    task_path: String,
+    repository: KanbanRemoteCiRepository,
+    kind: String,
+    workflow: KanbanRemoteCiWorkflow,
+    required_checks: Vec<String>,
+    target_branch: Option<String>,
+    target_ref: String,
+    required_sha: String,
+    pull_request: Option<KanbanRemoteCiPullRequest>,
+    registered_at: String,
+    state: String,
+    last_observation: Option<KanbanRemoteCiObservation>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct KanbanRemoteCiRunHistory {
+    run_id: Option<u64>,
+    attempt: Option<u64>,
+    run_url: Option<String>,
+    repository: KanbanRemoteCiRepository,
+    workflow: KanbanRemoteCiWorkflow,
+    branch: Option<String>,
+    head_sha: Option<String>,
+    status: Option<String>,
+    conclusion: Option<String>,
+    observed_at: String,
+    request_ids: Vec<String>,
+    epic_id: String,
+    task_id: String,
+    checks: Vec<KanbanRemoteCiCheck>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct KanbanRemoteCi {
+    active_requests: Vec<KanbanRemoteCiRequest>,
+    run_history: Vec<KanbanRemoteCiRunHistory>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct KanbanMetadata {
     schema_version: u32,
     mode_type: Option<String>,
@@ -119,6 +212,8 @@ pub(crate) struct KanbanMetadata {
     scheduler: Option<KanbanScheduler>,
     warnings: Vec<String>,
     historical_execution_evidence: Vec<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    remote_ci: Option<KanbanRemoteCi>,
 }
 
 impl KanbanMetadata {
@@ -149,6 +244,7 @@ impl KanbanMetadata {
             scheduler: None,
             warnings: Vec::new(),
             historical_execution_evidence: Vec::new(),
+            remote_ci: None,
         }
     }
 
@@ -202,8 +298,123 @@ impl KanbanMetadata {
                 }
             }
         }
+        if let Some(remote_ci) = &self.remote_ci {
+            remote_ci.validate_schema_v1()?;
+        }
         Ok(())
     }
+}
+
+impl KanbanRemoteCi {
+    fn validate_schema_v1(&self) -> Result<(), String> {
+        for (index, request) in self.active_requests.iter().enumerate() {
+            let path = format!("remoteCi.activeRequests[{index}]");
+            require_non_empty(&request.request_id, &format!("{path}.requestId"))?;
+            require_non_empty(&request.epic_id, &format!("{path}.epicId"))?;
+            require_non_empty(&request.epic_path, &format!("{path}.epicPath"))?;
+            require_non_empty(&request.task_id, &format!("{path}.taskId"))?;
+            require_non_empty(&request.task_path, &format!("{path}.taskPath"))?;
+            validate_remote_ci_repository(&request.repository, &format!("{path}.repository"))?;
+            if !matches!(request.kind.as_str(), "feature" | "base") {
+                return Err(format!("{path}.kind is invalid"));
+            }
+            validate_remote_ci_workflow(&request.workflow, &format!("{path}.workflow"))?;
+            require_non_empty(&request.target_ref, &format!("{path}.targetRef"))?;
+            require_non_empty(&request.required_sha, &format!("{path}.requiredSha"))?;
+            if !is_kanban_timestamp(&request.registered_at) {
+                return Err(format!(
+                    "{path}.registeredAt is not a canonical ISO-8601 timestamp"
+                ));
+            }
+            if !matches!(request.state.as_str(), "pending" | "failed" | "unavailable") {
+                return Err(format!("{path}.state is invalid"));
+            }
+            if request
+                .pull_request
+                .as_ref()
+                .and_then(|pull_request| pull_request.number)
+                == Some(0)
+            {
+                return Err(format!("{path}.pullRequest.number must be positive"));
+            }
+            if let Some(observation) = &request.last_observation {
+                validate_remote_ci_observation(observation, &format!("{path}.lastObservation"))?;
+            }
+        }
+
+        for (index, history) in self.run_history.iter().enumerate() {
+            let path = format!("remoteCi.runHistory[{index}]");
+            validate_remote_ci_repository(&history.repository, &format!("{path}.repository"))?;
+            validate_remote_ci_workflow(&history.workflow, &format!("{path}.workflow"))?;
+            if !is_kanban_timestamp(&history.observed_at) {
+                return Err(format!(
+                    "{path}.observedAt is not a canonical ISO-8601 timestamp"
+                ));
+            }
+            require_non_empty(&history.epic_id, &format!("{path}.epicId"))?;
+            require_non_empty(&history.task_id, &format!("{path}.taskId"))?;
+            validate_remote_ci_checks(&history.checks, &format!("{path}.checks"))?;
+        }
+        Ok(())
+    }
+}
+
+fn require_non_empty(value: &str, path: &str) -> Result<(), String> {
+    if value.trim().is_empty() {
+        Err(format!("{path} is empty"))
+    } else {
+        Ok(())
+    }
+}
+
+fn validate_remote_ci_repository(
+    repository: &KanbanRemoteCiRepository,
+    path: &str,
+) -> Result<(), String> {
+    require_non_empty(&repository.owner, &format!("{path}.owner"))?;
+    require_non_empty(&repository.name, &format!("{path}.name"))
+}
+
+fn validate_remote_ci_workflow(
+    workflow: &KanbanRemoteCiWorkflow,
+    path: &str,
+) -> Result<(), String> {
+    if [
+        workflow.name.as_deref(),
+        workflow.path.as_deref(),
+        workflow.id.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|value| !value.trim().is_empty())
+    {
+        Ok(())
+    } else {
+        Err(format!("{path} must identify a workflow"))
+    }
+}
+
+fn validate_remote_ci_checks(checks: &[KanbanRemoteCiCheck], path: &str) -> Result<(), String> {
+    for (index, check) in checks.iter().enumerate() {
+        require_non_empty(&check.name, &format!("{path}[{index}].name"))?;
+    }
+    Ok(())
+}
+
+fn validate_remote_ci_observation(
+    observation: &KanbanRemoteCiObservation,
+    path: &str,
+) -> Result<(), String> {
+    if observation
+        .observed_at
+        .as_deref()
+        .is_some_and(|value| !is_kanban_timestamp(value))
+    {
+        return Err(format!(
+            "{path}.observedAt is not a canonical ISO-8601 timestamp"
+        ));
+    }
+    validate_remote_ci_checks(&observation.checks, &format!("{path}.checks"))
 }
 
 fn is_kanban_timestamp(value: &str) -> bool {
@@ -606,6 +817,7 @@ mod tests {
 
         let metadata: KanbanMetadata = serde_json::from_str(&content).unwrap();
         assert_eq!(metadata.schema_version, 1);
+        assert!(metadata.remote_ci.is_none());
         assert!(!metadata.hitl_gates.as_ref().unwrap().deploy_release);
         assert_eq!(metadata.repositories.len(), 2);
         assert_eq!(metadata.repositories[1].pull_requests.len(), 2);
@@ -621,6 +833,129 @@ mod tests {
         assert_eq!(
             metadata.transitions[0].reason.as_deref(),
             Some("PRs opened")
+        );
+    }
+
+    #[test]
+    fn test_deserializes_remote_ci_run_history_without_warning() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut value: serde_json::Value =
+            serde_json::from_str(&canonical_kanban(serde_json::json!([]))).unwrap();
+        value["currentLane"] = serde_json::json!("Done");
+        value["substate"] = serde_json::json!("Complete");
+        value["remoteCi"] = serde_json::json!({
+            "activeRequests": [],
+            "runHistory": [{
+                "runId": 29922158119_u64,
+                "attempt": null,
+                "runUrl": "https://github.com/spletnik/repohub-gui/actions/runs/29922158119",
+                "repository": {"label": null, "owner": "spletnik", "name": "repohub-gui"},
+                "workflow": {"name": "CI", "path": null, "id": null},
+                "branch": "main",
+                "headSha": "1277ede51175e94d87ad10ca95aec2a1c599ff88",
+                "status": "completed",
+                "conclusion": "success",
+                "observedAt": "2026-07-22T13:09:16Z",
+                "requestIds": ["E0007-T684-spletnik-repohub-gui-base-bb17f70a7ac4b53a"],
+                "epicId": "E0007",
+                "taskId": "T684",
+                "checks": [{
+                    "name": "Classify changed paths",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/29922158119/job/88930064053"
+                }]
+            }]
+        });
+        fs::write(dir.path().join("kanban.json"), value.to_string()).unwrap();
+
+        let metadata = read_task_kanban_metadata(dir.path()).unwrap();
+        assert!(metadata.warnings.is_empty());
+        let remote_ci = metadata.remote_ci.as_ref().unwrap();
+        assert!(remote_ci.active_requests.is_empty());
+        assert_eq!(remote_ci.run_history.len(), 1);
+        assert_eq!(remote_ci.run_history[0].task_id, "T684");
+    }
+
+    #[test]
+    fn test_deserializes_remote_ci_active_request() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(&canonical_kanban(serde_json::json!([]))).unwrap();
+        value["remoteCi"] = serde_json::json!({
+            "activeRequests": [{
+                "requestId": "E0007-T687-spletnik-repohub-gui-feature-abc123",
+                "epicId": "E0007",
+                "epicPath": "epics/E0007-repohub-gui",
+                "taskId": "T687",
+                "taskPath": "epics/E0007-repohub-gui/T687-accept-remote-ci-backend-kanban-metadata",
+                "repository": {"label": null, "owner": "spletnik", "name": "repohub-gui"},
+                "kind": "feature",
+                "workflow": {"name": "CI", "path": null, "id": null},
+                "requiredChecks": ["Rust Tests"],
+                "targetBranch": "main",
+                "targetRef": "refs/heads/t687-accept-remote-ci-backend-kanban-metadata",
+                "requiredSha": "533bd63c5e1b7d3a9f8c0b2a4d6e8f0011223344",
+                "pullRequest": {"number": 567, "url": "https://github.com/spletnik/repohub-gui/pull/567"},
+                "registeredAt": "2026-07-22T15:50:00Z",
+                "state": "pending",
+                "lastObservation": {
+                    "runId": null,
+                    "runUrl": null,
+                    "branch": "t687-accept-remote-ci-backend-kanban-metadata",
+                    "headSha": "533bd63c5e1b7d3a9f8c0b2a4d6e8f0011223344",
+                    "status": null,
+                    "conclusion": null,
+                    "observedAt": null,
+                    "error": null,
+                    "checks": []
+                }
+            }],
+            "runHistory": []
+        });
+
+        let metadata: KanbanMetadata = serde_json::from_value(value).unwrap();
+        metadata.validate_schema_v1().unwrap();
+        assert_eq!(metadata.remote_ci.unwrap().active_requests.len(), 1);
+    }
+
+    #[test]
+    fn test_rejects_malformed_remote_ci_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut value: serde_json::Value =
+            serde_json::from_str(&canonical_kanban(serde_json::json!([]))).unwrap();
+        value["remoteCi"] = serde_json::json!({"activeRequests": {}, "runHistory": []});
+        fs::write(dir.path().join("kanban.json"), value.to_string()).unwrap();
+        let metadata = read_task_kanban_metadata(dir.path()).unwrap();
+        assert!(metadata.warnings[0].contains("Could not parse schemaVersion 1 kanban.json"));
+
+        let mut invalid_observed_at: serde_json::Value =
+            serde_json::from_str(&canonical_kanban(serde_json::json!([]))).unwrap();
+        invalid_observed_at["remoteCi"] = serde_json::json!({
+            "activeRequests": [],
+            "runHistory": [{
+                "runId": null,
+                "attempt": null,
+                "runUrl": null,
+                "repository": {"label": null, "owner": "spletnik", "name": "repohub-gui"},
+                "workflow": {"name": "CI", "path": null, "id": null},
+                "branch": null,
+                "headSha": null,
+                "status": null,
+                "conclusion": null,
+                "observedAt": "2026-07-22 13:09",
+                "requestIds": [],
+                "epicId": "E0007",
+                "taskId": "T684",
+                "checks": []
+            }]
+        });
+        let metadata: KanbanMetadata = serde_json::from_value(invalid_observed_at).unwrap();
+        assert_eq!(
+            metadata.validate_schema_v1(),
+            Err(
+                "remoteCi.runHistory[0].observedAt is not a canonical ISO-8601 timestamp"
+                    .to_string()
+            )
         );
     }
 
