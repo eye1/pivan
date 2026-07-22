@@ -196,6 +196,8 @@ def upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any]
             break
     else:
         active.append(request)
+    if request.get("kind") == "base":
+        active[:], _ = remove_superseded_feature_requests(metadata, active)
     # Keep active requests stable for deterministic diffs.
     active.sort(key=lambda item: item.get("requestId", "") if isinstance(item, dict) else "")
     validator = load_validator()
@@ -298,6 +300,116 @@ def existing_request_contract(
             checks = request.get("requiredChecks")
             return dict(workflow), list(checks) if isinstance(checks, list) else []
     return None
+
+
+def repository_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) -> bool:
+    return bool(
+        isinstance(left, dict)
+        and isinstance(right, dict)
+        and left.get("owner") == right.get("owner")
+        and left.get("name") == right.get("name")
+    )
+
+
+def workflow_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) -> bool:
+    if not isinstance(left, dict) or not isinstance(right, dict):
+        return False
+    return any(left.get(key) and left.get(key) == right.get(key) for key in ("path", "name", "id"))
+
+
+def pull_request_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) -> bool:
+    if not isinstance(left, dict) or not isinstance(right, dict):
+        return False
+    left_number = left.get("number")
+    right_number = right.get("number")
+    if left_number is not None and right_number is not None:
+        return left_number == right_number
+    left_url = first_nonempty(left.get("url"))
+    right_url = first_nonempty(right.get("url"))
+    return bool(left_url and right_url and left_url == right_url)
+
+
+def feature_superseded_by_base(feature: dict[str, Any], base: dict[str, Any]) -> bool:
+    return bool(
+        feature.get("kind") == "feature"
+        and base.get("kind") == "base"
+        and feature.get("epicId") == base.get("epicId")
+        and feature.get("taskId") == base.get("taskId")
+        and repository_equal(feature.get("repository"), base.get("repository"))
+        and workflow_equal(feature.get("workflow"), base.get("workflow"))
+        and pull_request_equal(feature.get("pullRequest"), base.get("pullRequest"))
+    )
+
+
+def matching_pr_record(metadata: dict[str, Any], request: dict[str, Any]) -> dict[str, Any] | None:
+    pull_request = request.get("pullRequest")
+    repositories = metadata.get("repositories") if isinstance(metadata, dict) else None
+    for repository in repositories if isinstance(repositories, list) else []:
+        if not isinstance(repository, dict):
+            continue
+        requests = repository.get("pullRequests")
+        for item in requests if isinstance(requests, list) else []:
+            if isinstance(item, dict) and pull_request_equal(pull_request, item):
+                return item
+    return None
+
+
+def request_base_branch(metadata: dict[str, Any], request: dict[str, Any]) -> str | None:
+    label = (request.get("repository") or {}).get("label") if isinstance(request.get("repository"), dict) else None
+    repo_name = (request.get("repository") or {}).get("name") if isinstance(request.get("repository"), dict) else None
+    repositories = metadata.get("repositories") if isinstance(metadata, dict) else None
+    for repository in repositories if isinstance(repositories, list) else []:
+        if not isinstance(repository, dict):
+            continue
+        name = repository.get("name")
+        if label and name == label:
+            return first_nonempty(repository.get("baseBranch"))
+        if repo_name and name == repo_name:
+            return first_nonempty(repository.get("baseBranch"))
+    return None
+
+
+def pr_record_merged(metadata: dict[str, Any], request: dict[str, Any]) -> bool:
+    item = matching_pr_record(metadata, request)
+    state = str(item.get("state") or "").lower() if isinstance(item, dict) else ""
+    return "merged" in state
+
+
+def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[str, Any], history: list[dict[str, Any]]) -> bool:
+    if feature.get("kind") != "feature" or not pr_record_merged(metadata, feature):
+        return False
+    base_branch = request_base_branch(metadata, feature) or "main"
+    for entry in history:
+        if not isinstance(entry, dict):
+            continue
+        if str(entry.get("conclusion") or "").lower() not in SUCCESS_CONCLUSIONS:
+            continue
+        if first_nonempty(entry.get("branch")) != base_branch:
+            continue
+        if not repository_equal(feature.get("repository"), entry.get("repository")):
+            continue
+        if not workflow_equal(feature.get("workflow"), entry.get("workflow")):
+            continue
+        return True
+    return False
+
+
+def remove_superseded_feature_requests(
+    metadata: dict[str, Any], active: list[Any], history: list[dict[str, Any]] | None = None
+) -> tuple[list[Any], int]:
+    base_requests = [request for request in active if isinstance(request, dict) and request.get("kind") == "base"]
+    filtered: list[Any] = []
+    removed = 0
+    for request in active:
+        if isinstance(request, dict) and request.get("kind") == "feature":
+            if any(feature_superseded_by_base(request, base) for base in base_requests):
+                removed += 1
+                continue
+            if history is not None and success_history_supersedes_feature(metadata, request, history):
+                removed += 1
+                continue
+        filtered.append(request)
+    return filtered, removed
 
 
 def register_pr_json(args: argparse.Namespace) -> int:
@@ -591,9 +703,11 @@ def observe_kanban(path: Path) -> dict[str, Any]:
     if not isinstance(remote_ci, dict) or not isinstance(remote_ci.get("activeRequests"), list):
         return {"path": str(path), "changed": False, "active": 0, "resolved": 0, "failed": 0, "unavailable": 0}
     active = []
-    resolved = failed = unavailable = 0
     history = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
-    for request in remote_ci["activeRequests"]:
+    source_active, superseded = remove_superseded_feature_requests(metadata, remote_ci["activeRequests"], history)
+    resolved = superseded
+    failed = unavailable = 0
+    for request in source_active:
         if not isinstance(request, dict):
             active.append(request)
             continue

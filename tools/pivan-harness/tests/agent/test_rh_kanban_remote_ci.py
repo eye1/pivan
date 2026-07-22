@@ -165,11 +165,8 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             )
             metadata = json.loads((task / "kanban.json").read_text())
             requests = metadata["remoteCi"]["activeRequests"]
-            self.assertEqual({request["kind"] for request in requests}, {"feature", "base"})
-            self.assertEqual(
-                {request["requiredSha"] for request in requests},
-                {"abc123", "def456"},
-            )
+            self.assertEqual({request["kind"] for request in requests}, {"base"})
+            self.assertEqual({request["requiredSha"] for request in requests}, {"def456"})
             self.assertEqual(requests[0]["requiredChecks"], ["Lint / Format / TS Build"])
 
     def test_base_registration_reuses_enrolled_contract_and_skips_unconfigured_repo(self):
@@ -211,11 +208,158 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             )
             metadata = json.loads((task / "kanban.json").read_text())
             requests = metadata["remoteCi"]["activeRequests"]
-            self.assertEqual(len(requests), 2)
+            self.assertEqual(len(requests), 1)
             self.assertEqual({request["repository"]["name"] for request in requests}, {"repohub-gui"})
             base = next(request for request in requests if request["kind"] == "base")
             self.assertEqual(base["workflow"]["name"], "CI")
             self.assertEqual(base["requiredSha"], "def456")
+
+    def test_base_registration_removes_matching_feature_active_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = self.make_task(root)
+            repo = root / "repo"
+            workflow_dir = repo / ".github" / "workflows"
+            workflow_dir.mkdir(parents=True)
+            (workflow_dir / "ci.yaml").write_text("name: CI\non: [push]\n")
+            pr_json = root / "pr.json"
+            pr_json.write_text(
+                json.dumps(
+                    {
+                        "number": 42,
+                        "url": "https://github.com/spletnik/repohub-gui/pull/42",
+                        "state": "MERGED",
+                        "headRefName": "feature",
+                        "headRefOid": "abc123",
+                        "baseRefName": "main",
+                        "mergeCommit": {"oid": "def456"},
+                        "statusCheckRollup": [
+                            {
+                                "name": "Lint / Format / TS Build",
+                                "workflowName": "CI",
+                                "status": "COMPLETED",
+                                "conclusion": "SUCCESS",
+                            }
+                        ],
+                    }
+                )
+                + "\n"
+            )
+
+            self.assertEqual(
+                mod.main(
+                    [
+                        "register-pr-json",
+                        "--task", str(task),
+                        "--pr-json", str(pr_json),
+                        "--kind", "feature",
+                        "--repo-label", "repohub-gui",
+                        "--repo-path", str(repo),
+                        "--registered-at", "2026-07-22T11:00:00Z",
+                    ]
+                ),
+                0,
+            )
+            self.assertEqual(
+                mod.main(
+                    [
+                        "register-pr-json",
+                        "--task", str(task),
+                        "--pr-json", str(pr_json),
+                        "--kind", "base",
+                        "--repo-label", "repohub-gui",
+                        "--repo-path", str(repo),
+                        "--registered-at", "2026-07-22T11:01:00Z",
+                    ]
+                ),
+                0,
+            )
+
+            metadata = json.loads((task / "kanban.json").read_text())
+            requests = metadata["remoteCi"]["activeRequests"]
+            self.assertEqual(len(requests), 1)
+            self.assertEqual(requests[0]["kind"], "base")
+            self.assertEqual(requests[0]["requiredSha"], "def456")
+
+    def test_observe_removes_merged_feature_when_main_history_supersedes_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = self.make_task(root)
+            metadata = json.loads((task / "kanban.json").read_text())
+            metadata["repositories"] = [
+                {
+                    "name": "repohub-gui",
+                    "baseBranch": "main",
+                    "featureBranch": "feature",
+                    "deployTarget": None,
+                    "pullRequests": [
+                        {
+                            "number": 42,
+                            "url": "https://github.com/spletnik/repohub-gui/pull/42",
+                            "state": "merged",
+                            "ci": "remote unavailable; main later passed",
+                            "taskLink": "T679",
+                        }
+                    ],
+                }
+            ]
+            request = mod.build_request(
+                kanban_path=task / "kanban.json",
+                owner="spletnik",
+                name="repohub-gui",
+                repo_label="repohub-gui",
+                kind="feature",
+                workflow={"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
+                required_checks=[],
+                target_branch="feature",
+                target_ref="refs/heads/feature",
+                required_sha="abc123",
+                pull_request={"number": 42, "url": "https://github.com/spletnik/repohub-gui/pull/42"},
+                registered_at="2026-07-22T11:00:00Z",
+                state="unavailable",
+            )
+            request["lastObservation"] = {
+                "runId": None,
+                "runUrl": None,
+                "branch": "feature",
+                "headSha": None,
+                "status": None,
+                "conclusion": None,
+                "observedAt": "2026-07-22T12:00:00Z",
+                "error": "branch deleted or rate limited",
+                "checks": [],
+            }
+            metadata["remoteCi"] = {
+                "activeRequests": [request],
+                "runHistory": [
+                    {
+                        "runId": 100,
+                        "attempt": None,
+                        "runUrl": "https://github.com/spletnik/repohub-gui/actions/runs/100",
+                        "repository": {"label": "repohub-gui", "owner": "spletnik", "name": "repohub-gui"},
+                        "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
+                        "branch": "main",
+                        "headSha": "def456",
+                        "status": "completed",
+                        "conclusion": "success",
+                        "observedAt": "2026-07-22T12:05:00Z",
+                        "requestIds": ["base-request"],
+                        "epicId": "E0007",
+                        "taskId": "T679",
+                        "checks": [],
+                    }
+                ],
+            }
+            (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
+
+            result = mod.observe_kanban(task / "kanban.json")
+            self.assertTrue(result["changed"])
+            self.assertEqual(result["active"], 0)
+            self.assertEqual(result["unavailable"], 0)
+            self.assertEqual(result["resolved"], 1)
+            updated = json.loads((task / "kanban.json").read_text())
+            self.assertEqual(updated["remoteCi"]["activeRequests"], [])
+            self.assertEqual(len(updated["remoteCi"]["runHistory"]), 1)
 
     def test_observe_clears_exact_success_and_preserves_history(self):
         with tempfile.TemporaryDirectory() as tmp:
