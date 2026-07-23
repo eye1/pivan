@@ -2,9 +2,9 @@
 # Build the Pivan prerequisite setup PKG.
 #
 # The PKG installs an auditable setup helper and runs it from postinstall. The
-# helper detects/installs or defers Git, gh, Node/npm, Python 3, and Pi without
-# writing secrets or auth state. Pi setup creates a terminal-visible /usr/local/bin/pi
-# wrapper when npm is ready and the command is missing from the user's login shell.
+# helper detects/installs or defers Git, gh, Node/npm, and Python 3 without
+# writing secrets or auth state. Pi is detected read-only; GUI RPC uses Pivan's
+# bundled Pi by default and system Pi is never installed by this setup.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -184,7 +184,7 @@ if [ ! -x "$SETUP_SCRIPT" ]; then
 fi
 "$SETUP_SCRIPT" --install --log "$LOG_PATH"
 echo "Pivan prerequisite setup log: $LOG_PATH"
-echo "Open a new Terminal and run 'pi' to verify the optional terminal command; GUI RPC uses Pivan's bundled Pi by default."
+echo "GUI RPC uses Pivan's bundled Pi by default. Install Pi manually with curl -fsSL https://pi.dev/install.sh | sh if you need the terminal command for development."
 POSTINSTALL
 chmod 0755 "$POSTINSTALL"
 

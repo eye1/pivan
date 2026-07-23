@@ -10,10 +10,6 @@ MODE="verify"
 LOG_PATH=""
 FAILED_ACTIONS=0
 DEFERRED_ACTIONS=0
-PI_PACKAGE="@earendil-works/pi-coding-agent"
-PI_SYSTEM_PREFIX="${PIVAN_PI_SYSTEM_PREFIX:-/usr/local/share/pivan-prerequisites/pi-cli}"
-PI_TERMINAL_WRAPPER="${PIVAN_PI_TERMINAL_WRAPPER:-/usr/local/bin/pi}"
-PIVAN_PI_WRAPPER_MARKER="# Pivan-managed Pi CLI wrapper"
 
 usage() {
   cat <<'USAGE'
@@ -29,9 +25,9 @@ Safety contract:
   - Uses an existing Homebrew installation when available for gh, Node/npm, and Python 3.
   - GUI RPC uses the app-bundled pinned Pi CLI by default and still requires
     external Node; npm is not required at GUI RPC runtime.
-  - Optionally installs system Pi after npm is available into a Pivan-owned
-    prefix and writes /usr/local/bin/pi as a terminal-visible wrapper for
-    normal Terminal sessions and PIVAN_PI_RPC_SOURCE=system testing.
+  - System Pi is optional and never installed by this setup; operators who need
+    terminal Pi for development or PIVAN_PI_RPC_SOURCE=system testing can install
+    it manually with curl -fsSL https://pi.dev/install.sh | sh.
   - Git / Apple command line tools are launched through xcode-select --install when needed.
   - Auth remains interactive and operator-owned: run gh auth login and Pi /login manually.
 USAGE
@@ -218,7 +214,7 @@ Pivan prerequisite setup action matrix:
   gh        detect `gh --version`; if missing and Homebrew exists, run `brew install gh`; auth stays manual (`gh auth login`).
   Node/npm  detect `node --version` and `npm --version`; if missing and Homebrew exists, run `brew install node`.
   Python 3  detect `python3 --version`; if missing and Homebrew exists, run `brew install python`; otherwise launch CLT fallback.
-  Pi        GUI RPC uses Pivan's bundled pinned Pi CLI by default; detect `pi --version` only for optional Terminal/system override convenience. If missing after npm is available, run `npm install -g --ignore-scripts --prefix /usr/local/share/pivan-prerequisites/pi-cli @earendil-works/pi-coding-agent` and write `/usr/local/bin/pi` as a Pivan-managed wrapper so a new Terminal can run `pi`.
+  Pi        GUI RPC uses Pivan's bundled pinned Pi CLI by default; detect `pi --version` only for optional Terminal/system override convenience. System Pi is never installed by this setup; operators who need terminal Pi for development can install it manually.
   Secrets   never written; SSH keys, GitHub auth, Pi login/model/provider settings remain operator-owned.
 MATRIX
 }
@@ -326,30 +322,6 @@ ensure_python3() {
   fi
 }
 
-pi_terminal_wrapper_is_available() {
-  if [ -e "$PI_TERMINAL_WRAPPER" ] && ! grep -Fq "$PIVAN_PI_WRAPPER_MARKER" "$PI_TERMINAL_WRAPPER" 2>/dev/null; then
-    mark_deferred "Pi CLI is not terminal-visible, but $PI_TERMINAL_WRAPPER already exists and is not Pivan-managed; remove or rename that file, then rerun Install Pivan.pkg, or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
-    return 1
-  fi
-  return 0
-}
-
-write_pi_terminal_wrapper() {
-  local npm_path="$1"
-  local node_bin_dir wrapper_tmp
-  node_bin_dir="$(dirname "$npm_path")"
-  wrapper_tmp="$PI_TERMINAL_WRAPPER.$$"
-  mkdir -p "$(dirname "$PI_TERMINAL_WRAPPER")"
-  cat >"$wrapper_tmp" <<EOF
-#!/bin/bash
-$PIVAN_PI_WRAPPER_MARKER
-export PATH="$node_bin_dir:/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:\$PATH"
-exec "$PI_SYSTEM_PREFIX/bin/pi" "\$@"
-EOF
-  chmod 0755 "$wrapper_tmp"
-  mv "$wrapper_tmp" "$PI_TERMINAL_WRAPPER"
-}
-
 log_bounded_file() {
   local label="$1"
   local path="$2"
@@ -368,56 +340,12 @@ log_bounded_file() {
   done
 }
 
-run_pi_npm_install() {
-  local npm_path="$1"
-  local node_bin_dir stdout_path stderr_path status node_summary npm_summary
-  node_bin_dir="$(dirname "$npm_path")"
-  stdout_path="${TMPDIR:-/tmp}/pivan-pi-npm-stdout.$$"
-  stderr_path="${TMPDIR:-/tmp}/pivan-pi-npm-stderr.$$"
-  node_summary="$(PATH="$node_bin_dir:$PATH" node --version 2>/dev/null | head -n 1 || echo unavailable)"
-  npm_summary="$(PATH="$node_bin_dir:$PATH" "$npm_path" --version 2>/dev/null | head -n 1 || echo unavailable)"
-  log "INFO: Pi npm bootstrap will run with PATH preferring $node_bin_dir (node=${node_summary:-unavailable}, npm=${npm_summary:-unavailable})."
-  log "RUN: PATH=$(shell_quote "$node_bin_dir:$PATH") $(shell_quote "$npm_path") install -g --ignore-scripts --prefix $(shell_quote "$PI_SYSTEM_PREFIX") --no-fund --no-audit $PI_PACKAGE"
-  set +e
-  PATH="$node_bin_dir:$PATH" "$npm_path" install -g --ignore-scripts --prefix "$PI_SYSTEM_PREFIX" --no-fund --no-audit "$PI_PACKAGE" >"$stdout_path" 2>"$stderr_path"
-  status=$?
-  set -e
-  log "EXIT: Pi CLI npm install status=$status"
-  log_bounded_file "npm stdout" "$stdout_path" 80
-  log_bounded_file "npm stderr" "$stderr_path" 80
-  rm -f "$stdout_path" "$stderr_path"
-  return "$status"
-}
-
 ensure_pi() {
-  local npm_path
   if terminal_pi_version_summary; then
     log "SKIP: optional system Pi CLI already works in a normal Terminal login shell. GUI RPC uses bundled Pi by default."
     return 0
   fi
-  log "INFO: Pi CLI is not available in the console user's normal login shell; installing optional terminal-visible Pi wrapper. GUI RPC uses bundled Pi by default and does not require system Pi."
-  npm_path="$(find_tool npm | head -n 1)"
-  if [ -z "$npm_path" ]; then
-    mark_deferred "Pi CLI requires npm first; install Node/npm, then rerun Install Pivan.pkg or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
-    return 0
-  fi
-  if [ "${EUID:-$(id -u)}" -ne 0 ] && [ "${PIVAN_PREREQ_ALLOW_USER_PI_INSTALL_FOR_TESTS:-0}" != "1" ]; then
-    mark_deferred "Creating the terminal-visible Pi wrapper at $PI_TERMINAL_WRAPPER requires installer/root privileges; rerun the PKG installer or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
-    return 0
-  fi
-  if ! pi_terminal_wrapper_is_available; then
-    return 0
-  fi
-  if run_pi_npm_install "$npm_path"; then
-    write_pi_terminal_wrapper "$npm_path"
-    if terminal_pi_version_summary; then
-      log "INSTALLED/UPDATED: Pi CLI in $PI_SYSTEM_PREFIX with terminal wrapper $PI_TERMINAL_WRAPPER."
-    else
-      mark_deferred "Pi CLI was installed in $PI_SYSTEM_PREFIX and $PI_TERMINAL_WRAPPER was written, but the console user's login shell still did not resolve pi; confirm /usr/local/bin is on PATH or run curl -fsSL https://pi.dev/install.sh | sh from Terminal."
-    fi
-  else
-    mark_deferred "Pi CLI npm install failed; package installation will continue. Review the npm stdout/stderr above, then install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh or rerun Install Pivan.pkg after fixing Node/npm."
-  fi
+  log "INFO: Pi CLI is not available in the console user's normal login shell. GUI RPC uses bundled Pi by default and does not require system Pi. Install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh if you need the terminal command for development or PIVAN_PI_RPC_SOURCE=system testing."
 }
 
 verify_all() {

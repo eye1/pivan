@@ -205,8 +205,10 @@ function PrerequisitePanel({
       ) : null}
       <div className="workspace-setup-message">
         Run the one-step <strong>Install Pivan.pkg</strong> installer to install Pivan and set up
-        Git, GitHub CLI, Node/npm, Python 3, and Pi in one flow. Authentication remains interactive
-        and operator-owned; retry these checks after the installer finishes.
+        Git, GitHub CLI, Node/npm, and Python 3 in one flow. Pi is bundled with the app for GUI RPC
+        sessions; the terminal <code>pi</code> command is optional and can be installed separately.
+        Authentication remains interactive and operator-owned; retry these checks after the
+        installer finishes.
         <button
           type="button"
           className="secondary-button inline-action"

@@ -44,8 +44,8 @@ The unified installer:
 
 - installs `Pivan.app` to `/Applications/Pivan.app`;
 - installs the versioned Pivan-owned runtime at `/usr/local/share/pivan-harness` and collision-checked launcher at `/usr/local/bin/pivan-harness`;
-- installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe;
-- when Pi is missing after npm is ready, installs Pi into a Pivan-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`;
+- installs or launches setup for Git, GitHub CLI, Node/npm, and Python 3 where safe;
+- detects optional system Pi read-only; GUI RPC uses Pivan's bundled Pi by default and system Pi is never installed by the installer;
 - runs prerequisite setup in the same installer session;
 - logs prerequisite setup to `/var/log/pivan-prerequisites.log`;
 - never writes SSH keys, GitHub credentials, Pi auth files, provider config, API keys, or other secrets.
@@ -123,7 +123,7 @@ pivan-harness bootstrap
 pi
 ```
 
-If `pi` is still not found in a new Terminal, inspect `/var/log/pivan-prerequisites.log`. The setup helper defers instead of overwriting an existing non-Pivan `/usr/local/bin/pi`; resolve that conflict or run Pi's interactive installer from Terminal with `curl -fsSL https://pi.dev/install.sh | sh`, then open a new Terminal and retry `pi`.
+If you need the terminal `pi` command for development or `PIVAN_PI_RPC_SOURCE=system` testing, install it manually from Terminal with `curl -fsSL https://pi.dev/install.sh | sh`, then open a new Terminal and retry `pi`. GUI RPC uses Pivan's bundled Pi by default and does not require a system Pi install.
 
 If the app opens but does not show tasks, use startup setup to select a directory containing `epics/`, `.agents/skills/`, `AGENTS.md`, and `README.md`. App Settings can reset the remembered selection and relaunch Pivan back to startup setup without deleting workspace files.
 
