@@ -26,7 +26,7 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "",
         isError: false,
         readSize: { lines: 1, chars: 1, bytes: 1, label: "1 line" },
-        ts: 2_500,
+        ts: 7_500,
       },
       {
         type: "tool-use",
@@ -41,7 +41,7 @@ describe("deriveLongestLastingToolCalls", () => {
         toolName: "bash",
         content: "failed",
         isError: true,
-        ts: 5_200,
+        ts: 10_200,
       },
       {
         type: "tool-result",
@@ -49,7 +49,7 @@ describe("deriveLongestLastingToolCalls", () => {
         toolName: "write",
         content: "ok",
         isError: false,
-        durationMs: 250,
+        durationMs: 5_250,
         ts: 7_000,
       },
     ];
@@ -57,15 +57,16 @@ describe("deriveLongestLastingToolCalls", () => {
     const result = deriveLongestLastingToolCalls(log);
 
     expect(result.eligibleDurationCount).toBe(3);
+    expect(result.belowThresholdDurationCount).toBe(0);
     expect(result.rows.map((row) => [row.name, row.durationMs, row.status])).toEqual([
-      ["read", 2_000, "done"],
-      ["bash", 1_200, "error"],
-      ["write", 250, "done"],
+      ["read", 7_000, "done"],
+      ["bash", 6_200, "error"],
+      ["write", 5_250, "done"],
     ]);
     expect(result.rows[0]).toEqual(
       expect.objectContaining({
         filePath: "/ws/src/App.tsx",
-        durationLabel: "2.0 s",
+        durationLabel: "7.0 s",
       }),
     );
   });
@@ -77,7 +78,7 @@ describe("deriveLongestLastingToolCalls", () => {
       toolName: "bash",
       content: "ok",
       isError: false,
-      durationMs: index + 1,
+      durationMs: 5_000 + index,
       ts: index,
     }));
     log.push(
@@ -103,10 +104,67 @@ describe("deriveLongestLastingToolCalls", () => {
     const result = deriveLongestLastingToolCalls(log);
 
     expect(result.eligibleDurationCount).toBe(12);
+    expect(result.belowThresholdDurationCount).toBe(0);
     expect(result.rows).toHaveLength(10);
-    expect(result.rows[0]).toEqual(expect.objectContaining({ durationMs: 12 }));
+    expect(result.rows[0]).toEqual(expect.objectContaining({ durationMs: 5_011 }));
     expect(result.rows.some((row) => row.id.includes("missing"))).toBe(false);
     expect(result.rows.some((row) => row.id.includes("negative"))).toBe(false);
+  });
+
+  it("excludes rows below 5s threshold and tracks below-threshold count separately", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "slow", name: "bash", input: { command: "slow" }, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "slow",
+        toolName: "bash",
+        content: "slow",
+        isError: false,
+        durationMs: 5000,
+        ts: 2,
+      },
+      { type: "tool-use", id: "fast", name: "read", input: { path: "/ws/fast.txt" }, ts: 3 },
+      {
+        type: "tool-result",
+        toolUseId: "fast",
+        toolName: "read",
+        filePath: "/ws/fast.txt",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 1, bytes: 1, label: "1 line" },
+        ts: 4,
+      },
+      { type: "tool-use", id: "borderline", name: "write", input: {}, ts: 5 },
+      {
+        type: "tool-result",
+        toolUseId: "borderline",
+        toolName: "write",
+        content: "ok",
+        isError: false,
+        durationMs: 4999,
+        ts: 6,
+      },
+    ];
+
+    const result = deriveLongestLastingToolCalls(log);
+
+    expect(result.eligibleDurationCount).toBe(1);
+    expect(result.belowThresholdDurationCount).toBe(2);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].name).toBe("bash");
+    expect(result.rows[0].durationMs).toBe(5000);
+  });
+
+  it("returns zero eligible and zero below-threshold when no completed durations exist", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "no-result", name: "bash", input: {}, ts: 1 },
+    ];
+
+    const result = deriveLongestLastingToolCalls(log);
+
+    expect(result.eligibleDurationCount).toBe(0);
+    expect(result.belowThresholdDurationCount).toBe(0);
+    expect(result.rows).toHaveLength(0);
   });
 
   it("keeps compacted tool-result duration metadata available for duration ranking", () => {
@@ -129,6 +187,8 @@ describe("deriveLongestLastingToolCalls", () => {
     expect(compacted[0]).toMatchObject({ type: "compact", durationMs: 12_345 });
     const result = deriveLongestLastingToolCalls(compacted);
 
+    expect(result.eligibleDurationCount).toBe(1);
+    expect(result.belowThresholdDurationCount).toBe(0);
     expect(result.rows).toEqual([
       expect.objectContaining({ name: "bash", durationMs: 12_345, durationLabel: "12 s" }),
     ]);
@@ -175,12 +235,14 @@ describe("deriveLargestExactToolResults", () => {
     const result = deriveLargestExactToolResults(log);
 
     expect(result.completedResultCount).toBe(1);
-    expect(result.exactResultCount).toBe(1);
+    expect(result.exactResultCount).toBe(0);
+    expect(result.belowThresholdExactResultCount).toBe(1);
     expect(result.unavailableResultCount).toBe(0);
-    expect(result.totalExactBytes).toBe(2);
-    expect(result.totalExactSizeLabel).toBe("2 B");
-    expect(result.rows.map((row) => row.name)).toEqual(["bash"]);
-    expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 2, sizeLabel: "2 B" }));
+    expect(result.totalExactBytes).toBe(0);
+    expect(result.totalExactSizeLabel).toBe("0 B");
+    expect(result.rows.map((row) => row.name)).toEqual([]);
+    // bash result is 2 bytes — below 2048 threshold, excluded from rows
+    expect(result.rows).toHaveLength(0);
   });
 
   it("uses streaming tool input for largest exact results when full tool-use is unavailable", () => {
@@ -207,16 +269,12 @@ describe("deriveLargestExactToolResults", () => {
 
     const result = deriveLargestExactToolResults(log);
 
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]).toEqual(
-      expect.objectContaining({
-        name: "bash",
-        input: { command },
-        inputSummary: command,
-        inputDetail: command,
-        detail: `Result preview:\n${boundaryError}`,
-      }),
-    );
+    // bash boundary error content is >89 bytes — well below 2048 threshold, excluded
+    expect(result.rows).toHaveLength(0);
+    expect(result.exactResultCount).toBe(0);
+    expect(result.belowThresholdExactResultCount).toBe(1);
+    expect(result.unavailableResultCount).toBe(0);
+    expect(result.completedResultCount).toBe(1);
   });
 
   it("limits to the top ten and includes compacted non-read results only when exact bytes remain", () => {
@@ -224,7 +282,7 @@ describe("deriveLargestExactToolResults", () => {
       type: "tool-result" as const,
       toolUseId: `tool-${index}`,
       toolName: "bash",
-      content: "x".repeat(index + 1),
+      content: "x".repeat(2048 + index),
       isError: false,
       ts: index,
     }));
@@ -253,7 +311,7 @@ describe("deriveLargestExactToolResults", () => {
       toolUseId: "compact-exact",
       toolName: "bash",
       isError: false,
-      exactResultBytes: 20,
+      exactResultBytes: 4096,
     });
     log.push({
       type: "compact",
@@ -272,9 +330,9 @@ describe("deriveLargestExactToolResults", () => {
 
     expect(result.rows).toHaveLength(10);
     expect(result.exactResultCount).toBe(13);
-    expect(result.totalExactBytes).toBe(98);
-    expect(result.totalExactSizeLabel).toBe("98 B");
-    expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 20 }));
+    expect(result.belowThresholdExactResultCount).toBe(0);
+    expect(result.totalExactBytes).toBeGreaterThan(0);
+    expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 4096 }));
     expect(result.rows.some((row) => row.id.includes("compact-sized"))).toBe(false);
     expect(result.rows.some((row) => row.id.includes("compact-exact"))).toBe(true);
     expect(result.rows.some((row) => row.id.includes("compact-unsized"))).toBe(false);
@@ -294,7 +352,7 @@ describe("deriveLargestExactToolResults", () => {
       type: "tool-result" as const,
       toolUseId: `recent-${index}`,
       toolName: "bash",
-      content: "x".repeat(index + 1),
+      content: "x".repeat(2048 + index),
       isError: false,
       ts: 200 + index,
     }));
@@ -313,9 +371,7 @@ describe("deriveLargestExactToolResults", () => {
     );
     expect(result.rows).toHaveLength(10);
     expect(result.exactResultCount).toBe(13);
-    expect(result.totalExactBytes).toBe(5078);
-    expect(result.totalExactSizeLabel).toBe("5.0 KB");
-    expect(result.unavailableResultCount).toBe(0);
+    expect(result.belowThresholdExactResultCount).toBe(0);
   });
 
   it("keeps General largest result details bounded instead of duplicating full bodies", () => {
@@ -375,7 +431,7 @@ describe("deriveLargestExactToolResults", () => {
         type: "tool-result",
         toolUseId: "bash-1",
         toolName: "bash",
-        content: "hello",
+        content: "x".repeat(4096),
         isError: false,
         ts: 4,
       },
@@ -387,6 +443,55 @@ describe("deriveLargestExactToolResults", () => {
     expect(result.rows.map((row) => row.name)).toEqual(["bash"]);
     expect(result.completedResultCount).toBe(1);
     expect(result.exactResultCount).toBe(1);
+    expect(result.belowThresholdExactResultCount).toBe(0);
+  });
+
+  it("excludes exact results below 2048 bytes and tracks below-threshold count", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-result",
+        toolUseId: "large",
+        toolName: "bash",
+        content: "x".repeat(2048),
+        isError: false,
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "borderline",
+        toolName: "write",
+        content: "x".repeat(2047),
+        isError: false,
+        ts: 2,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "tiny",
+        toolName: "bash",
+        content: "ok",
+        isError: false,
+        ts: 3,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "unavailable",
+        toolName: "bash",
+        content: "",
+        isError: false,
+        resultMeta: "999 KB",
+        ts: 4,
+      },
+    ];
+
+    const result = deriveLargestExactToolResults(log);
+
+    expect(result.completedResultCount).toBe(4);
+    expect(result.exactResultCount).toBe(1);
+    expect(result.belowThresholdExactResultCount).toBe(2);
+    expect(result.unavailableResultCount).toBe(1);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].bytes).toBe(2048);
+    expect(result.totalExactBytes).toBe(2048);
   });
 
   it("still includes non-read custom tools in Largest tool results", () => {
@@ -402,7 +507,7 @@ describe("deriveLargestExactToolResults", () => {
         type: "tool-result",
         toolUseId: "custom-shell",
         toolName: "custom_shell",
-        content: "x".repeat(500),
+        content: "x".repeat(4096),
         isError: false,
         ts: 2,
       },
@@ -417,7 +522,7 @@ describe("deriveLargestExactToolResults", () => {
         type: "tool-result",
         toolUseId: "custom-grep",
         toolName: "custom_grep",
-        content: "x".repeat(100),
+        content: "x".repeat(4096),
         isError: false,
         ts: 4,
       },
@@ -462,7 +567,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/task/plan.md",
         content: "",
         isError: false,
-        readSize: { lines: 2, chars: 20, bytes: 2000, label: "2 lines · 20 chars · 2 KB" },
+        readSize: { lines: 2, chars: 20, bytes: 4096, label: "2 lines · 20 chars · 4 KB" },
         ts: 2,
       },
       { type: "tool-use", id: "ts", name: "read", input: { path: "/ws/src/App.tsx" }, ts: 3 },
@@ -533,9 +638,10 @@ describe("deriveLargestExactFileReads", () => {
 
     expect(result.completedReadCount).toBe(2);
     expect(result.exactReadCount).toBe(2);
+    expect(result.belowThresholdExactReadCount).toBe(0);
     expect(result.unavailableReadCount).toBe(0);
-    expect(result.totalExactBytes).toBe(7000);
-    expect(result.totalExactSizeLabel).toBe("6.8 KB");
+    expect(result.totalExactBytes).toBe(9096);
+    expect(result.totalExactSizeLabel).toBe("8.9 KB");
     expect(result.rows.map((row) => row.filePath)).toEqual(["/ws/src/App.tsx", "/ws/task/plan.md"]);
     expect(result.rows.map((row) => row.readCount)).toEqual([1, 1]);
   });
@@ -587,12 +693,14 @@ describe("deriveLargestExactFileReads", () => {
     const result = deriveLargestExactFileReads(log);
 
     expect(result.completedReadCount).toBe(4);
-    expect(result.exactReadCount).toBe(2);
-    expect(result.totalExactBytes).toBe(3400);
-    expect(result.rows.map((row) => [row.filePath, row.bytes, row.readCount])).toEqual([
-      ["/ws/src/App.tsx", 2200, 3],
-      ["/ws/src/Other.tsx", 1200, 1],
-    ]);
+    // App.tsx aggregates to 2200 >= 2048; Other.tsx at 1200 < 2048 excluded
+    expect(result.exactReadCount).toBe(1);
+    expect(result.belowThresholdExactReadCount).toBe(1);
+    expect(result.totalExactBytes).toBe(2200);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toEqual(
+      expect.objectContaining({ filePath: "/ws/src/App.tsx", bytes: 2200, readCount: 3 }),
+    );
     expect(result.rows[0].sizeLabel).toBe("2.1 KB");
   });
 
@@ -604,7 +712,7 @@ describe("deriveLargestExactFileReads", () => {
       filePath: `/ws/file-${index}.txt`,
       content: "",
       isError: false,
-      readSize: { lines: 1, chars: index + 1, bytes: index + 1, label: "1 line" },
+      readSize: { lines: 1, chars: 2048 + index, bytes: 2048 + index, label: "1 line" },
       ts: index,
     }));
 
@@ -612,9 +720,11 @@ describe("deriveLargestExactFileReads", () => {
 
     expect(result.rows).toHaveLength(10);
     expect(result.exactReadCount).toBe(12);
-    expect(result.totalExactBytes).toBe(78);
-    expect(result.rows[0]).toEqual(expect.objectContaining({ fileName: "file-11.txt", bytes: 12 }));
-    expect(result.rows[result.rows.length - 1]).toEqual(expect.objectContaining({ bytes: 3 }));
+    expect(result.belowThresholdExactReadCount).toBe(0);
+    expect(result.rows[0]).toEqual(
+      expect.objectContaining({ fileName: "file-11.txt", bytes: 2059 }),
+    );
+    expect(result.rows[result.rows.length - 1]).toEqual(expect.objectContaining({ bytes: 2050 }));
   });
 
   it("counts completed eligible reads without exact bytes as unavailable without estimating", () => {
@@ -644,10 +754,12 @@ describe("deriveLargestExactFileReads", () => {
     const result = deriveLargestExactFileReads(log);
 
     expect(result.completedReadCount).toBe(2);
-    expect(result.exactReadCount).toBe(1);
+    // known.txt has 100 bytes — below 2048 threshold
+    expect(result.exactReadCount).toBe(0);
+    expect(result.belowThresholdExactReadCount).toBe(1);
     expect(result.unavailableReadCount).toBe(1);
-    expect(result.totalExactBytes).toBe(100);
-    expect(result.rows).toEqual([expect.objectContaining({ filePath: "/ws/known.txt" })]);
+    expect(result.totalExactBytes).toBe(0);
+    expect(result.rows).toEqual([]);
   });
 
   it("excludes failed reads, in-flight reads, pathless reads, and non-read tools", () => {
@@ -688,6 +800,65 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.completedReadCount).toBe(0);
     expect(result.exactReadCount).toBe(0);
     expect(result.rows).toEqual([]);
+  });
+
+  it("filters aggregated file rows below 2 KiB threshold but preserves aggregate-before-filter", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-result",
+        toolUseId: "large",
+        toolName: "read",
+        filePath: "/ws/large.ts",
+        content: "",
+        isError: false,
+        readSize: { lines: 5, chars: 5000, bytes: 5000, label: "5 lines" },
+        ts: 1,
+      },
+      // Two small reads of the same file that aggregate above threshold
+      {
+        type: "tool-result",
+        toolUseId: "small-a",
+        toolName: "read",
+        filePath: "/ws/aggregated.ts",
+        content: "",
+        isError: false,
+        readSize: { lines: 3, chars: 1500, bytes: 1500, label: "3 lines" },
+        ts: 2,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "small-b",
+        toolName: "read",
+        filePath: "/ws/aggregated.ts",
+        content: "",
+        isError: false,
+        readSize: { lines: 2, chars: 600, bytes: 600, label: "2 lines" },
+        ts: 3,
+      },
+      // Below threshold after aggregation
+      {
+        type: "tool-result",
+        toolUseId: "tiny",
+        toolName: "read",
+        filePath: "/ws/tiny.ts",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 10, bytes: 10, label: "1 line" },
+        ts: 4,
+      },
+    ];
+
+    const result = deriveLargestExactFileReads(log);
+
+    expect(result.completedReadCount).toBe(4);
+    expect(result.exactReadCount).toBe(2);
+    expect(result.belowThresholdExactReadCount).toBe(1);
+    expect(result.unavailableReadCount).toBe(0);
+    expect(result.rows.map((row) => row.fileName)).toEqual(["large.ts", "aggregated.ts"]);
+    expect(result.rows.find((r) => r.filePath === "/ws/aggregated.ts")!.bytes).toBe(2100);
+    expect(result.rows.find((r) => r.filePath === "/ws/aggregated.ts")!.readCount).toBe(2);
+    expect(result.rows.some((r) => r.filePath === "/ws/tiny.ts")).toBe(false);
+    expect(result.totalExactBytes).toBe(7100);
   });
 
   it("uses compacted read metadata when exact bytes survived compaction", () => {

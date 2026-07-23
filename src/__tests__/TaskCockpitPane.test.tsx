@@ -876,6 +876,93 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
   });
 
+  it("renders below-threshold hints in widgets when completed activity falls under thresholds", () => {
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              // Below-threshold tool call (4999 ms)
+              { type: "tool-use", id: "short", name: "bash", input: { command: "echo ok" }, ts: 1 },
+              {
+                type: "tool-result",
+                toolUseId: "short",
+                toolName: "bash",
+                content: "ok",
+                isError: false,
+                durationMs: 4999,
+                ts: 100,
+              },
+              // Below-threshold tool result (1 byte)
+              {
+                type: "tool-result",
+                toolUseId: "tiny",
+                toolName: "write",
+                content: "x",
+                isError: false,
+                ts: 200,
+              },
+              // Below-threshold file read (10 bytes)
+              {
+                type: "tool-result",
+                toolUseId: "small-read",
+                toolName: "read",
+                filePath: "/ws/small.txt",
+                content: "",
+                isError: false,
+                readSize: { lines: 1, chars: 10, bytes: 10, label: "1 line · 10 chars" },
+                ts: 300,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    // Longest tool calls: below-threshold hint
+    const longestWidget = document.querySelector(".task-cockpit-longest-tools-widget");
+    expect(longestWidget?.textContent).toContain(
+      "Tool calls completed, but none lasted 5s or longer.",
+    );
+
+    // Largest tool results: below-threshold hint
+    const toolResultsWidget = document.querySelector(".task-cockpit-largest-results-widget");
+    expect(toolResultsWidget?.textContent).toContain(
+      "Tool results exist, but none are 2 KB or larger with exact result-size data.",
+    );
+
+    // Largest files read: below-threshold hint
+    const filesReadWidget = document.querySelector(".task-cockpit-largest-files-widget");
+    expect(filesReadWidget?.textContent).toContain(
+      "File reads exist, but none are 2 KB or larger with exact size data.",
+    );
+
+    // Skills & commands read and Failed tool calls should still render
+    expect(screen.getByText("Skills & commands read")).toBeTruthy();
+    expect(screen.getByText("Failed tool calls")).toBeTruthy();
+  });
+
   it("renders the four-quadrant General widgets", () => {
     renderCockpit({
       harness: {
@@ -924,7 +1011,8 @@ describe("TaskCockpitPane — with data", () => {
                   label: "10 lines · 100 chars · 2 KB",
                 },
                 resultMeta: "10 lines · 100 chars · 2 KB",
-                ts: 1001,
+                durationMs: 6_000,
+                ts: 7_000,
               },
               {
                 type: "tool-use",
@@ -938,9 +1026,10 @@ describe("TaskCockpitPane — with data", () => {
                 toolUseId: "tool-edit",
                 toolName: "edit",
                 filePath: "/ws/repohub-gui/src/App.tsx",
-                content: "edited",
+                content: "x".repeat(3000),
                 isError: false,
-                ts: 1003,
+                durationMs: 5_500,
+                ts: 5003,
               },
               {
                 type: "tool-use",
@@ -960,9 +1049,10 @@ describe("TaskCockpitPane — with data", () => {
                 type: "tool-result",
                 toolUseId: "tool-bash",
                 toolName: "bash",
-                content: "passed",
+                content: "y".repeat(4096),
                 isError: false,
-                ts: 1006,
+                durationMs: 7_500,
+                ts: 8006,
               },
             ],
           },
@@ -975,7 +1065,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Longest lasting tool calls")).toBeTruthy();
     const longestToolWidget = document.querySelector(".task-cockpit-longest-tools-widget");
     expect(longestToolWidget?.textContent).toContain(
-      "Session-wide top 10 completed Pi RPC tool calls",
+      "Session-wide top 10 completed Pi RPC tool calls lasting 5s or longer",
     );
     expect(longestToolWidget?.textContent).toContain("read");
     expect(longestToolWidget?.textContent).toContain("bash");
@@ -985,11 +1075,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(toolCallList?.textContent).toContain(
       "Session-wide top 10 completed non-read Pi RPC tool results",
     );
-    expect(toolCallList?.textContent).not.toContain("2 KB");
     expect(toolCallList?.textContent).toContain("bash");
     expect(toolCallList?.textContent).toContain("shell");
     expect(toolCallList?.textContent).toContain("npm test");
-    expect(toolCallList?.textContent).toContain("passed");
     expect(toolCallList?.textContent).toContain("edit");
     expect(toolCallList?.textContent).not.toContain("write");
     expect(screen.queryByText("Result")).toBeNull();
@@ -1013,9 +1101,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-quadrant-markdown")).toBeTruthy();
     expect(screen.getByText("Largest files read")).toBeTruthy();
     const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
-    expect(largestFilesWidget?.textContent).toContain(
-      "Session-wide top 10 files ranked by aggregate exact bytes",
-    );
+    expect(largestFilesWidget?.textContent).toContain("Session-wide top 10 files 2 KB or larger");
     expect(largestFilesWidget?.textContent).toContain("App.tsx");
     expect(largestFilesWidget?.textContent).toContain("2.0 KB");
     expect(screen.queryByText("Markdown files read")).toBeNull();
@@ -1353,9 +1439,9 @@ describe("TaskCockpitPane — with data", () => {
                 isError: false,
                 readSize: {
                   lines: 3,
-                  chars: 33,
-                  bytes: 1536,
-                  label: "3 lines · 33 chars · 1.5 KB",
+                  chars: 4096,
+                  bytes: 4096,
+                  label: "3 lines · 4096 chars · 4.0 KB",
                 },
                 resultMeta: "3 lines · 33 chars",
                 ts: 1006,
@@ -1409,7 +1495,7 @@ describe("TaskCockpitPane — with data", () => {
       "1 exact shown",
     );
     expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
-      "Total 1.5 KB",
+      "Total 4.0 KB",
     );
     expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
       "1 read size unavailable",
@@ -1417,7 +1503,7 @@ describe("TaskCockpitPane — with data", () => {
     const largestFilesWidgetText = document.querySelector(
       ".task-cockpit-largest-files-widget",
     )?.textContent;
-    expect(largestFilesWidgetText).toContain("1.5 KB");
+    expect(largestFilesWidgetText).toContain("4.0 KB");
     expect(largestFilesWidgetText).toContain("size unavailable");
     expect(largestFilesWidgetText).not.toContain("trace.md");
     expect(largestFilesWidgetText).not.toContain("AGENTS.md");
@@ -1625,7 +1711,7 @@ describe("TaskCockpitPane — with data", () => {
       type: "tool-result" as const,
       toolUseId: `bash-${index}`,
       toolName: "bash",
-      content: "x".repeat(index + 1),
+      content: "x".repeat(2048 + index),
       isError: false,
       ts: 1000 + index,
     }));
@@ -1663,7 +1749,7 @@ describe("TaskCockpitPane — with data", () => {
 
     const largestToolTotals = screen.getByLabelText("Largest tool result totals").textContent;
     expect(largestToolTotals).toContain("10 of 12 exact shown");
-    expect(largestToolTotals).toContain("Total 78 B");
+    expect(largestToolTotals).toContain("Total 24 KB");
     const largestToolRows = document.querySelectorAll(
       ".task-cockpit-largest-results-widget .task-cockpit-tool-call",
     );
@@ -1693,7 +1779,7 @@ describe("TaskCockpitPane — with data", () => {
                 filePath: "/ws/src/App.tsx",
                 content: "",
                 isError: false,
-                readSize: { lines: 20, chars: 1000, bytes: 1000, label: "20 lines" },
+                readSize: { lines: 20, chars: 3000, bytes: 3000, label: "20 lines" },
                 ts: 1000,
               },
               {
@@ -1703,7 +1789,7 @@ describe("TaskCockpitPane — with data", () => {
                 filePath: "/ws/src/Other.tsx",
                 content: "",
                 isError: false,
-                readSize: { lines: 5, chars: 1200, bytes: 1200, label: "5 lines" },
+                readSize: { lines: 5, chars: 3000, bytes: 3000, label: "5 lines" },
                 ts: 1001,
               },
               {
@@ -1713,7 +1799,7 @@ describe("TaskCockpitPane — with data", () => {
                 filePath: "/ws/src/App.tsx",
                 content: "",
                 isError: false,
-                readSize: { lines: 3, chars: 900, bytes: 900, label: "3 lines" },
+                readSize: { lines: 3, chars: 3000, bytes: 3000, label: "3 lines" },
                 ts: 1002,
               },
               {
@@ -1722,7 +1808,7 @@ describe("TaskCockpitPane — with data", () => {
                 toolName: "read",
                 filePath: "/ws/src/App.tsx",
                 content: "retained exact payload",
-                exactResultBytes: 300,
+                exactResultBytes: 3000,
                 isError: false,
                 ts: 1003,
               },
@@ -1736,19 +1822,19 @@ describe("TaskCockpitPane — with data", () => {
 
     const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
     expect(largestFilesTotals).toContain("2 exact shown");
-    expect(largestFilesTotals).toContain("Total 3.3 KB");
+    expect(largestFilesTotals).toContain("Total 12 KB");
     const largestFileRows = document.querySelectorAll(
       ".task-cockpit-largest-files-widget .cockpit-read-file-row",
     );
     expect(largestFileRows).toHaveLength(2);
     expect(largestFileRows[0].textContent).toContain("App.tsx");
-    expect(largestFileRows[0].textContent).toContain("2.1 KB");
+    expect(largestFileRows[0].textContent).toContain("8.8 KB");
     expect(largestFileRows[0].textContent).toContain("3 reads");
     expect(
       largestFileRows[0]
         .querySelector(".cockpit-read-file-meta")
         ?.textContent?.replace(/\s+/g, " "),
-    ).toBe("3 reads · 2.1 KB");
+    ).toBe("3 reads · 8.8 KB");
     expect(within(largestFileRows[0] as HTMLElement).queryByText(/^read$/)).toBeNull();
     expect(within(largestFileRows[0] as HTMLElement).queryByText(/^read$/)).toBeNull();
     expect(largestFileRows[1].textContent).toContain("Other.tsx");
@@ -1757,7 +1843,7 @@ describe("TaskCockpitPane — with data", () => {
       largestFileRows[1]
         .querySelector(".cockpit-read-file-meta")
         ?.textContent?.replace(/\s+/g, " "),
-    ).toBe("1 read · 1.2 KB");
+    ).toBe("1 read · 2.9 KB");
   });
 
   it("shows the Largest files read top-10 cap, totals, and unavailable fallback", () => {
@@ -1768,7 +1854,7 @@ describe("TaskCockpitPane — with data", () => {
       filePath: `/ws/src/file-${index}.ts`,
       content: "",
       isError: false,
-      readSize: { lines: 1, chars: index + 1, bytes: index + 1, label: "1 line" },
+      readSize: { lines: 1, chars: 2048 + index, bytes: 2048 + index, label: "1 line" },
       ts: 1000 + index,
     }));
     readActivity.push({
@@ -1814,7 +1900,7 @@ describe("TaskCockpitPane — with data", () => {
 
     const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
     expect(largestFilesTotals).toContain("10 of 12 exact shown");
-    expect(largestFilesTotals).toContain("Total 78 B");
+    expect(largestFilesTotals).toContain("Total 24 KB");
     expect(largestFilesTotals).toContain("1 read size unavailable");
     const largestFileRows = document.querySelectorAll(
       ".task-cockpit-largest-files-widget .cockpit-read-file-row",
