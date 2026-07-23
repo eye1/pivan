@@ -21,10 +21,31 @@ SCRIPT_NAMES = [
     "rh-checklist.py",
     "rh-sync-progress.py",
 ]
+PIVAN_ROOT_ENV_KEYS = (
+    "PIVAN_WORKSPACE_ROOT",
+    "PIVAN_WORKTREE_ROOT",
+    "PIVAN_REPOSITORIES_ROOT",
+)
+
+
+def isolated_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    env = os.environ.copy()
+    if extra:
+        env.update(extra)
+    for key in PIVAN_ROOT_ENV_KEYS:
+        env.pop(key, None)
+    return env
 
 
 def run(args, cwd=None, check=False, env=None):
-    return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=check, env=env)
+    return subprocess.run(
+        args,
+        cwd=cwd,
+        text=True,
+        capture_output=True,
+        check=check,
+        env=isolated_env(env),
+    )
 
 
 def git(cwd: Path, *args: str, check: bool = True):
@@ -106,6 +127,18 @@ def create_epic_cmd(paths: dict[str, Path], slug: str = "new-epic", kind: str = 
     return cmd
 
 
+def ambient_pivan_roots(root: Path) -> dict[str, str]:
+    return {
+        "PIVAN_WORKSPACE_ROOT": str(root / "ambient-workspace"),
+        "PIVAN_WORKTREE_ROOT": str(root / "ambient-worktrees"),
+        "PIVAN_REPOSITORIES_ROOT": str(root / "ambient-repositories"),
+    }
+
+
+def assert_no_epic_with_slug(testcase: unittest.TestCase, workspace: Path, slug: str) -> None:
+    testcase.assertEqual([], sorted((workspace / "epics").glob(f"E*-{slug}")))
+
+
 class TestCreateEpic(unittest.TestCase):
     def test_successfully_creates_initiative_epic_and_canonical_index(self):
         with tempfile.TemporaryDirectory() as tmp_name:
@@ -140,6 +173,38 @@ class TestCreateEpic(unittest.TestCase):
             self.assertTrue((epic / "repos.md").is_file())
             self.assertIn("| [E0001-ongoing-work](epics/E0001-ongoing-work/INDEX.md) | 0 done |", (ws / "README.md").read_text(encoding="utf-8"))
             self.assertIn("repos.md", git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout)
+
+    def test_ambient_pivan_roots_do_not_redirect_initiative_fixture(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            ambient = tmp / "ambient"
+            ambient_ws = Path(ambient_pivan_roots(ambient)["PIVAN_WORKSPACE_ROOT"])
+            (ambient_ws / "epics").mkdir(parents=True)
+
+            result = run(create_epic_cmd(body_files(tmp)), cwd=ws, env=ambient_pivan_roots(ambient))
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((ws / "epics" / "E0001-new-epic" / "epic.md").is_file())
+            assert_no_epic_with_slug(self, ambient_ws, "new-epic")
+
+    def test_ambient_pivan_roots_do_not_redirect_ongoing_fixture(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            ambient = tmp / "ambient"
+            ambient_ws = Path(ambient_pivan_roots(ambient)["PIVAN_WORKSPACE_ROOT"])
+            (ambient_ws / "epics").mkdir(parents=True)
+
+            result = run(
+                create_epic_cmd(body_files(tmp, repos=True), slug="ongoing-work", kind="ongoing"),
+                cwd=ws,
+                env=ambient_pivan_roots(ambient),
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((ws / "epics" / "E0001-ongoing-work" / "repos.md").is_file())
+            assert_no_epic_with_slug(self, ambient_ws, "ongoing-work")
 
     def test_helper_created_epic_accepts_first_task_stub_without_index_repair(self):
         with tempfile.TemporaryDirectory() as tmp_name:
