@@ -98,6 +98,32 @@ def task_checklist(task_dir: Path) -> Path | None:
     return checklist if checklist.is_file() else None
 
 
+def read_task_progress_percent(checklist: Path) -> int | None:
+    return rh_checklist.parse_progress_percent_from_text(checklist_meta_text(checklist))
+
+
+def validate_terminal_kanban_done_consistency(task_dir: Path, checklist: Path) -> list[str]:
+    kanban = task_dir / "kanban.json"
+    if not kanban.is_file():
+        return []
+    try:
+        data = json.loads(kanban.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"{kanban}: invalid kanban.json: {exc}"]
+    if not isinstance(data, dict) or data.get("currentLane") != "Done":
+        return []
+
+    status = read_task_status(checklist) or "missing"
+    progress = read_task_progress_percent(checklist)
+    if status == "✅ Done" and progress == 100:
+        return []
+    progress_label = "missing or invalid" if progress is None else f"{progress}%"
+    return [
+        f"{kanban}: currentLane Done requires {checklist} to have status ✅ Done and progress 100%; "
+        f"found status {status!r} and progress {progress_label}"
+    ]
+
+
 def validate_latest_task_created_at(task_dir: Path, latest: Path | None = None) -> list[str]:
     latest = latest or task_checklist(task_dir)
     if latest is None:
@@ -335,6 +361,7 @@ def validate() -> list[str]:
             violations.extend(validate_latest_task_created_at(task_dir, checklist))
             for violation in rh_checklist.verify(checklist):
                 violations.append(f"{checklist}: {violation}")
+            violations.extend(validate_terminal_kanban_done_consistency(task_dir, checklist))
 
         if section == "## Ongoing":
             expected = "🔵 Active — ongoing"

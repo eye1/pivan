@@ -10,6 +10,8 @@ Exit 0 = valid. Exit 1 = violation(s) printed to stderr.
 Rules enforce exactly what the GUI parser expects.
 """
 
+from __future__ import annotations
+
 import re
 import sys
 from datetime import datetime, timezone
@@ -43,6 +45,14 @@ def is_blocked_by_line(line: str) -> bool:
 def normalize_phase_id(raw: str) -> str:
     """Normalize the Phase token shared by What's left rows and headings."""
     return raw.strip().rstrip(":：.;,")
+
+
+def parse_progress_percent_from_text(text: str) -> int | None:
+    """Return the checklist progress percentage when the metadata format is canonical."""
+    match = re.search(r'^\*\*Progress:\*\*\s+([█░■□]{10})\s+(\d{1,3})%$', text, re.MULTILINE)
+    if not match:
+        return None
+    return int(match.group(2))
 
 
 def is_valid_created_at(value: str) -> bool:
@@ -136,14 +146,16 @@ def verify(path: Path) -> list[str]:
         violations.append("R15: Missing '**Created at:**' metadata line for checklist in task creation state 'creating'")
 
     # R5: Progress bar format — must be 10 blocks + " NNN%"
+    progress_percent = parse_progress_percent_from_text(meta_text)
     pm = re.search(r'\*\*Progress:\*\*\s+(.+)$', meta_text, re.MULTILINE)
-    if pm:
-        bar_text = pm.group(1).strip()
-        if not re.match(r'^[█░■□]{10}\s+\d{1,3}%$', bar_text):
-            violations.append("R5: Progress bar format invalid (expected: ██████░░░░  60%)")
+    if pm and progress_percent is None:
+        violations.append("R5: Progress bar format invalid (expected: ██████░░░░  60%)")
 
     # Determine if task is active (only active tasks must pass all rules)
     status_val = status_line[len("## Status:"):].strip() if status_line else ""
+    if status_val == "✅ Done" and progress_percent != 100:
+        found = "missing or invalid" if progress_percent is None else f"{progress_percent}%"
+        violations.append(f"R17: Done checklist at {path} must have progress 100% (found {found})")
     is_active = status_val in {"🟡 Not started", "🟡 In progress", "🔵 Proposed"}
 
     # R6: What's left section exists (required only for active tasks)

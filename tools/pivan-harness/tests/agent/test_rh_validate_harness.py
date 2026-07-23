@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import tempfile
 import unittest
@@ -30,7 +31,13 @@ def write_minimal_core(root: Path) -> None:
         (commands / rel).write_text(f"# {rel}\n")
 
 
-def write_checklist(path: Path, *, status: str, created_at: str | None = "2026-07-16T13:45:00Z") -> None:
+def write_checklist(
+    path: Path,
+    *,
+    status: str,
+    created_at: str | None = "2026-07-16T13:45:00Z",
+    progress: str = "░░░░░░░░░░  0%",
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     created_at_line = "" if created_at is None else f"**Created at:** {created_at}\n"
     path.write_text(
@@ -40,7 +47,7 @@ def write_checklist(path: Path, *, status: str, created_at: str | None = "2026-0
         "**Epic:** E9999-test\n"
         "**Created by:** Test User\n"
         f"{created_at_line}"
-        "**Progress:** ░░░░░░░░░░  0%\n"
+        f"**Progress:** {progress}\n"
         "**Task creation state:** finalized\n"
         "\n"
         "## 👉 What's left\n"
@@ -50,6 +57,24 @@ def write_checklist(path: Path, *, status: str, created_at: str | None = "2026-0
         "## Goal\n"
         "\n"
         "Test fixture.\n",
+        encoding="utf-8",
+    )
+
+
+def write_kanban(path: Path, *, lane: str = "Done") -> None:
+    path.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "modeType": "Dispatcher-managed",
+                "autonomyLevel": "A3",
+                "currentLane": lane,
+                "substate": "Done evidence pending" if lane == "Done" else "Running",
+                "scheduler": {"runState": "succeeded" if lane == "Done" else "running"},
+            },
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
 
@@ -91,6 +116,34 @@ class TestLatestTaskCreatedAt(unittest.TestCase):
             violations = mod.validate_latest_task_created_at(task)
             self.assertEqual(len(violations), 1)
             self.assertIn(str(task / "checklist.md"), violations[0])
+
+
+class TestTerminalKanbanDoneConsistency(unittest.TestCase):
+    def test_rejects_done_lane_with_open_zero_percent_checklist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = Path(tmp) / "T706-fixture-gap"
+            checklist = task / "checklist.md"
+            write_checklist(checklist, status="🟡 In progress")
+            write_kanban(task / "kanban.json", lane="Done")
+
+            violations = mod.validate_terminal_kanban_done_consistency(task, checklist)
+
+            self.assertEqual(len(violations), 1)
+            self.assertIn(str(task / "kanban.json"), violations[0])
+            self.assertIn(str(checklist), violations[0])
+            self.assertIn("currentLane Done", violations[0])
+            self.assertIn("status ✅ Done and progress 100%", violations[0])
+            self.assertIn("🟡 In progress", violations[0])
+            self.assertIn("0%", violations[0])
+
+    def test_accepts_finalized_done_lane_with_done_100_checklist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = Path(tmp) / "T999-finalized"
+            checklist = task / "checklist.md"
+            write_checklist(checklist, status="✅ Done", progress="██████████ 100%")
+            write_kanban(task / "kanban.json", lane="Done")
+
+            self.assertEqual(mod.validate_terminal_kanban_done_consistency(task, checklist), [])
 
 
 class TestPluginRegistry(unittest.TestCase):

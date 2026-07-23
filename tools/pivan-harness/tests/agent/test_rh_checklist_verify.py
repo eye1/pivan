@@ -93,7 +93,24 @@ def test_rejects_completed_whats_left_phase_without_matching_heading():
 
 def test_done_task_ignores_phase_completion_drift_for_history():
     content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
+    content = content.replace("**Progress:** ██████░░░░  60%", "**Progress:** ██████████ 100%")
     content = content.replace("- [ ] Phase 2 — Build", "- [x] Phase 2 — Build")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 0, f"stderr: {stderr}"
+
+
+def test_done_task_rejects_non_100_progress():
+    content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
+    exit_code, stdout, stderr = _verify(content)
+    assert exit_code == 1
+    assert "R17" in stderr
+    assert "progress 100%" in stderr
+    assert "60%" in stderr
+
+
+def test_done_task_accepts_100_progress():
+    content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
+    content = content.replace("**Progress:** ██████░░░░  60%", "**Progress:** ██████████ 100%")
     exit_code, stdout, stderr = _verify(content)
     assert exit_code == 0, f"stderr: {stderr}"
 
@@ -268,6 +285,7 @@ def test_missing_goal():
 def test_done_task_skips_r6_r7_r8():
     """Done tasks don't need What's left/Goal/Phases."""
     content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
+    content = content.replace("**Progress:** ██████░░░░  60%", "**Progress:** ██████████ 100%")
     content = content.replace("## 👉 What's left\n\n- [x] Phase 1 — Setup\n- [ ] Phase 2 — Build\n", "")
     content = content.replace("## Goal\n\nTest the verify script.\n", "")
     content = content.replace("## Phases\n\n### Phase 1 — Setup\n- [x] Create project\n- [x] Install deps\n\n### Phase 2 — Build\n- [ ] Write code\n- [ ] Add tests\n", "")

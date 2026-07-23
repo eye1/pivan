@@ -388,7 +388,7 @@ class ValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = Path(tmp) / "epics/E0001-fixture/T002-close-ready"
             v1.mkdir(parents=True)
-            value = canonical(currentLane="Done", substate="Done evidence pending", repositories=[])
+            value = canonical(currentLane="Review/PR", substate="Done evidence pending", repositories=[])
             value["scheduler"]["runState"] = "succeeded"
             value["scheduler"]["lastOutcome"] = "PR merged and checks passed."
             (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
@@ -400,6 +400,22 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(len(result.warnings), 1)
             self.assertIn("close-eligible task lock", result.warnings[0])
             self.assertIn("task-finalize --close-authorized", result.warnings[0])
+
+    def test_done_lane_open_checklist_lock_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = Path(tmp) / "epics/E0001-fixture/T002-done-lane-open-checklist"
+            v1.mkdir(parents=True)
+            value = canonical(currentLane="Done", substate="Done evidence pending", repositories=[])
+            value["scheduler"]["runState"] = "succeeded"
+            value["scheduler"]["lastOutcome"] = "PR merged and checks passed."
+            (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
+            (v1 / "checklist.md").write_text(
+                "# Task\n\n## Status: 🟡 In progress\n**Progress:** ░░░░░░░░░░  0%\n"
+            )
+            (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+
+            with self.assertRaisesRegex(mod.ValidationError, "expected ✅ Done and 100%"):
+                mod.run(v1 / "kanban.json")
 
     def test_active_task_lock_still_fails_closed_without_local_check_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
