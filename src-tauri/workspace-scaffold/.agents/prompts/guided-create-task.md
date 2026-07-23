@@ -35,7 +35,6 @@ Operator's rough idea:
 
 Clarification behavior:
 - Ask follow-up questions whenever any material detail is missing or ambiguous.
-- Do not call the native pi.dev questionnaire tool in this RPC session; that tool can return an immediate RPC UI error even though Pivan can render questionnaires itself.
 - For grouped clarifying questions, send a normal assistant message containing only a Pivan questionnaire protocol block with a brief requirement-summary title, then stop and wait for the operator's answer message.
 - Protocol block shape:
 ~~~json

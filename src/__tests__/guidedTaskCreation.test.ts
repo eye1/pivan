@@ -280,7 +280,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain(
       "Check the selected epic's current tasks for duplicate or overlapping work",
     );
-    expect(prompt).toContain("Do not call the native pi.dev questionnaire tool");
+    expect(prompt).not.toContain("Do not call the native pi.dev questionnaire tool");
     expect(prompt).toContain("Pivan questionnaire protocol block");
     expect(prompt).toContain("brief requirement-summary title");
     expect(prompt).toContain('"type":"pivan-questionnaire"');
