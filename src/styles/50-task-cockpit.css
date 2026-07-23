@@ -950,28 +950,32 @@
   overflow: hidden;
 }
 
-.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result > .pi-entry-collapsible {
+.task-cockpit-ai-tool-call-browser
+  > .task-cockpit-tool-call-result
+  > .task-cockpit-tool-call-result-scroll {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: auto;
 }
 
 .task-cockpit-ai-tool-call-browser
   > .task-cockpit-tool-call-result
-  > .pi-entry-collapsible
-  > .pi-entry-body {
-  flex: 1 1 auto;
+  > .task-cockpit-tool-call-result-scroll
+  > .pi-entry-collapsible {
+  margin-bottom: 0;
+}
+
+.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-entry-pre,
+.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-code-preview,
+.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-static-diff {
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  max-height: none;
 }
 
 .task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-entry-pre {
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: none;
+  overflow: visible;
 }
 
 .task-cockpit-tool-call-body pre {

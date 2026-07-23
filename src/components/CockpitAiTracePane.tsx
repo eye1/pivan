@@ -127,23 +127,28 @@ export function CockpitAiTracePane({
         </div>
         <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
           <strong>Result</strong>
-          {item.resultEntry ? (
-            <ActivityEntry
-              entry={item.resultEntry}
-              isStreaming={false}
-              collapsed={false}
-              defaultExpandedToolContent={true}
-              isRunning={isLivePiRpcRunning}
-              onHydrateCompactEntry={onHydrateCompactEntry}
-            />
-          ) : item.resultCompactEntry ? (
-            <>
-              <pre className="pi-entry-pre">{item.resultPreview}</pre>
-              {renderCompactHydrationAction(item.resultCompactEntry)}
-            </>
-          ) : (
-            <span>Waiting for Pi RPC result…</span>
-          )}
+          <div
+            className="task-cockpit-tool-call-result-scroll"
+            data-testid="task-cockpit-tool-call-result-scroll"
+          >
+            {item.resultEntry ? (
+              <ActivityEntry
+                entry={item.resultEntry}
+                isStreaming={false}
+                collapsed={false}
+                defaultExpandedToolContent={true}
+                isRunning={isLivePiRpcRunning}
+                onHydrateCompactEntry={onHydrateCompactEntry}
+              />
+            ) : item.resultCompactEntry ? (
+              <>
+                <pre className="pi-entry-pre">{item.resultPreview}</pre>
+                {renderCompactHydrationAction(item.resultCompactEntry)}
+              </>
+            ) : (
+              <span>Waiting for Pi RPC result…</span>
+            )}
+          </div>
         </div>
       </div>
     );

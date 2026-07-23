@@ -104,14 +104,52 @@ describe("CockpitAiTracePane", () => {
     const browser = body?.querySelector(".task-cockpit-ai-tool-call-browser");
     const sections = Array.from(browser?.children ?? []);
     const resultSection = browser?.querySelector(".task-cockpit-tool-call-result");
-    const resultDetails = resultSection?.querySelector("details") as HTMLDetailsElement | null;
+    const resultScroll = resultSection?.querySelector(".task-cockpit-tool-call-result-scroll");
+    const resultDetails = resultScroll?.querySelector("details") as HTMLDetailsElement | null;
 
     expect(body?.nextElementSibling).toBe(footer);
     expect(sections).toHaveLength(2);
     expect(sections[0].textContent).toContain("Input");
     expect(sections[1]).toBe(resultSection);
+    expect(resultScroll?.parentElement).toBe(resultSection);
     expect(resultDetails?.open).toBe(true);
-    expect(resultSection?.querySelector(".pi-entry-pre")?.textContent).toContain("result line 60");
+    expect(resultScroll?.querySelector(".pi-entry-pre")?.textContent).toContain("result line 60");
+  });
+
+  it("uses the same Result scroll boundary for file-backed result renderers", () => {
+    renderAiTracePane({
+      activityLog: [
+        {
+          type: "tool-use",
+          id: "write-1",
+          name: "write",
+          input: { file_path: "tmp/large.txt", content: "large file content" },
+          ts: 1000,
+        },
+        {
+          type: "tool-result",
+          toolUseId: "write-1",
+          toolName: "write",
+          content: "large file content",
+          filePath: "tmp/large.txt",
+          diffPayload: {
+            before: "",
+            after: Array.from({ length: 80 }, (_, index) => `file line ${index + 1}`).join("\n"),
+          },
+          isError: false,
+          resultMeta: "80 lines · 1031 chars",
+          ts: 1001,
+        },
+      ],
+      enabledCategories: { assistant: false, thinking: false, tool: true },
+    });
+
+    const resultScroll = screen.getByTestId("task-cockpit-tool-call-result-scroll");
+
+    expect(resultScroll.closest(".task-cockpit-tool-call-result")).toBeTruthy();
+    expect(resultScroll.querySelector('[data-testid="pi-code-preview"]')?.textContent).toContain(
+      "file line 80",
+    );
   });
 
   it("keeps AI Trace result-panel scroll ownership scoped to the selected tool call", () => {
@@ -138,11 +176,25 @@ describe("CockpitAiTracePane", () => {
   max-height: min(36%, 18rem);
   overflow: auto;
 }`);
-    expect(css)
-      .toContain(`.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-entry-pre {
+    expect(css).toContain(`.task-cockpit-ai-tool-call-browser
+  > .task-cockpit-tool-call-result
+  > .task-cockpit-tool-call-result-scroll {
   flex: 1 1 auto;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}`);
+    expect(css)
+      .toContain(`.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-entry-pre,
+.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-code-preview,
+.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-static-diff {
+  min-height: 0;
   max-height: none;
+}`);
+    expect(css)
+      .toContain(`.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-entry-pre {
+  overflow: visible;
 }`);
   });
 
