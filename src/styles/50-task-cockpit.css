@@ -623,24 +623,26 @@
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  grid-template-areas:
-    "markdown context"
-    "failed tools";
+  gap: 10px;
+  overflow: hidden;
+}
+
+.task-cockpit-general-column {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   overflow: hidden;
 }
 
 .task-cockpit-general-quadrant {
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-
-.task-cockpit-general-quadrant-markdown {
-  grid-area: markdown;
 }
 
 .task-cockpit-ai-message-tab-widget {
@@ -649,18 +651,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-
-.task-cockpit-general-quadrant-context {
-  grid-area: tools;
-}
-
-.task-cockpit-general-quadrant-failed {
-  grid-area: failed;
-}
-
-.task-cockpit-general-quadrant-tools {
-  grid-area: context;
 }
 
 .task-cockpit-ai-message-card {
@@ -858,7 +848,8 @@
   font-size: 11px;
 }
 
-.task-cockpit-result-size-badge {
+.task-cockpit-result-size-badge,
+.task-cockpit-duration-badge {
   border-radius: 999px;
   padding: 2px 7px;
   border: 1px solid rgba(118, 167, 255, 0.38);
@@ -869,7 +860,14 @@
   white-space: nowrap;
 }
 
-.task-cockpit-result-size-badge.error {
+.task-cockpit-duration-badge {
+  border-color: rgba(139, 216, 189, 0.42);
+  background: rgba(64, 169, 132, 0.12);
+  color: #a8e6cf;
+}
+
+.task-cockpit-result-size-badge.error,
+.task-cockpit-duration-badge.error {
   border-color: rgba(239, 109, 109, 0.45);
   color: var(--danger-fg);
   background: var(--danger-bg);
@@ -1204,13 +1202,16 @@
 
   .task-cockpit-general-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: none;
-    grid-template-areas:
-      "markdown"
-      "tools"
-      "failed"
-      "context";
     overflow: auto;
+  }
+
+  .task-cockpit-general-column {
+    overflow: visible;
+  }
+
+  .task-cockpit-general-quadrant {
+    flex-basis: auto;
+    min-height: 180px;
   }
 
   .task-cockpit-details-scroll .kanban-detail-field-medium {

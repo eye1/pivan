@@ -972,6 +972,14 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
+    expect(screen.getByText("Longest lasting tool calls")).toBeTruthy();
+    const longestToolWidget = document.querySelector(".task-cockpit-longest-tools-widget");
+    expect(longestToolWidget?.textContent).toContain(
+      "Session-wide top 10 completed Pi RPC tool calls",
+    );
+    expect(longestToolWidget?.textContent).toContain("read");
+    expect(longestToolWidget?.textContent).toContain("bash");
+    expect(longestToolWidget?.querySelector(".task-cockpit-duration-badge")).toBeTruthy();
     expect(screen.getByText("Largest tool results")).toBeTruthy();
     const toolCallList = document.querySelector(".task-cockpit-largest-results-widget");
     expect(toolCallList?.textContent).toContain(
@@ -996,11 +1004,12 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByText("Files read")).toBeNull();
     expect(screen.queryByText("Files touched")).toBeNull();
     expect(screen.queryByTestId("session-file-list")).toBeNull();
-    const quadrants = document.querySelectorAll(
-      ".task-cockpit-general-grid > .task-cockpit-general-quadrant",
-    );
-    expect(quadrants).toHaveLength(4);
+    const quadrants = document.querySelectorAll(".task-cockpit-general-quadrant");
+    expect(quadrants).toHaveLength(5);
     expect(document.querySelector(".task-cockpit-general-quadrant-ai")).toBeNull();
+    expect(document.querySelector(".task-cockpit-general-tools-column")).toBeTruthy();
+    expect(document.querySelector(".task-cockpit-general-reads-column")).toBeTruthy();
+    expect(document.querySelector(".task-cockpit-general-quadrant-longest")).toBeTruthy();
     expect(document.querySelector(".task-cockpit-general-quadrant-markdown")).toBeTruthy();
     expect(screen.getByText("Largest files read")).toBeTruthy();
     const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
@@ -1016,7 +1025,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-quadrant-tools")).toBeTruthy();
   });
 
-  it("preserves the General four-quadrant widget order", () => {
+  it("preserves the General grouped widget order", () => {
     renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
@@ -1080,20 +1089,23 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
-    const quadrants = document.querySelectorAll(
-      ".task-cockpit-general-grid > .task-cockpit-general-quadrant",
-    );
-    expect(quadrants).toHaveLength(4);
+    const toolsColumn = document.querySelector(".task-cockpit-general-tools-column") as HTMLElement;
+    const readsColumn = document.querySelector(".task-cockpit-general-reads-column") as HTMLElement;
+    expect(toolsColumn).toBeTruthy();
+    expect(readsColumn).toBeTruthy();
 
-    const widgetHeadings = Array.from(quadrants).map(
-      (el) => within(el as HTMLElement).getByRole("heading", { level: 3 }).textContent,
-    );
-    expect(widgetHeadings).toEqual([
-      "Largest files read",
+    const toolHeadings = Array.from(
+      toolsColumn.querySelectorAll(".task-cockpit-general-quadrant"),
+    ).map((el) => within(el as HTMLElement).getByRole("heading", { level: 3 }).textContent);
+    const readHeadings = Array.from(
+      readsColumn.querySelectorAll(".task-cockpit-general-quadrant"),
+    ).map((el) => within(el as HTMLElement).getByRole("heading", { level: 3 }).textContent);
+    expect(toolHeadings).toEqual([
+      "Longest lasting tool calls",
       "Largest tool results",
       "Failed tool calls",
-      "Skills & commands read",
     ]);
+    expect(readHeadings).toEqual(["Largest files read", "Skills & commands read"]);
   });
 
   it("opens Largest files read name/path text through the normal project file tab path", async () => {

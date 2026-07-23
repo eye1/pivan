@@ -28,6 +28,28 @@ export interface LargestToolResultsModel {
   totalExactSizeLabel: string;
 }
 
+export interface LongestToolCallDurationRow {
+  id: string;
+  name: string;
+  kind: string;
+  input: unknown;
+  inputSummary: string;
+  inputDetail: string;
+  filePath: string | null;
+  durationMs: number;
+  durationLabel: string;
+  isError: boolean;
+  status: "done" | "error";
+  preview: string;
+  detail: string;
+  ts: number;
+}
+
+export interface LongestToolCallDurationsModel {
+  rows: LongestToolCallDurationRow[];
+  eligibleDurationCount: number;
+}
+
 export interface LargestFileReadRow {
   id: string;
   filePath: string;
@@ -71,6 +93,27 @@ function formatBytes(bytes: number): string {
 
 function validExactBytes(bytes?: number | null): number | null {
   return typeof bytes === "number" && Number.isFinite(bytes) && bytes >= 0 ? bytes : null;
+}
+
+function validDurationMs(durationMs?: number | null): number | null {
+  return typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0
+    ? durationMs
+    : null;
+}
+
+function formatDuration(durationMs: number): string {
+  if (durationMs < 1000) return `${Math.round(durationMs)} ms`;
+  if (durationMs < 60_000) {
+    const seconds = durationMs / 1000;
+    return `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
+  }
+  const totalSeconds = Math.round(durationMs / 1000);
+  const seconds = totalSeconds % 60;
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  if (totalMinutes < 60) return `${totalMinutes}m ${String(seconds).padStart(2, "0")}s`;
+  const minutes = totalMinutes % 60;
+  const hours = Math.floor(totalMinutes / 60);
+  return `${hours}h ${minutes}m`;
 }
 
 function exactBytesFromReadSize(readSize?: ReadResultSizeMetadata | null): number | null {
@@ -271,6 +314,69 @@ function rowFromToolResult(
   };
 }
 
+function rowFromDurationResult(
+  entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
+  toolUse: ToolUseSnapshot | null,
+): LongestToolCallDurationRow | null {
+  const retainedDurationMs = validDurationMs(entry.durationMs);
+  const startTs = validDurationMs(toolUse?.ts);
+  const computedDurationMs =
+    retainedDurationMs === null && startTs !== null && entry.ts >= startTs
+      ? entry.ts - startTs
+      : null;
+  const durationMs = retainedDurationMs ?? validDurationMs(computedDurationMs);
+  if (durationMs === null) return null;
+  const name = entry.toolName ?? toolUse?.name ?? "tool";
+  const input = toolUse?.input;
+  const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(input) ?? null;
+  return {
+    id: `tool-duration:${entry.toolUseId}:${entry.ts}`,
+    name,
+    kind: toolCategoryLabel(name, input),
+    input,
+    inputSummary: toolInputSummary(name, input),
+    inputDetail: toolInputDetail(name, input),
+    filePath,
+    durationMs,
+    durationLabel: formatDuration(durationMs),
+    isError: entry.isError,
+    status: entry.isError ? "error" : "done",
+    preview: resultPreview(entry),
+    detail: resultDetail(entry),
+    ts: entry.ts,
+  };
+}
+
+function rowFromCompactDurationResult(
+  entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
+  toolUse: ToolUseSnapshot | null,
+): LongestToolCallDurationRow | null {
+  const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
+  const durationMs = validDurationMs(entry.durationMs) ?? validDurationMs(hydrated?.durationMs);
+  if (durationMs === null) return null;
+  const name = hydrated?.toolName ?? toolUse?.name ?? compactToolName(entry);
+  const input = toolUse?.input;
+  const filePath =
+    hydrated?.filePath ?? entry.filePath ?? toolUse?.path ?? toolInputPath(input) ?? null;
+  const isError = hydrated?.isError ?? Boolean(entry.isError);
+  return {
+    id: `compact-tool-duration:${entry.id}:${entry.ts}`,
+    name,
+    kind: toolCategoryLabel(name, input),
+    input,
+    inputSummary: filePath ?? toolInputSummary(name, input),
+    inputDetail: toolInputDetail(name, input),
+    filePath,
+    durationMs,
+    durationLabel: formatDuration(durationMs),
+    isError,
+    status: isError ? "error" : "done",
+    preview: resultPreview(entry),
+    detail: resultDetail(entry),
+    ts: entry.ts,
+  };
+}
+
 function rowFromCompactResult(
   entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
   toolUse: ToolUseSnapshot | null,
@@ -333,6 +439,79 @@ function rowFromCompactFileReadResult(
     sizeLabel: formatBytes(bytes),
     readCount: 1,
     ts: entry.ts,
+  };
+}
+
+export function deriveLongestLastingToolCalls(
+  activityLog: PiRpcActivityEntry[],
+  limit = 10,
+): LongestToolCallDurationsModel {
+  const toolUses = new Map<string, ToolUseSnapshot>();
+  const streamingToolInputs = new Map<string, ToolUseSnapshot>();
+  const rows: LongestToolCallDurationRow[] = [];
+
+  for (const entry of activityLog) {
+    if (entry.type === "tool-use") {
+      toolUses.set(entry.id, {
+        id: entry.id,
+        name: entry.name,
+        input: entry.input,
+        path: toolInputPath(entry.input),
+        ts: entry.startedAt ?? entry.ts,
+      });
+      continue;
+    }
+
+    if (entry.type === "compact" && entry.originalType === "tool-use" && entry.toolUseId) {
+      toolUses.set(entry.toolUseId, {
+        id: entry.toolUseId,
+        name: compactToolName(entry),
+        input: undefined,
+        path: entry.filePath ?? null,
+        ts: entry.ts,
+      });
+      continue;
+    }
+
+    if (entry.type === "tool-call-streaming") {
+      const input = recoverStreamingToolInput(entry.partialArgs);
+      streamingToolInputs.set(entry.id, {
+        id: entry.id,
+        name: entry.name,
+        input,
+        path: toolInputPath(input),
+        ts: entry.startedAt ?? entry.ts,
+      });
+      continue;
+    }
+
+    if (entry.type === "tool-result") {
+      const toolUse =
+        toolUses.get(entry.toolUseId) ?? streamingToolInputs.get(entry.toolUseId) ?? null;
+      const row = rowFromDurationResult(entry, toolUse);
+      if (row) rows.push(row);
+      continue;
+    }
+
+    if (entry.type === "compact" && entry.originalType === "tool-result") {
+      const hydratedToolUseId =
+        entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry.toolUseId : undefined;
+      const toolUseId = entry.toolUseId ?? hydratedToolUseId;
+      const toolUse = toolUseId
+        ? (toolUses.get(toolUseId) ?? streamingToolInputs.get(toolUseId) ?? null)
+        : null;
+      const row = rowFromCompactDurationResult(entry, toolUse);
+      if (row) rows.push(row);
+    }
+  }
+
+  rows.sort(
+    (left, right) =>
+      right.durationMs - left.durationMs || right.ts - left.ts || left.id.localeCompare(right.id),
+  );
+  return {
+    rows: rows.slice(0, limit),
+    eligibleDurationCount: rows.length,
   };
 }
 

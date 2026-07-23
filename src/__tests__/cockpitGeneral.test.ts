@@ -1,7 +1,139 @@
 import { describe, expect, it } from "vitest";
-import { deriveLargestExactFileReads, deriveLargestExactToolResults } from "../lib/cockpitGeneral";
+import {
+  deriveLargestExactFileReads,
+  deriveLargestExactToolResults,
+  deriveLongestLastingToolCalls,
+} from "../lib/cockpitGeneral";
 import { trimAndCompactActivity } from "../lib/piRpcActivityLog";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+
+describe("deriveLongestLastingToolCalls", () => {
+  it("ranks completed successful, failed, and read-equivalent calls by reliable duration", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "read-slow",
+        name: "read",
+        input: { path: "/ws/src/App.tsx" },
+        ts: 1_000,
+        startedAt: 500,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "read-slow",
+        toolName: "read",
+        filePath: "/ws/src/App.tsx",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 1, bytes: 1, label: "1 line" },
+        ts: 2_500,
+      },
+      {
+        type: "tool-use",
+        id: "failed-mid",
+        name: "bash",
+        input: { command: "npm test" },
+        ts: 4_000,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "failed-mid",
+        toolName: "bash",
+        content: "failed",
+        isError: true,
+        ts: 5_200,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "retained-fast",
+        toolName: "write",
+        content: "ok",
+        isError: false,
+        durationMs: 250,
+        ts: 7_000,
+      },
+    ];
+
+    const result = deriveLongestLastingToolCalls(log);
+
+    expect(result.eligibleDurationCount).toBe(3);
+    expect(result.rows.map((row) => [row.name, row.durationMs, row.status])).toEqual([
+      ["read", 2_000, "done"],
+      ["bash", 1_200, "error"],
+      ["write", 250, "done"],
+    ]);
+    expect(result.rows[0]).toEqual(
+      expect.objectContaining({
+        filePath: "/ws/src/App.tsx",
+        durationLabel: "2.0 s",
+      }),
+    );
+  });
+
+  it("excludes missing and invalid durations silently and caps displayed rows at ten", () => {
+    const log: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
+      type: "tool-result" as const,
+      toolUseId: `tool-${index}`,
+      toolName: "bash",
+      content: "ok",
+      isError: false,
+      durationMs: index + 1,
+      ts: index,
+    }));
+    log.push(
+      {
+        type: "tool-result",
+        toolUseId: "missing",
+        toolName: "bash",
+        content: "ok",
+        isError: false,
+        ts: 100,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "negative",
+        toolName: "bash",
+        content: "ok",
+        isError: false,
+        durationMs: -1,
+        ts: 101,
+      },
+    );
+
+    const result = deriveLongestLastingToolCalls(log);
+
+    expect(result.eligibleDurationCount).toBe(12);
+    expect(result.rows).toHaveLength(10);
+    expect(result.rows[0]).toEqual(expect.objectContaining({ durationMs: 12 }));
+    expect(result.rows.some((row) => row.id.includes("missing"))).toBe(false);
+    expect(result.rows.some((row) => row.id.includes("negative"))).toBe(false);
+  });
+
+  it("keeps compacted tool-result duration metadata available for duration ranking", () => {
+    const olderLongest = {
+      type: "tool-result" as const,
+      toolUseId: "old-slow",
+      toolName: "bash",
+      content: "slow output",
+      isError: false,
+      durationMs: 12_345,
+      ts: 1,
+    };
+    const filler: PiRpcActivityEntry[] = Array.from({ length: 220 }, (_, index) => ({
+      type: "text" as const,
+      delta: `message ${index}`,
+      ts: 2 + index,
+    }));
+    const compacted = trimAndCompactActivity([olderLongest, ...filler]);
+
+    expect(compacted[0]).toMatchObject({ type: "compact", durationMs: 12_345 });
+    const result = deriveLongestLastingToolCalls(compacted);
+
+    expect(result.rows).toEqual([
+      expect.objectContaining({ name: "bash", durationMs: 12_345, durationLabel: "12 s" }),
+    ]);
+  });
+});
 
 describe("deriveLargestExactToolResults", () => {
   it("ranks completed non-read tool results by exact retained bytes and excludes file reads", () => {

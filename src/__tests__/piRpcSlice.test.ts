@@ -558,6 +558,56 @@ describe("piRpcSlice — toolUseEnded", () => {
     expect((result as { exactResultBytes?: number }).exactResultBytes).toBe(4);
   });
 
+  it("stores completed tool-call duration from the matching stable start timestamp", () => {
+    const dateNow = vi.spyOn(Date, "now").mockReturnValue(5_500);
+    let state = withSession({
+      s1: {
+        ...emptySession(),
+        isRunning: true,
+        activityLog: [
+          {
+            type: "tool-use",
+            id: "t1",
+            name: "bash",
+            input: { command: "npm test" },
+            ts: 2_000,
+            startedAt: 1_000,
+          },
+        ],
+      },
+    });
+    state = reduce(
+      state,
+      toolUseEnded({
+        sessionId: "s1",
+        toolUseId: "t1",
+        content: "failed",
+        isError: true,
+        toolName: "bash",
+      }),
+    );
+    const result = state.sessions["s1"].activityLog[1];
+    expect((result as { durationMs?: number }).durationMs).toBe(4_500);
+    expect((result as { isError: boolean }).isError).toBe(true);
+    dateNow.mockRestore();
+  });
+
+  it("omits duration metadata when no matching start timestamp exists", () => {
+    let state = withSession({ s1: { ...emptySession(), isRunning: true } });
+    state = reduce(
+      state,
+      toolUseEnded({
+        sessionId: "s1",
+        toolUseId: "missing-start",
+        content: "ok",
+        isError: false,
+        toolName: "bash",
+      }),
+    );
+    const result = state.sessions["s1"].activityLog[0];
+    expect((result as { durationMs?: number }).durationMs).toBeUndefined();
+  });
+
   it("marks errors with isError=true", () => {
     let state = withSession({ s1: { ...emptySession(), isRunning: true } });
     state = reduce(

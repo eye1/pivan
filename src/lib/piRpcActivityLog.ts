@@ -183,6 +183,11 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
           ? { exactResultBytes }
           : {}),
         ...(entry.readSize ? { readSize: entry.readSize } : {}),
+        ...(typeof entry.durationMs === "number" &&
+        Number.isFinite(entry.durationMs) &&
+        entry.durationMs >= 0
+          ? { durationMs: entry.durationMs }
+          : {}),
         ...compactHydrationFields(entry),
       };
     }
@@ -264,6 +269,7 @@ function hydrateRefQueueKey(entry: PiRpcActivityEntry): string | null {
       entry.filePath ?? "",
       entry.resultMeta ?? "",
       entry.exactResultBytes ?? "",
+      entry.durationMs ?? "",
     ].join("\u0000");
   }
   return null;

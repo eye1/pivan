@@ -57,6 +57,7 @@ export type PiRpcHydratableActivityEntry =
       resultMeta?: string;
       exactResultBytes?: number;
       readSize?: ReadResultSizeMetadata;
+      durationMs?: number;
       hydrateRef?: PiRpcActivityHydrateRef;
     };
 
@@ -102,6 +103,7 @@ export type PiRpcActivityEntry =
       resultMeta?: string;
       exactResultBytes?: number;
       readSize?: ReadResultSizeMetadata;
+      durationMs?: number;
     };
 
 export type PiRpcSessionState = {
@@ -388,18 +390,25 @@ export const piRpcSlice = createSlice({
       const readSize = omitReadContent ? measureReadResultSize(content) : null;
       const exactResultBytes =
         resolvedToolName?.toLowerCase() === "read" ? null : measureExactResultBytes(content);
+      const completionTs = Date.now();
+      const startedAt = matchingToolUse?.startedAt ?? matchingToolUse?.ts;
+      const durationMs =
+        typeof startedAt === "number" && Number.isFinite(startedAt) && completionTs >= startedAt
+          ? completionTs - startedAt
+          : null;
       addActivity(session, {
         type: "tool-result",
         toolUseId,
         content: omitReadContent ? "" : content,
         isError,
-        ts: Date.now(),
+        ts: completionTs,
         ...(resolvedToolName ? { toolName: resolvedToolName } : {}),
         ...(resolvedFilePath ? { filePath: resolvedFilePath } : {}),
         ...(diffRecordId ? { diffRecordId } : {}),
         ...(diffPayload && !diffRecordId ? { diffPayload } : {}),
         ...(exactResultBytes !== null ? { exactResultBytes } : {}),
         ...(readSize ? { resultMeta: readSize.label, readSize } : {}),
+        ...(durationMs !== null ? { durationMs } : {}),
       });
     },
 
