@@ -30,6 +30,15 @@ Search in stages: start with file/count views (`rg -l`, `rg -c`, narrow globs), 
 rg -n --max-count 20 --max-columns 220 -- '<pattern>' '<path>' | head -n 80
 ```
 
+For multi-file or many-match searches where repeated long paths would crowd the result rows, group matches by file with `--heading` instead of changing directories or dropping exact roots:
+
+```bash
+repo='/exact/known/repo/root'
+rg -n --heading --max-columns 220 -- '<pattern>' "$repo/src" | head -n 200
+```
+
+Use `--heading` conditionally for grouped readability; it is not required for every single-file or small `rg` search.
+
 If a tool lacks width limits, truncate per line before returning output, while saving full evidence to a task artifact when needed:
 
 ```bash
