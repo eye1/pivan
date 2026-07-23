@@ -44,7 +44,7 @@ Rules that apply to any PR opened against an external repo (fleet repos today; a
 
 **Pivan PR creation:** after committing reviewed source changes, push the feature branch to `origin`, then from the harness checkout/worktree prefer the shared helper with an explicit source worktree:
 ```bash
-pivan-harness task-pr --repo <source-worktree> --title "<task title>" --body-file <pr-body.md>
+pivan-harness task-pr --repo <source-worktree> --task <task-path> --title "<task title>" --body-file <pr-body.md>
 ```
 If the shell is in a source worktree or other directory, either `cd` to the Pivan workspace first or use the global `pivan-harness --workspace <workspace-root> task-pr ...` form so workspace discovery succeeds. Relative `--body-file` paths resolve from the caller's invocation directory before repository entry, so task-local bodies need no absolute-path workaround. It detects an existing PR, creates without unsupported `gh pr create --json`, then queries structured metadata with `gh pr view --json`. If the shared helper is unavailable or fails before mutation, use the bounded direct sequence `gh pr create --body-file ...` followed by `gh pr view --json ...`; do not improvise create-time JSON flags.
 

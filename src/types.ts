@@ -216,7 +216,7 @@ export type KanbanRemoteCiRequest = {
   requiredSha: string;
   pullRequest: { number: number | null; url: string | null } | null;
   registeredAt: string;
-  state: "pending" | "failed" | "unavailable";
+  state: "pending" | "merge-pending" | "failed" | "unavailable";
   lastObservation: KanbanRemoteCiObservation | null;
 };
 
@@ -350,12 +350,13 @@ export type CiMonitorSnapshot = {
 export type RemoteCiMonitorSnapshot = {
   checkedAt: string;
   workspaceRoot: string;
-  state: "passed" | "pending" | "failed" | "unavailable" | "unknown";
+  state: "passed" | "pending" | "merge-pending" | "failed" | "unavailable" | "unknown";
   summary: string;
   active: number;
   resolved: number;
   failed: number;
   unavailable: number;
+  mergePending: number;
   changedTasks: number;
   raw: unknown;
   error: string | null;

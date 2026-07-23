@@ -30,7 +30,8 @@ Options:
   --title <title>       PR title for a new PR
   --body <text>         Inline PR body for a new PR
   --body-file <path>    PR body file; relative paths use the caller directory
-  --task <path>         Existing Pivan task folder/kanban.json for automatic feature remote-CI registration
+  --task <path>         Existing Pivan task folder/kanban.json for automatic feature remote-CI registration.
+                        If omitted, a canonical PR body backlink `- Task folder: <path>` is used when present.
   --draft               Create a draft PR
   --view-only           Only query existing PR metadata
   --dry-run             Print the commands without executing GitHub mutations
@@ -141,6 +142,32 @@ fi
 
 PR_JSON_FIELDS="number,url,state,mergeStateStatus,headRefName,baseRefName,headRefOid,isDraft,statusCheckRollup"
 
+derive_task_path_from_body_file() {
+  [ -n "$BODY_FILE" ] || return 0
+  [ -f "$BODY_FILE" ] || return 0
+  awk '
+    BEGIN { found = 0 }
+    /^- Task folder:[[:space:]]*/ {
+      sub(/^- Task folder:[[:space:]]*/, "")
+      print
+      found = 1
+      exit
+    }
+    END { exit found ? 0 : 1 }
+  ' "$BODY_FILE" 2>/dev/null || true
+}
+
+if [ -z "$TASK_PATH" ]; then
+  DERIVED_TASK_PATH=$(derive_task_path_from_body_file)
+  if [ -n "$DERIVED_TASK_PATH" ]; then
+    TASK_PATH="$DERIVED_TASK_PATH"
+  fi
+fi
+
+if [ -n "$TASK_PATH" ]; then
+  [ -e "$TASK_PATH" ] || fail "task path does not exist: $TASK_PATH"
+fi
+
 if [ "$DRY_RUN" -eq 1 ]; then
   info "Selected repository: $REPO"
   info "Dry run only; no GitHub commands will be executed."
@@ -167,9 +194,6 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 command -v gh >/dev/null 2>&1 || fail "gh is required but was not found in PATH"
-if [ -n "$TASK_PATH" ]; then
-  [ -e "$TASK_PATH" ] || fail "task path does not exist: $TASK_PATH"
-fi
 info "Selected repository: $REPO"
 info "Current git status (manual commit boundary check):"
 git -C "$REPO" status --short --branch
@@ -181,13 +205,20 @@ register_feature_remote_ci() {
   tmp_json=$(mktemp "${TMPDIR:-/tmp}/pivan-task-pr.XXXXXX.json") || fail "could not create temporary PR metadata file"
   printf '%s\n' "$json_payload" >"$tmp_json"
   info "Registering feature remote CI request for task metadata"
-  python3 "$(dirname "$0")/rh-kanban-remote-ci.py" register-pr-json \
+  registration_output=$(python3 "$(dirname "$0")/rh-kanban-remote-ci.py" register-pr-json \
     --task "$TASK_PATH" \
     --pr-json "$tmp_json" \
     --kind feature \
     --repo-label "$(basename "$REPO")" \
-    --repo-path "$REPO"
+    --repo-path "$REPO") || {
+    rm -f "$tmp_json"
+    fail "feature remote-CI registration failed"
+  }
   rm -f "$tmp_json"
+  printf '%s\n' "$registration_output"
+  if printf '%s\n' "$registration_output" | grep -q '"skipped": true'; then
+    fail "feature remote-CI registration was skipped; ensure task context and workflow identity are available"
+  fi
 }
 
 cd "$REPO"

@@ -78,7 +78,7 @@ The normal successful source-task path targets one complete feature-branch CI ru
 5. For visual smoke, run `scripts/pr_smoke_assets.sh` before the first branch push and review the generated durable links.
 6. Commit all reviewed source, docs, release-note, and smoke-asset deliverables locally.
 7. Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR.
-8. Let hosted feature CI validate that published head; after merge, observe the uncancelled `main` run.
+8. Treat local CI/build plus required smoke/release-note evidence as the default LLM gate. Let hosted feature CI run as task-linked asynchronous hygiene unless a structured task/epic policy explicitly opts into hosted-CI gating; if an ordinary protected merge is temporarily refused for pending required checks, transition to runner-owned merge pending instead of waiting in Pi.
 
 Every real post-push content change requires another feature CI run. Bounded exceptions include source-first follow-up repositories, review-dependent smoke that genuinely requires an open PR, conflict-resolution commits, review changes, or fixes that were impossible to validate before publication; record the reason and never suppress CI for changed content.
 
@@ -141,7 +141,7 @@ git fetch origin main && git merge origin/main --no-edit
 Then use the shared helper from the harness checkout with the explicit source worktree:
 
 ```bash
-pivan-harness task-pr --repo "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-task-slug" --title "T123 — Short task title" --body-file /tmp/pr-body.md
+pivan-harness task-pr --repo "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-task-slug" --task /path/to/pivan-workspace/epics/E0007-repohub-gui/T123-short-task-title --title "T123 — Short task title" --body-file /tmp/pr-body.md
 ```
 
 The PR body should include:
@@ -153,7 +153,7 @@ The PR body should include:
 - release-note fragment or not-required rationale;
 - CI/check state and unresolved gates.
 
-Do not bypass protected branch rules, failed checks/guardrails, deployment/release gates, conflict resolution, or ambiguous scope decisions without operator approval. For eligible tasks that already have canonical `kanban.json`, PR handoff/finalization may register task-linked feature/base remote-CI requests. Registered pending remote CI may remain asynchronous after local validation/smoke and PR merge; when task/epic policy explicitly makes local CI/build sufficient, pending or unavailable hosted checks alone are app/runner-owned async hygiene rather than a Pi/operator wait gate. Known failures, GitHub branch-protection merge refusals, selected HITL gates, open PRs that could not be merged, unregistered pending evidence, and all other gates remain blocking. Before claiming close readiness, task state must include branch/base/worktree, commit SHA(s), PR URL/number, validation, smoke evidence, release-note decision, CI/check state, merge state, registered remote hygiene state when applicable, and cleanup status.
+Do not bypass protected branch rules, failed checks/guardrails, deployment/release gates, conflict resolution, or ambiguous scope decisions without operator approval. For eligible tasks that already have canonical `kanban.json`, PR handoff/finalization must register task-linked feature/base remote-CI requests by passing `--task` or by including the canonical PR backlink body. Registered pending remote CI remains asynchronous after local validation/smoke; local CI/build is the default LLM gate unless structured task/epic policy explicitly opts into hosted-CI gating. Pending or unavailable hosted checks alone are app/runner-owned async hygiene rather than a Pi/operator wait gate. Known failures, selected HITL gates, review/conflict/protection refusals that are not merely pending required checks, unregistered pending evidence, and all other gates remain blocking. Before claiming close readiness, task state must include branch/base/worktree, commit SHA(s), PR URL/number, validation, smoke evidence, release-note decision, CI/check state, merge state, registered remote hygiene state when applicable, and cleanup status.
 
 ## Cleanup pointers
 

@@ -24,6 +24,7 @@ pub(crate) struct RemoteCiMonitorSnapshot {
     resolved: u64,
     failed: u64,
     unavailable: u64,
+    merge_pending: u64,
     changed_tasks: u64,
     raw: Value,
     error: Option<String>,
@@ -107,6 +108,7 @@ fn unavailable_snapshot(
         resolved: 0,
         failed: 0,
         unavailable: 1,
+        merge_pending: 0,
         changed_tasks: 0,
         raw: Value::Null,
         error: Some(error),
@@ -192,11 +194,14 @@ pub(crate) fn query_remote_ci_monitor_snapshot(
     let resolved = value_u64(&raw, "resolved");
     let failed = value_u64(&raw, "failed");
     let unavailable = value_u64(&raw, "unavailable");
+    let merge_pending = value_u64(&raw, "mergePending");
     let changed_tasks = value_u64(&raw, "changed");
     let state = if failed > 0 {
         "failed"
     } else if unavailable > 0 {
         "unavailable"
+    } else if merge_pending > 0 {
+        "merge-pending"
     } else if active > 0 {
         "pending"
     } else {
@@ -207,12 +212,13 @@ pub(crate) fn query_remote_ci_monitor_snapshot(
         workspace_root: request.workspace_root,
         state: state.to_string(),
         summary: format!(
-            "Remote CI hygiene: {active} active, {resolved} resolved, {failed} failed, {unavailable} unavailable"
+            "Remote CI hygiene: {active} active, {resolved} resolved, {failed} failed, {unavailable} unavailable, {merge_pending} runner merge pending"
         ),
         active,
         resolved,
         failed,
         unavailable,
+        merge_pending,
         changed_tasks,
         raw,
         error: None,

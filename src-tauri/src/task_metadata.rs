@@ -326,7 +326,10 @@ impl KanbanRemoteCi {
                     "{path}.registeredAt is not a canonical ISO-8601 timestamp"
                 ));
             }
-            if !matches!(request.state.as_str(), "pending" | "failed" | "unavailable") {
+            if !matches!(
+                request.state.as_str(),
+                "pending" | "merge-pending" | "failed" | "unavailable"
+            ) {
                 return Err(format!("{path}.state is invalid"));
             }
             if request

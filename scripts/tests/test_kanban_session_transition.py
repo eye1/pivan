@@ -122,6 +122,28 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(kanban["scheduler"]["runState"], "running")
             self.assertEqual(kanban["transitions"][-1]["fromLane"], "Coding")
 
+    def test_runner_merge_pending_transition_is_non_operator_review_pr_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = self.make_workspace(Path(tmp))
+            kanban_path = v1 / "kanban.json"
+            metadata = json.loads(kanban_path.read_text())
+            metadata["remoteCi"] = {
+                "activeRequests": [
+                    {"kind": "feature", "state": "pending"},
+                    {"kind": "base", "state": "pending"},
+                ],
+                "runHistory": [],
+            }
+            kanban_path.write_text(json.dumps(metadata, indent=2) + "\n")
+            result = self.run_transition(v1, "runner-merge-pending")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            kanban = json.loads((v1 / "kanban.json").read_text())
+            self.assertEqual(kanban["currentLane"], "Review/PR")
+            self.assertEqual(kanban["substate"], "Runner merge pending")
+            self.assertEqual(kanban["scheduler"]["runState"], "running")
+            self.assertEqual(kanban["remoteCi"]["activeRequests"][0]["state"], "merge-pending")
+            self.assertEqual(kanban["remoteCi"]["activeRequests"][1]["state"], "pending")
+
     def test_needs_operator_transition_remains_explicit_human_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = self.make_workspace(Path(tmp))

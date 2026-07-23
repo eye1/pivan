@@ -141,6 +141,8 @@ class ValidationTests(unittest.TestCase):
             }
         )
         mod.validate(value, profile="terminal")
+        value["remoteCi"]["activeRequests"][0]["state"] = "merge-pending"
+        mod.validate(value, profile="active")
 
     def test_run_is_read_only_and_reports_active_forward_compatibility(self):
         with tempfile.TemporaryDirectory() as tmp:

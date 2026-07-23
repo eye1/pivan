@@ -361,6 +361,62 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(updated["remoteCi"]["activeRequests"], [])
             self.assertEqual(len(updated["remoteCi"]["runHistory"]), 1)
 
+    def test_observe_merge_pending_uses_ordinary_merge_and_registers_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = self.make_task(root)
+            request = mod.build_request(
+                kanban_path=task / "kanban.json",
+                owner="spletnik",
+                name="repohub-gui",
+                repo_label="repohub-gui",
+                kind="feature",
+                workflow={"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
+                required_checks=["Lint / Format / TS Build"],
+                target_branch="feature",
+                target_ref="refs/heads/feature",
+                required_sha="abc123",
+                pull_request={"number": 42, "url": "https://github.com/spletnik/repohub-gui/pull/42"},
+                registered_at="2026-07-22T11:00:00Z",
+                state="merge-pending",
+            )
+            metadata = canonical()
+            metadata["remoteCi"] = {"activeRequests": [request], "runHistory": []}
+            (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            gh = bin_dir / "gh"
+            gh.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "args=sys.argv[1:]\n"
+                "merged=os.path.exists(os.environ['GH_MERGED_MARKER'])\n"
+                "if args[:2] == ['pr','view']:\n"
+                "  payload={'number':42,'url':'https://github.com/spletnik/repohub-gui/pull/42','headRefName':'feature','headRefOid':'abc123','baseRefName':'main','statusCheckRollup':[{'name':'Lint / Format / TS Build','status':'completed','conclusion':'success'}]}\n"
+                "  if merged:\n"
+                "    payload.update({'state':'MERGED','mergedAt':'2026-07-22T12:00:00Z','mergeCommit':{'oid':'def456'}})\n"
+                "  else:\n"
+                "    payload.update({'state':'OPEN','mergedAt':None,'mergeCommit':None})\n"
+                "  print(json.dumps(payload))\n"
+                "elif args[:2] == ['pr','merge']:\n"
+                "  open(os.environ['GH_MERGED_MARKER'],'w').write('1')\n"
+                "  print('merged')\n"
+                "else:\n"
+                "  print(json.dumps({}))\n"
+            )
+            gh.chmod(0o755)
+            with EnvGuard("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"), EnvGuard(
+                "GH_MERGED_MARKER", str(root / "merged.marker")
+            ):
+                result = mod.observe_kanban(task / "kanban.json")
+            self.assertTrue(result["changed"])
+            self.assertEqual(result["resolved"], 1)
+            updated = json.loads((task / "kanban.json").read_text())
+            active = updated["remoteCi"]["activeRequests"]
+            self.assertEqual(len(active), 1)
+            self.assertEqual(active[0]["kind"], "base")
+            self.assertEqual(active[0]["requiredSha"], "def456")
+
     def test_observe_clears_exact_success_and_preserves_history(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

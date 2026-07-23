@@ -31,7 +31,7 @@ DONE_SUBSTATES = {"done evidence pending", "complete", "closed", "done"}
 REVIEW_LANES = {"review/pr", "review", "pr"}
 SUCCESSFUL_CHECK_CONCLUSIONS = {"success", "skipped", "neutral"}
 PENDING_CHECK_STATUSES = {"queued", "requested", "waiting", "pending", "in_progress", "in progress"}
-ASYNC_REMOTE_CI_STATES = {"pending", "unavailable"}
+ASYNC_REMOTE_CI_STATES = {"pending", "unavailable", "merge-pending"}
 FAILED_REMOTE_CI_STATES = {"failed", "failure", "error"}
 OPEN_TASK_STATUSES = {"🟡 Not started", "🟡 In progress", "🔴 Blocked", "🔵 Proposed"}
 
@@ -261,10 +261,22 @@ def contains_release_note_decision(text: str) -> bool:
     )
 
 
-def is_e0007_task_path(path: Path) -> bool:
-    task_dir = path.parent if path.name == "kanban.json" else path
-    epic_dir = task_dir.parent
-    return epic_dir.name.startswith("E0007-")
+def kanban_requires_hosted_ci_gate(raw: dict[str, Any]) -> bool:
+    """Return true when structured Kanban policy explicitly opts into hosted CI gating."""
+    stop_conditions = raw.get("stopConditions")
+    if isinstance(stop_conditions, list):
+        for condition in stop_conditions:
+            normalized = str(condition or "").strip().lower()
+            if normalized in {"hosted-ci", "hosted-ci-gate", "hosted ci", "hosted ci gate"}:
+                return True
+    for guardrail in raw.get("guardrails") if isinstance(raw.get("guardrails"), list) else []:
+        if not isinstance(guardrail, dict):
+            continue
+        label = str(guardrail.get("label") or "").strip().lower()
+        status = str(guardrail.get("status") or "").strip().lower()
+        if label in {"hosted-ci", "hosted-ci-gate", "hosted ci", "hosted ci gate"} and status not in {"not-required", "skipped"}:
+            return True
+    return False
 
 
 def local_ci_sufficient_async_pending_allowed(
@@ -273,7 +285,8 @@ def local_ci_sufficient_async_pending_allowed(
     evidence_text: str,
     checklist_text: str,
 ) -> bool:
-    if not is_e0007_task_path(kanban_path):
+    del kanban_path
+    if kanban_requires_hosted_ci_gate(kanban_raw):
         return False
     if kanban_has_selected_hitl_gate(kanban_raw):
         return False
@@ -418,6 +431,12 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     )
     whats_left_text = extract_section(checklist_text, r"^##\s+👉?\s*What'?s?\s+left")
     active_requirement_text = f"{scheduler_text}\n{whats_left_text}"
+    runner_merge_pending = (
+        async_pending_checks_allowed
+        and lane_norm in REVIEW_LANES
+        and "runner merge pending" in substate_norm
+        and run_state_norm == "running"
+    )
 
     add_if(
         run_state_norm in TERMINAL_RUN_STATES and lane_norm == "coding",
@@ -455,10 +474,10 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             f"{label} has pending checks: {', '.join(pending_checks)}",
         )
         add_if(
-            pr.open_unmerged,
+            pr.open_unmerged and not runner_merge_pending,
             findings,
             "needs-operator",
-            f"{label} is open/unmerged; terminal close is unavailable until it is merged or routed to a Review/PR gate. Evaluate any allowed safe auto-merge before terminal verification.",
+            f"{label} is open/unmerged; terminal close is unavailable until it is merged or routed to a runner-owned or Review/PR gate. Evaluate any allowed safe auto-merge before terminal verification.",
         )
         add_if(
             pr.approval_required,
@@ -481,7 +500,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             )
 
     pr_ref_present = contains_pr_ref(all_text) or bool(pr_states)
-    pr_open_unmerged = any(pr.open_unmerged for pr in pr_states)
+    pr_open_unmerged = any(pr.open_unmerged for pr in pr_states) and not runner_merge_pending
     pr_pending = (any(pr.checks_pending for pr in pr_states) and not async_pending_checks_allowed) or (
         contains_ci_pending(scheduler_text) and not (remote_pending_registered or async_pending_checks_allowed)
     )

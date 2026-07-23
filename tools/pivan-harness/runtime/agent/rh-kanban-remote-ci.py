@@ -486,6 +486,17 @@ def gh_json(args: list[str]) -> Any:
         raise RuntimeError(f"failed to parse gh JSON: {exc}") from exc
 
 
+def gh_command(args: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["gh", *args],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"},
+    )
+
+
 def workflow_selector(workflow: dict[str, Any]) -> str | None:
     return first_nonempty(workflow.get("path"), workflow.get("name"), workflow.get("id"))
 
@@ -696,23 +707,174 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
     return "unchanged", request, None
 
 
+def pr_view_for_request(request: dict[str, Any]) -> dict[str, Any]:
+    pull_request = request.get("pullRequest") if isinstance(request.get("pullRequest"), dict) else {}
+    number = pull_request.get("number")
+    selector = str(number) if number is not None else first_nonempty(pull_request.get("url"))
+    if not selector:
+        raise RuntimeError("merge-pending request has no pull request identity")
+    return gh_json([
+        "pr",
+        "view",
+        selector,
+        "--repo",
+        f"{request['repository']['owner']}/{request['repository']['name']}",
+        "--json",
+        "number,url,state,mergedAt,mergeCommit,headRefName,baseRefName,headRefOid,isDraft,reviewDecision,statusCheckRollup",
+    ])
+
+
+def pr_check_summary(item: dict[str, Any]) -> tuple[list[str], list[str]]:
+    failed: list[str] = []
+    pending: list[str] = []
+    for check in check_items(item):
+        name = first_nonempty(check.get("name"), check.get("context"), check.get("workflowName")) or "check"
+        conclusion = str(check.get("conclusion") or "").lower()
+        status = str(check.get("status") or check.get("state") or "").lower()
+        if conclusion and conclusion not in SUCCESS_CONCLUSIONS:
+            failed.append(name)
+        elif status in PENDING_STATUSES or (status and status != "completed" and not conclusion):
+            pending.append(name)
+        elif not conclusion and not status:
+            pending.append(name)
+    return failed, pending
+
+
+def merge_refusal_is_pending_checks(text: str) -> bool:
+    normalized = text.lower()
+    return "status check" in normalized and any(word in normalized for word in ("pending", "expected", "waiting", "queued", "in progress"))
+
+
+def build_base_request_from_pr(kanban_path: Path, feature: dict[str, Any], pr: dict[str, Any]) -> dict[str, Any]:
+    workflow = feature.get("workflow") if isinstance(feature.get("workflow"), dict) else {"name": None, "path": None, "id": None}
+    merge_sha = merge_commit_sha(pr)
+    if not merge_sha:
+        raise RuntimeError("merged PR metadata is missing merge commit SHA")
+    base_branch = first_nonempty(pr.get("baseRefName")) or "main"
+    return build_request(
+        kanban_path=kanban_path,
+        owner=feature["repository"]["owner"],
+        name=feature["repository"]["name"],
+        repo_label=feature["repository"].get("label"),
+        kind="base",
+        workflow=dict(workflow),
+        required_checks=list(feature.get("requiredChecks") or []),
+        target_branch=base_branch,
+        target_ref=f"refs/heads/{base_branch}",
+        required_sha=merge_sha,
+        pull_request={"number": pr.get("number"), "url": pr.get("url")},
+        registered_at=now_iso(),
+        state="pending",
+    )
+
+
+def process_merge_pending_request(
+    kanban_path: Path,
+    metadata: dict[str, Any],
+    request: dict[str, Any],
+    history: list[dict[str, Any]],
+) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]]:
+    del metadata
+    pr = pr_view_for_request(request)
+    state = str(pr.get("state") or "").upper()
+    if state in {"MERGED", "CLOSED"} and (pr.get("mergedAt") or pr.get("mergeCommit")):
+        return "merged", build_base_request_from_pr(kanban_path, request, pr), history
+    failed_checks, pending_checks = pr_check_summary(pr)
+    updated = dict(request)
+    if failed_checks:
+        updated["state"] = "failed"
+        updated["lastObservation"] = {
+            "runId": None,
+            "runUrl": None,
+            "branch": request.get("targetBranch"),
+            "headSha": first_nonempty(pr.get("headRefOid"), request.get("requiredSha")),
+            "status": "completed",
+            "conclusion": "failure",
+            "observedAt": now_iso(),
+            "error": "required hosted checks failed before runner merge: " + ", ".join(failed_checks),
+            "checks": [],
+        }
+        return "retained", updated, history
+    if pending_checks:
+        updated["state"] = "merge-pending"
+        updated["lastObservation"] = {
+            "runId": None,
+            "runUrl": None,
+            "branch": request.get("targetBranch"),
+            "headSha": first_nonempty(pr.get("headRefOid"), request.get("requiredSha")),
+            "status": "pending",
+            "conclusion": None,
+            "observedAt": now_iso(),
+            "error": "ordinary merge waiting for required hosted checks: " + ", ".join(pending_checks),
+            "checks": [],
+        }
+        return "retained", updated, history
+    completed = gh_command([
+        "pr",
+        "merge",
+        str(pr.get("number") or (request.get("pullRequest") or {}).get("number")),
+        "--repo",
+        f"{request['repository']['owner']}/{request['repository']['name']}",
+        "--squash",
+    ])
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout).strip() or "ordinary checked merge was refused"
+        updated["state"] = "merge-pending" if merge_refusal_is_pending_checks(detail) else "unavailable"
+        updated["lastObservation"] = {
+            "runId": None,
+            "runUrl": None,
+            "branch": request.get("targetBranch"),
+            "headSha": first_nonempty(pr.get("headRefOid"), request.get("requiredSha")),
+            "status": "merge-refused",
+            "conclusion": None,
+            "observedAt": now_iso(),
+            "error": detail,
+            "checks": [],
+        }
+        return "retained", updated, history
+    merged = pr_view_for_request(request)
+    if not (merged.get("mergedAt") or merged.get("mergeCommit")):
+        updated["state"] = "unavailable"
+        updated["lastObservation"] = {
+            "runId": None,
+            "runUrl": None,
+            "branch": request.get("targetBranch"),
+            "headSha": first_nonempty(pr.get("headRefOid"), request.get("requiredSha")),
+            "status": "merge-unconfirmed",
+            "conclusion": None,
+            "observedAt": now_iso(),
+            "error": "ordinary merge command returned success but merged PR metadata was not authoritative",
+            "checks": [],
+        }
+        return "retained", updated, history
+    return "merged", build_base_request_from_pr(kanban_path, request, merged), history
+
+
 def observe_kanban(path: Path) -> dict[str, Any]:
     original = path.read_text()
     metadata = json.loads(original)
     remote_ci = metadata.get("remoteCi") if isinstance(metadata, dict) else None
     if not isinstance(remote_ci, dict) or not isinstance(remote_ci.get("activeRequests"), list):
-        return {"path": str(path), "changed": False, "active": 0, "resolved": 0, "failed": 0, "unavailable": 0}
+        return {"path": str(path), "changed": False, "active": 0, "resolved": 0, "failed": 0, "unavailable": 0, "mergePending": 0}
     active = []
     history = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
     source_active, superseded = remove_superseded_feature_requests(metadata, remote_ci["activeRequests"], history)
     resolved = superseded
-    failed = unavailable = 0
+    failed = unavailable = merge_pending = 0
     for request in source_active:
         if not isinstance(request, dict):
             active.append(request)
             continue
+        base_request = None
         try:
-            action, updated, entry = observe_request(request)
+            if request.get("state") == "merge-pending":
+                action, updated, history = process_merge_pending_request(path, metadata, request, history)
+                entry = None
+                if action == "merged":
+                    base_request = updated
+                    updated = None
+            else:
+                action, updated, entry = observe_request(request)
         except RuntimeError as exc:
             updated = dict(request)
             updated["state"] = "unavailable"
@@ -734,18 +896,25 @@ def observe_kanban(path: Path) -> dict[str, Any]:
         if action == "success-cleared":
             resolved += 1
             continue
+        if action == "merged":
+            resolved += 1
+            if base_request is not None:
+                active.append(base_request)
+            continue
         assert updated is not None
         if updated.get("state") == "failed":
             failed += 1
         if updated.get("state") == "unavailable":
             unavailable += 1
+        if updated.get("state") == "merge-pending":
+            merge_pending += 1
         active.append(updated)
     remote_ci["activeRequests"] = active
     remote_ci["runHistory"] = history
     validator = load_validator()
     validator.validate(metadata, profile="active")
     changed = atomic_write_if_changed(path, original, metadata)
-    return {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable}
+    return {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable, "mergePending": merge_pending}
 
 
 def observe_workspace(args: argparse.Namespace) -> int:
@@ -761,6 +930,7 @@ def observe_workspace(args: argparse.Namespace) -> int:
         "resolved": sum(item["resolved"] for item in results),
         "failed": sum(item["failed"] for item in results),
         "unavailable": sum(item["unavailable"] for item in results),
+        "mergePending": sum(item.get("mergePending", 0) for item in results),
         "items": results,
     }
     print(json.dumps(summary, sort_keys=True))
@@ -785,7 +955,7 @@ def build_parser() -> argparse.ArgumentParser:
     reg.add_argument("--pr-number", type=int)
     reg.add_argument("--pr-url")
     reg.add_argument("--registered-at", required=True)
-    reg.add_argument("--state", choices=["pending", "failed", "unavailable"], default="pending")
+    reg.add_argument("--state", choices=["pending", "merge-pending", "failed", "unavailable"], default="pending")
     reg.set_defaults(func=register)
 
     pr = sub.add_parser("register-pr-json")
@@ -795,7 +965,7 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--repo-label")
     pr.add_argument("--repo-path")
     pr.add_argument("--registered-at")
-    pr.add_argument("--state", choices=["pending", "failed", "unavailable"], default="pending")
+    pr.add_argument("--state", choices=["pending", "merge-pending", "failed", "unavailable"], default="pending")
     pr.set_defaults(func=register_pr_json)
 
     obs = sub.add_parser("observe")

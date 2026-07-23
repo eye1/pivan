@@ -198,7 +198,9 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("single Pivan Kanban task-run session");
     expect(prompt).toContain("Run contract:");
     expect(prompt).toContain("HITL gate selection:");
-    expect(prompt).toContain("pivan-harness task-pr --repo <source-worktree> --title");
+    expect(prompt).toContain(
+      "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0001-test/T001-test --title",
+    );
     expect(prompt).toContain("## Pivan task\n\n- Task: T148 — pi-rpc-scheduler-poc");
     expect(
       buildKanbanRunningResumePrompt({
@@ -227,7 +229,7 @@ describe("kanbanScheduler", () => {
       "registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene",
     );
     expect(prompt).toContain(
-      "pending or unavailable hosted checks alone are app/runner-owned async hygiene",
+      "Pending or unavailable hosted checks alone are app/runner-owned async hygiene",
     );
     expect(prompt).toContain("GitHub branch protection refuses the merge");
     expect(prompt).toContain("Use bounded one-shot GitHub metadata checks only when needed");
@@ -378,7 +380,9 @@ describe("kanbanScheduler", () => {
       "absolute paths under the app-owned Application Support worktree root",
     );
     expect(prompt).toContain("legacy repos/_worktrees roots remain discoverable");
-    expect(prompt).toContain("pivan-harness task-pr --repo <source-worktree> --title");
+    expect(prompt).toContain(
+      "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0001-test/T001-test --title",
+    );
     expect(prompt).toContain("without gh pr create --json");
     expect(prompt).toContain("gh pr view --json");
     expect(prompt).toContain("For E0007 GUI source changes");
@@ -401,7 +405,7 @@ describe("kanbanScheduler", () => {
       'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path>',
     );
     expect(prompt).toContain(
-      "--phase implementation|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done",
+      "--phase implementation|qa|review-pr|runner-merge-pending|needs-operator|ci-failed|validation-failed|blocked|done",
     );
     expect(prompt).not.toContain("use 'scripts/kanban_session_transition.py'");
     expect(prompt).toContain("After opening/updating a task PR, promptly transition to Review/PR");
@@ -443,9 +447,11 @@ describe("kanbanScheduler", () => {
       "registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene",
     );
     expect(prompt).toContain(
-      "pending or unavailable hosted checks alone are app/runner-owned async hygiene",
+      "Pending or unavailable hosted checks alone are app/runner-owned async hygiene",
     );
-    expect(prompt).toContain("record that concrete protection/runner gate");
+    expect(prompt).toContain(
+      "transition to runner-merge-pending with concrete protection evidence",
+    );
     expect(prompt).toContain("Use bounded one-shot GitHub metadata checks only when needed");
     expect(prompt).toContain("known failed required checks");
     expect(prompt).not.toContain("failed or pending checks");

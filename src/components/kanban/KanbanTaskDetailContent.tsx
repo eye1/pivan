@@ -60,6 +60,21 @@ function DetailField({
   );
 }
 
+function remoteCiRequestStateLabel(request: KanbanRemoteCiRequest) {
+  if (request.state === "merge-pending") return "runner merge pending";
+  if (request.state === "pending") return "hosted checks pending";
+  if (request.state === "failed") return "hosted checks failed — repair available";
+  return "remote runner unavailable";
+}
+
+function remoteCiRequestDetail(request: KanbanRemoteCiRequest) {
+  if (request.state === "merge-pending") {
+    return "Pivan runtime owns the delayed ordinary checked merge/finalization tail; this is not an operator gate.";
+  }
+  if (request.lastObservation?.error) return request.lastObservation.error;
+  return null;
+}
+
 type PullRequestPresentation =
   KanbanBranchPrSnapshot["repositoryRecords"][number]["pullRequests"][number];
 
@@ -284,35 +299,39 @@ export function KanbanTaskDetailContent({
           <div className="kanban-detail-stack">
             {metadata.remoteCi.activeRequests.length ? (
               <ul className="kanban-detail-list compact" aria-label="Active remote CI requests">
-                {metadata.remoteCi.activeRequests.map((request) => (
-                  <li key={request.requestId}>
-                    <strong>{request.kind}</strong> · {request.repository.owner}/
-                    {request.repository.name} · {request.workflow.name ?? request.workflow.path}
-                    <span className="kanban-branch-muted">
-                      {` · ${request.state} · ${request.targetRef}@${request.requiredSha.slice(0, 12)}`}
-                    </span>
-                    {request.lastObservation?.runUrl ? (
-                      <a
-                        className="kanban-pr-link"
-                        href={request.lastObservation.runUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Open run
-                      </a>
-                    ) : null}
-                    {(request.state === "failed" || request.state === "unavailable") &&
-                    onRemoteCiRepair ? (
-                      <button
-                        type="button"
-                        className="secondary-button compact-button"
-                        onClick={() => onRemoteCiRepair(task, request)}
-                      >
-                        Repair remote CI
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
+                {metadata.remoteCi.activeRequests.map((request) => {
+                  const detail = remoteCiRequestDetail(request);
+                  return (
+                    <li key={request.requestId}>
+                      <strong>{request.kind}</strong> · {request.repository.owner}/
+                      {request.repository.name} · {request.workflow.name ?? request.workflow.path}
+                      <span className="kanban-branch-muted">
+                        {` · ${remoteCiRequestStateLabel(request)} · ${request.targetRef}@${request.requiredSha.slice(0, 12)}`}
+                      </span>
+                      {detail ? <p className="kanban-branch-muted">{detail}</p> : null}
+                      {request.lastObservation?.runUrl ? (
+                        <a
+                          className="kanban-pr-link"
+                          href={request.lastObservation.runUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Open run
+                        </a>
+                      ) : null}
+                      {(request.state === "failed" || request.state === "unavailable") &&
+                      onRemoteCiRepair ? (
+                        <button
+                          type="button"
+                          className="secondary-button compact-button"
+                          onClick={() => onRemoteCiRepair(task, request)}
+                        >
+                          Repair remote CI
+                        </button>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="kanban-branch-muted">No active remote CI requests.</p>

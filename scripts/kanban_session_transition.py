@@ -18,6 +18,7 @@ PHASE_DEFAULTS = {
     "qa": ("QA", "Running", "running"),
     "review-pr": ("Review/PR", "PR open", "running"),
     "needs-operator": ("Review/PR", "Needs operator", "needs-operator"),
+    "runner-merge-pending": ("Review/PR", "Runner merge pending", "running"),
     "ci-failed": ("Review/PR", "CI failed", "failed"),
     "validation-failed": ("Review/PR", "Validation failed", "failed"),
     "blocked": ("Review/PR", "Blocked", "blocked"),
@@ -299,6 +300,18 @@ def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]
     repository["pullRequests"].append(pull_request)
 
 
+def mark_runner_merge_pending_requests(metadata: dict[str, Any]) -> None:
+    remote_ci = metadata.get("remoteCi")
+    if not isinstance(remote_ci, dict):
+        return
+    active = remote_ci.get("activeRequests")
+    if not isinstance(active, list):
+        return
+    for request in active:
+        if isinstance(request, dict) and request.get("kind") == "feature" and request.get("state") == "pending":
+            request["state"] = "merge-pending"
+
+
 def main() -> int:
     args = build_parser().parse_args()
     transition = parse_transition(args)
@@ -362,6 +375,9 @@ def main() -> int:
         if not isinstance(repository_name, str) or not repository_name:
             raise SystemExit("pull-request repository must be non-empty")
         upsert_pull_request(ensure_repository(metadata, repository_name), normalize_pull_request(value))
+
+    if transition.substate == "Runner merge pending":
+        mark_runner_merge_pending_requests(metadata)
 
     note = normalize_single_line(args.transition_note or outcome)
     metadata["transitions"].append({

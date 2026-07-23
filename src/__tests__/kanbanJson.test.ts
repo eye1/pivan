@@ -90,7 +90,7 @@ describe("kanban JSON schema v1", () => {
             requiredSha: "abc123",
             pullRequest: { number: 679, url: "https://github.com/spletnik/repohub-gui/pull/679" },
             registeredAt: "2026-07-22T11:00:00Z",
-            state: "pending",
+            state: "merge-pending",
             lastObservation: null,
           },
         ],
@@ -123,9 +123,9 @@ describe("kanban JSON schema v1", () => {
     });
 
     const rendered = stringifyKanbanMetadata(metadata);
-    expect(parseKanbanJsonContent(rendered)?.remoteCi?.activeRequests[0].requestId).toBe(
-      "E0007-T679-repohub-gui-feature-abc123",
-    );
+    const parsedRequest = parseKanbanJsonContent(rendered)?.remoteCi?.activeRequests[0];
+    expect(parsedRequest?.requestId).toBe("E0007-T679-repohub-gui-feature-abc123");
+    expect(parsedRequest?.state).toBe("merge-pending");
   });
 
   it("normalizes old two-field HITL metadata to deploy/release false", () => {

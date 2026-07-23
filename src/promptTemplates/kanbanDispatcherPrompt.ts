@@ -32,10 +32,9 @@ function buildDispatcherPromptContext({
   const hitlGateSummary = formatHitlGateSummary(selectedHitlGates);
   const taskStatePath = task.path;
   const transitionCommand =
-    'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path> --phase implementation|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
+    'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path> --phase implementation|qa|review-pr|runner-merge-pending|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
   const worktreeCommand = `pivan-harness task-worktree --repo repohub-gui --task ${task.id}-${task.slug}`;
-  const prHelperCommand =
-    'pivan-harness task-pr --repo <source-worktree> --title "<task title>" --body-file <pr-body.md>';
+  const prHelperCommand = `pivan-harness task-pr --repo <source-worktree> --task ${task.path} --title "<task title>" --body-file <pr-body.md>`;
   const smokeAssetHelperCommand =
     'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>';
   const terminalVerifierCommand =
@@ -45,7 +44,7 @@ function buildDispatcherPromptContext({
     "- Treat planning and analysis as implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand the task scope before editing.",
     "- Keep validation, CI, and log output bounded: for chatty commands, save full output under task-local tmp/ and print only the command result, artifact path, and bounded excerpt.",
     "- Do not run sleep/watch/repeated GitHub polling loops solely to wait for hosted remote CI completion after local validation/smoke is recorded, PR state is known, and registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene.",
-    "- When task/epic policy says local CI/build is sufficient, pending or unavailable hosted checks alone are app/runner-owned async hygiene; attempt any allowed ordinary checked merge, but if GitHub branch protection refuses the merge, record that concrete protection/runner gate and do not spin a Pi wait loop.",
+    "- Local CI/build is the default Pivan task-flow gate; hosted CI is asynchronous runner input unless structured task/epic policy explicitly opts into hosted-CI gating. Pending or unavailable hosted checks alone are app/runner-owned async hygiene; attempt any allowed ordinary checked merge, but if GitHub branch protection refuses the merge, transition to runner-merge-pending with concrete protection evidence and do not spin a Pi wait loop.",
     "- Use bounded one-shot GitHub metadata checks only when needed for PR creation/update, merge-safety evaluation, failed-check triage, or terminal verifier/finalizer evidence; known failed required checks, open/unmerged PRs after allowed merge attempts/refusals, selected HITL gates, protection/review/conflict gates, failed local validation/smoke, missing credentials/network, and unregistered pending evidence remain stops.",
     "- Preserve hard task/epic policy gates even when this run contract allows end-to-end execution.",
     `- For E0007 GUI source changes, prefer the canonical worktree helper before source edits: ${worktreeCommand}.`,
@@ -101,10 +100,9 @@ export function renderSingleCardDispatcherPrompt({
   const hitlGateSummary = formatHitlGateSummary(selectedHitlGates);
   const taskStatePath = task.path;
   const transitionCommand =
-    'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path> --phase implementation|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
+    'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path> --phase implementation|qa|review-pr|runner-merge-pending|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
   const worktreeCommand = `pivan-harness task-worktree --repo repohub-gui --task ${task.id}-${task.slug}`;
-  const prHelperCommand =
-    'pivan-harness task-pr --repo <source-worktree> --title "<task title>" --body-file <pr-body.md>';
+  const prHelperCommand = `pivan-harness task-pr --repo <source-worktree> --task ${task.path} --title "<task title>" --body-file <pr-body.md>`;
   const smokeAssetHelperCommand =
     'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>';
   const terminalVerifierCommand =
@@ -149,7 +147,7 @@ Run-contract execution notes:
 - Treat planning and analysis as implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand the task scope before editing.
 - Keep validation, CI, and log output bounded: for chatty commands such as \`npm run ci:local-full\`, GitHub Actions log/check metadata, \`gh run view --log-failed\`, broad logs, and broad searches, save the full output under task-local \`tmp/\` or another task artifact path, then print only the command result, artifact path, and a bounded excerpt (normally no more than about 80 lines and 220 columns unless a full dump is intentionally required and justified).
 - Do not run \`sleep\`, \`gh pr checks --watch\`, repeated \`gh pr view ... statusCheckRollup\`, or similar wait/poll loops solely to wait for hosted remote CI completion after local validation/smoke is recorded, PR state is known, and registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene.
-- When task/epic policy says local CI/build is sufficient, pending or unavailable hosted checks alone are app/runner-owned async hygiene; attempt any allowed ordinary checked merge, but if GitHub branch protection refuses the merge, record that concrete protection/runner gate and do not spin a Pi wait loop.
+- Local CI/build is the default Pivan task-flow gate; hosted CI is asynchronous runner input unless structured task/epic policy explicitly opts into hosted-CI gating. Pending or unavailable hosted checks alone are app/runner-owned async hygiene; attempt any allowed ordinary checked merge, but if GitHub branch protection refuses the merge, transition to runner-merge-pending with concrete protection evidence and do not spin a Pi wait loop.
 - Use bounded one-shot GitHub metadata checks only when needed for PR creation/update, merge-safety evaluation, failed-check triage, or terminal verifier/finalizer evidence; save failed-run logs to artifacts with bounded excerpts when diagnosis is needed.
 - Selected HITL gates are authoritative: Review/PR approval stops before merge; deploy/release approval stops before a deployment-triggering merge or deploy/release action. With neither applicable gate selected, do not invent an operator approval stop for an ordinary checked merge and its configured push-triggered CI/CD.
 - Preserve hard task/epic policy gates even when this run contract allows end-to-end execution; for example, E0006 proposed/unapproved harness-improvement tasks cannot execute until approved. Explicit no-deploy policy, manual production operations, fleet rollout/reprovision, known failed required checks, open/unmerged PRs, selected HITL gates, protection/review/conflict gates, failed local validation/smoke, unregistered pending evidence, unsafe branch state, missing credentials/network, direct push, and bypass requests still stop truthfully.
@@ -182,6 +180,6 @@ Terminalization:
 ${terminalVerifierCommand}
 - RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate.
 - RESULT needs-operator, failed, or blocked: set kanban.json to the exact gate with evidence and next action.
-- RESULT safe-to-continue: continue the unfinished task work.
+- RESULT safe-to-continue: continue unfinished LLM-owned work, or leave a non-terminal runner-owned Review/PR state such as Runner merge pending when all LLM-owned evidence is complete and deterministic runtime owns the remaining ordinary checked merge/finalization tail.
 - Never perform a manual deploy/release, fleet rollout/reprovision, or other production mutation outside explicit task scope. Never push directly to protected branches, bypass branch protection, or bypass failed checks/guardrails unless explicitly approved. An allowed ordinary checked PR merge and its repository-configured push-triggered CI/CD are not manual production operations or a protected-branch bypass.`;
 }

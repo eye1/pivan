@@ -344,7 +344,7 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
       );
     if (request.kind !== "feature" && request.kind !== "base")
       throw new Error(`${path}.activeRequests[${index}].kind is invalid.`);
-    if (!["pending", "failed", "unavailable"].includes(String(request.state)))
+    if (!["pending", "merge-pending", "failed", "unavailable"].includes(String(request.state)))
       throw new Error(`${path}.activeRequests[${index}].state is invalid.`);
     return {
       requestId: typedString(request.requestId, `${path}.activeRequests[${index}].requestId`),
@@ -379,7 +379,7 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
         : null,
       registeredAt:
         timestamp(request.registeredAt, `${path}.activeRequests[${index}].registeredAt`) ?? "",
-      state: request.state as "pending" | "failed" | "unavailable",
+      state: request.state as "pending" | "merge-pending" | "failed" | "unavailable",
       lastObservation:
         request.lastObservation === null
           ? null

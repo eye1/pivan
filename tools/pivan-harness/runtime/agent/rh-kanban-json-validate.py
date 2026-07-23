@@ -161,7 +161,7 @@ def validate(
             seen_request_ids.add(req["requestId"])
             if req["kind"] not in {"feature", "base"}:
                 raise ValidationError(f"{path}.kind must be feature or base")
-            if req["state"] not in {"pending", "failed", "unavailable"}:
+            if req["state"] not in {"pending", "merge-pending", "failed", "unavailable"}:
                 raise ValidationError(f"{path}.state is invalid")
             remote_ci_repository(req["repository"], f"{path}.repository")
             remote_ci_workflow(req["workflow"], f"{path}.workflow")

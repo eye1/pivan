@@ -38,6 +38,7 @@ export function createRemoteCiIdleSnapshot(
     resolved: 0,
     failed: 0,
     unavailable: 0,
+    mergePending: 0,
     changedTasks: 0,
     raw: null,
     error: null,

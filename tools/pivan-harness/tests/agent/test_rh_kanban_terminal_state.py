@@ -461,6 +461,24 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertTrue(any("open/unmerged" in f.message for f in result.findings))
         self.assertFalse(any("pending checks" in f.message for f in result.findings))
 
+    def test_local_ci_sufficient_runner_merge_pending_is_not_operator_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E9999-general"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Runner merge pending",
+                run_state="running",
+                evidence="Local CI/build validation passed; final canonical smoke passed; Release notes: fragment added; remote CI pending as registered asynchronous hygiene; GitHub branch protection refused ordinary merge while required hosted checks are pending.",
+                last_outcome="Runner merge pending; deterministic runtime owns retry of the ordinary checked merge.",
+                remote_ci={"activeRequests": [{"state": "pending"}], "runHistory": []},
+            )
+            pr = [mod.PrState(number="12", state="OPEN", merged=False, checks_pending=["Rust Tests"])]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "safe-to-continue")
+        self.assertEqual(result.findings, [])
+
     def test_required_smoke_missing_fails(self):
         result = self.verify_task(
             checklist_status="✅ Done",

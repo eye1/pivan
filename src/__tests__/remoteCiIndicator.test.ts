@@ -12,6 +12,7 @@ function snapshot(overrides: Partial<RemoteCiMonitorSnapshot> = {}): RemoteCiMon
     resolved: 1,
     failed: 0,
     unavailable: 0,
+    mergePending: 0,
     changedTasks: 1,
     raw: null,
     error: null,
@@ -48,6 +49,13 @@ describe("describeRemoteCiIndicator", () => {
         lastError: null,
       }).label,
     ).toBe("☁ CI — 1");
+    expect(
+      describeRemoteCiIndicator({
+        snapshot: snapshot({ mergePending: 1, state: "merge-pending" }),
+        inFlight: false,
+        lastError: null,
+      }).label,
+    ).toBe("Runner merge … 1");
     expect(
       describeRemoteCiIndicator({
         snapshot: snapshot({ active: 3, state: "pending" }),
