@@ -256,7 +256,7 @@ describe("deriveKanbanVelocity", () => {
     });
     expect(model.leadTime).toEqual(bucket.leadTime);
     expect(describeVelocityBucket(bucket)).toContain(
-      "median lead time 1.3 d (3 samples, 1 sample excluded)",
+      "median lead time 1800 min (3 samples, 1 sample excluded)",
     );
   });
 
@@ -329,11 +329,13 @@ describe("deriveKanbanVelocity", () => {
     expect(model.legend).toEqual([]);
   });
 
-  it("formats lead-time durations adaptively", () => {
-    expect(formatLeadTimeDuration(0)).toBe("0 h");
-    expect(formatLeadTimeDuration(90 * 60 * 1000)).toBe("1.5 h");
-    expect(formatLeadTimeDuration(DAY_MS)).toBe("1 d");
-    expect(formatLeadTimeDuration(36 * HOUR_MS)).toBe("1.5 d");
+  it("formats lead-time durations as rounded whole minutes", () => {
+    expect(formatLeadTimeDuration(0)).toBe("0 min");
+    expect(formatLeadTimeDuration(90 * 1000)).toBe("2 min");
+    expect(formatLeadTimeDuration(90 * 60 * 1000)).toBe("90 min");
+    expect(formatLeadTimeDuration(12 * HOUR_MS)).toBe("720 min");
+    expect(formatLeadTimeDuration(DAY_MS)).toBe("1440 min");
+    expect(formatLeadTimeDuration(36 * HOUR_MS)).toBe("2160 min");
     expect(formatLeadTimeDuration(null)).toBeNull();
   });
 });

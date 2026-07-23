@@ -75,7 +75,7 @@ describe("KanbanVelocityDialog", () => {
     expect(screen.getByRole("dialog", { name: "Velocity + Median Lead time" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Last 30 days")).toBeTruthy();
-    expect(screen.getByText(/Median lead time 1 d · 3 samples · 0 excluded/)).toBeTruthy();
+    expect(screen.getByText(/Median lead time 1440 min · 3 samples · 0 excluded/)).toBeTruthy();
     expect(screen.getByText("E0007")).toBeTruthy();
     expect(screen.getByText("E0001")).toBeTruthy();
     expect(screen.getByTitle("E0007 — repohub-gui: 2 completed tasks")).toHaveTextContent("E0007");
@@ -85,7 +85,7 @@ describe("KanbanVelocityDialog", () => {
     );
     expect(
       screen.getByRole("button", {
-        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*median lead time 18 h \(2 samples, 0 samples excluded\)/,
+        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*median lead time 1080 min \(2 samples, 0 samples excluded\)/,
       }),
     ).toBeTruthy();
   });
@@ -97,13 +97,13 @@ describe("KanbanVelocityDialog", () => {
 
     expect(screen.getByRole("button", { name: "Weekly" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Last 12 weeks")).toBeTruthy();
-    expect(screen.getByText(/Median lead time 1 d · 3 samples · 0 excluded/)).toBeTruthy();
+    expect(screen.getByText(/Median lead time 1440 min · 3 samples · 0 excluded/)).toBeTruthy();
     expect(
       screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
     ).toHaveAttribute("data-latest-bucket-key", "2026-07-20");
     expect(
       screen.getByRole("button", {
-        name: /3 tasks completed .* E0007 — repohub-gui 2, E0001 — harness-improvements 1.*median lead time 1 d/,
+        name: /3 tasks completed .* E0007 — repohub-gui 2, E0001 — harness-improvements 1.*median lead time 1440 min/,
       }),
     ).toBeTruthy();
   });
@@ -118,7 +118,7 @@ describe("KanbanVelocityDialog", () => {
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
 
     expect(screen.getByText("Last 30 days")).toBeTruthy();
-    expect(screen.getByText(/Median lead time 1 d · 3 samples/)).toBeTruthy();
+    expect(screen.getByText(/Median lead time 1440 min · 3 samples/)).toBeTruthy();
     expect(
       screen.getByRole("button", {
         name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1/,

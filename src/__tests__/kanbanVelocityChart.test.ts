@@ -179,6 +179,15 @@ describe("kanban velocity chart options", () => {
       tooltip.formatter?.([
         {
           axisValueLabel: "Jul 21",
+          seriesName: "Median lead time",
+          data: { value: 24, leadTime: { medianMs: 86400000, includedCount: 1, excludedCount: 1 } },
+        },
+      ]),
+    ).toContain("Median lead time: 1440 min (1 sample, 1 excluded)");
+    expect(
+      tooltip.formatter?.([
+        {
+          axisValueLabel: "Jul 21",
           data: {
             value: 0,
             epicDetailLabel: "E0001 — harness-improvements",
@@ -191,14 +200,14 @@ describe("kanban velocity chart options", () => {
     );
   });
 
-  it("formats the secondary lead-time axis adaptively", () => {
+  it("formats the secondary lead-time axis in minutes", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
     const option = buildKanbanVelocityChartOption(model);
     const [, leadAxis] = yAxes(option) as Array<{
       axisLabel?: { formatter?: (value: number) => string };
     }>;
 
-    expect(leadAxis?.axisLabel?.formatter?.(12)).toBe("12 h");
-    expect(leadAxis?.axisLabel?.formatter?.(36)).toBe("1.5 d");
+    expect(leadAxis?.axisLabel?.formatter?.(12)).toBe("720 min");
+    expect(leadAxis?.axisLabel?.formatter?.(36)).toBe("2160 min");
   });
 });

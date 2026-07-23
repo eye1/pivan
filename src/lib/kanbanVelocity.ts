@@ -2,8 +2,7 @@ import type { EpicSummary, TaskSummary, WorkspaceSummary } from "../types";
 
 export type KanbanVelocityMode = "daily" | "weekly";
 
-const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
+const MINUTE_MS = 60 * 1000;
 
 type KanbanVelocitySegment = {
   epicId: string;
@@ -187,10 +186,7 @@ export function describeVelocityBucket(bucket: KanbanVelocityBucket): string {
 
 export function formatLeadTimeDuration(durationMs: number | null): string | null {
   if (durationMs === null || !Number.isFinite(durationMs) || durationMs < 0) return null;
-  if (durationMs < DAY_MS) {
-    return `${formatCompactNumber(durationMs / HOUR_MS)} h`;
-  }
-  return `${formatCompactNumber(durationMs / DAY_MS)} d`;
+  return `${Math.round(durationMs / MINUTE_MS)} min`;
 }
 
 function describeLeadTimeStats(stats: KanbanLeadTimeStats): string {
@@ -324,11 +320,4 @@ function formatEpicSlug(epic: EpicSummary): string | null {
 function formatEpicDetailLabel(epicLabel: string, epicSlug: string | null): string {
   if (!epicSlug || epicSlug === epicLabel) return epicLabel;
   return `${epicLabel} — ${epicSlug}`;
-}
-
-function formatCompactNumber(value: number): string {
-  if (!Number.isFinite(value)) return "0";
-  if (Number.isInteger(value)) return String(value);
-  const precision = Math.abs(value) < 10 ? 1 : 0;
-  return value.toFixed(precision).replace(/\.0$/, "");
 }

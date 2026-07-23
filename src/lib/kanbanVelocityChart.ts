@@ -94,7 +94,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
         name: "Lead time",
         min: 0,
         axisLabel: {
-          formatter: (value: number) => formatLeadTimeDuration(value * HOUR_MS) ?? "0 h",
+          formatter: (value: number) => formatLeadTimeDuration(value * HOUR_MS) ?? "0 min",
         },
         splitLine: { show: false },
         max: maxLeadTimeMs > 0 ? undefined : 1,
