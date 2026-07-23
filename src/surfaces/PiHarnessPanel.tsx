@@ -3,7 +3,12 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 
 // ── Types ──
 
-import type { AvailableModel, QuestionParams, TreeEntry } from "../types/piRpc";
+import type {
+  AvailableModel,
+  PiResumeSessionSummary,
+  QuestionParams,
+  TreeEntry,
+} from "../types/piRpc";
 
 // ── Lib utilities ──
 
@@ -32,14 +37,9 @@ import {
 } from "../store/slices/piRpcSlice";
 
 import { formatError, formatRelativeTime } from "../lib/format";
-import { deriveResumedCockpitStateFromPiActivity } from "../lib/cockpitResume";
-import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
-import { diffRecordsUpserted } from "../store/slices/diffRecordsSlice";
-import { sessionActivityLoaded } from "../store/slices/harnessSlice";
-import { sessionCleared } from "../store/slices/sessionsSlice";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
-import { processTaskActivatedForLivePiRpcSession } from "../store/thunks/harnessThunks";
+import { loadSelectedResumeSessionState } from "../store/thunks/piResumeSessionThunks";
 import { openFile } from "../store/thunks/tabsThunks";
 
 // ── Extracted sub-components ──
@@ -140,9 +140,7 @@ export function PiHarnessPanel({
   const [turnCount, setTurnCount] = useState<number>(0);
   const [isCompacting, setIsCompacting] = useState(false);
   const [compactionLabel, setCompactionLabel] = useState<string | null>(null);
-  const [resumeSessions, setResumeSessions] = useState<
-    Array<{ id: string; path: string; label: string; timestamp: string }>
-  >([]);
+  const [resumeSessions, setResumeSessions] = useState<PiResumeSessionSummary[]>([]);
   const [activeSessionPath, setActiveSessionPath] = useState<string | null>(null);
   const [allCommands, setAllCommands] = useState<
     Array<{ name: string; description: string; source: string }>
@@ -665,52 +663,16 @@ export function PiHarnessPanel({
           onSelect={(item) => {
             const s = item as (typeof resumeSessions)[0];
             setActiveSessionPath(s.path);
-            void piRpcLoadSessionActivity(s.path)
-              .then(async (history) => {
-                dispatch(
-                  activityLoaded({
-                    sessionId,
-                    entries: history.entries,
-                    sessionPath: history.sessionPath,
-                  }),
-                );
-                if (cockpitSessionId !== null && cockpitSessionId !== undefined) {
-                  const inferredTask = inferTaskForResumedPiSession({
-                    workspace: workspaceSummary ?? null,
-                    session: s,
-                    entries: history.entries,
-                  });
-                  if (inferredTask) {
-                    await dispatch(
-                      processTaskActivatedForLivePiRpcSession({
-                        sessionId: cockpitSessionId,
-                        taskPath: inferredTask.taskPath,
-                      }),
-                    ).unwrap();
-                  } else {
-                    dispatch(sessionCleared(cockpitSessionId));
-                  }
-
-                  const resumed = deriveResumedCockpitStateFromPiActivity({
-                    entries: history.entries,
-                    sessionId: cockpitSessionId,
-                    rpcSessionId: sessionId,
-                    workspaceRoot,
-                  });
-                  dispatch(
-                    sessionActivityLoaded({
-                      sessionId: cockpitSessionId,
-                      activity: resumed.activity,
-                    }),
-                  );
-                  if (resumed.diffRecords.length > 0) {
-                    dispatch(diffRecordsUpserted(resumed.diffRecords));
-                  }
-                }
-              })
-              .catch((error: unknown) => {
-                console.warn("Failed to load Pi session activity", error);
-              });
+            void loadSelectedResumeSessionState({
+              dispatch,
+              rpcSessionId: sessionId,
+              cockpitSessionId,
+              session: s,
+              workspace: workspaceSummary ?? null,
+              workspaceRoot,
+            }).catch((error: unknown) => {
+              console.warn("Failed to load Pi session activity", error);
+            });
             void piRpcSendRaw(
               sessionId,
               JSON.stringify({ type: "resume_session", sessionPath: s.path }),

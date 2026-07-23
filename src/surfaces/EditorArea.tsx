@@ -377,7 +377,13 @@ export function EditorArea() {
   }, []);
 
   const startManualPiSession = useCallback(
-    async ({ mode, overrides, epic, guidedCreateTaskIntake }: NewPiSessionModeDialogStart) => {
+    async ({
+      mode,
+      overrides,
+      epic,
+      guidedCreateTaskIntake,
+      resumeSession,
+    }: NewPiSessionModeDialogStart) => {
       if (mode === "create-task") {
         if (!guidedCreateTaskIntake) throw new Error("Create task intake is missing.");
         await dispatch(
@@ -403,7 +409,8 @@ export function EditorArea() {
       dispatch(userCockpitShown());
       dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
       if (mode === "resume") {
-        openPiSession({ showCockpit: true, overrides, openResumePicker: true });
+        if (!resumeSession?.path.trim()) throw new Error("Choose a session to resume.");
+        openPiSession({ showCockpit: true, overrides, resumeSession });
         return;
       }
       if (mode === "epic-assistant" && epic && initialPrompt) {

@@ -41,6 +41,7 @@ import {
 import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridgeEvents";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { formatError } from "../lib/format";
+import type { PiResumeSessionSummary } from "../types/piRpc";
 import { assertSuccessfulPiNameResponse } from "../lib/piSessionName";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 import { PiSessionShellContext, type PiSessionShellContextValue } from "../hooks/usePiSessionShell";
@@ -58,6 +59,7 @@ import {
   type QuestionnaireDraft,
   type QuestionnaireDraftsByInstance,
 } from "../lib/questionnaire";
+import { loadSelectedResumeSessionState } from "../store/thunks/piResumeSessionThunks";
 
 interface PiRpcResponseReadiness {
   promise: Promise<boolean>;
@@ -86,7 +88,8 @@ let piTabCounter = 0;
 
 export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
-  const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
+  const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
+  const workspaceRoot = workspaceSummary?.root ?? null;
   const defaultPiModel = useAppSelector((s: RootState) => s.uiPrefs.defaultPiModel ?? null);
   const defaultPiThinkingLevel = useAppSelector(
     (s: RootState) => s.uiPrefs.defaultPiThinkingLevel ?? null,
@@ -315,6 +318,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       sessionName?: string;
       initialPrompt?: string;
       openResumePicker?: boolean;
+      resumeSession?: PiResumeSessionSummary;
     }) => {
       if (!workspaceRoot) return null;
       if (options?.showCockpit) showSessionCockpit();
@@ -324,8 +328,10 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       const sessionName = label;
       const initialPrompt = options?.initialPrompt?.trim();
       const openResumePicker = Boolean(options?.openResumePicker);
+      const resumeSession = options?.resumeSession?.path.trim() ? options.resumeSession : null;
       const overrides = options?.overrides;
-      const responseReadiness = openResumePicker ? createPiRpcResponseReadiness() : null;
+      const responseReadiness =
+        openResumePicker || resumeSession ? createPiRpcResponseReadiness() : null;
       if (responseReadiness) {
         responseReadinessBySessionIdRef.current.set(sid, responseReadiness);
       }
@@ -425,16 +431,34 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
           workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null),
         );
         setPiFocusCounter((c) => c + 1);
-        if (openResumePicker && responseReadiness) {
+        if (responseReadiness && (openResumePicker || resumeSession)) {
           const responseListenerReady = await responseReadiness.promise;
           if (!responseListenerReady || responseReadiness.cancelled) return;
           try {
-            await piRpcSendRaw(sid, JSON.stringify({ type: "list_sessions" }));
+            if (resumeSession) {
+              await loadSelectedResumeSessionState({
+                dispatch,
+                rpcSessionId: sid,
+                cockpitSessionId,
+                session: resumeSession,
+                workspace: workspaceSummary ?? null,
+                workspaceRoot,
+              });
+              await piRpcSendRaw(
+                sid,
+                JSON.stringify({ type: "resume_session", sessionPath: resumeSession.path }),
+              );
+            } else {
+              await piRpcSendRaw(sid, JSON.stringify({ type: "list_sessions" }));
+            }
           } catch (error) {
             dispatch(
               sessionError({
                 sessionId: sid,
-                message: formatError(error, "open resume picker"),
+                message: formatError(
+                  error,
+                  resumeSession ? "resume selected session" : "open resume picker",
+                ),
                 quiet: false,
               }),
             );
@@ -457,6 +481,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       settleResponseReadiness,
       showSessionCockpit,
       workspaceRoot,
+      workspaceSummary,
     ],
   );
 

@@ -5,7 +5,7 @@ import type {
   PiRpcActivityHydrateRef,
   PiRpcHydratableActivityEntry,
 } from "../store/slices/piRpcSlice";
-import type { AvailableModel, PiRpcResponsePayload } from "../types/piRpc";
+import type { AvailableModel, PiResumeSessionSummary, PiRpcResponsePayload } from "../types/piRpc";
 
 export function piRpcStartSession(
   sessionId: string,
@@ -33,6 +33,10 @@ export function piRpcGetAvailableModelsSnapshot(): Promise<{ models: AvailableMo
 
 export function piRpcGetSettingsSnapshot(): Promise<{ settings: Record<string, unknown> }> {
   return invoke<{ settings: Record<string, unknown> }>("pi_rpc_get_settings_snapshot");
+}
+
+export function piRpcListSessionsSnapshot(): Promise<{ sessions: PiResumeSessionSummary[] }> {
+  return invoke<{ sessions: PiResumeSessionSummary[] }>("pi_rpc_list_sessions_snapshot");
 }
 
 export function piRpcSendInput(sessionId: string, message: string): Promise<void> {

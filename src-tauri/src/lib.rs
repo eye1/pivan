@@ -747,6 +747,12 @@ fn pi_rpc_get_settings_snapshot() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
+fn pi_rpc_list_sessions_snapshot() -> Result<serde_json::Value, String> {
+    let content = pi_rpc_ops::list_sessions_json()?;
+    serde_json::from_str(&content).map_err(|e| format!("Failed to parse sessions: {e}"))
+}
+
+#[tauri::command]
 fn pi_rpc_send_input(
     session_id: String,
     message: String,
@@ -1034,6 +1040,7 @@ pub fn run() {
             pi_rpc_build_kanban_session_path,
             pi_rpc_get_available_models_snapshot,
             pi_rpc_get_settings_snapshot,
+            pi_rpc_list_sessions_snapshot,
             pi_rpc_send_input,
             pi_rpc_send_answer,
             pi_rpc_send_abort,
@@ -1459,6 +1466,29 @@ mod tests {
         let sessions = event["data"]["sessions"].as_array().unwrap();
         assert_eq!(sessions[0]["id"], "new");
         assert_eq!(sessions[1]["id"], "old");
+    }
+
+    #[test]
+    fn pi_rpc_list_sessions_snapshot_returns_existing_session_source() {
+        let _env = env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let sessions_dir = dir.path().join(".pi/agent/sessions/archive");
+        std::fs::create_dir_all(&sessions_dir).unwrap();
+        std::fs::write(
+            sessions_dir.join("snapshot.jsonl"),
+            "{\"type\":\"session\",\"timestamp\":\"2026-05-23T06:00:00Z\"}\n",
+        )
+        .unwrap();
+
+        let snapshot = pi_rpc_list_sessions_snapshot().unwrap();
+        let sessions = snapshot["sessions"].as_array().unwrap();
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0]["id"], "snapshot");
+        assert_eq!(
+            sessions[0]["path"].as_str().unwrap(),
+            sessions_dir.join("snapshot.jsonl").to_string_lossy()
+        );
     }
 
     #[test]

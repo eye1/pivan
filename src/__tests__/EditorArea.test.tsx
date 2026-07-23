@@ -214,6 +214,7 @@ vi.mock("../lib/cockpit", () => ({
 
 vi.mock("../lib/format", () => ({
   formatError: vi.fn(() => "mock error"),
+  formatRelativeTime: vi.fn(() => "just now"),
 }));
 
 vi.mock("../store/harnessGitCleanupScheduler", () => ({
@@ -330,6 +331,7 @@ describe("EditorArea component", () => {
           settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
         });
       }
+      if (command === "pi_rpc_list_sessions_snapshot") return Promise.resolve({ sessions: [] });
       if (command === "read_workspace_prompt_template") {
         const id = String(args?.id ?? "epic-assistant");
         const contentById: Record<string, string> = {
@@ -1023,25 +1025,94 @@ describe("EditorArea component", () => {
     expect(screen.getByLabelText("Rough idea")).toHaveValue("Clarify unified Create task intake.");
   });
 
-  it("starts Resume mode as a clean Pi session that opens the existing resume picker", async () => {
+  it("starts Resume mode with an inline selected session and no second picker", async () => {
+    mockTauriInvoke.mockImplementation((command: string, args?: Record<string, unknown>) => {
+      if (command === "pi_rpc_list_sessions_snapshot") {
+        return Promise.resolve({
+          sessions: [
+            {
+              id: "resume-1",
+              path: "/tmp/resume-1.jsonl",
+              label: "Resume me",
+              timestamp: "2026-07-22T10:00:00Z",
+            },
+          ],
+        });
+      }
+      if (command === "pi_rpc_get_available_models_snapshot")
+        return Promise.resolve({ models: [] });
+      if (command === "pi_rpc_get_settings_snapshot") {
+        return Promise.resolve({
+          settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+        });
+      }
+      return Promise.resolve(args);
+    });
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
     fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
-    await screen.findByRole("dialog", { name: "New AI Session" });
-    fireEvent.click(screen.getByLabelText(/Resume existing session/));
-    fireEvent.click(screen.getByText("Start resume existing session"));
+    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+
+    const startButton = within(dialog).getByRole("button", {
+      name: "Start resume existing session",
+    });
+    expect(startButton).toBeDisabled();
+    await screen.findByText("Resume me");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Resume me/ }));
+    await waitFor(() => expect(startButton).not.toBeDisabled());
+    fireEvent.click(startButton);
 
     await waitFor(() =>
       expect(mockOpenPiSession).toHaveBeenCalledWith({
         showCockpit: true,
         overrides: undefined,
-        openResumePicker: true,
+        resumeSession: {
+          id: "resume-1",
+          path: "/tmp/resume-1.jsonl",
+          label: "Resume me",
+          timestamp: "2026-07-22T10:00:00Z",
+        },
       }),
     );
+    expect(mockOpenPiSession.mock.calls[0][0]).not.toHaveProperty("openResumePicker");
     expect(mockOpenPiSession.mock.calls[0][0]).not.toHaveProperty("label");
     expect(mockOpenPiSession.mock.calls[0][0]).not.toHaveProperty("sessionName");
     expect(mockOpenPiSession.mock.calls[0][0]).not.toHaveProperty("initialPrompt");
+  });
+
+  it("shows empty and error inline Resume states without starting a blank session", async () => {
+    const store = createTestStore(makeTabStoreState([]));
+    renderEditorArea(store);
+
+    fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
+    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+
+    await screen.findByText("No recent Pi sessions are available to resume.");
+    expect(
+      within(dialog).getByRole("button", { name: "Start resume existing session" }),
+    ).toBeDisabled();
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+
+    mockTauriInvoke.mockImplementation((command: string) => {
+      if (command === "pi_rpc_list_sessions_snapshot") return Promise.reject(new Error("boom"));
+      if (command === "pi_rpc_get_available_models_snapshot")
+        return Promise.resolve({ models: [] });
+      if (command === "pi_rpc_get_settings_snapshot") {
+        return Promise.resolve({
+          settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+        });
+      }
+      return Promise.resolve();
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
+    await screen.findByText(/Could not load recent Pi sessions: boom/);
+    expect(
+      within(dialog).getByRole("button", { name: "Start resume existing session" }),
+    ).toBeDisabled();
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
   });
 
   it("validates and starts Epic assistant mode with an epic label, session name, and prompt", async () => {

@@ -139,6 +139,61 @@
   line-height: 1.35;
 }
 
+.new-pi-session-resume-fields {
+  display: grid;
+  gap: 10px;
+}
+
+.new-pi-session-resume-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.new-pi-session-resume-list {
+  display: grid;
+  gap: 8px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.new-pi-session-resume-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.new-pi-session-resume-option.selected {
+  border-color: var(--accent);
+  background: var(--bg-surface-soft);
+}
+
+.new-pi-session-resume-option span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.new-pi-session-resume-option strong,
+.new-pi-session-resume-option small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-pi-session-resume-option small {
+  color: var(--text-muted);
+}
+
 .modal-error-list {
   margin: 6px 0 0;
   padding-left: 18px;

@@ -1,6 +1,11 @@
 import type { AppDispatch } from "../store/store";
 import { clearActivity, turnIdle } from "../store/slices/piRpcSlice";
-import type { AvailableModel, PiRpcResponsePayload, TreeEntry } from "../types/piRpc";
+import type {
+  AvailableModel,
+  PiResumeSessionSummary,
+  PiRpcResponsePayload,
+  TreeEntry,
+} from "../types/piRpc";
 import type { PiRpcEventSetters } from "./usePiRpcEvents";
 import { refreshPiRpcCommands, refreshPiRpcSessionSnapshot } from "../services/piRpcRefresh";
 import { confirmedPiSessionName } from "../lib/piSessionName";
@@ -88,7 +93,7 @@ export function handlePiRpcResponse({
 
   if (command === "list_sessions") {
     const sessions = data as {
-      sessions?: Array<{ id: string; path: string; label: string; timestamp: string }>;
+      sessions?: PiResumeSessionSummary[];
     };
     if (sessions?.sessions) setters.setResumeSessions(sessions.sessions);
     return;

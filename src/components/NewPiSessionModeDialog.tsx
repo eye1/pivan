@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { GuidedCreateTaskIntake, GuidedCreateTaskTemplateId } from "../lib/guidedTaskCreation";
 import {
   GUIDED_CREATE_TASK_CATEGORIES,
@@ -6,7 +6,10 @@ import {
   validateGuidedCreateTaskIntake,
 } from "../lib/guidedTaskCreation";
 import type { NewPiSessionMode } from "../lib/newPiSessionModes";
+import { formatRelativeTime } from "../lib/format";
+import { piRpcListSessionsSnapshot } from "../services/piRpc";
 import type { EpicSummary, WorkspaceSummary } from "../types";
+import type { PiResumeSessionSummary } from "../types/piRpc";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import {
   PiSessionOverridesFieldset,
@@ -19,6 +22,7 @@ export type NewPiSessionModeDialogStart = {
   overrides?: PiSessionOverrides;
   epic?: EpicSummary;
   guidedCreateTaskIntake?: GuidedCreateTaskIntake;
+  resumeSession?: PiResumeSessionSummary;
 };
 
 const MODE_LABELS: Record<NewPiSessionMode, string> = {
@@ -56,6 +60,12 @@ export function NewPiSessionModeDialog({
   const [proposedEpicName, setProposedEpicName] = useState("");
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  const [resumeSessions, setResumeSessions] = useState<PiResumeSessionSummary[]>([]);
+  const [selectedResumeSessionPath, setSelectedResumeSessionPath] = useState("");
+  const [resumeFilter, setResumeFilter] = useState("");
+  const [resumeLoading, setResumeLoading] = useState(false);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const [resumeLoadAttempt, setResumeLoadAttempt] = useState(0);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
 
   useModalEscapeClose(onCancel);
@@ -88,7 +98,59 @@ export function NewPiSessionModeDialog({
   const createTaskValidation = validateGuidedCreateTaskIntake(createTaskIntake, workspace);
   const modeValidationErrors =
     mode === "create-task" && !createTaskValidation.valid ? createTaskValidation.errors : [];
-  const canStart = !starting && !epicRequiredError && modeValidationErrors.length === 0;
+  const selectedResumeSession = useMemo(
+    () => resumeSessions.find((session) => session.path === selectedResumeSessionPath) ?? null,
+    [resumeSessions, selectedResumeSessionPath],
+  );
+  const filteredResumeSessions = useMemo(() => {
+    const query = resumeFilter.trim().toLowerCase();
+    if (!query) return resumeSessions;
+    return resumeSessions.filter(
+      (session) =>
+        session.label.toLowerCase().includes(query) || session.path.toLowerCase().includes(query),
+    );
+  }, [resumeFilter, resumeSessions]);
+  const resumeRequiredError =
+    mode === "resume" && !resumeLoading && !selectedResumeSession
+      ? "Choose a session to resume."
+      : null;
+  const canStart =
+    !starting &&
+    !epicRequiredError &&
+    modeValidationErrors.length === 0 &&
+    !(mode === "resume" && (resumeLoading || !selectedResumeSession));
+
+  useEffect(() => {
+    if (mode !== "resume") return;
+    let cancelled = false;
+
+    async function loadResumeSessions() {
+      setResumeLoading(true);
+      setResumeError(null);
+      try {
+        const result = await piRpcListSessionsSnapshot();
+        if (cancelled) return;
+        setResumeSessions(result.sessions ?? []);
+        setSelectedResumeSessionPath((currentPath) =>
+          currentPath && result.sessions?.some((session) => session.path === currentPath)
+            ? currentPath
+            : "",
+        );
+      } catch (error: unknown) {
+        if (cancelled) return;
+        setResumeSessions([]);
+        setSelectedResumeSessionPath("");
+        setResumeError(error instanceof Error ? error.message : String(error));
+      } finally {
+        if (!cancelled) setResumeLoading(false);
+      }
+    }
+
+    void loadResumeSessions();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, resumeLoadAttempt]);
 
   function chooseMode(nextMode: NewPiSessionMode) {
     setMode(nextMode);
@@ -96,6 +158,10 @@ export function NewPiSessionModeDialog({
   }
 
   async function handleSubmit() {
+    if (mode === "resume" && !selectedResumeSession) {
+      setStartError("Choose a session to resume.");
+      return;
+    }
     if (!canStart) return;
     setStarting(true);
     setStartError(null);
@@ -105,6 +171,7 @@ export function NewPiSessionModeDialog({
         overrides: overridesRef.current?.buildOverrides(),
         epic: mode === "epic-assistant" ? (selectedEpic ?? undefined) : undefined,
         guidedCreateTaskIntake: mode === "create-task" ? createTaskIntake : undefined,
+        resumeSession: mode === "resume" ? (selectedResumeSession ?? undefined) : undefined,
       });
     } catch (error) {
       setStartError(error instanceof Error ? error.message : String(error));
@@ -157,7 +224,7 @@ export function NewPiSessionModeDialog({
             <span>
               <strong>{MODE_LABELS.resume}</strong>
               <small>
-                Start clean, reveal Cockpit Session, and open the existing /resume picker.
+                Choose a recent session here, then start clean and resume the selected history.
               </small>
             </span>
           </label>
@@ -338,6 +405,86 @@ export function NewPiSessionModeDialog({
                 handoff.
               </p>
             ) : null}
+          </div>
+        ) : null}
+
+        {mode === "resume" ? (
+          <div className="new-pi-session-resume-fields">
+            <p className="modal-help-text">
+              Select the historical Pi session to resume. The app starts one clean Pi session and
+              switches it directly to the selected path.
+            </p>
+            <div className="new-pi-session-resume-toolbar">
+              <label className="modal-label" htmlFor="new-pi-session-resume-filter">
+                Filter sessions
+                <input
+                  id="new-pi-session-resume-filter"
+                  className="modal-input"
+                  value={resumeFilter}
+                  onChange={(event) => setResumeFilter(event.target.value)}
+                  placeholder="Search by label or path…"
+                  disabled={starting || resumeLoading || Boolean(resumeError)}
+                />
+              </label>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setResumeLoadAttempt((attempt) => attempt + 1)}
+                disabled={starting || resumeLoading}
+              >
+                Retry
+              </button>
+            </div>
+
+            {resumeLoading ? (
+              <p className="modal-help-text" role="status">
+                Loading recent Pi sessions…
+              </p>
+            ) : null}
+            {resumeError ? (
+              <p className="modal-error" role="alert">
+                Could not load recent Pi sessions: {resumeError}
+              </p>
+            ) : null}
+            {!resumeLoading && !resumeError && resumeSessions.length === 0 ? (
+              <p className="modal-help-text">No recent Pi sessions are available to resume.</p>
+            ) : null}
+            {!resumeLoading && !resumeError && resumeSessions.length > 0 ? (
+              filteredResumeSessions.length > 0 ? (
+                <div
+                  className="new-pi-session-resume-list"
+                  role="radiogroup"
+                  aria-label="Recent Pi sessions"
+                >
+                  {filteredResumeSessions.map((session) => (
+                    <label
+                      key={session.path}
+                      className={
+                        session.path === selectedResumeSessionPath
+                          ? "new-pi-session-resume-option selected"
+                          : "new-pi-session-resume-option"
+                      }
+                    >
+                      <input
+                        type="radio"
+                        name="new-pi-session-resume-session"
+                        value={session.path}
+                        checked={session.path === selectedResumeSessionPath}
+                        onChange={() => setSelectedResumeSessionPath(session.path)}
+                        disabled={starting}
+                      />
+                      <span>
+                        <strong>{session.label}</strong>
+                        <small>{formatRelativeTime(session.timestamp)}</small>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <p className="modal-help-text">No sessions match the current filter.</p>
+              )
+            ) : null}
+            {resumeRequiredError ? <p className="modal-help-text">{resumeRequiredError}</p> : null}
           </div>
         ) : null}
 

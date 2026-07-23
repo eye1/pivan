@@ -108,6 +108,14 @@ export interface AvailableModel {
   [key: string]: unknown;
 }
 
+export interface PiResumeSessionSummary {
+  id: string;
+  path: string;
+  label: string;
+  timestamp: string;
+  sortKey?: string;
+}
+
 export interface QuestionParams {
   title?: string;
   options?: string[];

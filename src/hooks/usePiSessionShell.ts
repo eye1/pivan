@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import type { PiSessionTabView as PiSessionModelTabView } from "../lib/piSessionShellModel";
+import type { PiResumeSessionSummary } from "../types/piRpc";
 
 export type PiSessionTabView = PiSessionModelTabView;
 
@@ -18,6 +19,7 @@ export interface PiSessionShellContextValue {
     sessionName?: string;
     initialPrompt?: string;
     openResumePicker?: boolean;
+    resumeSession?: PiResumeSessionSummary;
   }) => string | null;
   selectPiSession: (sessionId: string) => void;
   renamePiSession: (sessionId: string, newName: string) => void;

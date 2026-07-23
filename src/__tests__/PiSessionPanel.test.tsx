@@ -26,6 +26,7 @@ const {
   mockPiRpcSendRaw,
   mockPiRpcSendRawAndWaitForResponsePayload,
   mockPiRpcSendInput,
+  mockPiRpcLoadSessionActivity,
   mockPiRpcGetAvailableModelsSnapshot,
   mockPiRpcGetSettingsSnapshot,
   mockUsePiRpcEvents,
@@ -37,6 +38,9 @@ const {
     Promise.resolve({ sessionId: "s1", command: "set_session_name", data: {}, success: true }),
   ),
   mockPiRpcSendInput: vi.fn(() => Promise.resolve()),
+  mockPiRpcLoadSessionActivity: vi.fn(() =>
+    Promise.resolve({ sessionPath: "/tmp/session.jsonl", entries: [] }),
+  ),
   mockPiRpcGetAvailableModelsSnapshot: vi.fn(() => Promise.resolve({ models: [] })),
   mockPiRpcGetSettingsSnapshot: vi.fn(() =>
     Promise.resolve({
@@ -54,6 +58,7 @@ vi.mock("../services/piRpc", () => ({
   piRpcStartSession: (...args: unknown[]) => mockPiRpcStartSession(...args),
   piRpcCloseSession: (...args: unknown[]) => mockPiRpcCloseSession(...args),
   piRpcSendInput: (...args: unknown[]) => mockPiRpcSendInput(...args),
+  piRpcLoadSessionActivity: (...args: unknown[]) => mockPiRpcLoadSessionActivity(...args),
   piRpcSendAnswer: vi.fn(() => Promise.resolve()),
   piRpcSendAbort: vi.fn(() => Promise.resolve()),
   piRpcSendRaw: (...args: unknown[]) => mockPiRpcSendRaw(...args),
@@ -203,6 +208,28 @@ function PiSessionPanelHarness() {
       >
         🤖+R
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          openPiSession({
+            showCockpit: true,
+            resumeSession: {
+              id: "session-1",
+              path: "/tmp/session.jsonl",
+              label: "Previous session",
+              timestamp: "2026-07-22T10:00:00Z",
+            },
+            overrides: {
+              model: { provider: "openai", id: "gpt-5" },
+              thinkingLevel: "high",
+            },
+          })
+        }
+        disabled={!canOpenPiSession}
+        title="New Pi Session with Selected Resume"
+      >
+        🤖+SR
+      </button>
       <PiSessionsSidebarPane />
       <PiSessionHarnessDock />
     </>
@@ -287,6 +314,10 @@ describe("PiSessionPanel", () => {
       command: "set_session_name",
       data: {},
       success: true,
+    });
+    mockPiRpcLoadSessionActivity.mockResolvedValue({
+      sessionPath: "/tmp/session.jsonl",
+      entries: [],
     });
     mockPiRpcGetAvailableModelsSnapshot.mockResolvedValue({ models: [] });
     mockPiRpcGetSettingsSnapshot.mockResolvedValue({
@@ -493,6 +524,48 @@ describe("PiSessionPanel", () => {
     );
     expect(mockPiRpcSendInput).not.toHaveBeenCalled();
     expect(screen.getByTitle(/^Pi Harness · Pi \d+$/)).toBeDefined();
+  });
+
+  it("resumes a preselected session after overrides without opening the existing picker", async () => {
+    renderPiSessionPanel();
+
+    fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
+
+    await waitFor(() =>
+      expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
+        expect.stringMatching(/^pi-session-/),
+        JSON.stringify({ type: "resume_session", sessionPath: "/tmp/session.jsonl" }),
+      ),
+    );
+    expect(mockPiRpcLoadSessionActivity).toHaveBeenCalledWith("/tmp/session.jsonl");
+
+    const resumeCall = mockPiRpcSendRaw.mock.calls.findIndex(
+      ([, payload]) =>
+        payload === JSON.stringify({ type: "resume_session", sessionPath: "/tmp/session.jsonl" }),
+    );
+    const sessionId = mockPiRpcSendRaw.mock.calls[resumeCall][0];
+    const modelCall = mockPiRpcSendRaw.mock.calls.findIndex(
+      ([sid, payload]) =>
+        sid === sessionId &&
+        payload === JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    );
+    const thinkingCall = mockPiRpcSendRaw.mock.calls.findIndex(
+      ([sid, payload]) =>
+        sid === sessionId &&
+        payload === JSON.stringify({ type: "set_thinking_level", level: "high" }),
+    );
+    expect(modelCall).toBeGreaterThanOrEqual(0);
+    expect(thinkingCall).toBeGreaterThanOrEqual(0);
+    expect(mockPiRpcSendRaw.mock.invocationCallOrder[modelCall]).toBeLessThan(
+      mockPiRpcSendRaw.mock.invocationCallOrder[resumeCall],
+    );
+    expect(mockPiRpcSendRaw.mock.invocationCallOrder[thinkingCall]).toBeLessThan(
+      mockPiRpcSendRaw.mock.invocationCallOrder[resumeCall],
+    );
+    expect(
+      mockPiRpcSendRaw.mock.calls.some(([, json]) => JSON.parse(json).type === "list_sessions"),
+    ).toBe(false);
+    expect(mockPiRpcSendInput).not.toHaveBeenCalled();
   });
 
   it("renders the first cold Resume picker only after its response listener is ready", async () => {

@@ -16,6 +16,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import {
   piRpcSendRawAndWaitForResponse,
+  piRpcListSessionsSnapshot,
   piRpcLoadSessionActivity,
   piRpcHydrateActivityEntry,
   piRpcCloseSession,
@@ -38,6 +39,25 @@ describe("piRpc service wrappers", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  describe("piRpcListSessionsSnapshot", () => {
+    it("loads a typed recent session snapshot through the backend", async () => {
+      const sessions = [
+        {
+          id: "s1",
+          path: "/tmp/s1.jsonl",
+          label: "Session 1",
+          timestamp: "2026-07-22T10:00:00Z",
+          sortKey: "2026-07-22T10:00:00Z",
+        },
+      ];
+      mockInvoke.mockResolvedValueOnce({ sessions });
+
+      await expect(piRpcListSessionsSnapshot()).resolves.toEqual({ sessions });
+
+      expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_list_sessions_snapshot");
+    });
   });
 
   describe("piRpcLoadSessionActivity / piRpcHydrateActivityEntry / piRpcCloseSession", () => {
