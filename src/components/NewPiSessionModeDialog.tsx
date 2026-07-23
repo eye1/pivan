@@ -488,23 +488,42 @@ export function NewPiSessionModeDialog({
           </div>
         ) : null}
 
-        <PiSessionOverridesFieldset
-          ref={overridesRef}
-          disabled={starting}
-          legend="Optional Pi session overrides"
-          modelPickerTitle={
-            mode === "create-task" ? "Choose Create task model" : "Choose session model"
-          }
-          thinkingPickerTitle={
-            mode === "create-task" ? "Choose Create task thinking" : "Choose session thinking"
-          }
-          className="manual-pi-session-overrides"
-        />
-        <p className="modal-help-text manual-pi-session-overrides-help">
-          {mode === "create-task"
-            ? "Overrides apply only to this clarification session, not the eventual task ticket."
-            : "No override is selected by default; App Settings defaults still apply when unset."}
-        </p>
+        {mode === "resume" ? (
+          <details className="new-pi-session-resume-overrides">
+            <summary>Optional model/thinking overrides</summary>
+            <PiSessionOverridesFieldset
+              ref={overridesRef}
+              disabled={starting}
+              legend="Optional Pi session overrides"
+              modelPickerTitle="Choose session model"
+              thinkingPickerTitle="Choose session thinking"
+              className="manual-pi-session-overrides compact"
+            />
+            <p className="modal-help-text manual-pi-session-overrides-help compact">
+              Leave unset to use App Settings defaults before the selected session resumes.
+            </p>
+          </details>
+        ) : (
+          <>
+            <PiSessionOverridesFieldset
+              ref={overridesRef}
+              disabled={starting}
+              legend="Optional Pi session overrides"
+              modelPickerTitle={
+                mode === "create-task" ? "Choose Create task model" : "Choose session model"
+              }
+              thinkingPickerTitle={
+                mode === "create-task" ? "Choose Create task thinking" : "Choose session thinking"
+              }
+              className="manual-pi-session-overrides"
+            />
+            <p className="modal-help-text manual-pi-session-overrides-help">
+              {mode === "create-task"
+                ? "Overrides apply only to this clarification session, not the eventual task ticket."
+                : "No override is selected by default; App Settings defaults still apply when unset."}
+            </p>
+          </>
+        )}
 
         {epicRequiredError ? (
           <p className="modal-error" role="alert">
