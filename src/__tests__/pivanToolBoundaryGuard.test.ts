@@ -64,6 +64,33 @@ describe("pivanToolBoundaryGuard", () => {
     ).toEqual({ action: "allow" });
   });
 
+  it("allows helper commands with exact Pivan paths embedded in quoted evidence", () => {
+    expect(
+      decideBashCommand(
+        'python3 "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/repohub-gui/scripts/kanban_session_transition.py" "/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui/T697-ai-trace-tool-result-scroller" --phase implementation --next-action "Continue" --evidence "Task worktree ready at /Users/eyeone/Library/Application Support/com.pivan.app/worktrees/repohub-gui/t697-ai-trace-tool-result-scroller and primary repo /Users/eyeone/Library/Application Support/com.pivan.app/repositories/repohub-gui"',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+
+    expect(
+      decideBashCommand(
+        'pivan-harness trace append "/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui/T693-isolate-create-epic-tests-from-real-workspace/trace.md" --bullet "Worktree: /Users/eyeone/Library/Application Support/com.pivan.app/worktrees/repohub-gui/t693-isolate-create-epic-tests-from-real-workspace"',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+  });
+
+  it("blocks helper commands that mention broad or non-Pivan Application Support paths", () => {
+    for (const command of [
+      'pivan-harness trace append "/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui/T693-isolate-create-epic-tests-from-real-workspace/trace.md" --bullet "Root: /Users/eyeone/Library/Application Support"',
+      'python3 "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/repohub-gui/scripts/kanban_session_transition.py" task --evidence "Repository parent: /Users/eyeone/Library/Application Support/com.pivan.app/repositories"',
+      'python3 "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/repohub-gui/scripts/kanban_session_transition.py" task --evidence "Worktree repo parent: /Users/eyeone/Library/Application Support/com.pivan.app/worktrees/repohub-gui"',
+      'pivan-harness trace append task/trace.md --bullet "Other app data: /Users/eyeone/Library/Application Support/com.apple.Safari/Cache.db"',
+    ]) {
+      expect(decideBashCommand(command, roots).action).toBe("block");
+    }
+  });
+
   it("blocks broad home, user, and application-support discovery roots", () => {
     for (const command of [
       'find "$HOME" -name repohub-gui',

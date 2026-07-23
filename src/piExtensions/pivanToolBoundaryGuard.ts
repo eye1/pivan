@@ -43,6 +43,17 @@ const SCRIPT_HOME_PATTERNS = [
   { pattern: /\bprocess\.env\.HOME\b/, label: "process.env.HOME" },
   { pattern: /\bDeno\.env\.get\s*\(\s*["']HOME["']\s*\)/, label: "Deno.env.get(HOME)" },
 ];
+const MACOS_SPACED_PATH_SEGMENTS = [
+  "Application Support",
+  "Group Containers",
+  "Mobile Documents",
+  "Photo Booth Library",
+];
+const MACOS_SPACED_PATH_PATTERN = MACOS_SPACED_PATH_SEGMENTS.map(escapeRegExp).join("|");
+const EMBEDDED_BASH_PATH_PATTERN = new RegExp(
+  String.raw`(?:~|\$HOME|\$\{HOME\}|/Users)(?:(?:/(?:${MACOS_SPACED_PATH_PATTERN})(?=/|$|[\s,.;)]))|(?:/[^/\s'"\`;|&)]+))*`,
+  "g",
+);
 
 export function resolveAllowedRoots(ctx: { cwd?: string } = {}): AllowedRoots {
   const home = process.env.HOME ? normalizePath(process.env.HOME) : undefined;
@@ -203,13 +214,16 @@ function isConcreteChildOrInside(path: string, root: string, minimumSegments: nu
 function extractBashPathCandidates(command: string): string[] {
   const normalizedCommand = command.replace(/\\ /g, " ");
   const candidates: string[] = [];
-  const commandWithoutQuotedPaths = normalizedCommand.replace(
-    /(["'])(~|\$HOME|\$\{HOME\}|\/Users)(.*?)\1/g,
-    (_full, _quote, prefix, rest) => {
-      candidates.push(`${prefix}${rest}`);
+  const commandWithoutQuotedText = normalizedCommand.replace(
+    /(["'])(.*?)\1/gs,
+    (_full, _quote, body) => {
+      candidates.push(...extractEmbeddedBashPathCandidates(body));
       return " ";
     },
   );
+  const unquoted = extractAndScrubEmbeddedBashPathCandidates(commandWithoutQuotedText);
+  candidates.push(...unquoted.candidates);
+
   const patterns = [
     /~(?:\/[A-Za-z0-9._+@%:,=-][^\s'"`;|&)]*)?/g,
     /\$HOME(?:\/[A-Za-z0-9._+@%:,=-][^\s'"`;|&)]*)?/g,
@@ -217,11 +231,54 @@ function extractBashPathCandidates(command: string): string[] {
     /\/Users(?:\/[A-Za-z0-9._+@%:,=-][^\s'"`;|&)]*)?/g,
   ];
   for (const pattern of patterns) {
-    for (const match of commandWithoutQuotedPaths.matchAll(pattern)) {
+    for (const match of unquoted.scrubbed.matchAll(pattern)) {
       if (match[0]) candidates.push(trimShellToken(match[0]));
     }
   }
   return unique(candidates);
+}
+
+function extractAndScrubEmbeddedBashPathCandidates(value: string): {
+  candidates: string[];
+  scrubbed: string;
+} {
+  const spans = extractEmbeddedBashPathSpans(value);
+  if (spans.length === 0) return { candidates: [], scrubbed: value };
+
+  let scrubbed = "";
+  let offset = 0;
+  for (const span of spans) {
+    scrubbed += value.slice(offset, span.start);
+    scrubbed += " ".repeat(span.end - span.start);
+    offset = span.end;
+  }
+  scrubbed += value.slice(offset);
+
+  return {
+    candidates: spans.map((span) => span.candidate),
+    scrubbed,
+  };
+}
+
+function extractEmbeddedBashPathCandidates(value: string): string[] {
+  return extractEmbeddedBashPathSpans(value).map((span) => span.candidate);
+}
+
+function extractEmbeddedBashPathSpans(value: string): Array<{
+  candidate: string;
+  start: number;
+  end: number;
+}> {
+  const spans: Array<{ candidate: string; start: number; end: number }> = [];
+  for (const match of value.matchAll(EMBEDDED_BASH_PATH_PATTERN)) {
+    const raw = match[0];
+    if (!raw) continue;
+    const candidate = trimShellToken(raw);
+    if (!candidate) continue;
+    const start = match.index ?? 0;
+    spans.push({ candidate, start, end: start + raw.length });
+  }
+  return spans;
 }
 
 function collectPathLikeStrings(value: unknown, candidates: string[]) {
@@ -245,6 +302,10 @@ function readStringProperty(input: unknown, key: string): string {
   if (!input || typeof input !== "object") return "";
   const value = (input as Record<string, unknown>)[key];
   return typeof value === "string" ? value : "";
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function normalizePath(value: string): string {
