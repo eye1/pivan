@@ -4,9 +4,9 @@
   "version": "0.1.23",
   "identifier": "com.pivan.app",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "npm run bundled-pi:prepare && npm run dev",
     "devUrl": "http://pivan.localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run bundled-pi:prepare && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -35,6 +35,9 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
+    ],
+    "resources": [
+      "bundled-pi-cli"
     ]
   }
 }

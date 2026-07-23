@@ -1,4 +1,4 @@
-use crate::{exec_env::ExecResolution, workspace_ops};
+use crate::{exec_env::ExecResolution, pi_runtime, workspace_ops};
 use serde::Serialize;
 use serde_json::Value as JsonValue;
 use std::env;
@@ -69,6 +69,14 @@ pub(crate) struct PiReadinessReport {
     model_count: usize,
     agent_dir: String,
     smoke_command: Option<String>,
+    active_pi_source: String,
+    bundled_pi_path: Option<String>,
+    bundled_pi_version: Option<String>,
+    system_pi_path: Option<String>,
+    system_pi_version: Option<String>,
+    node_path: Option<String>,
+    node_version: Option<String>,
+    npm_runtime_role: String,
     checks: Vec<PrerequisiteCheckResult>,
     setup_log: Vec<String>,
 }
@@ -138,7 +146,10 @@ fn summarize_found_command(
     )
 }
 
-pub(crate) fn run_prerequisite_checks(workspace_path: Option<String>) -> PrerequisiteCheckReport {
+pub(crate) fn run_prerequisite_checks(
+    resource_dir: Option<PathBuf>,
+    workspace_path: Option<String>,
+) -> PrerequisiteCheckReport {
     let workspace_path = workspace_path
         .filter(|path| !path.trim().is_empty())
         .map(|path| expand_home_path(&path));
@@ -153,7 +164,8 @@ pub(crate) fn run_prerequisite_checks(workspace_path: Option<String>) -> Prerequ
         github_ssh,
         check_github_keychain(),
         gh_auth,
-        check_pi_cli(),
+        check_gui_pi_runtime(resource_dir.as_deref()),
+        check_system_pi_cli(),
         check_python3(),
         check_node(),
         check_npm(),
@@ -166,41 +178,41 @@ pub(crate) fn run_prerequisite_checks(workspace_path: Option<String>) -> Prerequ
     PrerequisiteCheckReport { checks, setup_log }
 }
 
-pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
+pub(crate) fn run_pi_readiness_check(resource_dir: Option<PathBuf>) -> PiReadinessReport {
+    let runtime_diagnostics = pi_runtime::diagnostics(resource_dir.as_deref());
     let agent_dir = pi_agent_dir_path();
     let agent_dir_text = agent_dir.display().to_string();
     let settings_path = agent_dir.join("settings.json");
     let selected_model = read_selected_model(&settings_path);
     let mut checks = Vec::new();
 
-    let pi_resolution = locate_pi_binary();
-    let path_only_known = matches!(pi_resolution, ExecResolution::KnownLocation(_));
-    let Some(pi_path) = pi_resolution.path().map(str::to_string) else {
-        checks.push(pi_cli_not_found_check());
-        return build_pi_readiness_report(
-            (
-                "missing".to_string(),
-                "Install Pi before starting a Pivan AI session.".to_string(),
+    let pi_command = match pi_runtime::resolve_pi_command(resource_dir.as_deref()) {
+        Ok(command) => command,
+        Err(error) => {
+            checks.push(pi_runtime_unavailable_check(&runtime_diagnostics, &error));
+            return build_pi_readiness_report(
+                ("missing".to_string(), error, None),
                 None,
-            ),
-            None,
-            None,
-            selected_model,
-            0,
-            &agent_dir_text,
-            checks,
-        );
+                None,
+                selected_model,
+                0,
+                &agent_dir_text,
+                &runtime_diagnostics,
+                checks,
+            );
+        }
     };
 
-    let version_run = run_command(&pi_path, &["--version"], None, PI_VERSION_TIMEOUT);
+    let version_args = ["--version"];
+    let version_run = run_pi_command(&pi_command, &version_args, None, PI_VERSION_TIMEOUT);
     let version = version_run
         .success()
         .then(|| version_run.stdout.trim().to_string())
         .filter(|value| !value.is_empty());
-    checks.push(pi_cli_version_check(
+    checks.push(pi_runtime_version_check(
         &version_run,
-        &pi_path,
-        path_only_known,
+        &pi_command,
+        &runtime_diagnostics,
     ));
 
     if !version_run.success() {
@@ -210,16 +222,17 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
                 "Pi was found, but the CLI version check failed.".to_string(),
                 None,
             ),
-            Some(pi_path),
+            Some(pi_command.pi_path.clone()),
             version,
             selected_model,
             0,
             &agent_dir_text,
+            &runtime_diagnostics,
             checks,
         );
     }
 
-    let rpc = run_rpc_models_check(&pi_path, selected_model.as_deref());
+    let rpc = run_rpc_models_check(&pi_command, selected_model.as_deref());
     checks.push(pi_rpc_check(&rpc));
 
     if !rpc.success {
@@ -229,11 +242,12 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
                 "Pi is installed, but RPC startup/readiness failed.".to_string(),
                 None,
             ),
-            Some(pi_path),
+            Some(pi_command.pi_path.clone()),
             version,
             selected_model,
             0,
             &agent_dir_text,
+            &runtime_diagnostics,
             checks,
         );
     }
@@ -247,11 +261,12 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
     let outcome = pi_readiness_outcome(rpc.model_count, &selected_model, rpc.selected_model_found);
     build_pi_readiness_report(
         outcome,
-        Some(pi_path),
+        Some(pi_command.pi_path.clone()),
         version,
         selected_model,
         rpc.model_count,
         &agent_dir_text,
+        &runtime_diagnostics,
         checks,
     )
 }
@@ -260,6 +275,7 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
 /// `setup_log` so every return path (early failure or final ready state) uses
 /// one constructor. `outcome` carries the `(status, summary, smoke_command)`
 /// triple decided by the caller.
+#[allow(clippy::too_many_arguments)]
 fn build_pi_readiness_report(
     outcome: (String, String, Option<String>),
     pi_path: Option<String>,
@@ -267,6 +283,7 @@ fn build_pi_readiness_report(
     selected_model: Option<String>,
     model_count: usize,
     agent_dir: &str,
+    runtime_diagnostics: &pi_runtime::PiRuntimeDiagnostics,
     checks: Vec<PrerequisiteCheckResult>,
 ) -> PiReadinessReport {
     let (status, summary, smoke_command) = outcome;
@@ -280,52 +297,68 @@ fn build_pi_readiness_report(
         model_count,
         agent_dir: agent_dir.to_string(),
         smoke_command,
+        active_pi_source: runtime_diagnostics.active_source.clone(),
+        bundled_pi_path: runtime_diagnostics.bundled.path.clone(),
+        bundled_pi_version: runtime_diagnostics.bundled.version.clone(),
+        system_pi_path: runtime_diagnostics.system.path.clone(),
+        system_pi_version: runtime_diagnostics.system.version.clone(),
+        node_path: runtime_diagnostics.node.path.clone(),
+        node_version: runtime_diagnostics.node.version.clone(),
+        npm_runtime_role: runtime_diagnostics.npm_role.clone(),
         checks,
         setup_log,
     }
 }
 
-fn pi_cli_not_found_check() -> PrerequisiteCheckResult {
+fn pi_runtime_unavailable_check(
+    runtime: &pi_runtime::PiRuntimeDiagnostics,
+    error: &str,
+) -> PrerequisiteCheckResult {
     result!(
-        "pi-cli",
-        "Pi CLI",
+        "pi-runtime",
+        "Pi runtime",
         "required",
         "failed",
-        "Pi CLI is required because Pivan starts AI sessions through `pi --mode rpc`. Run Install Pivan.pkg to install Pivan and create a terminal-visible `pi` command after Node/npm are available, or run the Pi installer from Terminal.",
-        Some("which pi".to_string()),
-        Some(PI_NOT_FOUND_SUMMARY.to_string()),
-        Some(PI_INSTALL_COMMAND),
+        "Pivan starts GUI AI sessions with bundled Pi by default and executes it with external Node; set PIVAN_PI_RPC_SOURCE=system only for deliberate development/testing.",
+        Some("resolve bundled Pi + external node".to_string()),
+        Some(format!(
+            "active source: {}; bundled: {}; node: {}; system: {}; error: {error}",
+            runtime.active_source,
+            runtime.bundled.status,
+            runtime.node.status,
+            runtime.system.status,
+        )),
+        Some("Install Node.js or reinstall/rebuild Pivan so the bundled Pi resource is present"),
         Some(UNIFIED_INSTALLER_DOCS_URL),
         true,
     )
 }
 
-fn pi_cli_version_check(
+fn pi_runtime_version_check(
     version_run: &CommandRun,
-    pi_path: &str,
-    path_only_known: bool,
+    pi_command: &pi_runtime::PiCommandSpec,
+    runtime: &pi_runtime::PiRuntimeDiagnostics,
 ) -> PrerequisiteCheckResult {
     if version_run.success() {
         result!(
-            "pi-cli",
-            "Pi CLI",
+            "pi-runtime",
+            "Pi runtime",
             "required",
             "passed",
-            if path_only_known {
-                PI_FOUND_OFF_PATH_EXPLANATION
+            if pi_command.source == "bundled" {
+                "GUI RPC sessions use the bundled pinned Pi CLI by default, executed with external Node. System Pi remains available only through PIVAN_PI_RPC_SOURCE=system."
             } else {
-                "Pi CLI is installed and versioned."
+                "System Pi override is active for GUI RPC sessions through PIVAN_PI_RPC_SOURCE=system."
             },
             Some(version_run.command.clone()),
             Some(format!(
-                "{}\nfound at {}{}",
+                "{}\nactive source: {}\npi path: {}\nnode: {}\nsystem pi: {}\nnpm role: {}",
                 summarize_run(version_run),
-                pi_path,
-                if path_only_known {
-                    PI_OFF_PATH_NOTE
-                } else {
-                    ""
-                }
+                pi_command.source,
+                pi_command.pi_path,
+                runtime.node.path.as_deref().unwrap_or("not found"),
+                runtime.system.path.as_deref().unwrap_or("not found"),
+                runtime.npm_role,
             )),
             None,
             Some(PI_CLI_DOCS_URL),
@@ -333,14 +366,14 @@ fn pi_cli_version_check(
         )
     } else {
         result!(
-            "pi-cli",
-            "Pi CLI",
+            "pi-runtime",
+            "Pi runtime",
             "required",
             "failed",
-            "Pi was found, but it did not return a version within the bounded check.",
+            "The active Pi runtime was found, but it did not return a version within the bounded check.",
             Some(version_run.command.clone()),
             Some(summarize_run(version_run)),
-            Some(PI_INSTALL_COMMAND),
+            Some("Reinstall/rebuild Pivan or set PIVAN_PI_RPC_SOURCE=system for development testing with a known-good system Pi"),
             Some(PI_CLI_DOCS_URL),
             true,
         )
@@ -720,16 +753,47 @@ fn check_github_access(
     )
 }
 
-fn check_pi_cli() -> PrerequisiteCheckResult {
+fn check_gui_pi_runtime(resource_dir: Option<&Path>) -> PrerequisiteCheckResult {
+    let diagnostics = pi_runtime::diagnostics(resource_dir);
+    match pi_runtime::resolve_pi_command(resource_dir) {
+        Ok(command) => result!(
+            "pi-runtime",
+            "GUI Pi runtime",
+            "required",
+            "passed",
+            if command.source == "bundled" {
+                "GUI RPC sessions will use the bundled pinned Pi CLI by default and execute it with external Node. npm is not required at runtime."
+            } else {
+                "GUI RPC sessions are using the explicit system-Pi override for development/testing."
+            },
+            Some(command.command_display(&["--version"])),
+            Some(format!(
+                "active source: {}; bundled: {} at {}; system: {}; node: {}; npm role: {}",
+                command.source,
+                diagnostics.bundled.status,
+                diagnostics.bundled.path.as_deref().unwrap_or("not found"),
+                diagnostics.system.path.as_deref().unwrap_or("not found"),
+                diagnostics.node.path.as_deref().unwrap_or("not found"),
+                diagnostics.npm_role,
+            )),
+            None,
+            Some(UNIFIED_INSTALLER_DOCS_URL),
+            true,
+        ),
+        Err(error) => pi_runtime_unavailable_check(&diagnostics, &error),
+    }
+}
+
+fn check_system_pi_cli() -> PrerequisiteCheckResult {
     let resolution = locate_pi_binary();
     let path_only_known = matches!(resolution, ExecResolution::KnownLocation(_));
     let Some(pi_path) = resolution.path().map(str::to_string) else {
         return result!(
-            "pi-cli",
-            "Pi CLI",
-            "required",
-            "failed",
-            "Pi CLI is required because Pivan starts AI sessions through `pi --mode rpc`. Install Pivan.pkg installs Pi into a Pivan-owned prefix and creates `/usr/local/bin/pi` for normal Terminal sessions after Node/npm are available; Pi auth remains interactive.",
+            "system-pi-cli",
+            "System Pi CLI",
+            "warning",
+            "warning",
+            "System Pi is optional for GUI RPC because Pivan uses bundled Pi by default. Install or expose system Pi only for Terminal convenience or PIVAN_PI_RPC_SOURCE=system development/testing.",
             Some("which pi".to_string()),
             Some(PI_NOT_FOUND_SUMMARY.to_string()),
             Some(PI_INSTALL_COMMAND),
@@ -741,14 +805,14 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
     let run = run_command(&pi_path, &["--version"], None, PI_VERSION_TIMEOUT);
     if run.success() {
         result!(
-            "pi-cli",
-            "Pi CLI",
-            "required",
+            "system-pi-cli",
+            "System Pi CLI",
+            "warning",
             "passed",
             if path_only_known {
                 PI_FOUND_OFF_PATH_EXPLANATION
             } else {
-                "Pi CLI is available for Pivan Pi RPC sessions."
+                "System Pi CLI is available for Terminal convenience and explicit PIVAN_PI_RPC_SOURCE=system testing."
             },
             Some(run.command.clone()),
             Some(summarize_found_command(
@@ -763,11 +827,11 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
         )
     } else {
         result!(
-            "pi-cli",
-            "Pi CLI",
-            "required",
-            "failed",
-            "Pi was found but did not return a version within the bounded check.",
+            "system-pi-cli",
+            "System Pi CLI",
+            "warning",
+            "warning",
+            "System Pi was found but did not return a version within the bounded check; bundled Pi remains the GUI RPC default.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some(PI_INSTALL_COMMAND),
@@ -814,9 +878,9 @@ fn check_node() -> PrerequisiteCheckResult {
         result!(
             "node",
             "Node.js",
-            "warning",
+            "required",
             "passed",
-            "Node.js is available for Pivan development workflows.",
+            "Node.js is available as the external runtime for bundled Pi CLI GUI RPC sessions and for Pivan development workflows.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
@@ -827,9 +891,9 @@ fn check_node() -> PrerequisiteCheckResult {
         result!(
             "node",
             "Node.js",
-            "warning",
-            "warning",
-            "Node.js was not available to the app. Install Pivan.pkg can install Node/npm through an existing Homebrew setup; npm is also required for the terminal-visible Pi CLI setup path.",
+            "required",
+            "failed",
+            "Node.js was not available to the app. Pivan bundles Pi CLI but intentionally does not bundle Node; install Node.js or make node visible to Pivan before starting GUI AI sessions.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("brew install node  # or install Node.js with nvm"),
@@ -847,7 +911,7 @@ fn check_npm() -> PrerequisiteCheckResult {
             "npm",
             "warning",
             "passed",
-            "npm is available for Pivan development workflows and Pi CLI installation/remediation guidance.",
+            "npm is available for Pivan development/build workflows and optional terminal/system Pi installation guidance; GUI RPC runtime does not require npm.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
@@ -860,7 +924,7 @@ fn check_npm() -> PrerequisiteCheckResult {
             "npm",
             "warning",
             "warning",
-            "npm was not available to the app. Install Pivan.pkg can install Node/npm through an existing Homebrew setup before installing Pi with a terminal-visible wrapper.",
+            "npm was not available to the app. GUI RPC can still use bundled Pi with external Node; npm is only needed for development/build workflows or optional terminal/system Pi installation.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("brew install node  # npm ships with Node.js"),
@@ -1033,6 +1097,18 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
     }
 }
 
+fn run_pi_command(
+    pi_command: &pi_runtime::PiCommandSpec,
+    args: &[&str],
+    cwd: Option<&Path>,
+    timeout: Duration,
+) -> CommandRun {
+    let command_text = pi_command.command_display(args);
+    let mut full_args = pi_command.args_prefix.clone();
+    full_args.extend(args.iter().map(|arg| (*arg).to_string()));
+    run_resolved_command(&pi_command.program, &full_args, command_text, cwd, timeout)
+}
+
 fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Duration) -> CommandRun {
     // Display the command as the operator would type it, but spawn the resolved
     // absolute path so a macOS app launched from Finder with a limited PATH can
@@ -1040,7 +1116,21 @@ fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Durati
     // PATH so the resolved tool can locate its own dependencies.
     let command_text = display_command(program, args);
     let resolved = crate::exec_env::resolved_path(program).unwrap_or_else(|| program.to_string());
-    let mut command = Command::new(&resolved);
+    let args = args
+        .iter()
+        .map(|arg| (*arg).to_string())
+        .collect::<Vec<_>>();
+    run_resolved_command(&resolved, &args, command_text, cwd, timeout)
+}
+
+fn run_resolved_command(
+    program: &str,
+    args: &[String],
+    command_text: String,
+    cwd: Option<&Path>,
+    timeout: Duration,
+) -> CommandRun {
+    let mut command = Command::new(program);
     command
         .args(args)
         .env("PATH", crate::exec_env::augmented_path())
@@ -1201,7 +1291,10 @@ struct RpcModelsRun {
     selected_model_found: bool,
 }
 
-fn run_rpc_models_check(pi_path: &str, selected_model: Option<&str>) -> RpcModelsRun {
+fn run_rpc_models_check(
+    pi_command: &pi_runtime::PiCommandSpec,
+    selected_model: Option<&str>,
+) -> RpcModelsRun {
     let args = [
         "--mode",
         "rpc",
@@ -1213,9 +1306,11 @@ fn run_rpc_models_check(pi_path: &str, selected_model: Option<&str>) -> RpcModel
         "--no-themes",
         "--no-session",
     ];
-    let command = display_command(pi_path, &args);
-    let mut child = match Command::new(pi_path)
-        .args(args)
+    let command = pi_command.command_display(&args);
+    let mut full_args = pi_command.args_prefix.clone();
+    full_args.extend(args.iter().map(|arg| (*arg).to_string()));
+    let mut child = match Command::new(&pi_command.program)
+        .args(&full_args)
         .env("PI_OFFLINE", "1")
         .env("PATH", crate::exec_env::augmented_path())
         .stdin(Stdio::piped())

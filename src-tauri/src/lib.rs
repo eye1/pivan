@@ -8,6 +8,7 @@ mod git_ops;
 mod local_ci_history;
 mod memory_ops;
 mod pi_rpc_ops;
+mod pi_runtime;
 mod prerequisite_ops;
 mod prompt_template_ops;
 mod remote_ci_ops;
@@ -196,6 +197,7 @@ struct AboutInfo {
     os: String,
     arch: String,
     pid: u32,
+    pi_runtime: pi_runtime::PiRuntimeDiagnostics,
 }
 
 #[tauri::command]
@@ -222,7 +224,7 @@ fn write_self_screenshot(
 }
 
 #[tauri::command]
-fn get_about_info() -> AboutInfo {
+fn get_about_info<R: Runtime>(app: AppHandle<R>) -> AboutInfo {
     let workspace_root = current_workspace_root()
         .ok()
         .map(|path| path.to_string_lossy().to_string());
@@ -252,6 +254,7 @@ fn get_about_info() -> AboutInfo {
             None
         }
     });
+    let resource_dir = pi_runtime::resource_dir_for_app(&app);
 
     AboutInfo {
         app_name: "Pivan".to_string(),
@@ -271,6 +274,7 @@ fn get_about_info() -> AboutInfo {
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
         pid: std::process::id(),
+        pi_runtime: pi_runtime::diagnostics(resource_dir.as_deref()),
     }
 }
 
@@ -363,21 +367,28 @@ async fn clone_workspace(
 }
 
 #[tauri::command]
-async fn run_prerequisite_checks(
+async fn run_prerequisite_checks<R: Runtime>(
+    app: AppHandle<R>,
     workspace_path: Option<String>,
 ) -> Result<prerequisite_ops::PrerequisiteCheckReport, String> {
+    let resource_dir = pi_runtime::resource_dir_for_app(&app);
     tauri::async_runtime::spawn_blocking(move || {
-        prerequisite_ops::run_prerequisite_checks(workspace_path)
+        prerequisite_ops::run_prerequisite_checks(resource_dir, workspace_path)
     })
     .await
     .map_err(|err| format!("Prerequisite check job failed to join: {err}"))
 }
 
 #[tauri::command]
-async fn run_pi_readiness_check() -> Result<prerequisite_ops::PiReadinessReport, String> {
-    tauri::async_runtime::spawn_blocking(prerequisite_ops::run_pi_readiness_check)
-        .await
-        .map_err(|err| format!("Pi readiness check job failed to join: {err}"))
+async fn run_pi_readiness_check<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<prerequisite_ops::PiReadinessReport, String> {
+    let resource_dir = pi_runtime::resource_dir_for_app(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        prerequisite_ops::run_pi_readiness_check(resource_dir)
+    })
+    .await
+    .map_err(|err| format!("Pi readiness check job failed to join: {err}"))
 }
 
 #[tauri::command]
@@ -736,8 +747,11 @@ fn pi_rpc_build_kanban_session_path(
 }
 
 #[tauri::command]
-fn pi_rpc_get_available_models_snapshot() -> Result<serde_json::Value, String> {
-    pi_rpc_ops::get_available_models_snapshot()
+fn pi_rpc_get_available_models_snapshot<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<serde_json::Value, String> {
+    let resource_dir = pi_runtime::resource_dir_for_app(&app);
+    pi_rpc_ops::get_available_models_snapshot(resource_dir.as_deref())
 }
 
 #[tauri::command]
@@ -1579,6 +1593,7 @@ mod tests {
         std::fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
         std::fs::write(workspace.join("README.md"), "# test\n").unwrap();
         let _root = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &workspace);
+        let _source = EnvVarGuard::set("PIVAN_PI_RPC_SOURCE", "system");
         let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));
         let app = test_app();
 

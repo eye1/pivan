@@ -158,8 +158,8 @@ export function PiReadinessPanel({
           <div className="workspace-setup-eyebrow">Pi readiness</div>
           <h3>AI session readiness</h3>
           <p>
-            Read-only checks verify Pi CLI, RPC startup, available model/auth state, and beginner
-            next actions before you start a Pivan AI session.
+            Read-only checks verify the active Pi runtime, external Node, RPC startup, available
+            model/auth state, and beginner next actions before you start a Pivan AI session.
           </p>
         </div>
         <button type="button" className="secondary-button" onClick={refresh} disabled={busy}>
@@ -177,12 +177,28 @@ export function PiReadinessPanel({
           </div>
           <dl className="pi-readiness-facts">
             <div>
-              <dt>Pi path</dt>
+              <dt>Active Pi source</dt>
+              <dd>{report.activePiSource ?? "bundled"}</dd>
+            </div>
+            <div>
+              <dt>Active Pi path</dt>
               <dd>{report.piPath ?? "Not found"}</dd>
             </div>
             <div>
-              <dt>Version</dt>
+              <dt>Active Pi version</dt>
               <dd>{report.version ?? "Unknown"}</dd>
+            </div>
+            <div>
+              <dt>Bundled Pi</dt>
+              <dd>{report.bundledPiVersion ?? report.bundledPiPath ?? "Not found"}</dd>
+            </div>
+            <div>
+              <dt>System Pi</dt>
+              <dd>{report.systemPiVersion ?? report.systemPiPath ?? "Not found"}</dd>
+            </div>
+            <div>
+              <dt>External Node</dt>
+              <dd>{report.nodeVersion ?? report.nodePath ?? "Not found"}</dd>
             </div>
             <div>
               <dt>Models</dt>
@@ -195,6 +211,10 @@ export function PiReadinessPanel({
             <div>
               <dt>Pi config</dt>
               <dd>{report.agentDir}</dd>
+            </div>
+            <div>
+              <dt>npm</dt>
+              <dd>{report.npmRuntimeRole ?? "Not required for GUI RPC runtime"}</dd>
             </div>
           </dl>
 

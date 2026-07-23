@@ -4,7 +4,7 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
 
 ## Runtime and build boundary
 
-**Production operator requirements:** macOS, `git`, and the `pi` CLI in PATH or under `~/.nvm/versions/node/*/bin/pi`. The production `.app` bundle is otherwise self-contained.
+**Production operator requirements:** macOS, `git`, and an externally available `node` runtime. Pivan bundles a pinned Pi CLI package for GUI RPC sessions by default, but intentionally does not bundle Node or npm. A system `pi` CLI is optional for Terminal convenience and can be selected for GUI development/testing with `PIVAN_PI_RPC_SOURCE=system`.
 
 **Development requirements:** Node.js/npm for Vite/TypeScript/frontend dependencies and Rust/Cargo for the Tauri backend.
 

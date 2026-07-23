@@ -96,7 +96,7 @@ describe("PiReadinessPanel", () => {
     render(<PiReadinessPanel />);
 
     expect(await screen.findByText("Pi missing")).toBeTruthy();
-    expect(screen.getByText("Not found")).toBeTruthy();
+    expect(screen.getAllByText("Not found").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("1 required Pi check need action.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Copy smoke" })).toBeNull();
   });

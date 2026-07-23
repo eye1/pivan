@@ -70,6 +70,21 @@ const ABOUT_INFO: AboutInfo = {
   os: "macos",
   arch: "aarch64",
   pid: 1234,
+  piRuntime: {
+    activeSource: "bundled",
+    overrideSource: null,
+    bundledPackage: "@earendil-works/pi-coding-agent",
+    bundledExpectedVersion: "0.81.1",
+    bundled: {
+      status: "available",
+      path: "/app/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/cli.js",
+      version: "0.81.1",
+      reason: null,
+    },
+    system: { status: "available", path: "/usr/local/bin/pi", version: "0.81.1", reason: null },
+    node: { status: "available", path: "/usr/local/bin/node", version: "v22.0.0", reason: null },
+    npmRole: "npm is not required at runtime",
+  },
 };
 
 function renderAboutDialog() {
@@ -109,7 +124,9 @@ describe("AboutDialog", () => {
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     expect(screen.getByText("development")).toBeTruthy();
-    expect(screen.getByText("—")).toBeTruthy();
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("bundled")).toBeTruthy();
+    expect(screen.getAllByText(/npm is not required at runtime/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("/ws")).toBeTruthy();
     expect(screen.getByText("/application support/repositories/repohub-gui")).toBeTruthy();
     expect(screen.getByText("macos/aarch64 · pid 1234")).toBeTruthy();

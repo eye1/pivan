@@ -1,6 +1,24 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
+interface PiRuntimeComponentDiagnostic {
+  status: string;
+  path: string | null;
+  version: string | null;
+  reason: string | null;
+}
+
+interface PiRuntimeDiagnostics {
+  activeSource: string;
+  overrideSource: string | null;
+  bundledPackage: string;
+  bundledExpectedVersion: string;
+  bundled: PiRuntimeComponentDiagnostic;
+  system: PiRuntimeComponentDiagnostic;
+  node: PiRuntimeComponentDiagnostic;
+  npmRole: string;
+}
+
 export interface AboutInfo {
   appName: string;
   packageName: string;
@@ -14,6 +32,7 @@ export interface AboutInfo {
   os: string;
   arch: string;
   pid: number;
+  piRuntime: PiRuntimeDiagnostics;
 }
 
 export function getAboutInfo() {

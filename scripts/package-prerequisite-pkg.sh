@@ -184,7 +184,7 @@ if [ ! -x "$SETUP_SCRIPT" ]; then
 fi
 "$SETUP_SCRIPT" --install --log "$LOG_PATH"
 echo "Pivan prerequisite setup log: $LOG_PATH"
-echo "Open a new Terminal and run 'pi' to verify the terminal command before retrying Pivan readiness checks."
+echo "Open a new Terminal and run 'pi' to verify the optional terminal command; GUI RPC uses Pivan's bundled Pi by default."
 POSTINSTALL
 chmod 0755 "$POSTINSTALL"
 

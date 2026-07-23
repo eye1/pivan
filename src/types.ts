@@ -100,6 +100,14 @@ export type PiReadinessReport = {
   modelCount: number;
   agentDir: string;
   smokeCommand: string | null;
+  activePiSource?: "bundled" | "system" | string;
+  bundledPiPath?: string | null;
+  bundledPiVersion?: string | null;
+  systemPiPath?: string | null;
+  systemPiVersion?: string | null;
+  nodePath?: string | null;
+  nodeVersion?: string | null;
+  npmRuntimeRole?: string;
   checks: PrerequisiteCheckResult[];
   setupLog: string[];
 };

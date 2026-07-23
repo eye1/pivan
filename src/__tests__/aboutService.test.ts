@@ -34,6 +34,26 @@ describe("about service", () => {
       os: "macos",
       arch: "aarch64",
       pid: 12345,
+      piRuntime: {
+        activeSource: "bundled",
+        overrideSource: null,
+        bundledPackage: "@earendil-works/pi-coding-agent",
+        bundledExpectedVersion: "0.81.1",
+        bundled: {
+          status: "available",
+          path: "/app/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/cli.js",
+          version: "0.81.1",
+          reason: null,
+        },
+        system: { status: "available", path: "/usr/local/bin/pi", version: "0.81.1", reason: null },
+        node: {
+          status: "available",
+          path: "/usr/local/bin/node",
+          version: "v22.0.0",
+          reason: null,
+        },
+        npmRole: "npm is not required at runtime",
+      },
     };
     invokeMock.mockResolvedValueOnce(info);
 

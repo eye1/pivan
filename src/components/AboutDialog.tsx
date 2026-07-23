@@ -61,6 +61,11 @@ function buildDiagnosticSummary(
     `Dev port: ${valueOrDash(info.devPort)}`,
     `Bridge port: ${valueOrDash(info.devBridgePort)}`,
     `Runtime: ${info.os}/${info.arch} pid ${info.pid}`,
+    `Pi runtime: ${info.piRuntime.activeSource}`,
+    `Bundled Pi: ${valueOrDash(info.piRuntime.bundled.version)} at ${valueOrDash(info.piRuntime.bundled.path)}`,
+    `System Pi: ${valueOrDash(info.piRuntime.system.version)} at ${valueOrDash(info.piRuntime.system.path)}`,
+    `Node: ${valueOrDash(info.piRuntime.node.version)} at ${valueOrDash(info.piRuntime.node.path)}`,
+    `npm role: ${info.piRuntime.npmRole}`,
     ...startupWarningLines,
   ].join("\n");
 }
@@ -238,6 +243,50 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             </dl>
           </section>
         </div>
+
+        <section className="about-section" aria-labelledby="about-pi-runtime-title">
+          <h3 id="about-pi-runtime-title" className="app-settings-section-title">
+            Pi runtime
+          </h3>
+          <dl className="about-grid about-grid-compact">
+            <div>
+              <dt>Active source</dt>
+              <dd>{aboutInfo ? aboutInfo.piRuntime.activeSource : "Loading…"}</dd>
+            </div>
+            <div>
+              <dt>Override</dt>
+              <dd>{aboutInfo ? valueOrDash(aboutInfo.piRuntime.overrideSource) : "Loading…"}</dd>
+            </div>
+            <div className="about-grid-span">
+              <dt>Bundled Pi</dt>
+              <dd>
+                {aboutInfo
+                  ? `${valueOrDash(aboutInfo.piRuntime.bundled.version)} · ${valueOrDash(aboutInfo.piRuntime.bundled.path)}`
+                  : "Loading…"}
+              </dd>
+            </div>
+            <div className="about-grid-span">
+              <dt>System Pi</dt>
+              <dd>
+                {aboutInfo
+                  ? `${valueOrDash(aboutInfo.piRuntime.system.version)} · ${valueOrDash(aboutInfo.piRuntime.system.path)}`
+                  : "Loading…"}
+              </dd>
+            </div>
+            <div className="about-grid-span">
+              <dt>External Node</dt>
+              <dd>
+                {aboutInfo
+                  ? `${valueOrDash(aboutInfo.piRuntime.node.version)} · ${valueOrDash(aboutInfo.piRuntime.node.path)}`
+                  : "Loading…"}
+              </dd>
+            </div>
+            <div className="about-grid-span">
+              <dt>npm role</dt>
+              <dd>{aboutInfo ? aboutInfo.piRuntime.npmRole : "Loading…"}</dd>
+            </div>
+          </dl>
+        </section>
 
         <section className="about-section" aria-labelledby="about-shortcuts-title">
           <h3 id="about-shortcuts-title" className="app-settings-section-title">

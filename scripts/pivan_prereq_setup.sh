@@ -27,9 +27,11 @@ Modes:
 Safety contract:
   - Does not write SSH keys, GitHub credentials, Pi auth files, provider config, or secrets.
   - Uses an existing Homebrew installation when available for gh, Node/npm, and Python 3.
-  - Installs Pi after npm is available into a Pivan-owned prefix and writes:
-      /usr/local/bin/pi
-    as a terminal-visible wrapper for normal macOS Terminal sessions.
+  - GUI RPC uses the app-bundled pinned Pi CLI by default and still requires
+    external Node; npm is not required at GUI RPC runtime.
+  - Optionally installs system Pi after npm is available into a Pivan-owned
+    prefix and writes /usr/local/bin/pi as a terminal-visible wrapper for
+    normal Terminal sessions and PIVAN_PI_RPC_SOURCE=system testing.
   - Git / Apple command line tools are launched through xcode-select --install when needed.
   - Auth remains interactive and operator-owned: run gh auth login and Pi /login manually.
 USAGE
@@ -216,7 +218,7 @@ Pivan prerequisite setup action matrix:
   gh        detect `gh --version`; if missing and Homebrew exists, run `brew install gh`; auth stays manual (`gh auth login`).
   Node/npm  detect `node --version` and `npm --version`; if missing and Homebrew exists, run `brew install node`.
   Python 3  detect `python3 --version`; if missing and Homebrew exists, run `brew install python`; otherwise launch CLT fallback.
-  Pi        detect `pi --version` in the console user's normal login shell; if missing after npm is available, run `npm install -g --ignore-scripts --prefix /usr/local/share/pivan-prerequisites/pi-cli @earendil-works/pi-coding-agent` and write `/usr/local/bin/pi` as a Pivan-managed wrapper so a new Terminal can run `pi`.
+  Pi        GUI RPC uses Pivan's bundled pinned Pi CLI by default; detect `pi --version` only for optional Terminal/system override convenience. If missing after npm is available, run `npm install -g --ignore-scripts --prefix /usr/local/share/pivan-prerequisites/pi-cli @earendil-works/pi-coding-agent` and write `/usr/local/bin/pi` as a Pivan-managed wrapper so a new Terminal can run `pi`.
   Secrets   never written; SSH keys, GitHub auth, Pi login/model/provider settings remain operator-owned.
 MATRIX
 }
@@ -390,10 +392,10 @@ run_pi_npm_install() {
 ensure_pi() {
   local npm_path
   if terminal_pi_version_summary; then
-    log "SKIP: Pi CLI already works in a normal Terminal login shell."
+    log "SKIP: optional system Pi CLI already works in a normal Terminal login shell. GUI RPC uses bundled Pi by default."
     return 0
   fi
-  log "INFO: Pi CLI is not available in the console user's normal login shell; installing terminal-visible Pi wrapper."
+  log "INFO: Pi CLI is not available in the console user's normal login shell; installing optional terminal-visible Pi wrapper. GUI RPC uses bundled Pi by default and does not require system Pi."
   npm_path="$(find_tool npm | head -n 1)"
   if [ -z "$npm_path" ]; then
     mark_deferred "Pi CLI requires npm first; install Node/npm, then rerun Install Pivan.pkg or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
@@ -425,9 +427,9 @@ verify_all() {
   version_summary node || missing=$((missing + 1))
   version_summary npm || missing=$((missing + 1))
   version_summary python3 || missing=$((missing + 1))
-  terminal_pi_version_summary || missing=$((missing + 1))
+  terminal_pi_version_summary || log "VERIFY: optional system Pi CLI missing; GUI RPC uses bundled Pi by default."
   if [ "$missing" -eq 0 ]; then
-    log "VERIFY: all prerequisite tools were found."
+    log "VERIFY: all required prerequisite tools were found."
   else
     log "VERIFY: $missing prerequisite tool(s) still missing. Run Install Pivan.pkg (or the support prerequisite setup PKG) or follow the deferred actions above."
   fi

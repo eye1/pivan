@@ -9,6 +9,8 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Runtime};
 
+use crate::pi_runtime;
+
 use crate::workspace_ops::current_workspace_root;
 
 const MAX_RPC_DIFF_PAYLOAD_BYTES: usize = 200 * 1024;
@@ -1186,8 +1188,8 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
 ) -> Result<(), String> {
     let workspace_root = current_workspace_root()?;
 
-    // Resolve pi binary: try PATH first, then known nvm location
-    let pi_bin = which_pi()?;
+    let resource_dir = pi_runtime::resource_dir_for_app(&app_handle);
+    let pi_command = pi_runtime::resolve_pi_command(resource_dir.as_deref())?;
 
     let guard_path = materialize_pivan_tool_boundary_guard()?;
 
@@ -1201,9 +1203,12 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     let repositories_root = pivan_repositories_root();
     let worktree_root = pivan_worktree_root();
 
-    let mut command = Command::new(&pi_bin);
+    let mut full_args = pi_command.args_prefix.clone();
+    full_args.extend(command_args);
+
+    let mut command = Command::new(&pi_command.program);
     command
-        .args(&command_args)
+        .args(&full_args)
         .env("PATH", pi_rpc_child_path())
         .env("PIVAN_WORKSPACE_ROOT", &workspace_root)
         .env("PIVAN_REPOSITORIES_ROOT", &repositories_root)
@@ -2260,8 +2265,10 @@ fn parse_available_models_response(raw: &str) -> Result<JsonValue, String> {
     Ok(serde_json::json!({ "models": models }))
 }
 
-pub(crate) fn get_available_models_snapshot() -> Result<JsonValue, String> {
-    let pi_bin = which_pi()?;
+pub(crate) fn get_available_models_snapshot(
+    resource_dir: Option<&Path>,
+) -> Result<JsonValue, String> {
+    let pi_command = pi_runtime::resolve_pi_command(resource_dir)?;
     let args = [
         "--mode",
         "rpc",
@@ -2273,15 +2280,22 @@ pub(crate) fn get_available_models_snapshot() -> Result<JsonValue, String> {
         "--no-themes",
         "--no-session",
     ];
-    let mut child = Command::new(&pi_bin)
-        .args(args)
+    let mut full_args = pi_command.args_prefix.clone();
+    full_args.extend(args.iter().map(|arg| (*arg).to_string()));
+    let mut child = Command::new(&pi_command.program)
+        .args(&full_args)
         .env("PI_OFFLINE", "1")
         .env("PATH", crate::exec_env::augmented_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|err| format!("failed to start pi model probe: {err}"))?;
+        .map_err(|err| {
+            format!(
+                "failed to start Pi model probe using {} runtime: {err}",
+                pi_command.source
+            )
+        })?;
 
     if let Some(stdin) = child.stdin.as_mut() {
         if let Err(err) = stdin.write_all(b"{\"type\":\"get_available_models\"}\n") {
@@ -2322,16 +2336,6 @@ pub(crate) fn get_available_models_snapshot() -> Result<JsonValue, String> {
     let _ = child.kill();
     let _ = child.wait();
     parse_available_models_response(&line)
-}
-
-/// Resolve the pi binary path via the shared executable resolver so the runtime
-/// Pi RPC launch agrees with first-run setup checks. Checks the app's inherited
-/// PATH, then known Homebrew/npm/nvm/local install locations — the latter cover
-/// tools that are invisible to a macOS app launched from Finder with a limited
-/// PATH.
-fn which_pi() -> Result<String, String> {
-    crate::exec_env::resolved_path("pi")
-        .ok_or_else(|| "pi binary not found in PATH or known locations".to_string())
 }
 
 /// Internal: run the stdout event loop for a spawned child process.
@@ -4510,70 +4514,5 @@ mod tests {
         let commands = scan_agent_commands(dir.path());
 
         assert!(commands.is_empty());
-    }
-
-    #[test]
-    fn test_which_pi_prefers_path_hit() {
-        let _env_guard = env_guard();
-        let dir = tempdir().unwrap();
-        let fake_bin = dir.path().join("pi");
-        fs::write(&fake_bin, "#!/bin/sh\nexit 0\n").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&fake_bin).unwrap().permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&fake_bin, perms).unwrap();
-        }
-        let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", dir.path().display()));
-
-        let resolved = which_pi().unwrap();
-
-        assert_eq!(resolved, fake_bin.to_string_lossy());
-    }
-
-    #[test]
-    fn test_which_pi_falls_back_to_latest_nvm_path() {
-        let _env_guard = env_guard();
-        let dir = tempdir().unwrap();
-        let _home = HomeGuard::set(dir.path());
-        let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
-        let v20 = dir.path().join(".nvm/versions/node/v20.0.0/bin");
-        let v22 = dir.path().join(".nvm/versions/node/v22.0.0/bin");
-        fs::create_dir_all(&v20).unwrap();
-        fs::create_dir_all(&v22).unwrap();
-        fs::write(v20.join("pi"), "").unwrap();
-        fs::write(v22.join("pi"), "").unwrap();
-
-        let resolved = which_pi().unwrap();
-
-        assert_eq!(resolved, v22.join("pi").to_string_lossy());
-    }
-
-    #[test]
-    fn test_which_pi_falls_back_to_local_bin_candidate() {
-        let _env_guard = env_guard();
-        let dir = tempdir().unwrap();
-        let _home = HomeGuard::set(dir.path());
-        let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
-        let local_bin = dir.path().join(".local/bin");
-        fs::create_dir_all(&local_bin).unwrap();
-        fs::write(local_bin.join("pi"), "").unwrap();
-
-        let resolved = which_pi().unwrap();
-
-        assert_eq!(resolved, local_bin.join("pi").to_string_lossy());
-    }
-
-    #[test]
-    fn test_which_pi_errors_when_no_candidates_exist() {
-        let _env_guard = env_guard();
-        let dir = tempdir().unwrap();
-        let _home = HomeGuard::set(dir.path());
-        let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
-
-        let err = which_pi().unwrap_err();
-
-        assert!(err.contains("pi binary not found"));
     }
 }
