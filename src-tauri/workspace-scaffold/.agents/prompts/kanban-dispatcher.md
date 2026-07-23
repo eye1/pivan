@@ -30,6 +30,8 @@ Read first — prompt-specific task-execution prereads:
 
 These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
 
+If this run will code or refactor, explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit. A genuinely docs-only, research-only, or bounded mechanical run does not require this read unless its scope grows into coding/refactoring.
+
 Run-contract execution notes:
 {{executionNotesBlock}}
 - Visual-smoke evidence is incomplete until the agent inspects/reads the captured screenshot/PNG and records a concise visual analysis in task state and the PR/terminal handoff: what visible UI state the screenshot shows, which changed behavior or adjacent surface it verifies, and why it passes or fails. A screenshot path, local file, or PR asset link alone is incomplete evidence; non-visual/docs-only tasks may record `Screenshot: not applicable — <reason>` plus stronger textual evidence, and capture failures still require helper diagnostics plus an explicit accepted fallback/blocker.

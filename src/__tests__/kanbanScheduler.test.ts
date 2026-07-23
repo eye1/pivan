@@ -347,6 +347,19 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain(
       "only when that lifecycle, git/PR, close, or specialized subflow is invoked",
     );
+    const scaffoldPrompt = readFileSync(
+      "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
+      "utf8",
+    );
+    for (const text of [prompt, scaffoldPrompt]) {
+      expect(text).toContain("If this run will code or refactor");
+      expect(text).toContain(
+        "explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit",
+      );
+      expect(text).toContain(
+        "A genuinely docs-only, research-only, or bounded mechanical run does not require this read",
+      );
+    }
     expect(prompt).toContain("Run-contract execution notes");
     expect(prompt).toContain("do not ask the operator unless a real blocker/gate occurs");
     expect(prompt).toContain(

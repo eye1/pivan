@@ -40,6 +40,8 @@ Scope-tag registry:
 
 ## Create a new epic
 
+Before drafting a new epic's goal, scope, responsibility, or workstream-boundary contract—and before invoking the helper or manual creation path—explicitly read `.agents/skills/clean-code/SKILL.md` with the read tool. This applies only to new-epic creation, not selecting an epic or creating an ordinary task in an existing epic.
+
 1. Clarify the complete epic contract before writing: slug, title, kind (`initiative` fixed-scope or `ongoing` perpetual), Goal, Why, Scope, optional `repos.md` catalog, owner/dependencies, and whether remote-visible helper publication is required.
 2. Prefer the packaged helper when the installed command is available. Check capability first with `pivan-harness create-epic --help`; do not assume every machine has a compatible runtime yet.
 3. For the helper path, write rich Goal/Why/Scope/Repo catalog text to UTF-8 files under task-local `tmp/` or another scratch path, then run `pivan-harness create-epic <slug> --title "<title>" --kind initiative|ongoing --goal-file <goal> --why-file <why> --scope-file <scope> [--repo-catalog-file <repos>] --json`. Record the returned epic ID/path/commit/push metadata in task state, then continue with first-task creation only after the helper succeeds.

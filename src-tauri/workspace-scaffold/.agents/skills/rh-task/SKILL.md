@@ -20,6 +20,10 @@ Canonical task state lives in `plan.md`, `trace.md`, `checklist.md`, applicable 
 - `task-lifecycle.md` — task creation, next iteration, close ceremony, release ceremony, and close preconditions.
 - `e0001-proposals.md` — E0001 proposed-stub shape and cost-script rules when the task-state scan surfaces a harness-scope finding.
 
+## Clean-code preread before implementation
+
+Before the first implementation or refactoring edit to source, tests, scripts, schemas, build/config implementation, or packaged behavior, explicitly read `.agents/skills/clean-code/SKILL.md` with the read tool. Docs-only, research-only, and bounded mechanical work are exempt unless the task grows into implementation/refactoring; perform the read before that scope begins.
+
 ## Task selection and activation
 
 **Known task path fast path:** if a dispatcher prompt, operator message, or current session state provides an exact canonical task folder path (`epics/E000N-<epic>/TNNN-slug/`), use that path directly for locking and reading task files. Do not read the full epic `INDEX.md` just to rediscover the same task. Read `INDEX.md` only when listing tasks, creating tasks, resolving an ambiguous selector, or running generated progress sync/verification that requires INDEX state.

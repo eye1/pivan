@@ -142,6 +142,8 @@ Read first — prompt-specific task-execution prereads:
 
 These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
 
+If this run will code or refactor, explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit. A genuinely docs-only, research-only, or bounded mechanical run does not require this read unless its scope grows into coding/refactoring.
+
 Run-contract execution notes:
 - Execute the next unfinished checklist/plan work directly; do not ask the operator unless a real blocker/gate occurs.
 - Treat planning and analysis as implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand the task scope before editing.

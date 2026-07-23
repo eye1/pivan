@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   validateGuidedCreateTaskIntake,
@@ -9,6 +10,11 @@ import {
 } from "../promptTemplates/guidedCreateTaskPrompt";
 import { buildGuidedCreateTaskPrompt } from "../promptTemplates/guidedCreateTaskPromptBuilder";
 import type { WorkspaceSummary } from "../types";
+
+const guidedCreatePromptSeed = readFileSync(
+  "src-tauri/workspace-scaffold/.agents/prompts/guided-create-task.md",
+  "utf8",
+);
 
 function expectPostCreationArtifactLinks(prompt: string) {
   expect(prompt).toContain("clickable Markdown links");
@@ -476,6 +482,15 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Proposed epic name: Automation research");
     expect(prompt).toContain("the GUI does not directly create new epics");
     expect(prompt).toContain("Do not silently invent an epic folder");
+    for (const text of [prompt, guidedCreatePromptSeed]) {
+      expect(text).toContain("If a new epic is requested");
+      expect(text).toContain(
+        "explicitly read .agents/skills/clean-code/SKILL.md with the read tool",
+      );
+      expect(text).toContain(
+        "before drafting its goal, scope, responsibility, or workstream boundaries",
+      );
+    }
   });
 
   it("replaces the mandatory full epic INDEX.md read with a bounded duplicate/overlap lookup", () => {
@@ -503,5 +518,13 @@ describe("guided task creation prompt", () => {
     );
     expect(prompt).toContain("grep/scan the epic INDEX.md for task id/slug/title matches");
     expect(prompt).toContain("read only the few candidate matching checklists");
+    for (const text of [prompt, guidedCreatePromptSeed]) {
+      expect(text).toContain(
+        "Creating a task in an existing epic does not itself trigger this read",
+      );
+      expect(text).not.toContain(
+        "Always read .agents/skills/clean-code/SKILL.md before creating a task",
+      );
+    }
   });
 });

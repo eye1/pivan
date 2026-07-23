@@ -2659,6 +2659,7 @@ mod tests {
         assert_eq!(summary.root, target.display().to_string());
         assert!(target.join("AGENTS.md").is_file());
         assert!(target.join(".agents/skills/bash-cli/SKILL.md").is_file());
+        assert!(target.join(".agents/skills/clean-code/SKILL.md").is_file());
         assert!(target.join(".agents/skills/rh-task/SKILL.md").is_file());
         assert!(target.join("docs/kanban-json-schema.md").is_file());
         assert!(target.join("docs/kanban.schema.json").is_file());

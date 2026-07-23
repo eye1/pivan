@@ -54,6 +54,10 @@
       "ownership": "scaffold-owned"
     },
     {
+      "path": ".agents/skills/clean-code/SKILL.md",
+      "ownership": "scaffold-owned"
+    },
+    {
       "path": ".agents/skills/plugins.json",
       "ownership": "workspace-mutable-seed"
     },
