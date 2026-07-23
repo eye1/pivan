@@ -241,6 +241,37 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).toContain("Operator-facing artifact: Install Pivan.pkg");
   });
 
+  it("preserves seeded selected-workspace state while staging the unified installer payload", () => {
+    const root = unifiedInstallerFixture();
+    const home = mkdtempSync(resolve(tmpdir(), "pivan-selected-workspace-home-"));
+    const stateDir = resolve(home, "Library/Application Support/com.pivan.app");
+    const statePath = resolve(stateDir, "workspace.json");
+    mkdirSync(stateDir, { recursive: true });
+    writeFileSync(statePath, '{"workspaceRoot":"/tmp/pivan-workspace"}\n');
+
+    const { result } = runUnifiedInstallerFixture(
+      root,
+      ["--no-sign", "--skip-build", "--output-dir", resolve(root, "output")],
+      { HOME: home },
+    );
+
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+    expect(readFileSync(statePath, "utf8")).toBe('{"workspaceRoot":"/tmp/pivan-workspace"}\n');
+
+    const generatedPreinstall = readFileSync(
+      resolve(root, "tmp/unified-installer-pkg/scripts/preinstall"),
+      "utf8",
+    );
+    const generatedPostinstall = readFileSync(
+      resolve(root, "tmp/unified-installer-pkg/scripts/postinstall"),
+      "utf8",
+    );
+    expect(`${generatedPreinstall}\n${generatedPostinstall}`).not.toContain("workspace.json");
+    expect(`${generatedPreinstall}\n${generatedPostinstall}`).not.toContain(
+      "Application Support/com.pivan.app",
+    );
+  });
+
   it.each([
     ["same-version", "1.2.3"],
     ["different-version", "9.8.7"],

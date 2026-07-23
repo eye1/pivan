@@ -1,6 +1,8 @@
 use base64::Engine;
 use serde::Serialize;
 use std::env;
+#[cfg(all(unix, not(test)))]
+use std::ffi::CStr;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -914,9 +916,131 @@ fn clear_runtime_workspace_root() {
 }
 
 /// Absolute path of the durable workspace-selection state file, or `None` when
-/// `HOME` is not set (e.g. a stripped environment).
+/// the current user's home directory cannot be resolved.
 fn pivan_app_support_dir() -> Option<PathBuf> {
-    env::var_os("HOME").map(|home| PathBuf::from(home).join(PIVAN_APP_SUPPORT_RELATIVE_DIR))
+    pivan_app_support_home_dir().map(|home| home.join(PIVAN_APP_SUPPORT_RELATIVE_DIR))
+}
+
+fn pivan_app_support_home_dir() -> Option<PathBuf> {
+    let env_home = env_home_dir();
+    if let Some(home) = env_home.as_ref() {
+        if !should_ignore_home_env_for_app_support(home) {
+            return Some(home.clone());
+        }
+    }
+    current_account_home_dir().or(env_home)
+}
+
+fn env_home_dir() -> Option<PathBuf> {
+    env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+}
+
+fn should_ignore_home_env_for_app_support(home: &Path) -> bool {
+    home == Path::new("/var/root") && current_process_uid().is_some_and(|uid| uid != 0)
+}
+
+#[cfg(test)]
+fn current_process_uid() -> Option<u32> {
+    *process_uid_override_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(all(unix, not(test)))]
+fn current_process_uid() -> Option<u32> {
+    Some(unsafe { libc::getuid() as u32 })
+}
+
+#[cfg(all(not(unix), not(test)))]
+fn current_process_uid() -> Option<u32> {
+    None
+}
+
+#[cfg(test)]
+fn current_account_home_dir() -> Option<PathBuf> {
+    account_home_override_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+#[cfg(all(unix, not(test)))]
+fn current_account_home_dir() -> Option<PathBuf> {
+    unsafe {
+        let passwd = libc::getpwuid(libc::getuid());
+        if passwd.is_null() || (*passwd).pw_dir.is_null() {
+            return None;
+        }
+        let home = CStr::from_ptr((*passwd).pw_dir);
+        if home.to_bytes().is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(home.to_string_lossy().into_owned()))
+        }
+    }
+}
+
+#[cfg(all(not(unix), not(test)))]
+fn current_account_home_dir() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(test)]
+fn account_home_override_slot() -> &'static Mutex<Option<PathBuf>> {
+    static SLOT: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+    SLOT.get_or_init(|| Mutex::new(None))
+}
+
+#[cfg(test)]
+fn process_uid_override_slot() -> &'static Mutex<Option<u32>> {
+    static SLOT: OnceLock<Mutex<Option<u32>>> = OnceLock::new();
+    SLOT.get_or_init(|| Mutex::new(None))
+}
+
+#[cfg(test)]
+struct AccountHomeOverrideGuard(Option<PathBuf>);
+
+#[cfg(test)]
+fn set_account_home_override(home: Option<PathBuf>) -> AccountHomeOverrideGuard {
+    let mut slot = account_home_override_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = slot.clone();
+    *slot = home;
+    AccountHomeOverrideGuard(previous)
+}
+
+#[cfg(test)]
+impl Drop for AccountHomeOverrideGuard {
+    fn drop(&mut self) {
+        *account_home_override_slot()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.0.take();
+    }
+}
+
+#[cfg(test)]
+struct ProcessUidOverrideGuard(Option<u32>);
+
+#[cfg(test)]
+fn set_process_uid_override(uid: Option<u32>) -> ProcessUidOverrideGuard {
+    let mut slot = process_uid_override_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = *slot;
+    *slot = uid;
+    ProcessUidOverrideGuard(previous)
+}
+
+#[cfg(test)]
+impl Drop for ProcessUidOverrideGuard {
+    fn drop(&mut self) {
+        *process_uid_override_slot()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.0.take();
+    }
 }
 
 pub(crate) fn pivan_repositories_root() -> Option<PathBuf> {
@@ -3041,6 +3165,35 @@ mod tests {
 
         let loaded = load_persisted_workspace_root().expect("persisted root should load");
         assert_eq!(loaded, selected);
+    }
+
+    #[test]
+    fn test_load_persisted_workspace_root_survives_installer_root_home_drift() {
+        let _guard = crate::test_support::env_guard();
+        let account_home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(Path::new("/var/root"));
+        let _account_home = set_account_home_override(Some(account_home.path().to_path_buf()));
+        let _uid = set_process_uid_override(Some(501));
+
+        let workspace = account_home.path().join("selected-workspace");
+        create_current_harness_root(&workspace);
+        let state_dir = account_home.path().join(PIVAN_APP_SUPPORT_RELATIVE_DIR);
+        fs::create_dir_all(&state_dir).unwrap();
+        fs::write(
+            state_dir.join(WORKSPACE_STATE_FILE_NAME),
+            format!(
+                "{{\n  \"workspaceRoot\": {}\n}}\n",
+                json_string(&workspace.display().to_string())
+            ),
+        )
+        .unwrap();
+
+        let state_path = persisted_workspace_state_path().expect("state path should resolve");
+        assert!(
+            state_path.starts_with(account_home.path()),
+            "app-support path should use the current account home when HOME points at installer root"
+        );
+        assert_eq!(load_persisted_workspace_root(), Some(workspace));
     }
 
     #[test]
