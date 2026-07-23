@@ -2,6 +2,10 @@ import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../store/slices
 import { isContextLoadPath, recoverStreamingToolInput } from "./aiSessionContext";
 import { isReadEquivalentTool } from "./pi";
 
+const MIN_LONGEST_TOOL_CALL_DURATION_MS = 5_000;
+const MIN_LARGEST_RESULT_BYTES = 2 * 1024;
+const MIN_LARGEST_FILE_READ_BYTES = 2 * 1024;
+
 export interface LargestToolResultRow {
   id: string;
   name: string;
@@ -26,6 +30,7 @@ export interface LargestToolResultsModel {
   unavailableResultCount: number;
   totalExactBytes: number;
   totalExactSizeLabel: string;
+  belowThresholdExactResultCount: number;
 }
 
 export interface LongestToolCallDurationRow {
@@ -48,6 +53,7 @@ export interface LongestToolCallDurationRow {
 export interface LongestToolCallDurationsModel {
   rows: LongestToolCallDurationRow[];
   eligibleDurationCount: number;
+  belowThresholdDurationCount: number;
 }
 
 export interface LargestFileReadRow {
@@ -67,6 +73,7 @@ export interface LargestFileReadsModel {
   unavailableReadCount: number;
   totalExactBytes: number;
   totalExactSizeLabel: string;
+  belowThresholdExactReadCount: number;
 }
 
 interface ToolUseSnapshot {
@@ -509,9 +516,13 @@ export function deriveLongestLastingToolCalls(
     (left, right) =>
       right.durationMs - left.durationMs || right.ts - left.ts || left.id.localeCompare(right.id),
   );
+  const thresholdQualifying = rows.filter(
+    (row) => row.durationMs >= MIN_LONGEST_TOOL_CALL_DURATION_MS,
+  );
   return {
-    rows: rows.slice(0, limit),
-    eligibleDurationCount: rows.length,
+    rows: thresholdQualifying.slice(0, limit),
+    eligibleDurationCount: thresholdQualifying.length,
+    belowThresholdDurationCount: rows.length - thresholdQualifying.length,
   };
 }
 
@@ -591,15 +602,17 @@ export function deriveLargestExactToolResults(
   }
 
   rows.sort((left, right) => right.bytes - left.bytes || right.ts - left.ts);
-  const exactResultCount = rows.length;
-  const totalExactBytes = rows.reduce((total, row) => total + row.bytes, 0);
+  const thresholdQualifying = rows.filter((row) => row.bytes >= MIN_LARGEST_RESULT_BYTES);
+  const exactResultCount = thresholdQualifying.length;
+  const totalExactBytes = thresholdQualifying.reduce((total, row) => total + row.bytes, 0);
   return {
-    rows: rows.slice(0, limit),
+    rows: thresholdQualifying.slice(0, limit),
     completedResultCount,
     exactResultCount,
     unavailableResultCount,
     totalExactBytes,
     totalExactSizeLabel: formatBytes(totalExactBytes),
+    belowThresholdExactResultCount: rows.length - exactResultCount,
   };
 }
 
@@ -708,14 +721,16 @@ export function deriveLargestExactFileReads(
     (left, right) =>
       right.bytes - left.bytes || right.ts - left.ts || left.filePath.localeCompare(right.filePath),
   );
-  const exactReadCount = rows.length;
-  const totalExactBytes = rows.reduce((total, row) => total + row.bytes, 0);
+  const thresholdQualifying = rows.filter((row) => row.bytes >= MIN_LARGEST_FILE_READ_BYTES);
+  const exactReadCount = thresholdQualifying.length;
+  const totalExactBytes = thresholdQualifying.reduce((total, row) => total + row.bytes, 0);
   return {
-    rows: rows.slice(0, limit),
+    rows: thresholdQualifying.slice(0, limit),
     completedReadCount,
     exactReadCount,
     unavailableReadCount,
     totalExactBytes,
     totalExactSizeLabel: formatBytes(totalExactBytes),
+    belowThresholdExactReadCount: rows.length - exactReadCount,
   };
 }
