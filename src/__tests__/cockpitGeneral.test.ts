@@ -51,6 +51,42 @@ describe("deriveLargestExactToolResults", () => {
     expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 2, sizeLabel: "2 B" }));
   });
 
+  it("uses streaming tool input for largest exact results when full tool-use is unavailable", () => {
+    const command = 'ls "/Users/example/Library/Application Support"';
+    const boundaryError =
+      "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root.";
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "bash-boundary",
+        name: "bash",
+        partialArgs: JSON.stringify({ command }),
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "bash-boundary",
+        toolName: "bash",
+        content: boundaryError,
+        isError: true,
+        ts: 2,
+      },
+    ];
+
+    const result = deriveLargestExactToolResults(log);
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toEqual(
+      expect.objectContaining({
+        name: "bash",
+        input: { command },
+        inputSummary: command,
+        inputDetail: command,
+        detail: `Result preview:\n${boundaryError}`,
+      }),
+    );
+  });
+
   it("limits to the top ten and includes compacted non-read results only when exact bytes remain", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
       type: "tool-result" as const,

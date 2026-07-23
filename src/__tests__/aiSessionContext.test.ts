@@ -86,6 +86,42 @@ describe("deriveAiSessionContext", () => {
     ]);
   });
 
+  it("recovers failed tool-call input from streaming args when the full tool-use is blocked", () => {
+    const boundaryError =
+      "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (/Users/example/Library).";
+    const command = 'ls "/Users/example/Library/Application Support"';
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "bash-boundary",
+        name: "bash",
+        partialArgs: JSON.stringify({ command }),
+        ts: 100,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "bash-boundary",
+        toolName: "bash",
+        content: boundaryError,
+        isError: true,
+        ts: 101,
+      },
+    ];
+
+    const context = deriveAiSessionContext(log);
+
+    expect(context.failedToolCalls).toHaveLength(1);
+    expect(context.failedToolCalls[0]).toEqual(
+      expect.objectContaining({
+        id: "bash-boundary",
+        name: "bash",
+        summary: command,
+        result: boundaryError,
+        input: { command },
+      }),
+    );
+  });
+
   it("detects startup, canonical agent command, core AGENTS, and skill docs from nested config paths", () => {
     const context = deriveAiSessionContext([
       {

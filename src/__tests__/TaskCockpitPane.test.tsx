@@ -1478,6 +1478,68 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByRole("button", { name: /Open message/i })).toBeNull();
   });
 
+  it("shows streaming bash input separately from a boundary-block result in General failed calls", () => {
+    const boundaryError =
+      "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (/Users/example/Library).";
+    const command = 'ls "/Users/example/Library/Application Support"';
+
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              {
+                type: "tool-call-streaming",
+                id: "bash-boundary",
+                name: "bash",
+                partialArgs: JSON.stringify({ command }),
+                ts: 1000,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "bash-boundary",
+                toolName: "bash",
+                content: boundaryError,
+                isError: true,
+                ts: 1001,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    const failedRow = document.querySelector(".task-cockpit-failed-tool-call") as HTMLElement;
+    expect(failedRow).toBeTruthy();
+    fireEvent.click(failedRow.querySelector("summary")!);
+    const details = failedRow.querySelectorAll("pre");
+    expect(details).toHaveLength(2);
+    expect(details[0].textContent).toContain(command);
+    expect(details[0].textContent).not.toContain(boundaryError);
+    expect(details[1].textContent).toContain(boundaryError);
+  });
+
   it("renders every failed tool call row, including compact historical entries", () => {
     const failedActivity: PiRpcActivityEntry[] = [
       ...Array.from(

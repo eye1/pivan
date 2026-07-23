@@ -1,5 +1,5 @@
 import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../store/slices/piRpcSlice";
-import { isContextLoadPath } from "./aiSessionContext";
+import { isContextLoadPath, recoverStreamingToolInput } from "./aiSessionContext";
 import { isReadEquivalentTool } from "./pi";
 
 export interface LargestToolResultRow {
@@ -128,11 +128,16 @@ function toolInputPath(input: unknown): string | null {
 }
 
 function toolInputSummary(name: string, input: unknown): string {
+  if (typeof input === "string" && input.trim()) return truncatePreview(input, 120);
   const raw = input as Record<string, unknown> | undefined;
   const path = toolInputPath(input);
   if (path) return path;
   const command = raw?.command;
   if (typeof command === "string" && command) return command;
+  const partialArgs = raw?.partialArgs;
+  if (typeof partialArgs === "string" && partialArgs.trim()) {
+    return truncatePreview(partialArgs, 120);
+  }
   if (name === "bash") return "shell command";
   if (input === undefined) return "input unavailable";
   try {
@@ -144,9 +149,12 @@ function toolInputSummary(name: string, input: unknown): string {
 }
 
 export function toolInputDetail(name: string, input: unknown): string {
+  if (typeof input === "string" && input.trim()) return truncateDetail(input);
   const raw = input as Record<string, unknown> | undefined;
   const command = raw?.command;
   if (typeof command === "string" && command) return truncateDetail(command);
+  const partialArgs = raw?.partialArgs;
+  if (typeof partialArgs === "string" && partialArgs.trim()) return truncateDetail(partialArgs);
   if (name.toLowerCase() === "bash") return truncateDetail(toolInputSummary(name, input));
   if (input === undefined) return "Input unavailable for this compacted result.";
   try {
@@ -333,6 +341,7 @@ export function deriveLargestExactToolResults(
   limit = 10,
 ): LargestToolResultsModel {
   const toolUses = new Map<string, ToolUseSnapshot>();
+  const streamingToolInputs = new Map<string, ToolUseSnapshot>();
   const rows: LargestToolResultRow[] = [];
   let completedResultCount = 0;
   let unavailableResultCount = 0;
@@ -360,9 +369,23 @@ export function deriveLargestExactToolResults(
       continue;
     }
 
+    if (entry.type === "tool-call-streaming") {
+      const input = recoverStreamingToolInput(entry.partialArgs);
+      streamingToolInputs.set(entry.id, {
+        id: entry.id,
+        name: entry.name,
+        input,
+        path: toolInputPath(input),
+        ts: entry.startedAt ?? entry.ts,
+      });
+      continue;
+    }
+
     if (entry.type === "tool-result") {
-      const row = rowFromToolResult(entry, toolUses.get(entry.toolUseId) ?? null);
-      if (!row && isReadToolResult(entry.toolName ?? toolUses.get(entry.toolUseId)?.name)) continue;
+      const toolUse =
+        toolUses.get(entry.toolUseId) ?? streamingToolInputs.get(entry.toolUseId) ?? null;
+      const row = rowFromToolResult(entry, toolUse);
+      if (!row && isReadToolResult(entry.toolName ?? toolUse?.name)) continue;
       completedResultCount += 1;
       if (row) rows.push(row);
       else unavailableResultCount += 1;
@@ -373,7 +396,9 @@ export function deriveLargestExactToolResults(
       const hydratedToolUseId =
         entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry.toolUseId : undefined;
       const toolUseId = entry.toolUseId ?? hydratedToolUseId;
-      const toolUse = toolUseId ? (toolUses.get(toolUseId) ?? null) : null;
+      const toolUse = toolUseId
+        ? (toolUses.get(toolUseId) ?? streamingToolInputs.get(toolUseId) ?? null)
+        : null;
       const compactName =
         entry.hydratedEntry?.type === "tool-result"
           ? (entry.hydratedEntry.toolName ?? toolUse?.name ?? compactToolName(entry))
@@ -424,6 +449,7 @@ export function deriveLargestExactFileReads(
   limit = 10,
 ): LargestFileReadsModel {
   const toolUses = new Map<string, ToolUseSnapshot>();
+  const streamingToolInputs = new Map<string, ToolUseSnapshot>();
   const rowsByPath = new Map<string, LargestFileReadRow>();
   let completedReadCount = 0;
   let unavailableReadCount = 0;
@@ -451,8 +477,21 @@ export function deriveLargestExactFileReads(
       continue;
     }
 
+    if (entry.type === "tool-call-streaming") {
+      const input = recoverStreamingToolInput(entry.partialArgs);
+      streamingToolInputs.set(entry.id, {
+        id: entry.id,
+        name: entry.name,
+        input,
+        path: toolInputPath(input),
+        ts: entry.startedAt ?? entry.ts,
+      });
+      continue;
+    }
+
     if (entry.type === "tool-result") {
-      const toolUse = toolUses.get(entry.toolUseId) ?? null;
+      const toolUse =
+        toolUses.get(entry.toolUseId) ?? streamingToolInputs.get(entry.toolUseId) ?? null;
       const name = entry.toolName ?? toolUse?.name ?? null;
       if (!isReadToolResult(name) || entry.isError) continue;
       const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(toolUse?.input) ?? null;
@@ -467,7 +506,9 @@ export function deriveLargestExactFileReads(
     if (entry.type === "compact" && entry.originalType === "tool-result") {
       const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
       const toolUseId = entry.toolUseId ?? hydrated?.toolUseId;
-      const toolUse = toolUseId ? (toolUses.get(toolUseId) ?? null) : null;
+      const toolUse = toolUseId
+        ? (toolUses.get(toolUseId) ?? streamingToolInputs.get(toolUseId) ?? null)
+        : null;
       const name = hydrated?.toolName ?? toolUse?.name ?? compactToolName(entry);
       if (!isReadToolResult(name) || (hydrated?.isError ?? Boolean(entry.isError))) continue;
       const filePath =

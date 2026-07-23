@@ -79,12 +79,26 @@ function toolInputPath(input: unknown): string | null {
   return typeof path === "string" && path.trim() ? path : null;
 }
 
+export function recoverStreamingToolInput(partialArgs: string): unknown {
+  const trimmed = partialArgs.trim();
+  if (!trimmed) return undefined;
+  try {
+    return JSON.parse(trimmed) as unknown;
+  } catch {
+    return { partialArgs: previewText(trimmed, 2_000) };
+  }
+}
+
 function toolInputSummary(input: unknown): string {
+  if (typeof input === "string" && input.trim()) return previewText(input, 160);
   const raw = input as Record<string, unknown> | null | undefined;
   const path = toolInputPath(input);
   if (path) return path;
   const command = raw?.command;
   if (typeof command === "string" && command.trim()) return command;
+  const partialArgs = raw?.partialArgs;
+  if (typeof partialArgs === "string" && partialArgs.trim()) return previewText(partialArgs, 160);
+  if (input === undefined) return "input unavailable";
   try {
     const json = JSON.stringify(input ?? {});
     return previewText(json, 160);
@@ -339,6 +353,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
   const messages: AiSessionMessage[] = [];
   const failedToolCalls: FailedToolCallSummary[] = [];
   const toolUses = new Map<string, ToolUseSnapshot>();
+  const streamingToolInputs = new Map<string, ToolUseSnapshot>();
   const readToolUses: ToolUseSnapshot[] = [];
   const readResultsSeen = new Set<string>();
   const contextLoads = new Map<string, ContextLoadSummary>();
@@ -363,10 +378,24 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
       return;
     }
 
+    if (entry.type === "tool-call-streaming") {
+      const input = recoverStreamingToolInput(entry.partialArgs);
+      streamingToolInputs.set(entry.id, {
+        id: entry.id,
+        name: entry.name,
+        input,
+        path: toolInputPath(input),
+        ts: entry.startedAt ?? entry.ts,
+      });
+      return;
+    }
+
     if (entry.type === "tool-result") {
       const toolUse = toolUses.get(entry.toolUseId);
-      const name = entry.toolName ?? toolUse?.name ?? "tool";
-      const path = entry.filePath ?? toolUse?.path ?? null;
+      const streamingToolInput = streamingToolInputs.get(entry.toolUseId);
+      const input = toolUse?.input ?? streamingToolInput?.input;
+      const name = entry.toolName ?? toolUse?.name ?? streamingToolInput?.name ?? "tool";
+      const path = entry.filePath ?? toolUse?.path ?? streamingToolInput?.path ?? null;
       if (isReadEquivalentTool(name)) {
         readResultsSeen.add(entry.toolUseId);
         if (!entry.isError) {
@@ -396,10 +425,10 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         failedToolCalls.push({
           id: entry.toolUseId,
           name,
-          summary: path ?? toolInputSummary(toolUse?.input),
+          summary: path ?? toolInputSummary(input),
           result: previewText(entry.resultMeta ?? entry.content ?? "error", 240),
           ts: entry.ts,
-          input: toolUse?.input,
+          input,
           filePath: path,
         });
       }
@@ -428,13 +457,20 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         );
       }
       if (entry.isError) {
+        const streamingToolInput = entry.toolUseId
+          ? streamingToolInputs.get(entry.toolUseId)
+          : undefined;
+        const input = streamingToolInput?.input;
         failedToolCalls.push({
           id: entry.toolUseId ?? entry.id,
           name,
-          summary: entry.filePath ?? entry.detail ?? "tool result",
+          summary:
+            entry.filePath ??
+            (input !== undefined ? toolInputSummary(input) : (entry.detail ?? "tool result")),
           result: previewText(entry.resultMeta ?? entry.meta ?? entry.detail ?? "error", 240),
           ts: entry.ts,
-          filePath: entry.filePath ?? null,
+          input,
+          filePath: entry.filePath ?? streamingToolInput?.path ?? null,
         });
       }
     }
