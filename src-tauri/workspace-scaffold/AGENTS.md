@@ -12,9 +12,11 @@ Core Pivan task/epic/state/conflict guidance lives in `.agents/skills/` as the c
 
 At session start or resume in this workspace, explicitly read these skill docs with the read tool so GUI Skills & Commands read tracking has real read activity: `.agents/skills/rh-task/SKILL.md` and `.agents/skills/rh-task/task-state.md`. Do not read every skill at startup; read helper refs only when their workflow is invoked (for example task creation/close, epic selection, conflict resolution, or E0001 proposal helpers).
 
-### Conditional clean-code read
+### Conditional engineering skill reads
 
-Before coding/refactoring or creating a new epic, explicitly read `.agents/skills/clean-code/SKILL.md` with the read tool. This is an action-specific requirement, not a universal startup read; docs-only, research-only, bounded mechanical work, and ordinary task creation in an existing epic are exempt unless they grow into coding/refactoring or new-epic creation.
+Before coding/refactoring, explicitly read `.agents/skills/clean-code/SKILL.md` with the read tool. Before designing or creating a new epic, explicitly read both `.agents/skills/clean-code/SKILL.md` and `.agents/skills/delivery-engineering/SKILL.md` with the read tool so responsibility and workstream boundaries account for software design and safe change flow.
+
+These are action-specific requirements, not universal startup reads. Docs-only, research-only, and bounded mechanical work are exempt from the implementation read unless they grow into coding/refactoring. Ordinary task creation in an existing epic does not trigger either new-epic read.
 
 ### Additive scaffold skill plugins
 

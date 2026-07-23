@@ -8,8 +8,16 @@ const cleanCodeSkill = readFileSync(
   resolve(scaffoldRoot, ".agents/skills/clean-code/SKILL.md"),
   "utf8",
 );
+const deliveryEngineeringSkill = readFileSync(
+  resolve(scaffoldRoot, ".agents/skills/delivery-engineering/SKILL.md"),
+  "utf8",
+);
 const taskSkill = readFileSync(resolve(scaffoldRoot, ".agents/skills/rh-task/SKILL.md"), "utf8");
 const epicSkill = readFileSync(resolve(scaffoldRoot, ".agents/skills/rh-epic/SKILL.md"), "utf8");
+const kanbanPrompt = readFileSync(
+  resolve(scaffoldRoot, ".agents/prompts/kanban-dispatcher.md"),
+  "utf8",
+);
 const scaffoldOwnership = JSON.parse(
   readFileSync(resolve(scaffoldRoot, "scaffold-ownership.json"), "utf8"),
 ) as { files: Array<{ path: string; ownership: string }> };
@@ -33,28 +41,36 @@ describe("workspace scaffold AGENTS.md skill read guidance", () => {
     expect(scaffoldAgents).toContain("read helper refs only when their workflow is invoked");
   });
 
-  it("requires clean-code only for coding, refactoring, or new-epic creation", () => {
-    expect(scaffoldAgents).toContain("### Conditional clean-code read");
+  it("requires delivery-engineering only alongside clean-code for new-epic creation", () => {
+    expect(scaffoldAgents).toContain("### Conditional engineering skill reads");
     expect(scaffoldAgents).toContain(
-      "Before coding/refactoring or creating a new epic, explicitly read `.agents/skills/clean-code/SKILL.md` with the read tool",
+      "Before coding/refactoring, explicitly read `.agents/skills/clean-code/SKILL.md` with the read tool",
     );
-    expect(scaffoldAgents).toContain("not a universal startup read");
     expect(scaffoldAgents).toContain(
-      "docs-only, research-only, bounded mechanical work, and ordinary task creation in an existing epic are exempt",
+      "Before designing or creating a new epic, explicitly read both `.agents/skills/clean-code/SKILL.md` and `.agents/skills/delivery-engineering/SKILL.md`",
+    );
+    expect(scaffoldAgents).toContain("not universal startup reads");
+    expect(scaffoldAgents).toContain(
+      "Ordinary task creation in an existing epic does not trigger either new-epic read",
     );
 
     const baselineReadSection = scaffoldAgents
       .split("### Baseline skill reads for traceability")[1]
-      ?.split("### Conditional clean-code read")[0];
+      ?.split("### Conditional engineering skill reads")[0];
     expect(baselineReadSection).not.toContain("clean-code");
+    expect(baselineReadSection).not.toContain("delivery-engineering");
 
     expect(taskSkill).toContain("## Clean-code preread before implementation");
     expect(taskSkill).toContain(
       "Before the first implementation or refactoring edit to source, tests, scripts, schemas, build/config implementation, or packaged behavior",
     );
-    expect(taskSkill).toContain("Docs-only, research-only, and bounded mechanical work are exempt");
+    expect(taskSkill).not.toContain("delivery-engineering");
+    expect(kanbanPrompt).not.toContain("delivery-engineering");
     expect(epicSkill).toContain(
       "Before drafting a new epic's goal, scope, responsibility, or workstream-boundary contract",
+    );
+    expect(epicSkill).toContain(
+      "explicitly read both `.agents/skills/clean-code/SKILL.md` and `.agents/skills/delivery-engineering/SKILL.md`",
     );
     expect(epicSkill).toContain(
       "This applies only to new-epic creation, not selecting an epic or creating an ordinary task in an existing epic",
@@ -74,5 +90,34 @@ describe("workspace scaffold AGENTS.md skill read guidance", () => {
       ownership: "scaffold-owned",
     });
     expect(scaffoldPlugins).not.toContain("clean-code");
+  });
+
+  it("embeds a scaffold-owned, registry-independent delivery-engineering skill", () => {
+    expect(deliveryEngineeringSkill).toMatch(/^---\nname: delivery-engineering\ndescription: >/);
+    expect(deliveryEngineeringSkill).toContain("flow, feedback, and continual-learning");
+    expect(deliveryEngineeringSkill).toContain("*The DevOps Handbook*");
+    expect(deliveryEngineeringSkill).toContain("Gene Kim");
+    expect(deliveryEngineeringSkill).toContain("Jez Humble");
+    expect(deliveryEngineeringSkill).toContain("Patrick Debois");
+    expect(deliveryEngineeringSkill).toContain("John Willis");
+    expect(deliveryEngineeringSkill).toContain("## Improve flow and finish work");
+    expect(deliveryEngineeringSkill).toContain("## Build quality in and shorten feedback");
+    expect(deliveryEngineeringSkill).toContain(
+      "## Integrate continuously and grow pipeline confidence",
+    );
+    expect(deliveryEngineeringSkill).toContain("## Design safe and reversible change");
+    expect(deliveryEngineeringSkill).toContain("## Integrate security and supply-chain safety");
+    expect(deliveryEngineeringSkill).toContain("## Learn from production and improve daily");
+    expect(deliveryEngineeringSkill).toContain("## Forming a new epic");
+    expect(deliveryEngineeringSkill).toContain("`clean-code` owns local software structure");
+    expect(deliveryEngineeringSkill).not.toMatch(
+      /fixed (PR|branch|coverage|WIP) (size|age|target|limit)/i,
+    );
+
+    expect(scaffoldOwnership.files).toContainEqual({
+      path: ".agents/skills/delivery-engineering/SKILL.md",
+      ownership: "scaffold-owned",
+    });
+    expect(scaffoldPlugins).not.toContain("delivery-engineering");
   });
 });

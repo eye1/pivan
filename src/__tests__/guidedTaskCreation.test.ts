@@ -485,7 +485,7 @@ describe("guided task creation prompt", () => {
     for (const text of [prompt, guidedCreatePromptSeed]) {
       expect(text).toContain("If a new epic is requested");
       expect(text).toContain(
-        "explicitly read .agents/skills/clean-code/SKILL.md with the read tool",
+        "explicitly read both .agents/skills/clean-code/SKILL.md and .agents/skills/delivery-engineering/SKILL.md with the read tool",
       );
       expect(text).toContain(
         "before drafting its goal, scope, responsibility, or workstream boundaries",
@@ -520,10 +520,13 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("read only the few candidate matching checklists");
     for (const text of [prompt, guidedCreatePromptSeed]) {
       expect(text).toContain(
-        "Creating a task in an existing epic does not itself trigger this read",
+        "Creating a task in an existing epic does not itself trigger either new-epic read",
       );
       expect(text).not.toContain(
         "Always read .agents/skills/clean-code/SKILL.md before creating a task",
+      );
+      expect(text).not.toContain(
+        "Always read .agents/skills/delivery-engineering/SKILL.md before creating a task",
       );
     }
   });

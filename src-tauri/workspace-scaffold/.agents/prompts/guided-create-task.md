@@ -19,7 +19,7 @@ Operator's rough idea:
 5. Search/read relevant repo docs/code/task artifacts implied by the idea before proposing scope.
 6. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
 7. If a new epic is requested, inspect README.md and run bounded grep/scans of existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
-8. If a new epic is requested, before drafting its goal, scope, responsibility, or workstream boundaries, explicitly read .agents/skills/clean-code/SKILL.md with the read tool. Creating a task in an existing epic does not itself trigger this read.
+8. If a new epic is requested, before drafting its goal, scope, responsibility, or workstream boundaries, explicitly read both .agents/skills/clean-code/SKILL.md and .agents/skills/delivery-engineering/SKILL.md with the read tool. Creating a task in an existing epic does not itself trigger either new-epic read.
 
 {{operatorOverrideProtocolBlock}}
 

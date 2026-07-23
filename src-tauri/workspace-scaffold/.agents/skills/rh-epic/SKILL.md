@@ -40,7 +40,7 @@ Scope-tag registry:
 
 ## Create a new epic
 
-Before drafting a new epic's goal, scope, responsibility, or workstream-boundary contract—and before invoking the helper or manual creation path—explicitly read `.agents/skills/clean-code/SKILL.md` with the read tool. This applies only to new-epic creation, not selecting an epic or creating an ordinary task in an existing epic.
+Before drafting a new epic's goal, scope, responsibility, or workstream-boundary contract—and before invoking the helper or manual creation path—explicitly read both `.agents/skills/clean-code/SKILL.md` and `.agents/skills/delivery-engineering/SKILL.md` with the read tool. This applies only to new-epic creation, not selecting an epic or creating an ordinary task in an existing epic.
 
 1. Clarify the complete epic contract before writing: slug, title, kind (`initiative` fixed-scope or `ongoing` perpetual), Goal, Why, Scope, optional `repos.md` catalog, owner/dependencies, and whether remote-visible helper publication is required.
 2. Prefer the packaged helper when the installed command is available. Check capability first with `pivan-harness create-epic --help`; do not assume every machine has a compatible runtime yet.

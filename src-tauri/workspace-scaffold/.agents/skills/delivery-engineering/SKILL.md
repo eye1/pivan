@@ -1,0 +1,98 @@
+---
+name: delivery-engineering
+description: >
+  Practical delivery engineering guidance for implementation where change flow,
+  CI/build feedback, pipeline confidence, release safety, resilience, security
+  and software supply chain, versioned operational assets, or production
+  learning affects the outcome; also TRIGGER when forming a new epic.
+---
+
+# delivery-engineering — safe flow from change to learning
+
+Optimize the whole path from an idea to safe, observable, reversible value—not one team's utilization or one pipeline stage. Safety, correctness, compatibility, explicit task/repository policy, and meaningful failed guardrails outrank delivery speed.
+
+This guide is influenced by the flow, feedback, and continual-learning framing in *The DevOps Handbook* by Gene Kim, Jez Humble, Patrick Debois, and John Willis. Apply that framing contextually rather than copying a fixed process.
+
+## Improve flow and finish work
+
+- Limit work in progress and finish valuable work before opening more fronts. Expose queues, handoffs, and downstream overload rather than moving unfinished risk to another owner.
+- Prefer small, complete, reviewable batches across commits, pull requests, integration steps, releases, migrations, and operational changes. Keep branches short-lived when repository policy supports it.
+- Preserve one coherent outcome per batch. Do not invent universal size, age, or throughput thresholds; use local risk and evidence.
+- Optimize end-to-end lead time and recoverability, not activity, utilization, or change volume in isolation.
+
+## Build quality in and shorten feedback
+
+- Run the cheapest fast deterministic checks near the change, then add broader evidence as risk grows. Use repository-supported format, lint, type, test, build, dependency, and security checks.
+- Treat meaningful failures as stop-the-line signals. Diagnose and repair broken shared paths instead of normalizing retries, passing defects downstream, or bypassing guardrails.
+- Make failures actionable: preserve bounded context, identify the failing stage and owner, and keep secrets out of logs.
+- Test observable behavior at the cheapest suitable level. Fast feedback should complement, not replace, the stronger integration and operational evidence required by the change.
+
+## Integrate continuously and grow pipeline confidence
+
+- Integrate frequently and keep the shared mainline releasable. Resolve integration failures quickly rather than accumulating branch divergence.
+- Arrange pipeline stages to add confidence from cheap focused checks toward broader build, integration, security, compatibility, and smoke evidence where applicable.
+- Build an artifact once and preserve its identity through environments when repository tooling supports that model. Avoid silently rebuilding different inputs for promotion.
+- Keep pipeline behavior understandable, deterministic where practical, and diagnosable. Exact commands, required checks, merge rules, and release authority belong to repository and Pivan workflow guidance.
+
+## Automate repeatably and make systems reproducible
+
+- Automate repeatable build, test, configuration, migration, monitoring, and runbook work in reviewable, version-controlled forms.
+- Prefer understandable automation with explicit inputs, outputs, ownership, failure behavior, and audit evidence over opaque cleverness.
+- Pin or lock inputs where justified, control environment differences explicitly, and make artifacts and execution environments reconstructable enough for the repository's risk.
+- Remove undocumented manual state. When a manual step is unavoidable, document its authority, preconditions, evidence, rollback, and future automation boundary.
+
+## Design safe and reversible change
+
+- Define compatibility, activation, rollback, and roll-forward before risky changes. Separate deployment from activation when that lowers risk.
+- Stage producer, consumer, schema, data, and configuration transitions when they cannot move atomically. Prefer incremental or expand-contract migrations where applicable.
+- Limit blast radius with the repository-supported release mechanism; do not prescribe one branching, flagging, canary, or rollout technique universally.
+- Know when rollback is safe and when a forward fix is safer because state or compatibility has advanced.
+
+## Handle failure deliberately
+
+At remote, concurrent, resource-sensitive, or long-running boundaries, decide explicitly whether the context needs:
+
+- timeouts and cancellation;
+- bounded retries with backoff and jitter;
+- idempotency and duplicate protection;
+- concurrency, memory, queue, and other resource limits;
+- isolation, circuit breaking, load shedding, or graceful degradation.
+
+Unbounded retries and hidden queues can amplify failures. Add resilience mechanics only for a concrete failure mode and verify their behavior.
+
+## Integrate security and supply-chain safety
+
+- Validate untrusted inputs early, apply least privilege, protect secrets, and keep security feedback in normal engineering flow.
+- Track, lock, scan, update, and remove dependencies deliberately. Pin CI actions, tools, or images when the repository's threat model justifies it.
+- Protect build infrastructure and provenance. Verify or sign artifacts when policy requires it, and preserve traceability from reviewed source to delivered artifact.
+- Defer exact controls and risk acceptance to repository security policy; delivery speed never authorizes a bypass.
+
+## Version what operates the system
+
+When applicable, controlled sources should reconstruct the assets needed to build, release, observe, and recover the system: source, infrastructure and configuration, migrations, pipelines, dashboards and alerts, runbooks, scripts, dependency metadata, and relevant policies. Keep environment-specific secrets outside source while versioning their schemas and required references.
+
+## Learn from production and improve daily
+
+- Make safe logs, metrics, traces, errors, support signals, and relevant business/user feedback available to the people changing the system.
+- Shorten the path from an observed problem to a verified improvement. Fix small recurring friction before it becomes normalized toil or hidden risk.
+- Use delivery measures to improve the system and test hypotheses, not to rank or punish individuals. Pair speed signals with quality, reliability, and outcome evidence.
+- Treat incidents, near misses, failed changes, and successful recoveries as learning inputs without broadening ordinary coding work into a full incident-management program.
+
+## Forming a new epic
+
+Before selecting responsibility and workstream boundaries:
+
+1. Map the path from idea to production or operator value, including queues, handoffs, bottlenecks, and owners.
+2. Identify validation and pipeline needs, integration points, artifact/configuration ownership, and reproducibility boundaries.
+3. Surface compatibility, migration, activation, rollback, roll-forward, blast-radius, and recovery risks.
+4. Define applicable operability, security, supply-chain, and versioned-asset responsibilities.
+5. Decide how production/user feedback will reach the work and how learning changes priorities or design.
+6. Split workstreams where ownership, independent validation, deployability, risk, or sequencing justifies it.
+
+For non-software epics, mark delivery concerns not applicable rather than forcing artificial pipeline or operations work.
+
+## Boundaries with other guidance
+
+- `clean-code` owns local software structure, naming, architecture, separation of concerns, and test-design judgment.
+- Pivan operational skills and repository-local docs own task state, branches, exact validation commands, pull requests, CI requirements, release/deploy authority, protected-branch rules, and close procedure.
+- This skill informs implementation and epic design; it does not authorize production mutation, release, failed-check bypass, or process thresholds.
