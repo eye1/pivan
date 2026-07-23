@@ -60,8 +60,9 @@ Notes:
   - The PKG postinstall logs prerequisite setup to /var/log/pivan-prerequisites.log.
   - The prerequisite helper never writes SSH keys, GitHub credentials, Pi auth files,
     provider config, API keys, or other secrets.
-  - When Pi is missing after npm is ready, setup installs Pi into a Pivan-owned
-    prefix and writes /usr/local/bin/pi as a terminal-visible wrapper.
+  - System Pi is optional and never installed by the prerequisite setup; GUI RPC
+    uses Pivan's bundled pinned Pi by default. Install Pi manually if you need
+    the terminal command for development or PIVAN_PI_RPC_SOURCE=system testing.
   - Public no-warning distribution still requires Developer ID Application signing,
     Developer ID Installer signing, notarization/stapling, and explicit release approval.
   - This script never creates tags, GitHub releases, uploads, or notarization tickets.
@@ -404,7 +405,7 @@ if [ ! -x "$SETUP_SCRIPT" ]; then
 fi
 "$SETUP_SCRIPT" --install --log "$LOG_PATH"
 echo "Pivan prerequisite setup log: $LOG_PATH"
-echo "Open Pivan.app and retry readiness checks for external Node/auth/model configuration. The terminal 'pi' command is optional because GUI RPC uses Pivan's bundled Pi by default."
+echo "Open Pivan.app and retry readiness checks for external Node/auth/model configuration. The terminal 'pi' command is optional because GUI RPC uses Pivan's bundled Pi by default; install Pi manually with curl -fsSL https://pi.dev/install.sh | sh if you need it."
 POSTINSTALL
 chmod 0755 "$POSTINSTALL"
 

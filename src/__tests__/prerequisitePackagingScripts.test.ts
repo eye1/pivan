@@ -170,15 +170,12 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).toContain("Pivan prerequisite setup action matrix");
     expect(result.stdout).toContain("Git       detect `git --version`");
     expect(result.stdout).toContain("console user's normal login shell");
-    expect(result.stdout).toContain(
-      "npm install -g --ignore-scripts --prefix /usr/local/share/pivan-prerequisites/pi-cli @earendil-works/pi-coding-agent",
-    );
-    expect(result.stdout).toContain("/usr/local/bin/pi");
+    expect(result.stdout).toContain("System Pi is never installed by this setup");
     expect(result.stdout).toContain("Secrets   never written");
     expect(result.stdout).toContain("Dry run complete; no changes were made.");
   });
 
-  it("defers Pi npm bootstrap failures during install mode with bounded diagnostics", () => {
+  it("reports missing system Pi as info-only during install mode without mutating npm or filesystem", () => {
     const tools = fakePrereqInstallToolDir();
     const tempRoot = mkdtempSync(resolve(tmpdir(), "pivan-prereq-install-"));
     const logPath = resolve(tempRoot, "prerequisites.log");
@@ -188,21 +185,19 @@ describe("Pivan prerequisite packaging scripts", () => {
         ...process.env,
         PATH: `${tools}:${process.env.PATH ?? ""}`,
         PIVAN_PREREQ_FORCE_PI_MISSING: "1",
-        PIVAN_PREREQ_ALLOW_USER_PI_INSTALL_FOR_TESTS: "1",
-        PIVAN_PI_SYSTEM_PREFIX: resolve(tempRoot, "pi-cli"),
-        PIVAN_PI_TERMINAL_WRAPPER: resolve(tempRoot, "bin", "pi"),
       },
     });
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("EXIT: Pi CLI npm install status=42");
     expect(result.stdout).toContain(
-      "npm stderr: fake npm stderr: Cannot find module npm-prefix.js",
+      "Pi CLI is not available in the console user's normal login shell",
     );
     expect(result.stdout).toContain(
-      "DEFERRED: Pi CLI npm install failed; package installation will continue.",
+      "GUI RPC uses bundled Pi by default and does not require system Pi",
     );
-    expect(result.stdout).toContain("SUMMARY: failed_actions=0 deferred_actions=1");
+    expect(result.stdout).not.toContain("npm install");
+    expect(result.stdout).not.toContain("EXIT: Pi CLI npm install");
+    expect(result.stdout).toContain("SUMMARY: failed_actions=0 deferred_actions=0");
   }, 20_000);
 
   it("dry-runs the prerequisite PKG builder and setup helper", () => {
