@@ -108,21 +108,21 @@ def test_local_full_ci_profile_matches_routine_push_ci_before_expensive_work():
         "npm run -s format:js",
         "npm run -s lint",
         "npm run -s build",
-        "npm test",
+        "run_isolated_pivan_root_tests npm test",
         "npx knip --production",
         "python3 scripts/collect_release_note_fragments.py --check",
         "require_python_module pytest",
-        "python3 -m pytest tools/pivan-harness/tests -q",
+        "run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q",
         "/bin/bash --version",
         "xargs -0 /bin/bash -n",
         "npm run -s format:rust",
         "python3 scripts/check-rust-backend-guardrails.py",
         "cargo clippy --all-targets",
         "cargo build",
-        "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
+        "run_isolated_pivan_root_tests cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
         "cargo +\"$UDEPS_TOOLCHAIN\" udeps",
-        "npm run -s test:coverage",
-        "cargo llvm-cov",
+        "run_isolated_pivan_root_tests npm run -s test:coverage",
+        "run_isolated_pivan_root_tests cargo llvm-cov",
         "./build-prod.sh --bundles app",
     ]
     for command in required_commands:
@@ -155,6 +155,10 @@ def test_local_full_ci_profile_matches_routine_push_ci_before_expensive_work():
             assert_before(steps, cheap, expensive)
 
     assert "Missing required Python module: $1" in script
+    assert "run_isolated_pivan_root_tests()" in script
+    assert "-u PIVAN_WORKSPACE_ROOT" in script
+    assert "-u PIVAN_WORKTREE_ROOT" in script
+    assert "-u PIVAN_REPOSITORIES_ROOT" in script
     assert "python3 -m pip install $1" in script
     assert "Tauri app build (no raw DMG)" in script
     assert 'if [ "${#TAURI_BUILD_ARGS[@]}" -gt 0 ]; then' in build_prod

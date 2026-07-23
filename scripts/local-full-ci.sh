@@ -37,6 +37,14 @@ PY
   fi
 }
 
+run_isolated_pivan_root_tests() {
+  env \
+    -u PIVAN_WORKSPACE_ROOT \
+    -u PIVAN_WORKTREE_ROOT \
+    -u PIVAN_REPOSITORIES_ROOT \
+    "$@"
+}
+
 step "Applicability"
 python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD
 
@@ -62,7 +70,7 @@ step "TypeScript/Vite build"
 npm run -s build
 
 step "Frontend tests (uninstrumented)"
-npm test
+run_isolated_pivan_root_tests npm test
 
 step "Dead code check (knip)"
 npx knip --production
@@ -74,7 +82,7 @@ step "Portable harness prerequisites"
 require_python_module pytest
 
 step "Portable harness tests"
-python3 -m pytest tools/pivan-harness/tests -q
+run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q
 
 step "Bash 3.2 compatibility"
 /bin/bash --version | head -n 1
@@ -107,7 +115,7 @@ step "Rust build"
 )
 
 step "Rust tests"
-cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+run_isolated_pivan_root_tests cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
 
 step "cargo-udeps"
 if ! cargo +"$UDEPS_TOOLCHAIN" udeps --version >/dev/null 2>&1; then
@@ -118,14 +126,14 @@ fi
 cargo +"$UDEPS_TOOLCHAIN" udeps --manifest-path src-tauri/Cargo.toml --all-targets
 
 step "Frontend coverage"
-npm run -s test:coverage
+run_isolated_pivan_root_tests npm run -s test:coverage
 
 step "Rust coverage"
 if ! cargo llvm-cov --version >/dev/null 2>&1; then
   echo "Missing cargo-llvm-cov. Install it with: cargo install cargo-llvm-cov" >&2
   exit 1
 fi
-RUST_TEST_THREADS=1 cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json
+RUST_TEST_THREADS=1 run_isolated_pivan_root_tests cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json
 
 step "Tauri app build (no raw DMG)"
 ./build-prod.sh --bundles app

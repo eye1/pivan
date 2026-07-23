@@ -21,8 +21,22 @@ const genericWorktreeScript = resolve(
 );
 const smokeAssetsScript = resolve(repoRoot, "scripts/pr_smoke_assets.sh");
 
+const pivanRootEnvKeys = [
+  "PIVAN_WORKSPACE_ROOT",
+  "PIVAN_WORKTREE_ROOT",
+  "PIVAN_REPOSITORIES_ROOT",
+] as const;
+
 function tempHarness(prefix: string) {
   return mkdtempSync(resolve(tmpdir(), prefix));
+}
+
+function isolatedFixtureEnv(overrides: NodeJS.ProcessEnv = {}) {
+  const env = { ...process.env };
+  for (const key of pivanRootEnvKeys) {
+    delete env[key];
+  }
+  return { ...env, ...overrides };
 }
 
 function initGitRepo(repoPath: string) {
@@ -71,7 +85,7 @@ describe("Pivan task helper scripts", () => {
         "--harness-root",
         harnessRoot,
       ],
-      { encoding: "utf8", env: { ...process.env, HOME: homeRoot } },
+      { encoding: "utf8", env: isolatedFixtureEnv({ HOME: homeRoot }) },
     );
 
     expect(result.status).toBe(0);
@@ -104,7 +118,7 @@ describe("Pivan task helper scripts", () => {
         "main",
         "--no-fetch",
       ],
-      { encoding: "utf8", env: { ...process.env, HOME: homeRoot } },
+      { encoding: "utf8", env: isolatedFixtureEnv({ HOME: homeRoot }) },
     );
 
     const appRoot = resolve(homeRoot, "Library/Application Support/com.pivan.app/worktrees");
@@ -113,6 +127,43 @@ describe("Pivan task helper scripts", () => {
     expect(existsSync(resolve(appRoot, ".metadata_never_index"))).toBe(true);
     expect(existsSync(resolve(repoRoot, ".metadata_never_index"))).toBe(true);
     expect(result.stdout).toContain(`${repoRoot}/e0007-t531-spotlight-safe-app-support-worktrees`);
+  });
+
+  it("honors an explicit fixture-owned worktree root override", () => {
+    const harnessRoot = tempHarness("pivan-task-env-override-harness-");
+    const homeRoot = tempHarness("pivan-task-env-override-home-");
+    const envWorktreeRoot = resolve(tempHarness("pivan-task-env-override-root-"), "worktrees");
+    const primaryRepo = resolve(harnessRoot, "repos/repohub-gui");
+    initGitRepo(primaryRepo);
+
+    const result = spawnSync(
+      "bash",
+      [
+        worktreeScript,
+        "--dry-run",
+        "--task",
+        "T690-fixture-root-override",
+        "--harness-root",
+        harnessRoot,
+        "--repo-path",
+        primaryRepo,
+        "--base",
+        "main",
+        "--no-fetch",
+      ],
+      {
+        encoding: "utf8",
+        env: isolatedFixtureEnv({ HOME: homeRoot, PIVAN_WORKTREE_ROOT: envWorktreeRoot }),
+      },
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      `${envWorktreeRoot}/repohub-gui/e0007-t690-fixture-root-override`,
+    );
+    expect(result.stdout).not.toContain(
+      `${homeRoot}/Library/Application Support/com.pivan.app/worktrees`,
+    );
   });
 
   it("creates generic repository worktrees under a global override with marker-first ordering", () => {
