@@ -37,10 +37,17 @@ export const remoteCiMonitorSlice = createSlice({
       state.lastError = action.payload.error;
       state.snapshot = action.payload;
     },
+    remoteCiMonitorIdleDetected(state, action: PayloadAction<RemoteCiMonitorSnapshot>) {
+      state.inFlight = false;
+      state.lastSweepAt = action.payload.checkedAt;
+      state.lastError = null;
+      state.snapshot = action.payload;
+    },
   },
 });
 
 export const {
+  remoteCiMonitorIdleDetected,
   remoteCiMonitorSweepStarted,
   remoteCiMonitorSweepFinished,
   remoteCiMonitorSnapshotReceived,

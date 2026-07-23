@@ -42,7 +42,7 @@ pub(crate) struct RemoteCiMonitorScheduler {
 
 pub(crate) type RemoteCiMonitorSchedulerState = Mutex<RemoteCiMonitorScheduler>;
 
-const MIN_REMOTE_CI_INTERVAL_MS: u64 = 5 * 60 * 1000;
+const MIN_REMOTE_CI_INTERVAL_MS: u64 = 60 * 1000;
 
 impl RemoteCiMonitorScheduler {
     pub(crate) fn stop(&mut self) {
@@ -308,4 +308,30 @@ pub(crate) fn scheduler_channel() -> (
     Receiver<RemoteCiMonitorSchedulerCommand>,
 ) {
     channel()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request_with_interval(interval_ms: Option<u64>) -> RemoteCiMonitorStartRequest {
+        RemoteCiMonitorStartRequest {
+            workspace_root: "/workspace".to_string(),
+            interval_ms,
+        }
+    }
+
+    #[test]
+    fn scheduler_interval_allows_one_minute_active_cadence() {
+        let interval = scheduler_interval(&request_with_interval(Some(60 * 1000)));
+
+        assert_eq!(interval, Duration::from_secs(60));
+    }
+
+    #[test]
+    fn scheduler_interval_clamps_sub_minute_requests() {
+        let interval = scheduler_interval(&request_with_interval(Some(5 * 1000)));
+
+        assert_eq!(interval, Duration::from_secs(60));
+    }
 }

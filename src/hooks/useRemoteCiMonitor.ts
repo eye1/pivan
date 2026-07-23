@@ -1,4 +1,9 @@
 import { useEffect } from "react";
+import {
+  ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS,
+  createRemoteCiIdleSnapshot,
+  remoteCiActiveRequestKey,
+} from "../lib/remoteCiMonitorPolicy";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
@@ -7,19 +12,27 @@ import {
   stopRemoteCiMonitorScheduler,
 } from "../services/remoteCiMonitor";
 import {
+  remoteCiMonitorIdleDetected,
   remoteCiMonitorSnapshotReceived,
   remoteCiMonitorSweepFinished,
   remoteCiMonitorSweepStarted,
 } from "../store/slices/remoteCiMonitorSlice";
 
-const REMOTE_CI_MONITOR_INTERVAL_MS = 5 * 60 * 1000;
-
 export function useRemoteCiMonitor() {
   const dispatch = useAppDispatch();
-  const workspace = useAppSelector((state: RootState) => state.workspace.summary);
+  const workspaceRoot = useAppSelector((state: RootState) => state.workspace.summary?.root ?? null);
+  const activeRequestKey = useAppSelector((state: RootState) =>
+    remoteCiActiveRequestKey(state.workspace.summary),
+  );
 
   useEffect(() => {
-    if (!workspace) return;
+    if (!workspaceRoot) return;
+
+    if (!activeRequestKey) {
+      dispatch(remoteCiMonitorIdleDetected(createRemoteCiIdleSnapshot(workspaceRoot)));
+      void stopRemoteCiMonitorScheduler();
+      return;
+    }
 
     let cancelled = false;
     let unlisten: (() => void) | null = null;
@@ -35,8 +48,8 @@ export function useRemoteCiMonitor() {
         }
         unlisten = fn;
         return startRemoteCiMonitorScheduler({
-          workspaceRoot: workspace.root,
-          intervalMs: REMOTE_CI_MONITOR_INTERVAL_MS,
+          workspaceRoot,
+          intervalMs: ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS,
         }).catch((error: unknown) => {
           if (cancelled) return;
           const message = error instanceof Error ? error.message : String(error);
@@ -64,5 +77,5 @@ export function useRemoteCiMonitor() {
       unlisten?.();
       void stopRemoteCiMonitorScheduler();
     };
-  }, [dispatch, workspace]);
+  }, [activeRequestKey, dispatch, workspaceRoot]);
 }

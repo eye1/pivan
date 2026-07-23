@@ -49,6 +49,18 @@
   cursor: default;
 }
 
+.workspace-ci-indicator--remote {
+  border-style: dashed;
+  letter-spacing: -0.01em;
+}
+
+.workspace-ci-indicator-dot--remote {
+  width: 9px;
+  height: 6px;
+  border-radius: 999px 999px 6px 6px;
+  opacity: 0.9;
+}
+
 button.workspace-ci-indicator,
 button.harness-divergence-indicator {
   cursor: pointer;
