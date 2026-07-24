@@ -25,14 +25,33 @@ const {
   mockOpenPiSession,
   mockTauriInvoke,
   mockTauriEventHandlers,
-} = vi.hoisted(() => ({
-  mockRequestHarnessGitCleanup: vi.fn(),
-  mockKanbanFilterToggle: vi.fn(),
-  mockCiIndicatorOpenUrl: vi.fn(() => Promise.resolve()),
-  mockOpenPiSession: vi.fn(() => "pi-session-test"),
-  mockTauriInvoke: vi.fn(),
-  mockTauriEventHandlers: {} as Record<string, (event: { payload: unknown }) => void>,
-}));
+  mockReadWorkspacePromptTemplate,
+} = vi.hoisted(() => {
+  const contentById: Record<string, string> = {
+    "guided-create-task":
+      "Task template: {{templateSummary}}{{frictionLookbackLine}}\n{{targetSummary}}\n{{workspaceContext}}\n{{idea}}\n{{categoryGuidanceBlock}}{{operatorOverrideProtocolBlock}} {{executionFirstAnalysisBlock}} {{readyToCreateContractBlock}} {{artifactOwnershipBlock}} {{technicalSpecContractBlock}} {{deviationContractBlock}}",
+    "epic-assistant":
+      "Pivan epic assistant focused on {{epicId}} — {{epicSlug}}. Use this session primarily as an advisory and operational companion.\n\nTask-creation decision order:\nOperational/read-only requests do not imply or authorize task creation. Do not create task files while waiting for that answer. Do not bypass ticket boundaries.\nRead {{epicPath}}/epic.md and {{reposPath}}. {{epicStatus}} {{workspaceRoot}}",
+    "harness-sync-repair": "Pivan harness-sync repair Pi session\n{{diagnosticsBlock}}",
+    "local-harness-check-repair":
+      "Pivan local harness Check repair Pi session\n{{diagnosticsBlock}}",
+    "remote-ci-repair": "Pivan remote CI repair Pi session\n{{REMOTE_CI_EVIDENCE}}",
+  };
+  return {
+    mockRequestHarnessGitCleanup: vi.fn(),
+    mockKanbanFilterToggle: vi.fn(),
+    mockCiIndicatorOpenUrl: vi.fn(() => Promise.resolve()),
+    mockOpenPiSession: vi.fn(() => "pi-session-test"),
+    mockTauriInvoke: vi.fn(),
+    mockTauriEventHandlers: {} as Record<string, (event: { payload: unknown }) => void>,
+    mockReadWorkspacePromptTemplate: vi.fn(async (id: string) => ({
+      id,
+      relativePath: `.agents/prompts/${id}.md`,
+      path: `/ws/.agents/prompts/${id}.md`,
+      content: contentById[id] ?? "{{diagnosticsBlock}}",
+    })),
+  };
+});
 
 // ---------------------------------------------------------------------------
 // Store
@@ -67,25 +86,9 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: mockCiIndicatorOpenUrl,
 }));
 
-vi.mock("../services/promptTemplates", () => {
-  const contentById: Record<string, string> = {
-    "guided-create-task":
-      "Task template: {{templateSummary}}{{frictionLookbackLine}}\n{{targetSummary}}\n{{workspaceContext}}\n{{idea}}\n{{categoryGuidanceBlock}}{{operatorOverrideProtocolBlock}} {{executionFirstAnalysisBlock}} {{readyToCreateContractBlock}} {{artifactOwnershipBlock}} {{technicalSpecContractBlock}} {{deviationContractBlock}}",
-    "epic-assistant":
-      "Pivan epic assistant focused on {{epicId}} — {{epicSlug}}. Use this session primarily as an advisory and operational companion.\n\nTask-creation decision order:\nOperational/read-only requests do not imply or authorize task creation. Do not create task files while waiting for that answer. Do not bypass ticket boundaries.\nRead {{epicPath}}/epic.md and {{reposPath}}. {{epicStatus}} {{workspaceRoot}}",
-    "harness-sync-repair": "Pivan harness-sync repair Pi session\n{{diagnosticsBlock}}",
-    "local-harness-check-repair":
-      "Pivan local harness Check repair Pi session\n{{diagnosticsBlock}}",
-  };
-  return {
-    readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
-      id,
-      relativePath: `.agents/prompts/${id}.md`,
-      path: `/ws/.agents/prompts/${id}.md`,
-      content: contentById[id] ?? "{{diagnosticsBlock}}",
-    })),
-  };
-});
+vi.mock("../services/promptTemplates", () => ({
+  readWorkspacePromptTemplate: mockReadWorkspacePromptTemplate,
+}));
 
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn((eventName: string, handler: (event: { payload: unknown }) => void) => {
@@ -144,10 +147,12 @@ vi.mock("../components/KanbanBoardPane", async () => {
   return {
     KanbanBoardPane: ({
       onFilterToolbarStateChange,
+      onRemoteCiRepair,
     }: {
       onFilterToolbarStateChange?: (
         state: { filtersCollapsed: boolean; toggleFilters: () => void } | null,
       ) => void;
+      onRemoteCiRepair?: (task: unknown, request: unknown) => void;
     }) => {
       const [filtersCollapsed, setFiltersCollapsed] = React.useState(true);
       const toggleFilters = React.useCallback(() => {
@@ -163,6 +168,104 @@ vi.mock("../components/KanbanBoardPane", async () => {
       return (
         <div data-testid="mock-kanban-board">
           Kanban board
+          <button
+            type="button"
+            onClick={() =>
+              onRemoteCiRepair?.(
+                {
+                  id: "T713",
+                  slug: "editor-area-pi-session-launch-boundary-refactor",
+                  path: "/ws/epics/E0007-repohub-gui/T713-editor-area-pi-session-launch-boundary-refactor",
+                  statusText: "🟡 In progress",
+                  kanban: {
+                    remoteCi: {
+                      activeRequests: [],
+                      runHistory: [
+                        {
+                          runId: 99,
+                          attempt: 1,
+                          runUrl: "https://github.example/runs/old",
+                          repository: {
+                            label: "repohub-gui",
+                            owner: "spletnik",
+                            name: "repohub-gui",
+                          },
+                          workflow: { id: "ci", name: "CI", path: ".github/workflows/ci.yaml" },
+                          branch: "feature/old",
+                          headSha: "old-sha",
+                          status: "completed",
+                          conclusion: "failure",
+                          observedAt: "2026-07-24T09:00:00Z",
+                          requestIds: ["other-request"],
+                          epicId: "E0007",
+                          taskId: "T713",
+                          checks: [],
+                        },
+                        {
+                          runId: 101,
+                          attempt: 2,
+                          runUrl: "https://github.example/runs/selected",
+                          repository: {
+                            label: "repohub-gui",
+                            owner: "spletnik",
+                            name: "repohub-gui",
+                          },
+                          workflow: { id: "ci", name: "CI", path: ".github/workflows/ci.yaml" },
+                          branch: "feature/t713",
+                          headSha: "selected-sha",
+                          status: "completed",
+                          conclusion: "failure",
+                          observedAt: "2026-07-24T10:00:00Z",
+                          requestIds: ["selected-request"],
+                          epicId: "E0007",
+                          taskId: "T713",
+                          checks: [
+                            {
+                              name: "Lint / Format / TS Build",
+                              status: "completed",
+                              conclusion: "failure",
+                              detailsUrl: "https://github.example/checks/lint",
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                },
+                {
+                  requestId: "selected-request",
+                  epicId: "E0007",
+                  epicPath: "/ws/epics/E0007-repohub-gui",
+                  taskId: "T713",
+                  taskPath:
+                    "/ws/epics/E0007-repohub-gui/T713-editor-area-pi-session-launch-boundary-refactor",
+                  repository: { label: "repohub-gui", owner: "spletnik", name: "repohub-gui" },
+                  kind: "feature",
+                  workflow: { id: "ci", name: "CI", path: ".github/workflows/ci.yaml" },
+                  requiredChecks: ["Lint / Format / TS Build"],
+                  targetBranch: "main",
+                  targetRef: "refs/heads/main",
+                  requiredSha: "required-sha",
+                  pullRequest: { number: 713, url: "https://github.example/pr/713" },
+                  registeredAt: "2026-07-24T09:30:00Z",
+                  state: "failed",
+                  lastObservation: {
+                    runId: 101,
+                    runUrl: "https://github.example/runs/selected",
+                    branch: "feature/t713",
+                    headSha: "selected-sha",
+                    status: "completed",
+                    conclusion: "failure",
+                    observedAt: "2026-07-24T10:00:00Z",
+                    error: "lint failed",
+                    checks: [],
+                  },
+                },
+              )
+            }
+          >
+            Trigger remote CI repair
+          </button>
           {!filtersCollapsed ? (
             <div id="kanban-filter-panel" data-testid="mock-kanban-filter-panel">
               Mock filters
@@ -1166,6 +1269,40 @@ describe("EditorArea component", () => {
     expect(prompt).toContain("Do not bypass ticket boundaries");
   });
 
+  it("keeps the New AI Session dialog and UI landing untouched when an epic prompt fails", async () => {
+    mockReadWorkspacePromptTemplate.mockRejectedValueOnce(new Error("prompt boom"));
+    const state = makeTabStoreState([]);
+    state.workspace.summary = {
+      root: "/ws",
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [],
+        },
+      ],
+      repos: [],
+    };
+    state.selection.epicId = "E0007";
+    const store = createTestStore(state);
+    renderEditorArea(store);
+
+    fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
+    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+    fireEvent.click(within(dialog).getByLabelText(/Epic assistant/));
+    fireEvent.click(within(dialog).getByText("Start epic assistant"));
+
+    expect(await within(dialog).findByText("prompt boom")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "New AI Session" })).toBeInTheDocument();
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+    expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("checklist");
+    expect(store.getState().uiPrefs.cockpitVisible).toBe(false);
+    expect(store.getState().tabs.activeTabId).toBeNull();
+  });
+
   it("opens a harness sync repair confirmation dialog and starts with a bounded initial prompt", async () => {
     const state = makeTabStoreState([]);
     state.workspace.summary = { root: "/ws", epics: [], repos: [] };
@@ -1217,6 +1354,36 @@ describe("EditorArea component", () => {
     expect(options.initialPrompt).toContain("M trace.md");
     expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("keeps a repair dialog and UI landing untouched when its prompt build fails", async () => {
+    mockReadWorkspacePromptTemplate.mockRejectedValueOnce(new Error("repair prompt unavailable"));
+    const state = makeTabStoreState([]);
+    state.workspace.summary = { root: "/ws", epics: [], repos: [] };
+    state.git.allReposGitStatus = [harnessGitStatus()];
+    const store = createTestStore(state);
+    renderEditorArea(store);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /start guided harness sync repair pi session/i,
+      }),
+    );
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Start harness sync repair Pi session",
+    });
+    fireEvent.click(within(dialog).getByText("Start repair session"));
+
+    expect(await within(dialog).findByText("repair prompt unavailable")).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Start harness sync repair Pi session" }),
+    ).toBeInTheDocument();
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+    expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("checklist");
+    expect(store.getState().uiPrefs.cockpitVisible).toBe(false);
+    expect(store.getState().tabs.activeTabId).toBeNull();
   });
 
   it("opens a local harness Check repair dialog and starts with a bounded initial prompt", async () => {
@@ -1288,6 +1455,36 @@ describe("EditorArea component", () => {
     expect(options.initialPrompt).toContain("INDEX audit failed");
     expect(options.initialPrompt).toContain("Local check sweep in flight: yes");
     expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("starts a remote CI repair session with selected request and latest matching run evidence", async () => {
+    const state = makeTabStoreState([]);
+    state.workspace.summary = { root: "/ws", epics: [], repos: [] };
+    const store = createTestStore(state);
+    renderEditorArea(store);
+
+    fireEvent.click(screen.getByText("Trigger remote CI repair"));
+
+    await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledTimes(1));
+    expect(mockOpenPiSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        showCockpit: true,
+        label: "Remote CI repair · T713",
+        sessionName: "Remote CI repair · T713",
+      }),
+    );
+    const prompt = mockOpenPiSession.mock.calls[0][0].initialPrompt;
+    expect(prompt).toContain("Pivan remote CI repair Pi session");
+    expect(prompt).toContain("Request ID: selected-request");
+    expect(prompt).toContain("Required checks: Lint / Format / TS Build");
+    expect(prompt).toContain("Latest observation conclusion: failure");
+    expect(prompt).toContain("History run: https://github.example/runs/selected");
+    expect(prompt).toContain("History conclusion: failure");
+    expect(prompt).not.toContain("https://github.example/runs/old");
+    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 

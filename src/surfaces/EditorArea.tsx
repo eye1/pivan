@@ -26,20 +26,10 @@ import {
   agentDiffTabUpdated,
   userTabActivated,
 } from "../store/slices/tabsSlice";
-import {
-  cockpitRailPanelSet,
-  sidebarViewChanged,
-  userCockpitShown,
-} from "../store/slices/uiPrefsSlice";
+import { userCockpitShown } from "../store/slices/uiPrefsSlice";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
-import type {
-  AgentDiffTab,
-  EditRecord,
-  KanbanRemoteCiRequest,
-  MarkdownMode,
-  TaskSummary,
-} from "../types";
+import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
 import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
 import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
@@ -53,10 +43,7 @@ import { AboutDialog } from "../components/AboutDialog";
 import { AppSettingsModal } from "../components/AppSettingsModal";
 import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
-import {
-  NewPiSessionModeDialog,
-  type NewPiSessionModeDialogStart,
-} from "../components/NewPiSessionModeDialog";
+import { NewPiSessionModeDialog } from "../components/NewPiSessionModeDialog";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
@@ -81,16 +68,7 @@ import {
   selectRemoteCiMonitorSnapshot,
 } from "../store/selectors/remoteCiMonitorSelectors";
 import { onShowAbout } from "../services/about";
-import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
-import type { PiSessionOverrides } from "../lib/piSessionOverrides";
-import {
-  buildEpicAssistantPiSessionLabel,
-  buildEpicAssistantPiSessionName,
-} from "../lib/newPiSessionModes";
-import { buildWorkspaceEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
-import { buildWorkspaceHarnessSyncRepairPrompt } from "../promptTemplates/harnessSyncRepairPrompt";
-import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../promptTemplates/localHarnessCheckRepairPrompt";
-import { buildRemoteCiRepairPrompt } from "../promptTemplates/remoteCiRepairPrompt";
+import { useEditorPiSessionLaunchActions } from "../hooks/useEditorPiSessionLaunchActions";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
@@ -269,10 +247,6 @@ export function EditorArea() {
   });
   const [showAbout, setShowAbout] = useState(false);
   const [showAppSettings, setShowAppSettings] = useState(false);
-  const [showManualPiSession, setShowManualPiSession] = useState(false);
-  const [showHarnessSyncRepairSession, setShowHarnessSyncRepairSession] = useState(false);
-  const [showLocalHarnessCheckRepairSession, setShowLocalHarnessCheckRepairSession] =
-    useState(false);
   const [kanbanFilterToolbarState, setKanbanFilterToolbarState] =
     useState<KanbanFilterToolbarState | null>(null);
   const [showKanbanVelocity, setShowKanbanVelocity] = useState(false);
@@ -364,171 +338,22 @@ export function EditorArea() {
     setKanbanAnchor(null);
   }, []);
 
-  const handleNewPiSession = useCallback(() => {
-    setShowManualPiSession(true);
-  }, []);
+  const piSessionLaunchActions = useEditorPiSessionLaunchActions({
+    workspaceRoot,
+    allReposGitStatus,
+    harnessDivergenceIndicator,
+    workspaceCiMonitorRecord,
+    ciMonitorInFlight,
+    ciMonitorLastSweepAt,
+    ciMonitorLastError,
+    hideKanbanBoard,
+    openPiSession,
+  });
 
-  const handleHarnessSyncRepairSession = useCallback(() => {
-    setShowHarnessSyncRepairSession(true);
-  }, []);
-
-  const handleLocalHarnessCheckRepairSession = useCallback(() => {
-    setShowLocalHarnessCheckRepairSession(true);
-  }, []);
-
-  const startManualPiSession = useCallback(
-    async ({
-      mode,
-      overrides,
-      epic,
-      guidedCreateTaskIntake,
-      resumeSession,
-    }: NewPiSessionModeDialogStart) => {
-      if (mode === "create-task") {
-        if (!guidedCreateTaskIntake) throw new Error("Create task intake is missing.");
-        await dispatch(
-          startGuidedCreateTaskSession({
-            intake: guidedCreateTaskIntake,
-            sessionOverrides: overrides,
-          }),
-        ).unwrap();
-        setShowManualPiSession(false);
-        hideKanbanBoard();
-        return;
-      }
-
-      const initialPrompt =
-        mode === "epic-assistant" && epic
-          ? await buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot })
-          : undefined;
-
-      setShowManualPiSession(false);
-      hideKanbanBoard();
-      dispatch(sidebarViewChanged("pi-sessions"));
-      dispatch(cockpitRailPanelSet("session"));
-      dispatch(userCockpitShown());
-      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-      if (mode === "resume") {
-        if (!resumeSession?.path.trim()) throw new Error("Choose a session to resume.");
-        openPiSession({ showCockpit: true, overrides, resumeSession });
-        return;
-      }
-      if (mode === "epic-assistant" && epic && initialPrompt) {
-        openPiSession({
-          showCockpit: true,
-          overrides,
-          label: buildEpicAssistantPiSessionLabel(epic),
-          sessionName: buildEpicAssistantPiSessionName(epic),
-          initialPrompt,
-        });
-        return;
-      }
-      openPiSession({ showCockpit: true, overrides });
-    },
-    [dispatch, hideKanbanBoard, openPiSession, workspaceRoot],
-  );
-
-  const startHarnessSyncRepairPiSession = useCallback(
-    async (overrides?: PiSessionOverrides) => {
-      let prompt: string;
-      try {
-        prompt = await buildWorkspaceHarnessSyncRepairPrompt({
-          workspaceRoot,
-          statuses: allReposGitStatus,
-          indicator: harnessDivergenceIndicator,
-        });
-      } catch (error) {
-        throw error instanceof Error ? error : new Error(String(error));
-      }
-      setShowHarnessSyncRepairSession(false);
-      hideKanbanBoard();
-      dispatch(sidebarViewChanged("pi-sessions"));
-      dispatch(cockpitRailPanelSet("session"));
-      dispatch(userCockpitShown());
-      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-      openPiSession({
-        showCockpit: true,
-        overrides,
-        label: "Harness sync repair",
-        sessionName: "Harness sync repair",
-        initialPrompt: prompt,
-      });
-    },
-    [
-      allReposGitStatus,
-      dispatch,
-      harnessDivergenceIndicator,
-      hideKanbanBoard,
-      openPiSession,
-      workspaceRoot,
-    ],
-  );
-
-  const startRemoteCiRepairPiSession = useCallback(
-    async (task: TaskSummary, request: KanbanRemoteCiRequest) => {
-      const prompt = await buildRemoteCiRepairPrompt({
-        workspaceRoot,
-        task,
-        request,
-        run:
-          task.kanban?.remoteCi?.runHistory
-            .filter((item) => item.requestIds.includes(request.requestId))
-            .slice(-1)[0] ?? null,
-      });
-      hideKanbanBoard();
-      dispatch(sidebarViewChanged("pi-sessions"));
-      dispatch(cockpitRailPanelSet("session"));
-      dispatch(userCockpitShown());
-      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-      openPiSession({
-        showCockpit: true,
-        label: `Remote CI repair · ${task.id}`,
-        sessionName: `Remote CI repair · ${task.id}`,
-        initialPrompt: prompt,
-      });
-    },
-    [dispatch, hideKanbanBoard, openPiSession, workspaceRoot],
-  );
-
-  const startLocalHarnessCheckRepairPiSession = useCallback(
-    async (overrides?: PiSessionOverrides) => {
-      let prompt: string;
-      try {
-        prompt = await buildWorkspaceLocalHarnessCheckRepairPrompt({
-          workspaceRoot,
-          record: workspaceCiMonitorRecord,
-          sweepInFlight: ciMonitorInFlight,
-          lastSweepAt: ciMonitorLastSweepAt,
-          lastError: ciMonitorLastError,
-        });
-      } catch (error) {
-        throw error instanceof Error ? error : new Error(String(error));
-      }
-      setShowLocalHarnessCheckRepairSession(false);
-      hideKanbanBoard();
-      dispatch(sidebarViewChanged("pi-sessions"));
-      dispatch(cockpitRailPanelSet("session"));
-      dispatch(userCockpitShown());
-      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-      openPiSession({
-        showCockpit: true,
-        overrides,
-        label: "Local Check repair",
-        sessionName: "Local Check repair",
-        initialPrompt: prompt,
-      });
-    },
-    [
-      ciMonitorInFlight,
-      ciMonitorLastError,
-      ciMonitorLastSweepAt,
-      dispatch,
-      hideKanbanBoard,
-      openPiSession,
-      workspaceCiMonitorRecord,
-      workspaceRoot,
-    ],
-  );
+  const handleNewPiSession = piSessionLaunchActions.newSessionDialog.request;
+  const handleHarnessSyncRepairSession = piSessionLaunchActions.harnessSyncRepairDialog.request;
+  const handleLocalHarnessCheckRepairSession =
+    piSessionLaunchActions.localCheckRepairDialog.request;
 
   const handleKanbanFilterToolbarStateChange = useCallback(
     (state: KanbanFilterToolbarState | null) => setKanbanFilterToolbarState(state),
@@ -874,7 +699,7 @@ export function EditorArea() {
             liveCockpitSessionIds={liveCockpitSessionIds}
             ciMonitorRecordsByTaskPath={ciMonitorRecordsByTaskPath}
             onRemoteCiRepair={(task, request) => {
-              void startRemoteCiRepairPiSession(task, request);
+              void piSessionLaunchActions.startRemoteCiRepair(task, request);
             }}
             onFilterToolbarStateChange={handleKanbanFilterToolbarStateChange}
           />
@@ -953,34 +778,34 @@ export function EditorArea() {
       ) : null}
       {showAbout ? <AboutDialog onClose={() => setShowAbout(false)} /> : null}
       {showAppSettings ? <AppSettingsModal onClose={() => setShowAppSettings(false)} /> : null}
-      {showManualPiSession ? (
+      {piSessionLaunchActions.newSessionDialog.open ? (
         <NewPiSessionModeDialog
           workspace={workspaceSummary}
           selectedEpicId={selectedEpicId}
-          onCancel={() => setShowManualPiSession(false)}
-          onStart={startManualPiSession}
+          onCancel={piSessionLaunchActions.newSessionDialog.cancel}
+          onStart={piSessionLaunchActions.newSessionDialog.start}
         />
       ) : null}
-      {showHarnessSyncRepairSession ? (
+      {piSessionLaunchActions.harnessSyncRepairDialog.open ? (
         <ManualPiSessionDialog
           title="Start harness sync repair Pi session"
           description="Start a guided Pi session with bounded harness sync diagnostics. Choose optional model and thinking overrides before the repair prompt is sent."
           overridesHelp="Overrides apply only to this repair session before the predefined diagnostics prompt. App Settings defaults still apply when unset."
           startLabel="Start repair session"
           startingLabel="Starting repair…"
-          onCancel={() => setShowHarnessSyncRepairSession(false)}
-          onStart={startHarnessSyncRepairPiSession}
+          onCancel={piSessionLaunchActions.harnessSyncRepairDialog.cancel}
+          onStart={piSessionLaunchActions.harnessSyncRepairDialog.start}
         />
       ) : null}
-      {showLocalHarnessCheckRepairSession ? (
+      {piSessionLaunchActions.localCheckRepairDialog.open ? (
         <ManualPiSessionDialog
           title="Start local harness Check repair Pi session"
           description="Start a guided Pi session with the current local harness Check snapshot. Choose optional model and thinking overrides before the repair prompt is sent."
           overridesHelp="Overrides apply only to this repair session before the predefined local Check diagnostics prompt. App Settings defaults still apply when unset."
           startLabel="Start repair session"
           startingLabel="Starting repair…"
-          onCancel={() => setShowLocalHarnessCheckRepairSession(false)}
-          onStart={startLocalHarnessCheckRepairPiSession}
+          onCancel={piSessionLaunchActions.localCheckRepairDialog.cancel}
+          onStart={piSessionLaunchActions.localCheckRepairDialog.start}
         />
       ) : null}
     </section>
