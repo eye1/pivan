@@ -24,6 +24,14 @@ Then kill + restart `npx tauri dev`.
 
 **Fix:** Same as blank window — delete `.vite` cache and restart.
 
+## Local-full root isolation from GUI Pi sessions
+
+**Symptom:** `npm run ci:local-full` appears to fail in Rust temp-workspace tests only when launched from a GUI Pi session with `PIVAN_WORKSPACE_ROOT`, `PIVAN_REPOSITORIES_ROOT`, or `PIVAN_WORKTREE_ROOT` exported.
+
+**Current contract:** The canonical command is still `npm run ci:local-full`. `scripts/local-full-ci.sh` unsets the Pivan root variables for frontend tests, portable harness tests, Rust tests, frontend coverage, and Rust coverage so validation does not inspect or depend on the operator's live workspace/repository/worktree roots.
+
+**Fix pattern:** Do not document a caller-side `env -u PIVAN_WORKSPACE_ROOT -u PIVAN_REPOSITORIES_ROOT -u PIVAN_WORKTREE_ROOT npm run ci:local-full` wrapper as the normal path. Treat manual unsetting only as a diagnostic comparison. First confirm the branch includes T690-era local-full sanitation and rerun the targeted failing test under task-local sentinel roots; if the canonical command still fails from current source, fix the local-full/test/root-resolution owner instead of requiring every caller to scrub their environment.
+
 ## Input typing freezes / action storm
 
 **Symptom:** Short UI freezes while typing or while task files are changing; state log shows repeated file-watcher, cockpit refresh, or git status actions.
