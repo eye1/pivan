@@ -63,9 +63,7 @@ function buildDiagnosticSummary(
     `Runtime: ${info.os}/${info.arch} pid ${info.pid}`,
     `Pi runtime: ${info.piRuntime.activeSource}`,
     `Bundled Pi: ${valueOrDash(info.piRuntime.bundled.version)} at ${valueOrDash(info.piRuntime.bundled.path)}`,
-    `System Pi: ${valueOrDash(info.piRuntime.system.version)} at ${valueOrDash(info.piRuntime.system.path)}`,
     `Node: ${valueOrDash(info.piRuntime.node.version)} at ${valueOrDash(info.piRuntime.node.path)}`,
-    `npm role: ${info.piRuntime.npmRole}`,
     ...startupWarningLines,
   ].join("\n");
 }
@@ -266,24 +264,12 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
               </dd>
             </div>
             <div className="about-grid-span">
-              <dt>System Pi</dt>
-              <dd>
-                {aboutInfo
-                  ? `${valueOrDash(aboutInfo.piRuntime.system.version)} · ${valueOrDash(aboutInfo.piRuntime.system.path)}`
-                  : "Loading…"}
-              </dd>
-            </div>
-            <div className="about-grid-span">
               <dt>External Node</dt>
               <dd>
                 {aboutInfo
                   ? `${valueOrDash(aboutInfo.piRuntime.node.version)} · ${valueOrDash(aboutInfo.piRuntime.node.path)}`
                   : "Loading…"}
               </dd>
-            </div>
-            <div className="about-grid-span">
-              <dt>npm role</dt>
-              <dd>{aboutInfo ? aboutInfo.piRuntime.npmRole : "Loading…"}</dd>
             </div>
           </dl>
         </section>
