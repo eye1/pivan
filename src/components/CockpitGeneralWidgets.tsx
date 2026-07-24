@@ -466,7 +466,7 @@ export function CockpitGeneralWidgets({
                         {load.readCount} read{load.readCount === 1 ? "" : "s"}
                       </span>{" "}
                       <span className="cockpit-read-file-meta-separator">·</span>{" "}
-                      <span className="cockpit-read-file-meta-part">{load.size.label}</span>
+                      <span className="task-cockpit-result-size-badge">{load.size.label}</span>
                     </span>
                   </article>
                 ))}

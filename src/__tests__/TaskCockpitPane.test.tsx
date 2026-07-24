@@ -1557,7 +1557,10 @@ describe("TaskCockpitPane — with data", () => {
       expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-path")).toBeTruthy();
       expect(
         row.querySelectorAll(".cockpit-read-file-meta .cockpit-read-file-meta-part"),
-      ).toHaveLength(3);
+      ).toHaveLength(2);
+      expect(
+        row.querySelector(".cockpit-read-file-meta .task-cockpit-result-size-badge"),
+      ).toBeTruthy();
     });
     expect(document.querySelector(".task-cockpit-skills-widget")?.textContent).not.toContain(
       "chars",
