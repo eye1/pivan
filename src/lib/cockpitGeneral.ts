@@ -82,6 +82,8 @@ interface ToolUseSnapshot {
   input: unknown;
   path: string | null;
   ts: number;
+  inputSummary?: string;
+  inputDetail?: string;
 }
 
 const ROW_DETAIL_PREVIEW_CHARS = 2_000;
@@ -240,6 +242,60 @@ function compactToolName(entry: Extract<PiRpcActivityEntry, { type: "compact" }>
   return "tool";
 }
 
+function compactToolInputDetail(
+  entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
+): string | undefined {
+  const detail = entry.detail?.trim();
+  return detail ? detail : undefined;
+}
+
+function toolUseInputSummary(
+  name: string,
+  input: unknown,
+  toolUse: ToolUseSnapshot | null,
+): string {
+  return toolUse?.inputSummary ?? toolInputSummary(name, input);
+}
+
+function toolUseInputDetail(name: string, input: unknown, toolUse: ToolUseSnapshot | null): string {
+  return toolUse?.inputDetail ?? toolInputDetail(name, input);
+}
+
+function resolveToolUse(
+  toolUses: Map<string, ToolUseSnapshot>,
+  streamingToolInputs: Map<string, ToolUseSnapshot>,
+  toolUseId: string,
+): ToolUseSnapshot | null {
+  const toolUse = toolUses.get(toolUseId);
+  if (toolUse?.input !== undefined) return toolUse;
+  const streamingToolUse = streamingToolInputs.get(toolUseId);
+  if (streamingToolUse?.input !== undefined) return streamingToolUse;
+  return toolUse ?? streamingToolUse ?? null;
+}
+
+function recordCompactToolUse(
+  toolUses: Map<string, ToolUseSnapshot>,
+  entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
+): void {
+  if (!entry.toolUseId) return;
+  const existing = toolUses.get(entry.toolUseId);
+  if (existing?.input !== undefined) return;
+  const detail = compactToolInputDetail(entry);
+  toolUses.set(entry.toolUseId, {
+    id: entry.toolUseId,
+    name: compactToolName(entry),
+    input: undefined,
+    path: entry.filePath ?? null,
+    ts: entry.ts,
+    ...(detail
+      ? {
+          inputSummary: truncatePreview(detail, 120),
+          inputDetail: truncateDetail(detail),
+        }
+      : {}),
+  });
+}
+
 function fileNameFromPath(path: string): string {
   const parts = path.split(/[\\/]+/).filter(Boolean);
   return parts[parts.length - 1] ?? path;
@@ -308,8 +364,8 @@ function rowFromToolResult(
     name,
     kind: toolCategoryLabel(name, input),
     input,
-    inputSummary: toolInputSummary(name, input),
-    inputDetail: toolInputDetail(name, input),
+    inputSummary: toolUseInputSummary(name, input, toolUse),
+    inputDetail: toolUseInputDetail(name, input, toolUse),
     filePath,
     bytes,
     sizeLabel: formatBytes(bytes),
@@ -341,8 +397,8 @@ function rowFromDurationResult(
     name,
     kind: toolCategoryLabel(name, input),
     input,
-    inputSummary: toolInputSummary(name, input),
-    inputDetail: toolInputDetail(name, input),
+    inputSummary: toolUseInputSummary(name, input, toolUse),
+    inputDetail: toolUseInputDetail(name, input, toolUse),
     filePath,
     durationMs,
     durationLabel: formatDuration(durationMs),
@@ -371,8 +427,8 @@ function rowFromCompactDurationResult(
     name,
     kind: toolCategoryLabel(name, input),
     input,
-    inputSummary: filePath ?? toolInputSummary(name, input),
-    inputDetail: toolInputDetail(name, input),
+    inputSummary: filePath ?? toolUseInputSummary(name, input, toolUse),
+    inputDetail: toolUseInputDetail(name, input, toolUse),
     filePath,
     durationMs,
     durationLabel: formatDuration(durationMs),
@@ -402,8 +458,8 @@ function rowFromCompactResult(
     name,
     kind: toolCategoryLabel(name, input),
     input,
-    inputSummary: filePath ?? toolInputSummary(name, input),
-    inputDetail: toolInputDetail(name, input),
+    inputSummary: filePath ?? toolUseInputSummary(name, input, toolUse),
+    inputDetail: toolUseInputDetail(name, input, toolUse),
     filePath,
     bytes,
     sizeLabel: formatBytes(bytes),
@@ -470,13 +526,7 @@ export function deriveLongestLastingToolCalls(
     }
 
     if (entry.type === "compact" && entry.originalType === "tool-use" && entry.toolUseId) {
-      toolUses.set(entry.toolUseId, {
-        id: entry.toolUseId,
-        name: compactToolName(entry),
-        input: undefined,
-        path: entry.filePath ?? null,
-        ts: entry.ts,
-      });
+      recordCompactToolUse(toolUses, entry);
       continue;
     }
 
@@ -493,8 +543,7 @@ export function deriveLongestLastingToolCalls(
     }
 
     if (entry.type === "tool-result") {
-      const toolUse =
-        toolUses.get(entry.toolUseId) ?? streamingToolInputs.get(entry.toolUseId) ?? null;
+      const toolUse = resolveToolUse(toolUses, streamingToolInputs, entry.toolUseId);
       const row = rowFromDurationResult(entry, toolUse);
       if (row) rows.push(row);
       continue;
@@ -504,9 +553,7 @@ export function deriveLongestLastingToolCalls(
       const hydratedToolUseId =
         entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry.toolUseId : undefined;
       const toolUseId = entry.toolUseId ?? hydratedToolUseId;
-      const toolUse = toolUseId
-        ? (toolUses.get(toolUseId) ?? streamingToolInputs.get(toolUseId) ?? null)
-        : null;
+      const toolUse = toolUseId ? resolveToolUse(toolUses, streamingToolInputs, toolUseId) : null;
       const row = rowFromCompactDurationResult(entry, toolUse);
       if (row) rows.push(row);
     }
@@ -549,13 +596,7 @@ export function deriveLargestExactToolResults(
     }
 
     if (entry.type === "compact" && entry.originalType === "tool-use" && entry.toolUseId) {
-      toolUses.set(entry.toolUseId, {
-        id: entry.toolUseId,
-        name: compactToolName(entry),
-        input: undefined,
-        path: entry.filePath ?? null,
-        ts: entry.ts,
-      });
+      recordCompactToolUse(toolUses, entry);
       continue;
     }
 
@@ -572,8 +613,7 @@ export function deriveLargestExactToolResults(
     }
 
     if (entry.type === "tool-result") {
-      const toolUse =
-        toolUses.get(entry.toolUseId) ?? streamingToolInputs.get(entry.toolUseId) ?? null;
+      const toolUse = resolveToolUse(toolUses, streamingToolInputs, entry.toolUseId);
       const row = rowFromToolResult(entry, toolUse);
       if (!row && isReadToolResult(entry.toolName ?? toolUse?.name)) continue;
       completedResultCount += 1;
@@ -586,9 +626,7 @@ export function deriveLargestExactToolResults(
       const hydratedToolUseId =
         entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry.toolUseId : undefined;
       const toolUseId = entry.toolUseId ?? hydratedToolUseId;
-      const toolUse = toolUseId
-        ? (toolUses.get(toolUseId) ?? streamingToolInputs.get(toolUseId) ?? null)
-        : null;
+      const toolUse = toolUseId ? resolveToolUse(toolUses, streamingToolInputs, toolUseId) : null;
       const compactName =
         entry.hydratedEntry?.type === "tool-result"
           ? (entry.hydratedEntry.toolName ?? toolUse?.name ?? compactToolName(entry))
@@ -659,13 +697,7 @@ export function deriveLargestExactFileReads(
     }
 
     if (entry.type === "compact" && entry.originalType === "tool-use" && entry.toolUseId) {
-      toolUses.set(entry.toolUseId, {
-        id: entry.toolUseId,
-        name: compactToolName(entry),
-        input: undefined,
-        path: entry.filePath ?? null,
-        ts: entry.ts,
-      });
+      recordCompactToolUse(toolUses, entry);
       continue;
     }
 
@@ -682,8 +714,7 @@ export function deriveLargestExactFileReads(
     }
 
     if (entry.type === "tool-result") {
-      const toolUse =
-        toolUses.get(entry.toolUseId) ?? streamingToolInputs.get(entry.toolUseId) ?? null;
+      const toolUse = resolveToolUse(toolUses, streamingToolInputs, entry.toolUseId);
       const name = entry.toolName ?? toolUse?.name ?? null;
       if (!isReadToolResult(name) || entry.isError) continue;
       const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(toolUse?.input) ?? null;
@@ -698,9 +729,7 @@ export function deriveLargestExactFileReads(
     if (entry.type === "compact" && entry.originalType === "tool-result") {
       const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
       const toolUseId = entry.toolUseId ?? hydrated?.toolUseId;
-      const toolUse = toolUseId
-        ? (toolUses.get(toolUseId) ?? streamingToolInputs.get(toolUseId) ?? null)
-        : null;
+      const toolUse = toolUseId ? resolveToolUse(toolUses, streamingToolInputs, toolUseId) : null;
       const name = hydrated?.toolName ?? toolUse?.name ?? compactToolName(entry);
       if (!isReadToolResult(name) || (hydrated?.isError ?? Boolean(entry.isError))) continue;
       const filePath =

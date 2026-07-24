@@ -167,6 +167,45 @@ describe("deriveLongestLastingToolCalls", () => {
     expect(result.rows).toHaveLength(0);
   });
 
+  it("recovers compacted bash command detail for duration ranking", () => {
+    const command = "npm run ci:local-full -- --dry-run";
+    const olderToolUse: PiRpcActivityEntry = {
+      type: "tool-use",
+      id: "old-slow",
+      name: "bash",
+      input: { command },
+      ts: 1,
+    };
+    const olderResult: PiRpcActivityEntry = {
+      type: "tool-result",
+      toolUseId: "old-slow",
+      toolName: "bash",
+      content: "slow output",
+      isError: false,
+      durationMs: 12_345,
+      ts: 2,
+    };
+    const filler: PiRpcActivityEntry[] = Array.from({ length: 220 }, (_, index) => ({
+      type: "text" as const,
+      delta: `message ${index}`,
+      ts: 3 + index,
+    }));
+    const compacted = trimAndCompactActivity([olderToolUse, olderResult, ...filler]);
+
+    expect(compacted[0]).toMatchObject({ type: "compact", detail: command });
+    const result = deriveLongestLastingToolCalls(compacted);
+
+    expect(result.rows[0]).toEqual(
+      expect.objectContaining({
+        name: "bash",
+        inputSummary: command,
+        inputDetail: command,
+        durationMs: 12_345,
+      }),
+    );
+    expect(result.rows[0].inputSummary).not.toBe("shell command");
+  });
+
   it("keeps compacted tool-result duration metadata available for duration ranking", () => {
     const olderLongest = {
       type: "tool-result" as const,
@@ -337,6 +376,128 @@ describe("deriveLargestExactToolResults", () => {
     expect(result.rows.some((row) => row.id.includes("compact-exact"))).toBe(true);
     expect(result.rows.some((row) => row.id.includes("compact-unsized"))).toBe(false);
     expect(result.unavailableResultCount).toBe(1);
+  });
+
+  it("recovers compacted bash command detail for largest exact results", () => {
+    const command = "npm test -- --run src/__tests__/cockpitGeneral.test.ts";
+    const olderToolUse: PiRpcActivityEntry = {
+      type: "tool-use",
+      id: "old-largest",
+      name: "bash",
+      input: { command },
+      ts: 1,
+    };
+    const olderResult: PiRpcActivityEntry = {
+      type: "tool-result",
+      toolUseId: "old-largest",
+      toolName: "bash",
+      content: "x".repeat(5000),
+      isError: false,
+      ts: 2,
+    };
+    const filler: PiRpcActivityEntry[] = Array.from({ length: 220 }, (_, index) => ({
+      type: "text" as const,
+      delta: `message ${index}`,
+      ts: 3 + index,
+    }));
+    const compacted = trimAndCompactActivity([olderToolUse, olderResult, ...filler]);
+
+    expect(compacted[0]).toMatchObject({ type: "compact", detail: command });
+    const result = deriveLargestExactToolResults(compacted);
+
+    expect(result.rows[0]).toEqual(
+      expect.objectContaining({
+        name: "bash",
+        inputSummary: command,
+        inputDetail: command,
+        bytes: 5000,
+      }),
+    );
+    expect(result.rows[0].inputDetail).not.toBe("shell command");
+  });
+
+  it("keeps full tool-use input ahead of streaming or compact fallbacks", () => {
+    const fullCommand = "npm run ci:local-full";
+    const compactCommand = "old compact command";
+    const streamingCommand = "streaming command";
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "same-tool",
+        name: "bash",
+        partialArgs: JSON.stringify({ command: streamingCommand }),
+        ts: 1,
+      },
+      {
+        type: "tool-use",
+        id: "same-tool",
+        name: "bash",
+        input: { command: fullCommand },
+        ts: 2,
+      },
+      {
+        type: "compact",
+        id: "tool-use:same-tool",
+        title: "Tool: bash",
+        detail: compactCommand,
+        meta: "input 99 chars",
+        originalType: "tool-use",
+        ts: 3,
+        toolUseId: "same-tool",
+        toolName: "bash",
+      },
+      {
+        type: "tool-result",
+        toolUseId: "same-tool",
+        toolName: "bash",
+        content: "x".repeat(5000),
+        isError: false,
+        ts: 4,
+      },
+    ];
+
+    const result = deriveLargestExactToolResults(log);
+
+    expect(result.rows[0].inputSummary).toBe(fullCommand);
+    expect(result.rows[0].inputDetail).toBe(fullCommand);
+  });
+
+  it("keeps streaming input ahead of compact fallbacks when full tool-use is unavailable", () => {
+    const compactCommand = "old compact command";
+    const streamingCommand = "streaming command";
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "same-tool",
+        name: "bash",
+        partialArgs: JSON.stringify({ command: streamingCommand }),
+        ts: 1,
+      },
+      {
+        type: "compact",
+        id: "tool-use:same-tool",
+        title: "Tool: bash",
+        detail: compactCommand,
+        meta: "input 99 chars",
+        originalType: "tool-use",
+        ts: 2,
+        toolUseId: "same-tool",
+        toolName: "bash",
+      },
+      {
+        type: "tool-result",
+        toolUseId: "same-tool",
+        toolName: "bash",
+        content: "x".repeat(5000),
+        isError: false,
+        ts: 3,
+      },
+    ];
+
+    const result = deriveLargestExactToolResults(log);
+
+    expect(result.rows[0].inputSummary).toBe(streamingCommand);
+    expect(result.rows[0].inputDetail).toBe(streamingCommand);
   });
 
   it("keeps session-wide top results after older non-read activity compacts", () => {

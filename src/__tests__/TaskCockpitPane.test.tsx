@@ -2113,6 +2113,80 @@ describe("TaskCockpitPane — with data", () => {
     );
   });
 
+  it("expands compacted General largest-result rows with recovered command input and result preview", () => {
+    const command = "npm run ci:local-full -- --dry-run";
+    const outputPreview = "compile output retained after compaction";
+
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              {
+                type: "compact",
+                id: "tool-use:old-bash",
+                title: "Tool: bash",
+                detail: command,
+                meta: "input 48 chars",
+                originalType: "tool-use",
+                ts: 900,
+                toolUseId: "old-bash",
+                toolName: "bash",
+              },
+              {
+                type: "compact",
+                id: "old-bash-result",
+                title: "Result: bash",
+                detail: outputPreview,
+                meta: "compacted",
+                originalType: "tool-result",
+                ts: 1000,
+                toolUseId: "old-bash",
+                toolName: "bash",
+                exactResultBytes: 4096,
+                isError: false,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    const largestToolWidget = document.querySelector(".task-cockpit-largest-results-widget");
+    expect(largestToolWidget?.textContent).toContain(command);
+    expect(largestToolWidget?.textContent).toContain(outputPreview);
+    expect(largestToolWidget?.textContent).not.toContain("shell command");
+    const row = largestToolWidget?.querySelector(".task-cockpit-tool-call") as HTMLElement;
+    expect(row).toBeTruthy();
+    fireEvent.click(row.querySelector("summary")!);
+    const details = row.querySelectorAll("pre");
+    expect(details).toHaveLength(2);
+    expect(details[0].textContent).toContain(command);
+    expect(details[0].textContent).not.toContain(outputPreview);
+    expect(details[1].textContent).toContain(outputPreview);
+  });
+
   it("shows compacted session-wide exact rows and unavailable counts in Largest tool results", () => {
     renderCockpit({
       harness: {
