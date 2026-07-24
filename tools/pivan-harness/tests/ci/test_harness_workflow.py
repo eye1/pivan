@@ -1,6 +1,8 @@
 import importlib.util
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -168,6 +170,53 @@ def test_local_full_ci_profile_matches_routine_push_ci_before_expensive_work():
     assert "Raw Tauri DMG: skipped" in build_prod
     assert "./build-prod.sh\n" in install_prod
     assert "./build-prod.sh --bundles app" not in install_prod
+
+
+def test_local_full_ci_root_isolation_helper_drops_sentinel_pivan_roots(tmp_path):
+    script = LOCAL_FULL_CI.read_text()
+    match = re.search(
+        r"^run_isolated_pivan_root_tests\(\) \{\n.*?^\}",
+        script,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert match, "missing run_isolated_pivan_root_tests function"
+
+    sentinel_workspace = tmp_path / "sentinel-workspace"
+    sentinel_repositories = tmp_path / "sentinel-repositories"
+    sentinel_worktrees = tmp_path / "sentinel-worktrees"
+    for path in (sentinel_workspace, sentinel_repositories, sentinel_worktrees):
+        path.mkdir()
+
+    probe = tmp_path / "probe-root-isolation.sh"
+    probe.write_text(
+        f"""#!/bin/bash
+set -e
+{match.group(0)}
+run_isolated_pivan_root_tests /bin/bash <<'CHILD'
+set -e
+if [ "${{PIVAN_WORKSPACE_ROOT+x}}" = x ]; then
+  echo "PIVAN_WORKSPACE_ROOT leaked into isolated local-full child" >&2
+  exit 11
+fi
+if [ "${{PIVAN_REPOSITORIES_ROOT+x}}" = x ]; then
+  echo "PIVAN_REPOSITORIES_ROOT leaked into isolated local-full child" >&2
+  exit 12
+fi
+if [ "${{PIVAN_WORKTREE_ROOT+x}}" = x ]; then
+  echo "PIVAN_WORKTREE_ROOT leaked into isolated local-full child" >&2
+  exit 13
+fi
+CHILD
+"""
+    )
+
+    env = {
+        **os.environ,
+        "PIVAN_WORKSPACE_ROOT": str(sentinel_workspace),
+        "PIVAN_REPOSITORIES_ROOT": str(sentinel_repositories),
+        "PIVAN_WORKTREE_ROOT": str(sentinel_worktrees),
+    }
+    subprocess.run(["/bin/bash", str(probe)], check=True, env=env)
 
 
 def test_local_full_ci_applicability_rule():
