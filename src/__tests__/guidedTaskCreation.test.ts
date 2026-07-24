@@ -97,6 +97,28 @@ function expectTechnicalSpecGuidance(prompt: string) {
   expect(prompt).toContain("scope, acceptance, public behavior not already authorized");
 }
 
+function expectRefactoringEngineeringPrereads(prompt: string) {
+  expect(prompt).toContain("Category-specific analysis: improve code abstraction/refactoring");
+  expect(prompt).toContain("Before proposing scope or drafting the ticket");
+  expect(prompt).toContain(
+    "explicitly read `.agents/skills/clean-code/SKILL.md` and `.agents/skills/delivery-engineering/SKILL.md` with the read tool",
+  );
+  expect(prompt).toContain("refactoring task-type requirement");
+  expect(prompt).toContain("not a universal existing-epic creation baseline");
+  expect(prompt).toContain("For the finalized refactoring task packet");
+  expect(prompt).toContain("make the later-coder prereads explicit");
+  expect(prompt).toContain("checklist.md and applicable tech-spec.md");
+  expect(prompt).toContain("before implementation/refactoring edits");
+}
+
+function expectNoRefactoringEngineeringPrereads(prompt: string) {
+  expect(prompt).not.toContain("refactoring task-type requirement");
+  expect(prompt).not.toContain("not a universal existing-epic creation baseline");
+  expect(prompt).not.toContain("For the finalized refactoring task packet");
+  expect(prompt).not.toContain("make the later-coder prereads explicit");
+  expect(prompt).not.toContain("before implementation/refactoring edits");
+}
+
 const workspace: WorkspaceSummary = {
   root: "/workspace",
   repos: [],
@@ -418,6 +440,49 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("Friction lookback:");
   });
 
+  it("builds refactoring prompt guidance with category-specific engineering skill prereads", () => {
+    const prompt = buildGuidedCreateTaskPrompt({
+      workspace,
+      intake: {
+        idea: "Improve repeated guided task prompt construction without behavior changes.",
+        category: "improve-code-abstraction-refactoring",
+        target: { mode: "existing", epicId: "E0007" },
+      },
+    });
+
+    expect(prompt).toContain("Task template: improve code abstraction/refactoring");
+    expect(prompt).toContain("Inspect code hotspots, ownership boundaries, and architecture docs");
+    expect(prompt).toContain("behavior-preserving");
+    expect(prompt).toContain("specific abstraction boundary or repeated pattern");
+    expectRefactoringEngineeringPrereads(prompt);
+  });
+
+  it("does not broaden non-refactoring existing-epic templates into refactoring engineering prereads", () => {
+    const categories: GuidedCreateTaskIntake["category"][] = [
+      "general",
+      "friction-scan",
+      "increase-test-coverage",
+      "improve-documentation",
+    ];
+
+    for (const category of categories) {
+      const prompt = buildGuidedCreateTaskPrompt({
+        workspace,
+        intake: {
+          idea: `Create a ${category} follow-up task.`,
+          category,
+          frictionLookbackSessions: category === "friction-scan" ? 10 : undefined,
+          target: { mode: "existing", epicId: "E0007" },
+        },
+      });
+
+      expect(prompt).toContain(
+        "Creating a task in an existing epic does not itself trigger either new-epic read",
+      );
+      expectNoRefactoringEngineeringPrereads(prompt);
+    }
+  });
+
   it("builds documentation-improvement prompt guidance with compact docs principles", () => {
     const prompt = buildGuidedCreateTaskPrompt({
       workspace,
@@ -478,6 +543,7 @@ describe("guided task creation prompt", () => {
 
     expect(prompt).toContain("Task template: improve code abstraction/refactoring");
     expect(prompt).toContain("behavior-preserving");
+    expectRefactoringEngineeringPrereads(prompt);
     expect(prompt).toContain("New epic intent");
     expect(prompt).toContain("Proposed epic name: Automation research");
     expect(prompt).toContain("the GUI does not directly create new epics");
