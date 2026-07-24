@@ -16,6 +16,7 @@ import {
   type PiSessionOverrides,
   type PiSessionOverridesFieldsetHandle,
 } from "./PiSessionOverridesFieldset";
+import { FilterableSingleSelectField } from "./FilterableSingleSelectField";
 
 export type NewPiSessionModeDialogStart = {
   mode: NewPiSessionMode;
@@ -31,6 +32,29 @@ const MODE_LABELS: Record<NewPiSessionMode, string> = {
   "epic-assistant": "Epic assistant",
   "create-task": "Create task",
 };
+
+type TaskTypeOption = {
+  id: GuidedCreateTaskTemplateId;
+  label: string;
+  description: string;
+  filterText: string;
+};
+
+const GENERAL_TASK_TYPE_OPTION: TaskTypeOption = {
+  id: "general",
+  label: "General task (no template)",
+  description:
+    "Use the standard guided task flow for any ticket that does not fit a quick template.",
+  filterText: "general General task no template standard guided task flow",
+};
+
+function formatEpicPickerLabel(epic: EpicSummary): string {
+  return `${epic.id} — ${epic.slug}`;
+}
+
+function getEpicPickerFilterText(epic: EpicSummary): string {
+  return `${epic.id} ${epic.slug} ${epic.path} ${epic.statusText ?? ""}`;
+}
 
 export function NewPiSessionModeDialog({
   workspace,
@@ -70,6 +94,20 @@ export function NewPiSessionModeDialog({
 
   useModalEscapeClose(onCancel);
 
+  const taskTypeOptions = useMemo<TaskTypeOption[]>(
+    () => [
+      GENERAL_TASK_TYPE_OPTION,
+      ...GUIDED_CREATE_TASK_CATEGORIES.map((category) => ({
+        id: category.id,
+        label: category.label,
+        description: category.description,
+        filterText: `${category.id} ${category.label} ${category.description}`,
+      })),
+    ],
+    [],
+  );
+  const selectedTaskTypeOption =
+    taskTypeOptions.find((option) => option.id === createTaskCategory) ?? GENERAL_TASK_TYPE_OPTION;
   const selectedEpic = epics.find((epic) => epic.id === assistantEpicId) ?? null;
   const epicRequiredError =
     mode === "epic-assistant" && !selectedEpic
@@ -259,22 +297,19 @@ export function NewPiSessionModeDialog({
         </fieldset>
 
         {mode === "epic-assistant" ? (
-          <label className="modal-label">
-            Epic
-            <select
-              className="modal-input"
-              value={assistantEpicId}
-              onChange={(event) => setAssistantEpicId(event.target.value)}
-              disabled={starting || epics.length === 0}
-            >
-              <option value="">Choose an epic…</option>
-              {epics.map((epic) => (
-                <option key={epic.path} value={epic.id}>
-                  {epic.id} — {epic.slug}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FilterableSingleSelectField<EpicSummary>
+            label="Epic"
+            items={epics}
+            selectedKey={assistantEpicId}
+            getKey={(epic) => epic.id}
+            getLabel={formatEpicPickerLabel}
+            getFilterText={getEpicPickerFilterText}
+            onChange={(epic) => setAssistantEpicId(epic.id)}
+            disabled={starting || epics.length === 0}
+            placeholder="Search by epic ID or slug…"
+            emptyText="No epics are available."
+            noMatchesText="No epics match the current filter."
+          />
         ) : null}
 
         {mode === "create-task" ? (
@@ -284,31 +319,20 @@ export function NewPiSessionModeDialog({
               creating any task ticket.
             </p>
 
-            <label className="modal-label" htmlFor="guided-task-category">
-              Task type
-              <select
-                id="guided-task-category"
-                className="modal-input"
-                value={createTaskCategory}
-                onChange={(event) =>
-                  setCreateTaskCategory(event.target.value as GuidedCreateTaskTemplateId)
-                }
-                disabled={starting}
-              >
-                <option value="general">General task (no template)</option>
-                {GUIDED_CREATE_TASK_CATEGORIES.map((quickCategory) => (
-                  <option key={quickCategory.id} value={quickCategory.id}>
-                    {quickCategory.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <FilterableSingleSelectField<TaskTypeOption>
+              label="Task type"
+              items={taskTypeOptions}
+              selectedKey={createTaskCategory}
+              getKey={(option) => option.id}
+              getLabel={(option) => option.label}
+              getFilterText={(option) => option.filterText}
+              onChange={(option) => setCreateTaskCategory(option.id)}
+              disabled={starting}
+              placeholder="Search by task type or ID…"
+              noMatchesText="No task types match the current filter."
+            />
             <p className="modal-help-text guided-create-task-category-help">
-              {createTaskCategory === "general"
-                ? "Use the standard guided task flow for any ticket that does not fit a quick template."
-                : (GUIDED_CREATE_TASK_CATEGORIES.find(
-                    (quickCategory) => quickCategory.id === createTaskCategory,
-                  )?.description ?? "")}
+              {selectedTaskTypeOption.description}
             </p>
 
             {createTaskCategory === "friction-scan" ? (
@@ -331,22 +355,19 @@ export function NewPiSessionModeDialog({
             ) : null}
 
             {targetMode === "existing" ? (
-              <label className="modal-label">
-                Epic
-                <select
-                  className="modal-input"
-                  value={createTaskEpicId}
-                  onChange={(event) => setCreateTaskEpicId(event.target.value)}
-                  disabled={!workspace || starting}
-                >
-                  <option value="">Choose an epic…</option>
-                  {workspace?.epics.map((epic) => (
-                    <option key={epic.path} value={epic.id}>
-                      {epic.id} — {epic.slug}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <FilterableSingleSelectField<EpicSummary>
+                label="Epic"
+                items={epics}
+                selectedKey={createTaskEpicId}
+                getKey={(epic) => epic.id}
+                getLabel={formatEpicPickerLabel}
+                getFilterText={getEpicPickerFilterText}
+                onChange={(epic) => setCreateTaskEpicId(epic.id)}
+                disabled={!workspace || starting || epics.length === 0}
+                placeholder="Search by epic ID or slug…"
+                emptyText="No epics are available."
+                noMatchesText="No epics match the current filter."
+              />
             ) : null}
 
             <label className="modal-label" htmlFor="guided-task-idea">
