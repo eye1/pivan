@@ -143,8 +143,6 @@ export function usePiHarnessInputController({
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent) => {
-      if (autocomplete.handleAutocompleteKeyDown(event, handleSend, setInputText)) return;
-
       if (event.key === "ArrowUp" && inputText.trim() === "" && lastSentInputRef.current) {
         event.preventDefault();
         setInputText(lastSentInputRef.current);
@@ -156,6 +154,8 @@ export function usePiHarnessInputController({
         });
         return;
       }
+
+      if (autocomplete.handleAutocompleteKeyDown(event, handleSend, setInputText)) return;
       if (event.key.toLowerCase() === "c" && event.ctrlKey && !event.metaKey && !event.altKey) {
         const target = event.currentTarget as HTMLTextAreaElement;
         const hasInputSelection = target.selectionStart !== target.selectionEnd;

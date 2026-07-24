@@ -9,7 +9,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
 import { flushAnimationFrames, installResizeObserverMock, renderWithProviders } from "./test-utils";
 import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories";
-import { textReceived } from "../store/slices/piRpcSlice";
+import { textReceived, turnIdle } from "../store/slices/piRpcSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 
@@ -682,16 +682,26 @@ describe("PiHarnessPanel — input behavior", () => {
     expect(secondDraftHandler).toHaveBeenCalledWith("kept outside listeners");
   });
 
-  it("recalls the last sent command with ArrowUp when the entry is empty", () => {
-    renderPanel();
+  it("recalls the last sent message with ArrowUp for edit and resend", () => {
+    const { store } = renderPanel();
     const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
 
-    fireEvent.change(textarea, { target: { value: "/help" } });
+    fireEvent.change(textarea, { target: { value: "repeat this" } });
     fireEvent.keyDown(textarea, { key: "Enter" });
     expect(textarea.value).toBe("");
 
+    act(() => {
+      store.dispatch(turnIdle("s1"));
+    });
     fireEvent.keyDown(textarea, { key: "ArrowUp" });
-    expect(textarea.value).toBe("/help");
+    expect(textarea.value).toBe("repeat this");
+
+    fireEvent.change(textarea, { target: { value: "repeat this again" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    expect(mockSendInput).toHaveBeenNthCalledWith(1, "s1", "repeat this");
+    expect(mockSendInput).toHaveBeenNthCalledWith(2, "s1", "repeat this again");
+    expect(textarea.value).toBe("");
   });
 
   it("clears entry text on Ctrl+C when no selection or running turn exists", () => {
