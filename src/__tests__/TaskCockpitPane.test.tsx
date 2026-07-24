@@ -958,9 +958,126 @@ describe("TaskCockpitPane — with data", () => {
       "File reads exist, but none are 2 KB or larger with exact size data.",
     );
 
+    expect(screen.getByLabelText("Longest lasting tool call totals").textContent).toContain(
+      "0 of 1 timed shown",
+    );
+    expect(screen.getByLabelText("Largest tool result totals").textContent).toContain(
+      "0 of 2 exact shown",
+    );
+    expect(screen.getByLabelText("Largest tool result totals").textContent).toContain("Total 3 B");
+    expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
+      "0 of 1 exact shown",
+    );
+    expect(screen.getByLabelText("Largest files read totals").textContent).toContain("Total 10 B");
+    expect(toolResultsWidget?.querySelector(".task-cockpit-tool-call")).toBeNull();
+    expect(filesReadWidget?.querySelector(".cockpit-read-file-row")).toBeNull();
+
     // Skills & commands read and Failed tool calls should still render
     expect(screen.getByText("Skills & commands read")).toBeTruthy();
     expect(screen.getByText("Failed tool calls")).toBeTruthy();
+  });
+
+  it("renders mixed threshold totals from all eligible General widget records", () => {
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              {
+                type: "tool-result",
+                toolUseId: "short-tool",
+                toolName: "bash",
+                content: "short",
+                isError: false,
+                durationMs: 4999,
+                ts: 100,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "slow-tool",
+                toolName: "bash",
+                content: "x".repeat(4096),
+                isError: false,
+                durationMs: 5000,
+                ts: 200,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "tiny-result",
+                toolName: "write",
+                content: "x",
+                isError: false,
+                ts: 300,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "small-read",
+                toolName: "read",
+                filePath: "/ws/small.txt",
+                content: "",
+                isError: false,
+                readSize: { lines: 1, chars: 1000, bytes: 1500, label: "1 line" },
+                ts: 400,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "large-read",
+                toolName: "read",
+                filePath: "/ws/large.txt",
+                content: "",
+                isError: false,
+                readSize: { lines: 1, chars: 3000, bytes: 3000, label: "1 line" },
+                ts: 500,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    const longestTotals = screen.getByLabelText("Longest lasting tool call totals").textContent;
+    expect(longestTotals).toContain("1 of 2 timed shown");
+    expect(
+      document.querySelectorAll(".task-cockpit-longest-tools-widget .task-cockpit-tool-call"),
+    ).toHaveLength(1);
+
+    const largestToolTotals = screen.getByLabelText("Largest tool result totals").textContent;
+    expect(largestToolTotals).toContain("1 of 3 exact shown");
+    expect(largestToolTotals).toContain("Total 4.0 KB");
+    expect(
+      document.querySelectorAll(".task-cockpit-largest-results-widget .task-cockpit-tool-call"),
+    ).toHaveLength(1);
+
+    const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
+    expect(largestFilesTotals).toContain("1 of 2 exact shown");
+    expect(largestFilesTotals).toContain("Total 4.4 KB");
+    const fileRows = document.querySelectorAll(
+      ".task-cockpit-largest-files-widget .cockpit-read-file-row",
+    );
+    expect(fileRows).toHaveLength(1);
+    expect(fileRows[0].textContent).toContain("large.txt");
+    expect(fileRows[0].textContent).not.toContain("small.txt");
   });
 
   it("renders the four-quadrant General widgets", () => {

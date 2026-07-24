@@ -129,8 +129,7 @@ export function CockpitGeneralWidgets({
               <div>
                 <h3>Longest lasting tool calls</h3>
                 <p>
-                  {longestToolCalls.eligibleDurationCount === 0 &&
-                  longestToolCalls.belowThresholdDurationCount === 0
+                  {longestToolCalls.eligibleDurationCount === 0
                     ? "Completed Pi RPC tool calls appear here once reliable duration data is available."
                     : "Session-wide top 10 completed Pi RPC tool calls lasting 5s or longer, ranked by reliable elapsed time."}
                 </p>
@@ -144,12 +143,11 @@ export function CockpitGeneralWidgets({
                 </div>
               ) : null}
             </div>
-            {longestToolCalls.eligibleDurationCount === 0 &&
-            longestToolCalls.belowThresholdDurationCount === 0 ? (
+            {longestToolCalls.eligibleDurationCount === 0 ? (
               <div className="cockpit-read-files-empty">
                 No completed tool calls with reliable durations captured for this Pi session.
               </div>
-            ) : longestToolCalls.eligibleDurationCount === 0 ? (
+            ) : longestToolCalls.rows.length === 0 ? (
               <div className="cockpit-read-files-empty">
                 Tool calls completed, but none lasted 5s or longer.
               </div>
@@ -235,12 +233,11 @@ export function CockpitGeneralWidgets({
               <div className="cockpit-read-files-empty">
                 No non-read tool results captured for this Pi session.
               </div>
-            ) : largestToolResults.exactResultCount === 0 &&
-              largestToolResults.belowThresholdExactResultCount === 0 ? (
+            ) : largestToolResults.exactResultCount === 0 ? (
               <div className="cockpit-read-files-empty">
                 Tool results exist, but none have exact result-size data available.
               </div>
-            ) : largestToolResults.exactResultCount === 0 ? (
+            ) : largestToolResults.rows.length === 0 ? (
               <div className="cockpit-read-files-empty">
                 Tool results exist, but none are 2 KB or larger with exact result-size data.
               </div>
@@ -380,12 +377,11 @@ export function CockpitGeneralWidgets({
               <div className="cockpit-read-files-empty">
                 No read-equivalent file results captured for this Pi session.
               </div>
-            ) : largestFileReads.exactReadCount === 0 &&
-              largestFileReads.belowThresholdExactReadCount === 0 ? (
+            ) : largestFileReads.exactReadCount === 0 ? (
               <div className="cockpit-read-files-empty">
                 File reads exist, but none have exact size data available.
               </div>
-            ) : largestFileReads.exactReadCount === 0 ? (
+            ) : largestFileReads.rows.length === 0 ? (
               <div className="cockpit-read-files-empty">
                 File reads exist, but none are 2 KB or larger with exact size data.
               </div>

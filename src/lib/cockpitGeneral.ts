@@ -521,7 +521,7 @@ export function deriveLongestLastingToolCalls(
   );
   return {
     rows: thresholdQualifying.slice(0, limit),
-    eligibleDurationCount: thresholdQualifying.length,
+    eligibleDurationCount: rows.length,
     belowThresholdDurationCount: rows.length - thresholdQualifying.length,
   };
 }
@@ -603,8 +603,8 @@ export function deriveLargestExactToolResults(
 
   rows.sort((left, right) => right.bytes - left.bytes || right.ts - left.ts);
   const thresholdQualifying = rows.filter((row) => row.bytes >= MIN_LARGEST_RESULT_BYTES);
-  const exactResultCount = thresholdQualifying.length;
-  const totalExactBytes = thresholdQualifying.reduce((total, row) => total + row.bytes, 0);
+  const exactResultCount = rows.length;
+  const totalExactBytes = rows.reduce((total, row) => total + row.bytes, 0);
   return {
     rows: thresholdQualifying.slice(0, limit),
     completedResultCount,
@@ -612,7 +612,7 @@ export function deriveLargestExactToolResults(
     unavailableResultCount,
     totalExactBytes,
     totalExactSizeLabel: formatBytes(totalExactBytes),
-    belowThresholdExactResultCount: rows.length - exactResultCount,
+    belowThresholdExactResultCount: rows.length - thresholdQualifying.length,
   };
 }
 
@@ -722,8 +722,8 @@ export function deriveLargestExactFileReads(
       right.bytes - left.bytes || right.ts - left.ts || left.filePath.localeCompare(right.filePath),
   );
   const thresholdQualifying = rows.filter((row) => row.bytes >= MIN_LARGEST_FILE_READ_BYTES);
-  const exactReadCount = thresholdQualifying.length;
-  const totalExactBytes = thresholdQualifying.reduce((total, row) => total + row.bytes, 0);
+  const exactReadCount = rows.length;
+  const totalExactBytes = rows.reduce((total, row) => total + row.bytes, 0);
   return {
     rows: thresholdQualifying.slice(0, limit),
     completedReadCount,
@@ -731,6 +731,6 @@ export function deriveLargestExactFileReads(
     unavailableReadCount,
     totalExactBytes,
     totalExactSizeLabel: formatBytes(totalExactBytes),
-    belowThresholdExactReadCount: rows.length - exactReadCount,
+    belowThresholdExactReadCount: rows.length - thresholdQualifying.length,
   };
 }
