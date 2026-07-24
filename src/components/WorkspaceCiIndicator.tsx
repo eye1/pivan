@@ -32,7 +32,6 @@ export function WorkspaceCiIndicator({
         aria-label={`${view.ariaLabel}. Click to start local Check repair.`}
         onClick={onRequestRepairSession}
       >
-        <span className="workspace-ci-indicator-dot" aria-hidden="true" />
         <span>{view.label}</span>
       </button>
     );
@@ -47,7 +46,6 @@ export function WorkspaceCiIndicator({
         aria-label={`${view.ariaLabel}. ${view.navigationTarget.label}`}
         onClick={() => void openUrl(view.navigationTarget!.url)}
       >
-        <span className="workspace-ci-indicator-dot" aria-hidden="true" />
         <span>{view.label}</span>
       </button>
     );
@@ -60,7 +58,6 @@ export function WorkspaceCiIndicator({
       role="status"
       aria-label={`${view.ariaLabel}. ${view.repairTarget ? view.repairTarget.label : "No navigation target available"}`}
     >
-      <span className="workspace-ci-indicator-dot" aria-hidden="true" />
       <span>{view.label}</span>
     </span>
   );

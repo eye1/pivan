@@ -27,10 +27,6 @@ export function RemoteCiIndicator({
       role="status"
       aria-label={view.ariaLabel}
     >
-      <span
-        className="workspace-ci-indicator-dot workspace-ci-indicator-dot--remote"
-        aria-hidden="true"
-      />
       <span>{view.label}</span>
     </span>
   );
