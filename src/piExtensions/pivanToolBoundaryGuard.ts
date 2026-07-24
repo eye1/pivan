@@ -50,6 +50,12 @@ const MACOS_SPACED_PATH_SEGMENTS = [
   "Photo Booth Library",
 ];
 const MACOS_SPACED_PATH_PATTERN = MACOS_SPACED_PATH_SEGMENTS.map(escapeRegExp).join("|");
+const PIVAN_REPOSITORIES_ROOT_DEFAULT_PATTERN = new RegExp(
+  String.raw`\$\{PIVAN_REPOSITORIES_ROOT:-(?:~|\$HOME|\$\{HOME\})/Library/Application Support/com\.pivan\.app/repositories\}(?:/[^/\s'"\`;|&)]+)*`,
+  "g",
+);
+const PIVAN_REPOSITORIES_ROOT_DEFAULT_PREFIX =
+  /^\$\{PIVAN_REPOSITORIES_ROOT:-(?:~|\$HOME|\$\{HOME\})\/Library\/Application Support\/com\.pivan\.app\/repositories\}(?=\/|$)/;
 const EMBEDDED_BASH_PATH_PATTERN = new RegExp(
   String.raw`(?:~|\$HOME|\$\{HOME\}|/Users)(?:(?:/(?:${MACOS_SPACED_PATH_PATTERN})(?=/|$|[\s,.;)]))|(?:/[^/\s'"\`;|&)]+))*`,
   "g",
@@ -145,6 +151,10 @@ export function normalizeCandidatePath(
   value = value.replace(/\\ /g, " ");
   value = value.replace(/\/$/, "");
 
+  if (roots.repositoriesRoot) {
+    value = value.replace(PIVAN_REPOSITORIES_ROOT_DEFAULT_PREFIX, roots.repositoriesRoot);
+  }
+
   const home = roots.home;
   if (home) {
     value = value.replace(/^~(?=\/|$)/, home);
@@ -214,14 +224,21 @@ function isConcreteChildOrInside(path: string, root: string, minimumSegments: nu
 function extractBashPathCandidates(command: string): string[] {
   const normalizedCommand = command.replace(/\\ /g, " ");
   const candidates: string[] = [];
+  const grepLikeSearchPatternSpans = findGrepLikeSearchPatternQuoteSpans(normalizedCommand);
   const commandWithoutQuotedText = normalizedCommand.replace(
     /(["'])(.*?)\1/gs,
-    (_full, _quote, body) => {
-      candidates.push(...extractEmbeddedBashPathCandidates(body));
-      return " ";
+    (full: string, _quote: string, body: string, offset: number) => {
+      if (!isInsideSpan(offset, offset + full.length, grepLikeSearchPatternSpans)) {
+        const pivanDefaults = extractAndScrubPivanRepoRootDefaultCandidates(body);
+        candidates.push(...pivanDefaults.candidates);
+        candidates.push(...extractEmbeddedBashPathCandidates(pivanDefaults.scrubbed));
+      }
+      return " ".repeat(full.length);
     },
   );
-  const unquoted = extractAndScrubEmbeddedBashPathCandidates(commandWithoutQuotedText);
+  const pivanDefaults = extractAndScrubPivanRepoRootDefaultCandidates(commandWithoutQuotedText);
+  candidates.push(...pivanDefaults.candidates);
+  const unquoted = extractAndScrubEmbeddedBashPathCandidates(pivanDefaults.scrubbed);
   candidates.push(...unquoted.candidates);
 
   const patterns = [
@@ -242,7 +259,20 @@ function extractAndScrubEmbeddedBashPathCandidates(value: string): {
   candidates: string[];
   scrubbed: string;
 } {
-  const spans = extractEmbeddedBashPathSpans(value);
+  return scrubSpans(value, extractEmbeddedBashPathSpans(value));
+}
+
+function extractAndScrubPivanRepoRootDefaultCandidates(value: string): {
+  candidates: string[];
+  scrubbed: string;
+} {
+  return scrubSpans(value, extractPivanRepoRootDefaultSpans(value));
+}
+
+function scrubSpans(
+  value: string,
+  spans: Array<{ candidate: string; start: number; end: number }>,
+): { candidates: string[]; scrubbed: string } {
   if (spans.length === 0) return { candidates: [], scrubbed: value };
 
   let scrubbed = "";
@@ -269,8 +299,23 @@ function extractEmbeddedBashPathSpans(value: string): Array<{
   start: number;
   end: number;
 }> {
+  return extractPatternSpans(value, EMBEDDED_BASH_PATH_PATTERN);
+}
+
+function extractPivanRepoRootDefaultSpans(value: string): Array<{
+  candidate: string;
+  start: number;
+  end: number;
+}> {
+  return extractPatternSpans(value, PIVAN_REPOSITORIES_ROOT_DEFAULT_PATTERN);
+}
+
+function extractPatternSpans(
+  value: string,
+  pattern: RegExp,
+): Array<{ candidate: string; start: number; end: number }> {
   const spans: Array<{ candidate: string; start: number; end: number }> = [];
-  for (const match of value.matchAll(EMBEDDED_BASH_PATH_PATTERN)) {
+  for (const match of value.matchAll(pattern)) {
     const raw = match[0];
     if (!raw) continue;
     const candidate = trimShellToken(raw);
@@ -279,6 +324,91 @@ function extractEmbeddedBashPathSpans(value: string): Array<{
     spans.push({ candidate, start, end: start + raw.length });
   }
   return spans;
+}
+
+function findGrepLikeSearchPatternQuoteSpans(
+  command: string,
+): Array<{ start: number; end: number }> {
+  const spans: Array<{ start: number; end: number }> = [];
+  for (const match of command.matchAll(/(?:^|[\s;|&])(?:rg|grep)(?=\s)/g)) {
+    const commandStart = (match.index ?? 0) + match[0].length;
+    const commandEnd = findCommandSegmentEnd(command, commandStart);
+    const args = parseShellTokens(command, commandStart, commandEnd);
+    let afterDoubleDash = false;
+    for (const arg of args) {
+      if (!afterDoubleDash && arg.text === "--") {
+        afterDoubleDash = true;
+        continue;
+      }
+      if (!afterDoubleDash && isGrepLikeOption(arg.text)) continue;
+      if (arg.quoteSpan) spans.push(arg.quoteSpan);
+      break;
+    }
+  }
+  return spans;
+}
+
+function findCommandSegmentEnd(command: string, start: number): number {
+  let quote: string | undefined;
+  for (let index = start; index < command.length; index += 1) {
+    const char = command[index];
+    if (quote) {
+      if (char === quote) quote = undefined;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      continue;
+    }
+    if (char === "\n" || char === ";" || char === "|" || char === "&") return index;
+  }
+  return command.length;
+}
+
+type ShellToken = {
+  text: string;
+  quoteSpan?: { start: number; end: number };
+};
+
+function parseShellTokens(command: string, start: number, end: number): ShellToken[] {
+  const tokens: ShellToken[] = [];
+  let index = start;
+  while (index < end) {
+    while (index < end && /\s/.test(command[index] ?? "")) index += 1;
+    if (index >= end) break;
+
+    const quote = command[index];
+    if (quote === "'" || quote === '"') {
+      const quoteStart = index;
+      index += 1;
+      const bodyStart = index;
+      while (index < end && command[index] !== quote) index += 1;
+      const bodyEnd = index;
+      if (index < end) index += 1;
+      tokens.push({
+        text: command.slice(bodyStart, bodyEnd),
+        quoteSpan: { start: quoteStart, end: index },
+      });
+      continue;
+    }
+
+    const tokenStart = index;
+    while (index < end && !/\s/.test(command[index] ?? "")) index += 1;
+    tokens.push({ text: command.slice(tokenStart, index) });
+  }
+  return tokens;
+}
+
+function isGrepLikeOption(value: string): boolean {
+  return value.startsWith("-") && value !== "-";
+}
+
+function isInsideSpan(
+  start: number,
+  end: number,
+  spans: Array<{ start: number; end: number }>,
+): boolean {
+  return spans.some((span) => start >= span.start && end <= span.end);
 }
 
 function collectPathLikeStrings(value: unknown, candidates: string[]) {

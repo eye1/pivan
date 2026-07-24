@@ -64,6 +64,38 @@ describe("pivanToolBoundaryGuard", () => {
     ).toEqual({ action: "allow" });
   });
 
+  it("allows exact-repo searches when the search pattern mentions Pivan repository root examples", () => {
+    expect(
+      decideBashCommand(
+        'rg -n -- "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}" "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/repohub-gui/docs"',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+
+    expect(
+      decideBashCommand(
+        'grep -R -- "$HOME/Library/Application Support/com.pivan.app/repositories" "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/repohub-gui/src"',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+  });
+
+  it("allows standard Pivan repositories-root default expressions for concrete repository children", () => {
+    expect(
+      decideBashCommand(
+        'rg -n -- "pivanToolBoundaryGuard" "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui/src"',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+
+    expect(
+      decideBashCommand(
+        'repo="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui"; git -C "$repo" status --short',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+  });
+
   it("allows helper commands with exact Pivan paths embedded in quoted evidence", () => {
     expect(
       decideBashCommand(
@@ -96,6 +128,8 @@ describe("pivanToolBoundaryGuard", () => {
       'find "$HOME" -name repohub-gui',
       'rg -n "token" /Users',
       "ls ~/Library/Application\\ Support",
+      'rg -n -- "token" "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"',
+      'rg -n -- "token" "$HOME/Library/Application Support/com.pivan.app/repositories"',
     ]) {
       const decision = decideBashCommand(command, roots);
       expect(decision.action).toBe("block");
