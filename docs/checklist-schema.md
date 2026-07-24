@@ -12,7 +12,7 @@ Every checklist must contain sections in this exact order. Sections marked **(op
 | # | Heading | Required | Content |
 |---|---|---|---|
 | 1 | `# Task TNNN — Short Title` | ✅ | H1 — task ID + slug |
-| 2 | *(breadcrumb links)* | ❌ | `← [epic](../../INDEX.md)` + root artifact links |
+| 2 | *(breadcrumb links)* | ❌ | `← [epic](../INDEX.md)` + root artifact links |
 | 3 | `## Status:` … | ✅ | Single emoji status + text |
 | 4 | `**Epic:**` / optional creator metadata / `**Progress:**` | ✅ | Key-value metadata block; new task stubs in `creating` state must include `**Created by:**` and canonical `**Created at:**` metadata |
 | 5 | `## 👉 What's left` | ✅ | Prioritized `- [ ]` / `- [x]` list |

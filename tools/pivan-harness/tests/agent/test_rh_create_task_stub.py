@@ -94,7 +94,7 @@ def create_remote_task_one_script(remote: Path, marker: Path, task_id: str = "T0
         EOF
           cat > epics/E9999-test-epic/{task_dir}/checklist.md <<'EOF'
         # Task {task_id} — Other Task
-        ← [E9999-test-epic](../../INDEX.md)
+        ← [E9999-test-epic](../INDEX.md)
         → [plan](plan.md) · [trace](trace.md)
 
         ## Status: 🟡 Not started
@@ -158,6 +158,13 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertIn("**Created by:** Test User", checklist_text)
             self.assertRegex(checklist_text, r"\*\*Created at:\*\* \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
             self.assertIn("**Task creation state:** creating", checklist_text)
+            breadcrumb = next(line for line in checklist_text.splitlines() if line.startswith("← [E9999-test-epic]("))
+            target = breadcrumb.split("](", 1)[1].rstrip(")")
+            self.assertEqual(target, "../INDEX.md")
+            resolved = (checklist.parent / target).resolve()
+            expected = (ws / "epics/E9999-test-epic/INDEX.md").resolve()
+            self.assertEqual(resolved, expected)
+            self.assertTrue(resolved.is_file())
             plan_text = plan.read_text()
             self.assertIn("Preserve `**Created by:** Test User`", plan_text)
             self.assertIn("`**Created at:**", plan_text)

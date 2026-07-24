@@ -266,6 +266,7 @@ def write_stub_files(
     safe_creator = escape_md(creator)
     safe_created_at = escape_md(created_at)
     epic_slug = epic_dir.name
+    epic_index_link = os.path.relpath(epic_dir / "INDEX.md", task_state_dir).replace(os.sep, "/")
 
     plan = f"""← [checklist](checklist.md)
 
@@ -296,7 +297,7 @@ Expand this stub into the full task plan before any execution starts.
 """
 
     checklist = f"""# Task {task_id} — {safe_title}
-← [{epic_slug}](../../INDEX.md)
+← [{epic_slug}]({epic_index_link})
 → [plan](plan.md) · [trace](trace.md)
 
 ## Status: 🟡 Not started

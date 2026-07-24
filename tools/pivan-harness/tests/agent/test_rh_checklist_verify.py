@@ -22,7 +22,7 @@ def _verify(content: str) -> tuple[int, str, str]:
 
 
 VALID = """# Task T001 — Test Task
-← [E0007-repohub-gui](../../INDEX.md)
+← [E0007-repohub-gui](../INDEX.md)
 → [plan](plan.md) · [trace](trace.md)
 
 ## Status: 🟡 In progress

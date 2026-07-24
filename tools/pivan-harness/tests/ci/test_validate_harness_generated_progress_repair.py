@@ -34,7 +34,7 @@ def write_checklist(epic: Path, task_dir: str, epic_slug: str, status: str, prog
     task_id = task_dir.split("-", 1)[0]
     version_dir.joinpath("checklist.md").write_text(
         f"# Task {task_id} {DASH} Test Task\n"
-        f"{LEFT} [{epic_slug}](../../INDEX.md)\n"
+        f"{LEFT} [{epic_slug}](../INDEX.md)\n"
         f"{RIGHT} [plan](plan.md) · [trace](trace.md)\n\n"
         f"## Status: {status}\n"
         f"**Epic:** {epic_slug}\n"
