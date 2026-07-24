@@ -188,12 +188,12 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <div className="inline-error">About details unavailable: {loadError}</div>
         ) : null}
 
-        <div className="about-section-grid">
+        <div className="about-build-workspace-flow">
           <section className="about-section" aria-labelledby="about-build-title">
             <h3 id="about-build-title" className="app-settings-section-title">
               Build
             </h3>
-            <dl className="about-grid about-grid-compact">
+            <dl className="about-grid about-grid-compact about-build-grid">
               <div>
                 <dt>Version</dt>
                 <dd>{aboutInfo ? aboutInfo.version : "Loading…"}</dd>
@@ -203,16 +203,16 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                 <dd>{aboutInfo ? aboutInfo.buildMode : "Loading…"}</dd>
               </div>
               <div>
-                <dt>Commit</dt>
-                <dd>{aboutInfo ? valueOrDash(aboutInfo.commitSha) : "Loading…"}</dd>
-              </div>
-              <div>
                 <dt>Runtime</dt>
                 <dd>
                   {aboutInfo
                     ? `${aboutInfo.os}/${aboutInfo.arch} · pid ${aboutInfo.pid}`
                     : "Loading…"}
                 </dd>
+              </div>
+              <div className="about-grid-span">
+                <dt>Commit</dt>
+                <dd>{aboutInfo ? valueOrDash(aboutInfo.commitSha) : "Loading…"}</dd>
               </div>
             </dl>
           </section>
@@ -221,12 +221,12 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             <h3 id="about-workspace-title" className="app-settings-section-title">
               Workspace
             </h3>
-            <dl className="about-grid about-grid-compact">
-              <div>
+            <dl className="about-grid about-grid-compact about-workspace-grid">
+              <div className="about-grid-span">
                 <dt>Harness root</dt>
                 <dd>{aboutInfo ? valueOrDash(aboutInfo.workspaceRoot) : "Loading…"}</dd>
               </div>
-              <div>
+              <div className="about-grid-span">
                 <dt>Pivan repo</dt>
                 <dd>{valueOrDash(repoPath)}</dd>
               </div>

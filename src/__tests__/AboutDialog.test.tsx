@@ -137,6 +137,37 @@ describe("AboutDialog", () => {
     expect(screen.getByText("macos/aarch64 · pid 1234")).toBeTruthy();
   });
 
+  it("lays out Build and Workspace as vertical About sections", async () => {
+    renderAboutDialog();
+    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
+
+    const buildSection = screen.getByRole("heading", { name: "Build" }).closest("section");
+    const workspaceSection = screen.getByRole("heading", { name: "Workspace" }).closest("section");
+    const flow = buildSection?.parentElement;
+
+    expect(flow?.classList.contains("about-build-workspace-flow")).toBe(true);
+    expect(flow?.children).toHaveLength(2);
+    expect(flow?.children[0]).toBe(buildSection);
+    expect(flow?.children[1]).toBe(workspaceSection);
+    expect(flow?.querySelector(".about-section-grid")).toBeNull();
+
+    const buildLabels = Array.from(buildSection?.querySelectorAll("dt") ?? []).map(
+      (element) => element.textContent,
+    );
+    expect(buildLabels).toEqual(["Version", "Mode", "Runtime", "Commit"]);
+    expect(buildSection?.querySelector(".about-build-grid .about-grid-span dt")?.textContent).toBe(
+      "Commit",
+    );
+    expect(
+      workspaceSection?.querySelectorAll(".about-workspace-grid .about-grid-span"),
+    ).toHaveLength(3);
+    expect(appCssSource).toMatch(/\.about-build-workspace-flow \{[\s\S]*flex-direction: column;/);
+    expect(appCssSource).toMatch(
+      /\.about-grid\.about-build-grid \{[\s\S]*repeat\(3, minmax\(0, 1fr\)\);/,
+    );
+    expect(appCssSource).not.toMatch(/\.about-section-grid/);
+  });
+
   it("lists app-level shortcuts in one dedicated section", async () => {
     renderAboutDialog();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());

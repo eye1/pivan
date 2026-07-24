@@ -1333,10 +1333,18 @@
   line-height: 1.3;
 }
 
-.about-section-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+.about-build-workspace-flow {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+}
+
+.about-grid.about-build-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.about-grid.about-workspace-grid {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .about-section {
