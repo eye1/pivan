@@ -93,18 +93,20 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1" in text
 
 
-def test_local_full_ci_profile_matches_routine_push_ci_before_expensive_work():
+def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
     package = json.loads((ROOT / "package.json").read_text())
     script = LOCAL_FULL_CI.read_text()
     build_prod = (ROOT / "build-prod.sh").read_text()
     install_prod = (ROOT / "install-prod.sh").read_text()
-    steps = local_full_steps()
 
-    assert package["scripts"]["ci:local-full"] == "bash scripts/local-full-ci.sh"
+    assert package["scripts"]["ci:local-fast"] == "bash scripts/local-full-ci.sh --fast"
+    assert package["scripts"]["ci:local-full"] == "bash scripts/local-full-ci.sh --final"
     assert package["scripts"]["format:js"] == "prettier --check src/ --log-level warn"
     assert "--cache" not in package["scripts"]["format:js"]
 
     required_commands = [
+        "python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD --tier \"$TIER\" --json",
+        "Fast local CI is iteration feedback only; it is not final pre-PR validation evidence.",
         "npm ci --no-audit --no-fund",
         "npm run -s version:check",
         "npm run -s format:js",
@@ -117,45 +119,34 @@ def test_local_full_ci_profile_matches_routine_push_ci_before_expensive_work():
         "run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q",
         "/bin/bash --version",
         "xargs -0 /bin/bash -n",
+        "python3 tools/pivan-harness/cli.py --version",
         "npm run -s format:rust",
         "python3 scripts/check-rust-backend-guardrails.py",
         "cargo clippy --all-targets",
         "cargo build",
         "run_isolated_pivan_root_tests cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
         "cargo +\"$UDEPS_TOOLCHAIN\" udeps",
-        "run_isolated_pivan_root_tests npm run -s test:coverage",
-        "run_isolated_pivan_root_tests cargo llvm-cov",
         "./build-prod.sh --bundles app",
     ]
     for command in required_commands:
         assert command in script
 
-    cheap_steps = [
-        "Version consistency",
-        "JavaScript format",
-        "ESLint",
-        "TypeScript/Vite build",
-        "Frontend tests (uninstrumented)",
-        "Dead code check (knip)",
-        "Release-note fragments",
-        "Portable harness prerequisites",
-        "Portable harness tests",
-        "Bash 3.2 compatibility",
+    forbidden_local_coverage_commands = [
+        "run_isolated_pivan_root_tests npm run -s test:coverage",
+        "run_isolated_pivan_root_tests cargo llvm-cov",
+        "cargo llvm-cov --manifest-path src-tauri/Cargo.toml",
+        "step \"Frontend coverage\"",
+        "step \"Rust coverage\"",
     ]
-    expensive_steps = [
-        "Rust format",
-        "Rust clippy",
-        "Rust build",
-        "Rust tests",
-        "cargo-udeps",
-        "Frontend coverage",
-        "Rust coverage",
-        "Tauri app build (no raw DMG)",
-    ]
-    for cheap in cheap_steps:
-        for expensive in expensive_steps:
-            assert_before(steps, cheap, expensive)
+    for command in forbidden_local_coverage_commands:
+        assert command not in script
 
+    assert "case \"$profile:$TIER\"" in script
+    assert "frontend:final" in script
+    assert "rust:final" in script
+    assert "harness:final" in script
+    assert "full:final" in script
+    assert "full:fast" in script
     assert "Missing required Python module: $1" in script
     assert "run_isolated_pivan_root_tests()" in script
     assert "-u PIVAN_WORKSPACE_ROOT" in script
@@ -228,15 +219,38 @@ def test_local_full_ci_applicability_rule():
         ".github/pr-assets/T608/smoke.png",
     ])
     assert exempt.required is False
+    assert exempt.profile == "exempt"
 
-    source = module.evaluate(["src/App.tsx"])
-    assert source.required is True
+    frontend = module.evaluate(["src/App.tsx"])
+    assert frontend.required is True
+    assert frontend.profile == "frontend"
+    assert "Frontend tests (uninstrumented)" in frontend.stages_for("final")
+    assert "Rust clippy" not in frontend.stages_for("final")
+    assert "Frontend coverage" not in frontend.stages_for("final")
+
+    rust = module.evaluate(["src-tauri/src/lib.rs"])
+    assert rust.profile == "rust"
+    assert "cargo-udeps" in rust.stages_for("final")
+    assert "ESLint" not in rust.stages_for("final")
+    assert "Rust coverage" not in rust.stages_for("final")
+
+    harness = module.evaluate(["tools/pivan-harness/cli.py"])
+    assert harness.profile == "harness"
+    assert "Portable harness tests" in harness.stages_for("final")
+    assert "TypeScript/Vite build" not in harness.stages_for("final")
 
     workflow = module.evaluate([".github/workflows/ci.yaml"])
     assert workflow.required is True
+    assert workflow.profile == "full"
+    assert "Tauri app build (no raw DMG)" in workflow.stages_for("final")
+    assert "Frontend coverage" not in workflow.stages_for("final")
 
-    mixed = module.evaluate(["docs/pivan-overview.md", "package.json"])
+    mixed = module.evaluate(["src/App.tsx", "src-tauri/src/lib.rs"])
     assert mixed.required is True
+    assert mixed.profile == "full"
+
+    docs_plus_frontend = module.evaluate(["docs/pivan-overview.md", "src/App.tsx"])
+    assert docs_plus_frontend.profile == "frontend"
 
 
 def test_agent_docs_pin_single_publish_handoff_order_and_exception():

@@ -38,9 +38,11 @@ function collectTextFiles(path: string): string[] {
 }
 
 describe("validation command documentation", () => {
-  it("local-full-ci.sh includes cheap push-parity checks before expensive stages", () => {
+  it("local-full-ci.sh includes change-aware non-coverage local profiles", () => {
     const script = readFileSync("scripts/local-full-ci.sh", "utf8");
-    const cheapCommands = [
+    const workflow = readFileSync(".github/workflows/nightly-macos-validation.yaml", "utf8");
+    const profileCommands = [
+      "python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD --tier",
       "npm run -s format:js",
       "npm run -s lint",
       "npm run -s build",
@@ -49,23 +51,25 @@ describe("validation command documentation", () => {
       "python3 scripts/collect_release_note_fragments.py --check",
       "python3 -m pytest tools/pivan-harness/tests -q",
       "xargs -0 /bin/bash -n",
-    ];
-    const expensiveCommands = [
+      "python3 tools/pivan-harness/cli.py --version",
       "npm run -s format:rust",
       "cargo clippy --all-targets",
       "cargo build",
       'cargo +"$UDEPS_TOOLCHAIN" udeps',
-      "npm run -s test:coverage",
-      "cargo llvm-cov",
       "./build-prod.sh --bundles app",
     ];
-    for (const command of cheapCommands) {
+    for (const command of profileCommands) {
       expect(script).toContain(command);
     }
-    for (const expensive of expensiveCommands) {
-      expect(script).toContain(expensive);
-      expect(script.indexOf("npm run -s format:js")).toBeLessThan(script.indexOf(expensive));
-    }
+    expect(script).toContain("frontend:final");
+    expect(script).toContain("rust:final");
+    expect(script).toContain("harness:final");
+    expect(script).toContain("full:final");
+    expect(script).toContain("full:fast");
+    expect(script).not.toContain("npm run -s test:coverage");
+    expect(script).not.toContain("cargo llvm-cov");
+    expect(workflow).toContain("npm run -s test:coverage");
+    expect(workflow).toContain("cargo llvm-cov");
   });
 
   it("canonical format:js script is cacheless (no --cache flag)", () => {

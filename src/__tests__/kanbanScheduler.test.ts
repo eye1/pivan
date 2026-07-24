@@ -222,6 +222,11 @@ describe("kanbanScheduler", () => {
 
     expect(prompt).toContain("Keep validation, CI, and log output bounded");
     expect(prompt).toContain("npm run ci:local-full");
+    expect(prompt).toContain("fetch current `origin/main` and merge it into the task branch");
+    expect(prompt).toContain(
+      "run the final change-aware local profile once on that synchronized branch",
+    );
+    expect(prompt).toContain("Do not run an avoidable pre-sync final profile");
     expect(prompt).toContain("GitHub Actions log/check metadata");
     expect(prompt).toContain("Do not run `sleep`, `gh pr checks --watch`");
     expect(prompt).toContain("repeated `gh pr view ... statusCheckRollup`");
@@ -371,6 +376,8 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("not separate Kanban lanes");
     expect(prompt).toContain("Keep validation, CI, and log output bounded");
     expect(prompt).toContain("save the full output under task-local `tmp/`");
+    expect(prompt).toContain("finish implementation and focused iteration checks first");
+    expect(prompt).toContain("rerun final validation only if branch content changes afterward");
     expect(prompt).toContain("80 lines and 220 columns");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
     expect(prompt).toContain(

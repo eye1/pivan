@@ -13,7 +13,7 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
    ```
 2. **Confirm CI scope** from [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Mirror relevant jobs locally where practical; do not claim full CI parity unless you ran equivalent checks.
 3. **Implement only reviewed repo deliverables** on the task branch. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui` on `main`.
-4. **Validate for the changed files after syncing with current `origin/main`**, including `git diff --check`, the applicable local full profile, and release-note fragment validation when fragments change.
+4. **Validate for the changed files after syncing with current `origin/main`**, including `git diff --check`, the final change-aware local profile, and release-note fragment validation when fragments change. Do not spend a final local run before synchronization unless branch content must intentionally change again afterward.
 5. **Run final smoke evidence before the first planned branch publication.** Visual changes need a targeted screenshot path and pre-PR asset promotion when applicable; docs-only/non-visual changes need `Screenshot: not applicable — <reason>` plus alternate evidence.
 6. **Commit, push once on the normal successful path, and open/update the PR** with the task backlink, summary, validation, smoke evidence, release-note decision, CI/check state, and remaining gates.
 
@@ -39,14 +39,17 @@ Commit only source/docs/script deliverables from the task branch. Do not manuall
 
 CI is the source of truth for routine remote guardrails. It classifies changed paths, keeps docs/release-note-only pushes lightweight, and runs source-impacting push checks on Linux only: Node format/lint/TypeScript/Vite build, uninstrumented Vitest split into `1/2` and `2/2` shards, knip, portable harness tooling checks, and split Rust format/backend guardrails, clippy, build, and test jobs. Routine push CI intentionally omits coverage and macOS runners.
 
-Tauri/build-impacting changes require a local full profile before PR handoff. This includes source, dependency, workflow/build/config/script, or mixed changes. Docs-only, release-note-only, and PR-smoke-asset-only changes are exempt. From the repo root:
+Local validation has two change-aware tiers. From the repo root:
 
 ```bash
-npm run ci:local-full                  # required full local profile when applicable
-npm run ci:local-full:applicability    # diff origin/main...HEAD and print the rule result
+npm run ci:local-fast                  # cheap iteration feedback; not final pre-PR evidence
+npm run ci:local-full                  # final affected-domain profile after syncing origin/main
+npm run ci:local-full:applicability    # diff origin/main...HEAD plus local changes and print the decision
 ```
 
-The full local profile runs cheap push-parity checks first — cacheless JS/TS/CSS/MD formatting (`format:js`), ESLint, TypeScript/Vite build, uninstrumented Vitest, dead-code detection (`knip --production`), release-note validation, portable harness pytest, and Bash syntax — so common push-CI failures surface before expensive stages. It then verifies Rust clippy/build/tests, cargo-udeps, frontend coverage, Rust coverage, and a non-interactive Tauri release app build. Its build step runs `./build-prod.sh --bundles app`, proving the release binary and macOS `.app` bundle without generating the raw Tauri DMG or invoking DMG Finder/AppleScript helpers. If local prerequisites such as `pytest`, `cargo-llvm-cov`, the udeps toolchain, or `cargo-udeps` are missing, install them and rerun; do not claim the profile passed from partial evidence.
+Both tiers classify committed branch changes plus staged, unstaged, and untracked files against `origin/main`. Docs, release-note fragments, and committed PR smoke assets are exempt/neutral. Frontend-only, Rust-only, and portable-harness-only changes run only the relevant domain profile; docs plus one heavyweight domain stays narrow. Mixed heavyweight domains and dependency/workflow/build/config/script/asset/unknown changes fail closed to the complete non-coverage profile. Normal local tiers do not run frontend or Rust coverage; nightly macOS validation owns both coverage suites.
+
+The final frontend profile runs cacheless JS/TS/CSS/MD formatting (`format:js`), ESLint, TypeScript/Vite build, uninstrumented Vitest, dead-code detection (`knip --production`), and release-note validation. The final Rust profile runs rustfmt, backend guardrails, clippy, build, serial tests, `cargo-udeps`, and release-note validation. The final harness profile runs portable harness pytest, Bash syntax, source CLI diagnostics, and release-note validation. The complete fail-closed profile runs all non-coverage domain stages plus the non-interactive Tauri release app build through `./build-prod.sh --bundles app`, proving the release binary and macOS `.app` bundle without generating the raw Tauri DMG or invoking DMG Finder/AppleScript helpers. If local prerequisites such as `pytest`, the udeps toolchain, or `cargo-udeps` are missing, install them and rerun; do not claim the profile passed from partial evidence.
 
 Nightly macOS validation is separate from push CI. The scheduled workflow runs at 02:00 UTC with a Linux change-gate job that skips macOS allocation when `main` already matches the latest successful scheduled validation, retries commits until a scheduled run succeeds, and manual dispatch always runs. The conditional macOS job performs full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
 
@@ -62,6 +65,7 @@ npm test                # Vitest; do not use Jest-only flags
 npx knip --production
 python3 scripts/check-rust-backend-guardrails.py
 cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml task_metadata::tests:: -- --test-threads=1
 python3 scripts/collect_release_note_fragments.py --check
 ```
 
@@ -73,7 +77,7 @@ The normal successful source-task path targets one complete feature-branch CI ru
 
 1. Complete implementation and any local source commits needed to get a clean branch for synchronization.
 2. Fetch and merge current `origin/main` before publication.
-3. Run required post-sync validation, including `npm run ci:local-full` when the local full applicability rule says it is required.
+3. Run required post-sync validation, including the final `npm run ci:local-full` change-aware profile on the synchronized branch. Do not run an avoidable pre-sync final profile; rerun final validation only if branch content changes afterward.
 4. Run final applicable smoke against the synchronized branch.
 5. For visual smoke, run `scripts/pr_smoke_assets.sh` before the first branch push and review the generated durable links.
 6. Commit all reviewed source, docs, release-note, and smoke-asset deliverables locally.

@@ -256,14 +256,19 @@ npm run -s format                     # Prettier + rustfmt, quiet npm wrapper
 npm run -s lint                       # ESLint
 npm run -s build                      # TypeScript + Vite build
 npm test                              # Frontend tests (Vitest headless run; CI shards this suite 1/2 + 2/2)
-npm run -s test:coverage              # Frontend tests + coverage
 npx knip --production                 # Dead code check
 python3 scripts/check-rust-backend-guardrails.py
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml -- workspace_tests
 
-# Required before PR handoff for Tauri/build-impacting changes.
-# This keeps coverage/Rust guardrails and validates the release binary + .app
-# bundle without generating the raw Tauri DMG/Finder flow.
+# Fast, change-aware iteration feedback. The agent still chooses focused tests
+# for the edited behavior; this command is not final pre-PR evidence.
+npm run ci:local-fast
+
+# Final change-aware pre-PR profile. Fetch and merge current origin/main first,
+# then run this once on the synchronized branch unless branch content changes.
+# Narrow frontend/Rust/harness changes run only the complete affected-domain
+# suite; mixed/ambiguous script/config/build-impacting changes fail closed to
+# the complete non-coverage profile plus app-only Tauri build.
 npm run ci:local-full
 ```
 
@@ -277,9 +282,7 @@ Pivan uses Vitest, not Jest. Do not add Jest-only flags such as `--runInBand`, `
 | CI-style uninstrumented shards          | `npm test -- --shard=1/2` and `npm test -- --shard=2/2`                                  |
 | Focused test files                      | `npm test -- src/__tests__/file.test.ts src/__tests__/other.test.tsx`                    |
 | Direct Vitest focused run               | `npx vitest run src/__tests__/file.test.ts`                                              |
-| Coverage                                | `npm run -s test:coverage`                                                               |
 | Watch mode while developing             | `npx vitest`                                                                             |
-| CI-style sharded coverage               | `npx vitest run --coverage --shard=1/3 --reporter=blob --coverage.reporter=json-summary` |
 | Serial-ish debugging without Jest flags | `npx vitest run <files> --no-file-parallelism --maxWorkers=1`                            |
 
 Notes:
@@ -288,7 +291,19 @@ Notes:
 - `--run` is a Vitest boolean that disables watch mode; prefer the clearer `vitest run` command in docs.
 - The Vitest UI package is not installed in this repo; document headless/watch commands unless a task intentionally adds `@vitest/ui`.
 
-Routine push CI is Linux-only and intentionally omits macOS coverage/bundling; `npm run ci:local-full` owns the local coverage, `cargo +nightly udeps`, and no-DMG Tauri app-bundle validation profile for build-impacting task branches. Nightly macOS validation remains separate; see the workflows for exact commands and runner requirements.
+### Cargo focused command quick reference
+
+Use Cargo's built-in package/module/test-name filters for iteration, then hand off with the complete affected-domain final profile:
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml -- workspace_tests
+cargo test --manifest-path src-tauri/Cargo.toml task_metadata::tests:: -- --test-threads=1
+npm run ci:local-full   # after fetching/merging origin/main; complete affected-domain final suite
+```
+
+The agent chooses focused Vitest/Cargo tests based on changed behavior and files. Focused commands and `npm run ci:local-fast` are iteration evidence only; they do not replace the complete affected-domain final suite.
+
+Routine push CI is Linux-only and intentionally omits macOS coverage/bundling. Normal local task profiles also omit frontend and Rust coverage: `npm run ci:local-fast` is cheap iteration feedback, while `npm run ci:local-full` is the final change-aware pre-PR gate for the affected domain after synchronizing with current `origin/main`. Mixed, script, workflow, dependency, config, build, or unknown changes fail closed to the complete non-coverage profile, including `cargo +nightly udeps` and the no-DMG Tauri app-bundle validation. Nightly macOS validation remains the coverage owner; see the workflows for exact commands and runner requirements.
 
 ## Smoke evidence
 
@@ -299,10 +314,10 @@ For GUI smoke tests, save a targeted app-window screenshot under `tmp/screenshot
 GitHub Actions also publishes the frontend and Rust coverage summaries in the job summary.
 
 ```bash
-# Frontend coverage summary
+# Frontend coverage summary (nightly/local coverage investigation only)
 npm run -s test:coverage
 
-# Rust coverage summary
+# Rust coverage summary (nightly/local coverage investigation only)
 cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 ```
 

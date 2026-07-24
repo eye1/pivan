@@ -73,15 +73,22 @@ Routine push CI is Linux-only: path classification keeps docs/release-note-only 
 
 The successful-path publication target is one planned feature-branch publication plus one post-merge `main` CI run. Treat that as an ordering discipline, not a validation cap: every real post-push content change must be pushed normally and receive another feature CI run.
 
-For Tauri/build-impacting changes — source, dependencies, workflow/build/config/script edits, or mixed changes — run the required local full profile before PR handoff:
+For implementation iteration, use focused Vitest/Cargo commands selected for the edited behavior plus the fast change-aware profile when useful:
 
 ```bash
+npm run ci:local-fast   # cheap affected-domain feedback; not final pre-PR evidence
+```
+
+Before PR handoff, fetch and merge current `origin/main` into the task branch, then run the final change-aware local profile once on that synchronized branch unless branch content changes afterward:
+
+```bash
+git fetch origin main && git merge origin/main --no-edit
 npm run ci:local-full
 ```
 
 Pivan keeps the local harness Check and asynchronous task-linked remote-CI hygiene as separate scheduler/Redux/UI lifecycles. Eligible Kanban tasks persist exact feature/base requests in optional task-local `remoteCi` metadata; the remote observer resumes those requests while the workspace is open without dispatching or rerunning workflows. Local CI/build evidence is the default task-flow gate for merge routing unless structured task/epic policy explicitly opts into hosted-CI gating; pending or unavailable hosted checks alone are app-owned async hygiene, while known failures and non-pending-check GitHub branch-protection refusals still stop truthfully.
 
-The local full profile first runs cheap push-parity checks — cacheless JS/TS/CSS/MD formatting (`format:js`), ESLint, TypeScript/Vite build, uninstrumented Vitest, dead-code detection (`knip --production`), release-note validation, portable harness pytest, and Bash syntax — so common push-CI failures surface before expensive Rust, coverage, and app-build stages. It then runs the expensive guardrails and validates the release binary plus macOS `.app` bundle with `./build-prod.sh --bundles app`; it intentionally skips raw Tauri DMG generation so local validation does not invoke Finder/AppleScript DMG helpers. Docs, release-note fragments, and committed PR smoke assets are exempt. Check the deterministic applicability rule with `npm run ci:local-full:applicability -- <paths>` or let the command diff the branch against `origin/main`. Use `npm run -s format:js` directly when only a targeted cacheless JS format preflight is needed.
+Both local tiers classify the committed branch delta plus staged, unstaged, and untracked files against `origin/main`. Frontend-only, Rust-only, and portable-harness-only changes run the complete affected-domain final suite and skip unrelated domains. Mixed heavyweight domains and dependency/workflow/build/config/script/unknown changes fail closed to the complete non-coverage profile, including `cargo-udeps` and `./build-prod.sh --bundles app`; raw Tauri DMG generation remains skipped. Docs, release-note fragments, and committed PR smoke assets are exempt/neutral. Normal local tiers do not run frontend or Rust coverage; nightly macOS validation owns coverage. Check the deterministic decision with `npm run ci:local-full:applicability -- <paths>` or let the command diff the branch against `origin/main`. Use `npm run -s format:js` directly when only a targeted cacheless JS format preflight is needed.
 
 Nightly macOS validation runs separately at 02:00 UTC and on manual dispatch. A cheap Linux preflight compares `main` with the latest successful scheduled validation before any macOS runner is allocated; unchanged scheduled runs stop after the preflight, while changed, first-use, uncertain, or manually dispatched runs execute the macOS job with a full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
 

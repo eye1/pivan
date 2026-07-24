@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decide whether a change requires Pivan's local full CI profile."""
+"""Decide the change-aware local CI profile for Pivan task branches."""
 
 from __future__ import annotations
 
@@ -9,57 +9,226 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterable
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.ci_path_classifier import (
+    is_docs_or_release_asset,
+    is_frontend_path,
+    is_harness_path,
+    is_rust_path,
+    normalize_paths,
+)
+
+FINAL_STAGES = {
+    "none": (),
+    "exempt": ("Release-note fragments",),
+    "frontend": (
+        "Tool availability",
+        "npm dependencies",
+        "Version consistency",
+        "JavaScript format",
+        "ESLint",
+        "TypeScript/Vite build",
+        "Frontend tests (uninstrumented)",
+        "Dead code check (knip)",
+        "Release-note fragments",
+    ),
+    "rust": (
+        "Tool availability",
+        "Rust format",
+        "Rust backend guardrails",
+        "Rust clippy",
+        "Rust build",
+        "Rust tests",
+        "cargo-udeps",
+        "Release-note fragments",
+    ),
+    "harness": (
+        "Tool availability",
+        "Portable harness prerequisites",
+        "Portable harness tests",
+        "Bash 3.2 compatibility",
+        "Source CLI diagnostics",
+        "Release-note fragments",
+    ),
+    "full": (
+        "Tool availability",
+        "npm dependencies",
+        "Version consistency",
+        "JavaScript format",
+        "ESLint",
+        "TypeScript/Vite build",
+        "Frontend tests (uninstrumented)",
+        "Dead code check (knip)",
+        "Release-note fragments",
+        "Portable harness prerequisites",
+        "Portable harness tests",
+        "Bash 3.2 compatibility",
+        "Source CLI diagnostics",
+        "Rust format",
+        "Rust backend guardrails",
+        "Rust clippy",
+        "Rust build",
+        "Rust tests",
+        "cargo-udeps",
+        "Tauri app build (no raw DMG)",
+    ),
+}
+
+FAST_STAGES = {
+    "none": (),
+    "exempt": ("Release-note fragments",),
+    "frontend": (
+        "Tool availability",
+        "npm dependencies",
+        "Version consistency",
+        "JavaScript format",
+        "ESLint",
+        "TypeScript/Vite build",
+        "Release-note fragments",
+    ),
+    "rust": (
+        "Tool availability",
+        "Rust format",
+        "Rust backend guardrails",
+        "Release-note fragments",
+    ),
+    "harness": (
+        "Tool availability",
+        "Bash 3.2 compatibility",
+        "Source CLI diagnostics",
+        "Release-note fragments",
+    ),
+    "full": (
+        "Tool availability",
+        "npm dependencies",
+        "Version consistency",
+        "JavaScript format",
+        "ESLint",
+        "TypeScript/Vite build",
+        "Release-note fragments",
+        "Bash 3.2 compatibility",
+        "Source CLI diagnostics",
+        "Rust format",
+        "Rust backend guardrails",
+    ),
+}
 
 
 @dataclass(frozen=True)
-class Applicability:
+class LocalCiDecision:
     required: bool
+    profile: str
+    domains: tuple[str, ...]
     reason: str
     files: tuple[str, ...]
+    release_notes_changed: bool = False
+    classification_failed: bool = False
+
+    def stages_for(self, tier: str) -> tuple[str, ...]:
+        if tier == "fast":
+            return FAST_STAGES[self.profile]
+        return FINAL_STAGES[self.profile]
+
+    def to_payload(self, tier: str) -> dict[str, object]:
+        return {
+            "required": self.required,
+            "applicable": self.required,
+            "tier": tier,
+            "profile": self.profile,
+            "domains": list(self.domains),
+            "reason": self.reason,
+            "files": list(self.files),
+            "release_notes_changed": self.release_notes_changed,
+            "classification_failed": self.classification_failed,
+            "stages": list(self.stages_for(tier)),
+        }
 
 
-def normalize_path(path: str) -> str:
-    normalized = path.strip()
-    while normalized.startswith("./"):
-        normalized = normalized[2:]
-    return normalized
+def _domain_for(path: str) -> str | None:
+    if is_frontend_path(path):
+        return "frontend"
+    if is_rust_path(path):
+        return "rust"
+    if is_harness_path(path):
+        return "harness"
+    return None
 
 
-def is_exempt_path(path: str) -> bool:
-    """Return true for docs/release-note/PR-asset-only local-full-CI exemptions."""
-    normalized = normalize_path(path)
-    return (
-        normalized.endswith(".md")
-        or normalized.startswith("docs/")
-        or normalized.startswith("release-notes/")
-        or normalized.startswith(".github/pr-assets/")
+def evaluate(paths: Iterable[str]) -> LocalCiDecision:
+    files = tuple(normalize_paths(paths))
+    release_notes_changed = any(path.startswith("release-notes/") for path in files)
+
+    if not files:
+        return LocalCiDecision(
+            required=False,
+            profile="none",
+            domains=(),
+            reason="no changed files supplied; local CI profile is not applicable",
+            files=files,
+            release_notes_changed=release_notes_changed,
+        )
+
+    if all(is_docs_or_release_asset(path) for path in files):
+        return LocalCiDecision(
+            required=False,
+            profile="exempt",
+            domains=(),
+            reason="all changed paths are docs, release-note fragments, or PR smoke assets",
+            files=files,
+            release_notes_changed=release_notes_changed,
+        )
+
+    domains = sorted({domain for path in files if (domain := _domain_for(path))})
+    ambiguous = [path for path in files if not is_docs_or_release_asset(path) and _domain_for(path) is None]
+
+    if ambiguous:
+        return LocalCiDecision(
+            required=True,
+            profile="full",
+            domains=tuple(domains),
+            reason=(
+                "at least one changed path is dependency, workflow/build/config, script, asset, "
+                f"or otherwise outside the narrow local allowlists; fail closed to the complete non-coverage profile: {', '.join(ambiguous)}"
+            ),
+            files=files,
+            release_notes_changed=release_notes_changed,
+        )
+
+    if len(domains) == 1:
+        domain = domains[0]
+        label = {"frontend": "Node/frontend", "rust": "Rust", "harness": "portable harness"}[domain]
+        return LocalCiDecision(
+            required=True,
+            profile=domain,
+            domains=(domain,),
+            reason=f"changed paths match the narrow {label} local profile; neutral docs/release-note paths do not broaden scope",
+            files=files,
+            release_notes_changed=release_notes_changed,
+        )
+
+    return LocalCiDecision(
+        required=True,
+        profile="full",
+        domains=tuple(domains),
+        reason="changed paths span multiple heavyweight domains; fail closed to the complete non-coverage profile",
+        files=files,
+        release_notes_changed=release_notes_changed,
     )
 
 
-def evaluate(paths: list[str]) -> Applicability:
-    files = tuple(sorted(normalize_path(path) for path in paths if path.strip()))
-    if not files:
-        return Applicability(
-            required=False,
-            reason="no changed files supplied; local full profile is not applicable",
-            files=files,
-        )
-
-    impacting = tuple(path for path in files if not is_exempt_path(path))
-    if impacting:
-        return Applicability(
-            required=True,
-            reason=(
-                "local full profile is required because at least one changed path is "
-                "source, dependency, workflow/build/config/script, asset, or mixed scope"
-            ),
-            files=files,
-        )
-
-    return Applicability(
-        required=False,
-        reason="all changed paths are docs, release-note fragments, or PR smoke assets",
-        files=files,
+def fail_closed(reason: str) -> LocalCiDecision:
+    return LocalCiDecision(
+        required=True,
+        profile="full",
+        domains=(),
+        reason=f"could not determine changed paths ({reason}); fail closed to the complete non-coverage profile",
+        files=tuple(),
+        classification_failed=True,
     )
 
 
@@ -84,11 +253,37 @@ def changed_paths_from_git(base: str, head: str) -> tuple[list[str], str | None]
     return sorted(files), None
 
 
+def print_text(payload: dict[str, object]) -> None:
+    print(f"required={'true' if payload['required'] else 'false'}")
+    print(f"applicable={'true' if payload['applicable'] else 'false'}")
+    print(f"tier={payload['tier']}")
+    print(f"profile={payload['profile']}")
+    domains = payload["domains"]
+    if domains:
+        print("domains=" + ",".join(str(domain) for domain in domains))
+    else:
+        print("domains=")
+    print(f"release_notes_changed={'true' if payload['release_notes_changed'] else 'false'}")
+    print(f"classification_failed={'true' if payload['classification_failed'] else 'false'}")
+    print(f"reason={payload['reason']}")
+    stages = payload["stages"]
+    if stages:
+        print("stages:")
+        for stage in stages:
+            print(f"- {stage}")
+    files = payload["files"]
+    if files:
+        print("files:")
+        for path in files:
+            print(f"- {path}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("paths", nargs="*", help="Changed paths to evaluate; defaults to git diff --name-only BASE...HEAD")
+    parser.add_argument("paths", nargs="*", help="Changed paths to evaluate; defaults to git diff BASE...HEAD plus local changes")
     parser.add_argument("--base", default="origin/main", help="Base ref for diff mode (default: origin/main)")
     parser.add_argument("--head", default="HEAD", help="Head ref for diff mode (default: HEAD)")
+    parser.add_argument("--tier", choices=("fast", "final"), default="final", help="Local CI tier to describe (default: final)")
     parser.add_argument("--json", action="store_true", help="Print JSON instead of shell-friendly text")
     args = parser.parse_args(argv)
 
@@ -97,25 +292,12 @@ def main(argv: list[str] | None = None) -> int:
     if not paths:
         paths, diff_error = changed_paths_from_git(args.base, args.head)
 
-    if diff_error:
-        result = Applicability(
-            required=True,
-            reason=f"could not determine changed paths ({diff_error}); fail closed to requiring the local full profile",
-            files=tuple(),
-        )
-    else:
-        result = evaluate(paths)
-
-    payload = {"required": result.required, "reason": result.reason, "files": list(result.files)}
+    decision = fail_closed(diff_error) if diff_error else evaluate(paths)
+    payload = decision.to_payload(args.tier)
     if args.json:
         print(json.dumps(payload, sort_keys=True))
     else:
-        print(f"required={'true' if result.required else 'false'}")
-        print(f"reason={result.reason}")
-        if result.files:
-            print("files:")
-            for path in result.files:
-                print(f"- {path}")
+        print_text(payload)
     return 0
 
 
