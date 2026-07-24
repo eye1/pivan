@@ -126,7 +126,12 @@ describe("AboutDialog", () => {
     expect(screen.getByText("development")).toBeTruthy();
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("bundled")).toBeTruthy();
-    expect(screen.getAllByText(/npm is not required at runtime/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Active source")).toBeTruthy();
+    expect(screen.getByText("Bundled Pi")).toBeTruthy();
+    expect(screen.getByText("External Node")).toBeTruthy();
+    expect(screen.queryByText("System Pi")).toBeNull();
+    expect(screen.queryByText("npm role")).toBeNull();
+    expect(screen.queryByText(/npm is not required at runtime/)).toBeNull();
     expect(screen.getByText("/ws")).toBeTruthy();
     expect(screen.getByText("/application support/repositories/repohub-gui")).toBeTruthy();
     expect(screen.getByText("macos/aarch64 · pid 1234")).toBeTruthy();
@@ -206,6 +211,11 @@ describe("AboutDialog", () => {
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
     const copied = String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]);
     expect(copied).toContain("Pivan 0.1.0");
+    expect(copied).toContain("Pi runtime: bundled");
+    expect(copied).toContain("Bundled Pi:");
+    expect(copied).toContain("Node:");
+    expect(copied).not.toContain("System Pi:");
+    expect(copied).not.toContain("npm role:");
     expect(copied).toContain("Startup warning: Workspace template drift [warning]");
     expect(copied).toContain("ignored as informational");
     expect(screen.getByText("Copied diagnostics")).toBeTruthy();
