@@ -618,6 +618,79 @@
   overflow: hidden;
 }
 
+.cockpit-general-session-status-row {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid #42454b;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(42, 44, 49, 0.98), rgba(32, 34, 38, 0.98));
+  color: var(--text-main);
+  overflow: hidden;
+}
+
+.cockpit-general-session-status-primary,
+.cockpit-general-session-status-metrics,
+.cockpit-general-session-context {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cockpit-general-session-status-primary {
+  flex: 0 0 auto;
+  font-weight: 700;
+}
+
+.cockpit-general-session-status-metrics {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cockpit-general-session-status-text {
+  color: var(--text-heading);
+  font-size: 13px;
+}
+
+.cockpit-general-session-status-pill,
+.cockpit-general-session-status-value {
+  flex: 0 0 auto;
+  min-width: 0;
+  border: 1px solid #4e5157;
+  border-radius: 999px;
+  padding: 2px 7px;
+  color: var(--text-soft);
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cockpit-general-session-status-pill.mono {
+  max-width: min(320px, 40vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+
+.cockpit-general-session-context {
+  flex: 0 0 auto;
+}
+
+.cockpit-general-session-context .pi-context-bar {
+  width: 96px;
+  height: 7px;
+}
+
 .task-cockpit-general-grid {
   flex: 1;
   min-height: 0;
@@ -1198,6 +1271,15 @@
 
   .task-cockpit-timeline-column {
     padding: 0;
+  }
+
+  .cockpit-general-session-status-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .cockpit-general-session-status-metrics {
+    justify-content: flex-start;
   }
 
   .task-cockpit-general-grid {

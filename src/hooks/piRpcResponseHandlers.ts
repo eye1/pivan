@@ -9,6 +9,7 @@ import type {
 import type { PiRpcEventSetters } from "./usePiRpcEvents";
 import { refreshPiRpcCommands, refreshPiRpcSessionSnapshot } from "../services/piRpcRefresh";
 import { confirmedPiSessionName } from "../lib/piSessionName";
+import { normalizeThinkingLevel } from "../lib/piSessionStatus";
 
 interface CommandEntry {
   name: string;
@@ -139,7 +140,10 @@ export function handlePiRpcResponse({
 
   if (command === "get_settings") {
     const settings = data as { settings?: Record<string, unknown> };
-    if (settings?.settings) setters.setSettingsData(settings.settings);
+    if (settings?.settings) {
+      setters.setSettingsData(settings.settings);
+      setters.setCurrentThinkingLevel(normalizeThinkingLevel(settings.settings.thinkingLevel));
+    }
     return;
   }
 
@@ -147,6 +151,9 @@ export function handlePiRpcResponse({
     const setting = data as { key?: string; value?: unknown };
     if (setting?.key) {
       setters.setSettingsData((prev) => (prev ? { ...prev, [setting.key!]: setting.value } : null));
+      if (setting.key === "thinkingLevel") {
+        setters.setCurrentThinkingLevel(normalizeThinkingLevel(setting.value));
+      }
       refreshPiRpcCommands(sessionId);
     }
     return;

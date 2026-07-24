@@ -12,6 +12,7 @@ vi.mock("../services/piRpcRefresh", () => ({
 function makeSetters(): PiRpcEventSetters {
   return {
     setCurrentModel: vi.fn(),
+    setCurrentThinkingLevel: vi.fn(),
     setContextPct: vi.fn(),
     setSessionCost: vi.fn(),
     setTurnCount: vi.fn(),
@@ -109,14 +110,18 @@ describe("handlePiRpcResponse extra branches", () => {
       payload: {
         sessionId: "sid-1",
         command: "get_settings",
-        data: { settings: { autoRetry: true } },
+        data: { settings: { autoRetry: true, thinkingLevel: " high " } },
       },
       sessionId: "sid-1",
       dispatch: vi.fn(),
       setters,
       setRpcCommands: vi.fn(),
     });
-    expect(setters.setSettingsData).toHaveBeenCalledWith({ autoRetry: true });
+    expect(setters.setSettingsData).toHaveBeenCalledWith({
+      autoRetry: true,
+      thinkingLevel: " high ",
+    });
+    expect(setters.setCurrentThinkingLevel).toHaveBeenCalledWith("high");
 
     handlePiRpcResponse({
       payload: {
@@ -182,7 +187,7 @@ describe("handlePiRpcResponse extra branches", () => {
       payload: {
         sessionId: "sid-1",
         command: "set_setting",
-        data: { key: "autoRetry", value: false },
+        data: { key: "thinkingLevel", value: "medium" },
       },
       sessionId: "sid-1",
       dispatch,
@@ -190,6 +195,7 @@ describe("handlePiRpcResponse extra branches", () => {
       setRpcCommands: vi.fn(),
     });
     expect(setters.setSettingsData).toHaveBeenCalledWith(expect.any(Function));
+    expect(setters.setCurrentThinkingLevel).toHaveBeenCalledWith("medium");
     expect(refreshPiRpcCommands).toHaveBeenCalledWith("sid-1");
 
     handlePiRpcResponse({

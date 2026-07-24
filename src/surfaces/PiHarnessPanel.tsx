@@ -33,6 +33,7 @@ import {
   compactHydrationStarted,
   compactHydrationSucceeded,
   sessionError,
+  sessionStatusSnapshotUpdated,
   type PiRpcActivityEntry,
 } from "../store/slices/piRpcSlice";
 
@@ -55,7 +56,10 @@ import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents"
 import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
 import { useActivityAutoScroll } from "../hooks/useActivityAutoScroll";
 import { usePiHarnessInputController } from "../hooks/usePiHarnessInputController";
-import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
+import {
+  selectPiRpcActivityLogForSession,
+  selectPiSessionStatusSnapshotForSession,
+} from "../store/selectors/piRpcSelectors";
 import { ActivityFeed } from "../components/ActivityFeed";
 import { PiHarnessInputBar } from "../components/PiHarnessInputBar";
 import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../lib/questionnaire";
@@ -134,10 +138,6 @@ export function PiHarnessPanel({
   // Keep this ownership local to the panel so RPC subscriptions do not depend on
   // extracted runtime hook callbacks or parent draft setter identity.
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
-  const [currentModel, setCurrentModel] = useState<string | null>(null);
-  const [contextPct, setContextPct] = useState<number>(0);
-  const [sessionCost, setSessionCost] = useState<number>(0);
-  const [turnCount, setTurnCount] = useState<number>(0);
   const [isCompacting, setIsCompacting] = useState(false);
   const [compactionLabel, setCompactionLabel] = useState<string | null>(null);
   const [resumeSessions, setResumeSessions] = useState<PiResumeSessionSummary[]>([]);
@@ -160,10 +160,6 @@ export function PiHarnessPanel({
   const showResumePicker = resumeSessions.length > 0 && !userClosedResumePicker;
   const showTree = treeEntries.length > 0 && !userClosedTree;
   const showSettings = settingsData !== null && userRequestedSettings && !userClosedSettings;
-  const currentThinkingLevel =
-    typeof settingsData?.thinkingLevel === "string" && settingsData.thinkingLevel.trim()
-      ? settingsData.thinkingLevel.trim()
-      : null;
 
   // ── Autocomplete hook (extracted from inline state) ──
   const ac = usePiAutocomplete(
@@ -202,6 +198,11 @@ export function PiHarnessPanel({
   const isRunning = sessionState?.isRunning ?? false;
   const isConnected = sessionState?.isConnected ?? false;
   const status = sessionState?.status ?? "disconnected";
+  const sessionStatusSnapshot = useAppSelector((s: RootState) =>
+    selectPiSessionStatusSnapshotForSession(s, sessionId),
+  );
+  const { currentModel, currentThinkingLevel, contextPct, turnCount, sessionCost } =
+    sessionStatusSnapshot;
   const durableSessionPath = sessionState?.activeSessionPath ?? activeSessionPath;
   const activityLog = useAppSelector((s: RootState) =>
     isActive ? selectPiRpcActivityLogForSession(s, sessionId) : EMPTY_ACTIVITY_LOG,
@@ -350,10 +351,15 @@ export function PiHarnessPanel({
   // ── Tauri event listeners (hook delegates transport and detailed routing) ──
   const rpcSetters = useMemo(
     (): PiRpcEventSetters => ({
-      setCurrentModel,
-      setContextPct,
-      setSessionCost,
-      setTurnCount,
+      setCurrentModel: (currentModel) =>
+        dispatch(sessionStatusSnapshotUpdated({ sessionId, currentModel })),
+      setCurrentThinkingLevel: (currentThinkingLevel) =>
+        dispatch(sessionStatusSnapshotUpdated({ sessionId, currentThinkingLevel })),
+      setContextPct: (contextPct) =>
+        dispatch(sessionStatusSnapshotUpdated({ sessionId, contextPct })),
+      setSessionCost: (sessionCost) =>
+        dispatch(sessionStatusSnapshotUpdated({ sessionId, sessionCost })),
+      setTurnCount: (turnCount) => dispatch(sessionStatusSnapshotUpdated({ sessionId, turnCount })),
       setAvailableModels: (models) => {
         setAvailableModels(models);
         setUserClosedModelPicker(false);
@@ -377,7 +383,7 @@ export function PiHarnessPanel({
       prepareSessionNameChange,
       inputRef,
     }),
-    [prepareSessionNameChange, setConfirmedSessionName, setInputText],
+    [dispatch, prepareSessionNameChange, sessionId, setConfirmedSessionName, setInputText],
   );
 
   usePiRpcEvents(

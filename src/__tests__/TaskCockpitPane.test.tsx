@@ -1111,6 +1111,87 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-quadrant-tools")).toBeTruthy();
   });
 
+  it("renders a read-only General session status row from the live Pi session snapshot", () => {
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            currentModel: "openai/gpt-5.5",
+            currentThinkingLevel: "high",
+            contextPct: 42.4,
+            turnCount: 5,
+            sessionCost: 0.21,
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              { type: "status", status: "connected", ts: 1_000 },
+              { type: "user-input", text: "hello", ts: 2_000 },
+              { type: "status", status: "idle", ts: 126_000 },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    const row = screen.getByLabelText("Live Pi session status");
+    expect(row.textContent).toContain("Idle");
+    expect(row.textContent).toContain("openai/gpt-5.5");
+    expect(row.textContent).toContain("Think: high");
+    expect(row.textContent).toContain("42%");
+    expect(row.textContent).toContain("⟳5");
+    expect(row.textContent).toContain("$0.21");
+    expect(row.textContent).toContain("Elapsed 2m 05s");
+    expect(within(row as HTMLElement).queryByRole("button")).toBeNull();
+  });
+
+  it("renders partial General session status values without misleading unavailable defaults", () => {
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "connected",
+            currentModel: null,
+            currentThinkingLevel: null,
+            contextPct: Number.NaN,
+            turnCount: 0,
+            sessionCost: 0,
+            activeQuestion: null,
+            error: null,
+            activityLog: [{ type: "status", status: "connected", ts: 1_000 }],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    const row = screen.getByLabelText("Live Pi session status");
+    expect(row.textContent).toContain("Connected");
+    expect(row.textContent).toContain("0%");
+    expect(row.textContent).toContain("$0.00");
+    expect(row.textContent).not.toContain("Think:");
+    expect(row.textContent).not.toContain("Elapsed");
+    expect(row.textContent).not.toContain("Unknown");
+    expect(row.textContent).not.toContain("N/A");
+  });
+
   it("preserves the General grouped widget order", () => {
     renderCockpit({
       harness: {

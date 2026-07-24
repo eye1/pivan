@@ -1,6 +1,10 @@
 import { createSelector } from "@reduxjs/toolkit";
 import { diffRecordToPiRpcDiffPayload } from "../../lib/diffRecords";
 import type { RootState } from "../store";
+import {
+  EMPTY_PI_SESSION_STATUS_SNAPSHOT,
+  type PiSessionStatusSnapshot,
+} from "../../lib/piSessionStatus";
 import type { PiRpcActivityEntry } from "../slices/piRpcSlice";
 
 const selectPiRpcSessions = (s: RootState) => s.piRpc.sessions;
@@ -9,12 +13,31 @@ const EMPTY_ACTIVITY_LOG: PiRpcActivityEntry[] = [];
 type PiStatusMap = Record<string, string>;
 
 let lastPiStatuses: PiStatusMap | null = null;
+const lastPiSessionStatusSnapshotsBySessionId = new Map<string, PiSessionStatusSnapshot>();
 
 function samePiStatusMap(a: PiStatusMap, b: PiStatusMap): boolean {
   const aKeys = Object.keys(a);
   const bKeys = Object.keys(b);
   if (aKeys.length !== bKeys.length) return false;
   return aKeys.every((key) => a[key] === b[key]);
+}
+
+function normalizedNumber(value: number | undefined, fallback = 0): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function samePiSessionStatusSnapshot(
+  a: PiSessionStatusSnapshot,
+  b: PiSessionStatusSnapshot,
+): boolean {
+  return (
+    a.status === b.status &&
+    a.currentModel === b.currentModel &&
+    a.currentThinkingLevel === b.currentThinkingLevel &&
+    a.contextPct === b.contextPct &&
+    a.turnCount === b.turnCount &&
+    a.sessionCost === b.sessionCost
+  );
 }
 
 /**
@@ -69,4 +92,25 @@ export function selectPiRpcActivityLogForSession(
   sessionId: string | null,
 ): PiRpcActivityEntry[] {
   return hydratePiRpcActivityLog(activityLogForSession(state, sessionId), state.diffRecords.byId);
+}
+
+export function selectPiSessionStatusSnapshotForSession(
+  state: RootState,
+  sessionId: string | null,
+): PiSessionStatusSnapshot {
+  if (!sessionId) return EMPTY_PI_SESSION_STATUS_SNAPSHOT;
+  const session = state.piRpc.sessions[sessionId];
+  if (!session) return EMPTY_PI_SESSION_STATUS_SNAPSHOT;
+  const snapshot: PiSessionStatusSnapshot = {
+    status: session.status ?? "disconnected",
+    currentModel: session.currentModel ?? null,
+    currentThinkingLevel: session.currentThinkingLevel ?? null,
+    contextPct: normalizedNumber(session.contextPct),
+    turnCount: normalizedNumber(session.turnCount),
+    sessionCost: normalizedNumber(session.sessionCost),
+  };
+  const previous = lastPiSessionStatusSnapshotsBySessionId.get(sessionId);
+  if (previous && samePiSessionStatusSnapshot(previous, snapshot)) return previous;
+  lastPiSessionStatusSnapshotsBySessionId.set(sessionId, snapshot);
+  return snapshot;
 }

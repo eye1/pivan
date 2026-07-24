@@ -53,6 +53,7 @@ function isGitIndexLockContention(message: string): boolean {
 export interface PiRpcEventSetters {
   /** Data-only setters (no UI visibility mutations — A14 compliant) */
   setCurrentModel: (model: string | null) => void;
+  setCurrentThinkingLevel: (level: string | null) => void;
   setContextPct: (pct: number) => void;
   setSessionCost: (cost: number) => void;
   setTurnCount: (count: number) => void;

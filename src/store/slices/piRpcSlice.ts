@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiRpcDiffPayload } from "../../types";
+import type { PiSessionStatusSnapshot } from "../../lib/piSessionStatus";
 import {
   compactionStatusLabel,
   measureExactResultBytes,
@@ -110,7 +111,12 @@ export type PiRpcSessionState = {
   sessionId: string;
   isConnected: boolean;
   isRunning: boolean;
-  status: "disconnected" | "connecting" | "connected" | "idle" | "running" | "error";
+  status: PiSessionStatusSnapshot["status"];
+  currentModel?: string | null;
+  currentThinkingLevel?: string | null;
+  contextPct?: number;
+  turnCount?: number;
+  sessionCost?: number;
   activityLog: PiRpcActivityEntry[];
   activeQuestion: { id: string; method: string; params: unknown } | null;
   error: string | null;
@@ -129,6 +135,11 @@ const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   isConnected: false,
   isRunning: false,
   status: "disconnected",
+  currentModel: null,
+  currentThinkingLevel: null,
+  contextPct: 0,
+  turnCount: 0,
+  sessionCost: 0,
   activityLog: [],
   activeQuestion: null,
   error: null,
@@ -172,6 +183,26 @@ export const piRpcSlice = createSlice({
         state.sessions[sid] = createInitialSessionState(sid);
       }
       state.sessions[sid].status = "connecting";
+    },
+
+    sessionStatusSnapshotUpdated(
+      state,
+      action: PayloadAction<
+        { sessionId: string } & Partial<Omit<PiSessionStatusSnapshot, "status">>
+      >,
+    ) {
+      const { sessionId: sid, ...snapshot } = action.payload;
+      if (!state.sessions[sid]) {
+        state.sessions[sid] = createInitialSessionState(sid);
+      }
+      const session = state.sessions[sid];
+      if ("currentModel" in snapshot) session.currentModel = snapshot.currentModel ?? null;
+      if ("currentThinkingLevel" in snapshot) {
+        session.currentThinkingLevel = snapshot.currentThinkingLevel ?? null;
+      }
+      if ("contextPct" in snapshot) session.contextPct = snapshot.contextPct ?? 0;
+      if ("turnCount" in snapshot) session.turnCount = snapshot.turnCount ?? 0;
+      if ("sessionCost" in snapshot) session.sessionCost = snapshot.sessionCost ?? 0;
     },
 
     sessionConnected(state, action: PayloadAction<string>) {
@@ -625,6 +656,7 @@ export const piRpcSlice = createSlice({
 });
 
 export const {
+  sessionStatusSnapshotUpdated,
   sessionConnecting,
   sessionConnected,
   sessionDisconnected,

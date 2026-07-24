@@ -15,7 +15,10 @@ import {
   selectCockpitSessionFiles,
   selectCockpitSessionFilesIncludingHarness,
 } from "../store/selectors/cockpitSelectors";
-import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
+import {
+  selectPiRpcActivityLogForSession,
+  selectPiSessionStatusSnapshotForSession,
+} from "../store/selectors/piRpcSelectors";
 import {
   selectActivePiRpcCockpitSessionIds,
   selectLiveCockpitSessionId,
@@ -193,6 +196,9 @@ export function TaskCockpitPane() {
   );
   const piRpcActivityLog = useAppSelector((s: RootState) =>
     selectPiRpcActivityLogForSession(s, livePiRpcSessionId),
+  );
+  const piSessionStatusSnapshot = useAppSelector((s: RootState) =>
+    selectPiSessionStatusSnapshotForSession(s, livePiRpcSessionId),
   );
   const isLivePiRpcRunning = useAppSelector((s: RootState) =>
     livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.isRunning ?? false) : false,
@@ -612,6 +618,7 @@ export function TaskCockpitPane() {
     return (
       <CockpitGeneralWidgets
         piRpcActivityLog={piRpcActivityLog}
+        piSessionStatusSnapshot={piSessionStatusSnapshot}
         aiSessionContext={aiSessionContext}
         workspaceRoot={workspaceRoot}
         onOpenReadFile={handleReadFileOpen}

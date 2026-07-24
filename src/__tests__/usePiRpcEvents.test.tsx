@@ -115,6 +115,7 @@ import { onPiRpcResponse, onPiRpcStatus } from "../services/piRpcEvents";
 function makeSetters(): PiRpcEventSetters {
   return {
     setCurrentModel: vi.fn(),
+    setCurrentThinkingLevel: vi.fn(),
     setContextPct: vi.fn(),
     setSessionCost: vi.fn(),
     setTurnCount: vi.fn(),

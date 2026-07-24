@@ -1,5 +1,6 @@
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import type { AiSessionContext, FailedToolCallSummary } from "../lib/aiSessionContext";
+import { deriveSessionElapsed, type PiSessionStatusSnapshot } from "../lib/piSessionStatus";
 import {
   deriveLargestExactFileReads,
   deriveLargestExactToolResults,
@@ -10,6 +11,7 @@ import {
   type LongestToolCallDurationRow,
 } from "../lib/cockpitGeneral";
 import { LazyActivityDetails } from "./LazyActivityDetails";
+import { CockpitGeneralSessionStatusRow } from "./CockpitGeneralSessionStatusRow";
 import { workspaceRelativePath } from "../utils";
 
 function formatToolInput(name: string, input: unknown): string {
@@ -83,11 +85,13 @@ function FailedToolCallBody({ call }: { call: FailedToolCallSummary }) {
 
 export function CockpitGeneralWidgets({
   piRpcActivityLog,
+  piSessionStatusSnapshot,
   aiSessionContext,
   workspaceRoot,
   onOpenReadFile,
 }: {
   piRpcActivityLog: PiRpcActivityEntry[];
+  piSessionStatusSnapshot: PiSessionStatusSnapshot;
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
   onOpenReadFile: (path: string) => void;
@@ -96,6 +100,7 @@ export function CockpitGeneralWidgets({
   const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, 10);
   const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, 10);
   const failedToolCalls = aiSessionContext.failedToolCalls;
+  const sessionElapsed = deriveSessionElapsed(piRpcActivityLog);
   const contextLoads = aiSessionContext.contextLoads;
   const contextLoadTotalSize = aiSessionContext.contextLoadTotalSize;
   const longestToolCallsShownLabel = formatLongestToolCallsShownLabel(
@@ -113,6 +118,7 @@ export function CockpitGeneralWidgets({
 
   return (
     <div className="task-cockpit-general-stack" aria-label="General tab session overview">
+      <CockpitGeneralSessionStatusRow snapshot={piSessionStatusSnapshot} elapsed={sessionElapsed} />
       <div className="task-cockpit-general-grid" aria-label="General tab grouped session overview">
         <div
           className="task-cockpit-general-column task-cockpit-general-tools-column"

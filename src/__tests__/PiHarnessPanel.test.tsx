@@ -59,6 +59,7 @@ const {
 } = vi.hoisted(() => {
   let latestSetters: {
     setSettingsData?: (data: Record<string, unknown>) => void;
+    setCurrentThinkingLevel?: (level: string | null) => void;
     setResumeSessions?: (
       sessions: Array<{ id: string; path: string; label: string; timestamp: string }>,
     ) => void;
@@ -82,6 +83,11 @@ const {
     },
     setSettingsDataFromMock: (data: Record<string, unknown>) => {
       latestSetters?.setSettingsData?.(data);
+      latestSetters?.setCurrentThinkingLevel?.(
+        typeof data.thinkingLevel === "string" && data.thinkingLevel.trim()
+          ? data.thinkingLevel.trim()
+          : null,
+      );
     },
     setResumeSessionsFromMock: (
       sessions: Array<{ id: string; path: string; label: string; timestamp: string }>,
