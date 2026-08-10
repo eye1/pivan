@@ -998,13 +998,19 @@
 }
 
 /* Links */
-.pi-entry-markdown a {
+.pi-entry-markdown a,
+.pi-entry-markdown .pi-markdown-link-button {
   color: var(--accent);
   text-decoration: none;
   border-bottom: 1px solid rgba(53, 116, 240, 0.3);
 }
 
-.pi-entry-markdown a:hover {
+.pi-entry-markdown .pi-markdown-link-button {
+  padding: 0;
+}
+
+.pi-entry-markdown a:hover,
+.pi-entry-markdown .pi-markdown-link-button:hover {
   color: var(--accent-strong);
   border-bottom-color: var(--accent-strong);
 }

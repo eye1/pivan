@@ -23,6 +23,27 @@ describe("PiMarkdown", () => {
     });
   });
 
+  it("renders safe file references as shared Pi Markdown links without touching code", () => {
+    const onOpen = vi.fn();
+    render(
+      <PiTextBody
+        text={
+          "Files:\n- checklist.md\n- src/components/pi/PiMarkdown.tsx\n- `plan.md`\n```\ntrace.md\n```"
+        }
+        renderMarkdown
+        onOpenMarkdownLink={onOpen}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "checklist.md" }));
+    fireEvent.click(screen.getByRole("button", { name: "src/components/pi/PiMarkdown.tsx" }));
+
+    expect(onOpen).toHaveBeenNthCalledWith(1, "checklist.md");
+    expect(onOpen).toHaveBeenNthCalledWith(2, "src/components/pi/PiMarkdown.tsx");
+    expect(screen.queryByRole("button", { name: "plan.md" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "trace.md" })).toBeNull();
+  });
+
   it("does not open unsafe protocols from markdown links", () => {
     const onOpen = vi.fn();
     render(

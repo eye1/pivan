@@ -75,6 +75,25 @@ describe("CockpitAiTracePane", () => {
     ).toBe(true);
   });
 
+  it("renders the operator file-reference sample through the shared Pi Markdown link boundary", () => {
+    const onOpenMarkdownLink = vi.fn();
+    renderAiTracePane({
+      activityLog: [
+        {
+          type: "text",
+          delta: "Files:\n\n- checklist.md\n- plan.md\n- trace.md\n- tech-spec.md",
+          ts: 2000,
+        },
+      ],
+      overrides: { onOpenMarkdownLink },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "tech-spec.md" }));
+
+    expect(onOpenMarkdownLink).toHaveBeenCalledWith("tech-spec.md");
+    expect(document.querySelectorAll(".pi-markdown-link-button")).toHaveLength(4);
+  });
+
   it("keeps tool-call result content in the expandable AI Trace body before scrolling", () => {
     renderAiTracePane({
       activityLog: [

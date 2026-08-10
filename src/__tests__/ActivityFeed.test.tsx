@@ -64,6 +64,26 @@ afterEach(() => {
 });
 
 describe("ActivityFeed", () => {
+  it("renders the operator file-reference sample through the Session link boundary", () => {
+    const onOpenMarkdownLink = vi.fn();
+    renderFeed(
+      [
+        {
+          type: "text",
+          delta: "Files:\n\n- checklist.md\n- plan.md\n- trace.md\n- tech-spec.md",
+          ts: 1,
+        },
+      ],
+      false,
+      onOpenMarkdownLink,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "checklist.md" }));
+
+    expect(onOpenMarkdownLink).toHaveBeenCalledWith("checklist.md");
+    expect(document.querySelectorAll(".pi-markdown-link-button")).toHaveLength(4);
+  });
+
   it("derives safe pending elapsed seconds from wall-clock time", () => {
     expect(pendingToolElapsedSeconds(1_000, 6_999)).toBe(5);
     expect(pendingToolElapsedSeconds(10_000, 5_000)).toBe(0);
