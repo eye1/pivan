@@ -101,6 +101,72 @@ def make_task(
     return v1
 
 
+def stale_t727_pr(*, state="MERGED", run_id=31367651782, branch="feature", head_oid=None):
+    item = {
+        "number": 12,
+        "state": state,
+        "url": "https://github.com/spletnik/repohub-gui/pull/12",
+        "headRefName": branch,
+        "mergedAt": "2026-08-10T07:53:51Z" if state == "MERGED" else None,
+        "mergeCommit": {"oid": "merge-sha"} if state == "MERGED" else None,
+        "isDraft": False,
+        "statusCheckRollup": [
+            {
+                "name": "Lint / Format / TS Build",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "detailsUrl": f"https://github.com/spletnik/repohub-gui/actions/runs/{run_id}/job/100",
+            },
+            {
+                "name": "Frontend Tests (Vitest 1/2)",
+                "status": "IN_PROGRESS",
+                "conclusion": "",
+                "detailsUrl": f"https://github.com/spletnik/repohub-gui/actions/runs/{run_id}/job/101",
+            },
+            {
+                "name": "Frontend Tests (Vitest 2/2)",
+                "status": "IN_PROGRESS",
+                "conclusion": "",
+                "detailsUrl": f"https://github.com/spletnik/repohub-gui/actions/runs/{run_id}/job/102",
+            },
+        ],
+    }
+    if head_oid is not None:
+        item["headRefOid"] = head_oid
+    return mod.parse_pr_item(item)
+
+
+def run_history(
+    *,
+    run_id=31367651782,
+    task_id="T999",
+    epic_id="E0007",
+    owner="spletnik",
+    repo="repohub-gui",
+    branch="feature",
+    head_sha=None,
+    status="completed",
+    conclusion="success",
+):
+    item = {
+        "runId": run_id,
+        "repository": {"owner": owner, "name": repo},
+        "branch": branch,
+        "status": status,
+        "conclusion": conclusion,
+        "requestIds": [f"{epic_id}-{task_id}-spletnik-repohub-gui-feature-abc123"],
+        "epicId": epic_id,
+        "taskId": task_id,
+    }
+    if head_sha is not None:
+        item["headSha"] = head_sha
+    return item
+
+
+def t727_remote_ci(history):
+    return {"activeRequests": [], "runHistory": history}
+
+
 class TestKanbanTerminalState(unittest.TestCase):
     def verify_task(self, **kwargs):
         with tempfile.TemporaryDirectory() as tmp:
@@ -505,6 +571,156 @@ class TestKanbanTerminalState(unittest.TestCase):
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
         self.assertEqual(result.outcome, "safe-to-continue")
         self.assertEqual(result.findings, [])
+
+    def test_successful_remote_history_supersedes_stale_pending_pr_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded; remote CI active request completed successfully.",
+                repositories=[{
+                    "name": "repohub-gui",
+                    "baseBranch": "main",
+                    "featureBranch": "feature",
+                    "deployTarget": None,
+                    "pullRequests": [{
+                        "number": 12,
+                        "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                        "state": "merged",
+                        "ci": "feature CI succeeded",
+                        "taskLink": "present",
+                    }],
+                }],
+                remote_ci=t727_remote_ci([run_history()]),
+            )
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr()])
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_successful_remote_history_requires_exact_run_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded.",
+                repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
+                remote_ci=t727_remote_ci([run_history(run_id=999999)]),
+            )
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr()])
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("pending checks" in f.message for f in result.findings))
+
+    def test_successful_remote_history_requires_task_branch_and_repository_provenance(self):
+        cases = [
+            run_history(task_id="T998"),
+            run_history(branch="other-feature"),
+            run_history(repo="other-repo"),
+        ]
+        for history in cases:
+            with self.subTest(history=history):
+                with tempfile.TemporaryDirectory() as tmp:
+                    task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+                    v1 = make_task(
+                        task_root,
+                        checklist_status="🟡 In progress",
+                        lane="Review/PR",
+                        substate="Done evidence pending",
+                        run_state="succeeded",
+                        evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
+                        last_outcome="Local ci:local-full passed; release-note decision recorded.",
+                        repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
+                        remote_ci=t727_remote_ci([history]),
+                    )
+                    result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr()])
+                self.assertEqual(result.outcome, "needs-operator")
+                self.assertTrue(any("pending checks" in f.message for f in result.findings))
+
+    def test_successful_remote_history_requires_every_pending_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded.",
+                repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
+                remote_ci=t727_remote_ci([run_history(run_id=31367651782)]),
+            )
+            pr = stale_t727_pr()
+            pr.pending_check_runs[1] = mod.CheckRunRef(name=pr.pending_check_runs[1].name, run_id="31367651783")
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [pr])
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("pending checks" in f.message for f in result.findings))
+
+    def test_failed_remote_history_preserves_failed_route(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded.",
+                repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
+                remote_ci=t727_remote_ci([run_history(conclusion="failure")]),
+            )
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr()])
+        self.assertEqual(result.outcome, "failed")
+        self.assertTrue(any("failing remote CI history" in f.message for f in result.findings))
+
+    def test_successful_remote_history_does_not_override_explicit_hosted_ci_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded.",
+                repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
+                remote_ci=t727_remote_ci([run_history()]),
+            )
+            kanban = json.loads((v1 / "kanban.json").read_text())
+            kanban["stopConditions"] = ["hosted-ci"]
+            (v1 / "kanban.json").write_text(json.dumps(kanban, indent=2) + "\n")
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr()])
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("pending checks" in f.message for f in result.findings))
+
+    def test_successful_remote_history_does_not_override_open_pr_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="PR open",
+                run_state="needs-operator",
+                evidence="PR #12 open; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded.",
+                repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
+                remote_ci=t727_remote_ci([run_history()]),
+            )
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr(state="OPEN")])
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("open/unmerged" in f.message for f in result.findings))
 
     def test_required_smoke_missing_fails(self):
         result = self.verify_task(

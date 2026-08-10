@@ -68,6 +68,8 @@ def make_workspace(
     evidence: str = "PR #12 merged to main; final canonical smoke passed.",
     last_outcome: str = "All lifecycle evidence recorded.",
     malformed_index: bool = False,
+    repositories=None,
+    remote_ci=None,
 ) -> Path:
     (root / "AGENTS.md").write_text("# fixture\n")
     (root / "README.md").write_text(
@@ -113,7 +115,7 @@ def make_workspace(
                     "substate": substate,
                     "returnCount": 0,
                     "targetReturnLane": None,
-                    "repositories": [],
+                    "repositories": repositories or [],
                     "guardrails": [],
                     "handoffNextAction": "Close task.",
                     "handoffResumePrompt": None,
@@ -143,6 +145,7 @@ def make_workspace(
                     },
                     "warnings": [],
                     "historicalExecutionEvidence": [],
+                    **({"remoteCi": remote_ci} if remote_ci is not None else {}),
                 },
                 indent=2,
             )
@@ -183,6 +186,67 @@ class TestTaskFinalize(unittest.TestCase):
             self.assertIn("| T999 |", (root / "epics" / "E9999-fixture" / "INDEX.md").read_text())
             self.assertIn("✅ Done", (root / "epics" / "E9999-fixture" / "INDEX.md").read_text())
         finally:
+            tmp.cleanup()
+
+    def test_finalization_accepts_stale_pending_pr_metadata_with_successful_history(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        remote_ci = {
+            "activeRequests": [],
+            "runHistory": [{
+                "runId": 31367651782,
+                "repository": {"owner": "spletnik", "name": "repohub-gui"},
+                "branch": "feature",
+                "status": "completed",
+                "conclusion": "success",
+                "requestIds": ["E9999-T999-spletnik-repohub-gui-feature-abc123"],
+                "epicId": "E9999",
+                "taskId": "T999",
+            }],
+        }
+        v1 = make_workspace(
+            root,
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+            last_outcome="Local ci:local-full passed; release-note decision recorded; remote CI active request completed successfully.",
+            repositories=[{
+                "name": "repohub-gui",
+                "baseBranch": "main",
+                "featureBranch": "feature",
+                "deployTarget": None,
+                "pullRequests": [{
+                    "number": 12,
+                    "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                    "state": "merged",
+                    "ci": "feature CI succeeded",
+                    "taskLink": "present",
+                }],
+            }],
+            remote_ci=remote_ci,
+        )
+        pr_json = v1 / "tmp" / "pr-12-stale.json"
+        pr_json.parent.mkdir()
+        pr_json.write_text(json.dumps({
+            "number": 12,
+            "state": "MERGED",
+            "url": "https://github.com/spletnik/repohub-gui/pull/12",
+            "headRefName": "feature",
+            "mergedAt": "2026-08-10T07:53:51Z",
+            "mergeCommit": {"oid": "merge-sha"},
+            "statusCheckRollup": [
+                {"name": "Frontend Tests (Vitest 1/2)", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/101"},
+                {"name": "Frontend Tests (Vitest 2/2)", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/102"},
+            ],
+        }) + "\n")
+        original_register = mod.register_base_remote_ci
+        mod.register_base_remote_ci = lambda ctx, pr_json, result: True
+        try:
+            ctx = mod.resolve_context(v1)
+            result = mod.finalize(ctx, close_authorized=True, pr_json=pr_json, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertEqual(result.terminal_result, "close-eligible")
+            self.assertFalse((v1 / ".lock").exists())
+        finally:
+            mod.register_base_remote_ci = original_register
             tmp.cleanup()
 
     def test_close_finalization_repairs_stale_index_row_idempotently(self):
