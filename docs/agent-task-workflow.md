@@ -79,7 +79,7 @@ The normal successful source-task path targets one complete feature-branch CI ru
 2. Fetch and merge current `origin/main` before publication.
 3. Run required post-sync validation, including the final `npm run ci:local-full` change-aware profile on the synchronized branch. Do not run an avoidable pre-sync final profile; rerun final validation only if branch content changes afterward.
 4. Run final applicable smoke against the synchronized branch.
-5. For visual smoke, run `scripts/pr_smoke_assets.sh` before the first branch push and review the generated durable links.
+5. For visual smoke, run `scripts/pr_smoke_assets.sh` before the first branch push and review the generated durable links. PR screenshot assets are retention-limited review evidence; remove tracked `.github/pr-assets` files older than 30 days with `python3 scripts/pr_smoke_assets_retention.py --days 30` (dry-run) and `--execute` only when the task explicitly includes cleanup.
 6. Commit all reviewed source, docs, release-note, and smoke-asset deliverables locally.
 7. Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR.
 8. Treat local CI/build plus required smoke/release-note evidence as the default LLM gate. Let hosted feature CI run as task-linked asynchronous hygiene unless a structured task/epic policy explicitly opts into hosted-CI gating; if an ordinary protected merge is temporarily refused for pending required checks, transition to runner-owned merge pending instead of waiting in Pi.
@@ -108,7 +108,7 @@ Do not launch `src-tauri/target/debug/Pivan` directly; without Vite the webview 
   ```bash
   scripts/pr_smoke_assets.sh --task T123 --label "Scenario label" --screenshot "$SCREENSHOT"
   ```
-  Commit the generated `.github/pr-assets/<task-id>/` files and include the printed durable GitHub links in the PR body/comment.
+  Commit the generated `.github/pr-assets/<task-id>/` files and include the printed durable GitHub links in the PR body/comment. These tracked assets are retained for current review rather than permanent archival; `scripts/pr_smoke_assets_retention.py` lists/removes tracked assets older than 30 days by each file's last Git commit date.
 
 ### Non-visual or docs-only changes
 

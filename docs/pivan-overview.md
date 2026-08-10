@@ -97,7 +97,7 @@ Smoke evidence is mandatory before close:
 
 - Visual UI behavior: launch the app, exercise the changed behavior, and capture a targeted screenshot under `tmp/screenshots/`.
 - Non-visual/docs-only behavior: record why screenshot is not applicable and include alternate evidence such as link checks, grep results, rendered-doc inspection, or command logs.
-- If automatic visual smoke produced screenshots, promote them before terminalization with `scripts/pr_smoke_assets.sh` and include the durable GitHub file links in the PR body/comment.
+- If automatic visual smoke produced screenshots, promote them before terminalization with `scripts/pr_smoke_assets.sh` and include the durable GitHub file links in the PR body/comment; committed `.github/pr-assets` review evidence has a 30-day Git-date retention cleanup helper at `scripts/pr_smoke_assets_retention.py`.
 
 See [`agent-task-workflow.md`](agent-task-workflow.md) and [`dev-bridge.md`](dev-bridge.md#smoke-evidence-contract) for command details.
 

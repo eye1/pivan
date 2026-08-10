@@ -145,7 +145,7 @@ Every E0007 task needs a final smoke phase before close.
 - **Visual UI behavior:** launch the app, exercise the changed behavior end to end and adjacent surfaces likely to regress, save a targeted screenshot under `tmp/screenshots/`, and record the exact path.
 - **Non-visual or docs-only behavior:** screenshots can be omitted only when they would not prove the change better than textual evidence. Record `Screenshot: not applicable — <reason>` and alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, memory output, or command logs.
 - **Capture failures:** repeated screenshot failure is not completion evidence by itself. Record a valid PNG path or an explicit operator-accepted blocker/fallback with `capture_app_window.sh` and `prod_app_identity.sh` diagnostics.
-- **PR assets:** when automatic visual smoke captured screenshots and a source branch exists, run `scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>`, commit the generated `.github/pr-assets/<task-id>/` files, and include the durable GitHub file links in the PR body/comment.
+- **PR assets:** when automatic visual smoke captured screenshots and a source branch exists, run `scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>`, commit the generated `.github/pr-assets/<task-id>/` files, and include the durable GitHub file links in the PR body/comment. Treat those committed files as 30-day retention-limited review evidence, not permanent archives; `python3 scripts/pr_smoke_assets_retention.py --days 30` dry-runs cleanup by Git last-commit date, and `--execute` performs the tracked-file deletion only for scoped retention tasks.
 
 ## Smoke helpers
 

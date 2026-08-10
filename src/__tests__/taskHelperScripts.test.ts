@@ -20,6 +20,7 @@ const genericWorktreeScript = resolve(
   "tools/pivan-harness/runtime/agent/rh-task-worktree.sh",
 );
 const smokeAssetsScript = resolve(repoRoot, "scripts/pr_smoke_assets.sh");
+const smokeAssetsRetentionScript = resolve(repoRoot, "scripts/pr_smoke_assets_retention.py");
 
 const pivanRootEnvKeys = [
   "PIVAN_WORKSPACE_ROOT",
@@ -47,6 +48,22 @@ function initGitRepo(repoPath: string) {
   writeFileSync(resolve(repoPath, "README.md"), "# fixture\n");
   execFileSync("git", ["add", "README.md"], { cwd: repoPath });
   execFileSync("git", ["commit", "-m", "fixture"], { cwd: repoPath });
+}
+
+function commitFixtureFile(
+  repoPath: string,
+  relativePath: string,
+  content: string,
+  isoDate: string,
+) {
+  const fullPath = resolve(repoPath, relativePath);
+  mkdirSync(dirname(fullPath), { recursive: true });
+  writeFileSync(fullPath, content);
+  execFileSync("git", ["add", relativePath], { cwd: repoPath });
+  execFileSync("git", ["commit", "-m", `add ${relativePath}`], {
+    cwd: repoPath,
+    env: { ...process.env, GIT_AUTHOR_DATE: isoDate, GIT_COMMITTER_DATE: isoDate },
+  });
 }
 
 function worktreeCleanupFixture(prefix: string) {
@@ -361,6 +378,127 @@ describe("Pivan task helper scripts", () => {
       "ambiguous worktree-root children were found; refusing deletion",
     );
     expect(existsSync(stale)).toBe(true);
+  });
+
+  it("dry-runs PR asset retention without deleting expired assets", () => {
+    const repoPath = tempHarness("pivan-pr-assets-retention-dry-run-");
+    initGitRepo(repoPath);
+    commitFixtureFile(
+      repoPath,
+      ".github/pr-assets/T100/01-old.png",
+      "old asset\n",
+      "2026-07-01T00:00:00Z",
+    );
+    commitFixtureFile(
+      repoPath,
+      ".github/pr-assets/T101/01-new.png",
+      "new asset\n",
+      "2026-08-01T00:00:00Z",
+    );
+
+    const result = spawnSync(
+      "python3",
+      [smokeAssetsRetentionScript, "--days", "30", "--as-of", "2026-08-10T00:00:00Z"],
+      { cwd: repoPath, encoding: "utf8" },
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Mode: dry-run");
+    expect(result.stdout).toContain("Tracked assets considered: 2");
+    expect(result.stdout).toContain("Expired assets: 1");
+    expect(result.stdout).toContain(".github/pr-assets/T100/01-old.png");
+    expect(result.stdout).not.toContain(".github/pr-assets/T101/01-new.png");
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T100/01-old.png"))).toBe(true);
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T101/01-new.png"))).toBe(true);
+  });
+
+  it("executes PR asset retention while preserving newer and unrelated files", () => {
+    const repoPath = tempHarness("pivan-pr-assets-retention-execute-");
+    initGitRepo(repoPath);
+    commitFixtureFile(
+      repoPath,
+      ".github/pr-assets/T100/01-old.png",
+      "old asset\n",
+      "2026-07-01T00:00:00Z",
+    );
+    commitFixtureFile(
+      repoPath,
+      ".github/pr-assets/T101/01-new.png",
+      "new asset\n",
+      "2026-08-01T00:00:00Z",
+    );
+    commitFixtureFile(
+      repoPath,
+      ".github/pr-assets/T102/01-old-with-local-note.png",
+      "old asset with local note\n",
+      "2026-07-01T00:00:00Z",
+    );
+    commitFixtureFile(
+      repoPath,
+      "tmp/screenshots/old-local-smoke.png",
+      "not a PR asset\n",
+      "2026-07-01T00:00:00Z",
+    );
+    writeFileSync(resolve(repoPath, ".github/pr-assets/T102/local-note.txt"), "untracked note\n");
+    const subdir = resolve(repoPath, "docs");
+    mkdirSync(subdir, { recursive: true });
+
+    const result = spawnSync(
+      "python3",
+      [smokeAssetsRetentionScript, "--days", "30", "--as-of", "2026-08-10T00:00:00Z", "--execute"],
+      { cwd: subdir, encoding: "utf8" },
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Mode: execute");
+    expect(result.stdout).toContain("Expired assets: 2");
+    expect(result.stdout).toContain("Removed assets: 2");
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T100/01-old.png"))).toBe(false);
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T100"))).toBe(false);
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T101/01-new.png"))).toBe(true);
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T102/01-old-with-local-note.png"))).toBe(
+      false,
+    );
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T102/local-note.txt"))).toBe(true);
+    expect(existsSync(resolve(repoPath, "tmp/screenshots/old-local-smoke.png"))).toBe(true);
+    const status = execFileSync("git", ["status", "--short"], { cwd: repoPath, encoding: "utf8" });
+    expect(status).toContain("D  .github/pr-assets/T100/01-old.png");
+    expect(status).toContain("D  .github/pr-assets/T102/01-old-with-local-note.png");
+    expect(status).not.toContain("tmp/screenshots/old-local-smoke.png");
+  });
+
+  it("uses a strict PR asset retention cutoff and rejects invalid input", () => {
+    const repoPath = tempHarness("pivan-pr-assets-retention-cutoff-");
+    initGitRepo(repoPath);
+    commitFixtureFile(
+      repoPath,
+      ".github/pr-assets/T100/01-before-cutoff.png",
+      "before cutoff\n",
+      "2026-07-10T23:59:59Z",
+    );
+    commitFixtureFile(
+      repoPath,
+      ".github/pr-assets/T100/02-at-cutoff.png",
+      "at cutoff\n",
+      "2026-07-11T00:00:00Z",
+    );
+
+    const dryRun = spawnSync(
+      "python3",
+      [smokeAssetsRetentionScript, "--cutoff-date", "2026-07-11T00:00:00Z"],
+      { cwd: repoPath, encoding: "utf8" },
+    );
+    const invalid = spawnSync("python3", [smokeAssetsRetentionScript, "--days", "0"], {
+      cwd: repoPath,
+      encoding: "utf8",
+    });
+
+    expect(dryRun.status).toBe(0);
+    expect(dryRun.stdout).toContain("Expired assets: 1");
+    expect(dryRun.stdout).toContain(".github/pr-assets/T100/01-before-cutoff.png");
+    expect(dryRun.stdout).not.toContain(".github/pr-assets/T100/02-at-cutoff.png");
+    expect(invalid.status).not.toBe(0);
+    expect(invalid.stderr).toContain("--days must be greater than zero");
   });
 
   it("copies smoke screenshots into deterministic PR assets and prints durable Markdown", () => {
