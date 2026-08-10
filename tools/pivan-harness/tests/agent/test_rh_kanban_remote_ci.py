@@ -448,6 +448,95 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(len(metadata["remoteCi"]["runHistory"]), 1)
             self.assertEqual(metadata["remoteCi"]["runHistory"][0]["conclusion"], "success")
 
+    def test_observe_clears_cancelled_exact_run_when_later_success_covers_feature_sha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = self.make_task(root)
+            self.assertEqual(mod.main(self.register_args(task)), 0)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            gh = bin_dir / "gh"
+            gh.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                "args=sys.argv[1:]\n"
+                "if args[:2] == ['run','list']:\n"
+                "  print(json.dumps([\n"
+                "    {'databaseId': 100, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/100',\n"
+                "     'headSha': 'abc123', 'headBranch': 'feature', 'status': 'completed',\n"
+                "     'conclusion': 'cancelled', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:00:00Z'},\n"
+                "    {'databaseId': 101, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/101',\n"
+                "     'headSha': 'def456', 'headBranch': 'feature', 'status': 'completed',\n"
+                "     'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}\n"
+                "  ]))\n"
+                "elif args[:2] == ['run','view']:\n"
+                "  print(json.dumps({'jobs':[{'name':'Lint / Format / TS Build','status':'completed','conclusion':'success','url':'https://example.test/job'}]}))\n"
+                "elif args[:1] == ['api'] and args[1].endswith('/compare/abc123...def456'):\n"
+                "  print(json.dumps({'status':'ahead'}))\n"
+                "else:\n"
+                "  print(json.dumps({}))\n"
+            )
+            gh.chmod(0o755)
+
+            with EnvGuard("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"):
+                result = mod.observe_kanban(task / "kanban.json")
+            self.assertTrue(result["changed"])
+            self.assertEqual(result["active"], 0)
+            self.assertEqual(result["failed"], 0)
+            self.assertEqual(result["resolved"], 1)
+            metadata = json.loads((task / "kanban.json").read_text())
+            self.assertEqual(metadata["remoteCi"]["activeRequests"], [])
+            self.assertEqual(len(metadata["remoteCi"]["runHistory"]), 1)
+            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["runId"], 101)
+            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["headSha"], "def456")
+            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["conclusion"], "success")
+
+    def test_observe_retains_cancelled_failure_when_success_coverage_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = self.make_task(root)
+            self.assertEqual(mod.main(self.register_args(task)), 0)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            gh = bin_dir / "gh"
+            gh.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                "args=sys.argv[1:]\n"
+                "if args[:2] == ['run','list']:\n"
+                "  print(json.dumps([\n"
+                "    {'databaseId': 101, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/101',\n"
+                "     'headSha': 'def456', 'headBranch': 'feature', 'status': 'completed',\n"
+                "     'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'},\n"
+                "    {'databaseId': 100, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/100',\n"
+                "     'headSha': 'abc123', 'headBranch': 'feature', 'status': 'completed',\n"
+                "     'conclusion': 'cancelled', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:00:00Z'}\n"
+                "  ]))\n"
+                "elif args[:2] == ['run','view']:\n"
+                "  print(json.dumps({'jobs':[{'name':'Lint / Format / TS Build','status':'completed','conclusion':'success','url':'https://example.test/job'}]}))\n"
+                "elif args[:1] == ['api'] and args[1].endswith('/compare/abc123...def456'):\n"
+                "  print('compare unavailable', file=sys.stderr)\n"
+                "  sys.exit(1)\n"
+                "else:\n"
+                "  print(json.dumps({}))\n"
+            )
+            gh.chmod(0o755)
+
+            with EnvGuard("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"):
+                result = mod.observe_kanban(task / "kanban.json")
+            self.assertTrue(result["changed"])
+            self.assertEqual(result["active"], 1)
+            self.assertEqual(result["failed"], 1)
+            self.assertEqual(result["resolved"], 0)
+            metadata = json.loads((task / "kanban.json").read_text())
+            active = metadata["remoteCi"]["activeRequests"]
+            self.assertEqual(len(active), 1)
+            self.assertEqual(active[0]["state"], "failed")
+            self.assertEqual(active[0]["lastObservation"]["runId"], 100)
+            self.assertEqual(active[0]["lastObservation"]["conclusion"], "cancelled")
+            self.assertEqual(len(metadata["remoteCi"]["runHistory"]), 1)
+            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["runId"], 100)
+
 
 if __name__ == "__main__":
     unittest.main()

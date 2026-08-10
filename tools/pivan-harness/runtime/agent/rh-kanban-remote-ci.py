@@ -518,6 +518,12 @@ def run_branch(run: dict[str, Any]) -> str | None:
     return first_nonempty(run.get("headBranch"), run.get("branch"))
 
 
+def run_sort_key(run: dict[str, Any]) -> tuple[str, str, int]:
+    updated_at = first_nonempty(run.get("updatedAt"), run.get("updated_at")) or ""
+    created_at = first_nonempty(run.get("createdAt"), run.get("created_at")) or ""
+    return (str(updated_at or created_at), str(created_at), run_id(run) or -1)
+
+
 def run_terminal_success(run: dict[str, Any]) -> bool:
     status = str(run.get("status") or "").lower()
     conclusion = str(run.get("conclusion") or "").lower()
@@ -577,6 +583,29 @@ def base_sha_covered(repository: dict[str, Any], required_sha: str, head_sha: st
     ])
     status = str(data.get("status") or "").lower() if isinstance(data, dict) else ""
     return status in {"ahead", "identical"}
+
+
+def request_target_branch(request: dict[str, Any]) -> str | None:
+    target_branch = first_nonempty(request.get("targetBranch"))
+    if target_branch:
+        return target_branch
+    target_ref = first_nonempty(request.get("targetRef"))
+    if target_ref:
+        return target_ref.rsplit("/", 1)[-1]
+    return None
+
+
+def feature_run_covers_required(request: dict[str, Any], run: dict[str, Any], head_sha: str | None) -> bool:
+    required_sha = request["requiredSha"]
+    if head_sha == required_sha:
+        return True
+    if not head_sha or not run_terminal_success(run):
+        return False
+    target_branch = request_target_branch(request)
+    branch = run_branch(run)
+    if not target_branch or branch != target_branch:
+        return False
+    return base_sha_covered(request["repository"], required_sha, head_sha)
 
 
 def observation_from_run(request: dict[str, Any], run: dict[str, Any], checks: list[dict[str, Any]], error: str | None = None) -> dict[str, Any]:
@@ -646,10 +675,10 @@ def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
         "--workflow", workflow,
         "--branch", request["targetBranch"] or request["targetRef"].rsplit("/", 1)[-1],
         "--limit", "20",
-        "--json", "databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle",
+        "--json", "databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt",
     ]
     data = gh_json(args)
-    return data if isinstance(data, list) else []
+    return sorted(data, key=run_sort_key, reverse=True) if isinstance(data, list) else []
 
 
 def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None, dict[str, Any] | None]:
@@ -662,14 +691,14 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
         if not isinstance(run, dict):
             continue
         head_sha = run_head_sha(run)
-        if request["kind"] == "feature":
-            covered = head_sha == request["requiredSha"]
-        else:
-            try:
+        try:
+            if request["kind"] == "feature":
+                covered = feature_run_covers_required(request, run, head_sha)
+            else:
                 covered = bool(head_sha) and base_sha_covered(request["repository"], request["requiredSha"], head_sha)
-            except RuntimeError as exc:
-                coverage_errors.append(str(exc))
-                covered = False
+        except RuntimeError as exc:
+            coverage_errors.append(str(exc))
+            covered = False
         if not covered:
             continue
         checks = relevant_checks(request["repository"], run, request.get("requiredChecks") or [])
