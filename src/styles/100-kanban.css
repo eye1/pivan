@@ -818,7 +818,7 @@
 
 .kanban-velocity-eyebrow {
   margin: 0 0 4px;
-  color: var(--muted-text, #687083);
+  color: var(--text-muted);
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -833,12 +833,12 @@
   flex-direction: column;
   gap: 9px;
   padding: 8px 8px 4px 0;
-  border-top: 1px solid var(--border-subtle, #d7dce8);
-  border-bottom: 1px solid var(--border-subtle, #d7dce8);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .kanban-velocity-body:focus-visible {
-  outline: 3px solid var(--focus-ring, #4f8cff);
+  outline: 3px solid var(--accent-strong);
   outline-offset: -3px;
   border-radius: 12px;
 }
@@ -848,23 +848,23 @@
   align-self: flex-start;
   padding: 3px;
   border-radius: 999px;
-  border: 1px solid var(--border-subtle, #d7dce8);
-  background: var(--surface-muted, #f4f6fa);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-soft);
 }
 
 .kanban-velocity-controls button {
   border: 0;
   border-radius: 999px;
   padding: 5px 14px;
-  color: var(--muted-text, #687083);
+  color: var(--text-muted);
   background: transparent;
   font-weight: 700;
   cursor: pointer;
 }
 
 .kanban-velocity-controls button.active {
-  color: var(--text-color, #172033);
-  background: var(--surface, #fff);
+  color: var(--text-heading);
+  background: var(--bg-surface-2);
   box-shadow: 0 1px 4px rgb(15 23 42 / 16%);
 }
 
@@ -873,37 +873,37 @@
   gap: 10px;
   align-items: baseline;
   flex-wrap: wrap;
-  color: var(--muted-text, #687083);
+  color: var(--text-soft);
 }
 
 .kanban-velocity-summary strong {
-  color: var(--text-color, #172033);
+  color: var(--text-heading);
   font-size: 1.35rem;
 }
 
 .kanban-velocity-summary-completions {
-  color: var(--muted-text, #687083);
+  color: var(--text-soft);
 }
 
 .kanban-velocity-summary-lead-time {
-  color: var(--text-color, #172033);
+  color: var(--text-heading);
   font-weight: 700;
 }
 
 .kanban-velocity-empty {
   padding: 14px 16px;
-  border: 1px dashed var(--border-subtle, #d7dce8);
+  border: 1px dashed var(--border-subtle);
   border-radius: 14px;
-  color: var(--muted-text, #687083);
-  background: var(--surface-muted, #f4f6fa);
+  color: var(--text-muted);
+  background: var(--bg-surface-soft);
 }
 
 .kanban-velocity-chart {
   min-height: 286px;
   position: relative;
-  border: 1px solid var(--border-subtle, #d7dce8);
+  border: 1px solid var(--border-subtle);
   border-radius: 14px;
-  background: var(--surface, #fff);
+  background: var(--bg-surface);
   padding: 6px 8px 2px;
 }
 
@@ -935,17 +935,17 @@
 }
 
 .kanban-velocity-bucket-detail {
-  border: 1px solid var(--border-subtle, #d7dce8);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
-  background: var(--surface-muted, #f4f6fa);
-  color: var(--text-color, #172033);
+  background: var(--bg-surface-soft);
+  color: var(--text-main);
   padding: 6px 8px;
   text-align: left;
   font-size: 0.78rem;
 }
 
 .kanban-velocity-bucket-detail:focus-visible {
-  outline: 3px solid var(--focus-ring, #4f8cff);
+  outline: 3px solid var(--accent-strong);
   outline-offset: 2px;
 }
 
@@ -960,14 +960,15 @@
   align-items: center;
   gap: 7px;
   padding: 6px 8px;
-  border: 1px solid var(--border-subtle, #d7dce8);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
-  background: var(--surface-muted, #f4f6fa);
+  background: var(--bg-surface-soft);
+  color: var(--text-main);
   font-size: 0.82rem;
 }
 
 .kanban-velocity-legend-item:focus-visible {
-  outline: 3px solid var(--focus-ring, #4f8cff);
+  outline: 3px solid var(--accent-strong);
   outline-offset: 2px;
 }
 
