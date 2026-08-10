@@ -85,6 +85,14 @@ export type PiRpcActivityEntry =
       startedAt?: number;
     }
   | {
+      type: "tool-output-streaming";
+      toolUseId: string;
+      toolName?: string;
+      content: string;
+      ts: number;
+      startedAt?: number;
+    }
+  | {
       type: "compact";
       id: string;
       title: string;
@@ -153,6 +161,7 @@ const initialState: PiRpcState = {
 // ── Helpers ──
 
 const STREAMING_TOOL_ARGS_PREVIEW_CHARS = 8_000;
+const STREAMING_TOOL_OUTPUT_PREVIEW_CHARS = 8_000;
 
 function addActivity(session: PiRpcSessionState, entry: PiRpcActivityEntry): void {
   session.activityLog.push(entry);
@@ -307,6 +316,47 @@ export const piRpcSlice = createSlice({
       }
     },
 
+    messageFinalized(
+      state,
+      action: PayloadAction<{ sessionId: string; text?: string; thinking?: string }>,
+    ) {
+      const { sessionId: sid, text, thinking } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      if (thinking) {
+        const existingThinking = [...session.activityLog]
+          .reverse()
+          .find(
+            (entry): entry is Extract<PiRpcActivityEntry, { type: "thinking" }> =>
+              entry.type === "thinking",
+          );
+        if (existingThinking) {
+          existingThinking.delta = thinking;
+          existingThinking.complete = true;
+        } else {
+          addActivity(session, {
+            type: "thinking",
+            delta: thinking,
+            complete: true,
+            ts: Date.now(),
+          });
+        }
+      }
+      if (text) {
+        const existingText = [...session.activityLog]
+          .reverse()
+          .find(
+            (entry): entry is Extract<PiRpcActivityEntry, { type: "text" }> =>
+              entry.type === "text",
+          );
+        if (existingText) {
+          existingText.delta = text;
+        } else {
+          addActivity(session, { type: "text", delta: text, ts: Date.now() });
+        }
+      }
+    },
+
     toolCallUpdate(
       state,
       action: PayloadAction<{
@@ -349,6 +399,61 @@ export const piRpcSlice = createSlice({
           startedAt,
         });
       }
+    },
+
+    toolOutputUpdated(
+      state,
+      action: PayloadAction<{
+        sessionId: string;
+        toolUseId: string;
+        content: string;
+        toolName?: string;
+      }>,
+    ) {
+      const { sessionId: sid, toolUseId, content, toolName } = action.payload;
+      const session = state.sessions[sid];
+      if (!session || !session.isRunning) return;
+      const previewContent =
+        content.length > STREAMING_TOOL_OUTPUT_PREVIEW_CHARS
+          ? `${content.slice(0, STREAMING_TOOL_OUTPUT_PREVIEW_CHARS)}…`
+          : content;
+      let existing: Extract<PiRpcActivityEntry, { type: "tool-output-streaming" }> | null = null;
+      for (let i = session.activityLog.length - 1; i >= 0; i--) {
+        const entry = session.activityLog[i];
+        if (entry.type === "tool-output-streaming" && entry.toolUseId === toolUseId) {
+          existing = entry;
+          break;
+        }
+      }
+      if (existing) {
+        existing.content = previewContent;
+        existing.toolName = toolName ?? existing.toolName;
+        existing.ts = Date.now();
+      } else {
+        const startedAt = Date.now();
+        addActivity(session, {
+          type: "tool-output-streaming",
+          toolUseId,
+          ...(toolName ? { toolName } : {}),
+          content: previewContent,
+          ts: startedAt,
+          startedAt,
+        });
+      }
+    },
+
+    statusReceived(
+      state,
+      action: PayloadAction<{ sessionId: string; status: string; running?: boolean }>,
+    ) {
+      const { sessionId: sid, status, running } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      if (running !== undefined) {
+        session.isRunning = running;
+        session.status = running ? "running" : session.status;
+      }
+      addActivity(session, { type: "status", status, ts: Date.now() });
     },
 
     toolUseStarted(
@@ -411,6 +516,12 @@ export const piRpcSlice = createSlice({
       } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
+      for (let i = session.activityLog.length - 1; i >= 0; i--) {
+        const entry = session.activityLog[i];
+        if (entry.type === "tool-output-streaming" && entry.toolUseId === toolUseId) {
+          session.activityLog.splice(i, 1);
+        }
+      }
       const matchingToolUse = session.activityLog.find(
         (entry): entry is Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
           entry.type === "tool-use" && entry.id === toolUseId,
@@ -551,11 +662,13 @@ export const piRpcSlice = createSlice({
         return;
       }
 
-      session.status = willRetry ? "running" : "idle";
-      session.isRunning = Boolean(willRetry);
+      session.status = "running";
+      session.isRunning = true;
       addActivity(session, {
         type: "status",
-        status: willRetry ? "Compaction complete; retrying..." : "Compaction complete",
+        status: willRetry
+          ? "Compaction complete; retrying..."
+          : "Compaction complete; awaiting Pi settlement",
         ts: Date.now(),
       });
     },
@@ -667,9 +780,12 @@ export const {
   textReceived,
   thinkingReceived,
   thinkingEnded,
+  messageFinalized,
   compactionStarted,
   compactionEnded,
   toolCallUpdate,
+  toolOutputUpdated,
+  statusReceived,
   toolUseStarted,
   toolUseEnded,
   questionReceived,

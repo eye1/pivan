@@ -53,6 +53,8 @@ function retainedActivityBodyChars(entry: PiRpcActivityEntry): number {
       return entry.text.length;
     case "tool-call-streaming":
       return entry.partialArgs.length;
+    case "tool-output-streaming":
+      return entry.content.length;
     case "compact":
       return entry.hydratedEntry ? retainedActivityBodyChars(entry.hydratedEntry) : 0;
     case "status":
@@ -239,6 +241,18 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         meta: `${entry.partialArgs.length} chars`,
         originalType: entry.type,
         ts: entry.ts,
+      };
+    case "tool-output-streaming":
+      return {
+        type: "compact",
+        id: `tool-output:${entry.toolUseId}`,
+        title: entry.toolName ? `Output: ${entry.toolName}` : "Tool output",
+        detail: textSummary(entry.content),
+        meta: `${entry.content.length} chars`,
+        originalType: entry.type,
+        ts: entry.ts,
+        toolUseId: entry.toolUseId,
+        ...(entry.toolName ? { toolName: entry.toolName } : {}),
       };
   }
 }

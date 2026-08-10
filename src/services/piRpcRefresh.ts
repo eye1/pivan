@@ -13,7 +13,7 @@ function sendPiRpcRequest(sessionId: string, request: PiRpcRequest): void {
   void piRpcSendRaw(sessionId, JSON.stringify(request));
 }
 
-function refreshPiRpcState(sessionId: string): void {
+export function refreshPiRpcState(sessionId: string): void {
   sendPiRpcRequest(sessionId, PI_RPC_REQUESTS.getState);
 }
 

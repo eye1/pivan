@@ -69,6 +69,24 @@ pub(crate) struct PiRpcEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) success: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) response_id: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) event_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) partial_result: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) steering_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) follow_up_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) attempt: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) max_attempts: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) delay_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) file_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) diff_payload: Option<PiRpcDiffPayload>,
@@ -303,7 +321,9 @@ pub(crate) enum PiRpcEvent {
     TextDelta(String),
     ThinkingDelta(String),
     ThinkingEnd,
-    MessageEnd,
+    MessageEnd {
+        message: Option<serde_json::Value>,
+    },
     ToolUse {
         id: String,
         name: String,
@@ -337,11 +357,37 @@ pub(crate) enum PiRpcEvent {
         options: Option<Vec<String>>,
         message: Option<String>,
     },
-    Done,
+    AgentStart,
+    AgentEnd {
+        will_retry: bool,
+    },
+    AgentSettled,
+    TurnStart,
+    TurnEnd,
+    QueueUpdate {
+        steering_count: usize,
+        follow_up_count: usize,
+    },
+    ToolExecutionUpdate {
+        tool_use_id: String,
+        name: String,
+        input: serde_json::Value,
+        partial_result: serde_json::Value,
+    },
+    Progress {
+        event_type: String,
+        message: String,
+        attempt: Option<usize>,
+        max_attempts: Option<usize>,
+        delay_ms: Option<u64>,
+        will_retry: Option<bool>,
+    },
     Response {
+        id: Option<serde_json::Value>,
         command: String,
         data: serde_json::Value,
         success: bool,
+        error: Option<serde_json::Value>,
     },
     CompactionStart {
         reason: String,
@@ -380,10 +426,13 @@ fn json_mentions_context_overflow(value: &serde_json::Value) -> bool {
 
 /// Map a raw JSONL line to a typed PiRpcEvent.
 pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
-    let trimmed = raw.trim();
-    let val: serde_json::Value = match serde_json::from_str(trimmed) {
+    let record = jsonl_record_without_delimiter(raw);
+    if record.is_empty() {
+        return PiRpcEvent::Skipped(PiRpcSkippedReason::Internal);
+    }
+    let val: serde_json::Value = match serde_json::from_str(record) {
         Ok(value) => value,
-        Err(_) if is_malformed_streaming_toolcall_delta(trimmed) => {
+        Err(_) if is_malformed_streaming_toolcall_delta(record) => {
             return PiRpcEvent::Skipped(PiRpcSkippedReason::Internal);
         }
         Err(_) => return map_json_parse_error(raw),
@@ -394,18 +443,52 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
     }
 
     match val["type"].as_str().unwrap_or("") {
+        "agent_start" => PiRpcEvent::AgentStart,
+        "agent_end" => PiRpcEvent::AgentEnd {
+            will_retry: val
+                .get("willRetry")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+        },
+        "agent_settled" => PiRpcEvent::AgentSettled,
+        "turn_start" => PiRpcEvent::TurnStart,
+        "turn_end" => PiRpcEvent::TurnEnd,
+        "message_start" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
         "message_update" => map_message_update_event(&val),
+        "message_end" => map_message_end_event(&val),
+        "bash_execution_update" => map_bash_execution_update_event(&val),
         "tool_execution_start" => map_tool_execution_start_event(&val),
+        "tool_execution_update" => map_tool_execution_update_event(&val),
         "tool_execution_end" => map_tool_execution_end_event(&val),
-        "extension_ui_request" => map_extension_ui_request_event(&val),
-        "agent_end" => PiRpcEvent::Done,
+        "queue_update" => map_queue_update_event(&val),
         "compaction_start" => map_compaction_start_event(&val),
         "compaction_end" => map_compaction_end_event(&val),
-        "error" | "extension_error" => map_error_event(&val),
+        "auto_retry_start"
+        | "auto_retry_end"
+        | "summarization_retry_scheduled"
+        | "summarization_retry_attempt_start"
+        | "summarization_retry_finished" => map_progress_event(&val),
+        "extension_ui_request" => map_extension_ui_request_event(&val),
+        "extension_error" => map_progress_event(&val),
+        "error" => map_error_event(&val),
+        "entry_appended" | "session_info_changed" | "thinking_level_changed" => {
+            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
+        }
         "response" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
-        "message_end" => PiRpcEvent::MessageEnd,
-        _ => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
+        _ => PiRpcEvent::Progress {
+            event_type: val["type"].as_str().unwrap_or("unknown").to_string(),
+            message: "Unknown Pi RPC event ignored".to_string(),
+            attempt: None,
+            max_attempts: None,
+            delay_ms: None,
+            will_retry: None,
+        },
     }
+}
+
+fn jsonl_record_without_delimiter(raw: &str) -> &str {
+    let without_lf = raw.strip_suffix('\n').unwrap_or(raw);
+    without_lf.strip_suffix('\r').unwrap_or(without_lf)
 }
 
 fn map_json_parse_error(raw: &str) -> PiRpcEvent {
@@ -427,12 +510,14 @@ fn map_response_event(val: &serde_json::Value) -> Option<PiRpcEvent> {
     val.get("command")
         .and_then(|v| v.as_str())
         .map(|command| PiRpcEvent::Response {
+            id: val.get("id").cloned(),
             command: command.to_string(),
             data: val.get("data").cloned().unwrap_or(serde_json::Value::Null),
             success: val
                 .get("success")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false),
+            error: val.get("error").cloned(),
         })
 }
 
@@ -571,11 +656,48 @@ fn message_tool_use_at_content_index(
         .filter(|block| block.get("type").and_then(|v| v.as_str()) == Some("tool_use"))
 }
 
+fn map_message_end_event(val: &serde_json::Value) -> PiRpcEvent {
+    PiRpcEvent::MessageEnd {
+        message: val.get("message").cloned(),
+    }
+}
+
 fn map_tool_execution_start_event(val: &serde_json::Value) -> PiRpcEvent {
     PiRpcEvent::ToolUse {
         id: val["toolCallId"].as_str().unwrap_or("").to_string(),
         name: val["toolName"].as_str().unwrap_or("tool").to_string(),
         input: val["args"].clone(),
+    }
+}
+
+fn map_tool_execution_update_event(val: &serde_json::Value) -> PiRpcEvent {
+    PiRpcEvent::ToolExecutionUpdate {
+        tool_use_id: val["toolCallId"].as_str().unwrap_or("").to_string(),
+        name: val["toolName"].as_str().unwrap_or("tool").to_string(),
+        input: val.get("args").cloned().unwrap_or(serde_json::Value::Null),
+        partial_result: val
+            .get("partialResult")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    }
+}
+
+fn map_bash_execution_update_event(val: &serde_json::Value) -> PiRpcEvent {
+    let id = val
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("bash")
+        .to_string();
+    PiRpcEvent::ToolExecutionUpdate {
+        tool_use_id: id,
+        name: "bash".to_string(),
+        input: serde_json::json!({ "source": "bash_execution_update" }),
+        partial_result: val
+            .get("partialResult")
+            .or_else(|| val.get("output"))
+            .or_else(|| val.get("delta"))
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
     }
 }
 
@@ -595,6 +717,65 @@ fn map_tool_execution_end_event(val: &serde_json::Value) -> PiRpcEvent {
             .get("result")
             .and_then(|result| result.get("details"))
             .cloned(),
+    }
+}
+
+fn map_queue_update_event(val: &serde_json::Value) -> PiRpcEvent {
+    PiRpcEvent::QueueUpdate {
+        steering_count: val
+            .get("steeringQueue")
+            .or_else(|| val.get("steering"))
+            .and_then(|v| v.as_array())
+            .map(Vec::len)
+            .or_else(|| {
+                val.get("steeringCount")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as usize)
+            })
+            .unwrap_or(0),
+        follow_up_count: val
+            .get("followUpQueue")
+            .or_else(|| val.get("followUps"))
+            .and_then(|v| v.as_array())
+            .map(Vec::len)
+            .or_else(|| {
+                val.get("followUpCount")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as usize)
+            })
+            .unwrap_or(0),
+    }
+}
+
+fn map_progress_event(val: &serde_json::Value) -> PiRpcEvent {
+    let event_type = val["type"].as_str().unwrap_or("progress").to_string();
+    let message = val
+        .get("message")
+        .and_then(|v| v.as_str())
+        .or_else(|| val.get("reason").and_then(|v| v.as_str()))
+        .or_else(|| {
+            val.get("error").and_then(|error| {
+                error
+                    .get("message")
+                    .and_then(|v| v.as_str())
+                    .or_else(|| error.as_str())
+            })
+        })
+        .unwrap_or(event_type.as_str())
+        .to_string();
+    PiRpcEvent::Progress {
+        event_type,
+        message,
+        attempt: val
+            .get("attempt")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as usize),
+        max_attempts: val
+            .get("maxAttempts")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as usize),
+        delay_ms: val.get("delayMs").and_then(|v| v.as_u64()),
+        will_retry: val.get("willRetry").and_then(|v| v.as_bool()),
     }
 }
 
@@ -2451,7 +2632,14 @@ impl<R: Runtime> EventLoopEmitter<R> {
             PiRpcEvent::TextDelta(delta) => self.emit_text_delta(delta),
             PiRpcEvent::ThinkingDelta(delta) => self.emit_thinking_delta(delta),
             PiRpcEvent::ThinkingEnd => self.emit("pi-rpc:thinking-end", self.session_payload()),
-            PiRpcEvent::MessageEnd => self.emit("pi-rpc:message-end", self.session_payload()),
+            PiRpcEvent::MessageEnd { message } => self.emit(
+                "pi-rpc:message-end",
+                PiRpcEventPayload {
+                    session_id: self.sid.clone(),
+                    data: message,
+                    ..Default::default()
+                },
+            ),
             PiRpcEvent::ToolUse { id, name, input } => {
                 self.handle_tool_use(id, name, input, pending_file_edits);
             }
@@ -2470,12 +2658,49 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 options,
                 message,
             } => self.emit_question(id, method, title, options, message),
-            PiRpcEvent::Done => self.handle_done(),
+            PiRpcEvent::AgentStart | PiRpcEvent::TurnStart => self.handle_agent_start(),
+            PiRpcEvent::AgentEnd { will_retry } => self.handle_agent_end(will_retry),
+            PiRpcEvent::AgentSettled => self.handle_done(),
+            PiRpcEvent::TurnEnd => self.handle_progress(
+                "turn_end".to_string(),
+                "Turn ended; awaiting Pi settlement".to_string(),
+                None,
+                None,
+                None,
+                None,
+            ),
+            PiRpcEvent::QueueUpdate {
+                steering_count,
+                follow_up_count,
+            } => self.handle_queue_update(steering_count, follow_up_count),
+            PiRpcEvent::ToolExecutionUpdate {
+                tool_use_id,
+                name,
+                input,
+                partial_result,
+            } => self.handle_tool_execution_update(tool_use_id, name, input, partial_result),
+            PiRpcEvent::Progress {
+                event_type,
+                message,
+                attempt,
+                max_attempts,
+                delay_ms,
+                will_retry,
+            } => self.handle_progress(
+                event_type,
+                message,
+                attempt,
+                max_attempts,
+                delay_ms,
+                will_retry,
+            ),
             PiRpcEvent::Response {
+                id,
                 command,
                 data,
                 success,
-            } => self.emit_response(command, data, success),
+                error,
+            } => self.emit_response(id, command, data, success, error),
             PiRpcEvent::CompactionStart { reason } => self.handle_compaction_start(reason),
             PiRpcEvent::CompactionEnd {
                 reason,
@@ -2645,12 +2870,91 @@ impl<R: Runtime> EventLoopEmitter<R> {
         );
     }
 
+    fn handle_agent_start(&self) {
+        self.emit("pi-rpc:agent-start", self.session_payload());
+        self.emit_status("running");
+    }
+
+    fn handle_agent_end(&self, will_retry: bool) {
+        self.emit(
+            "pi-rpc:agent-end",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                will_retry: Some(will_retry),
+                ..Default::default()
+            },
+        );
+    }
+
     fn handle_done(&self) {
         self.emit("pi-rpc:done", self.session_payload());
         self.emit_status("idle");
     }
 
-    fn emit_response(&self, command: String, data: serde_json::Value, success: bool) {
+    fn handle_queue_update(&self, steering_count: usize, follow_up_count: usize) {
+        self.emit(
+            "pi-rpc:queue-update",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                steering_count: Some(steering_count),
+                follow_up_count: Some(follow_up_count),
+                ..Default::default()
+            },
+        );
+    }
+
+    fn handle_tool_execution_update(
+        &self,
+        tool_use_id: String,
+        name: String,
+        input: serde_json::Value,
+        partial_result: serde_json::Value,
+    ) {
+        self.emit(
+            "pi-rpc:tool-output-update",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                tool_use_id: Some(tool_use_id),
+                name: Some(name),
+                input: Some(input),
+                partial_result: Some(partial_result),
+                ..Default::default()
+            },
+        );
+    }
+
+    fn handle_progress(
+        &self,
+        event_type: String,
+        message: String,
+        attempt: Option<usize>,
+        max_attempts: Option<usize>,
+        delay_ms: Option<u64>,
+        will_retry: Option<bool>,
+    ) {
+        self.emit(
+            "pi-rpc:progress",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                event_type: Some(event_type),
+                message: Some(message),
+                attempt,
+                max_attempts,
+                delay_ms,
+                will_retry,
+                ..Default::default()
+            },
+        );
+    }
+
+    fn emit_response(
+        &self,
+        id: Option<serde_json::Value>,
+        command: String,
+        data: serde_json::Value,
+        success: bool,
+        error: Option<serde_json::Value>,
+    ) {
         match command.as_str() {
             "get_fork_messages" => self.emit_session_tree_response(data),
             "get_session_stats" => self.emit_session_stats_response(data),
@@ -2661,6 +2965,8 @@ impl<R: Runtime> EventLoopEmitter<R> {
                     command: Some(command),
                     data: Some(data),
                     success: Some(success),
+                    response_id: id,
+                    error,
                     ..Default::default()
                 },
             ),
@@ -2906,12 +3212,12 @@ fn handle_stdout_line<R: Runtime>(
     tool_call_acc: &mut ToolCallAccumulator,
     pending_file_edits: &mut PendingFileEditMap,
 ) {
-    let trimmed = line.trim();
-    if trimmed.is_empty() {
+    let record = jsonl_record_without_delimiter(line);
+    if record.is_empty() {
         return;
     }
 
-    let event = map_raw_event(trimmed);
+    let event = map_raw_event(line);
     if is_skipped_event(&event) {
         return;
     }
@@ -3182,11 +3488,48 @@ mod tests {
     }
 
     #[test]
-    fn test_map_agent_end() {
-        let raw = r#"{"type":"agent_end","messages":[{"role":"assistant","content":[{"type":"text","text":"Done"}]}]}"#;
+    fn test_map_agent_end_is_non_terminal() {
+        let raw = r#"{"type":"agent_end","willRetry":true,"messages":[{"role":"assistant","content":[{"type":"text","text":"Done"}]}]}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::Done => {}
-            other => panic!("Expected Done, got {:?}", other),
+            PiRpcEvent::AgentEnd { will_retry } => assert!(will_retry),
+            other => panic!("Expected AgentEnd, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_agent_settled_is_terminal() {
+        let raw = r#"{"type":"agent_settled"}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::AgentSettled => {}
+            other => panic!("Expected AgentSettled, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_tool_execution_update_preserves_accumulated_partial() {
+        let raw = r#"{"type":"tool_execution_update","toolCallId":"call_1","toolName":"bash","args":{"command":"printf hi"},"partialResult":{"content":[{"type":"text","text":"hi"}]}}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::ToolExecutionUpdate {
+                tool_use_id,
+                name,
+                input,
+                partial_result,
+            } => {
+                assert_eq!(tool_use_id, "call_1");
+                assert_eq!(name, "bash");
+                assert_eq!(input["command"], "printf hi");
+                assert_eq!(partial_result["content"][0]["text"], "hi");
+            }
+            other => panic!("Expected ToolExecutionUpdate, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_jsonl_accepts_crlf_and_preserves_unicode_separators() {
+        let raw = "{\"type\":\"message_update\",\"assistantMessageEvent\":{\"type\":\"text_delta\",\"delta\":\"a\\u2028b\\u2029c\"}}\r\n";
+        match map_raw_event(raw) {
+            PiRpcEvent::TextDelta(delta) => assert_eq!(delta, "a\u{2028}b\u{2029}c"),
+            other => panic!("Expected TextDelta, got {:?}", other),
         }
     }
 
@@ -3281,19 +3624,21 @@ mod tests {
     }
 
     #[test]
-    fn test_map_internal_event_skipped() {
+    fn test_map_agent_start_is_active_event() {
         let raw = r#"{"type":"agent_start"}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal) => {}
-            other => panic!("Expected Skipped(Internal), got {:?}", other),
+            PiRpcEvent::AgentStart => {}
+            other => panic!("Expected AgentStart, got {:?}", other),
         }
     }
 
     #[test]
     fn test_map_message_end() {
-        let raw = r#"{"type":"message_end"}"#;
+        let raw = r#"{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"final"}]}}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::MessageEnd => {} // now handled, not skipped
+            PiRpcEvent::MessageEnd { message } => {
+                assert_eq!(message.unwrap()["content"][0]["text"], "final");
+            }
             other => panic!("Expected MessageEnd, got {:?}", other),
         }
     }
@@ -4066,16 +4411,40 @@ mod tests {
 
     #[test]
     fn test_map_response_event() {
-        let raw = r#"{"type":"response","command":"get_state","data":{"sessionId":"abc"},"success":true}"#;
+        let raw = r#"{"type":"response","id":42,"command":"get_state","data":{"sessionId":"abc"},"success":true}"#;
         match map_raw_event(raw) {
             PiRpcEvent::Response {
+                id,
                 command,
                 data,
                 success,
+                error,
             } => {
+                assert_eq!(id.unwrap(), serde_json::json!(42));
                 assert_eq!(command, "get_state");
                 assert_eq!(data["sessionId"], "abc");
                 assert!(success);
+                assert!(error.is_none());
+            }
+            other => panic!("Expected Response, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_failed_response_preserves_id_and_error() {
+        let raw = r#"{"type":"response","id":"abc","command":"get_state","success":false,"error":{"message":"bad"}}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::Response {
+                id,
+                command,
+                success,
+                error,
+                ..
+            } => {
+                assert_eq!(id.unwrap(), serde_json::json!("abc"));
+                assert_eq!(command, "get_state");
+                assert!(!success);
+                assert_eq!(error.unwrap()["message"], "bad");
             }
             other => panic!("Expected Response, got {:?}", other),
         }

@@ -8,7 +8,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::exec_env::{self, ExecResolution};
 
 const BUNDLED_PI_PACKAGE: &str = "@earendil-works/pi-coding-agent";
-const BUNDLED_PI_VERSION: &str = "0.81.1";
+const BUNDLED_PI_VERSION: &str = "0.84.1";
 const BUNDLED_PI_RESOURCE_DIR: &str = "bundled-pi-cli";
 const BUNDLED_PI_CLI_RELATIVE_PATH: &[&str] = &[
     "node_modules",
@@ -20,6 +20,8 @@ const BUNDLED_PI_CLI_RELATIVE_PATH: &[&str] = &[
 const PI_RPC_SOURCE_ENV: &str = "PIVAN_PI_RPC_SOURCE";
 const BUNDLED_PI_DIR_ENV: &str = "PIVAN_BUNDLED_PI_CLI_DIR";
 const VERSION_TIMEOUT: Duration = Duration::from_secs(3);
+const MIN_NODE_VERSION: (u64, u64, u64) = (22, 19, 0);
+const MIN_NODE_VERSION_TEXT: &str = "22.19.0";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -108,6 +110,13 @@ fn resolve_pi_command_with(
             "External Node.js runtime not found. Pivan bundles the pinned Pi CLI but intentionally does not bundle Node or npm; install Node.js or make node visible to Pivan, then retry.".to_string(),
         );
     };
+    let node_version = command_first_line(&node_path, &["--version"]);
+    if !node_version_satisfies_minimum(node_version.as_deref()) {
+        return Err(format!(
+            "External Node.js {MIN_NODE_VERSION_TEXT} or newer is required for bundled Pi {BUNDLED_PI_VERSION}; found {}. Install or expose a newer Node.js runtime, then retry.",
+            node_version.unwrap_or_else(|| "unavailable".to_string())
+        ));
+    }
 
     Ok(PiCommandSpec {
         source: "bundled".to_string(),
@@ -237,16 +246,23 @@ fn node_diagnostic(resolution: &ExecResolution) -> PiRuntimeComponentDiagnostic 
         };
     };
     let version = command_first_line(path, &["--version"]);
+    let supported = node_version_satisfies_minimum(version.as_deref());
     PiRuntimeComponentDiagnostic {
-        status: if version.is_some() {
+        status: if version.is_none() {
+            "version-unknown"
+        } else if supported {
             "available"
         } else {
-            "version-unknown"
+            "unsupported"
         }
         .to_string(),
         path: Some(path.to_string()),
         version,
-        reason: None,
+        reason: if supported {
+            None
+        } else {
+            Some(format!("Node.js {MIN_NODE_VERSION_TEXT} or newer is required for bundled Pi {BUNDLED_PI_VERSION}"))
+        },
     }
 }
 
@@ -285,6 +301,27 @@ fn pi_rpc_source_override() -> Option<String> {
 
 fn matches_system_override(value: Option<&str>) -> bool {
     value.is_some_and(|value| matches!(value, "system" | "system-pi"))
+}
+
+fn node_version_satisfies_minimum(version: Option<&str>) -> bool {
+    let Some(version) = version else {
+        return false;
+    };
+    let version = version.trim().trim_start_matches('v');
+    let mut parts = version
+        .split('.')
+        .take(3)
+        .map(|part| part.parse::<u64>().ok());
+    let Some(Some(major)) = parts.next() else {
+        return false;
+    };
+    let Some(Some(minor)) = parts.next() else {
+        return false;
+    };
+    let Some(Some(patch)) = parts.next() else {
+        return false;
+    };
+    (major, minor, patch) >= MIN_NODE_VERSION
 }
 
 fn command_first_line(program: &str, args: &[&str]) -> Option<String> {
@@ -351,6 +388,7 @@ impl JoinMany for PathBuf {
 mod tests {
     use super::*;
     use std::fs;
+    use std::os::unix::fs::PermissionsExt;
     use tempfile::tempdir;
 
     fn fake_bundled_cli(root: &Path) -> PathBuf {
@@ -358,24 +396,34 @@ mod tests {
             .join(BUNDLED_PI_RESOURCE_DIR)
             .join_many(BUNDLED_PI_CLI_RELATIVE_PATH);
         fs::create_dir_all(cli.parent().unwrap()).unwrap();
-        fs::write(&cli, "console.log('0.81.1')\n").unwrap();
+        fs::write(&cli, "console.log('0.84.1')\n").unwrap();
         cli
+    }
+
+    fn fake_node(root: &Path, version: &str) -> String {
+        let node = root.join("node");
+        fs::write(&node, format!("#!/bin/sh\necho {version}\n")).unwrap();
+        let mut permissions = fs::metadata(&node).unwrap().permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&node, permissions).unwrap();
+        node.to_string_lossy().to_string()
     }
 
     #[test]
     fn bundled_default_uses_external_node_and_ignores_system_pi() {
         let dir = tempdir().unwrap();
         let cli = fake_bundled_cli(dir.path());
+        let node = fake_node(dir.path(), "v22.22.0");
         let spec = resolve_pi_command_with(
             Some(dir.path()),
             None,
-            ExecResolution::InPath("/bin/node".to_string()),
+            ExecResolution::InPath(node.clone()),
             ExecResolution::InPath("/bin/pi".to_string()),
         )
         .unwrap();
 
         assert_eq!(spec.source, "bundled");
-        assert_eq!(spec.program, "/bin/node");
+        assert_eq!(spec.program, node);
         assert_eq!(spec.args_prefix, vec![cli.to_string_lossy().to_string()]);
     }
 
@@ -414,10 +462,11 @@ mod tests {
     #[test]
     fn bundled_default_fails_when_artifact_is_missing() {
         let dir = tempdir().unwrap();
+        let node = fake_node(dir.path(), "v22.22.0");
         let error = resolve_pi_command_with(
             Some(dir.path()),
             None,
-            ExecResolution::InPath("/bin/node".to_string()),
+            ExecResolution::InPath(node),
             ExecResolution::InPath("/bin/pi".to_string()),
         )
         .unwrap_err();
@@ -429,10 +478,11 @@ mod tests {
     fn diagnostics_report_active_source_and_roles() {
         let dir = tempdir().unwrap();
         let cli = fake_bundled_cli(dir.path());
+        let node = fake_node(dir.path(), "v22.22.0");
         let diagnostics = diagnostics_with(
             Some(dir.path()),
             Some("system"),
-            ExecResolution::InPath("/bin/node".to_string()),
+            ExecResolution::InPath(node),
             ExecResolution::InPath("/bin/pi".to_string()),
         );
 
@@ -443,5 +493,22 @@ mod tests {
             Some(cli.to_string_lossy().as_ref())
         );
         assert!(diagnostics.npm_role.contains("does not require npm"));
+    }
+
+    #[test]
+    fn bundled_default_rejects_old_external_node() {
+        let dir = tempdir().unwrap();
+        fake_bundled_cli(dir.path());
+        let node = fake_node(dir.path(), "v22.18.0");
+        let error = resolve_pi_command_with(
+            Some(dir.path()),
+            None,
+            ExecResolution::InPath(node),
+            ExecResolution::InPath("/bin/pi".to_string()),
+        )
+        .unwrap_err();
+
+        assert!(error.contains("22.19.0 or newer"));
+        assert!(error.contains("22.18.0"));
     }
 }

@@ -9,6 +9,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   PiRpcStatusPayload,
   PiRpcTextPayload,
+  PiRpcMessageEndPayload,
   PiRpcToolUsePayload,
   PiRpcToolResultPayload,
   PiRpcFileEditingPayload,
@@ -18,6 +19,9 @@ import type {
   PiRpcCompactionEndPayload,
   PiRpcErrorPayload,
   PiRpcDonePayload,
+  PiRpcAgentEndPayload,
+  PiRpcToolOutputUpdatePayload,
+  PiRpcProgressPayload,
   PiRpcResponsePayload,
   PiRpcToolCallUpdatePayload,
   PiRpcWorkspaceCommandsPayload,
@@ -126,10 +130,10 @@ export function onPiRpcThinkingEnd(
 }
 
 export function onPiRpcMessageEnd(
-  handler: (payload: { sessionId: string }) => void,
+  handler: (payload: PiRpcMessageEndPayload) => void,
   sessionId?: string,
 ): Promise<UnlistenFn> {
-  return subscribePiRpcEvent<{ sessionId: string }>("pi-rpc:message-end", handler, sessionId);
+  return subscribePiRpcEvent<PiRpcMessageEndPayload>("pi-rpc:message-end", handler, sessionId);
 }
 
 export function onPiRpcToolUse(
@@ -183,6 +187,45 @@ export function onPiRpcDone(
   sessionId?: string,
 ): Promise<UnlistenFn> {
   return subscribePiRpcEvent<PiRpcDonePayload>("pi-rpc:done", handler, sessionId);
+}
+
+export function onPiRpcAgentStart(
+  handler: (payload: { sessionId: string }) => void,
+  sessionId?: string,
+): Promise<UnlistenFn> {
+  return subscribePiRpcEvent<{ sessionId: string }>("pi-rpc:agent-start", handler, sessionId);
+}
+
+export function onPiRpcAgentEnd(
+  handler: (payload: PiRpcAgentEndPayload) => void,
+  sessionId?: string,
+): Promise<UnlistenFn> {
+  return subscribePiRpcEvent<PiRpcAgentEndPayload>("pi-rpc:agent-end", handler, sessionId);
+}
+
+export function onPiRpcToolOutputUpdate(
+  handler: (payload: PiRpcToolOutputUpdatePayload) => void,
+  sessionId?: string,
+): Promise<UnlistenFn> {
+  return subscribePiRpcEvent<PiRpcToolOutputUpdatePayload>(
+    "pi-rpc:tool-output-update",
+    handler,
+    sessionId,
+  );
+}
+
+export function onPiRpcQueueUpdate(
+  handler: (payload: PiRpcProgressPayload) => void,
+  sessionId?: string,
+): Promise<UnlistenFn> {
+  return subscribePiRpcEvent<PiRpcProgressPayload>("pi-rpc:queue-update", handler, sessionId);
+}
+
+export function onPiRpcProgress(
+  handler: (payload: PiRpcProgressPayload) => void,
+  sessionId?: string,
+): Promise<UnlistenFn> {
+  return subscribePiRpcEvent<PiRpcProgressPayload>("pi-rpc:progress", handler, sessionId);
 }
 
 export function onPiRpcCompactionStart(

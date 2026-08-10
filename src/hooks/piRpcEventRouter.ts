@@ -5,9 +5,13 @@ import type {
   PiRpcCompactionEndPayload,
   PiRpcCompactionStartPayload,
   PiRpcDonePayload,
+  PiRpcAgentEndPayload,
+  PiRpcToolOutputUpdatePayload,
+  PiRpcProgressPayload,
   PiRpcErrorPayload,
   PiRpcFileEditedPayload,
   PiRpcFileEditingPayload,
+  PiRpcMessageEndPayload,
   PiRpcQuestionPayload,
   PiRpcResponsePayload,
   PiRpcStatusPayload,
@@ -28,6 +32,7 @@ import { refreshPiRpcSessionSnapshot, refreshPiRpcStats } from "../services/piRp
 import {
   compactionEnded,
   compactionStarted,
+  messageFinalized,
   questionReceived,
   sessionConnected,
   sessionDisconnected,
@@ -35,7 +40,9 @@ import {
   textReceived,
   thinkingEnded,
   thinkingReceived,
+  statusReceived,
   toolCallUpdate,
+  toolOutputUpdated,
   toolUseEnded,
   toolUseStarted,
   turnIdle,
@@ -62,6 +69,35 @@ import {
   shouldHandlePiRpcSessionEvent,
 } from "./piRpcEventRouting";
 
+function finalMessageTextParts(message: unknown): { text?: string; thinking?: string } {
+  const content = (message as { content?: unknown } | null)?.content;
+  if (!Array.isArray(content)) return {};
+  const text = content
+    .filter((block): block is { type?: unknown; text?: unknown } =>
+      Boolean(block && typeof block === "object"),
+    )
+    .filter((block) => block.type === "text" && typeof block.text === "string")
+    .map((block) => block.text as string)
+    .join("");
+  const thinking = content
+    .filter((block): block is { type?: unknown; text?: unknown; thinking?: unknown } =>
+      Boolean(block && typeof block === "object"),
+    )
+    .filter((block) => block.type === "thinking")
+    .map((block) =>
+      typeof block.text === "string"
+        ? block.text
+        : typeof block.thinking === "string"
+          ? block.thinking
+          : "",
+    )
+    .join("");
+  return {
+    ...(text ? { text } : {}),
+    ...(thinking ? { thinking } : {}),
+  };
+}
+
 interface PiRpcEventRouterState {
   turnActiveRef: MutableRefObject<boolean>;
   turnIdleSettledRef: MutableRefObject<boolean>;
@@ -70,6 +106,30 @@ interface PiRpcEventRouterState {
   pendingKanbanCostRefreshRef: MutableRefObject<boolean>;
   getCompactionActive: () => boolean;
   setCompactionActive: (active: boolean) => void;
+}
+
+function stringifyToolPartial(value: unknown): string {
+  if (value == null) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "object" && value !== null) {
+    const content = (value as { content?: unknown }).content;
+    if (Array.isArray(content)) {
+      const text = content
+        .map((block) =>
+          typeof block === "object" && block !== null
+            ? ((block as { text?: unknown }).text ?? "")
+            : "",
+        )
+        .filter((part): part is string => typeof part === "string" && part.length > 0)
+        .join("\n");
+      if (text) return text;
+    }
+  }
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
 }
 
 interface PiRpcEventRouterDeps {
@@ -225,8 +285,12 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
       refreshPiRpcStats(sessionId);
     },
 
-    handleMessageEnd(payload: { sessionId: string }) {
+    handleMessageEnd(payload: PiRpcMessageEndPayload) {
       if (!shouldHandle(payload.sessionId)) return;
+      const finalParts = finalMessageTextParts(payload.data);
+      if (finalParts.text || finalParts.thinking) {
+        dispatch(messageFinalized({ sessionId: payload.sessionId, ...finalParts }));
+      }
       refreshPiRpcStats(sessionId);
     },
 
@@ -254,6 +318,75 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
           id: payload.id,
           name: payload.name,
           input: payload.input,
+        }),
+      );
+    },
+
+    handleAgentStart(payload: { sessionId: string }) {
+      if (!shouldHandle(payload.sessionId)) return;
+      ensureTurnRunning();
+      dispatch(
+        statusReceived({ sessionId: payload.sessionId, status: "Pi run started", running: true }),
+      );
+    },
+
+    handleAgentEnd(payload: PiRpcAgentEndPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      ensureTurnRunning();
+      dispatch(
+        statusReceived({
+          sessionId: payload.sessionId,
+          status: payload.willRetry
+            ? "Pi low-level run ended; retrying"
+            : "Pi low-level run ended; awaiting settlement",
+          running: true,
+        }),
+      );
+    },
+
+    handleProgress(payload: PiRpcProgressPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      ensureTurnRunning();
+      const parts = [payload.message ?? payload.eventType ?? "Pi progress"];
+      if (typeof payload.attempt === "number") {
+        parts.push(
+          typeof payload.maxAttempts === "number"
+            ? `attempt ${payload.attempt}/${payload.maxAttempts}`
+            : `attempt ${payload.attempt}`,
+        );
+      }
+      if (typeof payload.delayMs === "number") parts.push(`delay ${payload.delayMs}ms`);
+      dispatch(
+        statusReceived({ sessionId: payload.sessionId, status: parts.join(" · "), running: true }),
+      );
+    },
+
+    handleQueueUpdate(payload: PiRpcProgressPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      ensureTurnRunning();
+      dispatch(
+        statusReceived({
+          sessionId: payload.sessionId,
+          status: `Queue updated: ${payload.steeringCount ?? 0} steering, ${payload.followUpCount ?? 0} follow-up`,
+          running: true,
+        }),
+      );
+    },
+
+    handleToolOutputUpdate(payload: PiRpcToolOutputUpdatePayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      ensureTurnRunning();
+      rememberToolInfo(state.toolInfoMap, {
+        id: payload.toolUseId,
+        name: payload.name ?? "tool",
+        input: payload.input,
+      });
+      dispatch(
+        toolOutputUpdated({
+          sessionId: payload.sessionId,
+          toolUseId: payload.toolUseId,
+          toolName: payload.name,
+          content: stringifyToolPartial(payload.partialResult),
         }),
       );
     },
@@ -390,7 +523,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
           errorMessage: payload.errorMessage,
         }),
       );
-      if (payload.errorMessage || payload.aborted || !payload.willRetry) {
+      if (payload.errorMessage || payload.aborted) {
         state.turnActiveRef.current = false;
         state.turnIdleSettledRef.current = true;
         markCockpitIdle();

@@ -14,6 +14,11 @@ export interface PiRpcTextPayload {
   delta: string;
 }
 
+export interface PiRpcMessageEndPayload {
+  sessionId: string;
+  data?: unknown;
+}
+
 import type { PiRpcDiffPayload } from "../types";
 
 export interface PiRpcToolUsePayload {
@@ -90,11 +95,38 @@ export interface PiRpcDonePayload {
   sessionId: string;
 }
 
+export interface PiRpcAgentEndPayload {
+  sessionId: string;
+  willRetry?: boolean;
+}
+
+export interface PiRpcToolOutputUpdatePayload {
+  sessionId: string;
+  toolUseId: string;
+  name?: string;
+  input?: unknown;
+  partialResult?: unknown;
+}
+
+export interface PiRpcProgressPayload {
+  sessionId: string;
+  eventType?: string;
+  message?: string;
+  steeringCount?: number;
+  followUpCount?: number;
+  attempt?: number;
+  maxAttempts?: number;
+  delayMs?: number;
+  willRetry?: boolean;
+}
+
 export interface PiRpcResponsePayload {
   sessionId: string;
   command: string;
   data: unknown;
   success?: boolean;
+  responseId?: unknown;
+  error?: unknown;
 }
 
 export interface PiRpcWorkspaceCommandsPayload {

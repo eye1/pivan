@@ -8,6 +8,7 @@ import {
   refreshPiRpcCommands,
   refreshPiRpcSessionSnapshot,
   refreshPiRpcSettings,
+  refreshPiRpcState,
 } from "../services/piRpcRefresh";
 import {
   onPiRpcStatus,
@@ -21,6 +22,11 @@ import {
   onPiRpcFileEdited,
   onPiRpcQuestion,
   onPiRpcDone,
+  onPiRpcAgentStart,
+  onPiRpcAgentEnd,
+  onPiRpcToolOutputUpdate,
+  onPiRpcQueueUpdate,
+  onPiRpcProgress,
   onPiRpcCompactionStart,
   onPiRpcCompactionEnd,
   onPiRpcResponse,
@@ -28,6 +34,7 @@ import {
   onPiRpcToolCallUpdate,
   onPiRpcWorkspaceCommands,
 } from "../services/piRpcEvents";
+import { statusReceived } from "../store/slices/piRpcSlice";
 import { gitSyncDiagnosticCleared, gitSyncDiagnosticSet } from "../store/slices/gitSlice";
 import {
   networkAvailabilityCleared,
@@ -40,6 +47,9 @@ import { classifyNetworkFailure } from "../lib/networkAvailability";
 import { TURN_DONE_GIT_SYNC_RETRY_DELAY_MS } from "./piRpcEventRouting";
 import { createPiRpcEventRouter } from "./piRpcEventRouter";
 import { profileUiEventHandler } from "../lib/uiResponsivenessProfiler";
+
+const QUIET_RUN_RECONCILE_AFTER_MS = 20_000;
+const QUIET_RUN_RECONCILE_INTERVAL_MS = 15_000;
 
 function isGitIndexLockContention(message: string): boolean {
   const normalized = message.replace(/\\/g, "/").toLowerCase();
@@ -151,6 +161,12 @@ export function usePiRpcEvents(
     const listeners: UnlistenFn[] = [];
     let cancelled = false;
     let delayedGitSyncRetry: ReturnType<typeof setTimeout> | null = null;
+    let livenessInterval: ReturnType<typeof setInterval> | null = null;
+    const lastProgressAtRef = { current: Date.now() };
+    const pendingLivenessCheckAtRef = { current: 0 };
+    const markProgress = () => {
+      lastProgressAtRef.current = Date.now();
+    };
     const cleanupListeners = () => {
       listeners.splice(0).forEach((unlisten) => unlisten());
     };
@@ -159,6 +175,22 @@ export function usePiRpcEvents(
     turnActiveRef.current = false;
     turnIdleSettledRef.current = false;
     pendingKanbanCostRefreshRef.current = false;
+
+    livenessInterval = setInterval(() => {
+      if (cancelled || !turnActiveRef.current || pendingLivenessCheckAtRef.current > 0) return;
+      const now = Date.now();
+      if (now - lastProgressAtRef.current < QUIET_RUN_RECONCILE_AFTER_MS) return;
+      pendingLivenessCheckAtRef.current = now;
+      dispatch(
+        statusReceived({
+          sessionId: sid,
+          status:
+            "Pi is quiet; checking RPC state. If it stays unresponsive, use Ctrl+C or Escape for manual recovery.",
+          running: true,
+        }),
+      );
+      refreshPiRpcState(sid);
+    }, QUIET_RUN_RECONCILE_INTERVAL_MS);
 
     const routeGitSyncIssue = (message: string) => {
       dispatch(
@@ -240,12 +272,12 @@ export function usePiRpcEvents(
       },
     });
 
-    let bufferedTextDelta = "";
-    let bufferedThinkingDelta = "";
-    const bufferedToolCallUpdates = new Map<
-      string,
-      { sessionId: string; id: string; name: string; input: string }
-    >();
+    type BufferedStreamUpdate =
+      | { kind: "text"; sessionId: string; delta: string }
+      | { kind: "thinking"; sessionId: string; delta: string }
+      | { kind: "tool-call"; sessionId: string; id: string; name: string; input: string };
+    const bufferedStreamUpdates: BufferedStreamUpdate[] = [];
+    const bufferedToolCallUpdateIndexById = new Map<string, number>();
     let streamFrame: number | null = null;
     let streamTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -262,20 +294,17 @@ export function usePiRpcEvents(
 
     const flushBufferedStreams = () => {
       clearScheduledStreamFlush();
-      if (bufferedTextDelta) {
-        const delta = bufferedTextDelta;
-        bufferedTextDelta = "";
-        router.handleText({ sessionId: sid, delta });
-      }
-      if (bufferedThinkingDelta) {
-        const delta = bufferedThinkingDelta;
-        bufferedThinkingDelta = "";
-        router.handleThinking({ sessionId: sid, delta });
-      }
-      const toolUpdates = Array.from(bufferedToolCallUpdates.values());
-      bufferedToolCallUpdates.clear();
-      for (const update of toolUpdates) {
-        router.handleToolCallUpdate(update);
+      const updates = bufferedStreamUpdates.splice(0, bufferedStreamUpdates.length);
+      bufferedToolCallUpdateIndexById.clear();
+      for (const update of updates) {
+        if (update.kind === "text") {
+          router.handleText({ sessionId: sid, delta: update.delta });
+        } else if (update.kind === "thinking") {
+          router.handleThinking({ sessionId: sid, delta: update.delta });
+        } else {
+          const { kind: _kind, ...payload } = update;
+          router.handleToolCallUpdate(payload);
+        }
       }
     };
 
@@ -296,13 +325,23 @@ export function usePiRpcEvents(
 
     const enqueueText = (payload: { sessionId: string; delta: string }) => {
       if (cancelled || payload.sessionId !== sid) return;
-      bufferedTextDelta += payload.delta;
+      const last = bufferedStreamUpdates[bufferedStreamUpdates.length - 1];
+      if (last?.kind === "text") {
+        last.delta += payload.delta;
+      } else {
+        bufferedStreamUpdates.push({ kind: "text", ...payload });
+      }
       scheduleBufferedStreamFlush();
     };
 
     const enqueueThinking = (payload: { sessionId: string; delta: string }) => {
       if (cancelled || payload.sessionId !== sid) return;
-      bufferedThinkingDelta += payload.delta;
+      const last = bufferedStreamUpdates[bufferedStreamUpdates.length - 1];
+      if (last?.kind === "thinking") {
+        last.delta += payload.delta;
+      } else {
+        bufferedStreamUpdates.push({ kind: "thinking", ...payload });
+      }
       scheduleBufferedStreamFlush();
     };
 
@@ -313,8 +352,67 @@ export function usePiRpcEvents(
       input: string;
     }) => {
       if (cancelled || payload.sessionId !== sid) return;
-      bufferedToolCallUpdates.set(payload.id, payload);
+      const existingIndex = bufferedToolCallUpdateIndexById.get(payload.id);
+      if (existingIndex !== undefined) {
+        bufferedStreamUpdates[existingIndex] = { kind: "tool-call", ...payload };
+      } else {
+        bufferedToolCallUpdateIndexById.set(payload.id, bufferedStreamUpdates.length);
+        bufferedStreamUpdates.push({ kind: "tool-call", ...payload });
+      }
       scheduleBufferedStreamFlush();
+    };
+
+    const isActiveGetState = (data: unknown): boolean => {
+      const state = data as {
+        isStreaming?: boolean;
+        isCompacting?: boolean;
+        pendingMessageCount?: number;
+      } | null;
+      return Boolean(
+        state?.isStreaming || state?.isCompacting || (state?.pendingMessageCount ?? 0) > 0,
+      );
+    };
+
+    const handleResponseWithLiveness = (payload: Parameters<typeof router.handleResponse>[0]) => {
+      const pendingAt = pendingLivenessCheckAtRef.current;
+      const isPendingLivenessState = pendingAt > 0 && payload.command === "get_state";
+      if (!isPendingLivenessState) {
+        markProgress();
+        router.handleResponse(payload);
+        return;
+      }
+
+      pendingLivenessCheckAtRef.current = 0;
+      if (lastProgressAtRef.current >= pendingAt) {
+        router.handleResponse(payload);
+        return;
+      }
+      if (payload.success === false) {
+        dispatch(
+          statusReceived({
+            sessionId: payload.sessionId,
+            status:
+              "Pi RPC did not answer quiet-session reconciliation; use Ctrl+C or Escape for manual recovery if it remains unresponsive.",
+            running: true,
+          }),
+        );
+        return;
+      }
+      if (isActiveGetState(payload.data)) {
+        markProgress();
+        router.handleResponse(payload);
+        return;
+      }
+      dispatch(
+        statusReceived({
+          sessionId: payload.sessionId,
+          status:
+            "Pi RPC state reports no active stream or pending messages; reconciling missed settlement.",
+          running: true,
+        }),
+      );
+      router.handleResponse(payload);
+      router.handleDone({ sessionId: payload.sessionId });
     };
 
     const setupListeners = async () => {
@@ -323,7 +421,7 @@ export function usePiRpcEvents(
           (payload) =>
             profileUiEventHandler("pi-rpc", "response", () => {
               flushBufferedStreams();
-              router.handleResponse(payload);
+              handleResponseWithLiveness(payload);
             }),
           sid,
         ),
@@ -338,6 +436,7 @@ export function usePiRpcEvents(
         await onPiRpcStatus(
           (payload) =>
             profileUiEventHandler("pi-rpc", "status", () => {
+              markProgress();
               flushBufferedStreams();
               router.handleStatus(payload);
             }),
@@ -346,13 +445,21 @@ export function usePiRpcEvents(
       );
       listeners.push(
         await onPiRpcText(
-          (payload) => profileUiEventHandler("pi-rpc", "text", () => enqueueText(payload)),
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "text", () => {
+              markProgress();
+              enqueueText(payload);
+            }),
           sid,
         ),
       );
       listeners.push(
         await onPiRpcThinking(
-          (payload) => profileUiEventHandler("pi-rpc", "thinking", () => enqueueThinking(payload)),
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "thinking", () => {
+              markProgress();
+              enqueueThinking(payload);
+            }),
           sid,
         ),
       );
@@ -360,6 +467,7 @@ export function usePiRpcEvents(
         await onPiRpcThinkingEnd(
           (payload) =>
             profileUiEventHandler("pi-rpc", "thinking-end", () => {
+              markProgress();
               flushBufferedStreams();
               router.handleThinkingEnd(payload);
             }),
@@ -370,6 +478,7 @@ export function usePiRpcEvents(
         await onPiRpcMessageEnd(
           (payload) =>
             profileUiEventHandler("pi-rpc", "message-end", () => {
+              markProgress();
               flushBufferedStreams();
               router.handleMessageEnd(payload);
             }),
@@ -383,6 +492,7 @@ export function usePiRpcEvents(
               "pi-rpc",
               "tool-use",
               () => {
+                markProgress();
                 flushBufferedStreams();
                 router.handleToolUse(payload);
               },
@@ -399,7 +509,10 @@ export function usePiRpcEvents(
             profileUiEventHandler(
               "pi-rpc",
               "toolcall-update",
-              () => enqueueToolCallUpdate(payload),
+              () => {
+                markProgress();
+                enqueueToolCallUpdate(payload);
+              },
               { toolName: payload.name },
             ),
           sid,
@@ -412,6 +525,7 @@ export function usePiRpcEvents(
               "pi-rpc",
               "tool-result",
               () => {
+                markProgress();
                 flushBufferedStreams();
                 router.handleToolResult(payload);
               },
@@ -426,6 +540,7 @@ export function usePiRpcEvents(
         await onPiRpcFileEditing(
           (payload) =>
             profileUiEventHandler("pi-rpc", "file-editing", () => {
+              markProgress();
               flushBufferedStreams();
               router.handleFileEditing(payload);
             }),
@@ -439,6 +554,7 @@ export function usePiRpcEvents(
               "pi-rpc",
               "file-edited",
               () => {
+                markProgress();
                 flushBufferedStreams();
                 router.handleFileEdited(payload);
               },
@@ -453,6 +569,7 @@ export function usePiRpcEvents(
         await onPiRpcQuestion(
           (payload) =>
             profileUiEventHandler("pi-rpc", "question", () => {
+              markProgress();
               flushBufferedStreams();
               router.handleQuestion(payload);
             }),
@@ -463,8 +580,64 @@ export function usePiRpcEvents(
         await onPiRpcDone(
           (payload) =>
             profileUiEventHandler("pi-rpc", "done", () => {
+              markProgress();
               flushBufferedStreams();
               router.handleDone(payload);
+            }),
+          sid,
+        ),
+      );
+      listeners.push(
+        await onPiRpcAgentStart(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "agent-start", () => {
+              markProgress();
+              flushBufferedStreams();
+              router.handleAgentStart(payload);
+            }),
+          sid,
+        ),
+      );
+      listeners.push(
+        await onPiRpcAgentEnd(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "agent-end", () => {
+              markProgress();
+              flushBufferedStreams();
+              router.handleAgentEnd(payload);
+            }),
+          sid,
+        ),
+      );
+      listeners.push(
+        await onPiRpcToolOutputUpdate(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "tool-output-update", () => {
+              markProgress();
+              flushBufferedStreams();
+              router.handleToolOutputUpdate(payload);
+            }),
+          sid,
+        ),
+      );
+      listeners.push(
+        await onPiRpcQueueUpdate(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "queue-update", () => {
+              markProgress();
+              flushBufferedStreams();
+              router.handleQueueUpdate(payload);
+            }),
+          sid,
+        ),
+      );
+      listeners.push(
+        await onPiRpcProgress(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "progress", () => {
+              markProgress();
+              flushBufferedStreams();
+              router.handleProgress(payload);
             }),
           sid,
         ),
@@ -476,6 +649,7 @@ export function usePiRpcEvents(
               "pi-rpc",
               "compaction-start",
               () => {
+                markProgress();
                 flushBufferedStreams();
                 router.handleCompactionStart(payload);
               },
@@ -493,6 +667,7 @@ export function usePiRpcEvents(
               "pi-rpc",
               "compaction-end",
               () => {
+                markProgress();
                 flushBufferedStreams();
                 router.handleCompactionEnd(payload);
               },
@@ -511,6 +686,7 @@ export function usePiRpcEvents(
               "pi-rpc",
               "error",
               () => {
+                markProgress();
                 flushBufferedStreams();
                 router.handleError(payload);
               },
@@ -525,6 +701,7 @@ export function usePiRpcEvents(
         await onPiRpcWorkspaceCommands(
           (payload) =>
             profileUiEventHandler("pi-rpc", "workspace-commands", () => {
+              markProgress();
               flushBufferedStreams();
               router.handleWorkspaceCommands(payload);
             }),
@@ -554,6 +731,10 @@ export function usePiRpcEvents(
       if (delayedGitSyncRetry !== null) {
         clearTimeout(delayedGitSyncRetry);
         delayedGitSyncRetry = null;
+      }
+      if (livenessInterval !== null) {
+        clearInterval(livenessInterval);
+        livenessInterval = null;
       }
       clearScheduledStreamFlush();
       cleanupListeners();

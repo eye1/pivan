@@ -238,7 +238,10 @@ export function ActivityFeed({
     if (skip.has(i)) continue;
     const entry = activityLog[i];
 
-    if (entry.type === "tool-call-streaming" && renderPlan.hiddenStreamingToolIndexes.has(i)) {
+    if (
+      (entry.type === "tool-call-streaming" || entry.type === "tool-output-streaming") &&
+      renderPlan.hiddenStreamingToolIndexes.has(i)
+    ) {
       continue;
     }
 

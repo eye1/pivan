@@ -35,6 +35,7 @@ const GH_FOUND_OFF_PATH_EXPLANATION: &str =
     "GitHub CLI is installed. Pivan found it outside the app's launch PATH and will use that location for PR/CI monitoring.";
 const GH_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; not on the app launch PATH — Pivan will still use it for PR/CI monitoring)";
 const PI_VERSION_TIMEOUT: Duration = Duration::from_secs(15);
+const MIN_BUNDLED_PI_NODE_VERSION: (u64, u64, u64) = (22, 19, 0);
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -874,7 +875,7 @@ fn check_python3() -> PrerequisiteCheckResult {
 
 fn check_node() -> PrerequisiteCheckResult {
     let run = run_command("node", &["--version"], None, Duration::from_secs(3));
-    if run.success() {
+    if run.success() && node_version_satisfies_minimum(run.stdout.trim()) {
         result!(
             "node",
             "Node.js",
@@ -884,7 +885,20 @@ fn check_node() -> PrerequisiteCheckResult {
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
-            Some(INSTALL_DOCS_URL),
+            Some(UNIFIED_INSTALLER_DOCS_URL),
+            true,
+        )
+    } else if run.success() {
+        result!(
+            "node",
+            "Node.js",
+            "required",
+            "failed",
+            "Bundled Pi 0.84.1 requires external Node.js 22.19.0 or newer before GUI AI sessions can start.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            Some("brew install node  # or install Node.js >=22.19.0 with nvm"),
+            Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         )
     } else {
@@ -893,7 +907,7 @@ fn check_node() -> PrerequisiteCheckResult {
             "Node.js",
             "required",
             "failed",
-            "Node.js was not available to the app. Pivan bundles Pi CLI but intentionally does not bundle Node; install Node.js or make node visible to Pivan before starting GUI AI sessions.",
+            "Node.js was not available to the app. Pivan bundles Pi CLI but intentionally does not bundle Node; install Node.js 22.19.0 or newer or make node visible to Pivan before starting GUI AI sessions.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("brew install node  # or install Node.js with nvm"),
@@ -901,6 +915,24 @@ fn check_node() -> PrerequisiteCheckResult {
             true,
         )
     }
+}
+
+fn node_version_satisfies_minimum(version: &str) -> bool {
+    let version = version.trim().trim_start_matches('v');
+    let mut parts = version
+        .split('.')
+        .take(3)
+        .map(|part| part.parse::<u64>().ok());
+    let Some(Some(major)) = parts.next() else {
+        return false;
+    };
+    let Some(Some(minor)) = parts.next() else {
+        return false;
+    };
+    let Some(Some(patch)) = parts.next() else {
+        return false;
+    };
+    (major, minor, patch) >= MIN_BUNDLED_PI_NODE_VERSION
 }
 
 fn check_npm() -> PrerequisiteCheckResult {

@@ -50,6 +50,12 @@ export function buildActivityFeedRenderPlan(
       }
       continue;
     }
+    if (entry.type === "tool-output-streaming") {
+      if (laterResolvedToolIds.has(entry.toolUseId)) {
+        hiddenStreamingToolIndexes.add(i);
+      }
+      continue;
+    }
     if (entry.type === "tool-use") {
       laterResolvedToolIds.add(entry.id);
       continue;

@@ -1,5 +1,5 @@
 import type { AppDispatch } from "../store/store";
-import { clearActivity, turnIdle } from "../store/slices/piRpcSlice";
+import { clearActivity, statusReceived, turnIdle } from "../store/slices/piRpcSlice";
 import type {
   AvailableModel,
   PiResumeSessionSummary,
@@ -52,6 +52,15 @@ export function handlePiRpcResponse({
 }): void {
   const { command, data } = payload;
 
+  if (payload.success === false) {
+    const message =
+      typeof payload.error === "object" && payload.error !== null && "message" in payload.error
+        ? String((payload.error as { message?: unknown }).message ?? "RPC command failed")
+        : "RPC command failed";
+    dispatch(statusReceived({ sessionId, status: `${command}: ${message}` }));
+    return;
+  }
+
   if (command === "get_state") {
     const state = data as {
       model?: { provider?: string; id?: string; modelId?: string } | null;
@@ -60,6 +69,9 @@ export function handlePiRpcResponse({
       cost?: number;
       messageCount?: number;
       sessionName?: string;
+      isStreaming?: boolean;
+      isCompacting?: boolean;
+      pendingMessageCount?: number;
     };
     const modelLabel = formatModelLabel(state?.model);
     if (modelLabel) setters.setCurrentModel(modelLabel);
@@ -69,6 +81,17 @@ export function handlePiRpcResponse({
     const ctx = state?.contextWindow ?? 0;
     setters.setContextPct(ctx > 0 ? Math.round((used / ctx) * 100) : 0);
     setters.setConfirmedSessionName(confirmedPiSessionName(state));
+    if (state?.isStreaming || state?.isCompacting || (state?.pendingMessageCount ?? 0) > 0) {
+      dispatch(
+        statusReceived({
+          sessionId,
+          status: state.isCompacting
+            ? "Pi is compacting"
+            : `Pi is still active${state.pendingMessageCount ? ` · ${state.pendingMessageCount} pending` : ""}`,
+          running: true,
+        }),
+      );
+    }
     return;
   }
 

@@ -4,14 +4,17 @@ import {
   sessionConnected,
   sessionDisconnected,
   sessionError,
+  statusReceived,
   textReceived,
   thinkingReceived,
   thinkingEnded,
   compactionStarted,
   compactionEnded,
+  messageFinalized,
   turnIdle,
   turnRunning,
   toolCallUpdate,
+  toolOutputUpdated,
   toolUseStarted,
   toolUseEnded,
   questionReceived,
@@ -73,6 +76,11 @@ vi.mock("../services/piRpcEvents", () => {
     onPiRpcFileEdited: subscribe("fileEdited"),
     onPiRpcQuestion: subscribe("question"),
     onPiRpcDone: subscribe("done"),
+    onPiRpcAgentStart: subscribe("agentStart"),
+    onPiRpcAgentEnd: subscribe("agentEnd"),
+    onPiRpcToolOutputUpdate: subscribe("toolOutputUpdate"),
+    onPiRpcQueueUpdate: subscribe("queueUpdate"),
+    onPiRpcProgress: subscribe("progress"),
     onPiRpcCompactionStart: subscribe("compactionStart"),
     onPiRpcCompactionEnd: subscribe("compactionEnd"),
     onPiRpcResponse: subscribe("response"),
@@ -87,6 +95,7 @@ vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcSessionSnapshot: vi.fn(),
   refreshPiRpcSettings: vi.fn(),
   refreshPiRpcStats: vi.fn(),
+  refreshPiRpcState: vi.fn(),
 }));
 
 vi.mock("../store/thunks/harnessThunks", () => ({
@@ -109,6 +118,7 @@ import {
   refreshPiRpcSessionSnapshot,
   refreshPiRpcSettings,
   refreshPiRpcStats,
+  refreshPiRpcState,
 } from "../services/piRpcRefresh";
 import { onPiRpcResponse, onPiRpcStatus } from "../services/piRpcEvents";
 
@@ -407,6 +417,16 @@ describe("usePiRpcEvents", () => {
     expect(
       dispatch.mock.calls.filter(([action]) => action.type === toolCallUpdate.type),
     ).toHaveLength(1);
+    const streamActionTypes = dispatch.mock.calls
+      .map(([action]) => action.type)
+      .filter((type) =>
+        [textReceived.type, thinkingReceived.type, toolCallUpdate.type].includes(type),
+      );
+    expect(streamActionTypes).toEqual([
+      textReceived.type,
+      thinkingReceived.type,
+      toolCallUpdate.type,
+    ]);
   });
 
   it("settles a completed turn idle promptly on pi-rpc done", async () => {
@@ -426,6 +446,138 @@ describe("usePiRpcEvents", () => {
     expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+  });
+
+  it("keeps agent_end non-terminal until agent_settled/done", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.agentStart?.({ sessionId: "sid-1" });
+      handlers.agentEnd?.({ sessionId: "sid-1", willRetry: false });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(
+      statusReceived({
+        sessionId: "sid-1",
+        status: "Pi low-level run ended; awaiting settlement",
+        running: true,
+      }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+  });
+
+  it("projects accumulated tool output without settling the turn", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.toolUse?.({ sessionId: "sid-1", id: "tool-1", name: "bash", input: {} });
+      handlers.toolOutputUpdate?.({
+        sessionId: "sid-1",
+        toolUseId: "tool-1",
+        name: "bash",
+        partialResult: { content: [{ type: "text", text: "line 1" }] },
+      });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      toolOutputUpdated({
+        sessionId: "sid-1",
+        toolUseId: "tool-1",
+        toolName: "bash",
+        content: "line 1",
+      }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+  });
+
+  it("checks quiet running sessions and reconciles a missed settlement from get_state", async () => {
+    vi.useFakeTimers();
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "quiet soon" });
+      vi.advanceTimersByTime(30_000);
+    });
+
+    expect(refreshPiRpcState).toHaveBeenCalledWith("sid-1");
+    expect(dispatch).toHaveBeenCalledWith(
+      statusReceived({
+        sessionId: "sid-1",
+        status:
+          "Pi is quiet; checking RPC state. If it stays unresponsive, use Ctrl+C or Escape for manual recovery.",
+        running: true,
+      }),
+    );
+
+    act(() => {
+      handlers.response?.({
+        sessionId: "sid-1",
+        command: "get_state",
+        success: true,
+        data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
+      });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+  });
+
+  it("rejects stale quiet-session get_state responses after newer activity", async () => {
+    vi.useFakeTimers();
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "quiet soon" });
+      vi.advanceTimersByTime(30_000);
+      handlers.text?.({ sessionId: "sid-1", delta: "still active" });
+      handlers.response?.({
+        sessionId: "sid-1",
+        command: "get_state",
+        success: true,
+        data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
+      });
+    });
+
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+  });
+
+  it("reconciles message_end authoritative final text without ending the turn", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "partial" });
+      handlers.messageEnd?.({
+        sessionId: "sid-1",
+        data: { role: "assistant", content: [{ type: "text", text: "partial final" }] },
+      });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      messageFinalized({ sessionId: "sid-1", text: "partial final" }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
   });
 
   it("does not treat message_end as a terminal turn boundary", async () => {

@@ -328,6 +328,20 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         />
       );
 
+    case "tool-output-streaming":
+      return (
+        <details open={!collapsed} className="pi-entry-collapsible pi-tool-entry">
+          <summary className="pi-entry-summary pi-tool-summary">
+            <span className="pi-tool-icon">↳</span>
+            <strong>{entry.toolName ? `${entry.toolName} output` : "Tool output"}</strong>
+            {isRunning && <LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
+          </summary>
+          <div className="pi-entry-body pi-tool-body">
+            <pre className="pi-entry-pre">{entry.content}</pre>
+          </div>
+        </details>
+      );
+
     case "status":
       return (
         <div className="pi-entry pi-entry-status">

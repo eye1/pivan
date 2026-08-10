@@ -31,6 +31,11 @@ vi.mock("../services/piRpcEvents", () => {
     onPiRpcFileEdited: subscribe("fileEdited"),
     onPiRpcQuestion: subscribe("question"),
     onPiRpcDone: subscribe("done"),
+    onPiRpcAgentStart: subscribe("agentStart"),
+    onPiRpcAgentEnd: subscribe("agentEnd"),
+    onPiRpcToolOutputUpdate: subscribe("toolOutputUpdate"),
+    onPiRpcQueueUpdate: subscribe("queueUpdate"),
+    onPiRpcProgress: subscribe("progress"),
     onPiRpcCompactionStart: subscribe("compactionStart"),
     onPiRpcCompactionEnd: subscribe("compactionEnd"),
     onPiRpcResponse: subscribe("response"),
@@ -45,6 +50,7 @@ vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcSessionSnapshot: vi.fn(),
   refreshPiRpcSettings: vi.fn(),
   refreshPiRpcStats: vi.fn(),
+  refreshPiRpcState: vi.fn(),
 }));
 
 vi.mock("../services/piRpc", () => ({
