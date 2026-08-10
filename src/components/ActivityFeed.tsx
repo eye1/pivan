@@ -164,7 +164,7 @@ export function ActivityFeed({
 
   const visibleNonUserIndexes: number[] = [];
   for (let i = 0; i < activityLog.length; i++) {
-    if (renderPlan.pairedResultIndexes.has(i)) continue;
+    if (renderPlan.pairedResultIndexes.has(i) || renderPlan.hiddenStatusIndexes.has(i)) continue;
     const entry = activityLog[i];
     if (entry.type === "thinking" && hideThinking) continue;
     if (entry.type !== "user-input") {
@@ -176,7 +176,7 @@ export function ActivityFeed({
   );
   const collapsedQuestionnaireKeys: string[] = [];
   for (let i = 0; i < activityLog.length; i++) {
-    if (renderPlan.pairedResultIndexes.has(i)) continue;
+    if (renderPlan.pairedResultIndexes.has(i) || renderPlan.hiddenStatusIndexes.has(i)) continue;
     const entry = activityLog[i];
     if (!shouldCollapseQuestionnaireDetails(i, recentVisibleNonUserIndexes)) continue;
     if (entry.type === "tool-use" && "id" in entry && entry.name === "questionnaire") {
@@ -235,7 +235,7 @@ export function ActivityFeed({
   );
 
   for (let i = 0; i < activityLog.length; i++) {
-    if (skip.has(i)) continue;
+    if (skip.has(i) || renderPlan.hiddenStatusIndexes.has(i)) continue;
     const entry = activityLog[i];
 
     if (

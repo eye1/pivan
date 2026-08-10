@@ -128,7 +128,32 @@ describe("ActivityFeed", () => {
       expect(view.container.textContent).toContain("⏱ 5s");
     },
   );
-  it("precomputes large-log tool pairing and streaming suppression in one render plan", () => {
+  it("classifies routine and actionable status activity conservatively", () => {
+    const statuses = [
+      "",
+      "Pi run started",
+      "Turn ended; awaiting Pi settlement",
+      "Pi low-level run ended; awaiting settlement",
+      "Queue updated: 1 steering, 0 follow-up",
+      "Compaction complete; awaiting Pi settlement",
+      "Attempt 1/3 · delay 500ms",
+      "error: connection lost",
+      "Operation aborted",
+      "Pi is quiet; checking RPC state. If it stays unresponsive, use Ctrl+C or Escape for manual recovery.",
+      "Provider returned a new diagnostic status",
+    ];
+    const log: PiRpcActivityEntry[] = statuses.map((status, index) => ({
+      type: "status" as const,
+      status,
+      ts: index,
+    }));
+
+    expect([...buildActivityFeedRenderPlan(log).hiddenStatusIndexes]).toEqual([
+      0, 1, 2, 3, 4, 5, 6,
+    ]);
+  });
+
+  it("precomputes large-log tool pairing, streaming suppression, and hidden status rows in one render plan", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-call-streaming", id: "tool-1", name: "bash", partialArgs: "{", ts: 0 },
     ];
@@ -157,6 +182,37 @@ describe("ActivityFeed", () => {
     expect(plan.pairedResultIndexByToolUseIndex.get(1)).toBe(2);
     expect(plan.pairedResultIndexByToolUseIndex.get(1_999)).toBe(2_000);
     expect(plan.hiddenStreamingToolIndexes.has(0)).toBe(true);
+  });
+
+  it("excludes routine status rows from visible planning without breaking tool pairing", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "status", status: "Pi run started", ts: 1 },
+      { type: "tool-use", id: "tool-1", name: "bash", input: { command: "echo ok" }, ts: 2 },
+      { type: "status", status: "Turn ended; awaiting Pi settlement", ts: 3 },
+      {
+        type: "tool-result",
+        toolUseId: "tool-1",
+        toolName: "bash",
+        content: "ok",
+        isError: false,
+        ts: 4,
+      },
+      { type: "status", status: "error: provider unavailable", ts: 5 },
+      {
+        type: "compact",
+        id: "old-status",
+        title: "Status",
+        detail: "Pi low-level run ended; awaiting settlement",
+        originalType: "status",
+        ts: 6,
+      },
+    ];
+
+    const plan = buildActivityFeedRenderPlan(log);
+
+    expect([...plan.hiddenStatusIndexes]).toEqual([0, 2, 5]);
+    expect(plan.pairedResultIndexByToolUseIndex.get(1)).toBe(3);
+    expect(plan.pairedResultIndexes.has(3)).toBe(true);
   });
 
   it("keeps a recent session initial prompt expanded by default", () => {
@@ -261,6 +317,71 @@ describe("ActivityFeed", () => {
     expect(entries[26].hasAttribute("open")).toBe(true);
     expect(entries[64].hasAttribute("open")).toBe(true);
     expect(entries[65].hasAttribute("open")).toBe(true);
+  });
+
+  it("hides routine status-only rows while rendering assistant transcript content", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "status", status: "Pi run started", ts: 1 },
+      { type: "text", delta: "Visible assistant reply", ts: 2 },
+      { type: "status", status: "Turn ended; awaiting Pi settlement", ts: 3 },
+      {
+        type: "compact",
+        id: "historical-status",
+        title: "Status",
+        detail: "Pi low-level run ended; awaiting settlement",
+        originalType: "status",
+        ts: 4,
+      },
+    ];
+
+    const { container } = renderFeed(log, false);
+
+    expect(container.textContent).toContain("Visible assistant reply");
+    expect(container.textContent).not.toContain("Pi run started");
+    expect(container.textContent).not.toContain("Turn ended; awaiting Pi settlement");
+    expect(container.textContent).not.toContain("Pi low-level run ended; awaiting settlement");
+  });
+
+  it("keeps actionable and unknown status rows visible", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "status", status: "Operation aborted", ts: 1 },
+      {
+        type: "status",
+        status:
+          "Pi is quiet; checking RPC state. If it stays unresponsive, use Ctrl+C or Escape for manual recovery.",
+        ts: 2,
+      },
+      { type: "status", status: "Provider returned a new diagnostic status", ts: 3 },
+    ];
+
+    const { container } = renderFeed(log, false);
+
+    expect(container.textContent).toContain("Operation aborted");
+    expect(container.textContent).toContain("manual recovery");
+    expect(container.textContent).toContain("Provider returned a new diagnostic status");
+  });
+
+  it("keeps tool-use/result pairing when hidden routine statuses are interleaved", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "tool-1", name: "bash", input: { command: "echo ok" }, ts: 1 },
+      { type: "status", status: "Pi low-level run ended; awaiting settlement", ts: 2 },
+      {
+        type: "tool-result",
+        toolUseId: "tool-1",
+        toolName: "bash",
+        content: "ok",
+        isError: false,
+        ts: 3,
+      },
+    ];
+
+    const { container } = renderFeed(log, false);
+
+    expect(container.textContent).toContain("Bash");
+    expect(container.textContent).toContain("echo ok");
+    expect(container.textContent).toContain("1 line · 2 chars");
+    expect(container.textContent).not.toContain("Pi low-level run ended");
+    expect(container.querySelectorAll("details.pi-tool-entry")).toHaveLength(1);
   });
 
   it("renders the latest 12 completed assistant messages as markdown", () => {

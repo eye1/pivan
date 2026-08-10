@@ -5,6 +5,55 @@ export interface ActivityFeedRenderPlan {
   pairedResultIndexByToolUseIndex: Map<number, number>;
   pairedResultIndexes: Set<number>;
   hiddenStreamingToolIndexes: Set<number>;
+  hiddenStatusIndexes: Set<number>;
+}
+
+const ACTIONABLE_STATUS_PATTERN =
+  /\b(error|errors|failed|failure|failures|exception|denied|refused|abort|aborted|cancelled|canceled|interrupted|disconnected|unavailable|unresponsive|offline|stalled|blocked|needs-operator|guardrail|security|auth|authentication|authorization|prerequisite)\b|manual recovery|ctrl\+c|escape/i;
+
+const ROUTINE_EXACT_STATUSES = new Set([
+  "connected",
+  "idle",
+  "pi run started",
+  "pi low-level run ended; awaiting settlement",
+  "pi low-level run ended; retrying",
+  "turn ended; awaiting pi settlement",
+  "pi low-level run ended; awaiting pi settlement",
+  "compaction complete; awaiting pi settlement",
+  "compaction complete; awaiting settlement",
+  "compaction complete; retrying...",
+]);
+
+const ROUTINE_STATUS_PATTERNS = [
+  /^running$/i,
+  /^queue updated:/i,
+  /^pi progress(?:\b|$)/i,
+  /^attempt \d+(?:\/\d+)?$/i,
+  /^.*\battempt \d+(?:\/\d+)?(?:\b|$).*$/i,
+  /^.*\bdelay \d+ms(?:\b|$).*$/i,
+  /^context overflow detected, auto-compacting\.\.\.$/i,
+  /^auto-compacting\.\.\.$/i,
+  /^compacting(?:\b|$)/i,
+];
+
+function shouldRenderStatusActivity(status: string): boolean {
+  const trimmed = status.trim();
+  if (!trimmed) return false;
+  if (ACTIONABLE_STATUS_PATTERN.test(trimmed)) return true;
+
+  const normalized = trimmed.toLowerCase();
+  if (ROUTINE_EXACT_STATUSES.has(normalized)) return false;
+  if (ROUTINE_STATUS_PATTERNS.some((pattern) => pattern.test(trimmed))) return false;
+
+  return true;
+}
+
+function shouldRenderActivityEntry(entry: PiRpcActivityEntry): boolean {
+  if (entry.type === "status") return shouldRenderStatusActivity(entry.status);
+  if (entry.type === "compact" && entry.originalType === "status") {
+    return shouldRenderStatusActivity(entry.detail ?? entry.title);
+  }
+  return true;
 }
 
 export function buildActivityFeedRenderPlan(
@@ -13,10 +62,14 @@ export function buildActivityFeedRenderPlan(
   const pairedResultIndexByToolUseIndex = new Map<number, number>();
   const pairedResultIndexes = new Set<number>();
   const pendingToolUseIndexesById = new Map<string, number[]>();
+  const hiddenStatusIndexes = new Set<number>();
   let latestUserInputIdx = -1;
 
   for (let i = 0; i < activityLog.length; i += 1) {
     const entry = activityLog[i];
+    if (!shouldRenderActivityEntry(entry)) {
+      hiddenStatusIndexes.add(i);
+    }
     if (entry.type === "user-input") {
       latestUserInputIdx = i;
       continue;
@@ -70,5 +123,6 @@ export function buildActivityFeedRenderPlan(
     pairedResultIndexByToolUseIndex,
     pairedResultIndexes,
     hiddenStreamingToolIndexes,
+    hiddenStatusIndexes,
   };
 }
