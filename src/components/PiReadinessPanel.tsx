@@ -158,8 +158,9 @@ export function PiReadinessPanel({
           <div className="workspace-setup-eyebrow">Pi readiness</div>
           <h3>AI session readiness</h3>
           <p>
-            Read-only checks verify the active Pi runtime, external Node, RPC startup, available
-            model/auth state, and beginner next actions before you start a Pivan AI session.
+            Read-only checks verify the active Pi runtime, external Node, RPC startup, model catalog
+            availability, local provider authentication, and beginner next actions before you start
+            a Pivan AI session.
           </p>
         </div>
         <button type="button" className="secondary-button" onClick={refresh} disabled={busy}>
@@ -201,7 +202,7 @@ export function PiReadinessPanel({
               <dd>{report.nodeVersion ?? report.nodePath ?? "Not found"}</dd>
             </div>
             <div>
-              <dt>Models</dt>
+              <dt>Model catalog</dt>
               <dd>{report.modelCount}</dd>
             </div>
             <div>

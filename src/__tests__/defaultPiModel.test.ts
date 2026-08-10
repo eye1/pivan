@@ -42,4 +42,37 @@ describe("defaultPiModel helpers", () => {
     expect(result.warning).toContain("Default Pi model openai/missing is unavailable");
     expect(sendRaw).not.toHaveBeenCalled();
   });
+
+  it("preserves Qwen Individual, Baseten, and unknown provider identities generically", async () => {
+    const sendRaw = vi.fn(async () => undefined);
+    const models = [
+      { provider: "qwen-token-plan", id: "qwen-max" },
+      { provider: "qwen-token-plan-individual", id: "qwen-max" },
+      { provider: "baseten", id: "meta-llama/Llama-3.1-8B-Instruct" },
+      { provider: "future-provider", id: "future-model" },
+    ];
+
+    for (const defaultModel of models) {
+      const result = await applyDefaultPiModelPreference({
+        sessionId: "sid-1",
+        defaultModel,
+        getAvailableModels: vi.fn(async () => ({ models })),
+        sendRaw,
+      });
+
+      expect(result).toEqual({
+        applied: true,
+        modelLabel: `${defaultModel.provider}/${defaultModel.id}`,
+        warning: null,
+      });
+      expect(sendRaw).toHaveBeenLastCalledWith(
+        "sid-1",
+        JSON.stringify({
+          type: "set_model",
+          provider: defaultModel.provider,
+          modelId: defaultModel.id,
+        }),
+      );
+    }
+  });
 });

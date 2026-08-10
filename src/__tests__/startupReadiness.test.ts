@@ -244,6 +244,42 @@ describe("evaluateStartupReadiness", () => {
     ]);
   });
 
+  it("allows startup with a visible warning when provider authentication is not ready", () => {
+    const policy = evaluateStartupReadiness({
+      setupState,
+      prerequisiteReport: readyPrerequisites,
+      piReport: {
+        ...readyPi,
+        status: "degraded",
+        summary:
+          "Pi runtime and model catalog are available, but provider authentication is not confirmed.",
+        checks: [
+          pass("pi-runtime", "Pi runtime"),
+          pass("pi-rpc", "Pi RPC"),
+          pass("pi-models", "Model catalog"),
+          {
+            ...pass("pi-auth", "Provider authentication"),
+            severity: "warning" as const,
+            status: "warning" as const,
+            explanation: "credentials_not_configured",
+          },
+        ],
+      },
+      prerequisiteBusy: false,
+      piBusy: false,
+    });
+
+    expect(policy.ready).toBe(true);
+    expect(policy.blockers).toHaveLength(0);
+    expect(policy.warnings).toEqual([
+      expect.objectContaining({
+        id: "pi-degraded",
+        source: "pi",
+        outputSummary: expect.stringContaining("Provider authentication: warning"),
+      }),
+    ]);
+  });
+
   it("keeps a duplicate prerequisite Pi CLI failure warning-only when Pi readiness is usable", () => {
     const policy = evaluateStartupReadiness({
       setupState,
@@ -291,9 +327,9 @@ describe("evaluateStartupReadiness", () => {
       piReport: {
         ...readyPi,
         status: "no-model",
-        summary: "Pi RPC works, but no usable model/auth path is visible yet.",
+        summary: "Pi RPC works, but no model catalog entries are visible yet.",
         modelCount: 0,
-        checks: [pass("pi-cli", "Pi CLI"), fail("pi-models", "Models/auth")],
+        checks: [pass("pi-cli", "Pi CLI"), fail("pi-models", "Model catalog")],
       },
       prerequisiteBusy: false,
       piBusy: false,

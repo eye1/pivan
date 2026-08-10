@@ -94,7 +94,8 @@ function piBlockers(report: PiReadinessReport | null): StartupReadinessBlocker[]
       {
         id: "pi-readiness-pending",
         title: "Pi readiness",
-        explanation: "Pivan is still checking Pi CLI, RPC, model, and auth readiness.",
+        explanation:
+          "Pivan is still checking Pi runtime, RPC, model catalog, and provider authentication readiness.",
         source: "pi",
         status: "pending",
       },
@@ -127,7 +128,7 @@ function piBlockers(report: PiReadinessReport | null): StartupReadinessBlocker[]
 function piWarning(report: PiReadinessReport | null): StartupReadinessWarning | null {
   if (!report || !["degraded", "rpc-failed", "unknown"].includes(report.status)) return null;
   const failedChecks = report.checks
-    .filter((check) => check.severity === "required" && !checkIsPassing(check))
+    .filter((check) => !checkIsPassing(check))
     .map((check) => `${check.title}: ${check.status}`);
   return {
     id: `pi-${report.status}`,

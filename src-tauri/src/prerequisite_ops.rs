@@ -1,5 +1,5 @@
 use crate::{exec_env::ExecResolution, pi_runtime, workspace_ops};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::env;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -35,6 +35,8 @@ const GH_FOUND_OFF_PATH_EXPLANATION: &str =
     "GitHub CLI is installed. Pivan found it outside the app's launch PATH and will use that location for PR/CI monitoring.";
 const GH_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; not on the app launch PATH — Pivan will still use it for PR/CI monitoring)";
 const PI_VERSION_TIMEOUT: Duration = Duration::from_secs(15);
+const PI_AUTH_CHECK_TIMEOUT: Duration = Duration::from_secs(7);
+const PI_AUTH_OUTPUT_LIMIT_BYTES: usize = 16 * 1024;
 const MIN_BUNDLED_PI_NODE_VERSION: (u64, u64, u64) = (22, 19, 0);
 
 #[derive(Clone, Serialize)]
@@ -89,6 +91,46 @@ struct CommandRun {
     stderr: String,
     timed_out: bool,
     spawn_error: Option<String>,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PiAuthTarget {
+    Model(String),
+    Provider(String),
+}
+
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum PiAuthCheckStatus {
+    Ready,
+    NotReady,
+    Invalid,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum PiAuthReason {
+    ProviderNotFound,
+    CredentialsNotConfigured,
+    CredentialNotAvailable,
+    InvalidState,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum PiAuthType {
+    ApiKey,
+    Oauth,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct PiAuthCheckResult {
+    status: PiAuthCheckStatus,
+    provider: String,
+    reason: Option<PiAuthReason>,
+    auth_type: Option<PiAuthType>,
 }
 
 macro_rules! result {
@@ -258,8 +300,16 @@ pub(crate) fn run_pi_readiness_check(resource_dir: Option<PathBuf>) -> PiReadine
         &selected_model,
         rpc.selected_model_found,
     ));
+    let auth_target = resolve_pi_auth_target(&selected_model, rpc.selected_model_found);
+    let auth_check = pi_auth_check_status(&pi_command, auth_target);
+    checks.push(auth_check.clone());
 
-    let outcome = pi_readiness_outcome(rpc.model_count, &selected_model, rpc.selected_model_found);
+    let outcome = pi_readiness_outcome(
+        rpc.model_count,
+        &selected_model,
+        rpc.selected_model_found,
+        &auth_check,
+    );
     build_pi_readiness_report(
         outcome,
         Some(pi_command.pi_path.clone()),
@@ -415,12 +465,12 @@ fn pi_models_check(model_count: usize) -> PrerequisiteCheckResult {
     if model_count > 0 {
         result!(
             "pi-models",
-            "Models/auth",
+            "Model catalog",
             "required",
             "passed",
-            "Pi returned at least one available model. This indicates a usable provider/model path is visible to Pi without exposing secrets.",
+            "Pi returned model catalog entries. Catalog availability is separate from provider credential readiness.",
             Some("get_available_models".to_string()),
-            Some(format!("{} available model(s)", model_count)),
+            Some(format!("{} available model(s); authentication checked separately", model_count)),
             None,
             Some(PI_PROVIDERS_DOCS_URL),
             true,
@@ -428,7 +478,7 @@ fn pi_models_check(model_count: usize) -> PrerequisiteCheckResult {
     } else {
         result!(
             "pi-models",
-            "Models/auth",
+            "Model catalog",
             "required",
             "failed",
             "Pi RPC started, but no available models were returned. In Terminal run `pi`, then use Pi's `/login` flow or configure API-key/provider settings before starting Pivan AI work.",
@@ -441,30 +491,264 @@ fn pi_models_check(model_count: usize) -> PrerequisiteCheckResult {
     }
 }
 
-/// Map the final rpc/models/selected-model state to the readiness status,
+fn resolve_pi_auth_target(
+    selected_model: &Option<String>,
+    selected_model_found: bool,
+) -> Option<PiAuthTarget> {
+    selected_model
+        .as_ref()
+        .filter(|_| selected_model_found)
+        .map(|model| PiAuthTarget::Model(model.clone()))
+}
+
+fn pi_auth_check_status(
+    pi_command: &pi_runtime::PiCommandSpec,
+    target: Option<PiAuthTarget>,
+) -> PrerequisiteCheckResult {
+    let Some(target) = target else {
+        return result!(
+            "pi-auth",
+            "Provider authentication",
+            "warning",
+            "pending",
+            "Provider authentication was not checked because no configured provider/model target was unambiguously present in the model catalog. Pivan will not infer credentials from catalog size.",
+            None,
+            Some("no auth-check target selected; configure a default Pi model/provider to enable local credential readiness diagnostics".to_string()),
+            Some("pi"),
+            Some(PI_SETTINGS_DOCS_URL),
+            true,
+        );
+    };
+
+    let (mode_flag, target_value) = match &target {
+        PiAuthTarget::Model(model) => ("--model", model.as_str()),
+        PiAuthTarget::Provider(provider) => ("--provider", provider.as_str()),
+    };
+    let args = [
+        "auth",
+        "check",
+        mode_flag,
+        target_value,
+        "--json",
+        "--no-refresh",
+    ];
+    let run = run_pi_command(pi_command, &args, None, PI_AUTH_CHECK_TIMEOUT);
+    map_pi_auth_check_run(&run)
+}
+
+fn map_pi_auth_check_run(run: &CommandRun) -> PrerequisiteCheckResult {
+    let command = Some(run.command.clone());
+    if run.timed_out || run.spawn_error.is_some() {
+        return result!(
+            "pi-auth",
+            "Provider authentication",
+            "warning",
+            "warning",
+            "Pi auth readiness could not complete within the bounded non-interactive check.",
+            command,
+            Some(summarize_run(run)),
+            Some("pi"),
+            Some(PI_PROVIDERS_DOCS_URL),
+            true,
+        );
+    }
+
+    match parse_pi_auth_check_result(&run.stdout, run.exit_code) {
+        Ok(parsed) => pi_auth_check_from_parsed(run, &parsed),
+        Err(err) => result!(
+            "pi-auth",
+            "Provider authentication",
+            "warning",
+            "warning",
+            "Pi auth readiness returned an unsupported or malformed structured response. Pivan discarded raw output and did not treat credentials as ready.",
+            command,
+            Some(err),
+            Some("pi"),
+            Some(PI_PROVIDERS_DOCS_URL),
+            true,
+        ),
+    }
+}
+
+fn pi_auth_check_from_parsed(
+    run: &CommandRun,
+    parsed: &PiAuthCheckResult,
+) -> PrerequisiteCheckResult {
+    let expected_exit = match parsed.status {
+        PiAuthCheckStatus::Ready => Some(0),
+        PiAuthCheckStatus::NotReady => Some(1),
+        PiAuthCheckStatus::Invalid => Some(2),
+    };
+    let details = safe_pi_auth_summary(parsed);
+    if run.exit_code != expected_exit {
+        return result!(
+            "pi-auth",
+            "Provider authentication",
+            "warning",
+            "warning",
+            "Pi auth readiness returned a structured status with an unexpected exit code. Pivan kept the safe status facts but did not treat credentials as ready.",
+            Some(run.command.clone()),
+            Some(format!("{details}; exit code {:?}, expected {:?}", run.exit_code, expected_exit)),
+            Some("pi"),
+            Some(PI_PROVIDERS_DOCS_URL),
+            true,
+        );
+    }
+
+    match parsed.status {
+        PiAuthCheckStatus::Ready => result!(
+            "pi-auth",
+            "Provider authentication",
+            "warning",
+            "passed",
+            "Pi reports local provider credentials are configured and resolvable without refresh. This does not perform a provider network request.",
+            Some(run.command.clone()),
+            Some(details),
+            None,
+            Some(PI_PROVIDERS_DOCS_URL),
+            true,
+        ),
+        PiAuthCheckStatus::NotReady => result!(
+            "pi-auth",
+            "Provider authentication",
+            "warning",
+            "warning",
+            "Pi reports the selected provider/model is not locally credential-ready. Use Pi-owned setup in Terminal; Pivan did not read, display, or refresh credentials.",
+            Some(run.command.clone()),
+            Some(details),
+            Some("pi"),
+            Some(PI_PROVIDERS_DOCS_URL),
+            true,
+        ),
+        PiAuthCheckStatus::Invalid => result!(
+            "pi-auth",
+            "Provider authentication",
+            "warning",
+            "warning",
+            "Pi reports the selected provider/model auth state is invalid. Use Pi-owned setup in Terminal; Pivan did not read, display, or refresh credentials.",
+            Some(run.command.clone()),
+            Some(details),
+            Some("pi"),
+            Some(PI_PROVIDERS_DOCS_URL),
+            true,
+        ),
+    }
+}
+
+fn parse_pi_auth_check_result(
+    raw_stdout: &str,
+    exit_code: Option<i32>,
+) -> Result<PiAuthCheckResult, String> {
+    if raw_stdout.len() > PI_AUTH_OUTPUT_LIMIT_BYTES {
+        return Err(
+            "auth-check output exceeded the bounded parser limit; raw output discarded".to_string(),
+        );
+    }
+    let trimmed = raw_stdout.trim();
+    if trimmed.is_empty() {
+        return Err(format!(
+            "auth-check returned no JSON output; exit code {}",
+            display_exit_code(exit_code)
+        ));
+    }
+    let value: JsonValue = serde_json::from_str(trimmed).map_err(|_| {
+        "auth-check output was not a single valid JSON object; raw output discarded".to_string()
+    })?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| "auth-check JSON was not an object; raw output discarded".to_string())?;
+    if object.contains_key("credentials") {
+        return Err(
+            "auth-check JSON included credential-bearing fields; raw output discarded".to_string(),
+        );
+    }
+    let parsed: PiAuthCheckResult = serde_json::from_value(value)
+        .map_err(|_| "auth-check JSON used unsupported status, reason, auth type, or provider fields; raw output discarded".to_string())?;
+    let provider = parsed.provider.trim();
+    if provider.is_empty() || provider.len() > 128 {
+        return Err(
+            "auth-check JSON provider was empty or oversized; raw output discarded".to_string(),
+        );
+    }
+    Ok(PiAuthCheckResult {
+        provider: provider.to_string(),
+        ..parsed
+    })
+}
+
+fn safe_pi_auth_summary(parsed: &PiAuthCheckResult) -> String {
+    let status = match parsed.status {
+        PiAuthCheckStatus::Ready => "ready",
+        PiAuthCheckStatus::NotReady => "not_ready",
+        PiAuthCheckStatus::Invalid => "invalid",
+    };
+    let mut parts = vec![
+        format!("status: {status}"),
+        format!("provider: {}", parsed.provider),
+    ];
+    if let Some(reason) = &parsed.reason {
+        parts.push(format!("reason: {}", pi_auth_reason_text(reason)));
+    }
+    if let Some(auth_type) = &parsed.auth_type {
+        parts.push(format!("auth type: {}", pi_auth_type_text(auth_type)));
+    }
+    parts.join("; ")
+}
+
+fn pi_auth_reason_text(reason: &PiAuthReason) -> &'static str {
+    match reason {
+        PiAuthReason::ProviderNotFound => "provider_not_found",
+        PiAuthReason::CredentialsNotConfigured => "credentials_not_configured",
+        PiAuthReason::CredentialNotAvailable => "credential_not_available",
+        PiAuthReason::InvalidState => "invalid_state",
+    }
+}
+
+fn pi_auth_type_text(auth_type: &PiAuthType) -> &'static str {
+    match auth_type {
+        PiAuthType::ApiKey => "api_key",
+        PiAuthType::Oauth => "oauth",
+    }
+}
+
+fn display_exit_code(exit_code: Option<i32>) -> String {
+    exit_code
+        .map(|code| code.to_string())
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+/// Map the final rpc/models/selected-model/auth state to the readiness status,
 /// summary, and optional smoke command.
 fn pi_readiness_outcome(
     model_count: usize,
     selected_model: &Option<String>,
     selected_model_found: bool,
+    auth_check: &PrerequisiteCheckResult,
 ) -> (String, String, Option<String>) {
     if model_count == 0 {
         (
             "no-model".to_string(),
-            "Pi RPC works, but no usable model/auth path is visible yet.".to_string(),
+            "Pi RPC works, but no model catalog entries are visible yet.".to_string(),
             None,
         )
     } else if selected_model.is_some() && !selected_model_found {
         (
             "degraded".to_string(),
-            "Pi has available models, but the configured default model was not returned."
+            "Pi has available models, but the configured default model was not returned; provider authentication was not checked for a guessed target."
                 .to_string(),
+            Some(non_mutating_smoke_command()),
+        )
+    } else if auth_check.status == "passed" {
+        (
+            "ready".to_string(),
+            "Pi runtime, RPC, model catalog, and local provider authentication checks are ready for Pivan AI sessions.".to_string(),
             Some(non_mutating_smoke_command()),
         )
     } else {
         (
-            "ready".to_string(),
-            "Pi is ready for Pivan AI sessions.".to_string(),
+            "degraded".to_string(),
+            "Pi runtime and model catalog are available, but provider authentication is not confirmed. Startup can continue while Pi-owned credential setup remains operator-managed."
+                .to_string(),
             Some(non_mutating_smoke_command()),
         )
     }
@@ -1865,6 +2149,126 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_pi_auth_check_result_accepts_expected_nonzero_statuses() {
+        let not_ready = parse_pi_auth_check_result(
+            r#"{"status":"not_ready","provider":"qwen-token-plan-individual","reason":"credentials_not_configured","authType":"api_key"}"#,
+            Some(1),
+        )
+        .unwrap();
+        assert_eq!(not_ready.status, PiAuthCheckStatus::NotReady);
+        assert_eq!(not_ready.provider, "qwen-token-plan-individual");
+        assert_eq!(
+            not_ready.reason,
+            Some(PiAuthReason::CredentialsNotConfigured)
+        );
+        assert_eq!(not_ready.auth_type, Some(PiAuthType::ApiKey));
+
+        let invalid = parse_pi_auth_check_result(
+            r#"{"status":"invalid","provider":"baseten","reason":"invalid_state"}"#,
+            Some(2),
+        )
+        .unwrap();
+        assert_eq!(invalid.status, PiAuthCheckStatus::Invalid);
+        assert_eq!(invalid.provider, "baseten");
+    }
+
+    #[test]
+    fn test_parse_pi_auth_check_result_rejects_secret_and_malformed_output() {
+        let secret = parse_pi_auth_check_result(
+            r#"{"status":"ready","provider":"openai","credentials":{"apiKey":"sk-test"}}"#,
+            Some(0),
+        )
+        .unwrap_err();
+        assert!(secret.contains("credential-bearing"));
+
+        let unknown = parse_pi_auth_check_result(
+            r#"{"status":"ready","provider":"openai","reason":"new_reason"}"#,
+            Some(0),
+        )
+        .unwrap_err();
+        assert!(unknown.contains("unsupported"));
+    }
+
+    #[test]
+    fn test_pi_auth_check_mapping_uses_safe_json_no_refresh_command() {
+        let ready = CommandRun {
+            command: "pi auth check --model openai/gpt-5 --json --no-refresh".to_string(),
+            exit_code: Some(0),
+            stdout: r#"{"status":"ready","provider":"openai","authType":"api_key"}"#.to_string(),
+            stderr: String::new(),
+            timed_out: false,
+            spawn_error: None,
+        };
+        let check = map_pi_auth_check_run(&ready);
+        assert_eq!(check.id, "pi-auth");
+        assert_eq!(check.status, "passed");
+        assert!(check
+            .command
+            .as_deref()
+            .unwrap()
+            .contains("--json --no-refresh"));
+        assert!(!check.command.as_deref().unwrap().contains("--credentials"));
+        assert_eq!(
+            check.output_summary.as_deref(),
+            Some("status: ready; provider: openai; auth type: api_key")
+        );
+
+        let mismatch = CommandRun {
+            exit_code: Some(2),
+            ..ready
+        };
+        let check = map_pi_auth_check_run(&mismatch);
+        assert_eq!(check.status, "warning");
+        assert!(check
+            .output_summary
+            .as_deref()
+            .unwrap_or_default()
+            .contains("expected Some(0)"));
+    }
+
+    #[test]
+    fn test_resolve_pi_auth_target_never_selects_first_catalog_item() {
+        assert_eq!(
+            resolve_pi_auth_target(&Some("openai/gpt-5".to_string()), true),
+            Some(PiAuthTarget::Model("openai/gpt-5".to_string()))
+        );
+        assert_eq!(
+            resolve_pi_auth_target(&Some("openai/missing".to_string()), false),
+            None
+        );
+        assert_eq!(resolve_pi_auth_target(&None, false), None);
+    }
+
+    #[test]
+    fn test_pi_readiness_outcome_requires_auth_ready_for_ready_status() {
+        let auth_pending = result!(
+            "pi-auth",
+            "Provider authentication",
+            "warning",
+            "pending",
+            "not checked",
+            None,
+            None,
+            None,
+            None,
+            true,
+        );
+        let auth_ready = PrerequisiteCheckResult {
+            status: "passed".to_string(),
+            ..auth_pending.clone()
+        };
+
+        assert_eq!(
+            pi_readiness_outcome(2, &Some("openai/gpt-5".to_string()), true, &auth_pending).0,
+            "degraded"
+        );
+        assert_eq!(
+            pi_readiness_outcome(2, &Some("openai/gpt-5".to_string()), true, &auth_ready).0,
+            "ready"
+        );
+    }
+
+    #[test]
     fn test_read_selected_model_from_settings() {
         let temp = tempfile::tempdir().unwrap();
         let settings_path = temp.path().join("settings.json");
@@ -1883,6 +2287,7 @@ mod tests {
     #[test]
     fn test_pi_model_remediations_copy_terminal_safe_commands() {
         let missing_models = pi_models_check(0);
+        assert_eq!(missing_models.title, "Model catalog");
         assert_eq!(missing_models.remediation_command.as_deref(), Some("pi"));
         assert!(missing_models
             .explanation
