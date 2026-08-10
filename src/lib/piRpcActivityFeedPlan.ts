@@ -28,6 +28,7 @@ const ROUTINE_STATUS_PATTERNS = [
   /^running$/i,
   /^queue updated:/i,
   /^pi progress(?:\b|$)/i,
+  /^pi is still active(?:\s+·\s+\d+\s+pending)?$/i,
   /^attempt \d+(?:\/\d+)?$/i,
   /^.*\battempt \d+(?:\/\d+)?(?:\b|$).*$/i,
   /^.*\bdelay \d+ms(?:\b|$).*$/i,

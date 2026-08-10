@@ -155,6 +155,8 @@ describe("ActivityFeed", () => {
       "Turn ended; awaiting Pi settlement",
       "Pi low-level run ended; awaiting settlement",
       "Queue updated: 1 steering, 0 follow-up",
+      "Pi is still active",
+      "Pi is still active · 2 pending",
       "Compaction complete; awaiting Pi settlement",
       "Attempt 1/3 · delay 500ms",
       "error: connection lost",
@@ -169,7 +171,7 @@ describe("ActivityFeed", () => {
     }));
 
     expect([...buildActivityFeedRenderPlan(log).hiddenStatusIndexes]).toEqual([
-      0, 1, 2, 3, 4, 5, 6,
+      0, 1, 2, 3, 4, 5, 6, 7, 8,
     ]);
   });
 
@@ -343,14 +345,16 @@ describe("ActivityFeed", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "status", status: "Pi run started", ts: 1 },
       { type: "text", delta: "Visible assistant reply", ts: 2 },
-      { type: "status", status: "Turn ended; awaiting Pi settlement", ts: 3 },
+      { type: "status", status: "Pi is still active", ts: 3 },
+      { type: "status", status: "Pi is still active · 12 pending", ts: 4 },
+      { type: "status", status: "Turn ended; awaiting Pi settlement", ts: 5 },
       {
         type: "compact",
         id: "historical-status",
         title: "Status",
         detail: "Pi low-level run ended; awaiting settlement",
         originalType: "status",
-        ts: 4,
+        ts: 6,
       },
     ];
 
@@ -358,6 +362,8 @@ describe("ActivityFeed", () => {
 
     expect(container.textContent).toContain("Visible assistant reply");
     expect(container.textContent).not.toContain("Pi run started");
+    expect(container.textContent).not.toContain("Pi is still active");
+    expect(container.textContent).not.toContain("12 pending");
     expect(container.textContent).not.toContain("Turn ended; awaiting Pi settlement");
     expect(container.textContent).not.toContain("Pi low-level run ended; awaiting settlement");
   });

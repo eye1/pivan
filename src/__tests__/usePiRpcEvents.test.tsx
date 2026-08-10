@@ -536,6 +536,35 @@ describe("usePiRpcEvents", () => {
     expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
   });
 
+  it("keeps quiet sessions running when get_state reports active liveness", async () => {
+    vi.useFakeTimers();
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "quiet soon" });
+      vi.advanceTimersByTime(30_000);
+      handlers.response?.({
+        sessionId: "sid-1",
+        command: "get_state",
+        success: true,
+        data: { isStreaming: true, isCompacting: false, pendingMessageCount: 2 },
+      });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      statusReceived({
+        sessionId: "sid-1",
+        status: "Pi is still active · 2 pending",
+        running: true,
+      }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+  });
+
   it("rejects stale quiet-session get_state responses after newer activity", async () => {
     vi.useFakeTimers();
     const dispatch = vi.fn();
