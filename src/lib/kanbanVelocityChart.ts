@@ -30,6 +30,7 @@ const DEFAULT_VISIBLE_BUCKETS: Record<KanbanVelocityModel["mode"], number> = {
 };
 const MEDIAN_LEAD_TIME_SERIES_NAME = "Median lead time";
 const LEAD_TIME_LINE_COLOR = "#f59e0b";
+const CHART_AXIS_TEXT_COLOR = "var(--text-soft)";
 const HOUR_MS = 60 * 60 * 1000;
 
 function getKanbanVelocityDefaultDataZoomRange(
@@ -81,6 +82,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
         rotate: model.mode === "daily" ? 34 : 18,
         hideOverlap: true,
         fontSize: 10,
+        color: CHART_AXIS_TEXT_COLOR,
       },
     },
     yAxis: [
@@ -88,12 +90,16 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
         type: "value",
         minInterval: 1,
         name: "Completed",
+        nameTextStyle: { color: CHART_AXIS_TEXT_COLOR },
+        axisLabel: { color: CHART_AXIS_TEXT_COLOR },
       },
       {
         type: "value",
         name: "Lead time",
         min: 0,
+        nameTextStyle: { color: CHART_AXIS_TEXT_COLOR },
         axisLabel: {
+          color: CHART_AXIS_TEXT_COLOR,
           formatter: (value: number) => formatLeadTimeDuration(value * HOUR_MS) ?? "0 min",
         },
         splitLine: { show: false },

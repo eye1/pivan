@@ -200,13 +200,22 @@ describe("kanban velocity chart options", () => {
     );
   });
 
-  it("formats the secondary lead-time axis in minutes", () => {
+  it("uses readable theme tokens for horizontal and vertical axis labels", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
     const option = buildKanbanVelocityChartOption(model);
-    const [, leadAxis] = yAxes(option) as Array<{
-      axisLabel?: { formatter?: (value: number) => string };
+    const xAxis = (Array.isArray(option.xAxis) ? option.xAxis[0] : option.xAxis) as {
+      axisLabel?: { color?: string };
+    };
+    const [completedAxis, leadAxis] = yAxes(option) as Array<{
+      nameTextStyle?: { color?: string };
+      axisLabel?: { color?: string; formatter?: (value: number) => string };
     }>;
 
+    expect(xAxis?.axisLabel?.color).toBe("var(--text-soft)");
+    expect(completedAxis?.nameTextStyle?.color).toBe("var(--text-soft)");
+    expect(completedAxis?.axisLabel?.color).toBe("var(--text-soft)");
+    expect(leadAxis?.nameTextStyle?.color).toBe("var(--text-soft)");
+    expect(leadAxis?.axisLabel?.color).toBe("var(--text-soft)");
     expect(leadAxis?.axisLabel?.formatter?.(12)).toBe("720 min");
     expect(leadAxis?.axisLabel?.formatter?.(36)).toBe("2160 min");
   });
