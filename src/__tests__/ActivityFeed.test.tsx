@@ -1343,7 +1343,7 @@ describe("ActivityFeed", () => {
     expect(onOpenMarkdownLink).toHaveBeenCalledWith("https://github.com/OWNER/repohub-gui/pull/64");
   });
 
-  it("renders compact hydration affordance and hydrated inline content", () => {
+  it("renders recent open compact hydration affordance and hydrated inline content", () => {
     const onHydrate = vi.fn();
     const log: PiRpcActivityEntry[] = [
       {
@@ -1375,6 +1375,82 @@ describe("ActivityFeed", () => {
     expect(onHydrate).toHaveBeenCalledWith("text:1");
     expect(getByText("Original entry")).toBeTruthy();
     expect(getByText("full thinking")).toBeTruthy();
+  });
+
+  it("keeps collapsed compact hydrate refs mounted as summaries until opened", () => {
+    const onHydrate = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "compact",
+        id: "text:old",
+        title: "Assistant",
+        detail: "short preview",
+        meta: "20 chars",
+        originalType: "text",
+        ts: 1,
+        hydrateRef: { sessionPath: "/tmp/session.jsonl", lineNumber: 1, messageId: "m1" },
+      },
+      { type: "user-input", text: "next turn", ts: 2 },
+    ];
+    appendLaterCompactEntries(log, 45);
+
+    const { getByText } = renderFeed(log, false, undefined, undefined, onHydrate);
+    const details = getByText("Assistant").closest("details") as HTMLDetailsElement;
+
+    expect(details.open).toBe(false);
+    expect(details.querySelector(".pi-compact-hydration-body")).toBeNull();
+    expect(getByText("short preview")).toBeTruthy();
+
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+
+    fireEvent.click(getByText("Expand original"));
+    expect(onHydrate).toHaveBeenCalledWith("text:old");
+    expect(details.querySelector(".pi-compact-hydration-body")).not.toBeNull();
+
+    details.open = false;
+    fireEvent(details, new Event("toggle"));
+
+    expect(details.querySelector(".pi-compact-hydration-body")).toBeNull();
+  });
+
+  it("unmounts hydrated compact original content when a collapsed row closes", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "compact",
+        id: "thinking:old",
+        title: "Thinking",
+        detail: "short thought",
+        originalType: "thinking",
+        ts: 1,
+        hydrateStatus: "loaded",
+        hydrateRef: { sessionPath: "/tmp/session.jsonl", lineNumber: 2, messageId: "m2" },
+        hydratedEntry: { type: "thinking", delta: "full thinking", ts: 1, complete: true },
+      },
+      { type: "user-input", text: "next turn", ts: 2 },
+    ];
+    appendLaterCompactEntries(log, 45);
+
+    const { getByText, queryByText } = renderFeed(log, false);
+    const details = getByText("Thinking").closest("details") as HTMLDetailsElement;
+
+    expect(details.open).toBe(false);
+    expect(details.querySelector(".pi-compact-hydration-body")).toBeNull();
+    expect(queryByText("Original entry")).toBeNull();
+    expect(queryByText("full thinking")).toBeNull();
+
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+
+    expect(getByText("Original entry")).toBeTruthy();
+    expect(getByText("full thinking")).toBeTruthy();
+
+    details.open = false;
+    fireEvent(details, new Event("toggle"));
+
+    expect(details.querySelector(".pi-compact-hydration-body")).toBeNull();
+    expect(queryByText("Original entry")).toBeNull();
+    expect(queryByText("full thinking")).toBeNull();
   });
 
   it("does not activate unsafe or code-block Pi markdown links", () => {

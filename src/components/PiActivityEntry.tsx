@@ -337,15 +337,21 @@ export const ActivityEntry = React.memo(function ActivityEntry({
 
     case "compact":
       return (
-        <details open={!collapsed} className="pi-entry-collapsible pi-entry-compact">
-          <summary className="pi-entry-summary pi-tool-summary">
-            <span className="pi-tool-icon">◦</span>
-            <strong>{entry.title}</strong>
-            {entry.detail ? (
-              <span className="pi-tool-detail pi-tool-detail-text">{entry.detail}</span>
-            ) : null}
-            {entry.meta ? <span className="pi-tool-meta">{entry.meta}</span> : null}
-          </summary>
+        <LazyActivityDetails
+          className="pi-entry-collapsible pi-entry-compact"
+          summaryClassName="pi-entry-summary pi-tool-summary"
+          defaultOpen={!collapsed}
+          summary={
+            <>
+              <span className="pi-tool-icon">◦</span>
+              <strong>{entry.title}</strong>
+              {entry.detail ? (
+                <span className="pi-tool-detail pi-tool-detail-text">{entry.detail}</span>
+              ) : null}
+              {entry.meta ? <span className="pi-tool-meta">{entry.meta}</span> : null}
+            </>
+          }
+        >
           <div className="pi-entry-body pi-compact-hydration-body">
             {entry.hydratedEntry ? (
               <div className="pi-compact-hydrated-entry">
@@ -383,7 +389,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               <span className="pi-entry-body muted">Original content unavailable.</span>
             )}
           </div>
-        </details>
+        </LazyActivityDetails>
       );
 
     default:
