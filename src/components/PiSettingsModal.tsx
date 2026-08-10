@@ -8,10 +8,14 @@ import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 export function SettingsModal({
   settings,
   sessionId,
+  thinkingLevels,
+  thinkingLevelsUnavailable,
   onClose,
 }: {
   settings: Record<string, unknown>;
   sessionId: string;
+  thinkingLevels?: readonly string[] | null;
+  thinkingLevelsUnavailable?: string | null;
   onClose: () => void;
 }) {
   const toggleSetting = (key: string, currentValue: unknown) => {
@@ -19,14 +23,7 @@ export function SettingsModal({
     void piRpcSendRaw(sessionId, JSON.stringify({ type: "set_setting", key, value: newValue }));
   };
 
-  const thinkingLevels = (settings.thinkingLevels as string[]) ?? [
-    "off",
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-  ];
+  const availableThinkingLevels = thinkingLevels ?? [];
 
   const fieldIdPrefix = useId();
 
@@ -87,13 +84,23 @@ export function SettingsModal({
                     value={value}
                     onChange={(e) => toggleSetting(key, e.target.value)}
                     className="pi-setting-select"
+                    disabled={availableThinkingLevels.length === 0}
                   >
-                    {thinkingLevels.map((l) => (
+                    {availableThinkingLevels.includes(value) ? null : (
+                      <option value={value}>{value}</option>
+                    )}
+                    {availableThinkingLevels.map((l) => (
                       <option key={l} value={l}>
                         {l}
                       </option>
                     ))}
                   </select>
+                  {availableThinkingLevels.length === 0 ? (
+                    <span className="pi-setting-meta">
+                      {thinkingLevelsUnavailable ??
+                        "Thinking capabilities unavailable; Pi default is safe."}
+                    </span>
+                  ) : null}
                 </label>
               );
             }

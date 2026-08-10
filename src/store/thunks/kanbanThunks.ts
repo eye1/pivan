@@ -15,7 +15,10 @@ import { formatError } from "../../lib/format";
 import { formatTaskPiSessionLabel } from "../../lib/piSessionTaskLabel";
 import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../lib/piSessionName";
 import { applyDefaultPiModelPreference, formatPiModelLabel } from "../../lib/defaultPiModel";
-import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
+import {
+  applyDefaultPiThinkingLevelPreference,
+  applyPiThinkingLevelForActiveModel,
+} from "../../lib/defaultPiThinking";
 import {
   buildWorkspaceKanbanCleanSessionResumePrompt,
   buildWorkspaceKanbanInterruptedResumePrompt,
@@ -39,7 +42,6 @@ import {
   piRpcLoadSessionActivity,
   piRpcResolveSessionPath,
   piRpcSendInput,
-  piRpcSendRaw,
   piRpcSendRawAndWaitForResponse,
   piRpcSendRawAndWaitForResponsePayload,
   piRpcStartSession,
@@ -318,13 +320,14 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
       if (sessionOverrides?.model) {
         const overrideLabel = formatPiModelLabel(sessionOverrides.model);
         try {
-          await piRpcSendRaw(
+          await piRpcSendRawAndWaitForResponse(
             rpcSessionId,
             JSON.stringify({
               type: "set_model",
               provider: sessionOverrides.model.provider,
               modelId: sessionOverrides.model.id,
             }),
+            ["set_model"],
           );
           executionModel = `${overrideLabel} (explicit Start override)`;
         } catch (error) {
@@ -356,10 +359,15 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
       }
       if (sessionOverrides?.thinkingLevel) {
         try {
-          await piRpcSendRaw(
-            rpcSessionId,
-            JSON.stringify({ type: "set_thinking_level", level: sessionOverrides.thinkingLevel }),
-          );
+          const thinkingResult = await applyPiThinkingLevelForActiveModel({
+            sessionId: rpcSessionId,
+            requestedLevel: sessionOverrides.thinkingLevel,
+            requestLabel: "Pi thinking override",
+            modelLabel: sessionOverrides.model
+              ? formatPiModelLabel(sessionOverrides.model)
+              : executionModel,
+          });
+          if (thinkingResult.warning) overrideWarnings.push(thinkingResult.warning);
         } catch (error) {
           overrideWarnings.push(
             `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
@@ -369,6 +377,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
           sessionId: rpcSessionId,
           defaultLevel: (getState() as RootState).uiPrefs.defaultPiThinkingLevel,
+          modelLabel: executionModel,
         });
         if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
       }

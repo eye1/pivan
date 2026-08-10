@@ -94,6 +94,11 @@ export function selectPiRpcActivityLogForSession(
   return hydratePiRpcActivityLog(activityLogForSession(state, sessionId), state.diffRecords.byId);
 }
 
+export function selectPiThinkingCapabilitiesForSession(state: RootState, sessionId: string | null) {
+  if (!sessionId) return null;
+  return state.piRpc.sessions[sessionId]?.thinkingCapabilities ?? null;
+}
+
 export function selectPiSessionStatusSnapshotForSession(
   state: RootState,
   sessionId: string | null,

@@ -5,6 +5,9 @@ import { SettingsModal } from "../components/PiSettingsModal";
 const { mockSendRaw } = vi.hoisted(() => ({ mockSendRaw: vi.fn() }));
 
 vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
+    levels: ["off", "low", "medium", "high", "xhigh"],
+  })),
   piRpcSendRaw: (sessionId: string, json: string) => mockSendRaw(sessionId, json),
 }));
 
@@ -16,9 +19,9 @@ describe("SettingsModal", () => {
         settings={{
           autoRetry: true,
           thinkingLevel: "medium",
-          thinkingLevels: ["minimal", "medium", "high"],
           retries: 3,
         }}
+        thinkingLevels={["minimal", "medium", "high"]}
         sessionId="sid-1"
         onClose={onClose}
       />,

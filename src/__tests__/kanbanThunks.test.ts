@@ -12,6 +12,7 @@ import { createWorkspaceFile, readWorkspaceFile, writeWorkspaceFile } from "../s
 import {
   piRpcBuildKanbanSessionPath,
   piRpcGetAvailableModelsSnapshot,
+  piRpcGetAvailableThinkingLevels,
   piRpcGetSettingsSnapshot,
   piRpcLoadSessionActivity,
   piRpcResolveSessionPath,
@@ -79,6 +80,9 @@ const { mockProcessTaskActivatedForLivePiRpcSession } = vi.hoisted(() => ({
 }));
 
 vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
+    levels: ["off", "low", "medium", "high", "xhigh"],
+  })),
   piRpcStartSession: vi.fn(async () => 12),
   piRpcBuildKanbanSessionPath: vi.fn(
     async () => "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
@@ -171,7 +175,14 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     vi.mocked(piRpcGetSettingsSnapshot).mockResolvedValue({
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
     });
-    vi.mocked(piRpcSendRawAndWaitForResponse).mockResolvedValue(undefined);
+    vi.mocked(piRpcGetAvailableThinkingLevels).mockResolvedValue({
+      levels: ["off", "low", "medium", "high", "xhigh"],
+    });
+    vi.mocked(piRpcSendRawAndWaitForResponse).mockImplementation(
+      async (sessionId: string, json: string) => {
+        await vi.mocked(piRpcSendRaw)(sessionId, json);
+      },
+    );
     vi.mocked(piRpcBuildKanbanSessionPath).mockResolvedValue(
       "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
     );
@@ -467,8 +478,8 @@ describe("kanbanThunks — scheduler dispatchers", () => {
   });
 
   it("falls back to Pi default and records a warning when the saved thinking level is unavailable", async () => {
-    vi.mocked(piRpcGetSettingsSnapshot).mockResolvedValueOnce({
-      settings: { thinkingLevels: ["off", "low", "medium"] },
+    vi.mocked(piRpcGetAvailableThinkingLevels).mockResolvedValueOnce({
+      levels: ["off", "low", "medium"],
     });
     const store = createTestStore();
     store.dispatch(defaultPiThinkingLevelSet("xhigh"));
@@ -482,8 +493,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     const rawPayloads = vi.mocked(piRpcSendRaw).mock.calls.map(([, payload]) => payload);
     expect(rawPayloads.some((payload) => payload.includes("set_thinking_level"))).toBe(false);
     expect(store.getState().uiPrefs.workspaceError).toContain(
-      "Default Pi thinking level xhigh is unavailable; using Pi default.",
+      "Default Pi thinking level xhigh is unavailable",
     );
+    expect(store.getState().uiPrefs.workspaceError).toContain("using Pi default");
   });
 
   it("applies selected session overrides before the initial Kanban prompt", async () => {

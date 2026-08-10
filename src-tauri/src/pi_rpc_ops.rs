@@ -160,6 +160,7 @@ impl PiRpcSessionHandle {
             "prompt"
             | "abort"
             | "get_available_models"
+            | "get_available_thinking_levels"
             | "set_model"
             | "get_state"
             | "set_thinking_level"
@@ -1615,7 +1616,6 @@ pub(crate) fn parse_settings_response(raw: &str) -> JsonValue {
     serde_json::json!({
         "settings": {
             "thinkingLevel": settings.get("defaultThinkingLevel").and_then(|v| v.as_str()).unwrap_or("medium"),
-            "thinkingLevels": ["off", "minimal", "low", "medium", "high", "xhigh"],
             "compactionEnabled": settings.get("compactionEnabled").and_then(|v| v.as_bool()).unwrap_or(true),
             "retryEnabled": settings.get("retryEnabled").and_then(|v| v.as_bool()).unwrap_or(true),
             "hideThinking": settings.get("hideThinkingBlock").and_then(|v| v.as_bool()).unwrap_or(false),
@@ -4339,6 +4339,15 @@ mod tests {
         let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
         assert_eq!(json, serde_json::json!({"type":"get_state"}));
 
+        let output =
+            capture_send_raw_output(r#"{"id":"levels-1","type":"get_available_thinking_levels"}"#)
+                .unwrap();
+        let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({"id":"levels-1","type":"get_available_thinking_levels"})
+        );
+
         let output = capture_send_raw_output(r#"{"type":"session_info"}"#).unwrap();
         let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
         assert_eq!(json, serde_json::json!({"type":"get_session_stats"}));
@@ -4588,7 +4597,7 @@ mod tests {
         assert_eq!(settings["enableSkillCommands"], true);
         assert_eq!(settings["autoResizeImages"], true);
         assert_eq!(settings["blockImages"], false);
-        assert_eq!(settings["thinkingLevels"].as_array().unwrap().len(), 6);
+        assert!(settings.get("thinkingLevels").is_none());
     }
 
     #[test]

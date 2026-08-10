@@ -20,6 +20,7 @@ import {
   piRpcSendInput,
   piRpcSendAnswer,
   piRpcSendRaw,
+  piRpcGetAvailableThinkingLevels,
 } from "../services/piRpc";
 import {
   turnRunning,
@@ -34,6 +35,9 @@ import {
   compactHydrationSucceeded,
   sessionError,
   sessionStatusSnapshotUpdated,
+  thinkingCapabilitiesReceived,
+  thinkingCapabilitiesRequested,
+  thinkingCapabilitiesUnavailable,
   type PiRpcActivityEntry,
 } from "../store/slices/piRpcSlice";
 
@@ -59,6 +63,7 @@ import { usePiHarnessInputController } from "../hooks/usePiHarnessInputControlle
 import {
   selectPiRpcActivityLogForSession,
   selectPiSessionStatusSnapshotForSession,
+  selectPiThinkingCapabilitiesForSession,
 } from "../store/selectors/piRpcSelectors";
 import { ActivityFeed } from "../components/ActivityFeed";
 import { PiHarnessInputBar } from "../components/PiHarnessInputBar";
@@ -203,6 +208,9 @@ export function PiHarnessPanel({
   );
   const { currentModel, currentThinkingLevel, contextPct, turnCount, sessionCost } =
     sessionStatusSnapshot;
+  const thinkingCapabilities = useAppSelector((s: RootState) =>
+    selectPiThinkingCapabilitiesForSession(s, sessionId),
+  );
   const durableSessionPath = sessionState?.activeSessionPath ?? activeSessionPath;
   const activityLog = useAppSelector((s: RootState) =>
     isActive ? selectPiRpcActivityLogForSession(s, sessionId) : EMPTY_ACTIVITY_LOG,
@@ -348,6 +356,26 @@ export function PiHarnessPanel({
     [dispatch, sessionId],
   );
 
+  const refreshThinkingCapabilities = useCallback(
+    (model: string | null) => {
+      dispatch(thinkingCapabilitiesRequested({ sessionId, model }));
+      void piRpcGetAvailableThinkingLevels(sessionId)
+        .then((result) => {
+          dispatch(thinkingCapabilitiesReceived({ sessionId, model, levels: result.levels }));
+        })
+        .catch((error: unknown) => {
+          dispatch(
+            thinkingCapabilitiesUnavailable({
+              sessionId,
+              model,
+              warning: formatError(error, "load available thinking levels"),
+            }),
+          );
+        });
+    },
+    [dispatch, sessionId],
+  );
+
   // ── Tauri event listeners (hook delegates transport and detailed routing) ──
   const rpcSetters = useMemo(
     (): PiRpcEventSetters => ({
@@ -364,6 +392,7 @@ export function PiHarnessPanel({
         setAvailableModels(models);
         setUserClosedModelPicker(false);
       },
+      refreshThinkingCapabilities,
       setAllCommands,
       setResumeSessions: (sessions) => {
         setResumeSessions(sessions);
@@ -383,7 +412,14 @@ export function PiHarnessPanel({
       prepareSessionNameChange,
       inputRef,
     }),
-    [dispatch, prepareSessionNameChange, sessionId, setConfirmedSessionName, setInputText],
+    [
+      dispatch,
+      prepareSessionNameChange,
+      refreshThinkingCapabilities,
+      sessionId,
+      setConfirmedSessionName,
+      setInputText,
+    ],
   );
 
   usePiRpcEvents(
@@ -617,6 +653,7 @@ export function PiHarnessPanel({
         onOpenSettings={() => {
           openSettings();
           void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
+          refreshThinkingCapabilities(currentModel);
         }}
       />
       <PiHarnessInputBar
@@ -697,6 +734,10 @@ export function PiHarnessPanel({
         <SettingsModal
           settings={settingsData!}
           sessionId={sessionId}
+          thinkingLevels={
+            thinkingCapabilities?.status === "ready" ? thinkingCapabilities.levels : null
+          }
+          thinkingLevelsUnavailable={thinkingCapabilities?.warning ?? null}
           onClose={() => {
             setUserClosedSettings(true);
             setUserRequestedSettings(false);

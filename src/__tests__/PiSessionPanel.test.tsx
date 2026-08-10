@@ -55,6 +55,9 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 
 vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
+    levels: ["off", "low", "medium", "high", "xhigh"],
+  })),
   piRpcStartSession: (...args: unknown[]) => mockPiRpcStartSession(...args),
   piRpcCloseSession: (...args: unknown[]) => mockPiRpcCloseSession(...args),
   piRpcSendInput: (...args: unknown[]) => mockPiRpcSendInput(...args),
@@ -62,8 +65,12 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendAnswer: vi.fn(() => Promise.resolve()),
   piRpcSendAbort: vi.fn(() => Promise.resolve()),
   piRpcSendRaw: (...args: unknown[]) => mockPiRpcSendRaw(...args),
-  piRpcSendRawAndWaitForResponse: (...args: unknown[]) =>
-    mockPiRpcSendRawAndWaitForResponsePayload(...args),
+  piRpcSendRawAndWaitForResponse: async (sessionId: string, json: string, ...args: unknown[]) => {
+    if (!json.includes("set_session_name")) {
+      await mockPiRpcSendRaw(sessionId, json);
+    }
+    return mockPiRpcSendRawAndWaitForResponsePayload(sessionId, json, ...args);
+  },
   piRpcSendRawAndWaitForResponsePayload: (...args: unknown[]) =>
     mockPiRpcSendRawAndWaitForResponsePayload(...args),
   piRpcGetAvailableModelsSnapshot: (...args: unknown[]) =>
@@ -1269,7 +1276,9 @@ describe("PiSessionPanel", () => {
 
     await waitFor(() => {
       const state = store.getState() as any;
-      expect(state.uiPrefs.workspaceError).toContain("Thinking override could not be applied");
+      expect(state.uiPrefs.workspaceError).toContain(
+        "Pi thinking override high could not be applied",
+      );
     });
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
     const state = store.getState() as any;

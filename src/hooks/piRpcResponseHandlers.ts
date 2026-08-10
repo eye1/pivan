@@ -74,7 +74,10 @@ export function handlePiRpcResponse({
       pendingMessageCount?: number;
     };
     const modelLabel = formatModelLabel(state?.model);
-    if (modelLabel) setters.setCurrentModel(modelLabel);
+    if (modelLabel) {
+      setters.setCurrentModel(modelLabel);
+      setters.refreshThinkingCapabilities?.(modelLabel);
+    }
     if (typeof state?.cost === "number") setters.setSessionCost(state.cost);
     if (typeof state?.messageCount === "number") setters.setTurnCount(state.messageCount);
     const used = state?.tokensUsed ?? 0;
@@ -95,9 +98,12 @@ export function handlePiRpcResponse({
     return;
   }
 
-  if (command === "set_model") {
+  if (command === "set_model" || command === "cycle_model") {
     const modelLabel = formatModelLabel(data as { provider?: string; id?: string } | null);
-    if (modelLabel) setters.setCurrentModel(modelLabel);
+    if (modelLabel) {
+      setters.setCurrentModel(modelLabel);
+      setters.refreshThinkingCapabilities?.(modelLabel);
+    }
     return;
   }
 

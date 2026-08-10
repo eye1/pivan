@@ -24,8 +24,11 @@ vi.mock("../services/workspace", () => ({
 }));
 
 vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
+    levels: ["off", "low", "medium", "high", "xhigh"],
+  })),
   piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({
-    models: [{ provider: "openai", id: "gpt-5" }],
+    models: [{ provider: "openai", id: "gpt-5", thinkingLevels: ["off", "low", "high"] }],
   })),
   piRpcGetSettingsSnapshot: vi.fn(async () => ({
     settings: { thinkingLevels: ["low", "high"] },
@@ -182,7 +185,7 @@ describe("KanbanBoardPane", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({
-      models: [{ provider: "openai", id: "gpt-5" }],
+      models: [{ provider: "openai", id: "gpt-5", thinkingLevels: ["off", "low", "high"] }],
     });
     vi.mocked(piRpcGetSettingsSnapshot).mockResolvedValue({
       settings: { thinkingLevels: ["low", "high"] },
@@ -1199,11 +1202,8 @@ describe("KanbanBoardPane", () => {
     );
     expect(within(dialog).getByRole("button", { name: "Choose model override" })).toBeDisabled();
     const thinkingButton = within(dialog).getByRole("button", { name: "Choose thinking override" });
-    expect(thinkingButton).toBeEnabled();
-    fireEvent.click(thinkingButton);
-    const thinkingPicker = screen.getByRole("dialog", { name: "Choose Kanban Start Thinking" });
-    expect(within(thinkingPicker).getByText("xhigh")).toBeDefined();
-    fireEvent.click(within(thinkingPicker).getByRole("button", { name: "Cancel" }));
+    expect(thinkingButton).toBeDisabled();
+    expect(within(dialog).getByText(/Choose a model override first/)).toBeDefined();
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
 
     await waitFor(() =>

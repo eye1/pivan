@@ -60,7 +60,7 @@ Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 0.84.1. 
 | `queue_update`, automatic retry, summarization retry, extension diagnostics | Stored as bounded status/progress facts and keep the run active. Queue status stores counts, not queued prompt bodies. |
 | `compaction_start`, `compaction_end` | Compaction status is visible. End events clear the compacting subphase but await settlement unless they carry an explicit error/abort. |
 | Extension UI requests | `select`, `confirm`, `input`, and `editor` remain interactive question events. Fire-and-forget extension UI methods are intentional no-ops unless Pivan has a durable surface owner. |
-| `response` | Preserves `id`, `command`, `success`, `data`, and `error` for correlated diagnostics. `get_state` uses `isStreaming`, `isCompacting`, and `pendingMessageCount` as active liveness facts. |
+| `response` | Preserves `id`, `command`, `success`, `data`, and `error` for correlated diagnostics. `get_available_thinking_levels` is consumed only as selected-model capability data and never overwrites Pi's effective current thinking level. `get_state` uses `isStreaming`, `isCompacting`, and `pendingMessageCount` as active liveness facts. |
 | JSONL framing | Records split on LF, strip at most one preceding CR, and preserve other whitespace/Unicode separators inside JSON strings. |
 | Unknown events | Bounded non-terminal progress diagnostic; never inferred as Idle. |
 

@@ -137,7 +137,15 @@ export interface PiRpcWorkspaceCommandsPayload {
 export interface AvailableModel {
   provider: string;
   id: string;
+  reasoning?: boolean;
+  thinkingLevelMap?: Record<string, string | null>;
+  thinkingLevels?: string[];
+  availableThinkingLevels?: string[];
   [key: string]: unknown;
+}
+
+export interface AvailableThinkingLevelsResponse {
+  levels: string[];
 }
 
 export interface PiResumeSessionSummary {

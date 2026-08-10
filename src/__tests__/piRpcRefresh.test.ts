@@ -11,6 +11,9 @@ const { mockSendRaw } = vi.hoisted(() => ({
 }));
 
 vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
+    levels: ["off", "low", "medium", "high", "xhigh"],
+  })),
   piRpcSendRaw: (sessionId: string, json: string) => mockSendRaw(sessionId, json),
 }));
 

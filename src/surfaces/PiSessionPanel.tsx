@@ -28,7 +28,10 @@ import {
   piRpcSendRawAndWaitForResponsePayload,
 } from "../services/piRpc";
 import { applyDefaultPiModelPreference } from "../lib/defaultPiModel";
-import { applyDefaultPiThinkingLevelPreference } from "../lib/defaultPiThinking";
+import {
+  applyDefaultPiThinkingLevelPreference,
+  applyPiThinkingLevelForActiveModel,
+} from "../lib/defaultPiThinking";
 import {
   initialPromptSent,
   sessionConnecting,
@@ -369,13 +372,14 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         // non-fatal: collect a warning and proceed with Pi defaults.
         if (overrides?.model) {
           try {
-            await piRpcSendRaw(
+            await piRpcSendRawAndWaitForResponse(
               sid,
               JSON.stringify({
                 type: "set_model",
                 provider: overrides.model.provider,
                 modelId: overrides.model.id,
               }),
+              ["set_model"],
             );
           } catch (error) {
             overrideWarnings.push(
@@ -392,10 +396,17 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 
         if (overrides?.thinkingLevel) {
           try {
-            await piRpcSendRaw(
-              sid,
-              JSON.stringify({ type: "set_thinking_level", level: overrides.thinkingLevel }),
-            );
+            const thinkingResult = await applyPiThinkingLevelForActiveModel({
+              sessionId: sid,
+              requestedLevel: overrides.thinkingLevel,
+              requestLabel: "Pi thinking override",
+              modelLabel: overrides.model
+                ? `${overrides.model.provider}/${overrides.model.id}`
+                : defaultPiModel
+                  ? `${defaultPiModel.provider}/${defaultPiModel.id}`
+                  : null,
+            });
+            if (thinkingResult.warning) overrideWarnings.push(thinkingResult.warning);
           } catch (error) {
             overrideWarnings.push(
               `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
@@ -405,6 +416,11 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
           const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
             sessionId: sid,
             defaultLevel: defaultPiThinkingLevel,
+            modelLabel: overrides?.model
+              ? `${overrides.model.provider}/${overrides.model.id}`
+              : defaultPiModel
+                ? `${defaultPiModel.provider}/${defaultPiModel.id}`
+                : null,
           });
           if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
         }

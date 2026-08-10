@@ -23,8 +23,8 @@ import { getPivanWorktreeRootInfo, resetWorkspaceAndRestart } from "../services/
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import { ModelPickerModal } from "./PiModelPickerModal";
 import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
-import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../services/piRpc";
-import { uniqueThinkingLevels } from "../lib/defaultPiThinking";
+import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
+import { getModelThinkingLevelPreview } from "../lib/piThinkingCapabilities";
 import type { PivanWorktreeRootInfo } from "../types";
 import type { AvailableModel } from "../types/piRpc";
 
@@ -105,19 +105,36 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   async function openDefaultThinkingPicker() {
     setThinkingPickerLoading(true);
     try {
-      const snapshot = await piRpcGetSettingsSnapshot();
-      setThinkingLevels(uniqueThinkingLevels(snapshot.settings?.thinkingLevels));
-      dispatch(workspaceErrorSet(null));
+      const snapshot = await piRpcGetAvailableModelsSnapshot();
+      const targetModel = defaultPiModel
+        ? (snapshot.models ?? []).find(
+            (model) => model.provider === defaultPiModel.provider && model.id === defaultPiModel.id,
+          )
+        : null;
+      const preview = getModelThinkingLevelPreview(targetModel);
+      setThinkingLevels(preview.exact ? preview.levels : []);
+      if (preview.exact) {
+        dispatch(workspaceErrorSet(null));
+        setThinkingPickerOpen(true);
+      } else {
+        dispatch(
+          workspaceErrorSet(
+            defaultPiModel
+              ? `Thinking choices are unavailable for ${defaultPiModelLabel}; leave the default unset or it will be verified after session start. ${preview.reason ?? ""}`
+              : "Choose a default Pi model before selecting a model-aware default thinking level, or leave thinking at Pi default.",
+          ),
+        );
+      }
     } catch (error) {
-      // Pi settings unavailable — still open the chooser with the safe fallback list.
-      setThinkingLevels(uniqueThinkingLevels(undefined));
+      setThinkingLevels([]);
       const message = error instanceof Error ? error.message : String(error);
       dispatch(
-        workspaceErrorSet(`Pi thinking levels unavailable; showing safe defaults. ${message}`),
+        workspaceErrorSet(
+          `Pi thinking capabilities unavailable; using Pi default when needed. ${message}`,
+        ),
       );
     } finally {
       setThinkingPickerLoading(false);
-      setThinkingPickerOpen(true);
     }
   }
 
@@ -303,8 +320,8 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                 <span className="app-setting-label">Default Pi thinking level</span>
                 <span className="app-setting-description">
                   {defaultPiThinkingLevel
-                    ? `New GUI-launched Pi sessions use ${defaultPiThinkingLevelLabel} thinking when available.`
-                    : "Use Pi's configured default unless you choose a GUI-local default thinking level."}
+                    ? `New GUI-launched Pi sessions use ${defaultPiThinkingLevelLabel} only when the final selected model supports it; otherwise Pivan skips the command and uses Pi default.`
+                    : "Use Pi's configured default unless you choose a model-aware GUI-local default thinking level."}
                 </span>
               </span>
               <span className="app-setting-actions">
@@ -334,7 +351,9 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
           <ModelPickerModal
             title="Choose Default Pi Model"
             models={modelPickerModels}
-            onSelectModel={(model) => dispatch(defaultPiModelSet(model))}
+            onSelectModel={(model) =>
+              dispatch(defaultPiModelSet({ provider: model.provider, id: model.id }))
+            }
             onClose={() => setModelPickerOpen(false)}
           />
         ) : null}

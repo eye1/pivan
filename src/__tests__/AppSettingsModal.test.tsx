@@ -23,6 +23,9 @@ vi.mock("../services/piReadiness", () => ({
 }));
 
 vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
+    levels: ["off", "low", "medium", "high", "xhigh"],
+  })),
   piRpcGetAvailableModelsSnapshot: () => mockGetAvailableModels(),
   piRpcGetSettingsSnapshot: () => mockGetSettings(),
   piRpcSendRaw: vi.fn(),
@@ -49,8 +52,8 @@ beforeEach(() => {
   localStorage.clear();
   mockGetAvailableModels.mockResolvedValue({
     models: [
-      { provider: "openai", id: "gpt-5" },
-      { provider: "anthropic", id: "claude-sonnet" },
+      { provider: "openai", id: "gpt-5", thinkingLevels: ["off", "low", "medium", "high"] },
+      { provider: "anthropic", id: "claude-sonnet", thinkingLevels: ["off", "low", "high"] },
     ],
   });
   mockGetSettings.mockResolvedValue({
@@ -240,7 +243,7 @@ describe("AppSettingsModal", () => {
     fireEvent.click(within(picker).getByText("anthropic/claude-sonnet"));
 
     await waitFor(() =>
-      expect(store.getState().uiPrefs.defaultPiModel).toEqual({
+      expect(store.getState().uiPrefs.defaultPiModel).toMatchObject({
         provider: "anthropic",
         id: "claude-sonnet",
       }),
@@ -255,7 +258,9 @@ describe("AppSettingsModal", () => {
   });
 
   it("sets and clears the default Pi thinking level through the chooser", async () => {
-    const { store } = renderModal();
+    const { store } = renderModal({
+      uiPrefs: { defaultPiModel: { provider: "openai", id: "gpt-5" } },
+    });
 
     // The thinking row is the second Choose button.
     fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
@@ -272,17 +277,19 @@ describe("AppSettingsModal", () => {
     expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
   });
 
-  it("falls back to safe thinking levels when Pi settings are unavailable", async () => {
-    mockGetSettings.mockRejectedValueOnce(new Error("no pi"));
-    renderModal();
+  it("does not fabricate thinking levels when model capabilities are unavailable", async () => {
+    mockGetAvailableModels.mockRejectedValueOnce(new Error("no pi"));
+    const { store } = renderModal({
+      uiPrefs: { defaultPiModel: { provider: "openai", id: "gpt-5" } },
+    });
 
     fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
-    const picker = await screen.findByRole("dialog", {
-      name: "Choose Default Pi Thinking Level",
-    });
-    // Safe fallback list is rendered even when settings fail to load.
-    expect(within(picker).getByText("medium")).toBeTruthy();
-    expect(within(picker).getByText("xhigh")).toBeTruthy();
+    await waitFor(() =>
+      expect(store.getState().uiPrefs.workspaceError).toContain(
+        "Pi thinking capabilities unavailable",
+      ),
+    );
+    expect(screen.queryByRole("dialog", { name: "Choose Default Pi Thinking Level" })).toBeNull();
   });
 
   it("closes from the Close button, backdrop, and Escape while focused in settings", () => {

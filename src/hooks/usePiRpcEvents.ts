@@ -68,6 +68,7 @@ export interface PiRpcEventSetters {
   setSessionCost: (cost: number) => void;
   setTurnCount: (count: number) => void;
   setAvailableModels: (models: AvailableModel[]) => void;
+  refreshThinkingCapabilities?: (model: string | null) => void;
   setAllCommands: (cmds: Array<{ name: string; description: string; source: string }>) => void;
   setResumeSessions: (
     sessions: Array<{ id: string; path: string; label: string; timestamp: string }>,

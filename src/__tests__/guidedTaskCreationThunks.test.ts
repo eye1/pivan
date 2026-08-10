@@ -34,6 +34,9 @@ vi.mock("../services/promptTemplates", () => ({
 }));
 
 vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
+    levels: ["off", "low", "medium", "high", "xhigh"],
+  })),
   piRpcStartSession: piRpcStartSessionMock,
   piRpcSendRaw: piRpcSendRawMock,
   piRpcSendRawAndWaitForResponse: piRpcSendRawAndWaitForResponseMock,
@@ -68,7 +71,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   piRpcStartSessionMock.mockResolvedValue(42);
   piRpcSendRawMock.mockResolvedValue(undefined);
-  piRpcSendRawAndWaitForResponseMock.mockResolvedValue(undefined);
+  piRpcSendRawAndWaitForResponseMock.mockImplementation(async (sessionId: string, json: string) => {
+    await piRpcSendRawMock(sessionId, json);
+  });
   piRpcSendInputMock.mockResolvedValue(undefined);
   piRpcGetAvailableModelsSnapshotMock.mockResolvedValue({ models: [] });
   piRpcGetSettingsSnapshotMock.mockResolvedValue({

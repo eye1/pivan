@@ -8,6 +8,9 @@ const mockSendAbort = vi.fn();
 const mockSendRaw = vi.fn();
 
 vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
+    levels: ["off", "low", "medium", "high", "xhigh"],
+  })),
   piRpcSendInput: (...args: unknown[]) => mockSendInput(...args),
   piRpcSendAbort: (...args: unknown[]) => mockSendAbort(...args),
   piRpcSendRaw: (...args: unknown[]) => mockSendRaw(...args),

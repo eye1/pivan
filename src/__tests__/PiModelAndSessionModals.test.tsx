@@ -6,6 +6,9 @@ import { SessionTreeModal } from "../components/PiSessionTreeModal";
 const { mockSendRaw } = vi.hoisted(() => ({ mockSendRaw: vi.fn() }));
 
 vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
+    levels: ["off", "low", "medium", "high", "xhigh"],
+  })),
   piRpcSendRaw: (sessionId: string, json: string) => mockSendRaw(sessionId, json),
 }));
 

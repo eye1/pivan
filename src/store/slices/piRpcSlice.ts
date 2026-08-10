@@ -115,6 +115,14 @@ export type PiRpcActivityEntry =
       durationMs?: number;
     };
 
+interface PiThinkingCapabilitiesState {
+  model: string | null;
+  levels: string[];
+  status: "loading" | "ready" | "unavailable";
+  warning: string | null;
+  fetchedAt: number | null;
+}
+
 export type PiRpcSessionState = {
   sessionId: string;
   isConnected: boolean;
@@ -122,6 +130,7 @@ export type PiRpcSessionState = {
   status: PiSessionStatusSnapshot["status"];
   currentModel?: string | null;
   currentThinkingLevel?: string | null;
+  thinkingCapabilities?: PiThinkingCapabilitiesState | null;
   contextPct?: number;
   turnCount?: number;
   sessionCost?: number;
@@ -145,6 +154,7 @@ const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   status: "disconnected",
   currentModel: null,
   currentThinkingLevel: null,
+  thinkingCapabilities: null,
   contextPct: 0,
   turnCount: 0,
   sessionCost: 0,
@@ -205,7 +215,13 @@ export const piRpcSlice = createSlice({
         state.sessions[sid] = createInitialSessionState(sid);
       }
       const session = state.sessions[sid];
-      if ("currentModel" in snapshot) session.currentModel = snapshot.currentModel ?? null;
+      if ("currentModel" in snapshot) {
+        const nextModel = snapshot.currentModel ?? null;
+        if (session.currentModel !== nextModel) {
+          session.thinkingCapabilities = null;
+        }
+        session.currentModel = nextModel;
+      }
       if ("currentThinkingLevel" in snapshot) {
         session.currentThinkingLevel = snapshot.currentThinkingLevel ?? null;
       }
@@ -228,6 +244,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].isConnected = false;
       state.sessions[sid].status = "disconnected";
       state.sessions[sid].isRunning = false;
+      state.sessions[sid].thinkingCapabilities = null;
       addActivity(state.sessions[sid], { type: "status", status: "disconnected", ts: Date.now() });
     },
 
@@ -747,6 +764,55 @@ export const piRpcSlice = createSlice({
       entry.hydrateError = error;
     },
 
+    thinkingCapabilitiesRequested(
+      state,
+      action: PayloadAction<{ sessionId: string; model: string | null }>,
+    ) {
+      const { sessionId: sid, model } = action.payload;
+      if (!state.sessions[sid]) return;
+      state.sessions[sid].thinkingCapabilities = {
+        model,
+        levels: [],
+        status: "loading",
+        warning: null,
+        fetchedAt: null,
+      };
+    },
+
+    thinkingCapabilitiesReceived(
+      state,
+      action: PayloadAction<{ sessionId: string; model: string | null; levels: string[] }>,
+    ) {
+      const { sessionId: sid, model, levels } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      if (model !== null && (session.currentModel ?? null) !== model) return;
+      session.thinkingCapabilities = {
+        model: model ?? session.currentModel ?? null,
+        levels,
+        status: "ready",
+        warning: null,
+        fetchedAt: Date.now(),
+      };
+    },
+
+    thinkingCapabilitiesUnavailable(
+      state,
+      action: PayloadAction<{ sessionId: string; model: string | null; warning: string }>,
+    ) {
+      const { sessionId: sid, model, warning } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      if (model !== null && (session.currentModel ?? null) !== model) return;
+      session.thinkingCapabilities = {
+        model: model ?? session.currentModel ?? null,
+        levels: [],
+        status: "unavailable",
+        warning,
+        fetchedAt: Date.now(),
+      };
+    },
+
     clearActivity(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
@@ -797,6 +863,9 @@ export const {
   compactHydrationStarted,
   compactHydrationSucceeded,
   compactHydrationFailed,
+  thinkingCapabilitiesRequested,
+  thinkingCapabilitiesReceived,
+  thinkingCapabilitiesUnavailable,
   clearActivity,
   clearError,
   sessionRemoved,

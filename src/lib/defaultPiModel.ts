@@ -1,4 +1,4 @@
-import { piRpcGetAvailableModelsSnapshot, piRpcSendRaw } from "../services/piRpc";
+import { piRpcGetAvailableModelsSnapshot, piRpcSendRawAndWaitForResponse } from "../services/piRpc";
 import type { AvailableModel } from "../types/piRpc";
 
 export type DefaultPiModel = Pick<AvailableModel, "provider" | "id">;
@@ -35,12 +35,14 @@ export async function applyDefaultPiModelPreference({
   sessionId,
   defaultModel,
   getAvailableModels = piRpcGetAvailableModelsSnapshot,
-  sendRaw = piRpcSendRaw,
+  sendRaw,
+  sendRawAndWaitForResponse,
 }: {
   sessionId: string;
   defaultModel: DefaultPiModel | null | undefined;
   getAvailableModels?: typeof piRpcGetAvailableModelsSnapshot;
-  sendRaw?: typeof piRpcSendRaw;
+  sendRaw?: (sessionId: string, json: string) => Promise<void>;
+  sendRawAndWaitForResponse?: typeof piRpcSendRawAndWaitForResponse;
 }): Promise<{ applied: boolean; modelLabel: string | null; warning: string | null }> {
   if (!defaultModel) return { applied: false, modelLabel: null, warning: null };
 
@@ -67,10 +69,18 @@ export async function applyDefaultPiModelPreference({
   }
 
   try {
-    await sendRaw(
-      sessionId,
-      JSON.stringify({ type: "set_model", provider: available.provider, modelId: available.id }),
-    );
+    const request = JSON.stringify({
+      type: "set_model",
+      provider: available.provider,
+      modelId: available.id,
+    });
+    if (sendRaw) {
+      await sendRaw(sessionId, request);
+    } else {
+      await (sendRawAndWaitForResponse ?? piRpcSendRawAndWaitForResponse)(sessionId, request, [
+        "set_model",
+      ]);
+    }
     return { applied: true, modelLabel: label, warning: null };
   } catch (error) {
     return {

@@ -54,6 +54,9 @@ vi.mock("../services/piRpcRefresh", () => ({
 }));
 
 vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
+    levels: ["off", "low", "medium", "high", "xhigh"],
+  })),
   piRpcHydrateActivityEntry: vi.fn(),
   piRpcLoadSessionActivity: vi.fn(),
   piRpcSendInput: vi.fn(),

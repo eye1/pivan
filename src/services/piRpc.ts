@@ -5,7 +5,13 @@ import type {
   PiRpcActivityHydrateRef,
   PiRpcHydratableActivityEntry,
 } from "../store/slices/piRpcSlice";
-import type { AvailableModel, PiResumeSessionSummary, PiRpcResponsePayload } from "../types/piRpc";
+import type {
+  AvailableModel,
+  AvailableThinkingLevelsResponse,
+  PiResumeSessionSummary,
+  PiRpcResponsePayload,
+} from "../types/piRpc";
+import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
 
 export function piRpcStartSession(
   sessionId: string,
@@ -66,6 +72,12 @@ export async function piRpcSendRawAndWaitForResponsePayload(
   timeoutMs = 10_000,
 ): Promise<PiRpcResponsePayload> {
   const expected = new Set(expectedCommands);
+  let expectedResponseId: unknown = null;
+  try {
+    expectedResponseId = JSON.parse(json)?.id ?? null;
+  } catch {
+    expectedResponseId = null;
+  }
   let unlisten: UnlistenFn | null = null;
 
   return new Promise<PiRpcResponsePayload>((resolve, reject) => {
@@ -98,7 +110,9 @@ export async function piRpcSendRawAndWaitForResponsePayload(
 
     listen<PiRpcResponsePayload>("pi-rpc:response", (event) => {
       const payload = event.payload;
-      if (payload.sessionId === sessionId && expected.has(payload.command)) {
+      const responseIdMatches =
+        expectedResponseId == null || Object.is(payload.responseId ?? null, expectedResponseId);
+      if (payload.sessionId === sessionId && expected.has(payload.command) && responseIdMatches) {
         finish(payload);
       }
     })
@@ -135,6 +149,39 @@ export async function piRpcSendRawAndWaitForResponse(
     const detail = typeof candidate === "string" && candidate.trim() ? `: ${candidate.trim()}` : "";
     throw new Error(`Pi RPC rejected ${response.command}${detail}`);
   }
+}
+
+function makePiRpcRequestId(command: string): string {
+  const cryptoApi = globalThis.crypto;
+  const suffix =
+    cryptoApi && "randomUUID" in cryptoApi
+      ? cryptoApi.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return `pivan-${command}-${suffix}`;
+}
+
+export async function piRpcGetAvailableThinkingLevels(
+  sessionId: string,
+  timeoutMs = 10_000,
+): Promise<AvailableThinkingLevelsResponse> {
+  const id = makePiRpcRequestId("get_available_thinking_levels");
+  const response = await piRpcSendRawAndWaitForResponsePayload(
+    sessionId,
+    JSON.stringify({ id, type: "get_available_thinking_levels" }),
+    ["get_available_thinking_levels"],
+    timeoutMs,
+  );
+  if (response.success === false) {
+    const detail =
+      typeof response.error === "object" && response.error !== null && "message" in response.error
+        ? `: ${String((response.error as { message?: unknown }).message ?? "")}`
+        : "";
+    throw new Error(`Pi RPC rejected get_available_thinking_levels${detail}`);
+  }
+  const record = response.data && typeof response.data === "object" ? response.data : null;
+  const levels = normalizePiThinkingLevels((record as { levels?: unknown } | null)?.levels);
+  if (!levels) throw new Error("Pi returned malformed available thinking levels.");
+  return { levels: [...levels] };
 }
 
 export function piRpcResolveSessionPath(sessionPath?: string | null): Promise<string | null> {

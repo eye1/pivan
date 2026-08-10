@@ -1,10 +1,10 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useState } from "react";
-import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../services/piRpc";
+import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
 import type { AvailableModel } from "../types/piRpc";
 import { ModelPickerModal } from "./PiModelPickerModal";
 import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
 import { formatPiModelLabel, piModelValue } from "../lib/defaultPiModel";
-import { uniqueThinkingLevels } from "../lib/defaultPiThinking";
+import { getModelThinkingLevelPreview } from "../lib/piThinkingCapabilities";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 
 export type { PiSessionOverrides } from "../lib/piSessionOverrides";
@@ -59,10 +59,10 @@ export const PiSessionOverridesFieldset = forwardRef<
 
     async function loadChoices() {
       const warnings: string[] = [];
-      const [modelsResult, settingsResult] = await Promise.allSettled([
-        piRpcGetAvailableModelsSnapshot(),
-        piRpcGetSettingsSnapshot(),
-      ]);
+      const modelsResult = await Promise.resolve(piRpcGetAvailableModelsSnapshot()).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason) => ({ status: "rejected" as const, reason }),
+      );
       if (cancelled) return;
 
       if (modelsResult.status === "fulfilled") {
@@ -74,14 +74,7 @@ export const PiSessionOverridesFieldset = forwardRef<
         );
       }
 
-      if (settingsResult.status === "fulfilled") {
-        setThinkingLevels(uniqueThinkingLevels(settingsResult.value?.settings?.thinkingLevels));
-      } else {
-        setThinkingLevels(uniqueThinkingLevels(undefined));
-        warnings.push(
-          "Thinking choices loaded from safe defaults because Pi settings were unavailable.",
-        );
-      }
+      setThinkingLevels([]);
 
       setChoiceWarning(warnings.length > 0 ? warnings.join(" ") : null);
       setLoadingChoices(false);
@@ -100,6 +93,17 @@ export const PiSessionOverridesFieldset = forwardRef<
     () => models.find((model) => piModelValue(model) === modelChoice) ?? null,
     [modelChoice, models],
   );
+  const thinkingPreview = useMemo(
+    () => getModelThinkingLevelPreview(selectedModel),
+    [selectedModel],
+  );
+
+  useEffect(() => {
+    setThinkingLevels(thinkingPreview.exact ? thinkingPreview.levels : []);
+    if (thinkingChoice && !thinkingPreview.levels.includes(thinkingChoice)) {
+      setThinkingChoice(DEFAULT_CHOICE);
+    }
+  }, [thinkingChoice, thinkingPreview]);
 
   useImperativeHandle(
     ref,
@@ -179,7 +183,13 @@ export const PiSessionOverridesFieldset = forwardRef<
             </button>
           ) : null}
         </span>
-        <small id={thinkingHelpId}>Applied only to this session before its initial prompt.</small>
+        <small id={thinkingHelpId}>
+          {thinkingLevels.length > 0
+            ? "Applied only to this session after the selected model is active and verified."
+            : selectedModel
+              ? (thinkingPreview.reason ?? "Thinking levels will be verified after session start.")
+              : "Choose a model override first, or leave thinking unset for Pi/App Settings default."}
+        </small>
       </div>
       <p className="kanban-start-override-note" role="status">
         {loadingChoices
@@ -192,7 +202,10 @@ export const PiSessionOverridesFieldset = forwardRef<
         <ModelPickerModal
           title={modelPickerTitle}
           models={models}
-          onSelectModel={(model) => setModelChoice(piModelValue(model))}
+          onSelectModel={(model) => {
+            setModelChoice(piModelValue(model));
+            setThinkingChoice(DEFAULT_CHOICE);
+          }}
           onClose={() => setModelPickerOpen(false)}
         />
       ) : null}

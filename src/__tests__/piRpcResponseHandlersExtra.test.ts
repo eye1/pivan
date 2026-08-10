@@ -5,6 +5,7 @@ import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { refreshPiRpcCommands, refreshPiRpcSessionSnapshot } from "../services/piRpcRefresh";
 
 vi.mock("../services/piRpcRefresh", () => ({
+  refreshPiRpcAvailableThinkingLevels: vi.fn(),
   refreshPiRpcCommands: vi.fn(),
   refreshPiRpcSessionSnapshot: vi.fn(),
 }));

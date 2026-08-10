@@ -8,12 +8,14 @@ import { buildWorkspaceGuidedCreateTaskPrompt } from "../../promptTemplates/guid
 import { formatError } from "../../lib/format";
 import {
   piRpcSendInput,
-  piRpcSendRaw,
   piRpcSendRawAndWaitForResponse,
   piRpcStartSession,
 } from "../../services/piRpc";
-import { applyDefaultPiModelPreference } from "../../lib/defaultPiModel";
-import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
+import { applyDefaultPiModelPreference, formatPiModelLabel } from "../../lib/defaultPiModel";
+import {
+  applyDefaultPiThinkingLevelPreference,
+  applyPiThinkingLevelForActiveModel,
+} from "../../lib/defaultPiThinking";
 import type { PiSessionOverrides } from "../../lib/piSessionOverrides";
 import { LIVE_COCKPIT_TAB_ID } from "../../types";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
@@ -70,13 +72,14 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       const overrideWarnings: string[] = [];
       if (sessionOverrides?.model) {
         try {
-          await piRpcSendRaw(
+          await piRpcSendRawAndWaitForResponse(
             rpcSessionId,
             JSON.stringify({
               type: "set_model",
               provider: sessionOverrides.model.provider,
               modelId: sessionOverrides.model.id,
             }),
+            ["set_model"],
           );
         } catch (error) {
           overrideWarnings.push(
@@ -92,10 +95,13 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       }
       if (sessionOverrides?.thinkingLevel) {
         try {
-          await piRpcSendRaw(
-            rpcSessionId,
-            JSON.stringify({ type: "set_thinking_level", level: sessionOverrides.thinkingLevel }),
-          );
+          const thinkingResult = await applyPiThinkingLevelForActiveModel({
+            sessionId: rpcSessionId,
+            requestedLevel: sessionOverrides.thinkingLevel,
+            requestLabel: "Pi thinking override",
+            modelLabel: sessionOverrides.model ? formatPiModelLabel(sessionOverrides.model) : null,
+          });
+          if (thinkingResult.warning) overrideWarnings.push(thinkingResult.warning);
         } catch (error) {
           overrideWarnings.push(
             `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
@@ -105,6 +111,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
           sessionId: rpcSessionId,
           defaultLevel: (getState() as RootState).uiPrefs.defaultPiThinkingLevel,
+          modelLabel: sessionOverrides?.model ? formatPiModelLabel(sessionOverrides.model) : null,
         });
         if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
       }

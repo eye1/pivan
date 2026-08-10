@@ -1,40 +1,20 @@
-import { piRpcGetSettingsSnapshot, piRpcSendRaw } from "../services/piRpc";
-
-/**
- * T340 — GUI-local default thinking-level preference.
- *
- * Mirrors `defaultPiModel.ts`: a typed preference value, label formatting, and a
- * reusable apply helper. `null` means "Use Pi default" (send no command).
- *
- * Unlike models, thinking levels are a small fixed vocabulary. Pi exposes the
- * supported set via the settings snapshot (`thinkingLevels`); when that is
- * unavailable we fall back to the known supported levels.
- */
-
-/** Known supported thinking levels, used when Pi settings are unavailable. */
-const DEFAULT_THINKING_LEVEL_FALLBACK = [
-  "off",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-] as const;
+import {
+  piRpcGetAvailableThinkingLevels,
+  piRpcGetSettingsSnapshot,
+  piRpcSendRawAndWaitForResponse,
+} from "../services/piRpc";
+import { normalizePiThinkingLevels, thinkingLevelListIncludes } from "./piThinkingCapabilities";
 
 /** A saved default thinking level is a plain string; `null` means use Pi default. */
 export type DefaultPiThinkingLevel = string | null;
 
 /**
- * Normalize an arbitrary `thinkingLevels` value from the Pi settings snapshot
- * into a deduplicated string list, falling back to the safe default list when
- * empty/invalid. Shared by App Settings, Kanban Start, and the apply helper so
- * there is one canonical chooser source.
+ * Normalize a Pi-provided thinking-level list into an ordered, deduplicated list.
+ * Invalid, empty, or oversized data returns an empty list: callers must not
+ * substitute the historical model-independent vocabulary for a known model.
  */
-export function uniqueThinkingLevels(value: unknown): readonly string[] {
-  const levels = Array.isArray(value)
-    ? value.filter((candidate): candidate is string => typeof candidate === "string")
-    : [];
-  return levels.length > 0 ? Array.from(new Set(levels)) : DEFAULT_THINKING_LEVEL_FALLBACK;
+function uniqueThinkingLevels(value: unknown): readonly string[] {
+  return normalizePiThinkingLevels(value) ?? [];
 }
 
 export function formatPiThinkingLevelLabel(level: DefaultPiThinkingLevel): string {
@@ -45,55 +25,98 @@ function formatErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * Apply the GUI-local default thinking level to a fresh Pi RPC session.
- *
- * - Sends no command when `defaultLevel` is null/empty (Use Pi default).
- * - Validates the saved level against Pi-provided `thinkingLevels` (or the safe
- *   fallback list) before sending. An unavailable/invalid saved level yields a
- *   concise warning and no stale `set_thinking_level` command.
- * - Returns `{applied, warning}` so callers can surface a non-fatal warning
- *   (e.g. the workspace error banner) without blocking session start.
- */
-export async function applyDefaultPiThinkingLevelPreference({
+export async function applyPiThinkingLevelForActiveModel({
   sessionId,
-  defaultLevel,
-  getSettingsSnapshot = piRpcGetSettingsSnapshot,
-  sendRaw = piRpcSendRaw,
+  requestedLevel,
+  requestLabel = "Pi thinking level",
+  modelLabel,
+  getAvailableThinkingLevels = piRpcGetAvailableThinkingLevels,
+  sendRawAndWaitForResponse = piRpcSendRawAndWaitForResponse,
 }: {
   sessionId: string;
-  defaultLevel: DefaultPiThinkingLevel | undefined;
-  getSettingsSnapshot?: typeof piRpcGetSettingsSnapshot;
-  sendRaw?: typeof piRpcSendRaw;
+  requestedLevel: string | null | undefined;
+  requestLabel?: string;
+  modelLabel?: string | null;
+  getAvailableThinkingLevels?: typeof piRpcGetAvailableThinkingLevels;
+  sendRawAndWaitForResponse?: typeof piRpcSendRawAndWaitForResponse;
 }): Promise<{ applied: boolean; warning: string | null }> {
-  const level = defaultLevel?.trim() || null;
+  const level = requestedLevel?.trim() || null;
   if (!level) return { applied: false, warning: null };
 
-  let available: readonly string[];
+  let levels: readonly string[];
   try {
-    const snapshot = await getSettingsSnapshot();
-    available = uniqueThinkingLevels(snapshot.settings?.thinkingLevels);
+    levels = (await getAvailableThinkingLevels(sessionId)).levels;
   } catch (error) {
     return {
       applied: false,
-      warning: `Default Pi thinking level ${level} could not be verified; using Pi default. (${formatErrorMessage(error)})`,
+      warning: `${requestLabel} ${level} could not be verified${modelLabel ? ` for ${modelLabel}` : ""}; using Pi default. (${formatErrorMessage(error)})`,
     };
   }
 
-  if (!available.includes(level)) {
+  if (!thinkingLevelListIncludes(levels, level)) {
     return {
       applied: false,
-      warning: `Default Pi thinking level ${level} is unavailable; using Pi default.`,
+      warning: `${requestLabel} ${level} is unavailable${modelLabel ? ` for ${modelLabel}` : ""}; using Pi default.`,
     };
   }
 
   try {
-    await sendRaw(sessionId, JSON.stringify({ type: "set_thinking_level", level }));
+    await sendRawAndWaitForResponse(
+      sessionId,
+      JSON.stringify({ type: "set_thinking_level", level }),
+      ["set_thinking_level"],
+    );
     return { applied: true, warning: null };
   } catch (error) {
     return {
       applied: false,
-      warning: `Default Pi thinking level ${level} could not be applied; using Pi default. (${formatErrorMessage(error)})`,
+      warning: `${requestLabel} ${level} could not be applied; using Pi default. (${formatErrorMessage(error)})`,
     };
   }
+}
+
+/**
+ * Apply the GUI-local default thinking level to a fresh Pi RPC session after
+ * the final model is active. Capability lookup failure is non-fatal.
+ */
+export async function applyDefaultPiThinkingLevelPreference({
+  sessionId,
+  defaultLevel,
+  modelLabel,
+  getAvailableThinkingLevels,
+  getSettingsSnapshot,
+  sendRaw,
+  sendRawAndWaitForResponse,
+}: {
+  sessionId: string;
+  defaultLevel: DefaultPiThinkingLevel | undefined;
+  modelLabel?: string | null;
+  getAvailableThinkingLevels?: typeof piRpcGetAvailableThinkingLevels;
+  getSettingsSnapshot?: typeof piRpcGetSettingsSnapshot;
+  sendRaw?: (sessionId: string, json: string) => Promise<void>;
+  sendRawAndWaitForResponse?: typeof piRpcSendRawAndWaitForResponse;
+}): Promise<{ applied: boolean; warning: string | null }> {
+  const capabilityReader =
+    getAvailableThinkingLevels ??
+    (getSettingsSnapshot
+      ? async () => ({
+          levels: [...uniqueThinkingLevels((await getSettingsSnapshot()).settings?.thinkingLevels)],
+        })
+      : piRpcGetAvailableThinkingLevels);
+  const sender =
+    sendRawAndWaitForResponse ??
+    (sendRaw
+      ? async (sid: string, json: string) => {
+          await sendRaw(sid, json);
+        }
+      : piRpcSendRawAndWaitForResponse);
+
+  return applyPiThinkingLevelForActiveModel({
+    sessionId,
+    requestedLevel: defaultLevel,
+    requestLabel: "Default Pi thinking level",
+    modelLabel,
+    getAvailableThinkingLevels: capabilityReader,
+    sendRawAndWaitForResponse: sender,
+  });
 }

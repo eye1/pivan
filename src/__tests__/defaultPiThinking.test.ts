@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   applyDefaultPiThinkingLevelPreference,
   formatPiThinkingLevelLabel,
-  uniqueThinkingLevels,
 } from "../lib/defaultPiThinking";
+import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
 
 describe("defaultPiThinking helpers", () => {
   it("formats labels with Use Pi default fallback for null", () => {
@@ -12,14 +12,17 @@ describe("defaultPiThinking helpers", () => {
   });
 
   it("normalizes Pi-provided thinkingLevels and dedupes", () => {
-    expect(uniqueThinkingLevels(["off", "low", "low", "high"])).toEqual(["off", "low", "high"]);
+    expect(normalizePiThinkingLevels(["off", "low", "low", "high"])).toEqual([
+      "off",
+      "low",
+      "high",
+    ]);
   });
 
-  it("falls back to the safe default list when Pi settings are unavailable", () => {
-    const fallback = uniqueThinkingLevels(undefined);
-    expect(fallback).toEqual(["off", "minimal", "low", "medium", "high", "xhigh"]);
-    expect(uniqueThinkingLevels([])).toEqual(fallback);
-    expect(uniqueThinkingLevels([1, 2])).toEqual(fallback);
+  it("does not fabricate a model-independent fallback when levels are unavailable", () => {
+    expect(normalizePiThinkingLevels(undefined)).toBeNull();
+    expect(normalizePiThinkingLevels([])).toBeNull();
+    expect(normalizePiThinkingLevels([1, 2])).toBeNull();
   });
 
   it("sends set_thinking_level when the saved default is available", async () => {
