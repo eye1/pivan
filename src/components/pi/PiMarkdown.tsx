@@ -1,5 +1,9 @@
 import React from "react";
-import { hasUnsafePiMarkdownProtocol, splitRawPiMarkdownUrlMatch } from "../../lib/piMarkdown";
+import {
+  hasUnsafePiMarkdownProtocol,
+  splitRawPiMarkdownUrlMatch,
+  type PiMarkdownFileReferenceResolver,
+} from "../../lib/piMarkdown";
 
 export type PiMarkdownLinkHandler = (href: string | undefined) => void;
 
@@ -34,6 +38,7 @@ const FILE_REFERENCE_PATTERN =
 function renderInlineMarkdown(
   text: string,
   onOpenMarkdownLink?: PiMarkdownLinkHandler,
+  resolveFileReference?: PiMarkdownFileReferenceResolver,
 ): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
   const pattern = new RegExp(
@@ -62,11 +67,16 @@ function renderInlineMarkdown(
       );
       if (trailingPunctuation) nodes.push(trailingPunctuation);
     } else if (match[7]) {
-      nodes.push(
-        <SafeLink key={key} href={match[7]} onOpenMarkdownLink={onOpenMarkdownLink}>
-          {match[7]}
-        </SafeLink>,
-      );
+      const href = resolveFileReference?.(match[7]);
+      if (href) {
+        nodes.push(
+          <SafeLink key={key} href={href} onOpenMarkdownLink={onOpenMarkdownLink}>
+            {match[7]}
+          </SafeLink>,
+        );
+      } else {
+        nodes.push(match[7]);
+      }
     }
     lastIndex = pattern.lastIndex;
   }
@@ -77,9 +87,11 @@ function renderInlineMarkdown(
 function SimplePiMarkdown({
   text,
   onOpenMarkdownLink,
+  resolveFileReference,
 }: {
   text: string;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
+  resolveFileReference?: PiMarkdownFileReferenceResolver;
 }) {
   const lines = text.split("\n");
   const blocks: React.ReactNode[] = [];
@@ -126,7 +138,7 @@ function SimplePiMarkdown({
     const heading = /^(#{1,3})\s+(.+)$/.exec(line);
     const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
     if (bullet) {
-      listItems.push(renderInlineMarkdown(bullet[1], onOpenMarkdownLink));
+      listItems.push(renderInlineMarkdown(bullet[1], onOpenMarkdownLink, resolveFileReference));
       return;
     }
     flushList();
@@ -136,13 +148,15 @@ function SimplePiMarkdown({
         React.createElement(
           Tag,
           { key: index },
-          renderInlineMarkdown(heading[2], onOpenMarkdownLink),
+          renderInlineMarkdown(heading[2], onOpenMarkdownLink, resolveFileReference),
         ),
       );
     } else if (line.trim() === "") {
       blocks.push(<br key={index} />);
     } else {
-      blocks.push(<p key={index}>{renderInlineMarkdown(line, onOpenMarkdownLink)}</p>);
+      blocks.push(
+        <p key={index}>{renderInlineMarkdown(line, onOpenMarkdownLink, resolveFileReference)}</p>,
+      );
     }
   });
   flushList();
@@ -154,15 +168,21 @@ export function PiTextBody({
   text,
   renderMarkdown,
   onOpenMarkdownLink,
+  resolveFileReference,
 }: {
   text: string;
   renderMarkdown: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
+  resolveFileReference?: PiMarkdownFileReferenceResolver;
 }) {
   if (renderMarkdown) {
     return (
       <div className="pi-entry-body pi-entry-markdown">
-        <SimplePiMarkdown text={text} onOpenMarkdownLink={onOpenMarkdownLink} />
+        <SimplePiMarkdown
+          text={text}
+          onOpenMarkdownLink={onOpenMarkdownLink}
+          resolveFileReference={resolveFileReference}
+        />
       </div>
     );
   }

@@ -66,6 +66,7 @@ import {
   selectPiThinkingCapabilitiesForSession,
 } from "../store/selectors/piRpcSelectors";
 import { ActivityFeed } from "../components/ActivityFeed";
+import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
 import { PiHarnessInputBar } from "../components/PiHarnessInputBar";
 import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../lib/questionnaire";
 import { PiHarnessStatusBar } from "../components/PiHarnessStatusBar";
@@ -218,6 +219,22 @@ export function PiHarnessPanel({
   const error = sessionState?.error ?? null;
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const workspaceRoot = workspaceSummary?.root ?? null;
+  const cockpitTaskArtifacts = useAppSelector((s: RootState) =>
+    cockpitSessionId === undefined || cockpitSessionId === null
+      ? null
+      : (s.sessions.byId[cockpitSessionId] ?? null),
+  );
+  const resolveFileReference = useMemo(
+    () =>
+      createPiMarkdownFileReferenceResolver([
+        cockpitTaskArtifacts?.cockpitChecklistPath,
+        cockpitTaskArtifacts?.cockpitTracePath,
+        cockpitTaskArtifacts?.cockpitFrictionPath,
+        cockpitTaskArtifacts?.cockpitPlanPath,
+        cockpitTaskArtifacts?.cockpitTechSpecPath,
+      ]),
+    [cockpitTaskArtifacts],
+  );
   const handleActivityMarkdownLinkClick = useCallback(
     async (rawHref: string | undefined) => {
       const target = resolveMarkdownLinkTarget(
@@ -626,6 +643,7 @@ export function PiHarnessPanel({
             isRunning={isRunning}
             hideThinking={settingsData?.hideThinking as boolean | undefined}
             onOpenMarkdownLink={handleActivityMarkdownLinkClick}
+            resolveFileReference={resolveFileReference}
             onSubmitQuestionnaireAnswers={handleQuestionnaireAnswers}
             onHydrateCompactEntry={handleHydrateCompactEntry}
             questionnaireDrafts={questionnaireDrafts}

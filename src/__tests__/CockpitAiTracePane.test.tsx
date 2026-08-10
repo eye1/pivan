@@ -4,6 +4,7 @@ import type { ComponentProps } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
+import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
 import { deriveAiActivityBrowser } from "../lib/aiActivityBrowser";
 import type { AiActivityCategory } from "../lib/aiActivityBrowser";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
@@ -75,23 +76,34 @@ describe("CockpitAiTracePane", () => {
     ).toBe(true);
   });
 
-  it("renders the operator file-reference sample through the shared Pi Markdown link boundary", () => {
+  it("keeps unknown file-reference samples inert in AI Trace", () => {
     const onOpenMarkdownLink = vi.fn();
     renderAiTracePane({
-      activityLog: [
-        {
-          type: "text",
-          delta: "Files:\n\n- checklist.md\n- plan.md\n- trace.md\n- tech-spec.md",
-          ts: 2000,
-        },
-      ],
+      activityLog: [{ type: "text", delta: "Files: tech-spec.md and unknown.md", ts: 2000 }],
       overrides: { onOpenMarkdownLink },
+    });
+
+    expect(screen.queryByRole("button", { name: "tech-spec.md" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "unknown.md" })).toBeNull();
+    expect(onOpenMarkdownLink).not.toHaveBeenCalled();
+  });
+
+  it("opens known task artifacts through the AI Trace link boundary", () => {
+    const onOpenMarkdownLink = vi.fn();
+    renderAiTracePane({
+      activityLog: [{ type: "text", delta: "Files: tech-spec.md and unknown.md", ts: 2000 }],
+      overrides: {
+        onOpenMarkdownLink,
+        resolveFileReference: createPiMarkdownFileReferenceResolver([
+          "/workspace/task/tech-spec.md",
+        ]),
+      },
     });
 
     fireEvent.click(screen.getByRole("button", { name: "tech-spec.md" }));
 
-    expect(onOpenMarkdownLink).toHaveBeenCalledWith("tech-spec.md");
-    expect(document.querySelectorAll(".pi-markdown-link-button")).toHaveLength(4);
+    expect(onOpenMarkdownLink).toHaveBeenCalledWith("/workspace/task/tech-spec.md");
+    expect(screen.queryByRole("button", { name: "unknown.md" })).toBeNull();
   });
 
   it("keeps tool-call result content in the expandable AI Trace body before scrolling", () => {

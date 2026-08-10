@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { createTestStore } from "./factories";
 import { ActivityFeed } from "../components/ActivityFeed";
+import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
 import { pendingToolElapsedSeconds } from "../lib/pendingToolElapsed";
 import { buildActivityFeedRenderPlan } from "../lib/piRpcActivityFeedPlan";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
@@ -22,6 +23,7 @@ function renderFeed(
   onOpenMarkdownLink?: (href: string | undefined) => void,
   onSubmitQuestionnaireAnswers?: (message: string) => void,
   onHydrateCompactEntry?: (compactId: string) => void,
+  resolveFileReference?: (token: string) => string | null | undefined,
 ) {
   const store = createTestStore();
   return renderWithProviders(
@@ -31,6 +33,7 @@ function renderFeed(
       onOpenMarkdownLink={onOpenMarkdownLink}
       onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
       onHydrateCompactEntry={onHydrateCompactEntry}
+      resolveFileReference={resolveFileReference}
     />,
     { store },
   );
@@ -64,24 +67,34 @@ afterEach(() => {
 });
 
 describe("ActivityFeed", () => {
-  it("renders the operator file-reference sample through the Session link boundary", () => {
+  it("keeps unknown file-reference samples inert in the Session feed", () => {
     const onOpenMarkdownLink = vi.fn();
     renderFeed(
-      [
-        {
-          type: "text",
-          delta: "Files:\n\n- checklist.md\n- plan.md\n- trace.md\n- tech-spec.md",
-          ts: 1,
-        },
-      ],
+      [{ type: "text", delta: "Files: checklist.md and src/components/pi/PiMarkdown.tsx", ts: 1 }],
       false,
       onOpenMarkdownLink,
     );
 
+    expect(screen.queryByRole("button", { name: "checklist.md" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "src/components/pi/PiMarkdown.tsx" })).toBeNull();
+    expect(onOpenMarkdownLink).not.toHaveBeenCalled();
+  });
+
+  it("opens known task artifacts through the Session link boundary", () => {
+    const onOpenMarkdownLink = vi.fn();
+    renderFeed(
+      [{ type: "text", delta: "Files: checklist.md and unknown.md", ts: 1 }],
+      false,
+      onOpenMarkdownLink,
+      undefined,
+      undefined,
+      createPiMarkdownFileReferenceResolver(["/workspace/task/checklist.md"]),
+    );
+
     fireEvent.click(screen.getByRole("button", { name: "checklist.md" }));
 
-    expect(onOpenMarkdownLink).toHaveBeenCalledWith("checklist.md");
-    expect(document.querySelectorAll(".pi-markdown-link-button")).toHaveLength(4);
+    expect(onOpenMarkdownLink).toHaveBeenCalledWith("/workspace/task/checklist.md");
+    expect(screen.queryByRole("button", { name: "unknown.md" })).toBeNull();
   });
 
   it("derives safe pending elapsed seconds from wall-clock time", () => {

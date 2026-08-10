@@ -6,6 +6,7 @@ import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../lib/pi";
 import { StreamingToolCallCard } from "./StreamingToolCallCard";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./pi/PiMarkdown";
+import type { PiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
 import { pendingToolElapsedSeconds } from "../lib/pendingToolElapsed";
 export { PiTextBody } from "./pi/PiMarkdown";
 export type { PiMarkdownLinkHandler } from "./pi/PiMarkdown";
@@ -32,6 +33,7 @@ export interface EntryProps {
   isRunning?: boolean;
   renderMarkdown?: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
+  resolveFileReference?: PiMarkdownFileReferenceResolver;
   onHydrateCompactEntry?: (compactId: string) => void;
 }
 
@@ -46,6 +48,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   isRunning,
   renderMarkdown = true,
   onOpenMarkdownLink,
+  resolveFileReference,
   onHydrateCompactEntry,
 }: EntryProps) {
   switch (entry.type) {
@@ -71,6 +74,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               text={entry.delta}
               renderMarkdown={renderMarkdown}
               onOpenMarkdownLink={onOpenMarkdownLink}
+              resolveFileReference={resolveFileReference}
             />
           </LazyActivityDetails>
         );
@@ -82,6 +86,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             text={entry.delta}
             renderMarkdown={renderMarkdown}
             onOpenMarkdownLink={onOpenMarkdownLink}
+            resolveFileReference={resolveFileReference}
           />
         </details>
       );
@@ -108,6 +113,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               text={entry.delta}
               renderMarkdown={renderMarkdown}
               onOpenMarkdownLink={onOpenMarkdownLink}
+              resolveFileReference={resolveFileReference}
             />
           </LazyActivityDetails>
         );
@@ -119,6 +125,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             text={entry.delta}
             renderMarkdown={renderMarkdown}
             onOpenMarkdownLink={onOpenMarkdownLink}
+            resolveFileReference={resolveFileReference}
           />
         </details>
       );
@@ -313,6 +320,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               text={entry.text}
               renderMarkdown={true}
               onOpenMarkdownLink={onOpenMarkdownLink}
+              resolveFileReference={resolveFileReference}
             />
           </div>
         </LazyActivityDetails>
@@ -379,6 +387,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                   isRunning={isRunning}
                   renderMarkdown={renderMarkdown}
                   onOpenMarkdownLink={onOpenMarkdownLink}
+                  resolveFileReference={resolveFileReference}
                   onHydrateCompactEntry={onHydrateCompactEntry}
                 />
               </div>

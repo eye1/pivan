@@ -1,7 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PiTextBody } from "../components/pi/PiMarkdown";
-import { hasUnsafePiMarkdownProtocol, splitRawPiMarkdownUrlMatch } from "../lib/piMarkdown";
+import {
+  createPiMarkdownFileReferenceResolver,
+  hasUnsafePiMarkdownProtocol,
+  splitRawPiMarkdownUrlMatch,
+} from "../lib/piMarkdown";
 
 describe("PiMarkdown", () => {
   it("renders raw URLs without trailing punctuation in the link target", () => {
@@ -23,7 +27,22 @@ describe("PiMarkdown", () => {
     });
   });
 
-  it("renders safe file references as shared Pi Markdown links without touching code", () => {
+  it("keeps unknown file-shaped references inert", () => {
+    const onOpen = vi.fn();
+    render(
+      <PiTextBody
+        text="Files: checklist.md and src/components/pi/PiMarkdown.tsx"
+        renderMarkdown
+        onOpenMarkdownLink={onOpen}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "checklist.md" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "src/components/pi/PiMarkdown.tsx" })).toBeNull();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("renders only known file references as shared Pi Markdown links", () => {
     const onOpen = vi.fn();
     render(
       <PiTextBody
@@ -32,14 +51,16 @@ describe("PiMarkdown", () => {
         }
         renderMarkdown
         onOpenMarkdownLink={onOpen}
+        resolveFileReference={createPiMarkdownFileReferenceResolver([
+          "/workspace/epics/E0007/T742/checklist.md",
+        ])}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "checklist.md" }));
-    fireEvent.click(screen.getByRole("button", { name: "src/components/pi/PiMarkdown.tsx" }));
 
-    expect(onOpen).toHaveBeenNthCalledWith(1, "checklist.md");
-    expect(onOpen).toHaveBeenNthCalledWith(2, "src/components/pi/PiMarkdown.tsx");
+    expect(onOpen).toHaveBeenCalledWith("/workspace/epics/E0007/T742/checklist.md");
+    expect(screen.queryByRole("button", { name: "src/components/pi/PiMarkdown.tsx" })).toBeNull();
     expect(screen.queryByRole("button", { name: "plan.md" })).toBeNull();
     expect(screen.queryByRole("button", { name: "trace.md" })).toBeNull();
   });

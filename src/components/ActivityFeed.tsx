@@ -8,6 +8,7 @@ import React, { useEffect, useMemo, useRef } from "react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { ActivityEntry, PiTextBody } from "./PiActivityEntry";
 import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
+import type { PiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
@@ -35,6 +36,7 @@ interface ActivityFeedProps {
   isRunning: boolean;
   hideThinking?: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
+  resolveFileReference?: PiMarkdownFileReferenceResolver;
   onSubmitQuestionnaireAnswers?: (message: string) => void;
   onHydrateCompactEntry?: (compactId: string) => void;
   questionnaireDrafts?: QuestionnaireDraftsByInstance;
@@ -149,6 +151,7 @@ export function ActivityFeed({
   isRunning,
   hideThinking,
   onOpenMarkdownLink,
+  resolveFileReference,
   onSubmitQuestionnaireAnswers,
   onHydrateCompactEntry,
   questionnaireDrafts,
@@ -437,6 +440,7 @@ export function ActivityFeed({
                     text={visibleText}
                     renderMarkdown={recentMarkdownIndexes.has(i)}
                     onOpenMarkdownLink={onOpenMarkdownLink}
+                    resolveFileReference={resolveFileReference}
                   />
                 ) : null;
               }
@@ -503,6 +507,7 @@ export function ActivityFeed({
         isRunning={isRunning}
         renderMarkdown={recentMarkdownIndexes.has(i)}
         onOpenMarkdownLink={onOpenMarkdownLink}
+        resolveFileReference={resolveFileReference}
         onHydrateCompactEntry={onHydrateCompactEntry}
       />,
     );

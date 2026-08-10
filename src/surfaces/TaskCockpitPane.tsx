@@ -59,6 +59,7 @@ import { TracePreviewPane } from "../components/StructuredTracePane";
 import { CockpitSessionFileList } from "../components/CockpitSessionFileList";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
+import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
 import { workspaceRelativePath } from "../utils";
 import { CockpitGeneralWidgets } from "../components/CockpitGeneralWidgets";
 import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
@@ -176,6 +177,17 @@ export function TaskCockpitPane() {
   const techSpecPath = cockpitTechSpec.path;
   const techSpecContent = cockpitTechSpec.content;
   const hasReadableTechSpec = techSpecContent !== null;
+  const resolveFileReference = useMemo(
+    () =>
+      createPiMarkdownFileReferenceResolver([
+        checklistPath,
+        tracePath,
+        frictionPath,
+        planPath,
+        hasReadableTechSpec ? techSpecPath : null,
+      ]),
+    [checklistPath, frictionPath, hasReadableTechSpec, planPath, techSpecPath, tracePath],
+  );
 
   const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
   const activeCockpitTab: CockpitTabId =
@@ -602,6 +614,7 @@ export function TaskCockpitPane() {
         onOpenMarkdownLink={(href) =>
           void handleMarkdownLinkClick(`${workspaceRoot ?? ""}/__pi_rpc_activity__.md`, href)
         }
+        resolveFileReference={resolveFileReference}
       />
     );
   }

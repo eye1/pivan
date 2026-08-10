@@ -1,4 +1,5 @@
 import { ActivityEntry, PiTextBody, type PiMarkdownLinkHandler } from "./PiActivityEntry";
+import type { PiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
 import type {
   AiActivityBrowserItem,
   AiActivityBrowserModel,
@@ -28,6 +29,7 @@ interface CockpitAiTracePaneProps {
   piRpcActivityLog: PiRpcActivityEntry[];
   onHydrateCompactEntry: (compactId: string) => void;
   onOpenMarkdownLink: PiMarkdownLinkHandler;
+  resolveFileReference?: PiMarkdownFileReferenceResolver;
 }
 
 function compactActivityEntryById(activityLog: PiRpcActivityEntry[], compactId: string) {
@@ -55,6 +57,7 @@ export function CockpitAiTracePane({
   piRpcActivityLog,
   onHydrateCompactEntry,
   onOpenMarkdownLink,
+  resolveFileReference,
 }: CockpitAiTracePaneProps) {
   function renderAiActivityToggle(category: AiActivityCategory, label: string, count: number) {
     return (
@@ -203,6 +206,7 @@ export function CockpitAiTracePane({
                       text={selectedAiMessage.body}
                       renderMarkdown={true}
                       onOpenMarkdownLink={onOpenMarkdownLink}
+                      resolveFileReference={resolveFileReference}
                     />
                     {selectedAiMessage.compactId
                       ? renderCompactHydrationAction(
