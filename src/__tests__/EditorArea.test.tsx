@@ -1119,12 +1119,14 @@ describe("EditorArea component", () => {
     fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
     const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
     expect(within(dialog).getByLabelText(/Create task/)).toBeChecked();
+    expect(dialog).toHaveAttribute("data-mode", "create-task");
+    expect(dialog).toHaveClass("new-pi-session-mode-dialog--create-task");
 
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     expect(screen.getByText(/standard guided task flow/)).toBeInTheDocument();
     const taskTypeInput = within(dialog).getByLabelText("Task type");
     const epicInput = within(dialog).getByLabelText("Epic");
-    const roughIdeaInput = within(dialog).getByLabelText("Rough idea");
+    const roughIdeaInput = within(dialog).getByLabelText("Rough idea") as HTMLTextAreaElement;
     const targetGroup = within(dialog).getByRole("group", { name: "Target" });
     const categoryHelp = dialog.querySelector(".guided-create-task-category-help");
 
@@ -1136,6 +1138,8 @@ describe("EditorArea component", () => {
     expect(epicInput).toBeInTheDocument();
     expect(epicInput).toHaveAttribute("role", "combobox");
     expect(roughIdeaInput).toBeInTheDocument();
+    expect(roughIdeaInput).toHaveAttribute("rows", "5");
+    expect(roughIdeaInput).toHaveClass("guided-create-task-idea");
     expect(categoryHelp).not.toBeNull();
     expect(
       taskTypeInput.compareDocumentPosition(epicInput) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1181,14 +1185,35 @@ describe("EditorArea component", () => {
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     fireEvent.change(epicInput, { target: { value: "repohub" } });
     fireEvent.click(within(epicList).getByRole("option", { name: "E0007 — repohub-gui" }));
-    fireEvent.change(screen.getByLabelText("Rough idea"), {
-      target: { value: "Clarify unified Create task intake." },
-    });
+    const actualGetComputedStyle = window.getComputedStyle;
+    const getComputedStyleSpy = vi
+      .spyOn(window, "getComputedStyle")
+      .mockImplementation((element) => {
+        const styles = actualGetComputedStyle(element);
+        return new Proxy(styles, {
+          get(target, property, receiver) {
+            if (element === roughIdeaInput && property === "maxHeight") return "180px";
+            const value = Reflect.get(target, property, receiver);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+      });
+    Object.defineProperty(roughIdeaInput, "scrollHeight", { configurable: true, value: 240 });
+    const roughIdea = "Clarify unified Create task intake.\nAdd enough detail to grow.";
+    try {
+      fireEvent.change(roughIdeaInput, {
+        target: { value: roughIdea },
+      });
+      await waitFor(() => expect(roughIdeaInput.style.height).toBe("180px"));
+      expect(roughIdeaInput.style.overflowY).toBe("auto");
+    } finally {
+      getComputedStyleSpy.mockRestore();
+    }
     await waitFor(() => expect(screen.getByRole("button", { name: "Proceed" })).not.toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
     expect(mockOpenPiSession).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Rough idea")).toHaveValue("Clarify unified Create task intake.");
+    expect(screen.getByLabelText("Rough idea")).toHaveValue(roughIdea);
   });
 
   it("starts Resume mode with an inline selected session and no second picker", async () => {

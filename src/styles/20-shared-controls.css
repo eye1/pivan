@@ -89,9 +89,13 @@
 
 .new-pi-session-mode-dialog {
   width: min(1100px, calc(100vw - 20px));
-  max-height: 100vh;
+  max-height: calc(100vh - 20px);
   gap: 4px;
   padding: 8px 10px;
+}
+
+.new-pi-session-mode-dialog[data-mode="create-task"] {
+  height: calc(100vh - 20px);
 }
 
 .new-pi-session-mode-dialog > .modal-help-text {
@@ -113,9 +117,11 @@
   min-height: 120px;
 }
 
-.new-pi-session-mode-dialog .guided-create-task-idea {
-  height: 44px;
-  min-height: 42px;
+.new-pi-session-mode-dialog[data-mode="create-task"] .guided-create-task-idea {
+  height: auto;
+  min-height: clamp(120px, 20vh, 180px);
+  max-height: min(42vh, 320px);
+  overflow-y: hidden;
 }
 
 .guided-create-task-fieldset {

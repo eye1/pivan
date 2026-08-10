@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { GuidedCreateTaskIntake, GuidedCreateTaskTemplateId } from "../lib/guidedTaskCreation";
 import {
   GUIDED_CREATE_TASK_CATEGORIES,
@@ -91,6 +91,7 @@ export function NewPiSessionModeDialog({
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [resumeLoadAttempt, setResumeLoadAttempt] = useState(0);
   const [filterablePickerOpen, setFilterablePickerOpen] = useState(false);
+  const createTaskIdeaRef = useRef<HTMLTextAreaElement>(null);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
   const handleFilterablePickerOpenChange = useCallback((open: boolean) => {
     setFilterablePickerOpen(open);
@@ -162,6 +163,37 @@ export function NewPiSessionModeDialog({
     modeValidationErrors.length === 0 &&
     !(mode === "resume" && (resumeLoading || !selectedResumeSession));
 
+  const resizeCreateTaskIdea = useCallback(() => {
+    const textarea = createTaskIdeaRef.current;
+    if (!textarea) return;
+
+    textarea.style.height = "auto";
+    const maxHeightValue =
+      typeof window === "undefined" ? "" : window.getComputedStyle(textarea).maxHeight;
+    const maxHeight = Number.parseFloat(maxHeightValue);
+    const hasBoundedMaxHeight = Number.isFinite(maxHeight) && maxHeight > 0;
+    const nextHeight = hasBoundedMaxHeight
+      ? Math.min(textarea.scrollHeight, maxHeight)
+      : textarea.scrollHeight;
+
+    if (nextHeight > 0) {
+      textarea.style.height = `${nextHeight}px`;
+    }
+    textarea.style.overflowY =
+      hasBoundedMaxHeight && textarea.scrollHeight > maxHeight ? "auto" : "hidden";
+  }, []);
+
+  useLayoutEffect(() => {
+    if (mode === "create-task") resizeCreateTaskIdea();
+  }, [createTaskIdea, mode, resizeCreateTaskIdea]);
+
+  useEffect(() => {
+    if (mode !== "create-task") return;
+
+    window.addEventListener("resize", resizeCreateTaskIdea);
+    return () => window.removeEventListener("resize", resizeCreateTaskIdea);
+  }, [mode, resizeCreateTaskIdea]);
+
   useEffect(() => {
     if (mode !== "resume") return;
     let cancelled = false;
@@ -224,7 +256,8 @@ export function NewPiSessionModeDialog({
   return (
     <div className="modal-backdrop" role="presentation">
       <div
-        className="modal-card new-pi-session-mode-dialog"
+        className={`modal-card new-pi-session-mode-dialog new-pi-session-mode-dialog--${mode}`}
+        data-mode={mode}
         role="dialog"
         aria-modal="true"
         aria-label="New AI Session"
@@ -388,11 +421,12 @@ export function NewPiSessionModeDialog({
               </label>
               <textarea
                 id="guided-task-idea"
+                ref={createTaskIdeaRef}
                 className="modal-textarea guided-create-task-idea"
                 value={createTaskIdea}
                 onChange={(event) => setCreateTaskIdea(event.target.value)}
                 placeholder="Describe the task in your own words…"
-                rows={6}
+                rows={5}
                 disabled={starting}
               />
             </div>
