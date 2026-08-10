@@ -343,7 +343,10 @@ export function NewPiSessionModeDialog({
             </p>
 
             {createTaskCategory === "friction-scan" ? (
-              <label className="modal-label" htmlFor="guided-task-friction-lookback">
+              <label
+                className="modal-label guided-create-task-friction-lookback-field"
+                htmlFor="guided-task-friction-lookback"
+              >
                 Recent Pi session lookback
                 <select
                   id="guided-task-friction-lookback"
@@ -419,7 +422,7 @@ export function NewPiSessionModeDialog({
             </fieldset>
 
             {targetMode === "new" ? (
-              <label className="modal-label">
+              <label className="modal-label guided-create-task-new-epic-field">
                 Proposed new epic name
                 <input
                   className="modal-input"
