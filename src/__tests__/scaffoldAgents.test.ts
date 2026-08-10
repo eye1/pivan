@@ -13,6 +13,7 @@ const deliveryEngineeringSkill = readFileSync(
   "utf8",
 );
 const taskSkill = readFileSync(resolve(scaffoldRoot, ".agents/skills/rh-task/SKILL.md"), "utf8");
+const checklistSchemaReference = "../../../docs/checklist-schema.md";
 const epicSkill = readFileSync(resolve(scaffoldRoot, ".agents/skills/rh-epic/SKILL.md"), "utf8");
 const kanbanPrompt = readFileSync(
   resolve(scaffoldRoot, ".agents/prompts/kanban-dispatcher.md"),
@@ -34,6 +35,13 @@ describe("workspace scaffold AGENTS.md skill read guidance", () => {
     );
     expect(scaffoldAgents).toContain("`.agents/skills/rh-task/SKILL.md`");
     expect(scaffoldAgents).toContain("`.agents/skills/rh-task/task-state.md`");
+  });
+
+  it("links checklist schema from the installed skill directory to the workspace root", () => {
+    expect(taskSkill).toContain("[`docs/checklist-schema.md`](../../../docs/checklist-schema.md)");
+    expect(resolve(".agents/skills/rh-task", checklistSchemaReference)).toBe(
+      resolve("docs/checklist-schema.md"),
+    );
   });
 
   it("keeps helper reads scoped instead of loading every skill", () => {

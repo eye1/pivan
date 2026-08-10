@@ -190,7 +190,7 @@ Same-owner multiple locks can be legitimate parallel/stale signals. Never infer 
 
 ## Checklist shape
 
-Checklists follow `docs/checklist-schema.md`. LLMs may edit `checklist.md` directly, but after every edit run:
+Checklists follow the canonical workspace-root [`docs/checklist-schema.md`](../../../docs/checklist-schema.md). LLMs may edit `checklist.md` directly, but after every edit run:
 
 ```bash
 pivan-harness checklist verify <path>
