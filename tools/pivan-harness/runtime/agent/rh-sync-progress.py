@@ -35,6 +35,7 @@ TASK_TABLE_HEADER_RE = re.compile(
 )
 TASK_TABLE_SEPARATOR_RE = re.compile(r"^\|\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*){3,4}\|\s*$")
 TASK_ROW_RE = re.compile(r"^\|\s*(T\d{3,})\s*\|")
+BLOCKED_BY_LINE_RE = re.compile(r"^Blocked by:\s+(E\d{4})/(T\d{3,4})\s+[—–-]\s+.+$")
 
 
 class DuplicateTaskIdError(ValueError):
@@ -143,11 +144,34 @@ def clean_status(status: str) -> str:
     return f"{emoji} {keyword}"
 
 
+def blocker_refs(lines: list[str]) -> list[str]:
+    """Return canonical Blocked by refs in file order with duplicates removed."""
+    refs: list[str] = []
+    seen: set[str] = set()
+    for line in lines:
+        match = BLOCKED_BY_LINE_RE.match(line)
+        if not match:
+            continue
+        ref = f"{match.group(1)}/{match.group(2)}"
+        if ref not in seen:
+            seen.add(ref)
+            refs.append(ref)
+    return refs
+
+
+def status_with_blockers(status: str, refs: list[str]) -> str:
+    if not refs:
+        return status
+    return f"{status} — ⛔ {', '.join(refs)}"
+
+
 def parse_checklist(checklist: Path) -> tuple[str, str, int]:
     """Returns (status_line, progress_bar, pct_int) from a checklist.md."""
+    content = checklist.read_text()
+    lines = content.splitlines()
     status = ""
     pct = 0
-    for line in checklist.read_text().splitlines():
+    for line in lines:
         if line.startswith("## Status:"):
             status = line[len("## Status:"):].strip()
         elif not status and line.startswith("**Status:**"):
@@ -158,19 +182,18 @@ def parse_checklist(checklist: Path) -> tuple[str, str, int]:
                 pct = int(m.group(1))
     if not status:
         raise ValueError(f"No Status line found in {checklist}")
-    status = clean_status(status)
+    status = status_with_blockers(clean_status(status), blocker_refs(lines))
     # Fallback: if no Progress line found, infer from status and repair file
     if pct == 0 and "✅ Done" in status:
         pct = 100
-    if "**Progress:**" not in checklist.read_text() and pct is not None:
-        content = checklist.read_text()
+    if "**Progress:**" not in content and pct is not None:
         bar_line = f"**Progress:** {make_progress_bar(pct)}\n"
-        lines = content.splitlines(keepends=True)
-        for i, line in enumerate(lines):
+        file_lines = content.splitlines(keepends=True)
+        for i, line in enumerate(file_lines):
             if line.startswith("## Status:") or line.startswith("**Status:"):
-                lines.insert(i + 2, bar_line)
+                file_lines.insert(i + 2, bar_line)
                 break
-        checklist.write_text("".join(lines))
+        checklist.write_text("".join(file_lines))
     progress_bar = make_progress_bar(pct)
     return status, progress_bar, pct
 

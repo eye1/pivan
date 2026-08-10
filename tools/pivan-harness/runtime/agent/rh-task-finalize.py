@@ -22,6 +22,9 @@ from pathlib import Path
 
 DONE_STATUS = "✅ Done"
 DONE_PROGRESS = "██████████ 100%"
+BLOCKED_STATUS = "🔴 Blocked"
+NOT_STARTED_STATUS = "🟡 Not started"
+BLOCKED_BY_LINE_RE = re.compile(r"^Blocked by:\s+(E\d{4})/(T\d{3,4})\s+[—–-]\s+.+$")
 
 
 @dataclass
@@ -52,6 +55,16 @@ class FinalizeResult:
     blockers: list[str] = field(default_factory=list)
     commands: list[CommandResult] = field(default_factory=list)
     next_action: str | None = None
+
+
+@dataclass
+class DependentUnblock:
+    checklist_path: Path
+    epic_slug: str
+    task_id: str
+    removed_count: int
+    remaining_blocker_count: int
+    status_changed: bool
 
 
 class FinalizeError(RuntimeError):
@@ -115,6 +128,17 @@ def run_command(ctx: FinalizeContext, args: list[str]) -> CommandResult:
         check=False,
     )
     return CommandResult(args, completed.returncode, completed.stdout, completed.stderr)
+
+
+def epic_ref(epic_slug: str) -> str:
+    match = re.match(r"^(E\d{4})-", epic_slug)
+    if not match:
+        raise FinalizeError(f"could not derive epic reference from {epic_slug}")
+    return match.group(1)
+
+
+def task_ref(epic_slug: str, task_id: str) -> str:
+    return f"{epic_ref(epic_slug)}/{task_id}"
 
 
 def checklist_has_unchecked_phase_items(path: Path) -> bool:
@@ -301,14 +325,18 @@ def parse_terminal_result(output: str) -> str | None:
     return match.group(1) if match else None
 
 
-def verify_checklist(ctx: FinalizeContext, result: FinalizeResult) -> bool:
-    command = run_command(ctx, ["python3", runtime_script("agent/rh-checklist.py"), "verify", str(ctx.checklist_path)])
+def verify_checklist_path(ctx: FinalizeContext, result: FinalizeResult, checklist_path: Path) -> bool:
+    command = run_command(ctx, ["python3", runtime_script("agent/rh-checklist.py"), "verify", str(checklist_path)])
     result.commands.append(command)
     if command.returncode != 0:
         detail = (command.stderr or command.stdout).strip() or "checklist verification failed"
         result.blockers.append(detail)
         return False
     return True
+
+
+def verify_checklist(ctx: FinalizeContext, result: FinalizeResult) -> bool:
+    return verify_checklist_path(ctx, result, ctx.checklist_path)
 
 
 def pr_metadata_has_merged_pr(path: Path | None) -> bool:
@@ -375,13 +403,100 @@ def run_terminal_verifier(ctx: FinalizeContext, pr_json: Path | None, result: Fi
     return terminal
 
 
-def run_index_row_sync(ctx: FinalizeContext, result: FinalizeResult) -> bool:
-    """Sync the closing task's canonical INDEX.md row from checklist state before lock removal."""
-    command = run_command(ctx, ["python3", runtime_script("agent/rh-sync-progress.py"), ctx.epic_slug, ctx.task_id])
+def dependent_checklists(ctx: FinalizeContext) -> list[Path]:
+    epics_dir = ctx.workspace / "epics"
+    if not epics_dir.is_dir():
+        return []
+    checklists = []
+    for checklist_path in sorted(epics_dir.glob("E*/T*/checklist.md")):
+        if checklist_path.resolve() == ctx.checklist_path.resolve():
+            continue
+        if not re.match(r"^E\d{4}-", checklist_path.parent.parent.name):
+            continue
+        if not re.match(r"^T\d{3,4}-", checklist_path.parent.name):
+            continue
+        checklists.append(checklist_path)
+    return checklists
+
+
+def remove_completed_blockers(checklist_path: Path, completed_ref: str) -> DependentUnblock | None:
+    text = checklist_path.read_text()
+    lines = text.splitlines(keepends=True)
+    next_lines: list[str] = []
+    removed_count = 0
+    remaining_blocker_count = 0
+    for line in lines:
+        content = line.rstrip("\r\n")
+        match = BLOCKED_BY_LINE_RE.match(content)
+        if match and f"{match.group(1)}/{match.group(2)}" == completed_ref:
+            removed_count += 1
+            continue
+        if match:
+            remaining_blocker_count += 1
+        next_lines.append(line)
+
+    if removed_count == 0:
+        return None
+
+    status_changed = False
+    if remaining_blocker_count == 0:
+        for index, line in enumerate(next_lines):
+            content = line.rstrip("\r\n")
+            newline = line[len(content) :]
+            if content == f"## Status: {BLOCKED_STATUS}":
+                next_lines[index] = f"## Status: {NOT_STARTED_STATUS}{newline}"
+                status_changed = True
+                break
+
+    next_text = "".join(next_lines)
+    if next_text != text:
+        checklist_path.write_text(next_text)
+
+    return DependentUnblock(
+        checklist_path=checklist_path,
+        epic_slug=checklist_path.parent.parent.name,
+        task_id=checklist_path.parent.name.split("-", 1)[0],
+        removed_count=removed_count,
+        remaining_blocker_count=remaining_blocker_count,
+        status_changed=status_changed,
+    )
+
+
+def unblock_dependents(ctx: FinalizeContext, result: FinalizeResult) -> bool:
+    completed_ref = task_ref(ctx.epic_slug, ctx.task_id)
+    for checklist_path in dependent_checklists(ctx):
+        update = remove_completed_blockers(checklist_path, completed_ref)
+        if update is None:
+            continue
+        dependent_ref = task_ref(update.epic_slug, update.task_id)
+        if not verify_checklist_path(ctx, result, update.checklist_path):
+            result.blockers.append(f"dependent checklist verification failed after unblocking {dependent_ref}")
+            return False
+        if not sync_task_progress(ctx, result, update.epic_slug, update.task_id):
+            result.blockers.append(f"dependent progress sync failed after unblocking {dependent_ref}")
+            return False
+        status_note = "; status -> 🟡 Not started" if update.status_changed else ""
+        result.changed.append(
+            f"unblocked {dependent_ref} from {completed_ref} "
+            f"(removed {update.removed_count} blocker line(s); "
+            f"{update.remaining_blocker_count} canonical blocker line(s) remain{status_note})"
+        )
+    return True
+
+
+def sync_task_progress(ctx: FinalizeContext, result: FinalizeResult, epic_slug: str, task_id: str) -> bool:
+    command = run_command(ctx, ["python3", runtime_script("agent/rh-sync-progress.py"), epic_slug, task_id])
     result.commands.append(command)
     if command.returncode != 0:
         detail = (command.stderr or command.stdout).strip() or "INDEX.md row sync failed"
         result.blockers.append(detail)
+        return False
+    return True
+
+
+def run_index_row_sync(ctx: FinalizeContext, result: FinalizeResult) -> bool:
+    """Sync the closing task's canonical INDEX.md row from checklist state before lock removal."""
+    if not sync_task_progress(ctx, result, ctx.epic_slug, ctx.task_id):
         return False
     result.changed.append("synced INDEX.md row")
     return True
@@ -490,6 +605,11 @@ def finalize(
     if not verify_checklist(ctx, result):
         result.outcome = "failed"
         result.next_action = "Fix checklist after final status update, then rerun finalization."
+        return result
+
+    if not unblock_dependents(ctx, result):
+        result.outcome = "failed"
+        result.next_action = "Fix dependent task unblock verification/sync failure; lock was left in place."
         return result
 
     if not run_index_row_sync(ctx, result):

@@ -305,6 +305,30 @@ class TestParseChecklist(unittest.TestCase):
             status, _, _ = parse_checklist(Path(f.name))
         self.assertEqual(status, "🟡 In progress")
 
+    def test_blocked_by_refs_decorate_status_for_index_visibility(self):
+        content = """## Status: 🔴 Blocked
+Blocked by: E0007/T733 — Waiting for close
+Blocked by: E0001/T001 — Other dependency
+Blocked by: E0007/T733 — Duplicate mention
+**Progress:** □□□□□□□□□□   0%
+"""
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".md") as f:
+            f.write(content)
+            f.flush()
+            status, _, _ = parse_checklist(Path(f.name))
+        self.assertEqual(status, "🔴 Blocked — ⛔ E0007/T733, E0001/T001")
+
+    def test_noncanonical_blocker_like_text_does_not_decorate_status(self):
+        content = """## Status: 🟡 In progress
+- Blocked by: E0007/T733 — prose list item
+**Progress:** ■□□□□□□□□□  10%
+"""
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".md") as f:
+            f.write(content)
+            f.flush()
+            status, _, _ = parse_checklist(Path(f.name))
+        self.assertEqual(status, "🟡 In progress")
+
     def test_missing_status_raises(self):
         with tempfile.NamedTemporaryFile(mode="w", suffix=".md") as f:
             f.write(CHECKLIST_NO_STATUS)

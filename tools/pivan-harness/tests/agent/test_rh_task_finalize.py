@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import importlib.util
 import json
 import shutil
@@ -46,6 +48,30 @@ Fixture task.
 ## Notes
 
 Fixture notes.
+"""
+
+DEPENDENT_CHECKLIST = """# Task {task_id} — Dependent
+
+## Status: {status}
+{blockers}**Epic:** {epic_slug}
+**Progress:** {progress}
+
+## 👉 What's left
+
+- Resume when blockers clear.
+
+## Goal
+
+Dependent task.
+
+## Phases
+
+### Phase 1 — Dependent
+- [ ] Dependent work.
+
+## Notes
+
+{notes}
 """
 
 
@@ -155,6 +181,45 @@ def make_workspace(
     for script in ["rh-checklist.py", "rh-kanban-terminal-state.py", "rh-sync-progress.py"]:
         copy_script(root, script)
     return v1
+
+
+def add_dependent_task(
+    root: Path,
+    *,
+    epic_slug: str = "E9998-dependent",
+    task_dir_name: str = "T123-dependent",
+    status: str = "🔴 Blocked",
+    progress: str = "□□□□□□□□□□   0%",
+    blockers: list[str] | None = None,
+    notes: str = "Dependent notes.",
+    malformed_index: bool = False,
+) -> Path:
+    epic = root / "epics" / epic_slug
+    task = epic / task_dir_name
+    task.mkdir(parents=True)
+    if not (epic / "epic.md").is_file():
+        (epic / "epic.md").write_text("# Epic — Dependent\n\n**Status:** 🟡 In progress\n")
+    if malformed_index:
+        (epic / "INDEX.md").write_text("# Broken dependent index\n")
+    elif not (epic / "INDEX.md").is_file():
+        (epic / "INDEX.md").write_text(
+            "# Epic — Task Index\n\n"
+            "| # | Slug | Progress | Status |\n"
+            "|---|---|---|---|\n"
+            f"| {task_dir_name.split('-', 1)[0]} | [dependent]({task_dir_name}/checklist.md) | {progress} | {status} |\n"
+        )
+    rendered_blockers = "".join(f"Blocked by: {blocker}\n" for blocker in blockers or [])
+    (task / "checklist.md").write_text(
+        DEPENDENT_CHECKLIST.format(
+            task_id=task_dir_name.split("-", 1)[0],
+            status=status,
+            blockers=rendered_blockers,
+            epic_slug=epic_slug,
+            progress=progress,
+            notes=notes,
+        )
+    )
+    return task
 
 
 class TestTaskFinalize(unittest.TestCase):
@@ -435,6 +500,156 @@ class TestTaskFinalize(unittest.TestCase):
             self.assertEqual(result.outcome, "needs-operator")
             self.assertIn("unchecked phase", "\n".join(result.blockers))
             self.assertTrue((v1 / ".lock").exists())
+        finally:
+            tmp.cleanup()
+
+    def test_finalization_unblocks_cross_epic_dependent_and_marks_not_started(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(root, blockers=["E9999/T999 — Waiting for fixture close"])
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertFalse((v1 / ".lock").exists())
+            content = (dependent / "checklist.md").read_text()
+            self.assertIn("## Status: 🟡 Not started", content)
+            self.assertNotIn("Blocked by: E9999/T999", content)
+            self.assertIn("unblocked E9998/T123 from E9999/T999", "\n".join(result.changed))
+            index = (root / "epics" / "E9998-dependent" / "INDEX.md").read_text()
+            self.assertIn("| T123 |", index)
+            self.assertIn("🟡 Not started", index)
+        finally:
+            tmp.cleanup()
+
+    def test_kanban_finalization_unblocks_dependents_after_close_eligibility(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=True)
+        dependent = add_dependent_task(root, blockers=["E9999/T999 — Waiting for Kanban close"])
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertEqual(result.terminal_result, "close-eligible")
+            self.assertFalse((v1 / ".lock").exists())
+            self.assertIn("## Status: 🟡 Not started", (dependent / "checklist.md").read_text())
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_with_multiple_blockers_keeps_remaining_blocker_visible(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(
+            root,
+            blockers=["E9999/T999 — First blocker", "E0001/T001 — Other blocker"],
+        )
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            content = (dependent / "checklist.md").read_text()
+            self.assertIn("## Status: 🔴 Blocked", content)
+            self.assertNotIn("Blocked by: E9999/T999", content)
+            self.assertIn("Blocked by: E0001/T001 — Other blocker", content)
+            index = (root / "epics" / "E9998-dependent" / "INDEX.md").read_text()
+            self.assertIn("🔴 Blocked — ⛔ E0001/T001", index)
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_unblock_preserves_nonmatching_and_noncanonical_text(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(
+            root,
+            blockers=["E0001/T001 — Other blocker"],
+            notes="Prose mentions Blocked by: E9999/T999 — not canonical because it is not a whole line.",
+        )
+        checklist_path = dependent / "checklist.md"
+        checklist_path.write_text(
+            checklist_path.read_text().replace(
+                "Blocked by: E0001/T001 — Other blocker\n",
+                "Blocked by: E9999/T999 — Matching blocker\n"
+                "Blocked by: E0001/T001 — Other blocker\n"
+                "- Blocked by: E9999/T999 — list prose should stay\n",
+            )
+        )
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            content = checklist_path.read_text()
+            self.assertNotIn("Blocked by: E9999/T999 — Matching blocker", content)
+            self.assertIn("Blocked by: E0001/T001 — Other blocker", content)
+            self.assertIn("- Blocked by: E9999/T999 — list prose should stay", content)
+            self.assertIn("Prose mentions Blocked by: E9999/T999", content)
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_terminal_status_does_not_change_when_unblocked(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(
+            root,
+            status="✅ Done",
+            progress="■■■■■■■■■■ 100%",
+            blockers=["E9999/T999 — Stale blocker"],
+        )
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            content = (dependent / "checklist.md").read_text()
+            self.assertIn("## Status: ✅ Done", content)
+            self.assertNotIn("Blocked by: E9999/T999", content)
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_verify_failure_leaves_completed_task_lock_in_place(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(root, blockers=["E9999/T999 — Waiting"])
+        (dependent / "checklist.md").write_text(
+            "# Task T123 — Dependent\n\n"
+            "## Status: 🔴 Blocked\n"
+            "Blocked by: E9999/T999 — Waiting\n"
+            "**Epic:** E9998-dependent\n"
+            "**Progress:** □□□□□□□□□□   0%\n"
+        )
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "failed")
+            self.assertTrue((v1 / ".lock").exists())
+            self.assertIn("dependent checklist verification failed", "\n".join(result.blockers))
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_sync_failure_leaves_completed_task_lock_in_place(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        add_dependent_task(root, blockers=["E9999/T999 — Waiting"], malformed_index=True)
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "failed")
+            self.assertTrue((v1 / ".lock").exists())
+            self.assertIn("dependent progress sync failed", "\n".join(result.blockers))
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_unblock_idempotent_on_rerun(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(root, blockers=["E9999/T999 — Waiting"])
+        try:
+            first = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(first.outcome, "finalized")
+            dependent_content = (dependent / "checklist.md").read_text()
+            second = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(second.outcome, "finalized")
+            self.assertEqual((dependent / "checklist.md").read_text(), dependent_content)
+            self.assertFalse(any(item.startswith("unblocked E9998/T123") for item in second.changed))
         finally:
             tmp.cleanup()
 
