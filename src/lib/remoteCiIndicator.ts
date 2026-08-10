@@ -3,6 +3,7 @@ import type { RemoteCiMonitorSnapshot } from "../types";
 type RemoteCiIndicatorTone = "success" | "pending" | "danger" | "warning" | "unknown";
 
 export type RemoteCiIndicatorView = {
+  visible: boolean;
   tone: RemoteCiIndicatorTone;
   label: string;
   summary: string;
@@ -23,20 +24,30 @@ type RemoteCiRawItem = {
   unavailable?: unknown;
 };
 
-function toneFor(snapshot: RemoteCiMonitorSnapshot | null): RemoteCiIndicatorTone {
+function toneFor(
+  snapshot: RemoteCiMonitorSnapshot | null,
+  error: string | null,
+): RemoteCiIndicatorTone {
+  if (snapshot?.failed && snapshot.failed > 0) return "danger";
+  if ((snapshot?.unavailable && snapshot.unavailable > 0) || error) return "warning";
   if (!snapshot) return "unknown";
-  if (snapshot.failed > 0) return "danger";
-  if (snapshot.unavailable > 0) return "warning";
   if (snapshot.mergePending > 0) return "pending";
   if (snapshot.active > 0) return "pending";
   return "success";
 }
 
-function statusLabelFor(snapshot: RemoteCiMonitorSnapshot | null, inFlight: boolean): string {
+function statusLabelFor(
+  snapshot: RemoteCiMonitorSnapshot | null,
+  inFlight: boolean,
+  error: string | null,
+): string {
+  if (snapshot?.failed && snapshot.failed > 0)
+    return `${REMOTE_CI_LABEL_PREFIX} ! ${snapshot.failed}`;
+  if (snapshot?.unavailable && snapshot.unavailable > 0)
+    return `${REMOTE_CI_LABEL_PREFIX} — ${snapshot.unavailable}`;
+  if (error) return `${REMOTE_CI_LABEL_PREFIX} —`;
   if (inFlight && !snapshot) return `${REMOTE_CI_LABEL_PREFIX} …`;
   if (!snapshot) return `${REMOTE_CI_LABEL_PREFIX} ?`;
-  if (snapshot.failed > 0) return `${REMOTE_CI_LABEL_PREFIX} ! ${snapshot.failed}`;
-  if (snapshot.unavailable > 0) return `${REMOTE_CI_LABEL_PREFIX} — ${snapshot.unavailable}`;
   if (snapshot.mergePending > 0) return `Runner merge … ${snapshot.mergePending}`;
   if (snapshot.active > 0) return `${REMOTE_CI_LABEL_PREFIX} … ${snapshot.active}`;
   return `${REMOTE_CI_LABEL_PREFIX} ✓`;
@@ -141,10 +152,11 @@ export function describeRemoteCiIndicator({
   inFlight: boolean;
   lastError: string | null;
 }): RemoteCiIndicatorView {
-  const tone = toneFor(snapshot);
-  const label = statusLabelFor(snapshot, inFlight);
   const summary = snapshot?.summary ?? "Remote CI hygiene has not checked this workspace yet.";
   const error = lastError ?? snapshot?.error ?? null;
+  const visible = Boolean((snapshot?.failed ?? 0) > 0 || (snapshot?.unavailable ?? 0) > 0 || error);
+  const tone = toneFor(snapshot, error);
+  const label = statusLabelFor(snapshot, inFlight, error);
   const tooltip = [
     summary,
     snapshot?.mergePending ? `Runner merge pending: ${snapshot.mergePending}` : null,
@@ -157,10 +169,11 @@ export function describeRemoteCiIndicator({
     .join("\n");
 
   return {
+    visible,
     tone,
     label,
     summary,
     tooltip,
-    ariaLabel: `Remote CI hygiene. ${summary}`,
+    ariaLabel: `Remote CI hygiene. ${summary}${error ? `. Error: ${error}` : ""}`,
   };
 }

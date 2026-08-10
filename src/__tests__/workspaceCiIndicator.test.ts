@@ -22,36 +22,29 @@ function record(overrides: Partial<WorkspaceCiMonitorRecord> = {}): WorkspaceCiM
 }
 
 describe("describeWorkspaceCiIndicator", () => {
-  it("renders local harness check success without GitHub navigation", () => {
-    const view = describeWorkspaceCiIndicator(record());
-
-    expect(view.visible).toBe(true);
-    expect(view.label).toBe("CI ✓");
-    expect(view.tone).toBe("success");
-    expect(view.clickable).toBe(false);
-    expect(view.navigationTarget).toBeNull();
-    expect(view.tooltip).toContain("Local harness Check: Local harness check passed");
-    expect(view.tooltip).toContain("Workspace: selected workspace");
-    expect(view.tooltip).toContain("Navigation: No navigation target available");
-  });
-
-  it("renders pending local harness checks as an inert pending indicator", () => {
-    const view = describeWorkspaceCiIndicator(
-      record({
+  it.each([
+    ["passed", { state: "passed", summary: "Local harness check passed" }],
+    [
+      "pending",
+      {
         state: "pending",
         summary: "Local harness checks running",
         pendingChecks: [
           { name: "Harness validation", status: "in_progress", conclusion: null, detailsUrl: null },
         ],
-      }),
+      },
+    ],
+    ["unknown", { state: "unknown", summary: "Local harness check status unknown" }],
+    ["missing", null],
+  ])("hides routine local harness %s state", (_label, overrides) => {
+    const view = describeWorkspaceCiIndicator(
+      overrides === null ? null : record(overrides as Partial<WorkspaceCiMonitorRecord>),
     );
 
-    expect(view.visible).toBe(true);
-    expect(view.label).toBe("CI …");
-    expect(view.tone).toBe("pending");
+    expect(view.visible).toBe(false);
     expect(view.clickable).toBe(false);
     expect(view.navigationTarget).toBeNull();
-    expect(view.tooltip).toContain("Checks: Harness validation");
+    expect(view.repairTarget).toBeNull();
   });
 
   it("keeps mixed generated-progress and root-layout failures visible and repairable", () => {
@@ -245,8 +238,8 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tooltip).toContain("Required local check script is missing");
   });
 
-  it("keeps legacy GitHub-backed harness CI navigation for non-local records", () => {
-    const view = describeWorkspaceCiIndicator(
+  it("hides pending harness/control CI navigation and preserves failed repository Actions navigation", () => {
+    const pending = describeWorkspaceCiIndicator(
       record({
         source: "harness-control",
         repository: "OWNER/pivan-workspace",
@@ -258,24 +251,23 @@ describe("describeWorkspaceCiIndicator", () => {
         runUrl: "https://github.com/OWNER/pivan-workspace/actions/runs/42",
       }),
     );
+    expect(pending.visible).toBe(false);
+    expect(pending.navigationTarget).toBeNull();
 
-    expect(view.visible).toBe(true);
-    expect(view.navigationTarget).toEqual({
-      kind: "current-run",
-      label: "Open current run",
-      url: "https://github.com/OWNER/pivan-workspace/actions/runs/42",
+    const failed = describeWorkspaceCiIndicator(
+      record({
+        source: "harness-control",
+        repository: "OWNER/pivan-workspace",
+        branch: "main",
+        state: "failed",
+        summary: "Harness/control CI failed",
+      }),
+    );
+    expect(failed.visible).toBe(true);
+    expect(failed.navigationTarget).toEqual({
+      kind: "repository-actions",
+      label: "Open repository Actions",
+      url: "https://github.com/OWNER/pivan-workspace/actions",
     });
-    expect(view.tooltip).toContain("Harness/control CI: Harness/control CI running");
-  });
-
-  it("keeps missing local status inert", () => {
-    const view = describeWorkspaceCiIndicator(null);
-
-    expect(view.visible).toBe(true);
-    expect(view.label).toBe("CI ?");
-    expect(view.tone).toBe("unknown");
-    expect(view.clickable).toBe(false);
-    expect(view.navigationTarget).toBeNull();
-    expect(view.tooltip).toContain("Checked: not checked yet");
   });
 });

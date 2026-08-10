@@ -16,6 +16,7 @@ import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
 import { recentsSlice } from "../store/slices/recentsSlice";
 import { ciMonitorSlice } from "../store/slices/ciMonitorSlice";
+import { remoteCiMonitorSlice } from "../store/slices/remoteCiMonitorSlice";
 import { makeProjectFileTab } from "./factories";
 
 const {
@@ -69,6 +70,7 @@ function createTestStore(initialState: Record<string, unknown> = {}) {
       selection: selectionSlice.reducer,
       recents: recentsSlice.reducer,
       ciMonitor: ciMonitorSlice.reducer,
+      remoteCiMonitor: remoteCiMonitorSlice.reducer,
     },
     preloadedState: initialState as any,
   });
@@ -744,8 +746,6 @@ describe("EditorArea component", () => {
       "Start dictation (F5)",
       "App Settings",
       "About Pivan",
-      "workspace-ci-indicator",
-      "workspace-ci-indicator",
       "memory-indicator",
     ]);
 
@@ -792,13 +792,11 @@ describe("EditorArea component", () => {
     const memoryIndicator = container.querySelector(".memory-indicator");
     const finalDivider = aboutButton.parentElement?.nextElementSibling;
 
-    expect(ciIndicators).toHaveLength(2);
+    expect(ciIndicators).toHaveLength(0);
     expect(memoryIndicator).toBeTruthy();
     expect(finalDivider).toHaveClass("editor-toolbar-divider");
     expect(statusGroup).toHaveClass("editor-toolbar-group", "editor-toolbar-group--status");
-    expect(statusGroup?.children[0]).toBe(ciIndicators[0]);
-    expect(statusGroup?.children[1]).toBe(ciIndicators[1]);
-    expect(statusGroup?.children[2]).toBe(memoryIndicator);
+    expect(statusGroup?.children[0]).toBe(memoryIndicator);
   });
 
   it("shows bounded refresh only for individual markdown file tabs", () => {
@@ -839,7 +837,7 @@ describe("EditorArea component", () => {
     expect(screen.queryByTitle("Refresh content")).toBeNull();
   });
 
-  it("renders a compact successful local harness check with CI identity and semantic styling", () => {
+  it("hides a compact successful local harness check from the toolbar", () => {
     const state = makeTabStoreState([]);
     state.ciMonitor = {
       recordsByTaskPath: {},
@@ -864,15 +862,11 @@ describe("EditorArea component", () => {
     };
     renderEditorArea(createTestStore(state));
 
-    const ciStatus = screen.getByRole("status", {
-      name: /Local harness Check passed: Local harness check passed: harness validation.*No navigation target available/,
-    });
-    expect(ciStatus).toHaveTextContent("CI ✓");
-    expect(ciStatus).toHaveClass("workspace-ci-indicator--success");
-    expect(ciStatus.getAttribute("title")).toContain("Local harness Check:");
+    expect(screen.queryByText("CI ✓")).toBeNull();
+    expect(screen.queryByRole("status", { name: /Local harness Check passed/i })).toBeNull();
   });
 
-  it("renders compact pending harness/control CI state next to Memory and opens the current run URL", () => {
+  it("hides compact pending harness/control CI state", () => {
     mockCiIndicatorOpenUrl.mockClear();
     const state = makeTabStoreState([]);
     state.ciMonitor = {
@@ -905,25 +899,9 @@ describe("EditorArea component", () => {
     };
     renderEditorArea(createTestStore(state));
 
-    const ciButton = screen.getByRole("button", {
-      name: /Harness\/control CI pending: Harness\/control CI running: Harness Guardrails\. Open current run/,
-    });
-    expect(ciButton).toHaveTextContent("CI …");
-    expect(ciButton).toHaveClass("workspace-ci-indicator--pending");
-    expect(ciButton.getAttribute("title")).toContain(
-      "Repository/branch: OWNER/pivan-workspace@main",
-    );
-    expect(ciButton.getAttribute("title")).toContain(
-      "Run/check: Harness Guardrails #42 · Harness Guardrails",
-    );
-    expect(ciButton.getAttribute("title")).toContain(
-      "Navigation: Open current run: https://github.com/OWNER/pivan-workspace/actions/runs/42",
-    );
-
-    fireEvent.click(ciButton);
-    expect(mockCiIndicatorOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/OWNER/pivan-workspace/actions/runs/42",
-    );
+    expect(screen.queryByText("CI …")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Harness\/control CI pending/i })).toBeNull();
+    expect(mockCiIndicatorOpenUrl).not.toHaveBeenCalled();
   });
 
   it("opens repository Actions for completed harness/control CI even when a previous run URL is present", () => {
@@ -974,7 +952,7 @@ describe("EditorArea component", () => {
     );
   });
 
-  it("renders unknown-repository harness/control CI as inert status without button affordance", () => {
+  it("hides unknown-repository harness/control CI", () => {
     const state = makeTabStoreState([]);
     state.ciMonitor = {
       recordsByTaskPath: {},
@@ -999,13 +977,69 @@ describe("EditorArea component", () => {
     };
     const { container } = renderEditorArea(createTestStore(state));
 
-    const ciStatus = screen.getByRole("status", {
-      name: /Harness\/control CI unknown: Harness\/control CI status unknown\. No navigation target available/,
-    });
-    expect(ciStatus).toHaveTextContent("CI ?");
-    expect(ciStatus).toHaveClass("workspace-ci-indicator--unknown");
-    expect(ciStatus.getAttribute("title")).toContain("Navigation: No navigation target available");
+    expect(screen.queryByText("CI ?")).toBeNull();
+    expect(screen.queryByRole("status", { name: /Harness\/control CI unknown/i })).toBeNull();
     expect(container.querySelector("button.workspace-ci-indicator")).toBeNull();
+  });
+
+  it("renders local and Remote CI failures in the status group while routine badges stay absent", () => {
+    const state = makeTabStoreState([]);
+    state.ciMonitor = {
+      recordsByTaskPath: {},
+      workspaceHealth: {
+        source: "local-harness",
+        repository: null,
+        branch: "selected workspace",
+        state: "failed",
+        summary: "Local harness checks failed: Harness validation",
+        checkedAt: "2026-07-10T13:08:00Z",
+        runId: null,
+        runName: "Local harness checks",
+        runUrl: null,
+        headSha: null,
+        failingChecks: [
+          {
+            name: "Harness validation",
+            status: "completed",
+            conclusion: "failure",
+            detailsUrl: null,
+          },
+        ],
+        pendingChecks: [],
+        error: "INDEX audit failed",
+      },
+      inFlight: false,
+      lastSweepAt: "2026-07-10T13:08:00Z",
+      lastError: null,
+    };
+    state.remoteCiMonitor = {
+      snapshot: {
+        checkedAt: "2026-07-10T13:09:00Z",
+        workspaceRoot: "/ws",
+        state: "failed",
+        summary: "Remote CI hygiene: 0 active, 0 resolved, 2 failed, 0 unavailable",
+        active: 0,
+        resolved: 0,
+        failed: 2,
+        unavailable: 0,
+        mergePending: 0,
+        changedTasks: 2,
+        raw: null,
+        error: null,
+      },
+      inFlight: false,
+      lastSweepAt: "2026-07-10T13:09:00Z",
+      lastError: null,
+    };
+    renderEditorArea(createTestStore(state));
+
+    expect(
+      screen.getByRole("button", { name: /click to start local Check repair/i }),
+    ).toHaveTextContent("CI !");
+    const remoteStatus = screen.getByRole("status", { name: /Remote CI hygiene/i });
+    expect(remoteStatus).toHaveTextContent("☁ CI ! 2");
+    expect(screen.queryByText("CI ✓")).toBeNull();
+    expect(screen.queryByText("☁ CI ✓")).toBeNull();
   });
 
   it("does not open Create task directly with the deprecated ⌘⇧T shortcut", async () => {

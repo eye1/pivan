@@ -22,26 +22,53 @@ function snapshot(overrides: Partial<RemoteCiMonitorSnapshot> = {}): RemoteCiMon
 }
 
 describe("RemoteCiIndicator", () => {
-  it("renders the remote CI label without a leading decorative dot", () => {
-    render(<RemoteCiIndicator snapshot={snapshot()} inFlight={false} lastError={null} />);
+  it.each([
+    ["passed", { snapshot: snapshot(), inFlight: false, lastError: null }],
+    [
+      "active",
+      { snapshot: snapshot({ state: "pending", active: 2 }), inFlight: false, lastError: null },
+    ],
+    [
+      "merge-pending",
+      {
+        snapshot: snapshot({ state: "merge-pending", mergePending: 1 }),
+        inFlight: false,
+        lastError: null,
+      },
+    ],
+    ["unknown", { snapshot: null, inFlight: false, lastError: null }],
+  ] as const)("renders nothing for routine remote CI %s state", (_label, props) => {
+    render(<RemoteCiIndicator {...props} />);
+
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("renders failed remote CI label without a leading decorative dot", () => {
+    render(
+      <RemoteCiIndicator
+        snapshot={snapshot({ state: "failed", failed: 1 })}
+        inFlight={false}
+        lastError={null}
+      />,
+    );
 
     const indicator = screen.getByRole("status");
-    expect(indicator).toHaveTextContent("☁ CI ✓");
+    expect(indicator).toHaveTextContent("☁ CI ! 1");
     expect(indicator).toHaveClass("workspace-ci-indicator", "workspace-ci-indicator--remote");
-    expect(indicator).toHaveClass("workspace-ci-indicator--success");
+    expect(indicator).toHaveClass("workspace-ci-indicator--danger");
 
     // No remote dot element present
     expect(indicator.querySelector(".workspace-ci-indicator-dot--remote")).toBeNull();
     expect(indicator.querySelector(".workspace-ci-indicator-dot")).toBeNull();
   });
 
-  it("preserves accessible status semantics and tooltip", () => {
+  it("preserves accessible status semantics and tooltip for visible failures", () => {
     render(
       <RemoteCiIndicator
         snapshot={snapshot({
-          state: "pending",
-          active: 2,
-          summary: "Remote CI: 2 active",
+          state: "failed",
+          failed: 2,
+          summary: "Remote CI: 2 failed",
         })}
         inFlight={false}
         lastError={null}
@@ -52,11 +79,11 @@ describe("RemoteCiIndicator", () => {
     expect(indicator).toHaveAttribute("aria-label");
     expect(indicator.getAttribute("aria-label")).toContain("Remote CI hygiene");
     expect(indicator).toHaveAttribute("title");
-    expect(indicator.getAttribute("title")).toContain("Remote CI: 2 active");
-    expect(indicator).toHaveClass("workspace-ci-indicator--pending");
+    expect(indicator.getAttribute("title")).toContain("Remote CI: 2 failed");
+    expect(indicator).toHaveClass("workspace-ci-indicator--danger");
   });
 
-  it("preserves failed and unavailable tone classes", () => {
+  it("preserves failed, unavailable, and explicit error tone classes", () => {
     const { rerender } = render(
       <RemoteCiIndicator
         snapshot={snapshot({ state: "failed", failed: 1 })}
@@ -76,13 +103,15 @@ describe("RemoteCiIndicator", () => {
     );
 
     expect(screen.getByRole("status")).toHaveClass("workspace-ci-indicator--warning");
-  });
 
-  it("renders unknown tone when snapshot is null", () => {
-    render(<RemoteCiIndicator snapshot={null} inFlight={false} lastError={null} />);
+    rerender(
+      <RemoteCiIndicator snapshot={snapshot()} inFlight={false} lastError="gh unavailable" />,
+    );
 
-    const indicator = screen.getByRole("status");
-    expect(indicator).toHaveClass("workspace-ci-indicator--unknown");
-    expect(indicator).toHaveTextContent("☁ CI ?");
+    const errorIndicator = screen.getByRole("status");
+    expect(errorIndicator).toHaveClass("workspace-ci-indicator--warning");
+    expect(errorIndicator).toHaveTextContent("☁ CI —");
+    expect(errorIndicator.getAttribute("title")).toContain("Error: gh unavailable");
+    expect(errorIndicator.getAttribute("aria-label")).toContain("Error: gh unavailable");
   });
 });

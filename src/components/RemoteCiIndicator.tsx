@@ -19,6 +19,7 @@ export function RemoteCiIndicator({
   lastError: string | null;
 }) {
   const view = describeRemoteCiIndicator({ snapshot, inFlight, lastError });
+  if (!view.visible) return null;
 
   return (
     <span

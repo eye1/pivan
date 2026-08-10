@@ -140,6 +140,8 @@ export function describeWorkspaceCiIndicator(
   const hiddenRecoverableLocalNoise = Boolean(
     classification && !classification.actionable && source.state !== "passed",
   );
+  const problemState = source.state === "failed" || source.state === "unavailable";
+  const visible = problemState && !hiddenRecoverableLocalNoise;
   const target = navigationTarget(source);
   const repair = repairTarget(source);
   const navigationLine = target
@@ -183,13 +185,13 @@ export function describeWorkspaceCiIndicator(
 
   return {
     state: source.state,
-    visible: !hiddenRecoverableLocalNoise,
+    visible,
     label: labelByState[source.state],
     tone: toneByState[source.state],
     ariaLabel: `${statusLine}${categoryAria}`,
     tooltip,
-    clickable: !hiddenRecoverableLocalNoise && Boolean(target || repair),
-    navigationTarget: hiddenRecoverableLocalNoise ? null : target,
-    repairTarget: hiddenRecoverableLocalNoise ? null : repair,
+    clickable: visible && Boolean(target || repair),
+    navigationTarget: visible ? target : null,
+    repairTarget: visible ? repair : null,
   };
 }

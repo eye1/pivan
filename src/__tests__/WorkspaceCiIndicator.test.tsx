@@ -38,6 +38,24 @@ function localRecord(overrides: Partial<WorkspaceCiMonitorRecord> = {}): Workspa
 }
 
 describe("WorkspaceCiIndicator", () => {
+  it.each([
+    ["passed", { state: "passed", summary: "Local harness check passed" }],
+    ["pending", { state: "pending", summary: "Local harness checks running" }],
+    ["unknown", { state: "unknown", summary: "Local harness check status unknown" }],
+    ["missing", null],
+  ])("renders nothing for routine local Check %s state", (_label, overrides) => {
+    render(
+      <WorkspaceCiIndicator
+        record={
+          overrides === null ? null : localRecord(overrides as Partial<WorkspaceCiMonitorRecord>)
+        }
+      />,
+    );
+
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("renders actionable local Check failures as a compact repair button", () => {
     const onRequestRepairSession = vi.fn();
 
@@ -108,5 +126,26 @@ describe("WorkspaceCiIndicator", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByText("CI ⚠")).toBeNull();
+  });
+
+  it("opens repository Actions for visible harness/control failures", () => {
+    render(
+      <WorkspaceCiIndicator
+        record={localRecord({
+          source: "harness-control",
+          repository: "OWNER/pivan-workspace",
+          branch: "main",
+          state: "failed",
+          summary: "Harness/control CI failed: Harness Guardrails",
+          error: "guardrail failed",
+        })}
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: /Open repository Actions/i });
+    expect(button).toHaveTextContent("CI !");
+    fireEvent.click(button);
+
+    expect(mockOpenUrl).toHaveBeenCalledWith("https://github.com/OWNER/pivan-workspace/actions");
   });
 });

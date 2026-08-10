@@ -21,34 +21,29 @@ function snapshot(overrides: Partial<RemoteCiMonitorSnapshot> = {}): RemoteCiMon
 }
 
 describe("describeRemoteCiIndicator", () => {
-  it("renders a compact remote label without the visible word Remote", () => {
-    const view = describeRemoteCiIndicator({
-      snapshot: snapshot(),
-      inFlight: false,
-      lastError: null,
-    });
+  it.each([
+    ["passed", { snapshot: snapshot(), inFlight: false, lastError: null }],
+    [
+      "active",
+      { snapshot: snapshot({ active: 3, state: "pending" }), inFlight: false, lastError: null },
+    ],
+    [
+      "merge-pending",
+      {
+        snapshot: snapshot({ mergePending: 1, state: "merge-pending" }),
+        inFlight: false,
+        lastError: null,
+      },
+    ],
+    ["in-flight unknown", { snapshot: null, inFlight: true, lastError: null }],
+    ["unknown", { snapshot: null, inFlight: false, lastError: null }],
+  ] as const)("hides routine remote CI %s state", (_label, input) => {
+    const view = describeRemoteCiIndicator(input);
 
-    expect(view.label).toBe("☁ CI ✓");
-    expect(view.label).not.toContain("Remote");
-    expect(view.tone).toBe("success");
-    expect(view.ariaLabel).toContain("Remote CI hygiene");
+    expect(view.visible).toBe(false);
   });
 
-  it("preserves failed, unavailable, pending, in-flight, and unknown status labels", () => {
-    expect(
-      describeRemoteCiIndicator({
-        snapshot: snapshot({ failed: 2, state: "failed" }),
-        inFlight: false,
-        lastError: null,
-      }).label,
-    ).toBe("☁ CI ! 2");
-    expect(
-      describeRemoteCiIndicator({
-        snapshot: snapshot({ unavailable: 1, state: "unavailable" }),
-        inFlight: false,
-        lastError: null,
-      }).label,
-    ).toBe("☁ CI — 1");
+  it("preserves hidden-state labels for callers while rendering policy hides them", () => {
     expect(
       describeRemoteCiIndicator({
         snapshot: snapshot({ mergePending: 1, state: "merge-pending" }),
@@ -69,6 +64,51 @@ describe("describeRemoteCiIndicator", () => {
     expect(
       describeRemoteCiIndicator({ snapshot: null, inFlight: false, lastError: null }).label,
     ).toBe("☁ CI ?");
+  });
+
+  it("renders failed and unavailable problem labels without the visible word Remote", () => {
+    const failed = describeRemoteCiIndicator({
+      snapshot: snapshot({ failed: 2, state: "failed" }),
+      inFlight: false,
+      lastError: null,
+    });
+    const unavailable = describeRemoteCiIndicator({
+      snapshot: snapshot({ unavailable: 1, state: "unavailable" }),
+      inFlight: false,
+      lastError: null,
+    });
+
+    expect(failed.visible).toBe(true);
+    expect(failed.label).toBe("☁ CI ! 2");
+    expect(failed.label).not.toContain("Remote");
+    expect(failed.tone).toBe("danger");
+    expect(failed.ariaLabel).toContain("Remote CI hygiene");
+    expect(unavailable.visible).toBe(true);
+    expect(unavailable.label).toBe("☁ CI — 1");
+    expect(unavailable.tone).toBe("warning");
+  });
+
+  it("shows explicit monitor errors as warning/unavailable instead of success", () => {
+    const lastError = describeRemoteCiIndicator({
+      snapshot: snapshot(),
+      inFlight: false,
+      lastError: "gh auth unavailable",
+    });
+    const snapshotError = describeRemoteCiIndicator({
+      snapshot: snapshot({ error: "snapshot parse failed" }),
+      inFlight: false,
+      lastError: null,
+    });
+
+    expect(lastError.visible).toBe(true);
+    expect(lastError.label).toBe("☁ CI —");
+    expect(lastError.tone).toBe("warning");
+    expect(lastError.tooltip).toContain("Error: gh auth unavailable");
+    expect(lastError.ariaLabel).toContain("Error: gh auth unavailable");
+    expect(snapshotError.visible).toBe(true);
+    expect(snapshotError.label).toBe("☁ CI —");
+    expect(snapshotError.tone).toBe("warning");
+    expect(snapshotError.tooltip).toContain("Error: snapshot parse failed");
   });
 
   it("lists affected active, failed, and unavailable task references in the tooltip", () => {
@@ -99,6 +139,7 @@ describe("describeRemoteCiIndicator", () => {
       lastError: null,
     });
 
+    expect(view.visible).toBe(true);
     expect(view.tooltip).toContain("Pending remote CI tasks:");
     expect(view.tooltip).toContain("- E0007/T692 remote-ci-indicator-cadence-tooltip");
     expect(view.tooltip).toContain("Failed remote CI tasks:");
@@ -109,12 +150,12 @@ describe("describeRemoteCiIndicator", () => {
   it("caps large tooltip task lists", () => {
     const view = describeRemoteCiIndicator({
       snapshot: snapshot({
-        active: 7,
-        state: "pending",
+        failed: 7,
+        state: "failed",
         raw: {
           items: Array.from({ length: 7 }, (_item, index) => ({
             path: `/workspace/epics/E0007-repohub-gui/T69${index}-task-${index}/kanban.json`,
-            active: 1,
+            failed: 1,
           })),
         },
       }),
@@ -129,7 +170,7 @@ describe("describeRemoteCiIndicator", () => {
 
   it("fails closed for malformed raw payloads", () => {
     const view = describeRemoteCiIndicator({
-      snapshot: snapshot({ raw: { items: "not an array" } }),
+      snapshot: snapshot({ failed: 1, state: "failed", raw: { items: "not an array" } }),
       inFlight: false,
       lastError: null,
     });
@@ -141,12 +182,12 @@ describe("describeRemoteCiIndicator", () => {
   it("falls back to a bounded path label when task parsing fails", () => {
     const view = describeRemoteCiIndicator({
       snapshot: snapshot({
-        active: 2,
-        state: "pending",
+        failed: 2,
+        state: "failed",
         raw: {
           items: [
-            { path: "/workspace/custom/task/kanban.json", active: 1 },
-            { path: null, active: 1 },
+            { path: "/workspace/custom/task/kanban.json", failed: 1 },
+            { path: null, failed: 1 },
           ],
         },
       }),
