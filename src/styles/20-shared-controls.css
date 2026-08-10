@@ -87,14 +87,35 @@
   overflow: auto;
 }
 
+.new-pi-session-mode-dialog {
+  width: min(880px, calc(100vw - 24px));
+  max-height: 100vh;
+  gap: 5px;
+  padding: 8px 10px;
+}
+
+.new-pi-session-mode-dialog > .modal-help-text {
+  display: none;
+}
+
 .guided-create-task-modal h2,
 .new-pi-session-mode-dialog h2 {
   margin: 0;
   font-size: 16px;
 }
 
+.new-pi-session-mode-dialog h2 {
+  font-size: 14px;
+  line-height: 1.1;
+}
+
 .guided-create-task-idea {
   min-height: 120px;
+}
+
+.new-pi-session-mode-dialog .guided-create-task-idea {
+  height: 30px;
+  min-height: 30px;
 }
 
 .guided-create-task-fieldset {
@@ -114,6 +135,29 @@
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 10px;
+}
+
+.new-pi-session-mode-dialog .new-pi-session-mode-fieldset {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px 8px;
+}
+
+.new-pi-session-mode-dialog .new-pi-session-mode-fieldset legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.new-pi-session-mode-dialog .guided-create-task-fieldset legend,
+.new-pi-session-mode-dialog .manual-pi-session-overrides legend {
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .guided-create-task-radio,
@@ -139,39 +183,140 @@
   line-height: 1.35;
 }
 
-.filterable-single-select-field {
-  display: grid;
-  gap: 6px;
+.new-pi-session-mode-dialog .new-pi-session-mode-option span {
+  min-width: 0;
+  gap: 1px;
 }
 
-.filterable-single-select-current {
-  display: block;
+.new-pi-session-mode-dialog .new-pi-session-mode-option strong {
   overflow: hidden;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.35;
+  font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.new-pi-session-mode-dialog .new-pi-session-mode-option small {
+  display: none;
+}
+
+.guided-create-task-inline-fields {
+  display: grid;
+  gap: 6px;
+}
+
+.new-pi-session-mode-dialog .guided-create-task-inline-fields {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.new-pi-session-mode-dialog
+  .guided-create-task-inline-fields
+  > .modal-help-text:not(.guided-create-task-category-help) {
+  display: none;
+  grid-column: 1 / -1;
+}
+
+.new-pi-session-mode-dialog .guided-create-task-category-help,
+.new-pi-session-mode-dialog .guided-create-task-type-field,
+.new-pi-session-mode-dialog .guided-create-task-rough-idea-field {
+  grid-column: 1;
+}
+
+.new-pi-session-mode-dialog .guided-create-task-epic-field,
+.new-pi-session-mode-dialog .guided-create-task-fieldset,
+.new-pi-session-mode-dialog .guided-create-task-warning {
+  grid-column: 2;
+}
+
+.new-pi-session-mode-dialog .guided-create-task-rough-idea-field {
+  display: grid;
+  gap: 4px;
+}
+
+.new-pi-session-mode-dialog .guided-create-task-fieldset {
+  padding: 5px 8px;
+}
+
+.new-pi-session-mode-dialog .kanban-pushback-fields.manual-pi-session-overrides {
+  gap: 4px 10px;
+  padding: 7px 8px;
+}
+
+.new-pi-session-mode-dialog .manual-pi-session-overrides legend {
+  grid-column: 1 / -1;
+  max-width: none;
+  white-space: nowrap;
+}
+
+.new-pi-session-mode-dialog .manual-pi-session-overrides.kanban-start-overrides small {
+  display: none;
+}
+
+.new-pi-session-mode-dialog .manual-pi-session-overrides .kanban-start-override-note,
+.new-pi-session-mode-dialog .manual-pi-session-overrides-help {
+  display: none;
+}
+
+.new-pi-session-mode-dialog .manual-pi-session-overrides .kanban-start-override-warning {
+  overflow: hidden;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filterable-single-select-field {
+  display: grid;
+  gap: 4px;
+}
+
+.filterable-single-select-control {
+  position: relative;
+  min-width: 0;
+}
+
 .filterable-single-select-input {
-  padding: 6px 9px;
+  min-height: 30px;
+  padding: 4px 30px 4px 9px;
+  overflow: hidden;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filterable-single-select-input:read-only {
+  caret-color: transparent;
+}
+
+.filterable-single-select-caret {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 11px;
+  pointer-events: none;
 }
 
 .filterable-single-select-list {
+  position: fixed;
+  z-index: 90;
   display: grid;
   gap: 2px;
-  max-height: 150px;
   overflow: auto;
   padding: 3px;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
-  background: rgba(30, 31, 34, 0.72);
+  background: rgba(30, 31, 34, 0.98);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.38);
+}
+
+.filterable-single-select-list .modal-help-text {
+  padding: 6px 8px;
 }
 
 .filterable-single-select-option {
   min-height: 30px;
+  min-width: 0;
   overflow: hidden;
   padding: 5px 8px;
   border: 1px solid transparent;
@@ -193,6 +338,7 @@
 }
 
 .filterable-single-select-option:focus,
+.filterable-single-select-option.active,
 .filterable-single-select-option.selected {
   border-color: var(--accent-strong);
   background: var(--accent-bg);

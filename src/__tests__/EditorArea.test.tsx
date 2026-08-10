@@ -1123,16 +1123,16 @@ describe("EditorArea component", () => {
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     expect(screen.getByText(/standard guided task flow/)).toBeInTheDocument();
     const taskTypeInput = within(dialog).getByLabelText("Task type");
-    const taskTypeList = within(dialog).getByRole("listbox", { name: "Task type options" });
     const epicInput = within(dialog).getByLabelText("Epic");
-    const epicList = within(dialog).getByRole("listbox", { name: "Epic options" });
     const roughIdeaInput = within(dialog).getByLabelText("Rough idea");
     const targetGroup = within(dialog).getByRole("group", { name: "Target" });
     const categoryHelp = dialog.querySelector(".guided-create-task-category-help");
 
     expect(taskTypeInput).toBeInTheDocument();
     expect(taskTypeInput).toHaveAttribute("role", "combobox");
-    expect(within(dialog).getByText("Selected: General task (no template)")).toBeInTheDocument();
+    expect(taskTypeInput).toHaveValue("General task (no template)");
+    expect(screen.queryByRole("listbox", { name: "Task type options" })).toBeNull();
+    expect(screen.queryByRole("listbox", { name: "Epic options" })).toBeNull();
     expect(epicInput).toBeInTheDocument();
     expect(epicInput).toHaveAttribute("role", "combobox");
     expect(roughIdeaInput).toBeInTheDocument();
@@ -1153,9 +1153,11 @@ describe("EditorArea component", () => {
       within(dialog).getByRole("group", { name: "Optional Pi session overrides" }),
     ).toBeTruthy();
 
+    fireEvent.click(taskTypeInput);
+    const taskTypeList = await screen.findByRole("listbox", { name: "Task type options" });
     fireEvent.change(taskTypeInput, { target: { value: "zzzz" } });
     expect(within(taskTypeList).getByText("No task types match the current filter.")).toBeTruthy();
-    expect(within(dialog).getByText("Selected: General task (no template)")).toBeInTheDocument();
+    expect(taskTypeInput).toHaveValue("zzzz");
 
     fireEvent.change(taskTypeInput, { target: { value: "documentation" } });
     expect(
@@ -1167,6 +1169,13 @@ describe("EditorArea component", () => {
       "Find compact docs improvements and recent-change drift.",
     );
 
+    await waitFor(() =>
+      expect(screen.queryByRole("listbox", { name: "Task type options" })).toBeNull(),
+    );
+    expect(taskTypeInput).toHaveValue("improve documentation");
+
+    fireEvent.click(epicInput);
+    const epicList = await screen.findByRole("listbox", { name: "Epic options" });
     fireEvent.change(epicInput, { target: { value: "missing" } });
     expect(within(epicList).getByText("No epics match the current filter.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
@@ -1307,7 +1316,9 @@ describe("EditorArea component", () => {
     const startButton = within(dialog).getByText("Start epic assistant");
     expect(startButton).toBeDisabled();
     const assistantEpicInput = within(dialog).getByLabelText("Epic");
-    const assistantEpicList = within(dialog).getByRole("listbox", { name: "Epic options" });
+    expect(screen.queryByRole("listbox", { name: "Epic options" })).toBeNull();
+    fireEvent.click(assistantEpicInput);
+    const assistantEpicList = await screen.findByRole("listbox", { name: "Epic options" });
     fireEvent.change(assistantEpicInput, { target: { value: "E0007" } });
     expect(
       within(assistantEpicList).getByRole("option", { name: "E0007 — repohub-gui" }),

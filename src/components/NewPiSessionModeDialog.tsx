@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GuidedCreateTaskIntake, GuidedCreateTaskTemplateId } from "../lib/guidedTaskCreation";
 import {
   GUIDED_CREATE_TASK_CATEGORIES,
@@ -90,9 +90,13 @@ export function NewPiSessionModeDialog({
   const [resumeLoading, setResumeLoading] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [resumeLoadAttempt, setResumeLoadAttempt] = useState(0);
+  const [filterablePickerOpen, setFilterablePickerOpen] = useState(false);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
+  const handleFilterablePickerOpenChange = useCallback((open: boolean) => {
+    setFilterablePickerOpen(open);
+  }, []);
 
-  useModalEscapeClose(onCancel);
+  useModalEscapeClose(onCancel, !filterablePickerOpen);
 
   const taskTypeOptions = useMemo<TaskTypeOption[]>(
     () => [
@@ -309,6 +313,7 @@ export function NewPiSessionModeDialog({
             placeholder="Search by epic ID or slug…"
             emptyText="No epics are available."
             noMatchesText="No epics match the current filter."
+            onOpenChange={handleFilterablePickerOpenChange}
           />
         ) : null}
 
@@ -329,7 +334,9 @@ export function NewPiSessionModeDialog({
               onChange={(option) => setCreateTaskCategory(option.id)}
               disabled={starting}
               placeholder="Search by task type or ID…"
+              className="guided-create-task-type-field"
               noMatchesText="No task types match the current filter."
+              onOpenChange={handleFilterablePickerOpenChange}
             />
             <p className="modal-help-text guided-create-task-category-help">
               {selectedTaskTypeOption.description}
@@ -365,23 +372,27 @@ export function NewPiSessionModeDialog({
                 onChange={(epic) => setCreateTaskEpicId(epic.id)}
                 disabled={!workspace || starting || epics.length === 0}
                 placeholder="Search by epic ID or slug…"
+                className="guided-create-task-epic-field"
                 emptyText="No epics are available."
                 noMatchesText="No epics match the current filter."
+                onOpenChange={handleFilterablePickerOpenChange}
               />
             ) : null}
 
-            <label className="modal-label" htmlFor="guided-task-idea">
-              Rough idea
-            </label>
-            <textarea
-              id="guided-task-idea"
-              className="modal-textarea guided-create-task-idea"
-              value={createTaskIdea}
-              onChange={(event) => setCreateTaskIdea(event.target.value)}
-              placeholder="Describe the task in your own words…"
-              rows={6}
-              disabled={starting}
-            />
+            <div className="guided-create-task-rough-idea-field">
+              <label className="modal-label" htmlFor="guided-task-idea">
+                Rough idea
+              </label>
+              <textarea
+                id="guided-task-idea"
+                className="modal-textarea guided-create-task-idea"
+                value={createTaskIdea}
+                onChange={(event) => setCreateTaskIdea(event.target.value)}
+                placeholder="Describe the task in your own words…"
+                rows={6}
+                disabled={starting}
+              />
+            </div>
 
             <fieldset className="guided-create-task-fieldset">
               <legend>Target</legend>
