@@ -575,9 +575,29 @@ describe("usePiRpcEvents", () => {
     });
 
     expect(dispatch).toHaveBeenCalledWith(
-      messageFinalized({ sessionId: "sid-1", text: "partial final" }),
+      messageFinalized({ sessionId: "sid-1", text: "partial final", appendIfMissing: true }),
     );
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+  });
+
+  it("ignores user-role message_end text so a prompt echo cannot finalize assistant activity", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.messageEnd?.({
+        sessionId: "sid-1",
+        data: { role: "user", content: [{ type: "text", text: "next prompt" }] },
+      });
+    });
+
+    expect(dispatch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: messageFinalized.type }),
+    );
+    expect(refreshPiRpcStats).toHaveBeenCalledWith("sid-1");
   });
 
   it("does not treat message_end as a terminal turn boundary", async () => {

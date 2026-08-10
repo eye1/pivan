@@ -70,7 +70,9 @@ import {
 } from "./piRpcEventRouting";
 
 function finalMessageTextParts(message: unknown): { text?: string; thinking?: string } {
-  const content = (message as { content?: unknown } | null)?.content;
+  const payload = message as { role?: unknown; content?: unknown } | null;
+  if (payload?.role !== "assistant") return {};
+  const content = payload.content;
   if (!Array.isArray(content)) return {};
   const text = content
     .filter((block): block is { type?: unknown; text?: unknown } =>
@@ -289,7 +291,9 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
       if (!shouldHandle(payload.sessionId)) return;
       const finalParts = finalMessageTextParts(payload.data);
       if (finalParts.text || finalParts.thinking) {
-        dispatch(messageFinalized({ sessionId: payload.sessionId, ...finalParts }));
+        dispatch(
+          messageFinalized({ sessionId: payload.sessionId, ...finalParts, appendIfMissing: true }),
+        );
       }
       refreshPiRpcStats(sessionId);
     },

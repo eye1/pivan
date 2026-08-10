@@ -190,6 +190,24 @@ function findCompactEntry(
   );
 }
 
+function isAssistantFinalizationBoundary(entry: PiRpcActivityEntry): boolean {
+  return (
+    entry.type === "user-input" || entry.type === "initial-prompt" || entry.type === "question"
+  );
+}
+
+function findLatestCurrentAssistantEntry<T extends "text" | "thinking">(
+  session: PiRpcSessionState,
+  type: T,
+): Extract<PiRpcActivityEntry, { type: T }> | null {
+  for (let i = session.activityLog.length - 1; i >= 0; i--) {
+    const entry = session.activityLog[i];
+    if (isAssistantFinalizationBoundary(entry)) return null;
+    if (entry.type === type) return entry as Extract<PiRpcActivityEntry, { type: T }>;
+  }
+  return null;
+}
+
 // ── Slice ──
 
 export const piRpcSlice = createSlice({
@@ -335,22 +353,22 @@ export const piRpcSlice = createSlice({
 
     messageFinalized(
       state,
-      action: PayloadAction<{ sessionId: string; text?: string; thinking?: string }>,
+      action: PayloadAction<{
+        sessionId: string;
+        text?: string;
+        thinking?: string;
+        appendIfMissing?: boolean;
+      }>,
     ) {
-      const { sessionId: sid, text, thinking } = action.payload;
+      const { sessionId: sid, text, thinking, appendIfMissing } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
       if (thinking) {
-        const existingThinking = [...session.activityLog]
-          .reverse()
-          .find(
-            (entry): entry is Extract<PiRpcActivityEntry, { type: "thinking" }> =>
-              entry.type === "thinking",
-          );
+        const existingThinking = findLatestCurrentAssistantEntry(session, "thinking");
         if (existingThinking) {
           existingThinking.delta = thinking;
           existingThinking.complete = true;
-        } else {
+        } else if (appendIfMissing) {
           addActivity(session, {
             type: "thinking",
             delta: thinking,
@@ -360,15 +378,10 @@ export const piRpcSlice = createSlice({
         }
       }
       if (text) {
-        const existingText = [...session.activityLog]
-          .reverse()
-          .find(
-            (entry): entry is Extract<PiRpcActivityEntry, { type: "text" }> =>
-              entry.type === "text",
-          );
+        const existingText = findLatestCurrentAssistantEntry(session, "text");
         if (existingText) {
           existingText.delta = text;
-        } else {
+        } else if (appendIfMissing) {
           addActivity(session, { type: "text", delta: text, ts: Date.now() });
         }
       }

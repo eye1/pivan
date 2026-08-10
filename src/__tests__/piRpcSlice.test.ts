@@ -11,6 +11,7 @@ import {
   textReceived,
   thinkingReceived,
   thinkingEnded,
+  messageFinalized,
   compactionStarted,
   compactionEnded,
   toolCallUpdate,
@@ -791,6 +792,61 @@ describe("piRpcSlice — user input and activity clear", () => {
       runId: "workflow-1",
       cockpitSessionId: 7,
     });
+  });
+
+  it("does not let final prompt echo overwrite a previous assistant entry after user input", () => {
+    let state = withSession({ s1: emptySession() });
+    state = reduce(state, textReceived({ sessionId: "s1", delta: "previous assistant" }));
+    state = reduce(state, userInputSent({ sessionId: "s1", text: "next prompt" }));
+    state = reduce(state, messageFinalized({ sessionId: "s1", text: "next prompt" }));
+
+    const log = state.sessions["s1"].activityLog;
+    expect(log).toHaveLength(2);
+    expect(log[0]).toMatchObject({ type: "text", delta: "previous assistant" });
+    expect(log[1]).toMatchObject({ type: "user-input", text: "next prompt" });
+  });
+
+  it("does not finalize assistant text across an initial-prompt boundary", () => {
+    let state = withSession({ s1: emptySession() });
+    state = reduce(state, textReceived({ sessionId: "s1", delta: "old assistant" }));
+    state = reduce(
+      state,
+      initialPromptSent({ sessionId: "s1", text: "new task prompt", source: "manual" }),
+    );
+    state = reduce(state, messageFinalized({ sessionId: "s1", text: "new task prompt" }));
+
+    const log = state.sessions["s1"].activityLog;
+    expect(log).toHaveLength(2);
+    expect(log[0]).toMatchObject({ type: "text", delta: "old assistant" });
+    expect(log[1]).toMatchObject({ type: "initial-prompt", text: "new task prompt" });
+  });
+
+  it("finalizes current assistant text without reaching across the last user input", () => {
+    let state = withSession({ s1: emptySession() });
+    state = reduce(state, textReceived({ sessionId: "s1", delta: "previous assistant" }));
+    state = reduce(state, userInputSent({ sessionId: "s1", text: "next prompt" }));
+    state = reduce(state, textReceived({ sessionId: "s1", delta: "partial answer" }));
+    state = reduce(state, messageFinalized({ sessionId: "s1", text: "final answer" }));
+
+    const log = state.sessions["s1"].activityLog;
+    expect(log).toHaveLength(3);
+    expect(log[0]).toMatchObject({ type: "text", delta: "previous assistant" });
+    expect(log[1]).toMatchObject({ type: "user-input", text: "next prompt" });
+    expect(log[2]).toMatchObject({ type: "text", delta: "final answer" });
+  });
+
+  it("appends assistant finalization when the role-filtered router confirms assistant output", () => {
+    let state = withSession({ s1: emptySession() });
+    state = reduce(state, userInputSent({ sessionId: "s1", text: "next prompt" }));
+    state = reduce(
+      state,
+      messageFinalized({ sessionId: "s1", text: "assistant answer", appendIfMissing: true }),
+    );
+
+    const log = state.sessions["s1"].activityLog;
+    expect(log).toHaveLength(2);
+    expect(log[0]).toMatchObject({ type: "user-input", text: "next prompt" });
+    expect(log[1]).toMatchObject({ type: "text", delta: "assistant answer" });
   });
 
   it("clearActivity empties activity log, text/thinking buffers, and error", () => {
