@@ -1,6 +1,6 @@
 // @ts-nocheck
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { renderWithProviders } from "./test-utils";
@@ -331,6 +331,8 @@ vi.mock("../store/harnessGitCleanupScheduler", () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
+const WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS = 60_000;
+
 function renderEditorArea(store = createTestStore()) {
   const setIsWhatsLeftExpanded = vi.fn();
   return {
@@ -343,6 +345,12 @@ function renderEditorArea(store = createTestStore()) {
     ),
     store,
   };
+}
+
+function advanceWorkspaceCiDelay(milliseconds = WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS) {
+  act(() => {
+    vi.advanceTimersByTime(milliseconds);
+  });
 }
 
 function harnessGitStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
@@ -470,6 +478,12 @@ describe("EditorArea component", () => {
       }
       return Promise.resolve();
     });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllTimers();
+    vi.useRealTimers();
   });
 
   it("renders Kanban board as the default surface when no tabs are open", () => {
@@ -905,6 +919,7 @@ describe("EditorArea component", () => {
   });
 
   it("opens repository Actions for completed harness/control CI even when a previous run URL is present", () => {
+    vi.useFakeTimers();
     mockCiIndicatorOpenUrl.mockClear();
     const state = makeTabStoreState([]);
     state.ciMonitor = {
@@ -936,6 +951,9 @@ describe("EditorArea component", () => {
       lastError: null,
     };
     renderEditorArea(createTestStore(state));
+
+    expect(screen.queryByRole("button", { name: /Open repository Actions/i })).toBeNull();
+    advanceWorkspaceCiDelay();
 
     const ciButton = screen.getByRole("button", {
       name: /Harness\/control CI failed: Harness\/control CI failed: Harness Guardrails\. Open repository Actions/,
@@ -982,7 +1000,8 @@ describe("EditorArea component", () => {
     expect(container.querySelector("button.workspace-ci-indicator")).toBeNull();
   });
 
-  it("renders local and Remote CI failures in the status group while routine badges stay absent", () => {
+  it("delays local Workspace CI failures in the status group while Remote CI remains immediate", () => {
+    vi.useFakeTimers();
     const state = makeTabStoreState([]);
     state.ciMonitor = {
       recordsByTaskPath: {},
@@ -1033,11 +1052,15 @@ describe("EditorArea component", () => {
     };
     renderEditorArea(createTestStore(state));
 
+    expect(screen.queryByRole("button", { name: /click to start local Check repair/i })).toBeNull();
+    const remoteStatus = screen.getByRole("status", { name: /Remote CI hygiene/i });
+    expect(remoteStatus).toHaveTextContent("☁ CI ! 2");
+
+    advanceWorkspaceCiDelay();
+
     expect(
       screen.getByRole("button", { name: /click to start local Check repair/i }),
     ).toHaveTextContent("CI !");
-    const remoteStatus = screen.getByRole("status", { name: /Remote CI hygiene/i });
-    expect(remoteStatus).toHaveTextContent("☁ CI ! 2");
     expect(screen.queryByText("CI ✓")).toBeNull();
     expect(screen.queryByText("☁ CI ✓")).toBeNull();
   });
@@ -1492,6 +1515,7 @@ describe("EditorArea component", () => {
   });
 
   it("opens a local harness Check repair dialog and starts with a bounded initial prompt", async () => {
+    vi.useFakeTimers();
     const state = makeTabStoreState([]);
     state.workspace.summary = { root: "/ws", epics: [], repos: [] };
     state.ciMonitor = {
@@ -1524,6 +1548,10 @@ describe("EditorArea component", () => {
     };
     const store = createTestStore(state);
     renderEditorArea(store);
+
+    expect(screen.queryByRole("button", { name: /click to start local Check repair/i })).toBeNull();
+    advanceWorkspaceCiDelay();
+    vi.useRealTimers();
 
     const repairButton = screen.getByRole("button", {
       name: /click to start local Check repair/i,

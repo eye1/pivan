@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
 import type { WorkspaceCiMonitorRecord } from "../types";
 
@@ -10,6 +10,8 @@ const { mockOpenUrl } = vi.hoisted(() => ({
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: mockOpenUrl,
 }));
+
+const WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS = 60_000;
 
 function localRecord(overrides: Partial<WorkspaceCiMonitorRecord> = {}): WorkspaceCiMonitorRecord {
   return {
@@ -37,7 +39,24 @@ function localRecord(overrides: Partial<WorkspaceCiMonitorRecord> = {}): Workspa
   };
 }
 
+function advanceWorkspaceCiDelay(milliseconds = WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS) {
+  act(() => {
+    vi.advanceTimersByTime(milliseconds);
+  });
+}
+
 describe("WorkspaceCiIndicator", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mockOpenUrl.mockClear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
   it.each([
     ["passed", { state: "passed", summary: "Local harness check passed" }],
     ["pending", { state: "pending", summary: "Local harness checks running" }],
@@ -52,11 +71,13 @@ describe("WorkspaceCiIndicator", () => {
       />,
     );
 
+    advanceWorkspaceCiDelay();
+
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("renders actionable local Check failures as a compact repair button", () => {
+  it("delays actionable local Check failures before rendering the repair button", () => {
     const onRequestRepairSession = vi.fn();
 
     render(
@@ -65,6 +86,13 @@ describe("WorkspaceCiIndicator", () => {
         onRequestRepairSession={onRequestRepairSession}
       />,
     );
+
+    expect(screen.queryByRole("button", { name: /local harness Check failed/i })).toBeNull();
+
+    advanceWorkspaceCiDelay(WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS - 1);
+    expect(screen.queryByRole("button", { name: /local harness Check failed/i })).toBeNull();
+
+    advanceWorkspaceCiDelay(1);
 
     const button = screen.getByRole("button", {
       name: /local harness Check failed.*click to start local Check repair/i,
@@ -83,7 +111,94 @@ describe("WorkspaceCiIndicator", () => {
     expect(mockOpenUrl).not.toHaveBeenCalled();
   });
 
-  it("renders mixed generated-progress and root-layout failures as a repair button", () => {
+  it("suppresses transient failures that clear before the delay elapses and resets the timer", () => {
+    const onRequestRepairSession = vi.fn();
+    const { rerender } = render(
+      <WorkspaceCiIndicator
+        record={localRecord()}
+        onRequestRepairSession={onRequestRepairSession}
+      />,
+    );
+
+    advanceWorkspaceCiDelay(30_000);
+    rerender(
+      <WorkspaceCiIndicator
+        record={localRecord({
+          state: "passed",
+          summary: "Local harness check passed",
+          error: null,
+        })}
+        onRequestRepairSession={onRequestRepairSession}
+      />,
+    );
+    advanceWorkspaceCiDelay(WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS);
+
+    expect(screen.queryByRole("button", { name: /local harness Check failed/i })).toBeNull();
+
+    rerender(
+      <WorkspaceCiIndicator
+        record={localRecord({ error: "Fresh local harness failure" })}
+        onRequestRepairSession={onRequestRepairSession}
+      />,
+    );
+    advanceWorkspaceCiDelay(WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS - 1);
+    expect(screen.queryByRole("button", { name: /local harness Check failed/i })).toBeNull();
+
+    advanceWorkspaceCiDelay(1);
+    expect(screen.getByRole("button", { name: /local harness Check failed/i })).toHaveTextContent(
+      "CI !",
+    );
+  });
+
+  it("hides immediately when a visible local Check problem clears", () => {
+    const { rerender } = render(
+      <WorkspaceCiIndicator record={localRecord()} onRequestRepairSession={vi.fn()} />,
+    );
+
+    advanceWorkspaceCiDelay();
+    expect(screen.getByRole("button", { name: /local harness Check failed/i })).toHaveTextContent(
+      "CI !",
+    );
+
+    rerender(
+      <WorkspaceCiIndicator
+        record={localRecord({
+          state: "passed",
+          summary: "Local harness check passed",
+          error: null,
+        })}
+        onRequestRepairSession={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: /local harness Check failed/i })).toBeNull();
+    expect(screen.queryByRole("status", { name: /Local harness Check passed/i })).toBeNull();
+  });
+
+  it("does not restart the pending minute when actionable problem details change", () => {
+    const { rerender } = render(
+      <WorkspaceCiIndicator record={localRecord({ error: "First failure" })} />,
+    );
+
+    advanceWorkspaceCiDelay(30_000);
+    rerender(
+      <WorkspaceCiIndicator
+        record={localRecord({
+          state: "unavailable",
+          summary: "Local harness checks unavailable",
+          error: "Required local check script is missing: pivan-harness validate-harness",
+        })}
+      />,
+    );
+    advanceWorkspaceCiDelay(30_000);
+
+    const status = screen.getByRole("status", { name: /Local harness Check unavailable/i });
+    expect(status).toHaveTextContent("CI —");
+    expect(status).toHaveClass("workspace-ci-indicator--warning");
+    expect(status.getAttribute("title")).toContain("Required local check script is missing");
+  });
+
+  it("renders mixed generated-progress and root-layout failures as a repair button after the delay", () => {
     const onRequestRepairSession = vi.fn();
 
     render(
@@ -97,6 +212,8 @@ describe("WorkspaceCiIndicator", () => {
         onRequestRepairSession={onRequestRepairSession}
       />,
     );
+
+    advanceWorkspaceCiDelay();
 
     const button = screen.getByRole("button", {
       name: /local harness Check failed.*click to start local Check repair/i,
@@ -123,12 +240,14 @@ describe("WorkspaceCiIndicator", () => {
       />,
     );
 
+    advanceWorkspaceCiDelay();
+
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByText("CI ⚠")).toBeNull();
   });
 
-  it("opens repository Actions for visible harness/control failures", () => {
+  it("opens repository Actions for visible harness/control failures after the delay", () => {
     render(
       <WorkspaceCiIndicator
         record={localRecord({
@@ -141,6 +260,10 @@ describe("WorkspaceCiIndicator", () => {
         })}
       />,
     );
+
+    expect(screen.queryByRole("button", { name: /Open repository Actions/i })).toBeNull();
+
+    advanceWorkspaceCiDelay();
 
     const button = screen.getByRole("button", { name: /Open repository Actions/i });
     expect(button).toHaveTextContent("CI !");

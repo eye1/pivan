@@ -1,6 +1,12 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { describeWorkspaceCiIndicator } from "../lib/workspaceCiIndicator";
+import { useEffect, useState } from "react";
+import {
+  describeWorkspaceCiIndicator,
+  type WorkspaceCiIndicatorView,
+} from "../lib/workspaceCiIndicator";
 import type { WorkspaceCiMonitorRecord } from "../types";
+
+const WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS = 60_000;
 
 const TONE_CLASS = {
   success: "workspace-ci-indicator--success",
@@ -19,6 +25,30 @@ export function WorkspaceCiIndicator({
 }) {
   const view = describeWorkspaceCiIndicator(record);
   if (!view.visible) return null;
+
+  return (
+    <DelayedWorkspaceCiIndicatorView view={view} onRequestRepairSession={onRequestRepairSession} />
+  );
+}
+
+function DelayedWorkspaceCiIndicatorView({
+  view,
+  onRequestRepairSession,
+}: {
+  view: WorkspaceCiIndicatorView;
+  onRequestRepairSession?: () => void;
+}) {
+  const [admitted, setAdmitted] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setAdmitted(true);
+    }, WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS);
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (!admitted) return null;
 
   const canRequestRepair = Boolean(view.repairTarget && onRequestRepairSession);
   const className = `workspace-ci-indicator ${TONE_CLASS[view.tone]}${canRequestRepair ? " workspace-ci-indicator--repair" : ""}`;
