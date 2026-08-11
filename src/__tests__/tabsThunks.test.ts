@@ -74,6 +74,27 @@ describe("tabsThunks — openFile", () => {
     expect(state.tabs.activeTabId).toBe(tab?.id);
   });
 
+  it("opens Pi read-file references as read-only task-cockpit preview tabs", async () => {
+    mockReadFile.mockResolvedValue("export const value = 1;\n");
+    const store = createStore();
+    store.dispatch(workspaceLoaded(WS));
+    const path =
+      "/Users/example/Library/Application Support/com.pivan.app/worktrees/repohub-gui/t755/src/App.tsx";
+
+    await store.dispatch(openFile({ path, source: "task-cockpit" }));
+
+    const state = store.getState() as RootState;
+    const tab = state.tabs.byId[`task-cockpit:${path}`];
+    expect(tab).toBeDefined();
+    expect(tab?.kind).toBe("task-artifact");
+    expect(tab?.content).toBe("export const value = 1;\n");
+    expect(tab?.isReadOnly).toBe(true);
+    expect(tab?.isDirty).toBe(false);
+    expect(state.recents.entries).toHaveLength(0);
+    expect(mockReadFile).toHaveBeenCalledWith(path);
+    expect(mockOpenDefault).not.toHaveBeenCalled();
+  });
+
   it("opens JSON files internally with JSON language", async () => {
     mockReadFile.mockResolvedValue('{"ok": true}\n');
     const store = createStore();

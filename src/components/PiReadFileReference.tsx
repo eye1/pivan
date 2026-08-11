@@ -14,7 +14,7 @@ export function PiReadFileReference({ filePath, meta }: PiReadFileReferenceProps
       <button
         type="button"
         className="secondary-button compact-button pi-read-open-button"
-        onClick={() => void dispatch(openFile({ path: filePath, source: "project" }))}
+        onClick={() => void dispatch(openFile({ path: filePath, source: "task-cockpit" }))}
       >
         Open read file
       </button>

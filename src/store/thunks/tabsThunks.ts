@@ -76,7 +76,7 @@ export const openFile = createAsyncThunk<
       isMarkdown: path.toLowerCase().endsWith(".md"),
       isImage,
       imageUrl: isImage ? await readWorkspaceAssetDataUrl(path) : null,
-      isReadOnly: isImage,
+      isReadOnly: isImage || source !== "project",
       kind: source === "project" ? "project-file" : "task-artifact",
     };
     dispatch(tabOpened(tab));

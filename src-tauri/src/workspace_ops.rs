@@ -353,7 +353,7 @@ fn preview_size_error(size: u64) -> String {
 
 pub(crate) fn read_workspace_file(path: String) -> Result<String, String> {
     let workspace_root = current_workspace_root()?;
-    let file_path = ensure_workspace_path(&workspace_root, &path)?;
+    let file_path = ensure_workspace_or_worktree_preview_path(&workspace_root, &path)?;
 
     if !file_path.is_file() {
         return Err(format!("Not a file: {}", file_path.display()));
@@ -370,7 +370,7 @@ pub(crate) fn read_workspace_file(path: String) -> Result<String, String> {
 
 pub(crate) fn read_workspace_asset_data_url(path: String) -> Result<String, String> {
     let workspace_root = current_workspace_root()?;
-    let file_path = ensure_workspace_path(&workspace_root, &path)?;
+    let file_path = ensure_workspace_or_worktree_preview_path(&workspace_root, &path)?;
 
     if !file_path.is_file() {
         return Err(format!("Not a file: {}", file_path.display()));
@@ -671,6 +671,32 @@ fn ensure_workspace_or_repository_path(
     workspace_root: &Path,
     requested_path: &str,
 ) -> Result<PathBuf, String> {
+    ensure_path_under_workspace_or_configured_root(
+        workspace_root,
+        requested_path,
+        pivan_repositories_root,
+        "Path is outside workspace and canonical repositories roots",
+    )
+}
+
+fn ensure_workspace_or_worktree_preview_path(
+    workspace_root: &Path,
+    requested_path: &str,
+) -> Result<PathBuf, String> {
+    ensure_path_under_workspace_or_configured_root(
+        workspace_root,
+        requested_path,
+        pivan_worktrees_root,
+        "Path is outside workspace and Pivan worktree roots",
+    )
+}
+
+fn ensure_path_under_workspace_or_configured_root(
+    workspace_root: &Path,
+    requested_path: &str,
+    configured_root: fn() -> Option<PathBuf>,
+    outside_error: &str,
+) -> Result<PathBuf, String> {
     let normalized = normalize_workspace_candidate(workspace_root, requested_path);
     let canonical = normalized
         .canonicalize()
@@ -682,16 +708,13 @@ fn ensure_workspace_or_repository_path(
             err
         )
     })?;
-    let in_repositories_root = pivan_repositories_root()
+    let in_configured_root = configured_root()
         .and_then(|root| root.canonicalize().ok())
         .is_some_and(|root| canonical.starts_with(root));
-    if canonical.starts_with(canonical_workspace) || in_repositories_root {
+    if canonical.starts_with(canonical_workspace) || in_configured_root {
         return Ok(canonical);
     }
-    Err(format!(
-        "Path is outside workspace and canonical repositories roots: {}",
-        normalized.display()
-    ))
+    Err(format!("{}: {}", outside_error, normalized.display()))
 }
 
 pub(crate) fn ensure_workspace_path_allow_missing(
@@ -2156,6 +2179,87 @@ mod tests {
             normalize_workspace_candidate(workspace, "/tmp/file.txt"),
             PathBuf::from("/tmp/file.txt")
         );
+    }
+
+    #[test]
+    fn test_preview_path_allows_pivan_worktree_and_rejects_unrelated_external_path() {
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        let external = tempfile::tempdir().unwrap();
+        let worktrees_root = external.path().join("worktrees with spaces");
+        let worktree_file = worktrees_root.join("repohub-gui/t755/src/App.tsx");
+        fs::create_dir_all(worktree_file.parent().unwrap()).unwrap();
+        fs::write(&worktree_file, "export const value = 1;\n").unwrap();
+        let unrelated = external.path().join("unrelated/secret.txt");
+        fs::create_dir_all(unrelated.parent().unwrap()).unwrap();
+        fs::write(&unrelated, "not allowed\n").unwrap();
+        env::set_var("PIVAN_WORKTREE_ROOT", &worktrees_root);
+
+        assert_eq!(
+            ensure_workspace_or_worktree_preview_path(
+                workspace.path(),
+                &worktree_file.display().to_string(),
+            )
+            .unwrap(),
+            worktree_file.canonicalize().unwrap()
+        );
+        assert!(ensure_workspace_or_worktree_preview_path(
+            workspace.path(),
+            &unrelated.display().to_string(),
+        )
+        .is_err());
+        env::remove_var("PIVAN_WORKTREE_ROOT");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_preview_path_rejects_pivan_worktree_symlink_escape() {
+        use std::os::unix::fs::symlink;
+
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        let external = tempfile::tempdir().unwrap();
+        let worktrees_root = external.path().join("worktrees");
+        let worktree_dir = worktrees_root.join("repohub-gui/t755");
+        fs::create_dir_all(&worktree_dir).unwrap();
+        let outside = external.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        let outside_file = outside.join("secret.txt");
+        fs::write(&outside_file, "not allowed\n").unwrap();
+        let escape = worktree_dir.join("escape");
+        symlink(&outside, &escape).unwrap();
+        env::set_var("PIVAN_WORKTREE_ROOT", &worktrees_root);
+
+        let result = ensure_workspace_or_worktree_preview_path(
+            workspace.path(),
+            &escape.join("secret.txt").display().to_string(),
+        );
+
+        assert!(result.is_err());
+        env::remove_var("PIVAN_WORKTREE_ROOT");
+    }
+
+    #[test]
+    fn test_read_workspace_file_allows_pivan_worktree_preview() {
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        let external = tempfile::tempdir().unwrap();
+        let worktrees_root = external.path().join("worktrees");
+        let worktree_file = worktrees_root.join("repohub-gui/t755/src/App.tsx");
+        fs::create_dir_all(worktree_file.parent().unwrap()).unwrap();
+        fs::write(&worktree_file, "export const value = 1;\n").unwrap();
+        create_current_harness_root(workspace.path());
+        let workspace_root = workspace.path().canonicalize().unwrap();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &workspace_root);
+        env::set_var("PIVAN_WORKTREE_ROOT", &worktrees_root);
+        set_runtime_workspace_root(workspace_root);
+
+        let content = read_workspace_file(worktree_file.display().to_string()).unwrap();
+
+        assert_eq!(content, "export const value = 1;\n");
+        env::remove_var("PIVAN_WORKSPACE_ROOT");
+        env::remove_var("PIVAN_WORKTREE_ROOT");
+        clear_runtime_workspace_root();
     }
 
     #[test]

@@ -12,7 +12,7 @@ vi.mock("../store/thunks/tabsThunks", () => ({
 const openFileMock = vi.mocked(openFile);
 
 describe("PiReadFileReference", () => {
-  it("renders path/meta and dispatches project-source openFile", () => {
+  it("renders path/meta and dispatches read-only cockpit-source openFile", () => {
     const store = createTestStore();
     const dispatchSpy = vi.spyOn(store, "dispatch");
     renderWithProviders(<PiReadFileReference filePath="/workspace/src/App.tsx" meta="12 lines" />, {
@@ -26,11 +26,11 @@ describe("PiReadFileReference", () => {
 
     expect(openFileMock).toHaveBeenCalledWith({
       path: "/workspace/src/App.tsx",
-      source: "project",
+      source: "task-cockpit",
     });
     expect(dispatchSpy).toHaveBeenCalledWith({
       type: "tabs/openFile",
-      payload: { path: "/workspace/src/App.tsx", source: "project" },
+      payload: { path: "/workspace/src/App.tsx", source: "task-cockpit" },
     });
   });
 
