@@ -294,6 +294,11 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       undefined,
       {
         sessionPath: "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
+        sessionContext: {
+          taskPath: "/ws/epics/E0007-repohub-gui/T207-kanban-cockpit-open-resume-fixes",
+          epicId: "E0007",
+          epicPath: "/ws/epics/E0007-repohub-gui",
+        },
       },
     );
     const [, prompt] = vi.mocked(piRpcSendInput).mock.calls[0];

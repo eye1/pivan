@@ -708,6 +708,7 @@ fn pi_rpc_start_session_inner<R: Runtime>(
     session_id: String,
     session_prompt: Option<String>,
     session_path: Option<String>,
+    session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -719,6 +720,7 @@ fn pi_rpc_start_session_inner<R: Runtime>(
         &session_id,
         session_prompt.as_deref(),
         session_path.as_deref(),
+        session_context,
         app,
         state.0.clone(),
         numeric_id,
@@ -731,10 +733,27 @@ fn pi_rpc_start_session(
     session_id: String,
     session_prompt: Option<String>,
     session_path: Option<String>,
+    session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
-    pi_rpc_start_session_inner(session_id, session_prompt, session_path, app, state)
+    pi_rpc_start_session_inner(
+        session_id,
+        session_prompt,
+        session_path,
+        session_context,
+        app,
+        state,
+    )
+}
+
+#[tauri::command]
+fn pi_rpc_update_session_shell_context(
+    session_id: String,
+    session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    pi_rpc_ops::update_pi_rpc_shell_context(&session_id, session_context, &state.0)
 }
 
 #[tauri::command]
@@ -1051,6 +1070,7 @@ pub fn run() {
             request_remote_ci_monitor_run,
             stop_remote_ci_monitor_scheduler,
             pi_rpc_start_session,
+            pi_rpc_update_session_shell_context,
             pi_rpc_build_kanban_session_path,
             pi_rpc_get_available_models_snapshot,
             pi_rpc_get_settings_snapshot,
@@ -1274,11 +1294,13 @@ mod tests {
             .unwrap();
 
         let stdin = child.stdin.take().unwrap();
-        app.state::<RpcGlobalState>()
-            .0
-            .lock()
-            .unwrap()
-            .insert(session_id.to_string(), PiRpcSessionHandle { stdin });
+        app.state::<RpcGlobalState>().0.lock().unwrap().insert(
+            session_id.to_string(),
+            PiRpcSessionHandle {
+                stdin,
+                shell_context_path: None,
+            },
+        );
 
         CaptureSession {
             _dir: dir,
@@ -1568,14 +1590,17 @@ mod tests {
     fn pi_rpc_start_session_registers_rpc_session_and_sends_initial_prompt() {
         let _env = env_guard();
         let dir = tempfile::tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
         let bin_dir = dir.path().join("bin");
         std::fs::create_dir_all(&bin_dir).unwrap();
         let fake_pi = bin_dir.join("pi");
         let capture_path = dir.path().join("prompt.jsonl");
+        let env_capture_path = dir.path().join("shell-context.txt");
         std::fs::write(
             &fake_pi,
             format!(
-                "#!/usr/bin/env python3\nimport os, pathlib, sys\npathlib.Path({:?}).write_bytes(sys.stdin.buffer.read())\n",
+                "#!/usr/bin/env python3\nimport os, pathlib, sys\nbash_env = os.environ.get('BASH_ENV', '')\ncontext = pathlib.Path(bash_env).read_text() if bash_env else ''\npathlib.Path({:?}).write_text(bash_env + '\\n---\\n' + context)\npathlib.Path({:?}).write_bytes(sys.stdin.buffer.read())\n",
+                env_capture_path.to_string_lossy(),
                 capture_path.to_string_lossy()
             ),
         )
@@ -1600,6 +1625,7 @@ mod tests {
         let numeric_id = pi_rpc_start_session_inner(
             "s-start".to_string(),
             Some("hello from start".to_string()),
+            None,
             None,
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
@@ -1638,6 +1664,10 @@ mod tests {
             first_line,
             serde_json::json!({"type":"prompt","message":"hello from start"})
         );
+        let shell_context = std::fs::read_to_string(&env_capture_path).unwrap();
+        assert!(shell_context.contains("pi-rpc-shell-contexts"));
+        assert!(shell_context.contains("export PIVAN_WORKSPACE_ROOT='"));
+        assert!(shell_context.contains("unset PIVAN_TASK_PATH"));
         assert!(!app.state::<SessionIdState>().has_rpc_session(numeric_id));
     }
 

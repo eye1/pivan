@@ -37,6 +37,7 @@ import {
   deriveSingleCardDispatcherEligibility,
 } from "../../lib/kanbanScheduler";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../../promptTemplates/kanbanDispatcherPrompt";
+import { buildTaskPiRpcShellContext } from "../../lib/piRpcShellContext";
 import {
   piRpcBuildKanbanSessionPath,
   piRpcLoadSessionActivity,
@@ -309,6 +310,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
       dispatch(sessionConnecting(rpcSessionId));
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
         sessionPath: deterministicSessionPath,
+        sessionContext: buildTaskPiRpcShellContext(task),
       });
       await piRpcSendRawAndWaitForResponse(
         rpcSessionId,
@@ -539,7 +541,9 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       const resumeInput = "resume work";
 
       dispatch(sessionConnecting(rpcSessionId));
-      const cockpitSessionId = await piRpcStartSession(rpcSessionId);
+      const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
+        sessionContext: buildTaskPiRpcShellContext(task),
+      });
       const history = await piRpcLoadSessionActivity(sessionPath);
       const autoPromptDecision = deriveKanbanResumeAutoPromptDecision(history.entries);
       dispatch(activityLoaded({ sessionId: rpcSessionId, entries: history.entries }));

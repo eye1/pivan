@@ -13,16 +13,22 @@ import { diffPayloadIdentity } from "../lib/diffRecords";
 import { createTestStore, makeWorkspaceSummary } from "./factories";
 import type { RootState } from "../store/store";
 
-const { mockScan, mockReadFile, mockReadAssetDataUrl } = vi.hoisted(() => ({
+const { mockScan, mockReadFile, mockReadAssetDataUrl, mockUpdateShellContext } = vi.hoisted(() => ({
   mockScan: vi.fn(),
   mockReadFile: vi.fn(),
   mockReadAssetDataUrl: vi.fn(),
+  mockUpdateShellContext: vi.fn(),
 }));
 
 vi.mock("../services/workspace", () => ({
   scanCurrentWorkspace: () => mockScan(),
   readWorkspaceFile: (path: string) => mockReadFile(path),
   readWorkspaceAssetDataUrl: (path: string) => mockReadAssetDataUrl(path),
+}));
+
+vi.mock("../services/piRpc", () => ({
+  piRpcUpdateSessionShellContext: (sessionId: string, context: unknown) =>
+    mockUpdateShellContext(sessionId, context),
 }));
 
 const TASK_PATH = "/ws/epics/E0001-test-epic/T001-test-task";
@@ -69,7 +75,10 @@ function createHarnessStore() {
 
 function setupLivePiRpcSession(store: ReturnType<typeof createHarnessStore>, sessionId: number) {
   store.dispatch({ type: "sessions/sessionCreated", payload: sessionId });
-  store.dispatch({ type: "harness/piRpcSessionRegistered", payload: sessionId });
+  store.dispatch({
+    type: "harness/piRpcSessionRegistered",
+    payload: { cockpitSessionId: sessionId, rpcSessionId: `rpc-${sessionId}` },
+  });
   store.dispatch({ type: "harness/liveSessionChanged", payload: sessionId });
 }
 
@@ -88,6 +97,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     vi.clearAllMocks();
     mockScan.mockResolvedValue(WS);
     mockReadFile.mockResolvedValue("# Test checklist\n\n- [ ] item");
+    mockUpdateShellContext.mockResolvedValue(undefined);
     mockReadAssetDataUrl.mockResolvedValue("data:image/png;base64,refreshed");
   });
 
@@ -107,6 +117,11 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.cockpitPlanContent).toContain("# Test checklist");
     expect(state.sessions.byId[1]?.cockpitTechSpecPath).toBe(`${TASK_PATH}/tech-spec.md`);
     expect(state.sessions.byId[1]?.cockpitTechSpecContent).toContain("# Test checklist");
+    expect(mockUpdateShellContext).toHaveBeenCalledWith("rpc-1", {
+      taskPath: TASK_PATH,
+      epicId: "E0001",
+      epicPath: "/ws/epics/E0001-test-epic",
+    });
     expect(state.uiPrefs.cockpitVisible).toBe(false);
   });
 

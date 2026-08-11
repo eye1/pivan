@@ -13,6 +13,7 @@ import {
   buildEpicAssistantPiSessionName,
 } from "../lib/newPiSessionModes";
 import { buildWorkspaceEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
+import { buildEpicPiRpcShellContext } from "../lib/piRpcShellContext";
 import { buildRemoteCiRepairPrompt } from "../promptTemplates/remoteCiRepairPrompt";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../promptTemplates/harnessSyncRepairPrompt";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../promptTemplates/localHarnessCheckRepairPrompt";
@@ -135,6 +136,7 @@ export function useEditorPiSessionLaunchActions({
           label: buildEpicAssistantPiSessionLabel(epic),
           sessionName: buildEpicAssistantPiSessionName(epic),
           initialPrompt,
+          shellContext: buildEpicPiRpcShellContext(epic),
         });
         return;
       }

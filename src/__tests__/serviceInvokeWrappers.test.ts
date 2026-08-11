@@ -45,6 +45,7 @@ import {
   piRpcSendAbort,
   piRpcSendRaw,
   piRpcCloseSession,
+  piRpcUpdateSessionShellContext,
 } from "../services/piRpc";
 
 const { mockInvoke, mockDialogOpen } = vi.hoisted(() => ({
@@ -325,6 +326,7 @@ describe("service invoke wrappers", () => {
       sessionId: "sid-1",
       sessionPrompt: "hello",
       sessionPath: null,
+      sessionContext: null,
     });
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "pi_rpc_build_kanban_session_path", {
       taskPath: "/ws/epics/E0007-demo/T001-demo",
@@ -350,6 +352,25 @@ describe("service invoke wrappers", () => {
     expect(mockInvoke).toHaveBeenNthCalledWith(9, "pi_rpc_close_session", { sessionId: "sid-1" });
   });
 
+  it("updates pi-rpc shell context with allowlisted session facts", async () => {
+    mockInvoke.mockResolvedValueOnce(undefined);
+
+    await expect(
+      piRpcUpdateSessionShellContext("sid-1", {
+        taskPath: "/ws/epics/E0007-demo/T001-demo",
+        epicId: "E0007",
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_update_session_shell_context", {
+      sessionId: "sid-1",
+      sessionContext: {
+        taskPath: "/ws/epics/E0007-demo/T001-demo",
+        epicId: "E0007",
+      },
+    });
+  });
+
   it("normalizes missing pi-rpc session prompt to null", async () => {
     mockInvoke.mockResolvedValueOnce(9);
 
@@ -359,6 +380,7 @@ describe("service invoke wrappers", () => {
       sessionId: "sid-2",
       sessionPrompt: null,
       sessionPath: null,
+      sessionContext: null,
     });
   });
 });

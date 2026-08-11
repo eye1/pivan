@@ -63,6 +63,7 @@ Detailed boundaries and file tables live in [`agent-codebase-guide.md`](agent-co
 ## Runtime guardrails to keep in mind
 
 - The supported agent runtime is Pi RPC plus file watcher plus native git operations.
+- Pi RPC Bash tool calls receive reusable Pivan shell context through the session environment: root variables are always exported, and task/epic/repo variables such as `PIVAN_TASK_PATH`, `PIVAN_EPIC_PATH`, `PIVAN_REPO_NAME`, and `PIVAN_REPO_PATH` are exported only when the GUI safely knows them. Agents should quote these expansions instead of repeatedly re-declaring shell-local task/repo variables; unknown facts are intentionally unset rather than guessed.
 - Pi readiness keeps model catalog availability separate from local provider authentication: automatic checks may call `pi auth check --json --no-refresh` for one unambiguous configured target, but must never request credential output or infer auth readiness from catalog size.
 - Do not reintroduce embedded PTY/xterm terminal support, local HTTP harness event ingestion, `.repohub-gui-bridge*.json`, `rh-gui-emit`, or `RH_GUI_TERMINAL_SESSION_ID` paths. See [`integration-event-sources.md`](integration-event-sources.md#unsupported-runtime-paths).
 - Harness/native events write domain/session facts only. User gestures own UI intent such as selected task, active tab, cockpit visibility, and live session. See A13/A14/A15 in [`state-architecture.md`](state-architecture.md).

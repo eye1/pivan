@@ -132,10 +132,29 @@ pub(crate) struct PiRpcDiffPayload {
     pub(crate) hunks: Vec<PiRpcEditHunk>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PiRpcShellContextInput {
+    pub(crate) task_path: Option<String>,
+    pub(crate) epic_id: Option<String>,
+    pub(crate) epic_path: Option<String>,
+    pub(crate) repo_name: Option<String>,
+    pub(crate) repo_path: Option<String>,
+}
+
 /// A handle to a running pi RPC session. Stores stdin for command writing.
 /// The stdout reader runs in a background event loop thread.
 pub(crate) struct PiRpcSessionHandle {
     pub(crate) stdin: ChildStdin,
+    pub(crate) shell_context_path: Option<PathBuf>,
+}
+
+impl Drop for PiRpcSessionHandle {
+    fn drop(&mut self) {
+        if let Some(path) = &self.shell_context_path {
+            let _ = fs::remove_file(path);
+        }
+    }
 }
 
 impl PiRpcSessionHandle {
@@ -1364,6 +1383,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
     session_file_path: Option<&str>,
+    shell_context: Option<PiRpcShellContextInput>,
     app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
@@ -1384,6 +1404,14 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
 
     let repositories_root = pivan_repositories_root();
     let worktree_root = pivan_worktree_root();
+    let shell_context_path = materialize_pi_rpc_shell_context(
+        session_id,
+        numeric_id,
+        &workspace_root,
+        &repositories_root,
+        &worktree_root,
+        &shell_context,
+    )?;
 
     let mut full_args = pi_command.args_prefix.clone();
     full_args.extend(command_args);
@@ -1395,6 +1423,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         .env("PIVAN_WORKSPACE_ROOT", &workspace_root)
         .env("PIVAN_REPOSITORIES_ROOT", &repositories_root)
         .env("PIVAN_WORKTREE_ROOT", &worktree_root)
+        .env("BASH_ENV", &shell_context_path)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1412,6 +1441,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         app_handle,
         state,
         numeric_id,
+        Some(shell_context_path),
     )?;
     Ok(())
 }
@@ -1472,6 +1502,155 @@ fn pivan_worktree_root() -> PathBuf {
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| pivan_app_support_root().join("worktrees"))
+}
+
+fn materialize_pi_rpc_shell_context(
+    session_id: &str,
+    numeric_id: u32,
+    workspace_root: &Path,
+    repositories_root: &Path,
+    worktree_root: &Path,
+    context: &Option<PiRpcShellContextInput>,
+) -> Result<PathBuf, String> {
+    let context_dir = pivan_app_support_root().join("pi-rpc-shell-contexts");
+    fs::create_dir_all(&context_dir).map_err(|error| {
+        format!(
+            "Failed to create Pi RPC shell-context directory {}: {error}",
+            context_dir.display()
+        )
+    })?;
+    let file_name = format!(
+        "{}-{}.sh",
+        numeric_id,
+        sanitize_session_file_segment(session_id)
+    );
+    let path = context_dir.join(file_name);
+    write_pi_rpc_shell_context_file(
+        &path,
+        workspace_root,
+        repositories_root,
+        worktree_root,
+        context,
+    )?;
+    Ok(path)
+}
+
+pub(crate) fn update_pi_rpc_shell_context(
+    session_id: &str,
+    context: Option<PiRpcShellContextInput>,
+    state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
+) -> Result<(), String> {
+    let path = {
+        let sessions = state
+            .lock()
+            .map_err(|error| format!("Lock error: {error}"))?;
+        sessions
+            .get(session_id)
+            .and_then(|handle| handle.shell_context_path.clone())
+            .ok_or_else(|| format!("Session {session_id} not found or has no shell context"))?
+    };
+
+    let workspace_root = current_workspace_root()?;
+    let repositories_root = pivan_repositories_root();
+    let worktree_root = pivan_worktree_root();
+    write_pi_rpc_shell_context_file(
+        &path,
+        &workspace_root,
+        &repositories_root,
+        &worktree_root,
+        &context,
+    )
+}
+
+fn write_pi_rpc_shell_context_file(
+    path: &Path,
+    workspace_root: &Path,
+    repositories_root: &Path,
+    worktree_root: &Path,
+    context: &Option<PiRpcShellContextInput>,
+) -> Result<(), String> {
+    let content = render_pi_rpc_shell_context(
+        workspace_root,
+        repositories_root,
+        worktree_root,
+        context.as_ref(),
+    );
+    fs::write(path, content).map_err(|error| {
+        format!(
+            "Failed to write Pi RPC shell context {}: {error}",
+            path.display()
+        )
+    })
+}
+
+fn render_pi_rpc_shell_context(
+    workspace_root: &Path,
+    repositories_root: &Path,
+    worktree_root: &Path,
+    context: Option<&PiRpcShellContextInput>,
+) -> String {
+    let mut lines = vec![
+        "# Generated by Pivan for Pi RPC Bash tool calls. Do not edit.".to_string(),
+        "# Contains only allowlisted, non-secret Pivan session facts.".to_string(),
+    ];
+    push_shell_export(&mut lines, "PIVAN_WORKSPACE_ROOT", workspace_root);
+    push_shell_export(&mut lines, "PIVAN_REPOSITORIES_ROOT", repositories_root);
+    push_shell_export(&mut lines, "PIVAN_WORKTREE_ROOT", worktree_root);
+
+    let optional_values = [
+        (
+            "PIVAN_TASK_PATH",
+            context.and_then(|value| value.task_path.as_deref()),
+        ),
+        (
+            "PIVAN_EPIC_ID",
+            context.and_then(|value| value.epic_id.as_deref()),
+        ),
+        (
+            "PIVAN_EPIC_PATH",
+            context.and_then(|value| value.epic_path.as_deref()),
+        ),
+        (
+            "PIVAN_REPO_NAME",
+            context.and_then(|value| value.repo_name.as_deref()),
+        ),
+        (
+            "PIVAN_REPO_PATH",
+            context.and_then(|value| value.repo_path.as_deref()),
+        ),
+    ];
+    for (name, value) in optional_values {
+        match clean_shell_value(value) {
+            Some(cleaned) => push_shell_export_value(&mut lines, name, cleaned),
+            None => lines.push(format!("unset {name}")),
+        }
+    }
+
+    lines.push(String::new());
+    lines.join("\n")
+}
+
+fn push_shell_export(lines: &mut Vec<String>, name: &str, value: &Path) {
+    let lossy = value.to_string_lossy();
+    if let Some(cleaned) = clean_shell_value(Some(&lossy)) {
+        push_shell_export_value(lines, name, cleaned);
+    }
+}
+
+fn push_shell_export_value(lines: &mut Vec<String>, name: &str, value: &str) {
+    lines.push(format!("export {name}='{}'", shell_single_quote(value)));
+}
+
+fn clean_shell_value(value: Option<&str>) -> Option<&str> {
+    let value = value?.trim();
+    if value.is_empty() || value.contains('\0') || value.contains('\n') || value.contains('\r') {
+        return None;
+    }
+    Some(value)
+}
+
+fn shell_single_quote(value: &str) -> String {
+    value.replace('\'', "'\\''")
 }
 
 fn home_dir() -> String {
@@ -2528,12 +2707,13 @@ fn run_event_loop<R: Runtime>(
     app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
+    shell_context_path: Option<PathBuf>,
 ) -> Result<(), String> {
     let stdin = child.stdin.take().ok_or("Failed to capture pi stdin")?;
     let stdout = child.stdout.take().ok_or("Failed to capture pi stdout")?;
     let stderr = child.stderr.take().ok_or("Failed to capture pi stderr")?;
 
-    register_session_handle(session_id, &state, stdin)?;
+    register_session_handle(session_id, &state, stdin, shell_context_path)?;
 
     let sid = session_id.to_string();
     let emitter = EventLoopEmitter::new(app_handle, sid.clone(), numeric_id);
@@ -3145,11 +3325,18 @@ fn register_session_handle(
     session_id: &str,
     state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     stdin: ChildStdin,
+    shell_context_path: Option<PathBuf>,
 ) -> Result<(), String> {
     let mut sessions = state
         .lock()
         .map_err(|error| format!("Lock error: {error}"))?;
-    sessions.insert(session_id.to_string(), PiRpcSessionHandle { stdin });
+    sessions.insert(
+        session_id.to_string(),
+        PiRpcSessionHandle {
+            stdin,
+            shell_context_path,
+        },
+    );
     Ok(())
 }
 
@@ -3346,7 +3533,10 @@ mod tests {
 
         let result = {
             let stdin = child.stdin.take().unwrap();
-            let mut handle = PiRpcSessionHandle { stdin };
+            let mut handle = PiRpcSessionHandle {
+                stdin,
+                shell_context_path: None,
+            };
             f(&mut handle)
         };
 
@@ -3374,6 +3564,31 @@ mod tests {
                 "/pivan/guard.ts".to_string(),
             ]
         );
+    }
+
+    #[test]
+    fn pi_rpc_shell_context_exports_roots_and_known_task_facts_only() {
+        let content = render_pi_rpc_shell_context(
+            Path::new("/workspace root"),
+            Path::new("/repos root"),
+            Path::new("/worktrees root"),
+            Some(&PiRpcShellContextInput {
+                task_path: Some("/workspace root/epics/E0007-demo/T001-task".to_string()),
+                epic_id: Some("E0007".to_string()),
+                epic_path: Some("/workspace root/epics/E0007-demo".to_string()),
+                repo_name: Some("repo's-name".to_string()),
+                repo_path: Some("bad\npath".to_string()),
+            }),
+        );
+
+        assert!(content.contains("export PIVAN_WORKSPACE_ROOT='/workspace root'"));
+        assert!(
+            content.contains("export PIVAN_TASK_PATH='/workspace root/epics/E0007-demo/T001-task'")
+        );
+        assert!(content.contains("export PIVAN_EPIC_ID='E0007'"));
+        assert!(content.contains("export PIVAN_REPO_NAME='repo'\\''s-name'"));
+        assert!(content.contains("unset PIVAN_REPO_PATH"));
+        assert!(!content.contains("bad\npath"));
     }
 
     #[test]
@@ -4394,7 +4609,10 @@ mod tests {
 
         {
             let stdin = child.stdin.take().unwrap();
-            let mut handle = PiRpcSessionHandle { stdin };
+            let mut handle = PiRpcSessionHandle {
+                stdin,
+                shell_context_path: None,
+            };
             assert!(handle
                 .send_raw("not json")
                 .unwrap_err()

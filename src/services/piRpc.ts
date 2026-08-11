@@ -13,15 +13,34 @@ import type {
 } from "../types/piRpc";
 import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
 
+export type PiRpcShellContext = {
+  taskPath?: string | null;
+  epicId?: string | null;
+  epicPath?: string | null;
+  repoName?: string | null;
+  repoPath?: string | null;
+};
+
 export function piRpcStartSession(
   sessionId: string,
   sessionPrompt?: string,
-  options?: { sessionPath?: string | null },
+  options?: { sessionPath?: string | null; sessionContext?: PiRpcShellContext | null },
 ): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
     sessionId,
     sessionPrompt: sessionPrompt ?? null,
     sessionPath: options?.sessionPath ?? null,
+    sessionContext: options?.sessionContext ?? null,
+  });
+}
+
+export function piRpcUpdateSessionShellContext(
+  sessionId: string,
+  sessionContext?: PiRpcShellContext | null,
+): Promise<void> {
+  return invoke<void>("pi_rpc_update_session_shell_context", {
+    sessionId,
+    sessionContext: sessionContext ?? null,
   });
 }
 

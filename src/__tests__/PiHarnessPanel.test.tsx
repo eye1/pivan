@@ -109,6 +109,7 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendAbort: (...args: unknown[]) => mockSendAbort(...args),
   piRpcSendRaw: (...args: unknown[]) => mockSendRaw(...args),
   piRpcLoadSessionActivity: (...args: unknown[]) => mockLoadSessionActivity(...args),
+  piRpcUpdateSessionShellContext: vi.fn(async () => undefined),
   piRpcHydrateActivityEntry: (...args: unknown[]) => mockHydrateActivityEntry(...args),
 }));
 

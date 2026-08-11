@@ -6,6 +6,14 @@ set -o pipefail
 
 cd "$(dirname "$0")/.."
 
+# GUI Pi RPC sessions intentionally export reusable Pivan shell context for
+# ordinary Bash tool calls. Local validation must remain checkout-isolated, so
+# scrub those session roots and the Bash hook once the repository root is fixed.
+unset PIVAN_WORKSPACE_ROOT
+unset PIVAN_WORKTREE_ROOT
+unset PIVAN_REPOSITORIES_ROOT
+unset BASH_ENV
+
 UDEPS_TOOLCHAIN="${UDEPS_TOOLCHAIN:-nightly-2026-06-06}"
 TIER="final"
 

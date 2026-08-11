@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
+import type { PiRpcShellContext } from "../services/piRpc";
 import type { PiSessionTabView as PiSessionModelTabView } from "../lib/piSessionShellModel";
 import type { PiResumeSessionSummary } from "../types/piRpc";
 
@@ -18,6 +19,7 @@ export interface PiSessionShellContextValue {
     label?: string;
     sessionName?: string;
     initialPrompt?: string;
+    shellContext?: PiRpcShellContext | null;
     openResumePicker?: boolean;
     resumeSession?: PiResumeSessionSummary;
   }) => string | null;

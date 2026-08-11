@@ -7,6 +7,8 @@ import { diffRecordUpserted } from "../slices/diffRecordsSlice";
 import { taskRemembered, sessionCleared, cockpitContentLoaded } from "../slices/sessionsSlice";
 import { findTaskForPath, joinPath } from "../../parsers";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
+import { piRpcUpdateSessionShellContext } from "../../services/piRpc";
+import { buildTaskPiRpcShellContext } from "../../lib/piRpcShellContext";
 import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
@@ -130,8 +132,18 @@ export const processGuidedTaskCreationEvidence = createAsyncThunk<
   });
   if (!evidence) return;
 
+  const taskMatch = findTaskForPath(workspace, evidence.taskPath)?.task;
   dispatch(sessionCleared(payload.sessionId));
-  dispatch(taskRemembered({ sessionId: payload.sessionId, taskPath: evidence.taskPath }));
+  dispatch(
+    taskRemembered({
+      sessionId: payload.sessionId,
+      taskPath: taskMatch?.path ?? evidence.taskPath,
+    }),
+  );
+  void piRpcUpdateSessionShellContext(
+    payload.rpcSessionId,
+    taskMatch ? buildTaskPiRpcShellContext(taskMatch) : { taskPath: evidence.taskPath },
+  ).catch(() => {});
   await dispatch(loadCockpitContent({ sessionId: payload.sessionId }))
     .unwrap()
     .catch(() => {});
@@ -178,12 +190,22 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
 
     const taskMatch = findTaskForPath(workspaceSnapshot, taskPath);
     dispatch(sessionCleared(targetSessionId));
+    const rememberedTaskPath = taskMatch?.task.path ?? taskPath;
     dispatch(
       taskRemembered({
         sessionId: targetSessionId,
-        taskPath: taskMatch?.task.path ?? taskPath,
+        taskPath: rememberedTaskPath,
       }),
     );
+    const rpcSessionId = (getState() as RootState).harness.piRpcSessionIdByCockpitId?.[
+      targetSessionId
+    ];
+    if (rpcSessionId) {
+      void piRpcUpdateSessionShellContext(
+        rpcSessionId,
+        taskMatch ? buildTaskPiRpcShellContext(taskMatch.task) : { taskPath: rememberedTaskPath },
+      ).catch(() => {});
+    }
     dispatch(taskActivated({ sessionId: targetSessionId }));
 
     await dispatch(loadCockpitContent({ sessionId: targetSessionId }))
