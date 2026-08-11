@@ -972,8 +972,8 @@ describe("TaskCockpitPane — with data", () => {
     expect(toolResultsWidget?.querySelector(".task-cockpit-tool-call")).toBeNull();
     expect(filesReadWidget?.querySelector(".cockpit-read-file-row")).toBeNull();
 
-    // Skills & commands read and Failed tool calls should still render
-    expect(screen.getByText("Skills & commands read")).toBeTruthy();
+    // Context files read and Failed tool calls should still render
+    expect(screen.getByText("Context files read")).toBeTruthy();
     expect(screen.getByText("Failed tool calls")).toBeTruthy();
   });
 
@@ -1389,7 +1389,7 @@ describe("TaskCockpitPane — with data", () => {
       "Largest tool results",
       "Failed tool calls",
     ]);
-    expect(readHeadings).toEqual(["Largest files read", "Skills & commands read"]);
+    expect(readHeadings).toEqual(["Largest files read", "Context files read"]);
   });
 
   it("opens Largest files read name/path text through the normal project file tab path", async () => {
@@ -1472,7 +1472,7 @@ describe("TaskCockpitPane — with data", () => {
     );
   });
 
-  it("opens Skills & commands read name/path text through the normal project file tab path", async () => {
+  it("opens Context files read name/path text through the normal project file tab path", async () => {
     const { store } = renderCockpit({
       workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
       harness: {
@@ -1538,6 +1538,76 @@ describe("TaskCockpitPane — with data", () => {
       expect.arrayContaining([
         expect.objectContaining({
           path: "/ws/.agents/commands/rh-task-state.md",
+          kind: "project-file",
+        }),
+      ]),
+    );
+  });
+
+  it("renders Pivan context file reads and opens them through the normal project file tab path", async () => {
+    const pivanPlanPath = "/ws/epics/E0007-repohub-gui/T744-context/plan.md";
+    const { store } = renderCockpit({
+      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              {
+                type: "tool-use",
+                id: "read-pivan-plan",
+                name: "read",
+                input: { path: pivanPlanPath },
+                ts: 1000,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "read-pivan-plan",
+                toolName: "read",
+                filePath: pivanPlanPath,
+                content: "# Plan",
+                isError: false,
+                readSize: { lines: 1, chars: 6, bytes: 6, label: "1 line · 6 chars" },
+                ts: 1001,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    const skillsWidget = document.querySelector(".task-cockpit-skills-widget") as HTMLElement;
+    const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
+    expect(within(skillsWidget).getByText("plan.md")).toBeTruthy();
+    expect(within(skillsWidget).getByText("pivan file")).toBeTruthy();
+    expect(largestFilesWidget?.textContent).not.toContain("plan.md");
+
+    fireEvent.click(within(skillsWidget).getByRole("button", { name: "Open plan.md" }));
+
+    await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith(pivanPlanPath));
+    expect(Object.values(store.getState().tabs.byId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: pivanPlanPath,
           kind: "project-file",
         }),
       ]),
@@ -1732,13 +1802,11 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Input")).toBeTruthy();
     expect(screen.getByText("Result")).toBeTruthy();
     expect(failedToolList?.textContent).toContain("npm test");
-    expect(screen.getByText("Skills & commands read")).toBeTruthy();
+    expect(screen.getByText("Context files read")).toBeTruthy();
     expect(screen.getByText("rh-gh-git")).toBeTruthy();
     expect(screen.getByText("rh-task-state")).toBeTruthy();
     expect(screen.getByText("AGENTS.md")).toBeTruthy();
-    expect(screen.getByLabelText("Skills and commands read totals").textContent).toContain(
-      "Total 18 B",
-    );
+    expect(screen.getByLabelText("Context files read totals").textContent).toContain("Total 18 B");
     const skillsWidgetText = document.querySelector(".task-cockpit-skills-widget")?.textContent;
     expect(skillsWidgetText).toContain("skill");
     expect(skillsWidgetText).toContain("command");

@@ -732,6 +732,23 @@ describe("deriveLargestExactFileReads", () => {
         readSize: { lines: 2, chars: 20, bytes: 4096, label: "2 lines · 20 chars · 4 KB" },
         ts: 2,
       },
+      {
+        type: "tool-use",
+        id: "pivan-plan",
+        name: "read",
+        input: { path: "/ws/epics/E0007-repohub-gui/T744-context/plan.md" },
+        ts: 2.5,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "pivan-plan",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/plan.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 3, chars: 30, bytes: 8192, label: "3 lines · 30 chars · 8 KB" },
+        ts: 2.75,
+      },
       { type: "tool-use", id: "ts", name: "read", input: { path: "/ws/src/App.tsx" }, ts: 3 },
       {
         type: "tool-result",

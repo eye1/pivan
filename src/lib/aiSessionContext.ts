@@ -33,7 +33,7 @@ interface ContextLoadSizeSummary {
 }
 
 interface ContextLoadSummary {
-  kind: "skill" | "command";
+  kind: "skill" | "command" | "pivan file";
   name: string;
   path: string;
   readCount: number;
@@ -114,6 +114,49 @@ function compactToolName(entry: Extract<PiRpcActivityEntry, { type: "compact" }>
   return entry.title;
 }
 
+const PIVAN_TASK_CONTEXT_FILES = new Set([
+  "checklist.md",
+  "trace.md",
+  "friction.md",
+  "plan.md",
+  "tech-spec.md",
+]);
+const PIVAN_EPIC_CONTEXT_FILES = new Set(["epic.md", "index.md"]);
+
+function isPivanEpicFolderName(part: string | undefined): boolean {
+  return Boolean(part && /^e\d{4}-.+/i.test(part));
+}
+
+function isPivanTaskFolderName(part: string | undefined): boolean {
+  return Boolean(part && /^t\d{3,}-.+/i.test(part));
+}
+
+function pivanContextLoadFromParts(
+  path: string,
+  parts: string[],
+  lowerParts: string[],
+  lastPart: string,
+  lastPartLower: string,
+): Pick<ContextLoadSummary, "kind" | "name" | "path"> | null {
+  const epicsIndex = lowerParts.lastIndexOf("epics");
+  if (epicsIndex === -1) return null;
+
+  const epicPart = parts[epicsIndex + 1];
+  if (!isPivanEpicFolderName(epicPart)) return null;
+
+  const isEpicFile = parts.length === epicsIndex + 3 && PIVAN_EPIC_CONTEXT_FILES.has(lastPartLower);
+  if (isEpicFile) return { kind: "pivan file", name: lastPart, path };
+
+  const taskPart = parts[epicsIndex + 2];
+  const isTaskFile =
+    parts.length === epicsIndex + 4 &&
+    isPivanTaskFolderName(taskPart) &&
+    PIVAN_TASK_CONTEXT_FILES.has(lastPartLower);
+  if (isTaskFile) return { kind: "pivan file", name: lastPart, path };
+
+  return null;
+}
+
 function contextLoadFromPath(
   path: string | null | undefined,
 ): Pick<ContextLoadSummary, "kind" | "name" | "path"> | null {
@@ -126,6 +169,9 @@ function contextLoadFromPath(
   if (lastPartLower === "agents.md") {
     return { kind: "skill", name: "AGENTS.md", path };
   }
+
+  const pivanLoad = pivanContextLoadFromParts(path, parts, lowerParts, lastPart, lastPartLower);
+  if (pivanLoad) return pivanLoad;
 
   const configRootIndex = Math.max(
     lowerParts.lastIndexOf(".agents"),
@@ -254,6 +300,10 @@ function addReadSize(size: ContextLoadSizeSummary, readSize?: ReadResultSizeMeta
   size.label = formatSizeSummary(size);
 }
 
+function contextLoadSummaryKey(load: Pick<ContextLoadSummary, "kind" | "name" | "path">): string {
+  return load.kind === "pivan file" ? `${load.kind}:${load.path}` : `${load.kind}:${load.name}`;
+}
+
 function addContextLoad(
   loads: Map<string, ContextLoadSummary>,
   countedReads: Set<string>,
@@ -268,7 +318,7 @@ function addContextLoad(
   if (countedReads.has(dedupKey)) return;
   countedReads.add(dedupKey);
 
-  const summaryKey = `${load.kind}:${load.name}`;
+  const summaryKey = contextLoadSummaryKey(load);
   const previous = loads.get(summaryKey);
   const size = { ...(previous?.size ?? emptySizeSummary()) };
   addReadSize(size, readSize);

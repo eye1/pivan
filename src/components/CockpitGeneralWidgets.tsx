@@ -417,17 +417,17 @@ export function CockpitGeneralWidgets({
           <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-context task-cockpit-skills-widget">
             <div className="cockpit-session-widget-header">
               <div>
-                <h3>Skills & commands read</h3>
+                <h3>Context files read</h3>
                 <p>
                   {contextLoads.length === 0
-                    ? "No skill, command, or core context files detected in read activity."
-                    : "Skills, slash-command docs, and core context files detected from read tool activity."}
+                    ? "No skill, command, or Pivan context files detected in read activity."
+                    : "Skills, slash-command docs, AGENTS.md, and Pivan task/epic files detected from read tool activity."}
                 </p>
               </div>
               {contextLoads.length > 0 ? (
                 <div
                   className="cockpit-session-widget-count-group"
-                  aria-label="Skills and commands read totals"
+                  aria-label="Context files read totals"
                 >
                   <span className="cockpit-session-widget-count">
                     {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
@@ -440,13 +440,13 @@ export function CockpitGeneralWidgets({
             </div>
             {contextLoads.length === 0 ? (
               <div className="cockpit-read-files-empty">
-                No skills, commands, or core context files read yet.
+                No skills, commands, or Pivan context files read yet.
               </div>
             ) : (
               <div className="task-cockpit-skill-list">
                 {contextLoads.map((load) => (
                   <article
-                    key={`${load.kind}:${load.name}`}
+                    key={`${load.kind}:${load.path}`}
                     className="task-cockpit-skill-row cockpit-read-file-row"
                   >
                     <button

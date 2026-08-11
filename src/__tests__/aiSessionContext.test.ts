@@ -194,6 +194,219 @@ describe("deriveAiSessionContext", () => {
     ).toBe(false);
   });
 
+  it("classifies canonical Pivan task and epic files as path-scoped context loads", () => {
+    const context = deriveAiSessionContext([
+      {
+        type: "tool-result",
+        toolUseId: "checklist",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/checklist.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 10, bytes: 10, label: "1 line · 10 chars" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "trace",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/trace.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 20, bytes: 20, label: "1 line · 20 chars" },
+        ts: 2,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "friction",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/friction.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 30, bytes: 30, label: "1 line · 30 chars" },
+        ts: 3,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "plan-1",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/plan.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 40, bytes: 40, label: "1 line · 40 chars" },
+        ts: 4,
+      },
+      {
+        type: "compact",
+        id: "tool-result:plan-1:5",
+        title: "Result: read",
+        originalType: "tool-result",
+        toolUseId: "plan-1",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/plan.md",
+        isError: false,
+        readSize: { lines: 1, chars: 40, bytes: 40, label: "1 line · 40 chars" },
+        ts: 5,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "plan-2",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T745-other/plan.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 50, bytes: 50, label: "1 line · 50 chars" },
+        ts: 6,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "tech-spec",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/tech-spec.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 60, bytes: 60, label: "1 line · 60 chars" },
+        ts: 7,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "epic",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/epic.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 70, bytes: 70, label: "1 line · 70 chars" },
+        ts: 8,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "index",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/INDEX.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 80, bytes: 80, label: "1 line · 80 chars" },
+        ts: 9,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "readme",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/README.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 90, bytes: 90, label: "1 line · 90 chars" },
+        ts: 10,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "content-plan",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/content/plan.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 100, bytes: 100, label: "1 line · 100 chars" },
+        ts: 11,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "failed-pivan",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/trace.md",
+        content: "missing",
+        isError: true,
+        ts: 12,
+      },
+    ]);
+
+    expect(context.contextLoads).toHaveLength(8);
+    expect(context.contextLoads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "pivan file", name: "checklist.md" }),
+        expect.objectContaining({ kind: "pivan file", name: "trace.md" }),
+        expect.objectContaining({ kind: "pivan file", name: "friction.md" }),
+        expect.objectContaining({ kind: "pivan file", name: "tech-spec.md" }),
+        expect.objectContaining({ kind: "pivan file", name: "epic.md" }),
+        expect.objectContaining({ kind: "pivan file", name: "INDEX.md" }),
+        expect.objectContaining({
+          kind: "pivan file",
+          name: "plan.md",
+          path: "/ws/epics/E0007-repohub-gui/T744-context/plan.md",
+          readCount: 1,
+          size: expect.objectContaining({ bytes: 40, label: "40 B" }),
+        }),
+        expect.objectContaining({
+          kind: "pivan file",
+          name: "plan.md",
+          path: "/ws/epics/E0007-repohub-gui/T745-other/plan.md",
+          readCount: 1,
+          size: expect.objectContaining({ bytes: 50, label: "50 B" }),
+        }),
+      ]),
+    );
+    expect(context.contextLoads.some((load) => load.path.endsWith("/README.md"))).toBe(false);
+    expect(context.contextLoads.some((load) => load.path.endsWith("/content/plan.md"))).toBe(false);
+    expect(context.markdownReads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "/ws/epics/E0007-repohub-gui/README.md" }),
+        expect.objectContaining({
+          path: "/ws/epics/E0007-repohub-gui/T744-context/content/plan.md",
+        }),
+      ]),
+    );
+  });
+
+  it("aggregates repeated Pivan file reads by concrete path", () => {
+    const context = deriveAiSessionContext([
+      {
+        type: "tool-result",
+        toolUseId: "plan-1",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/plan.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 10, bytes: 10, label: "1 line · 10 chars" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "plan-2",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/plan.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 2, chars: 20, bytes: 20, label: "2 lines · 20 chars" },
+        ts: 2,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "plan-other",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T745-other/plan.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 3, chars: 30, bytes: 30, label: "3 lines · 30 chars" },
+        ts: 3,
+      },
+    ]);
+
+    expect(context.contextLoads).toHaveLength(2);
+    expect(context.contextLoads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "/ws/epics/E0007-repohub-gui/T744-context/plan.md",
+          readCount: 2,
+          size: expect.objectContaining({ bytes: 30, label: "30 B" }),
+        }),
+        expect.objectContaining({
+          path: "/ws/epics/E0007-repohub-gui/T745-other/plan.md",
+          readCount: 1,
+          size: expect.objectContaining({ bytes: 30, label: "30 B" }),
+        }),
+      ]),
+    );
+  });
+
   it("aggregates exact read-size metadata across deduped context reads", () => {
     const context = deriveAiSessionContext([
       {
