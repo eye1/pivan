@@ -184,7 +184,7 @@ describe("ActivityFeed", () => {
     }));
 
     expect([...buildActivityFeedRenderPlan(log).hiddenStatusIndexes]).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 11,
     ]);
   });
 
@@ -381,7 +381,7 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("Pi low-level run ended; awaiting settlement");
   });
 
-  it("keeps actionable and unknown status rows visible", () => {
+  it("hides the proactive quiet check while keeping actionable and unknown statuses visible", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "status", status: "Operation aborted", ts: 1 },
       {
@@ -390,12 +390,20 @@ describe("ActivityFeed", () => {
           "Pi is quiet; checking RPC state. If it stays unresponsive, use Ctrl+C or Escape for manual recovery.",
         ts: 2,
       },
-      { type: "status", status: "Provider returned a new diagnostic status", ts: 3 },
+      {
+        type: "status",
+        status:
+          "Pi RPC did not answer quiet-session reconciliation; use Ctrl+C or Escape for manual recovery if it remains unresponsive.",
+        ts: 3,
+      },
+      { type: "status", status: "Provider returned a new diagnostic status", ts: 4 },
     ];
 
     const { container } = renderFeed(log, false);
 
     expect(container.textContent).toContain("Operation aborted");
+    expect(container.textContent).not.toContain("Pi is quiet; checking RPC state");
+    expect(container.textContent).toContain("Pi RPC did not answer quiet-session reconciliation");
     expect(container.textContent).toContain("manual recovery");
     expect(container.textContent).toContain("Provider returned a new diagnostic status");
   });

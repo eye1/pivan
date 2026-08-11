@@ -11,6 +11,9 @@ export interface ActivityFeedRenderPlan {
 const ACTIONABLE_STATUS_PATTERN =
   /\b(error|errors|failed|failure|failures|exception|denied|refused|abort|aborted|cancelled|canceled|interrupted|disconnected|unavailable|unresponsive|offline|stalled|blocked|needs-operator|guardrail|security|auth|authentication|authorization|prerequisite)\b|manual recovery|ctrl\+c|escape/i;
 
+const QUIET_RUN_RECONCILE_STATUS =
+  "pi is quiet; checking rpc state. if it stays unresponsive, use ctrl+c or escape for manual recovery.";
+
 const ROUTINE_EXACT_STATUSES = new Set([
   "connected",
   "idle",
@@ -22,6 +25,7 @@ const ROUTINE_EXACT_STATUSES = new Set([
   "compaction complete; awaiting pi settlement",
   "compaction complete; awaiting settlement",
   "compaction complete; retrying...",
+  QUIET_RUN_RECONCILE_STATUS,
 ]);
 
 const ROUTINE_STATUS_PATTERNS = [
@@ -40,10 +44,10 @@ const ROUTINE_STATUS_PATTERNS = [
 function shouldRenderStatusActivity(status: string): boolean {
   const trimmed = status.trim();
   if (!trimmed) return false;
-  if (ACTIONABLE_STATUS_PATTERN.test(trimmed)) return true;
 
   const normalized = trimmed.toLowerCase();
   if (ROUTINE_EXACT_STATUSES.has(normalized)) return false;
+  if (ACTIONABLE_STATUS_PATTERN.test(trimmed)) return true;
   if (ROUTINE_STATUS_PATTERNS.some((pattern) => pattern.test(trimmed))) return false;
 
   return true;
