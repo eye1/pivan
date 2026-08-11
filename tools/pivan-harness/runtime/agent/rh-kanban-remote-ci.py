@@ -545,10 +545,7 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
     rid = run_id(run)
     if rid is None:
         return []
-    try:
-        data = gh_json(["run", "view", str(rid), "--repo", f"{repository['owner']}/{repository['name']}", "--json", "jobs"])
-    except RuntimeError:
-        return []
+    data = gh_json(["run", "view", str(rid), "--repo", f"{repository['owner']}/{repository['name']}", "--json", "jobs"])
     jobs = data.get("jobs", []) if isinstance(data, dict) else []
     normalized = []
     required = set(required_checks)
@@ -567,11 +564,33 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
     return normalized
 
 
-def required_checks_passed(checks: list[dict[str, Any]], required_checks: list[str], run: dict[str, Any]) -> bool:
+def required_checks_passed(
+    checks: list[dict[str, Any]],
+    required_checks: list[str],
+    run: dict[str, Any],
+    *,
+    allow_missing_required_checks: bool = False,
+) -> bool:
+    if not run_terminal_success(run):
+        return False
     if not required_checks:
-        return run_terminal_success(run)
-    by_name = {check["name"]: str(check.get("conclusion") or "").lower() for check in checks}
-    return all(by_name.get(name) in SUCCESS_CONCLUSIONS for name in required_checks)
+        return True
+    required = set(required_checks)
+    seen: set[str] = set()
+    for check in checks:
+        name = str(check.get("name") or "")
+        if name not in required:
+            continue
+        seen.add(name)
+        conclusion = str(check.get("conclusion") or "").lower()
+        status = str(check.get("status") or "").lower()
+        if conclusion not in SUCCESS_CONCLUSIONS:
+            return False
+        if status in PENDING_STATUSES:
+            return False
+    if allow_missing_required_checks:
+        return True
+    return seen == required
 
 
 def base_sha_covered(repository: dict[str, Any], required_sha: str, head_sha: str) -> bool:
@@ -702,7 +721,18 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
         if not covered:
             continue
         checks = relevant_checks(request["repository"], run, request.get("requiredChecks") or [])
-        if run_terminal_success(run) and required_checks_passed(checks, request.get("requiredChecks") or [], run):
+        allow_missing_required_checks = bool(
+            request.get("kind") == "base"
+            and run_terminal_success(run)
+            and head_sha
+            and head_sha != request.get("requiredSha")
+        )
+        if required_checks_passed(
+            checks,
+            request.get("requiredChecks") or [],
+            run,
+            allow_missing_required_checks=allow_missing_required_checks,
+        ):
             observation = observation_from_run(request, run, checks)
             return "success-cleared", None, history_from_observation(request, observation)
         if run_terminal_failure(run):

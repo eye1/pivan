@@ -169,6 +169,7 @@ class TestOwnerDetection(unittest.TestCase):
             result = subprocess.run(
                 ["python3", str(SCRIPT), lock_path],
                 text=True, capture_output=True, check=False,
+                cwd=tmp,
                 env=env,
             )
             self.assertEqual(result.returncode, 0)
