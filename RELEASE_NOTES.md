@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.23
+**Current app version:** 0.1.24
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,373 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.24 — 2026-08-11
+
+### Added
+
+- T663 — Added a Kanban Velocity dialog that charts completed tasks by day or week, stacked by epic, with accessible details and fixed-range totals.
+  - Technical: derives completion timestamps from current successful Done task evidence in workspace summaries, preferring Kanban Done transitions before trace-heading fallback.
+  - Risk/Migration: additive workspace summary field only; no task-file migration required.
+
+- T682 — Added median lead-time markers and sample-quality details to the Kanban Velocity chart so operators can compare completion volume with delivery speed in the same view.
+  - Technical: uses existing full task creation timestamps and excludes date-only, missing, malformed, or inverted samples without changing completion bars.
+  - Risk/Migration: no automatic timestamp migration is added; the task-time selected-workspace audit found no date-only creation values to repair.
+
+- T689 — Added a balanced clean-code Agent Skill to new Pivan workspaces and made its read explicit before coding/refactoring or new-epic design.
+  - Technical: The scaffold-owned skill emphasizes separation of concerns, changeability, behavior evidence, security, observability, reversibility, and production ownership while keeping docs-only, mechanical, and ordinary existing-epic task creation paths conditional and exempt.
+  - Risk/Migration: Existing workspaces need the reviewed workspace alignment; normal operators receive the embedded baseline through a future released reinstall.
+
+- T702 — Added a Cockpit General widget that ranks completed tool calls by elapsed duration and regrouped General so tool-call widgets sit together apart from file/read widgets.
+  - Technical: preserves bounded completed-call duration metadata through activity compaction and excludes historical calls without reliable timing.
+  - Risk/Migration: existing sessions without duration metadata simply omit those historical calls from the new duration widget.
+
+- T705 — Added a delivery-engineering Agent Skill to new Pivan workspaces and made it an explicit companion to clean-code when forming new epics.
+  - Technical: The scaffold-owned skill covers small-batch flow, fast delivery feedback, reproducible automation, reversible and resilient change, software-supply-chain safety, versioned operational assets, and production learning while ordinary implementation uses Agent Skill discovery.
+  - Risk/Migration: Existing maintained workspaces need the linked alignment; normal operators receive the embedded baseline through a future released reinstall.
+
+- T711 — Added a compact read-only Cockpit General status row with live Pi session status, model, thinking level, context, turns, cost, and reliable elapsed activity time.
+  - Technical: shares the Pi session status snapshot with the Session tab while keeping General display-only.
+  - Risk/Migration: none.
+
+### Changed
+
+- T756 — Cut Pivan `0.1.24` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T660 — Decoupled scaffold-owned workspace files from workspace-mutable prompt and plugin seeds so local skills and prompt edits can survive scaffold checks.
+  - Technical: Adds an explicit scaffold ownership manifest, additive skill plugin registry validation, and selected-workspace prompt template loading for GUI-owned Pi prompts.
+  - Risk/Migration: Existing workspaces must receive the new `.agents/prompts/` seeds and `.agents/skills/plugins.json` alignment before using a released runtime that fails closed on missing prompt files.
+
+- T662 — JSONL files now open inside Pivan like JSON files when they are within the preview limit, and internal file/image previews refuse files larger than 2 MiB with an in-app error instead of loading oversized content.
+  - Risk/Migration: operators can still open unsupported file types with the system default app; oversized internal previews must be opened externally or reduced below the preview limit.
+
+- T665 — Expanded production-safe memory exports with redacted per-process and per-session summaries so high-memory multi-session reports can distinguish WebKit helpers from direct child-process cohorts without exposing prompt or transcript content.
+  - Technical: adds bounded process details and per-session activity distributions to the existing `pivan.memory-diagnostic.v1` export schema.
+  - Risk/Migration: none; existing export fields remain compatible and the new fields are additive.
+
+- T669 — App Settings now offers a single confirmed Reset workspace action that forgets the remembered selection without deleting workspace files, warns that active GUI Pi sessions will end, and restarts Pivan into startup setup.
+  - Technical: release builds now use only the persisted startup selection for workspace identity; `PIVAN_WORKSPACE_ROOT` remains a dev/test fallback after persisted selection.
+  - Risk/Migration: production launches without a remembered workspace return to startup setup instead of falling back to environment, cwd, executable ancestry, or a default home path.
+
+- T674 — Kanban task-run smoke prompts now require agents to inspect captured screenshots and record a concise visual analysis before claiming visual smoke evidence complete.
+  - Technical: preserves screenshot path/link, non-visual not-applicable, and capture-failure fallback rules while making path/link-only evidence insufficient.
+  - Risk/Migration: none.
+
+- T675 — Kept file-search interactions responsive on large workspaces by running recursive backend traversal on a blocking-safe job boundary and ignoring stale search completions after newer, hidden, disabled, or cleared queries.
+  - Technical: preserves the existing `search_workspace_files` command payload/result shape while strengthening latest-query frontend guards.
+  - Risk/Migration: none.
+
+- T677 — Made the Kanban Velocity dialog more compact and removed the redundant scroll hint while keeping the latest daily/weekly buckets visible by default.
+  - Technical: Tightens the ECharts viewport/layout so Weekly shows all buckets by default and Daily shows a larger latest-focused range.
+  - Risk/Migration: none.
+
+- T679 — Starts separating task completion from task-linked remote CI hygiene by adding a backward-compatible Kanban `remoteCi` metadata contract and terminal-policy support for registered pending remote CI.
+  - Technical: Existing Kanban records remain schemaVersion 1-compatible when `remoteCi` is absent; registered pending remote CI no longer counts as a terminal PR-check blocker after a PR is merged and other close gates pass.
+  - Risk/Migration: none for existing tasks that are not enrolled in remote CI monitoring.
+
+- T680 — GUI-started Pi sessions now load a Pivan-owned tool boundary guard that blocks broad home and macOS app-data/privacy-root filesystem calls before execution, while keeping normal workspace, repository, and task-worktree access available.
+  - Technical: The Pi RPC launcher keeps `--no-extensions` and explicitly loads only Pivan's bundled guard.
+  - Risk/Migration: Released installers or contributor rebuild/relaunch are required before existing apps receive the new runtime guard.
+
+- T681 — Added epic slug detail to Kanban Velocity chart legend and hover details while keeping the visible legend compact.
+  - Risk/Migration: none.
+
+- T683 — Refreshed the bundled workspace scaffold guidance so new Pivan workspaces point operators to app-managed startup setup, installed `pivan-harness` workflows, root task artifacts, and external canonical repository clones instead of obsolete workspace-local setup instructions.
+  - Technical: Preserves scaffold ownership roles: `AGENTS.md` and `docs/kanban-json-schema.md` remain scaffold-owned, `README.md` remains a workspace-mutable seed, and no scaffold `SETUP.md` is added.
+  - Risk/Migration: Existing installed builds keep their embedded scaffold until a future released reinstall; no release is part of this task.
+
+- T684 — Updated the Kanban Velocity dialog heading to "Velocity + Median Lead time" and removed the redundant description paragraph so both chart dimensions are visible in the title.
+  - Technical: preserves chart data, controls, accessibility, and Kanban-filter-independent behavior.
+  - Risk/Migration: none.
+
+- T685 — Hardened Kanban task-run prompt and bundled task workflow guidance so agents stop waiting or repeatedly polling for registered asynchronous remote CI while preserving failed-check, review, protection, validation, and safety gates.
+  - Technical: Prompt tests now pin bounded one-shot PR/check metadata guidance and the no-wait remote-CI exception.
+  - Risk/Migration: Existing installed builds need a rebuilt/reinstalled app or workspace scaffold alignment before the packaged prompt/skill wording changes are visible.
+
+- T688 — Treat sufficient local CI/build evidence as enough for eligible Kanban merge routing, leaving pending hosted remote CI to app-owned asynchronous hygiene instead of requiring Pi/operator wait loops.
+  - Technical: Preserves failed-check, branch-protection refusal, selected HITL, validation, smoke, and release/deploy gates.
+  - Risk/Migration: none.
+
+- T692 — Made the Editor toolbar remote-CI indicator compact and task-aware, with active remote-CI observation idling when no task-linked requests are pending and refreshing about once per minute while work remains.
+  - Technical: adds bounded tooltip task references for pending/failed/unavailable remote-CI work while keeping local harness Check separate from remote-CI hygiene.
+  - Risk/Migration: none.
+
+- T694 — Made Kanban task prompts and terminal routing treat local CI/build as the default LLM gate, with hosted checks handed to runner-owned Review/PR state unless explicit hosted-CI policy opts in.
+  - Technical: `task-pr` now derives task context from canonical PR backlink bodies and fails registration skips when task context is present.
+  - Risk/Migration: pending hosted-check merges remain protected by GitHub branch protection and are not bypassed.
+
+- T695 — New AI Session Resume mode now lists recent sessions inline, requires an explicit selection, and resumes the selected history directly without opening a second picker.
+  - Technical: Reuses the existing bounded Pi session-list source and shared resumed-session state loading for the inline and existing picker flows.
+  - Risk/Migration: none.
+
+- T698 — Updated the bundled workspace Bash CLI guidance so large multi-file ripgrep searches can use `rg --heading` to group results by file while keeping exact-root and output-budget safety rules.
+  - Risk/Migration: Existing installed builds and workspaces receive the scaffold wording only after the updated app/scaffold baseline is installed or aligned.
+
+- T700 — Made the New AI Session inline Resume picker more compact so recent sessions stay visible and optional overrides no longer dominate the session selection area.
+  - Risk/Migration: none.
+
+- T701 — GUI Pi RPC sessions now use a bundled pinned Pi CLI by default while still relying on an external Node runtime; npm and system Pi are no longer runtime requirements for the default GUI path.
+  - Technical: `PIVAN_PI_RPC_SOURCE=system` deliberately selects the system Pi CLI for development/testing, and diagnostics report bundled Pi, system Pi, Node, and npm runtime roles.
+  - Risk/Migration: install or expose Node if missing; reinstall/rebuild Pivan if the bundled Pi resource is missing.
+
+- T703 — Kanban Velocity median lead-time labels now display rounded whole minutes instead of switching between hours and days.
+  - Risk/Migration: none.
+
+- T704 — Pruned obsolete native-questionnaire warning text from guided task-creation prompts while preserving the Pivan-rendered questionnaire protocol.
+  - Risk/Migration: none.
+
+- T706 — The installer and prerequisite setup no longer install or update a system/global Pi CLI. GUI RPC uses the bundled pinned Pi by default and does not require a system Pi install.
+  - Technical: removed `npm install @earendil-works/pi-coding-agent` and `/usr/local/bin/pi` wrapper writes from `pivan_prereq_setup.sh`; preserved read-only system Pi detection and `PIVAN_PI_RPC_SOURCE=system` override; updated setup wizard copy, postinstall messaging, and docs.
+  - Risk/Migration: operators who relied on the installer to make the terminal `pi` command available should install it manually with `curl -fsSL https://pi.dev/install.sh | sh`. Existing `/usr/local/bin/pi` installations are left untouched.
+
+# Cockpit General widget thresholds
+
+The Cockpit General tab now applies fixed thresholds to its largest/longest diagnostic widgets so only meaningful outliers qualify:
+
+- **Longest lasting tool calls**: only tool calls lasting 5s or longer are shown.
+- **Largest tool results**: only non-read tool results 2 KiB or larger with exact result-size data are shown.
+- **Largest files read**: only files with 2 KiB or more of aggregate exact read bytes are shown.
+
+Counts, totals, and top-10 labels describe qualifying rows only. When completed activity exists but all entries fall below threshold, each widget shows a clear threshold hint instead of implying no activity exists. `Skills & commands read` and `Failed tool calls` behavior is unchanged.
+
+- T709 — Removed noisy System Pi and npm role details from the About dialog runtime diagnostics while keeping bundled Pi, external Node, active source, and startup warnings visible.
+  - Risk/Migration: none.
+
+- Changed Cockpit General `Skills & commands read` row sizes from plain text to compact size badges matching adjacent Cockpit widgets.
+
+- T715 — Documented the local-full root-isolation contract so GUI Pi sessions keep using the canonical `npm run ci:local-full` command instead of caller-side environment-unset workarounds.
+  - Technical: Current main already unsets Pivan root variables inside the local-full test and coverage stages; the new guidance routes any recurrence to source freshness or owner-specific hardening.
+  - Risk/Migration: none.
+
+- T719 — Added change-aware local CI tiers so agents can run cheap affected-domain iteration feedback and one synchronized final local profile without unrelated local coverage or domain builds.
+  - Technical: `ci:local-fast` and `ci:local-full` classify committed plus local working-tree changes, route narrow frontend/Rust/harness profiles, and fail closed to the complete non-coverage profile for mixed or ambiguous changes.
+  - Risk/Migration: nightly macOS validation remains the frontend and Rust coverage owner; agents should fetch/merge `origin/main` before the final local profile.
+
+- T720 — Guided Create refactoring tasks now tell planners to read both engineering skills before scoping the ticket and carry the same preread requirement into the created task packet for later coders.
+  - Risk/Migration: none.
+
+- T721 — Made New AI Session Create task and Epic assistant intake pickers filterable so operators can search by task type, task-type ID, epic ID, or epic slug before starting a session.
+  - Risk/Migration: none.
+
+- T722 — Polished the About dialog Build and Workspace sections so build details and workspace paths follow the dialog's vertical flow instead of a side-by-side split.
+  - Risk/Migration: none.
+
+- T724 — Editor toolbar CI indicators (local and remote) no longer show a leading decorative dot before the label.
+  - Technical: Removed `workspace-ci-indicator-dot` / `workspace-ci-indicator-dot--remote` markup from `WorkspaceCiIndicator` and `RemoteCiIndicator`, plus now-unused CSS. Toolbar network and harness-divergence indicator dots are unaffected.
+  - Risk/Migration: none.
+
+- T726 — Compact New AI Session Task type and Epic pickers now keep their searchable choices in a popover while the Create task form stays aligned and visible at the default window size.
+  - Technical: The shared filterable picker now renders a one-row combobox with a viewport-aware non-flow listbox and coordinates Escape/outside dismissal with the parent modal while preserving a multi-line Rough idea field.
+  - Risk/Migration: none.
+
+- T727 — Hid the Editor toolbar local/workspace CI and Remote CI badges for healthy, pending, merge-pending, and unknown states so only failures, unavailable states, or explicit CI monitor errors occupy toolbar space.
+  - Technical: Preserves visible failure diagnostics, local Check repair, harness/control CI navigation, Remote CI counts/tooltips, and the existing Git problem-only indicator behavior.
+  - Risk/Migration: no migration required.
+
+- T730 — Pi readiness now separates model catalog availability from local provider authentication, using Pi auth-check diagnostics without refreshing or displaying credentials.
+  - Technical: automatic readiness invokes a single unambiguous `pi auth check --json --no-refresh` target and keeps provider/model/status/reason/auth-type facts secret-safe.
+  - Risk/Migration: normal operators receive the change in a later released installer/reinstall; no credential migration or release publication is included.
+
+- T732 — Pivan now verifies Pi thinking-level choices against the active model before applying App Settings defaults or per-session overrides, falling back to Pi default when capabilities are unavailable or unsupported.
+  - Technical: Adds correlated `get_available_thinking_levels` RPC handling and preserves additive Pi levels such as `max` without a fixed Pivan vocabulary.
+  - Risk/Migration: Existing saved thinking defaults remain stored but are skipped for incompatible models.
+
+- T733 — Closing a completed Pivan task now automatically removes matching canonical `Blocked by:` lines from dependent tasks and moves unblocked dependents back to `Not started` when no blockers remain.
+  - Technical: The finalization helper verifies and syncs every edited dependent checklist before releasing the completed task lock, and task indexes surface any remaining canonical blocker refs.
+  - Risk/Migration: Existing noncanonical blocker prose is not changed; malformed dependent checklists stop finalization for manual repair.
+
+- T734 — Added a reusable PR screenshot asset retention helper and documented the 30-day cleanup policy for committed `.github/pr-assets` review evidence.
+  - Technical: The helper classifies tracked PR assets by each file's last Git commit date, dry-runs by default, requires `--execute` for deletion, and prunes empty asset directories safely.
+  - Risk/Migration: Old PR screenshot links may stop resolving after the retention cleanup removes aged assets; current review evidence remains preserved until it ages out.
+
+- T735 — Expanded New AI Session Create task so the Rough idea field starts as a usable multi-line writing area and grows within a taller bounded dialog.
+  - Risk/Migration: none.
+
+- T736 — Hid routine Pi lifecycle/status-only bookkeeping rows from the Cockpit Session transcript while keeping actionable error, abort, and recovery status messages visible.
+  - Technical: preserves Pi RPC lifecycle/read-model diagnostics and filters the Session activity render plan conservatively.
+  - Risk/Migration: none.
+
+- T744 — Cockpit General now surfaces canonical Pivan task and epic file reads in the context-files widget alongside skills and commands.
+  - Risk/Migration: none.
+
+- T746 — Delayed the Editor toolbar Workspace CI problem badge until a local/workspace CI issue persists for one minute, reducing transient diagnostic noise while keeping sustained repair actions available.
+  - Risk/Migration: none.
+
+- T747 — Suppressed the routine Cockpit Session message that said Pi was quiet and checking RPC state, while keeping actual quiet-session recovery diagnostics visible.
+  - Technical: quiet-run RPC reconciliation still runs and remains covered by focused ActivityFeed/Pi RPC liveness tests.
+  - Risk/Migration: none.
+
+- T749 — Pi RPC Bash tool calls now receive reusable Pivan session context so task and epic paths can be referenced with quoted `PIVAN_*` variables instead of repeated per-command shell setup.
+  - Technical: roots remain exported for every Pi RPC session; task, epic, and repo/worktree facts are allowlisted and unset when unknown.
+  - Risk/Migration: existing prompts and commands continue to work; agents should prefer the reusable quoted variables when available.
+
+- T751 — Added Cockpit Session prompt-entry history navigation so Up/Down can revisit live-session prompts while preserving unsent drafts.
+  - Technical: Keeps the prompt history in session-local UI memory and preserves slash-command autocomplete arrow handling.
+  - Risk/Migration: none.
+
+### Fixed
+
+- T162 — Fixed local harness Kanban validation so transition history with known `phase`, `evidence`, and `nextAction` metadata no longer fails local Check by itself.
+  - Technical: Python schema validation now matches the app's first-class transition metadata while still rejecting unknown transition fields and unsafe lock/terminal states.
+  - Risk/Migration: existing task state with this metadata is compatible; unrelated blocked locks still require normal task-state cleanup.
+
+- T562 — Fixed the embedded workspace scaffold so newly created workspaces seed a canonical completed example task and pass current harness index validation.
+  - Technical: Renames the seed task to example wording, moves task state to root-level artifacts including an example tech spec, and guards against stale table/terminology regressions.
+  - Risk/Migration: affects newly scaffolded workspaces after the updated app ships; existing workspaces are not migrated automatically.
+
+- T661 — Remembered valid workspaces now bypass first-run selection controls on startup while readiness checks continue to gate entry truthfully.
+  - Technical: selected-workspace writes are acknowledged before runtime success, and remembered startup renders a readiness-only workspace state instead of select/clone/create controls.
+  - Risk/Migration: none.
+
+- T666 — Added build/install source identity evidence so local rebuilds can distinguish current unreleased source from stale installed Pivan bundles even when the app version has not changed.
+  - Technical: production builds now inject the git commit into About diagnostics, install/build scripts print the dirty/clean source identity plus explicit smoke/identity follow-up commands, and explicit production smoke bridge launches can run alongside an active operator app without killing it.
+  - Risk/Migration: no data migration; contributors should use the printed identity and `scripts/prod_app_identity.sh --app <path>` when validating locally rebuilt apps.
+
+- T668 — Fixed the Kanban Velocity dialog so rendered chart data stays visible and discoverably scrollable, with chart bars aligned consistently above their date labels.
+  - Risk/Migration: none.
+
+- T672 — Fixed the Kanban Velocity chart so opening the dialog or switching ranges shows the latest daily/weekly buckets by default.
+  - Technical: Replaced the bespoke overflowing bar grid with an Apache ECharts stacked-bar viewport that defaults to the trailing bucket range while preserving accessible textual bucket details.
+  - Risk/Migration: Adds Apache ECharts as a frontend dependency; no data migration required.
+
+- T678 — Remembered-workspace relaunches with startup readiness blockers now say Pivan is opening the saved workspace instead of presenting the flow as first-run setup.
+  - Technical: keeps manual workspace choose/recheck/use controls hidden for valid persisted roots while strict readiness blockers remain visible and retryable.
+  - Risk/Migration: none.
+
+- T686 — Remote CI hygiene for completed Kanban tasks now treats post-merge main/base CI as the durable signal and drops stale feature-branch requests after merge.
+  - Technical: base request registration and observation cleanup supersede matching feature requests while preserving main-run history for operator diagnostics.
+  - Risk/Migration: existing stale feature requests converge through the remote-CI observer without manual task metadata edits.
+
+- T687 — Fixed Kanban cards so valid remote-CI metadata no longer creates a misleading metadata-warning badge.
+  - Technical: the Rust backend parser now recognizes and validates the optional `remoteCi` domain used by task-linked CI history.
+  - Risk/Migration: none.
+
+- T690 — Made the local-full validation profile deterministic when launched from GUI Pi sessions by isolating test stages from ambient Pivan root environment variables.
+  - Technical: Frontend, portable harness, Rust test, and Rust coverage stages now run without inherited Pivan root overrides while dedicated fixture override tests remain covered.
+  - Risk/Migration: none.
+
+- T691 — Preserved the remembered workspace selection across unified macOS installer updates, so a valid selected workspace is reused after reinstall/update instead of forcing startup setup to choose it again.
+  - Technical: Resolves app-support state from the current macOS account when installer-adjacent launch environments expose the root home, while keeping invalid/stale workspace recovery and explicit reset behavior unchanged.
+  - Risk/Migration: none.
+
+- T693 — Isolated create-epic integration-test subprocesses from ambient Pivan workspace roots so GUI-launched validation cannot publish fixture epics into the selected workspace.
+  - Technical: subprocess helpers now scrub inherited Pivan root variables while preserving explicit Git identity and HOME overrides.
+  - Risk/Migration: no production create-epic behavior change; normal operators receive the safer test harness after a rebuild/reinstall or release.
+
+- T696 — Fixed Cockpit General failed tool-call cards so expanded Input shows the original command when available instead of duplicating boundary error results.
+  - Technical: recovers matching streaming tool-call input for General failed calls and largest tool-result cards when a full tool-use entry is unavailable.
+  - Risk/Migration: none.
+
+- T697 — Fixed the Cockpit AI Trace selected-tool Result panel so oversized tool output scrolls locally while surrounding controls remain visible.
+  - Technical: Adds a Result-scoped scroll boundary shared by plain-text and file-backed result renderers.
+  - Risk/Migration: none.
+
+- T699 — Fixed Pivan's Pi tool boundary guard so helper commands that quote exact app-owned repository or worktree paths under Application Support are no longer blocked as broad Library access.
+  - Technical: Bash path extraction now preserves known macOS spaced path segments before fallback token scanning while keeping broad privacy-root blocks intact.
+  - Risk/Migration: none.
+
+- T708 — Hardened Pivan task validation so Done-lane Kanban state is no longer treated as clean when the canonical checklist still reports incomplete progress.
+  - Technical: Checklist verification now requires `✅ Done` tasks to be 100%, and harness/Kanban terminal helpers reject persisted Done-lane state unless checklist status and progress match.
+  - Risk/Migration: Previously persisted mismatched Done-lane tasks must be repaired or finalized before validation will pass.
+
+- T710 — Fixed Cockpit General thresholded widgets so totals and shown-of-total denominators count all eligible records while the visible top lists remain threshold-filtered.
+  - Technical: Largest tool-result and file-read total badges now sum exact records before threshold filtering, including below-threshold-only sessions.
+  - Risk/Migration: none.
+
+- T714 — Restored Cockpit Session message-entry recall so pressing Up on an empty entry brings back the most recently sent message for edit and resend.
+  - Technical: Handles empty-entry recall before stale slash-command autocomplete state can consume the ArrowUp key.
+  - Risk/Migration: none.
+
+- T716 — Cockpit General tool-call rows now recover retained compacted bash command details so summaries and expanded Input sections show the command instead of the generic `shell command` fallback when bounded evidence exists.
+  - Technical: General derivation now prefers full tool-use input, then streaming args, then compacted bounded input detail while preserving result-size and duration ranking.
+  - Risk/Migration: none.
+
+- T717 — Reduced Pivan tool-boundary false positives so bounded `rg`/`grep` commands against exact repository paths can search for repository-root examples without being blocked.
+  - Technical: Standard Pivan repositories-root default expressions are allowed only when they target a concrete repository child; parent roots and broad macOS privacy roots still fail closed.
+  - Risk/Migration: none.
+
+- T725 — Fixed new `pivan-harness create-task-stub` checklists so their epic breadcrumb links resolve to the owning epic index without manual repair.
+  - Technical: the generated root checklist link is now computed relative to the task folder and covered by portable harness regression tests.
+  - Risk/Migration: affects future task stubs only; historical checklists are not rewritten.
+
+- T728 — Upgraded the bundled Pi RPC runtime to 0.84.1 and aligned Pivan's streaming lifecycle with Pi settlement events so retries, tool failures, tool-output progress, and final Idle state remain truthful.
+  - Technical: `agent_settled` now owns normal run settlement; `agent_end`, message completion, compaction, retry, and queue progress stay non-terminal while bounded live tool-output updates replace cumulative previews.
+  - Risk/Migration: GUI AI sessions require external Node.js 22.19.0 or newer; normal operators receive the bundled runtime update through a later released installer/reinstall.
+
+- T729 — Reduced compact Pi activity memory pressure by unmounting hydrated original-entry DOM when collapsed rows are closed while preserving on-demand Expand original behavior.
+  - Technical: Compact activity rows now lazy-attach hydration bodies through the existing details unmount pattern.
+  - Risk/Migration: none.
+
+- T731 — Prevented stale pending GitHub check snapshots from blocking terminal task close when matching task-linked remote CI history already recorded the merged feature run as successful.
+  - Technical: Terminal verification now reconciles pending check run IDs against successful `remoteCi.runHistory` provenance while preserving failed-check, explicit hosted-CI, HITL, and open-PR gates.
+  - Risk/Migration: normal operators receive the packaged harness fix in a future rebuilt/reinstalled Pivan app.
+
+- T737 — Improved dark-theme readability for Kanban Velocity analytics summary text, chart axes, and adjacent dialog surfaces.
+  - Risk/Migration: none.
+
+- T738 — Made Pi Markdown file references render as consistent clickable links in Cockpit Session and AI Trace.
+  - Technical: shared lightweight Pi Markdown now recognizes conservative workspace-relative file references while preserving code spans, fenced code blocks, explicit Markdown links, and raw URLs.
+  - Risk/Migration: none.
+
+- T739 — Fixed the scaffolded task workflow link to the canonical checklist schema so agents can resolve it without an avoidable lookup failure.
+
+- T740 — Fixed Cockpit Session transcripts so sending a follow-up prompt keeps the previous assistant response intact and shows the prompt only once.
+  - Technical: User-role Pi RPC `message_end` events no longer reconcile assistant activity, and assistant finalization is bounded to the current turn.
+  - Risk/Migration: none.
+
+- T741 — Suppressed routine `Pi is still active` liveness rows from the Cockpit Session activity feed while preserving actionable recovery diagnostics and running-state reconciliation.
+  - Risk/Migration: none.
+
+- T742 — Made generated Pi Markdown file references clickable only when the active task context has a known target path.
+  - Technical: Unknown or ambiguous bare file-shaped tokens remain inert while explicit Markdown links and raw URLs keep their existing behavior.
+  - Risk/Migration: none.
+
+- T743 — Remote CI hygiene now clears a stale cancelled-run failure when a later same-branch CI run succeeds and proves it includes the task changes.
+  - Technical: Extends task-linked remote-CI observation to accept proven feature-branch coverage for successful runs while retaining conservative failure/unavailable states when coverage cannot be verified.
+  - Risk/Migration: none.
+
+- T745 — Fixed Remote CI hygiene so path-filtered successful main runs can clear stale failed base-run badges when they cover the required merge SHA.
+  - Technical: Missing required job names are tolerated only for successful non-exact covering base runs; returned failed or pending required jobs and unproven compare coverage remain actionable.
+  - Risk/Migration: Operators receive the corrected observer behavior after a rebuild/reinstall or release that includes this fragment.
+
+- T748 — Fixed Cockpit Session compact history rows so supported older entries hydrate original content from the durable Pi session file on demand instead of showing unavailable when recovery is possible.
+  - Technical: Collapsing a hydrated compact row releases the full hydrated payload and reopens by rehydrating from the session file.
+  - Risk/Migration: none.
+
+- T750 — Fixed guided Create task Cockpit assignment for recent safe workspace-variable helper command shapes, including the T749-era `set -e` and `$workspace`/`$epic` stub publication forms.
+  - Technical: expands only validated workspace and epic shell variables that resolve to the selected workspace before accepting pushed `create-task-stub --json` evidence.
+  - Risk/Migration: none.
+
+- T752 — Fixed Kanban close-ready task routing so dispatcher-managed runs hand off merged, validated evidence to the finalizer without pre-marking checklist Done/100 or Kanban Done/Complete.
+  - Technical: Scheduler and transition helpers now use Review/PR + Done evidence pending as the single pre-final close-ready shape; `pivan-harness task-finalize` remains the owner of terminal Done/Complete mutations.
+  - Risk/Migration: contributors need a rebuilt/reinstalled app or harness package to receive the packaged runtime and scaffold prompt update.
+
+- T753 — Pivan now recovers a valid remembered workspace from the legacy RepoHub app-support path during package reinstall/update startup, so operators are not asked to select the same workspace again after moving to `Install Pivan.pkg`.
+  - Technical: backfills only the selected-workspace `workspace.json` into the current Pivan app-support directory after marker-validating the legacy workspace root.
+  - Risk/Migration: malformed/current Pivan state and stale legacy paths still route to setup instead of silently choosing a workspace.
+
+- T754 — Kept Kanban terminal close from stopping solely on pending hosted CI when a merged task PR already has sufficient local validation, smoke, release-note evidence, and task-linked asynchronous remote-CI provenance.
+  - Technical: Terminal verifier/finalizer routing now recognizes registered task-pr transition evidence and pending remote-CI history while preserving failed, unregistered, explicit hosted-CI, HITL, open-PR, and incomplete-local-evidence gates.
+  - Risk/Migration: none.
+
+### Removed
+
+- T670 — Removed the redundant Pi readiness panel from App Settings while preserving startup, setup-wizard, and About readiness diagnostics.
+  - Risk/Migration: none.
+
+- T673 — Removed the GitHub repo, Latest release, Overview doc, and Workspace folder buttons from the About dialog Links section. Release notes remain available from the About dialog.
+  - Technical: Removed unused `openUrl` import and URL constants from `AboutDialog`; updated focused tests to verify removed-button absence and preserved Release notes behavior.
+  - Risk/Migration: none.
+
+### Internal
+
+- T718 — Added a local-full regression guard that proves Pivan workspace, repositories, and worktree root variables are stripped before isolated validation children run.
+  - Technical: exercises the local-full root-isolation helper under test-owned sentinel roots.
+  - Risk/Migration: none.
 
 
 ## 0.1.23 — 2026-07-21
