@@ -66,6 +66,7 @@ def make_task(
     whats_left="- Continue.",
     repositories=None,
     remote_ci=None,
+    transitions=None,
 ) -> Path:
     v1 = root / "T999-fixture"
     v1.mkdir(parents=True)
@@ -86,6 +87,7 @@ def make_task(
                     "stopReason": stop_reason,
                 },
                 "warnings": [],
+                "transitions": transitions or [],
             },
             indent=2,
         )
@@ -510,6 +512,92 @@ class TestKanbanTerminalState(unittest.TestCase):
             )
             pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["Rust Tests"])]
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_local_ci_sufficient_transition_registered_pending_pr_checks_are_async(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
+                repositories=[{
+                    "name": "repohub-gui",
+                    "baseBranch": "main",
+                    "featureBranch": "feature",
+                    "deployTarget": None,
+                    "pullRequests": [{
+                        "number": 12,
+                        "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                        "state": "merged",
+                        "ci": "feature hosted CI pending as registered async hygiene",
+                        "taskLink": "present",
+                    }],
+                }],
+                remote_ci={"activeRequests": [], "runHistory": []},
+                transitions=[{
+                    "at": "2026-08-11T13:39:07+02:00",
+                    "fromLane": "Coding",
+                    "toLane": "Review/PR",
+                    "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E0007-T999-spletnik-repohub-gui-feature-abc123.",
+                }],
+            )
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["Rust Tests"], head_ref_name="feature", url="https://github.com/spletnik/repohub-gui/pull/12")]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_local_ci_sufficient_transition_registration_requires_task_pr_and_branch_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
+                repositories=[{
+                    "name": "repohub-gui",
+                    "baseBranch": "main",
+                    "featureBranch": "feature",
+                    "deployTarget": None,
+                    "pullRequests": [{"number": 12, "url": "https://github.com/spletnik/repohub-gui/pull/12", "state": "merged", "ci": "pending", "taskLink": "present"}],
+                }],
+                remote_ci={"activeRequests": [], "runHistory": []},
+                transitions=[{
+                    "at": "2026-08-11T13:39:07+02:00",
+                    "fromLane": "Coding",
+                    "toLane": "Review/PR",
+                    "reason": "PR #12 opened for branch other-feature; task-pr registered feature remote CI request E0007-T998-spletnik-repohub-gui-feature-abc123.",
+                }],
+            )
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["Rust Tests"], head_ref_name="feature", url="https://github.com/spletnik/repohub-gui/pull/12")]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("pending checks" in f.message for f in result.findings))
+
+    def test_local_ci_sufficient_pending_history_registered_checks_are_async(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded; remote CI active request observed as pending.",
+                repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
+                remote_ci=t727_remote_ci([run_history(status="in_progress", conclusion="")]),
+            )
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr()])
         self.assertEqual(result.outcome, "close-eligible")
         self.assertEqual(result.findings, [])
 

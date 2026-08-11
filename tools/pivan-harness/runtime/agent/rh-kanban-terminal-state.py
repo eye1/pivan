@@ -258,6 +258,110 @@ def kanban_has_failed_remote_ci_request(raw: dict[str, Any]) -> bool:
     return kanban_has_active_remote_ci_state(raw, FAILED_REMOTE_CI_STATES)
 
 
+def remote_ci_registration_texts(raw: dict[str, Any]) -> list[str]:
+    parts: list[str] = []
+    for key in ("handoffEvidence", "handoffNextAction"):
+        value = raw.get(key)
+        if value is not None:
+            parts.append(str(value))
+    scheduler = raw.get("scheduler") if isinstance(raw.get("scheduler"), dict) else {}
+    for key in ("lastOutcome", "stopReason"):
+        value = scheduler.get(key)
+        if value is not None:
+            parts.append(str(value))
+    for transition in raw.get("transitions") if isinstance(raw.get("transitions"), list) else []:
+        if not isinstance(transition, dict):
+            continue
+        for key in ("reason", "evidence", "nextAction"):
+            value = transition.get(key)
+            if value is not None:
+                parts.append(str(value))
+    return parts
+
+
+def text_mentions_pr(text: str, pr: PrState) -> bool:
+    if pr.number is None:
+        return True
+    number = re.escape(str(pr.number))
+    return text_has(rf"\bPR\s*#?{number}\b|/pull/{number}\b", text)
+
+
+def transition_registration_covers_pending_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
+    if not pr.merged or not pr.checks_pending:
+        return False
+    epic_id, task_id = task_identity_from_path(kanban_path)
+    if not epic_id or not task_id:
+        return False
+    expected_owner, expected_repo = expected_repository_for_pr(kanban_raw, pr)
+    expected_branch = expected_branch_for_pr(kanban_raw, pr)
+    if not expected_repo or not expected_branch:
+        return False
+    branch_re = rf"(?<![A-Za-z0-9_-]){re.escape(expected_branch)}(?![A-Za-z0-9_-])"
+    for text in remote_ci_registration_texts(kanban_raw):
+        if not text_has(r"\btask-pr\s+registered\b[^\n]{0,160}\bremote\s+CI\s+request\b", text):
+            continue
+        if epic_id not in text or task_id not in text:
+            continue
+        if not text_mentions_pr(text, pr):
+            continue
+        if expected_repo not in text:
+            continue
+        if expected_owner and expected_owner not in text:
+            continue
+        if not text_has(branch_re, text):
+            continue
+        return True
+    return False
+
+
+def pending_history_covers_pending_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
+    if not pr.merged or not pr.checks_pending:
+        return False
+    if len(pr.pending_check_runs) != len(pr.checks_pending):
+        return False
+    pending_run_ids = {check.run_id for check in pr.pending_check_runs}
+    if not pending_run_ids or any(run_id is None for run_id in pending_run_ids):
+        return False
+    remote_ci = kanban_raw.get("remoteCi") if isinstance(kanban_raw.get("remoteCi"), dict) else {}
+    history_items = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
+    epic_id, task_id = task_identity_from_path(kanban_path)
+    expected_owner, expected_repo = expected_repository_for_pr(kanban_raw, pr)
+    expected_branch = expected_branch_for_pr(kanban_raw, pr)
+    if not expected_repo or not expected_branch:
+        return False
+    for run_id in pending_run_ids:
+        matched_pending = False
+        for history in history_items:
+            if not isinstance(history, dict) or str(history.get("runId")) != str(run_id):
+                continue
+            if not history_matches_pr_provenance(
+                history,
+                epic_id=epic_id,
+                task_id=task_id,
+                expected_owner=expected_owner,
+                expected_repo=expected_repo,
+                expected_branch=expected_branch,
+                expected_head_sha=pr.head_ref_oid,
+            ):
+                continue
+            status = str(history.get("status") or "").strip().lower()
+            conclusion = normalize_check_conclusion(history.get("conclusion"))
+            if status in PENDING_CHECK_STATUSES and not conclusion:
+                matched_pending = True
+                break
+        if not matched_pending:
+            return False
+    return True
+
+
+def registered_async_remote_ci_covers_pending_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
+    return (
+        kanban_has_async_remote_ci_request(kanban_raw)
+        or pending_history_covers_pending_checks(kanban_path, kanban_raw, pr)
+        or transition_registration_covers_pending_checks(kanban_path, kanban_raw, pr)
+    )
+
+
 def kanban_has_selected_hitl_gate(raw: dict[str, Any]) -> bool:
     gates = raw.get("hitlGates")
     if not isinstance(gates, dict):
@@ -684,12 +788,23 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     )
     effective_pending_by_pr: list[list[str]] = []
     failed_history_by_pr: list[list[str]] = []
+    async_pending_allowed_by_pr: list[bool] = []
     for pr in pr_states:
         label = f"PR #{pr.number}" if pr.number else "PR"
         history_failed_checks = matching_failed_history_checks(
             kanban_path,
             kanban_raw if isinstance(kanban_raw, dict) else {},
             pr,
+        )
+        async_pending_checks_allowed_for_pr = (
+            local_close_evidence_sufficient
+            and not pr.checks_failed
+            and not history_failed_checks
+            and registered_async_remote_ci_covers_pending_checks(
+                kanban_path,
+                kanban_raw if isinstance(kanban_raw, dict) else {},
+                pr,
+            )
         )
         stale_pending_checks_allowed = (
             local_close_evidence_sufficient
@@ -713,9 +828,10 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             "failed",
             f"{label} has failing remote CI history for stale pending checks: {', '.join(history_failed_checks)}",
         )
-        pending_checks = [] if (async_pending_checks_allowed or stale_pending_checks_allowed) and not pr.checks_failed and not history_failed_checks else pr.checks_pending
+        pending_checks = [] if (async_pending_checks_allowed_for_pr or stale_pending_checks_allowed) and not pr.checks_failed and not history_failed_checks else pr.checks_pending
         effective_pending_by_pr.append(pending_checks)
         failed_history_by_pr.append(history_failed_checks)
+        async_pending_allowed_by_pr.append(async_pending_checks_allowed_for_pr)
         add_if(
             pending_checks,
             findings,
@@ -751,7 +867,8 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     pr_ref_present = contains_pr_ref(all_text) or bool(pr_states)
     pr_open_unmerged = any(pr.open_unmerged for pr in pr_states) and not runner_merge_pending
     pr_pending = any(effective_pending_by_pr) or (
-        contains_ci_pending(scheduler_text) and not (remote_pending_registered or async_pending_checks_allowed)
+        contains_ci_pending(scheduler_text)
+        and not (remote_pending_registered or async_pending_checks_allowed or any(async_pending_allowed_by_pr))
     )
     pr_failed = any(pr.checks_failed for pr in pr_states) or any(failed_history_by_pr) or contains_ci_failure(scheduler_text)
     # Supplied PR metadata is authoritative for the live PR state. Scheduler

@@ -96,6 +96,7 @@ def make_workspace(
     malformed_index: bool = False,
     repositories=None,
     remote_ci=None,
+    transitions=None,
 ) -> Path:
     (root / "AGENTS.md").write_text("# fixture\n")
     (root / "README.md").write_text(
@@ -146,7 +147,7 @@ def make_workspace(
                     "handoffNextAction": "Close task.",
                     "handoffResumePrompt": None,
                     "handoffEvidence": evidence,
-                    "transitions": [],
+                    "transitions": transitions or [],
                     "pushback": None,
                     "scheduler": {
                         "runState": run_state,
@@ -300,6 +301,60 @@ class TestTaskFinalize(unittest.TestCase):
             "statusCheckRollup": [
                 {"name": "Frontend Tests (Vitest 1/2)", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/101"},
                 {"name": "Frontend Tests (Vitest 2/2)", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/102"},
+            ],
+        }) + "\n")
+        original_register = mod.register_base_remote_ci
+        mod.register_base_remote_ci = lambda ctx, pr_json, result: True
+        try:
+            ctx = mod.resolve_context(v1)
+            result = mod.finalize(ctx, close_authorized=True, pr_json=pr_json, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertEqual(result.terminal_result, "close-eligible")
+            self.assertFalse((v1 / ".lock").exists())
+        finally:
+            mod.register_base_remote_ci = original_register
+            tmp.cleanup()
+
+    def test_finalization_accepts_transition_registered_pending_pr_metadata(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(
+            root,
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+            last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
+            repositories=[{
+                "name": "repohub-gui",
+                "baseBranch": "main",
+                "featureBranch": "feature",
+                "deployTarget": None,
+                "pullRequests": [{
+                    "number": 12,
+                    "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                    "state": "merged",
+                    "ci": "feature hosted CI pending as registered async hygiene",
+                    "taskLink": "present",
+                }],
+            }],
+            remote_ci={"activeRequests": [], "runHistory": []},
+            transitions=[{
+                "at": "2026-08-11T13:39:07+02:00",
+                "fromLane": "Coding",
+                "toLane": "Review/PR",
+                "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E9999-T999-spletnik-repohub-gui-feature-abc123.",
+            }],
+        )
+        pr_json = v1 / "tmp" / "pr-12-pending.json"
+        pr_json.parent.mkdir()
+        pr_json.write_text(json.dumps({
+            "number": 12,
+            "state": "MERGED",
+            "url": "https://github.com/spletnik/repohub-gui/pull/12",
+            "headRefName": "feature",
+            "mergedAt": "2026-08-10T07:53:51Z",
+            "mergeCommit": {"oid": "merge-sha"},
+            "statusCheckRollup": [
+                {"name": "Rust Clippy", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/101"},
+                {"name": "Rust Build", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/102"},
             ],
         }) + "\n")
         original_register = mod.register_base_remote_ci
