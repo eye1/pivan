@@ -44,7 +44,93 @@ export function usePiHarnessInputController({
   onRename,
   onRequestSettings,
 }: UsePiHarnessInputControllerArgs) {
-  const lastSentInputRef = useRef<string | null>(null);
+  const promptHistoryEntriesRef = useRef<string[]>([]);
+  const promptHistoryCursorRef = useRef<number | null>(null);
+  const draftBeforeHistoryNavigationRef = useRef("");
+
+  const moveInputCaretToEnd = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (!input) return;
+      input.selectionStart = input.value.length;
+      input.selectionEnd = input.value.length;
+    });
+  }, [inputRef]);
+
+  const resetPromptHistoryNavigation = useCallback(() => {
+    promptHistoryCursorRef.current = null;
+    draftBeforeHistoryNavigationRef.current = "";
+  }, []);
+
+  useEffect(() => {
+    promptHistoryEntriesRef.current = [];
+    resetPromptHistoryNavigation();
+  }, [resetPromptHistoryNavigation, sessionId]);
+
+  const applyPromptHistoryText = useCallback(
+    (text: string) => {
+      setInputText(text);
+      moveInputCaretToEnd();
+    },
+    [moveInputCaretToEnd, setInputText],
+  );
+
+  const capturePromptHistoryEntry = useCallback(
+    (text: string) => {
+      promptHistoryEntriesRef.current = [...promptHistoryEntriesRef.current, text];
+      resetPromptHistoryNavigation();
+    },
+    [resetPromptHistoryNavigation],
+  );
+
+  const canStartPromptHistoryFromInput = useCallback(
+    (event: KeyboardEvent): boolean => {
+      if (event.key !== "ArrowUp") return false;
+      if (inputText.trim() === "") return true;
+
+      const firstLineBreak = inputText.indexOf("\n");
+      if (firstLineBreak === -1) return true;
+
+      const target = event.currentTarget as HTMLTextAreaElement;
+      return target.selectionStart <= firstLineBreak;
+    },
+    [inputText],
+  );
+
+  const handlePromptHistoryNavigation = useCallback(
+    (event: KeyboardEvent): boolean => {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
+      const entries = promptHistoryEntriesRef.current;
+      if (entries.length === 0) return false;
+
+      const currentCursor = promptHistoryCursorRef.current;
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        const nextCursor =
+          currentCursor === null ? entries.length - 1 : Math.max(0, currentCursor - 1);
+        if (currentCursor === null) draftBeforeHistoryNavigationRef.current = inputText;
+        promptHistoryCursorRef.current = nextCursor;
+        applyPromptHistoryText(entries[nextCursor]);
+        return true;
+      }
+
+      if (currentCursor === null) return false;
+      event.preventDefault();
+      if (currentCursor >= entries.length - 1) {
+        promptHistoryCursorRef.current = null;
+        const draft = draftBeforeHistoryNavigationRef.current;
+        draftBeforeHistoryNavigationRef.current = "";
+        applyPromptHistoryText(draft);
+        return true;
+      }
+
+      const nextCursor = currentCursor + 1;
+      promptHistoryCursorRef.current = nextCursor;
+      applyPromptHistoryText(entries[nextCursor]);
+      return true;
+    },
+    [applyPromptHistoryText, inputText],
+  );
 
   const executeAction = useCallback(
     (action: PiCommandAction | null) => {
@@ -106,7 +192,7 @@ export function usePiHarnessInputController({
 
       const text = raw.trim();
       setInputText("");
-      lastSentInputRef.current = text;
+      capturePromptHistoryEntry(text);
 
       const action = routePiCommand(text);
       if (action && action.type !== "send-prompt") {
@@ -120,6 +206,7 @@ export function usePiHarnessInputController({
       void piRpcSendInput(sessionId, text);
     },
     [
+      capturePromptHistoryEntry,
       dispatch,
       executeAction,
       inputText,
@@ -143,19 +230,18 @@ export function usePiHarnessInputController({
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent) => {
-      if (event.key === "ArrowUp" && inputText.trim() === "" && lastSentInputRef.current) {
-        event.preventDefault();
-        setInputText(lastSentInputRef.current);
-        window.requestAnimationFrame(() => {
-          const input = inputRef.current;
-          if (!input) return;
-          input.selectionStart = input.value.length;
-          input.selectionEnd = input.value.length;
-        });
-        return;
-      }
+      const isPromptHistoryKey = event.key === "ArrowUp" || event.key === "ArrowDown";
+      const shouldPreferHistoryBeforeAutocomplete =
+        isPromptHistoryKey &&
+        (promptHistoryCursorRef.current !== null ||
+          (event.key === "ArrowUp" && inputText.trim() === ""));
+      if (shouldPreferHistoryBeforeAutocomplete && handlePromptHistoryNavigation(event)) return;
 
       if (autocomplete.handleAutocompleteKeyDown(event, handleSend, setInputText)) return;
+      const canUseHistoryAfterAutocomplete =
+        isPromptHistoryKey &&
+        (promptHistoryCursorRef.current !== null || canStartPromptHistoryFromInput(event));
+      if (canUseHistoryAfterAutocomplete && handlePromptHistoryNavigation(event)) return;
       if (event.key.toLowerCase() === "c" && event.ctrlKey && !event.metaKey && !event.altKey) {
         const target = event.currentTarget as HTMLTextAreaElement;
         const hasInputSelection = target.selectionStart !== target.selectionEnd;
@@ -185,9 +271,10 @@ export function usePiHarnessInputController({
     },
     [
       autocomplete,
+      canStartPromptHistoryFromInput,
       dispatch,
+      handlePromptHistoryNavigation,
       handleSend,
-      inputRef,
       inputText,
       isCompacting,
       isRunning,
