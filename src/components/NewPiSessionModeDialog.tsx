@@ -612,7 +612,7 @@ export function NewPiSessionModeDialog({
           </div>
         ) : null}
 
-        <div className="modal-actions">
+        <div className="modal-actions new-pi-session-mode-actions">
           <button type="button" className="secondary-button" onClick={onCancel} disabled={starting}>
             Cancel
           </button>

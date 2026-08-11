@@ -1092,14 +1092,35 @@ describe("EditorArea component", () => {
         .map((radio) => radio.getAttribute("value")),
     ).toEqual(["create-task", "resume", "epic-assistant", "plain"]);
     expect(within(modeGroup).getByLabelText(/Create task/)).toBeChecked();
+    expect(dialog).toHaveClass("new-pi-session-mode-dialog");
+    expect(dialog).toHaveAttribute("data-mode", "create-task");
+    const actionRow = dialog.querySelector(".new-pi-session-mode-actions");
+    expect(actionRow).toBeInTheDocument();
+    expect(actionRow?.parentElement).toBe(dialog);
+    expect(dialog.lastElementChild).toBe(actionRow);
     expect(within(dialog).getByLabelText("Task type")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Rough idea")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Proceed" })).toBeDisabled();
     expect(mockOpenPiSession).not.toHaveBeenCalled();
 
-    // Select another mode, then cancel so a fresh mount can prove the default resets.
+    // Switch all modes before canceling to pin the stable frame and bottom action-row contract.
+    fireEvent.click(within(modeGroup).getByLabelText(/Resume existing session/));
+    expect(within(modeGroup).getByLabelText(/Resume existing session/)).toBeChecked();
+    expect(dialog).toHaveAttribute("data-mode", "resume");
+    expect(dialog.querySelector(".new-pi-session-mode-actions")?.parentElement).toBe(dialog);
+    expect(dialog.lastElementChild).toBe(dialog.querySelector(".new-pi-session-mode-actions"));
+
+    fireEvent.click(within(modeGroup).getByLabelText(/Epic assistant/));
+    expect(within(modeGroup).getByLabelText(/Epic assistant/)).toBeChecked();
+    expect(dialog).toHaveAttribute("data-mode", "epic-assistant");
+    expect(dialog.querySelector(".new-pi-session-mode-actions")?.parentElement).toBe(dialog);
+    expect(dialog.lastElementChild).toBe(dialog.querySelector(".new-pi-session-mode-actions"));
+
     fireEvent.click(within(modeGroup).getByLabelText(/Plain session/));
     expect(within(modeGroup).getByLabelText(/Plain session/)).toBeChecked();
+    expect(dialog).toHaveAttribute("data-mode", "plain");
+    expect(dialog.querySelector(".new-pi-session-mode-actions")?.parentElement).toBe(dialog);
+    expect(dialog.lastElementChild).toBe(dialog.querySelector(".new-pi-session-mode-actions"));
     fireEvent.click(screen.getByText("Cancel"));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "New AI Session" })).toBeNull(),

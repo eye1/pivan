@@ -89,13 +89,23 @@
 
 .new-pi-session-mode-dialog {
   width: min(1100px, calc(100vw - 20px));
+  height: calc(100vh - 20px);
   max-height: calc(100vh - 20px);
+  min-height: min(640px, calc(100vh - 20px));
   gap: 4px;
+  overflow: hidden;
   padding: 8px 10px;
 }
 
-.new-pi-session-mode-dialog[data-mode="create-task"] {
-  height: calc(100vh - 20px);
+.new-pi-session-mode-dialog > h2,
+.new-pi-session-mode-dialog > .new-pi-session-mode-fieldset,
+.new-pi-session-mode-dialog > .filterable-single-select-field,
+.new-pi-session-mode-dialog > .new-pi-session-resume-overrides,
+.new-pi-session-mode-dialog > .kanban-pushback-fields,
+.new-pi-session-mode-dialog > .manual-pi-session-overrides-help,
+.new-pi-session-mode-dialog > .modal-error,
+.new-pi-session-mode-dialog > .modal-error-list {
+  flex: 0 0 auto;
 }
 
 .new-pi-session-mode-dialog > .modal-help-text {
@@ -118,9 +128,10 @@
 }
 
 .new-pi-session-mode-dialog[data-mode="create-task"] .guided-create-task-idea {
+  flex: 1 1 auto;
   height: auto;
-  min-height: clamp(120px, 20vh, 180px);
-  max-height: min(42vh, 320px);
+  min-height: clamp(160px, calc(100vh - 600px), 340px);
+  max-height: calc(100vh - 460px);
   overflow-y: hidden;
 }
 
@@ -208,8 +219,12 @@
 }
 
 .new-pi-session-mode-dialog .guided-create-task-inline-fields {
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   gap: 5px;
+  min-height: 0;
+  overflow: auto;
 }
 
 .new-pi-session-mode-dialog .guided-create-task-inline-fields > .modal-help-text:first-child {
@@ -217,8 +232,11 @@
 }
 
 .new-pi-session-mode-dialog .guided-create-task-rough-idea-field {
-  display: grid;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   gap: 4px;
+  min-height: 0;
 }
 
 .new-pi-session-mode-dialog .guided-create-task-fieldset {
@@ -350,6 +368,14 @@
   gap: 7px;
 }
 
+.new-pi-session-mode-dialog .new-pi-session-resume-fields {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .new-pi-session-resume-fields > .modal-help-text {
   margin: 0;
   line-height: 1.35;
@@ -380,6 +406,17 @@
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   background: rgba(30, 31, 34, 0.72);
+}
+
+.new-pi-session-mode-dialog .new-pi-session-resume-list {
+  flex: 1 1 auto;
+  min-height: clamp(160px, calc(100vh - 560px), 520px);
+  max-height: none;
+}
+
+.new-pi-session-mode-dialog .new-pi-session-mode-actions {
+  flex: 0 0 auto;
+  margin-top: auto;
 }
 
 .new-pi-session-resume-option {
