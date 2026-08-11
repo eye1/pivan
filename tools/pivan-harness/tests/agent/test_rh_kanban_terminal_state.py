@@ -210,6 +210,19 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertTrue(any("currentLane is Done" in f.message for f in result.findings))
         self.assertTrue(any("expected ✅ Done and 100%" in f.message for f in result.findings))
 
+    def test_review_pr_done_evidence_pending_open_checklist_is_close_eligible(self):
+        result = self.verify_task(
+            checklist_status="🟡 In progress",
+            progress="█████████░  90%",
+            lane="Review/PR",
+            substate="Done evidence pending",
+            run_state="succeeded",
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+            last_outcome="All LLM-owned lifecycle evidence is recorded; close through pivan-harness task-finalize.",
+        )
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
     def test_done_checklist_with_non_100_progress_fails(self):
         result = self.verify_task(
             checklist_status="✅ Done",

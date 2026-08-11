@@ -52,7 +52,7 @@ Terminalization:
 - If a PR is open, first evaluate selected HITL gates and task/epic/repo safe-auto-merge policy; perform any allowed ordinary checked PR merge before terminal verifier close routing. An ordinary checked PR merge is not a protected-branch bypass/direct push.
 - Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the workspace terminal verifier and route by its printed RESULT:
 {{terminalVerifierCommand}}
-- RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate.
+- RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate. The close-ready pre-final Kanban shape is Review/PR + Done evidence pending; `pivan-harness task-finalize` owns checklist Done/100 and Kanban Done/Complete.
 - RESULT needs-operator, failed, or blocked: set kanban.json to the exact gate with evidence and next action.
 - RESULT safe-to-continue: continue the unfinished task work.
 - Never perform a manual deploy/release, fleet rollout/reprovision, or other production mutation outside explicit task scope. Never push directly to protected branches, bypass branch protection, or bypass failed checks/guardrails unless explicitly approved. An allowed ordinary checked PR merge and its repository-configured push-triggered CI/CD are not manual production operations or a protected-branch bypass.

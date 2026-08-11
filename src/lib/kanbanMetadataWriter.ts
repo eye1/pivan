@@ -85,15 +85,15 @@ function assertSucceededTerminalHandoffPrEvidence(request: EffectiveSchedulerReq
 
 export function assertKanbanFinalizationState(kanbanContent: string) {
   const metadata = parseKanbanJsonContent(kanbanContent);
-  if (!metadata) throw new Error("Finalized Kanban content must match schemaVersion 1.");
+  if (!metadata) throw new Error("Scheduler Kanban content must match schemaVersion 1.");
   if (metadata.scheduler?.runState !== "succeeded") return;
 
   const lane = metadata.currentLane;
   const substate = metadata.substate;
   const normalizedSubstate = normalizeLabel(substate ?? "");
-  if (lane !== "Done" || !["complete", "done"].includes(normalizedSubstate)) {
+  if (lane !== "Review/PR" || normalizedSubstate !== "done evidence pending") {
     throw new Error(
-      `Finalized Kanban runs must re-read as Current lane: Done and Substate: Complete/Done; got lane=${lane ?? "missing"}, substate=${substate ?? "missing"}.`,
+      `Succeeded scheduler handoffs must re-read as Current lane: Review/PR and Substate: Done evidence pending until pivan-harness task-finalize owns Done/Complete; got lane=${lane ?? "missing"}, substate=${substate ?? "missing"}.`,
     );
   }
 }
@@ -176,7 +176,7 @@ function laneForRunState(runState: string): KanbanLane {
   if (["queued", "preflight", "starting", "running", "handoff-writing"].includes(runState)) {
     return "Coding";
   }
-  if (runState === "succeeded") return "Done";
+  if (runState === "succeeded") return "Review/PR";
   if (["blocked", "needs-operator", "failed", "timeout", "cancelled"].includes(runState)) {
     return "Review/PR";
   }
@@ -195,7 +195,7 @@ function substateForRunState(request: EffectiveSchedulerRequest) {
   if (["needs-operator", "timeout", "cancelled"].includes(request.runState)) {
     return "Needs operator";
   }
-  if (request.runState === "succeeded") return "Complete";
+  if (request.runState === "succeeded") return "Done evidence pending";
   return "Ready";
 }
 

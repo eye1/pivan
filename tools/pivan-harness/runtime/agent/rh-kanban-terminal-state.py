@@ -13,7 +13,7 @@ run this verifier with merged PR evidence. It reports one routing result:
 - safe-to-continue: non-terminal/in-progress state has no terminalization drift
 - needs-operator: a truthful operator/PR/approval gate is present
 - failed: failed validation/smoke/CI or inconsistent terminal state is present
-- close-eligible: checklist is done and Kanban/evidence agree lifecycle is complete
+- close-eligible: Kanban/evidence agree lifecycle is ready for or already at deterministic finalization
 """
 
 from __future__ import annotations

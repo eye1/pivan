@@ -22,7 +22,7 @@ PHASE_DEFAULTS = {
     "ci-failed": ("Review/PR", "CI failed", "failed"),
     "validation-failed": ("Review/PR", "Validation failed", "failed"),
     "blocked": ("Review/PR", "Blocked", "blocked"),
-    "done": ("Done", "Done evidence pending", "succeeded"),
+    "done": ("Review/PR", "Done evidence pending", "succeeded"),
 }
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
 PR_URL_RE = re.compile(r"^https://github\.com/[^/]+/[^/]+/pull/(\d+)$")
@@ -387,7 +387,7 @@ def main() -> int:
         "reason": note,
     })
     write_metadata(kanban_path, metadata)
-    if transition.lane == "Done":
+    if transition.lane == "Done" and transition.substate == "Complete":
         sync_index_row_on_done(kanban_path)
     print(
         f"updated {kanban_path}: {format_lane(previous_lane)} -> "

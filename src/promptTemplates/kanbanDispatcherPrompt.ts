@@ -54,6 +54,7 @@ function buildDispatcherPromptContext({
     `- When automatic visual smoke captured screenshots, run the PR asset helper from the source worktree before terminalization: ${smokeAssetHelperCommand}.`,
     "- After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.",
     `- For phase/lane moves, prefer:\n${transitionCommand}`,
+    "- The close-ready pre-final Kanban shape is Review/PR + Done evidence pending with scheduler runState succeeded; do not pre-mark checklist Done/100 or Kanban Done/Complete because pivan-harness task-finalize owns those terminal mutations.",
   ].join("\n");
   return {
     taskId: task.id,
@@ -164,6 +165,7 @@ Run-contract execution notes:
 - After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.
 - Keep kanban.json current with run state, lane/substate, linked session, next action, evidence, PR metadata, and blockers. Use only canonical schema-v1 repository records: \`name\`, \`baseBranch\`, \`featureBranch\`, \`deployTarget\`, and \`pullRequests[]\` with \`number\`, \`url\`, \`state\`, string/null \`ci\`, and \`taskLink\`. Put worktree paths, filesystem paths, base/head refs or SHAs, rich CI/check objects, helper logs, and screenshots in trace/checklist/PR evidence rather than ad-hoc \`kanban.json\` fields; active local Check may warn on bounded in-flight metadata, but terminal validation remains strict. For phase/lane moves, prefer:
 ${transitionCommand}
+- The close-ready pre-final Kanban shape is Review/PR + Done evidence pending with scheduler runState succeeded; do not pre-mark checklist Done/100 or Kanban Done/Complete because pivan-harness task-finalize owns those terminal mutations.
 - After opening/updating a task PR, promptly transition to Review/PR and populate PR metadata; Review/PR lane movement is not itself a human gate. Use \`needs-operator\` only when a selected HITL gate, terminal verifier result, failure, or policy block requires operator intervention; do not leave an open PR in Implementation except transiently within the same tool batch.
 - Use QA when validation/smoke is the durable current state, a selected QA/manual-smoke gate exists, or validation/smoke fails and needs visible routing. Do not add artificial QA churn for instantaneous local validation with no durable wait, gate, or failure.
 - When opening or updating the task PR, include this backlink section so GitHub → task navigation is reliable:
@@ -182,7 +184,7 @@ Terminalization:
 - If a PR is open, first evaluate selected HITL gates and task/epic/repo safe-auto-merge policy; perform any allowed ordinary checked PR merge before terminal verifier close routing. An ordinary checked PR merge is not a protected-branch bypass/direct push.
 - Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the workspace terminal verifier and route by its printed RESULT:
 ${terminalVerifierCommand}
-- RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate.
+- RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate. The close-ready pre-final Kanban shape is Review/PR + Done evidence pending; pivan-harness task-finalize owns checklist Done/100 and Kanban Done/Complete.
 - RESULT needs-operator, failed, or blocked: set kanban.json to the exact gate with evidence and next action.
 - RESULT safe-to-continue: continue unfinished LLM-owned work, or leave a non-terminal runner-owned Review/PR state such as Runner merge pending when all LLM-owned evidence is complete and deterministic runtime owns the remaining ordinary checked merge/finalization tail.
 - Never perform a manual deploy/release, fleet rollout/reprovision, or other production mutation outside explicit task scope. Never push directly to protected branches, bypass branch protection, or bypass failed checks/guardrails unless explicitly approved. An allowed ordinary checked PR merge and its repository-configured push-triggered CI/CD are not manual production operations or a protected-branch bypass.`;

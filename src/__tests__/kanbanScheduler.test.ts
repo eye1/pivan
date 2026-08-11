@@ -604,7 +604,7 @@ describe("kanbanScheduler", () => {
     );
   });
 
-  it("allows succeeded terminalization after safe auto-merge and post-merge evidence", () => {
+  it("routes succeeded terminalization to Review/PR evidence-pending after safe auto-merge evidence", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
       existingKanbanContent: JSON.stringify(metadata()),
@@ -627,8 +627,8 @@ describe("kanbanScheduler", () => {
 
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
     expect(kanban.scheduler?.runState).toBe("succeeded");
-    expect(kanban.currentLane).toBe("Done");
-    expect(kanban.substate).toBe("Complete");
+    expect(kanban.currentLane).toBe("Review/PR");
+    expect(kanban.substate).toBe("Done evidence pending");
   });
 
   it("requires succeeded terminal handoff evidence to include a PR URL or explicit no-PR rationale", () => {
@@ -676,18 +676,18 @@ describe("kanbanScheduler", () => {
     );
   });
 
-  it("rejects stale card-facing state for succeeded finalization", () => {
+  it("rejects finalizer-owned Done/Complete state for scheduler pre-final handoff", () => {
     expect(() =>
       assertKanbanFinalizationState(
         JSON.stringify(
           metadata({
-            currentLane: "Review/PR",
-            substate: "Done evidence pending",
+            currentLane: "Done",
+            substate: "Complete",
             scheduler: scheduler({ runState: "succeeded" }),
           }),
         ),
       ),
-    ).toThrow(/Current lane: Done/);
+    ).toThrow(/Current lane: Review\/PR/);
   });
 
   it("keeps explicit human merge approval as an operator gate", () => {
