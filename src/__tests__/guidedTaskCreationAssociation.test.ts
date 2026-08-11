@@ -244,6 +244,65 @@ describe("validateGuidedTaskCreationEvidence", () => {
     }
   });
 
+  it("accepts recent T749-era workspace and epic variable corpus families", () => {
+    const recentRoot = "/Users/eyeone/IdeaProjects/km-repo-tasks";
+    const recentFixtures: StubFixture[] = [
+      {
+        id: "T749",
+        slug: "pi-rpc-session-shell-context",
+        title: "Provide reusable Pi RPC session shell context",
+        command:
+          'set -e\nepic="/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui"\npivan-harness create-task-stub "$epic" pi-rpc-session-shell-context --title "Provide reusable Pi RPC session shell context" --json',
+        root: recentRoot,
+      },
+      {
+        id: "T748",
+        slug: "cockpit-session-on-demand-history-hydration",
+        title: "Hydrate Cockpit Session compact history on demand",
+        command:
+          'set -euo pipefail\nworkspace=\'/Users/eyeone/IdeaProjects/km-repo-tasks\'\nepic="$workspace/epics/E0007-repohub-gui"\npivan-harness create-task-stub "$epic" cockpit-session-on-demand-history-hydration --title "Hydrate Cockpit Session compact history on demand" --json',
+        root: recentRoot,
+      },
+      {
+        id: "T743",
+        slug: "remote-ci-indicator-superseded-cancelled-run",
+        title: "Remote CI indicator ignores superseded cancelled run",
+        command:
+          "set -euo pipefail\nworkspace='/Users/eyeone/IdeaProjects/km-repo-tasks'\nepic='epics/E0007-repohub-gui'\ncd \"$workspace\"\npivan-harness create-task-stub \"$epic\" 'remote-ci-indicator-superseded-cancelled-run' --title 'Remote CI indicator ignores superseded cancelled run' --json",
+        root: recentRoot,
+      },
+      {
+        id: "T726",
+        slug: "task-stub-checklist-breadcrumb-fix",
+        title: "Task Stub Checklist Breadcrumb Fix",
+        command:
+          'set -euo pipefail\nworkspace=\'/Users/eyeone/IdeaProjects/km-repo-tasks\'\ncd "$workspace"\npivan-harness create-task-stub epics/E0007-repohub-gui task-stub-checklist-breadcrumb-fix --title "Task Stub Checklist Breadcrumb Fix" --json',
+        root: recentRoot,
+      },
+      {
+        id: "T053",
+        slug: "chat-composer-keyboard-spacing",
+        title: "Fix chat composer keyboard and send-button spacing",
+        command:
+          'workspace=\'/Users/eyeone/IdeaProjects/km-repo-tasks\'\nepic="${workspace}/epics/E0007-repohub-gui"\npivan-harness create-task-stub "${epic}" chat-composer-keyboard-spacing --title "Fix chat composer keyboard and send-button spacing" --json',
+        root: recentRoot,
+      },
+    ];
+    const recentWorkspace = workspaceForFixtures(recentFixtures, recentRoot);
+
+    for (const fixture of recentFixtures) {
+      expect(
+        validateGuidedTaskCreationEvidence({
+          workspace: recentWorkspace,
+          toolName: "functions.bash",
+          toolInput: { command: fixture.command },
+          resultContent: stubResult(fixture.id, fixture.slug, recentRoot),
+          isError: false,
+        })?.taskId,
+      ).toBe(fixture.id);
+    }
+  });
+
   it("accepts representative historic wrapper families without accepting a broader shell", () => {
     const spacedRoot = "/Users/eyeone/Application Support/pivan-workspace";
     const historicFixtures: StubFixture[] = [
@@ -356,6 +415,30 @@ describe("validateGuidedTaskCreationEvidence", () => {
       { toolInput: { command: workspaceCdCommand.replace('"/ws"', '"/tmp"') } },
     ],
     ["missing json flag", { toolInput: { command: command.replace(" --json", "") } }],
+    [
+      "workspace variable outside workspace",
+      {
+        toolInput: {
+          command: `workspace=/tmp\ncd "$workspace"\n${command}`,
+        },
+      },
+    ],
+    [
+      "unused workspace variable before literal helper",
+      {
+        toolInput: {
+          command: `workspace=/ws\n${command}`,
+        },
+      },
+    ],
+    [
+      "workspace variable lookalike outside epic path",
+      {
+        toolInput: {
+          command: `workspace=/ws\nepic="$workspace/tmp/E0007-repohub-gui"\npivan-harness create-task-stub "$epic" guided-session-association --title "Guided session association" --json`,
+        },
+      },
+    ],
     ["unsafe multiline prelude", { toolInput: { command: `echo nope\n${command}` } }],
     [
       "extra command after safe prelude",

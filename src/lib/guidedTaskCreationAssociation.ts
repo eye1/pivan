@@ -8,7 +8,7 @@ const TASK_ID_PATTERN = /^T\d{3,}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EPIC_PATH_PATTERN = /^epics\/(E\d{4}-[a-z0-9][a-z0-9-]*)$/;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/i;
-const SAFE_STUB_COMMAND_PRELUDES = new Set(["set -eu", "set -euo pipefail"]);
+const SAFE_STUB_COMMAND_PRELUDES = new Set(["set -e", "set -eu", "set -euo pipefail"]);
 const GIT_STATUS_LINE_PATTERN = /^[ MADRCUT?!]{2} .+$/;
 const STUB_WARNING_HEADERS = new Set([
   "warning: reconciling deterministic generated summary paths while publishing task stub:",
@@ -24,6 +24,11 @@ interface CanonicalStubInvocation {
 interface CanonicalStubCommand {
   tokens: string[];
   epicVariable: { name: "EPIC" | "epic"; epicPath: string } | null;
+}
+
+interface WorkspaceVariable {
+  name: "WORKSPACE" | "workspace";
+  root: string;
 }
 
 interface StubResult {
@@ -159,26 +164,68 @@ function tokenizeCanonicalStubLine(line: string, workspaceRoot: string): string[
   return tokenizeBoundedShellCommand(right);
 }
 
-function parseWorkspaceCdLine(line: string, workspaceRoot: string): boolean {
+function variableReference(name: string): Set<string> {
+  return new Set([`$${name}`, `\${${name}}`]);
+}
+
+function resolveWorkspaceVariableValue(
+  value: string,
+  workspaceVariable: WorkspaceVariable | null,
+): { value: string; usedVariable: boolean } {
+  if (!workspaceVariable) return { value, usedVariable: false };
+  const references = variableReference(workspaceVariable.name);
+  if (references.has(value)) return { value: workspaceVariable.root, usedVariable: true };
+  for (const reference of references) {
+    const prefix = `${reference}/`;
+    if (value.startsWith(prefix)) {
+      return {
+        value: `${workspaceVariable.root}/${value.slice(prefix.length)}`,
+        usedVariable: true,
+      };
+    }
+  }
+  return { value, usedVariable: false };
+}
+
+function parseWorkspaceVariableLine(line: string, workspaceRoot: string): WorkspaceVariable | null {
   const tokens = tokenizeBoundedShellCommand(line);
-  return (
-    tokens?.length === 2 &&
-    tokens[0] === "cd" &&
-    normalizePath(tokens[1]) === normalizePath(workspaceRoot)
-  );
+  if (!tokens || tokens.length !== 1) return null;
+  const match = /^(WORKSPACE|workspace)=(.+)$/.exec(tokens[0]);
+  if (!match) return null;
+  if (normalizePath(match[2]) !== normalizePath(workspaceRoot)) return null;
+  return { name: match[1] as "WORKSPACE" | "workspace", root: normalizePath(workspaceRoot) };
+}
+
+function parseWorkspaceCdLine(
+  line: string,
+  workspaceRoot: string,
+  workspaceVariable: WorkspaceVariable | null,
+): { usedWorkspaceVariable: boolean } | null {
+  const tokens = tokenizeBoundedShellCommand(line);
+  if (!tokens || tokens.length !== 2 || tokens[0] !== "cd") return null;
+  const resolved = resolveWorkspaceVariableValue(tokens[1], workspaceVariable);
+  return normalizePath(resolved.value) === normalizePath(workspaceRoot)
+    ? { usedWorkspaceVariable: resolved.usedVariable }
+    : null;
 }
 
 function parseEpicVariableLine(
   line: string,
   workspaceRoot: string,
-): { name: "EPIC" | "epic"; epicPath: string } | null {
+  workspaceVariable: WorkspaceVariable | null,
+): { name: "EPIC" | "epic"; epicPath: string; usedWorkspaceVariable: boolean } | null {
   const tokens = tokenizeBoundedShellCommand(line);
   if (!tokens || tokens.length !== 1) return null;
   const match = /^(EPIC|epic)=(.+)$/.exec(tokens[0]);
   if (!match) return null;
-  const epicPath = canonicalEpicPath(match[2], workspaceRoot);
+  const resolved = resolveWorkspaceVariableValue(match[2], workspaceVariable);
+  const epicPath = canonicalEpicPath(resolved.value, workspaceRoot);
   if (!epicPath) return null;
-  return { name: match[1] as "EPIC" | "epic", epicPath };
+  return {
+    name: match[1] as "EPIC" | "epic",
+    epicPath,
+    usedWorkspaceVariable: resolved.usedVariable,
+  };
 }
 
 function tokenizeCanonicalStubCommand(
@@ -197,11 +244,44 @@ function tokenizeCanonicalStubCommand(
 
   let index = 0;
   if (SAFE_STUB_COMMAND_PRELUDES.has(lines[index])) index += 1;
-  if (index < lines.length && parseWorkspaceCdLine(lines[index], workspaceRoot)) index += 1;
-  const epicVariable =
-    index < lines.length ? parseEpicVariableLine(lines[index], workspaceRoot) : null;
-  if (epicVariable) index += 1;
 
+  const workspaceVariable =
+    index < lines.length ? parseWorkspaceVariableLine(lines[index], workspaceRoot) : null;
+  if (workspaceVariable) index += 1;
+  let workspaceVariableUsed = false;
+  let sawWorkspaceCd = false;
+  let epicVariable: { name: "EPIC" | "epic"; epicPath: string } | null = null;
+
+  while (index < lines.length - 1) {
+    if (!sawWorkspaceCd) {
+      const workspaceCd = parseWorkspaceCdLine(lines[index], workspaceRoot, workspaceVariable);
+      if (workspaceCd) {
+        workspaceVariableUsed ||= workspaceCd.usedWorkspaceVariable;
+        sawWorkspaceCd = true;
+        index += 1;
+        continue;
+      }
+    }
+    if (!epicVariable) {
+      const parsedEpicVariable = parseEpicVariableLine(
+        lines[index],
+        workspaceRoot,
+        workspaceVariable,
+      );
+      if (parsedEpicVariable) {
+        workspaceVariableUsed ||= parsedEpicVariable.usedWorkspaceVariable;
+        epicVariable = {
+          name: parsedEpicVariable.name,
+          epicPath: parsedEpicVariable.epicPath,
+        };
+        index += 1;
+        continue;
+      }
+    }
+    return null;
+  }
+
+  if (workspaceVariable && !workspaceVariableUsed) return null;
   if (index !== lines.length - 1) return null;
   const tokens = tokenizeCanonicalStubLine(lines[index], workspaceRoot);
   return tokens ? { tokens, epicVariable } : null;
