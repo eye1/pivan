@@ -26,6 +26,7 @@ const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/pivan-workspace";
 // macOS app-support directory so a Finder/Spotlight launch (no env var, no
 // nested cwd) still remembers the workspace across relaunches.
 const PIVAN_APP_SUPPORT_RELATIVE_DIR: &str = "Library/Application Support/com.pivan.app";
+const LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR: &str = "Library/Application Support/com.repohub.gui";
 const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
 const PIVAN_REPOSITORIES_DIR_NAME: &str = "repositories";
 const PIVAN_WORKTREES_DIR_NAME: &str = "worktrees";
@@ -1067,7 +1068,15 @@ pub(crate) fn pivan_worktree_root_info() -> PivanWorktreeRootInfo {
 }
 
 fn persisted_workspace_state_path() -> Option<PathBuf> {
-    pivan_app_support_dir().map(|dir| dir.join(WORKSPACE_STATE_FILE_NAME))
+    persisted_workspace_state_path_for(PIVAN_APP_SUPPORT_RELATIVE_DIR)
+}
+
+fn legacy_repohub_workspace_state_path() -> Option<PathBuf> {
+    persisted_workspace_state_path_for(LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR)
+}
+
+fn persisted_workspace_state_path_for(relative_dir: &str) -> Option<PathBuf> {
+    pivan_app_support_home_dir().map(|home| home.join(relative_dir).join(WORKSPACE_STATE_FILE_NAME))
 }
 
 /// Persist a validated workspace root so it survives app relaunch. Selection is
@@ -1108,11 +1117,36 @@ fn persist_workspace_selection(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Read the persisted workspace root, if any. Returns `None` when the file is
-/// absent, unreadable, or malformed so callers can fall back to discovery.
+/// Read the persisted workspace root, if any. Returns `None` when the current
+/// file is unreadable or malformed so startup setup can recover truthfully. If
+/// the current Pivan state file is absent, recover one selected-workspace value
+/// from the legacy RepoHub app-support path, validate it as a workspace, and
+/// backfill only the current Pivan `workspace.json` file.
 fn load_persisted_workspace_root() -> Option<PathBuf> {
     let state_path = persisted_workspace_state_path()?;
-    let contents = fs::read_to_string(&state_path).ok()?;
+    match fs::metadata(&state_path) {
+        Ok(_) => return read_workspace_root_from_state_file(&state_path),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return None,
+    }
+
+    let legacy_root = read_legacy_repohub_workspace_root()?;
+    persist_workspace_selection(&legacy_root).ok()?;
+    Some(legacy_root)
+}
+
+fn read_legacy_repohub_workspace_root() -> Option<PathBuf> {
+    let legacy_path = legacy_repohub_workspace_state_path()?;
+    let legacy_root = read_workspace_root_from_state_file(&legacy_path)?;
+    if is_workspace_root(&legacy_root) {
+        Some(legacy_root)
+    } else {
+        None
+    }
+}
+
+fn read_workspace_root_from_state_file(state_path: &Path) -> Option<PathBuf> {
+    let contents = fs::read_to_string(state_path).ok()?;
     let value: serde_json::Value = serde_json::from_str(&contents).ok()?;
     let root = value.get("workspaceRoot")?.as_str()?.trim();
     if root.is_empty() {
@@ -3194,6 +3228,94 @@ mod tests {
             "app-support path should use the current account home when HOME points at installer root"
         );
         assert_eq!(load_persisted_workspace_root(), Some(workspace));
+    }
+
+    #[test]
+    fn test_load_persisted_workspace_root_migrates_valid_legacy_repohub_selection() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+
+        let workspace = home.path().join("selected-workspace");
+        create_current_harness_root(&workspace);
+        let legacy_dir = home.path().join(LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR);
+        fs::create_dir_all(&legacy_dir).unwrap();
+        fs::write(
+            legacy_dir.join(WORKSPACE_STATE_FILE_NAME),
+            format!(
+                "{{\n  \"workspaceRoot\": {}\n}}\n",
+                json_string(&workspace.display().to_string())
+            ),
+        )
+        .unwrap();
+
+        let current_state = home
+            .path()
+            .join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
+            .join(WORKSPACE_STATE_FILE_NAME);
+        assert!(!current_state.exists());
+
+        let loaded = load_persisted_workspace_root().expect("legacy selection should load");
+
+        assert_eq!(loaded, workspace);
+        assert_eq!(
+            read_workspace_root_from_state_file(&current_state),
+            Some(workspace)
+        );
+    }
+
+    #[test]
+    fn test_load_persisted_workspace_root_does_not_migrate_over_malformed_current_state() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+
+        let workspace = home.path().join("selected-workspace");
+        create_current_harness_root(&workspace);
+        let current_dir = home.path().join(PIVAN_APP_SUPPORT_RELATIVE_DIR);
+        fs::create_dir_all(&current_dir).unwrap();
+        let current_state = current_dir.join(WORKSPACE_STATE_FILE_NAME);
+        fs::write(&current_state, "not json {{{").unwrap();
+
+        let legacy_dir = home.path().join(LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR);
+        fs::create_dir_all(&legacy_dir).unwrap();
+        fs::write(
+            legacy_dir.join(WORKSPACE_STATE_FILE_NAME),
+            format!(
+                "{{\n  \"workspaceRoot\": {}\n}}\n",
+                json_string(&workspace.display().to_string())
+            ),
+        )
+        .unwrap();
+
+        assert!(load_persisted_workspace_root().is_none());
+        assert_eq!(fs::read_to_string(current_state).unwrap(), "not json {{{");
+    }
+
+    #[test]
+    fn test_load_persisted_workspace_root_does_not_migrate_stale_legacy_selection() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+
+        let legacy_dir = home.path().join(LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR);
+        fs::create_dir_all(&legacy_dir).unwrap();
+        fs::write(
+            legacy_dir.join(WORKSPACE_STATE_FILE_NAME),
+            format!(
+                "{{\n  \"workspaceRoot\": {}\n}}\n",
+                json_string(&home.path().join("deleted-workspace").display().to_string())
+            ),
+        )
+        .unwrap();
+
+        let current_state = home
+            .path()
+            .join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
+            .join(WORKSPACE_STATE_FILE_NAME);
+
+        assert!(load_persisted_workspace_root().is_none());
+        assert!(!current_state.exists());
     }
 
     #[test]
