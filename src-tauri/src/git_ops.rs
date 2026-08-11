@@ -3971,9 +3971,11 @@ print(f"synced {epic} {task}")
     #[test]
     fn test_commit_and_push_selected_commits_only_requested_harness_files() {
         let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
         let workspace = init_workspace(false);
+        let _workspace_root =
+            crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
         let _remote = attach_bare_origin(workspace.path());
-        std::env::set_var("PIVAN_WORKSPACE_ROOT", workspace.path());
 
         fs::write(workspace.path().join("README.md"), "selected edit\n").unwrap();
         fs::write(workspace.path().join("selected-new.md"), "selected new\n").unwrap();
@@ -3995,7 +3997,6 @@ print(f"synced {epic} {task}")
         )
         .unwrap();
 
-        std::env::remove_var("PIVAN_WORKSPACE_ROOT");
         assert!(
             message.contains("3 selected files"),
             "unexpected message: {message}"
@@ -4026,10 +4027,12 @@ print(f"synced {epic} {task}")
     #[test]
     fn test_commit_and_push_selected_rejects_nested_repo_paths() {
         let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
         let workspace = init_workspace(true);
+        let _workspace_root =
+            crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
         let nested = init_legacy_nested_repo(workspace.path(), "km-payment");
         let _remote = attach_bare_origin(workspace.path());
-        std::env::set_var("PIVAN_WORKSPACE_ROOT", workspace.path());
         fs::write(nested.join("src/main.ts"), "dirty nested\n").unwrap();
 
         let err = commit_and_push_selected(
@@ -4039,8 +4042,40 @@ print(f"synced {epic} {task}")
         )
         .unwrap_err();
 
-        std::env::remove_var("PIVAN_WORKSPACE_ROOT");
         assert!(err.contains("only supported for the pivan-workspace harness repo"));
+    }
+
+    #[test]
+    fn test_isolated_workspace_root_guard_ignores_persisted_and_runtime_selection() {
+        let _env_guard = crate::test_support::env_guard();
+        let contaminated_home = tempfile::tempdir().unwrap();
+        let _contaminated_home = crate::test_support::HomeGuard::set(contaminated_home.path());
+        let persisted_workspace = init_workspace(false);
+        let summary = crate::workspace_ops::select_workspace_root(
+            persisted_workspace.path().display().to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            summary.root,
+            persisted_workspace.path().display().to_string()
+        );
+
+        let isolated_home = tempfile::tempdir().unwrap();
+        let fixture_workspace = init_workspace(false);
+        let _fixture_root = crate::test_support::IsolatedWorkspaceRootGuard::set(
+            fixture_workspace.path(),
+            isolated_home.path(),
+        );
+
+        let resolved = current_workspace_root().unwrap();
+        assert_eq!(
+            resolved.canonicalize().unwrap(),
+            fixture_workspace.path().canonicalize().unwrap()
+        );
+        assert_ne!(
+            resolved.canonicalize().unwrap(),
+            persisted_workspace.path().canonicalize().unwrap()
+        );
     }
 
     #[test]

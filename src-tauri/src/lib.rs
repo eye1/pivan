@@ -52,6 +52,28 @@ pub(crate) mod test_support {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    pub(crate) struct EnvVarGuard {
+        key: &'static str,
+        previous: Option<OsString>,
+    }
+
+    impl EnvVarGuard {
+        pub(crate) fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
+            let previous = std::env::var_os(key);
+            std::env::set_var(key, value);
+            Self { key, previous }
+        }
+    }
+
+    impl Drop for EnvVarGuard {
+        fn drop(&mut self) {
+            match &self.previous {
+                Some(previous) => std::env::set_var(self.key, previous),
+                None => std::env::remove_var(self.key),
+            }
+        }
+    }
+
     pub(crate) struct HomeGuard(Option<OsString>);
 
     impl HomeGuard {
@@ -67,6 +89,22 @@ pub(crate) mod test_support {
             match &self.0 {
                 Some(previous) => std::env::set_var("HOME", previous),
                 None => std::env::remove_var("HOME"),
+            }
+        }
+    }
+
+    pub(crate) struct IsolatedWorkspaceRootGuard {
+        _home: HomeGuard,
+        _workspace_root: EnvVarGuard,
+        _runtime_root: crate::workspace_ops::RuntimeWorkspaceRootGuard,
+    }
+
+    impl IsolatedWorkspaceRootGuard {
+        pub(crate) fn set(workspace_root: &Path, home: &Path) -> Self {
+            Self {
+                _home: HomeGuard::set(home),
+                _workspace_root: EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", workspace_root),
+                _runtime_root: crate::workspace_ops::RuntimeWorkspaceRootGuard::clear(),
             }
         }
     }

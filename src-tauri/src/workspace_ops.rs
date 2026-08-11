@@ -939,6 +939,36 @@ fn clear_runtime_workspace_root() {
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
 }
 
+#[cfg(test)]
+pub(crate) struct RuntimeWorkspaceRootGuard {
+    previous: Option<PathBuf>,
+}
+
+#[cfg(test)]
+impl RuntimeWorkspaceRootGuard {
+    pub(crate) fn clear() -> Self {
+        let previous = runtime_workspace_root();
+        clear_runtime_workspace_root();
+        Self { previous }
+    }
+
+    pub(crate) fn set(path: &Path) -> Self {
+        let previous = runtime_workspace_root();
+        set_runtime_workspace_root(path.to_path_buf());
+        Self { previous }
+    }
+}
+
+#[cfg(test)]
+impl Drop for RuntimeWorkspaceRootGuard {
+    fn drop(&mut self) {
+        match self.previous.take() {
+            Some(previous) => set_runtime_workspace_root(previous),
+            None => clear_runtime_workspace_root(),
+        }
+    }
+}
+
 /// Absolute path of the durable workspace-selection state file, or `None` when
 /// the current user's home directory cannot be resolved.
 fn pivan_app_support_dir() -> Option<PathBuf> {

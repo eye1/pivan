@@ -4845,7 +4845,13 @@ mod tests {
     fn test_build_kanban_session_path_anchors_to_epic_md_filename() {
         let _env_guard = env_guard();
         let dir = tempdir().unwrap();
-        let _home = HomeGuard::set(dir.path());
+        let stale_workspace = dir.path().join("stale-workspace");
+        fs::create_dir_all(stale_workspace.join(".agents/skills")).unwrap();
+        fs::create_dir_all(stale_workspace.join("epics")).unwrap();
+        fs::write(stale_workspace.join("AGENTS.md"), "# stale\n").unwrap();
+        fs::write(stale_workspace.join("README.md"), "# stale\n").unwrap();
+        let _stale_runtime = crate::workspace_ops::RuntimeWorkspaceRootGuard::set(&stale_workspace);
+
         let workspace = dir.path().join("workspace");
         fs::create_dir_all(
             workspace.join("epics/E0007-repohub-gui/T496-kanban-resume-deterministic-session-file"),
@@ -4854,7 +4860,7 @@ mod tests {
         fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
         fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
         fs::write(workspace.join("README.md"), "# test\n").unwrap();
-        let _root = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &workspace);
+        let _root = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, dir.path());
 
         let path = build_kanban_session_path(
             workspace
@@ -4884,7 +4890,7 @@ mod tests {
         fs::create_dir_all(workspace.join("epics")).unwrap();
         fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
         fs::write(workspace.join("README.md"), "# test\n").unwrap();
-        let _root = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &workspace);
+        let _root = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, dir.path());
 
         let err = build_kanban_session_path("notes/not-a-task", "workflow-1", 1).unwrap_err();
 
