@@ -601,6 +601,83 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertEqual(result.outcome, "close-eligible")
         self.assertEqual(result.findings, [])
 
+    def test_local_ci_sufficient_repository_pr_async_metadata_is_terminal_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            task_link = str(task_root / "T999-fixture" / "checklist.md")
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #641 merged; local CI/build validation passed; final canonical smoke passed; Release notes: not required — test-only hardening.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
+                repositories=[{
+                    "name": "repohub-gui",
+                    "baseBranch": "main",
+                    "featureBranch": "t757-harden-rust-workspace-root-test-isolation",
+                    "deployTarget": None,
+                    "pullRequests": [{
+                        "number": 641,
+                        "url": "https://github.com/spletnik/repohub-gui/pull/641",
+                        "state": "merged",
+                        "ci": "hosted Rust checks pending as registered asynchronous remote CI hygiene",
+                        "taskLink": task_link,
+                    }],
+                }],
+                remote_ci={"activeRequests": [], "runHistory": []},
+            )
+            pr = [mod.PrState(
+                number="641",
+                state="CLOSED",
+                merged=True,
+                checks_pending=["Rust Clippy", "Rust Build", "Rust Tests"],
+                head_ref_name="t757-harden-rust-workspace-root-test-isolation",
+                url="https://github.com/spletnik/repohub-gui/pull/641",
+            )]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_local_ci_sufficient_repository_pr_async_metadata_requires_task_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #641 merged; local CI/build validation passed; final canonical smoke passed; Release notes: not required — test-only hardening.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
+                repositories=[{
+                    "name": "repohub-gui",
+                    "baseBranch": "main",
+                    "featureBranch": "t757-harden-rust-workspace-root-test-isolation",
+                    "deployTarget": None,
+                    "pullRequests": [{
+                        "number": 641,
+                        "url": "https://github.com/spletnik/repohub-gui/pull/641",
+                        "state": "merged",
+                        "ci": "hosted Rust checks pending as registered asynchronous remote CI hygiene",
+                        "taskLink": "present",
+                    }],
+                }],
+                remote_ci={"activeRequests": [], "runHistory": []},
+            )
+            pr = [mod.PrState(
+                number="641",
+                state="CLOSED",
+                merged=True,
+                checks_pending=["Rust Tests"],
+                head_ref_name="t757-harden-rust-workspace-root-test-isolation",
+                url="https://github.com/spletnik/repohub-gui/pull/641",
+            )]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("pending checks" in f.message for f in result.findings))
+
     def test_local_ci_sufficient_pending_pr_checks_need_registration(self):
         with tempfile.TemporaryDirectory() as tmp:
             task_root = Path(tmp) / "epics" / "E0007-repohub-gui"

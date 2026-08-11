@@ -314,6 +314,57 @@ def transition_registration_covers_pending_checks(kanban_path: Path, kanban_raw:
     return False
 
 
+def task_link_mentions_task(task_link: str, epic_id: str | None, task_id: str | None) -> bool:
+    return bool(epic_id and task_id and epic_id in task_link and task_id in task_link)
+
+
+def pr_record_matches(item: dict[str, Any], pr: PrState) -> bool:
+    if pr.number is not None and str(item.get("number")) == str(pr.number):
+        return True
+    item_url = str(item.get("url") or "")
+    return bool(pr.url and item_url and item_url == pr.url)
+
+
+def repository_pr_ci_text_is_registered_async(ci_text: str) -> bool:
+    return bool(
+        contains_ci_pending(ci_text)
+        and text_has(r"\b(registered|task-linked|task-pr)\b", ci_text)
+        and text_has(r"\b(remote\s+CI|async(?:hronous)?|hygiene)\b", ci_text)
+    )
+
+
+def repository_pr_metadata_covers_pending_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
+    if not pr.merged or not pr.checks_pending:
+        return False
+    epic_id, task_id = task_identity_from_path(kanban_path)
+    if not epic_id or not task_id:
+        return False
+    _expected_owner, expected_repo = expected_repository_for_pr(kanban_raw, pr)
+    expected_branch = expected_branch_for_pr(kanban_raw, pr)
+    if not expected_repo or not expected_branch:
+        return False
+    repositories = kanban_raw.get("repositories") if isinstance(kanban_raw.get("repositories"), list) else []
+    for repository in repositories:
+        if not isinstance(repository, dict):
+            continue
+        if str(repository.get("name") or "").strip() != expected_repo:
+            continue
+        if str(repository.get("featureBranch") or "").strip() != expected_branch:
+            continue
+        pull_requests = repository.get("pullRequests") if isinstance(repository.get("pullRequests"), list) else []
+        for item in pull_requests:
+            if not isinstance(item, dict) or not pr_record_matches(item, pr):
+                continue
+            if "merged" not in str(item.get("state") or "").lower():
+                continue
+            if not task_link_mentions_task(str(item.get("taskLink") or ""), epic_id, task_id):
+                continue
+            if not repository_pr_ci_text_is_registered_async(str(item.get("ci") or "")):
+                continue
+            return True
+    return False
+
+
 def pending_history_covers_pending_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
     if not pr.merged or not pr.checks_pending:
         return False
@@ -359,6 +410,7 @@ def registered_async_remote_ci_covers_pending_checks(kanban_path: Path, kanban_r
         kanban_has_async_remote_ci_request(kanban_raw)
         or pending_history_covers_pending_checks(kanban_path, kanban_raw, pr)
         or transition_registration_covers_pending_checks(kanban_path, kanban_raw, pr)
+        or repository_pr_metadata_covers_pending_checks(kanban_path, kanban_raw, pr)
     )
 
 
