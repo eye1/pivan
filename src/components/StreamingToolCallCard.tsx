@@ -1,4 +1,5 @@
 import type React from "react";
+import { ToolRouteIndicator } from "./ToolRouteIndicator";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { getToolDisplayInfo } from "../lib/pi";
 import { parseStreamingToolArgs } from "../lib/piStreamingToolArgs";
@@ -36,6 +37,7 @@ export function StreamingToolCallCard({
       <summary className="pi-entry-summary pi-tool-summary">
         <span className="pi-tool-icon">{toolDisplay.icon}</span>
         <strong>{toolDisplay.label}</strong>
+        <ToolRouteIndicator status="streaming" />
         {path && <span className="pi-tool-detail pi-tool-detail-path">{path}</span>}
         <span className="pi-tool-meta">{metaLabel}</span>
         {isRunning ? liveTimer : null}

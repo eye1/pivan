@@ -377,6 +377,48 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+.pi-tool-route-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-dim);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.pi-tool-route-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.04);
+}
+
+.pi-tool-route-streaming {
+  color: #7dd3fc;
+}
+
+.pi-tool-route-running {
+  color: #facc15;
+}
+
+.pi-tool-route-done {
+  color: #86efac;
+}
+
+.pi-tool-route-error,
+.pi-tool-route-stale {
+  color: #ff8a8a;
+}
+
 .pi-tool-detail {
   min-width: 0;
   overflow: hidden;

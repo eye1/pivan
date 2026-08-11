@@ -16,6 +16,7 @@ import {
 } from "./test-utils";
 
 const appCssSource = readAppCssWithImports();
+const STALE_TOOL_ROUTE_THRESHOLD_SECONDS = 60;
 
 function renderFeed(
   activityLog: PiRpcActivityEntry[],
@@ -105,6 +106,91 @@ describe("ActivityFeed", () => {
     expect(pendingToolElapsedSeconds(1_000, 6_999)).toBe(5);
     expect(pendingToolElapsedSeconds(10_000, 5_000)).toBe(0);
     expect(pendingToolElapsedSeconds(Number.NaN, 5_000)).toBe(0);
+  });
+
+  it("renders a compact streaming route indicator for live tool-call rows", () => {
+    const entry: PiRpcActivityEntry = {
+      type: "tool-call-streaming",
+      id: "tool-1",
+      name: "bash",
+      partialArgs: '{"command":"sleep 10"}',
+      ts: 1,
+      startedAt: 1,
+    };
+
+    const view = renderFeed([entry], true);
+
+    expect(screen.getByLabelText("Tool route: streaming arguments")).toHaveTextContent("streaming");
+    expect(view.container.querySelectorAll(".pi-entry-status")).toHaveLength(0);
+  });
+
+  it("renders running and stale route indicators for pending edit/write tools", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(10_000);
+    const runningEdit: PiRpcActivityEntry = {
+      type: "tool-use",
+      id: "tool-edit",
+      name: "edit",
+      input: { path: "src/App.tsx", oldText: "old", newText: "new" },
+      ts: 8_000,
+      startedAt: 8_000,
+    };
+    const staleWrite: PiRpcActivityEntry = {
+      type: "tool-use",
+      id: "tool-write",
+      name: "write",
+      input: { path: "notes.md", content: "hello" },
+      ts: 1_000,
+      startedAt: 10_000 - (STALE_TOOL_ROUTE_THRESHOLD_SECONDS + 1) * 1000,
+    };
+
+    renderFeed([runningEdit, staleWrite], true);
+
+    expect(screen.getByLabelText("Tool route: executing")).toHaveTextContent("running");
+    expect(screen.getByLabelText("Tool route: missing terminal result")).toHaveTextContent("stale");
+  });
+
+  it("renders success and error route indicators on paired tool rows", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "tool-ok",
+        name: "bash",
+        input: { command: "echo ok" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "tool-ok",
+        toolName: "bash",
+        content: "ok",
+        isError: false,
+        ts: 2,
+        resultMeta: "1 line",
+      },
+      {
+        type: "tool-use",
+        id: "tool-error",
+        name: "edit",
+        input: { path: "src/App.tsx", oldText: "missing", newText: "replacement" },
+        ts: 3,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "tool-error",
+        toolName: "edit",
+        filePath: "src/App.tsx",
+        content: "oldText not found",
+        isError: true,
+        ts: 4,
+      },
+    ];
+
+    renderFeed(log, false);
+
+    expect(screen.getByLabelText("Tool route: completed successfully")).toHaveTextContent("done");
+    expect(screen.getByLabelText("Tool route: completed with error")).toHaveTextContent("error");
+    expect(screen.queryByText("editing…")).toBeNull();
   });
 
   it("keeps the timer quiet until two wall-clock seconds have elapsed", () => {

@@ -5,6 +5,7 @@ import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../lib/pi";
 import { StreamingToolCallCard } from "./StreamingToolCallCard";
+import { ToolRouteIndicator } from "./ToolRouteIndicator";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./pi/PiMarkdown";
 import type { PiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
 import { pendingToolElapsedSeconds } from "../lib/pendingToolElapsed";
@@ -162,6 +163,9 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               <>
                 <span className="pi-tool-icon">{toolDisplay.icon}</span>
                 <strong>{toolDisplay.label}</strong>
+                {isPendingTool && isRunning ? (
+                  <ToolRouteIndicator status="running" startedAt={entry.startedAt ?? entry.ts} />
+                ) : null}
                 {filePath && <span className="pi-tool-detail pi-tool-detail-path">{filePath}</span>}
                 {editCount > 0 && (
                   <span className="pi-tool-meta">
@@ -197,6 +201,9 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           <summary className="pi-entry-summary pi-tool-summary">
             <span className="pi-tool-icon">{toolDisplay.icon}</span>
             <strong>{toolDisplay.label}</strong>
+            {isPendingTool && isRunning ? (
+              <ToolRouteIndicator status="running" startedAt={entry.startedAt ?? entry.ts} />
+            ) : null}
             {toolDisplay.detail && (
               <span className={`pi-tool-detail pi-tool-detail-${toolDisplay.detailKind}`}>
                 {toolDisplay.detail}
@@ -241,6 +248,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               <strong>
                 {isWriteResult ? "Write result" : isReadResult ? "Read result" : "Tool result"}
               </strong>
+              <ToolRouteIndicator status={entry.isError ? "error" : "done"} />
               {hasFilePath && (
                 <span className="pi-tool-detail pi-tool-detail-path">{entry.filePath}</span>
               )}
@@ -346,6 +354,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           <summary className="pi-entry-summary pi-tool-summary">
             <span className="pi-tool-icon">↳</span>
             <strong>{entry.toolName ? `${entry.toolName} output` : "Tool output"}</strong>
+            <ToolRouteIndicator status="streaming" />
             {isRunning && <LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
           </summary>
           <div className="pi-entry-body pi-tool-body">

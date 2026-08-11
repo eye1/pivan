@@ -7,6 +7,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { ActivityEntry, PiTextBody } from "./PiActivityEntry";
+import { ToolRouteIndicator } from "./ToolRouteIndicator";
 import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
 import type { PiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
@@ -304,6 +305,7 @@ export function ActivityFeed({
                 <>
                   <span className="pi-tool-icon">❔</span>
                   <strong>{questionnaireLabel}</strong>
+                  <ToolRouteIndicator status={tr.isError ? "error" : "done"} />
                   <span className="pi-tool-meta">{questionnaireMeta}</span>
                 </>
               }
@@ -342,6 +344,7 @@ export function ActivityFeed({
               <>
                 <span className="pi-tool-icon">{toolDisplay.icon}</span>
                 <strong>{toolDisplay.label}</strong>
+                <ToolRouteIndicator status={tr.isError ? "error" : "done"} />
                 {toolDetail && (
                   <span className={`pi-tool-detail pi-tool-detail-${toolDisplay.detailKind}`}>
                     {toolDetail}
