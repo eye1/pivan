@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { createTestStore } from "./factories";
 import { ActivityFeed } from "../components/ActivityFeed";
 import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
@@ -24,6 +24,8 @@ function renderFeed(
   onSubmitQuestionnaireAnswers?: (message: string) => void,
   onHydrateCompactEntry?: (compactId: string) => void,
   resolveFileReference?: (token: string) => string | null | undefined,
+  onReleaseCompactEntry?: (compactId: string) => void,
+  canHydrateCompactEntry?: (entry: Extract<PiRpcActivityEntry, { type: "compact" }>) => boolean,
 ) {
   const store = createTestStore();
   return renderWithProviders(
@@ -34,6 +36,8 @@ function renderFeed(
       onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
       onHydrateCompactEntry={onHydrateCompactEntry}
       resolveFileReference={resolveFileReference}
+      onReleaseCompactEntry={onReleaseCompactEntry}
+      canHydrateCompactEntry={canHydrateCompactEntry}
     />,
     { store },
   );
@@ -1545,6 +1549,45 @@ describe("ActivityFeed", () => {
     expect(getByText("full thinking")).toBeTruthy();
   });
 
+  it("hydrates supported compact rows on open even before a ref has been restored", () => {
+    const onHydrate = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "compact",
+        id: "text:old-missing-ref",
+        title: "Assistant",
+        detail: "recoverable preview",
+        meta: "20 chars",
+        originalType: "text",
+        ts: 1,
+      },
+      { type: "user-input", text: "next turn", ts: 2 },
+    ];
+    appendLaterCompactEntries(log, 45);
+
+    const { getByText, queryByText } = renderFeed(
+      log,
+      false,
+      undefined,
+      undefined,
+      onHydrate,
+      undefined,
+      undefined,
+      () => true,
+    );
+    const details = getByText("Assistant").closest("details") as HTMLDetailsElement;
+
+    expect(details.open).toBe(false);
+    expect(details.querySelector(".pi-compact-hydration-body")).toBeNull();
+
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+
+    expect(onHydrate).toHaveBeenCalledWith("text:old-missing-ref");
+    expect(within(details).getByText("Expand original")).toBeTruthy();
+    expect(queryByText("Original content unavailable.")).toBeNull();
+  });
+
   it("keeps collapsed compact hydrate refs mounted as summaries until opened", () => {
     const onHydrate = vi.fn();
     const log: PiRpcActivityEntry[] = [
@@ -1582,7 +1625,8 @@ describe("ActivityFeed", () => {
     expect(details.querySelector(".pi-compact-hydration-body")).toBeNull();
   });
 
-  it("unmounts hydrated compact original content when a collapsed row closes", () => {
+  it("unmounts and releases hydrated compact original content when a collapsed row closes", () => {
+    const onRelease = vi.fn();
     const log: PiRpcActivityEntry[] = [
       {
         type: "compact",
@@ -1599,7 +1643,15 @@ describe("ActivityFeed", () => {
     ];
     appendLaterCompactEntries(log, 45);
 
-    const { getByText, queryByText } = renderFeed(log, false);
+    const { getByText, queryByText } = renderFeed(
+      log,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      onRelease,
+    );
     const details = getByText("Thinking").closest("details") as HTMLDetailsElement;
 
     expect(details.open).toBe(false);
@@ -1619,6 +1671,7 @@ describe("ActivityFeed", () => {
     expect(details.querySelector(".pi-compact-hydration-body")).toBeNull();
     expect(queryByText("Original entry")).toBeNull();
     expect(queryByText("full thinking")).toBeNull();
+    expect(onRelease).toHaveBeenCalledWith("thinking:old");
   });
 
   it("does not activate unsafe or code-block Pi markdown links", () => {

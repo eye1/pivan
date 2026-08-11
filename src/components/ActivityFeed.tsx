@@ -39,6 +39,8 @@ interface ActivityFeedProps {
   resolveFileReference?: PiMarkdownFileReferenceResolver;
   onSubmitQuestionnaireAnswers?: (message: string) => void;
   onHydrateCompactEntry?: (compactId: string) => void;
+  onReleaseCompactEntry?: (compactId: string) => void;
+  canHydrateCompactEntry?: (entry: Extract<PiRpcActivityEntry, { type: "compact" }>) => boolean;
   questionnaireDrafts?: QuestionnaireDraftsByInstance;
   onQuestionnaireDraftChange?: (instanceKey: string, draft: QuestionnaireDraft) => void;
   onClearQuestionnaireDraft?: (instanceKey: string) => void;
@@ -154,6 +156,8 @@ export function ActivityFeed({
   resolveFileReference,
   onSubmitQuestionnaireAnswers,
   onHydrateCompactEntry,
+  onReleaseCompactEntry,
+  canHydrateCompactEntry,
   questionnaireDrafts,
   onQuestionnaireDraftChange,
   onClearQuestionnaireDraft,
@@ -509,6 +513,8 @@ export function ActivityFeed({
         onOpenMarkdownLink={onOpenMarkdownLink}
         resolveFileReference={resolveFileReference}
         onHydrateCompactEntry={onHydrateCompactEntry}
+        onReleaseCompactEntry={onReleaseCompactEntry}
+        canHydrateCompactEntry={canHydrateCompactEntry}
       />,
     );
   }

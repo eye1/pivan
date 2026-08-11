@@ -31,6 +31,7 @@ import {
   activityLoaded,
   activityHydrateRefsRestored,
   compactHydrationFailed,
+  compactHydrationReleased,
   compactHydrationStarted,
   compactHydrationSucceeded,
   sessionError,
@@ -42,6 +43,7 @@ import {
 } from "../store/slices/piRpcSlice";
 
 import { formatError, formatRelativeTime } from "../lib/format";
+import { restoreHydrateRefsFromDurableActivity } from "../lib/piRpcActivityLog";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { loadSelectedResumeSessionState } from "../store/thunks/piResumeSessionThunks";
@@ -297,6 +299,12 @@ export function PiHarnessPanel({
     };
   }, [dispatch, durableSessionPath, isActive, isCompacting, isRunning, sessionId]);
 
+  const canHydrateCompactEntry = useCallback(
+    (entry: Extract<PiRpcActivityEntry, { type: "compact" }>) =>
+      Boolean(entry.hydrateRef || durableSessionPath),
+    [durableSessionPath],
+  );
+
   const handleHydrateCompactEntry = useCallback(
     (compactId: string) => {
       if (!sessionId) return;
@@ -304,23 +312,49 @@ export function PiHarnessPanel({
         (entry): entry is Extract<(typeof activityLog)[number], { type: "compact" }> =>
           entry.type === "compact" && entry.id === compactId,
       );
-      if (!compactEntry || !compactEntry.hydrateRef || compactEntry.hydrateStatus === "loading") {
+      if (!compactEntry || compactEntry.hydrateStatus === "loading" || compactEntry.hydratedEntry) {
         return;
       }
-      if (compactEntry.hydratedEntry) return;
 
       dispatch(compactHydrationStarted({ sessionId, compactId }));
-      void piRpcHydrateActivityEntry(compactEntry.hydrateRef, compactEntry.originalType)
-        .then(({ entry }) => {
-          dispatch(compactHydrationSucceeded({ sessionId, compactId, entry }));
-          dispatch(workspaceErrorSet(null));
-        })
-        .catch((hydrateError: unknown) => {
-          const message = formatError(hydrateError, "hydrate Pi activity entry");
-          dispatch(compactHydrationFailed({ sessionId, compactId, error: message }));
-        });
+      void (async () => {
+        let hydrateRef = compactEntry.hydrateRef;
+        if (!hydrateRef && durableSessionPath) {
+          const history = await piRpcLoadSessionActivity(durableSessionPath);
+          const restoredLog = restoreHydrateRefsFromDurableActivity(activityLog, history.entries);
+          dispatch(
+            activityHydrateRefsRestored({
+              sessionId,
+              entries: history.entries,
+              sessionPath: history.sessionPath,
+            }),
+          );
+          const restoredEntry = restoredLog.find(
+            (entry): entry is Extract<(typeof restoredLog)[number], { type: "compact" }> =>
+              entry.type === "compact" && entry.id === compactId,
+          );
+          hydrateRef = restoredEntry?.hydrateRef;
+        }
+        if (!hydrateRef) {
+          throw new Error("No durable Pi session reference was available for this compact entry.");
+        }
+        const { entry } = await piRpcHydrateActivityEntry(hydrateRef, compactEntry.originalType);
+        dispatch(compactHydrationSucceeded({ sessionId, compactId, entry }));
+        dispatch(workspaceErrorSet(null));
+      })().catch((hydrateError: unknown) => {
+        const message = formatError(hydrateError, "hydrate Pi activity entry");
+        dispatch(compactHydrationFailed({ sessionId, compactId, error: message }));
+      });
     },
-    [activityLog, dispatch, sessionId],
+    [activityLog, dispatch, durableSessionPath, sessionId],
+  );
+
+  const handleReleaseCompactEntry = useCallback(
+    (compactId: string) => {
+      if (!sessionId) return;
+      dispatch(compactHydrationReleased({ sessionId, compactId }));
+    },
+    [dispatch, sessionId],
   );
 
   // ── Focus input when parent signals ──
@@ -646,6 +680,8 @@ export function PiHarnessPanel({
             resolveFileReference={resolveFileReference}
             onSubmitQuestionnaireAnswers={handleQuestionnaireAnswers}
             onHydrateCompactEntry={handleHydrateCompactEntry}
+            onReleaseCompactEntry={handleReleaseCompactEntry}
+            canHydrateCompactEntry={canHydrateCompactEntry}
             questionnaireDrafts={questionnaireDrafts}
             onQuestionnaireDraftChange={onQuestionnaireDraftChange}
             onClearQuestionnaireDraft={onClearQuestionnaireDraft}

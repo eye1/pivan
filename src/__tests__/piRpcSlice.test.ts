@@ -23,6 +23,7 @@ import {
   initialPromptSent,
   activityHydrateRefsRestored,
   compactHydrationFailed,
+  compactHydrationReleased,
   compactHydrationStarted,
   compactHydrationSucceeded,
   clearActivity,
@@ -1242,6 +1243,21 @@ describe("piRpcSlice — activity log viewport compaction", () => {
       hydratedEntry: { type: "text", delta: "full original" },
     });
 
+    state = reduce(state, compactHydrationReleased({ sessionId: "s1", compactId: "text:1" }));
+    expect(state.sessions["s1"].activityLog[0]).toMatchObject({
+      type: "compact",
+      id: "text:1",
+    });
+    expect(
+      (
+        state.sessions["s1"].activityLog[0] as Extract<
+          PiRpcSessionState["activityLog"][number],
+          { type: "compact" }
+        >
+      ).hydratedEntry,
+    ).toBeUndefined();
+
+    state = reduce(state, compactHydrationStarted({ sessionId: "s1", compactId: "text:1" }));
     state = reduce(
       state,
       compactHydrationFailed({ sessionId: "s1", compactId: "text:1", error: "missing" }),
@@ -1250,6 +1266,43 @@ describe("piRpcSlice — activity log viewport compaction", () => {
       hydrateStatus: "error",
       hydrateError: "missing",
     });
+  });
+
+  it("supports no-ref hydration attempts and ignores stale in-flight hydration after release", () => {
+    let state = withSession({
+      s1: {
+        ...emptySession(),
+        activityLog: [
+          {
+            type: "compact" as const,
+            id: "text:no-ref",
+            title: "Assistant",
+            originalType: "text",
+            ts: 1,
+          },
+        ],
+      },
+    });
+
+    state = reduce(state, compactHydrationStarted({ sessionId: "s1", compactId: "text:no-ref" }));
+    expect(state.sessions["s1"].activityLog[0]).toMatchObject({ hydrateStatus: "loading" });
+
+    state = reduce(state, compactHydrationReleased({ sessionId: "s1", compactId: "text:no-ref" }));
+    state = reduce(
+      state,
+      compactHydrationSucceeded({
+        sessionId: "s1",
+        compactId: "text:no-ref",
+        entry: { type: "text", delta: "late original", ts: 1 },
+      }),
+    );
+
+    const compact = state.sessions["s1"].activityLog[0] as Extract<
+      PiRpcSessionState["activityLog"][number],
+      { type: "compact" }
+    >;
+    expect(compact.hydrateStatus).toBeUndefined();
+    expect(compact.hydratedEntry).toBeUndefined();
   });
 });
 

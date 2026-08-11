@@ -7,9 +7,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
+import { ActivityFeed } from "../components/ActivityFeed";
 import { flushAnimationFrames, installResizeObserverMock, renderWithProviders } from "./test-utils";
 import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories";
-import { textReceived, turnIdle } from "../store/slices/piRpcSlice";
+import { activityLoaded, textReceived, turnIdle } from "../store/slices/piRpcSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 
@@ -49,6 +50,7 @@ const {
   mockSendAbort,
   mockSendRaw,
   mockLoadSessionActivity,
+  mockHydrateActivityEntry,
   mockReadWorkspaceFile,
   mockScanWorkspace,
   mockUsePiRpcEvents,
@@ -71,6 +73,7 @@ const {
     mockSendAbort: vi.fn(),
     mockSendRaw: vi.fn(),
     mockLoadSessionActivity: vi.fn(),
+    mockHydrateActivityEntry: vi.fn(),
     mockReadWorkspaceFile: vi.fn(),
     mockScanWorkspace: vi.fn(),
     mockUsePiRpcEvents: vi.fn((...args: unknown[]) => {
@@ -106,6 +109,7 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendAbort: (...args: unknown[]) => mockSendAbort(...args),
   piRpcSendRaw: (...args: unknown[]) => mockSendRaw(...args),
   piRpcLoadSessionActivity: (...args: unknown[]) => mockLoadSessionActivity(...args),
+  piRpcHydrateActivityEntry: (...args: unknown[]) => mockHydrateActivityEntry(...args),
 }));
 
 vi.mock("../services/workspace", () => ({
@@ -231,6 +235,7 @@ beforeEach(() => {
   mockSendAbort.mockReset();
   mockSendRaw.mockReset();
   mockLoadSessionActivity.mockReset();
+  mockHydrateActivityEntry.mockReset();
   mockReadWorkspaceFile.mockReset();
   mockScanWorkspace.mockReset();
   mockReadWorkspaceFile.mockResolvedValue("# Task artifact");
@@ -929,6 +934,64 @@ describe("PiHarnessPanel — manual /resume task association", () => {
     expect(onRename).not.toHaveBeenCalled();
     expect(store.getState().sessions.byId[7]?.taskPath).toBeNull();
     expect(mockSendInput).not.toHaveBeenCalled();
+  });
+});
+
+describe("PiHarnessPanel — compact activity hydration", () => {
+  it("recovers a missing compact hydrate ref from durable session history before hydrating", async () => {
+    const { store } = renderPanel({ sessionStatus: "idle", isConnected: true, isRunning: false });
+    act(() => {
+      store.dispatch(
+        activityLoaded({
+          sessionId: "s1",
+          sessionPath: "/tmp/session.jsonl",
+          entries: [
+            {
+              type: "compact",
+              id: "text:1",
+              title: "Assistant",
+              detail: "recoverable preview",
+              meta: "1 line · 19 chars",
+              originalType: "text",
+              ts: 1,
+            },
+          ],
+        }),
+      );
+    });
+    mockLoadSessionActivity.mockResolvedValue({
+      sessionPath: "/tmp/session.jsonl",
+      entries: [
+        {
+          type: "text",
+          delta: "recoverable preview",
+          ts: 1,
+          hydrateRef: { sessionPath: "/tmp/session.jsonl", lineNumber: 8, messageId: "m1" },
+        },
+      ],
+    });
+    mockHydrateActivityEntry.mockResolvedValue({
+      entry: { type: "text", delta: "full durable original", ts: 1 },
+    });
+
+    const activityFeedCalls = vi.mocked(ActivityFeed).mock.calls;
+    const feedProps = activityFeedCalls[activityFeedCalls.length - 1]?.[0];
+    await act(async () => {
+      feedProps?.onHydrateCompactEntry?.("text:1");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mockLoadSessionActivity).toHaveBeenCalledWith("/tmp/session.jsonl");
+    expect(mockHydrateActivityEntry).toHaveBeenCalledWith(
+      { sessionPath: "/tmp/session.jsonl", lineNumber: 8, messageId: "m1" },
+      "text",
+    );
+    expect(store.getState().piRpc.sessions.s1.activityLog[0]).toMatchObject({
+      type: "compact",
+      hydrateStatus: "loaded",
+      hydratedEntry: { type: "text", delta: "full durable original" },
+    });
   });
 });
 

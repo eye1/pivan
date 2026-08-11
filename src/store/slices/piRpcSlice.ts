@@ -741,7 +741,7 @@ export const piRpcSlice = createSlice({
       const session = state.sessions[sid];
       if (!session) return;
       const entry = findCompactEntry(session, compactId);
-      if (!entry || !entry.hydrateRef || entry.hydrateStatus === "loaded") return;
+      if (!entry || entry.hydrateStatus === "loaded") return;
       entry.hydrateStatus = "loading";
       entry.hydrateError = undefined;
     },
@@ -758,10 +758,24 @@ export const piRpcSlice = createSlice({
       const session = state.sessions[sid];
       if (!session) return;
       const entry = findCompactEntry(session, compactId);
-      if (!entry) return;
+      if (!entry || entry.hydrateStatus !== "loading") return;
       entry.hydrateStatus = "loaded";
       entry.hydrateError = undefined;
       entry.hydratedEntry = hydratedEntry;
+    },
+
+    compactHydrationReleased(
+      state,
+      action: PayloadAction<{ sessionId: string; compactId: string }>,
+    ) {
+      const { sessionId: sid, compactId } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      const entry = findCompactEntry(session, compactId);
+      if (!entry) return;
+      entry.hydrateStatus = undefined;
+      entry.hydrateError = undefined;
+      entry.hydratedEntry = undefined;
     },
 
     compactHydrationFailed(
@@ -772,7 +786,7 @@ export const piRpcSlice = createSlice({
       const session = state.sessions[sid];
       if (!session) return;
       const entry = findCompactEntry(session, compactId);
-      if (!entry) return;
+      if (!entry || entry.hydrateStatus !== "loading") return;
       entry.hydrateStatus = "error";
       entry.hydrateError = error;
     },
@@ -875,6 +889,7 @@ export const {
   activityHydrateRefsRestored,
   compactHydrationStarted,
   compactHydrationSucceeded,
+  compactHydrationReleased,
   compactHydrationFailed,
   thinkingCapabilitiesRequested,
   thinkingCapabilitiesReceived,

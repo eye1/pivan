@@ -35,6 +35,8 @@ export interface EntryProps {
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
   resolveFileReference?: PiMarkdownFileReferenceResolver;
   onHydrateCompactEntry?: (compactId: string) => void;
+  onReleaseCompactEntry?: (compactId: string) => void;
+  canHydrateCompactEntry?: (entry: Extract<PiRpcActivityEntry, { type: "compact" }>) => boolean;
 }
 
 // ── Activity entry (memoized) ──
@@ -50,6 +52,8 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   onOpenMarkdownLink,
   resolveFileReference,
   onHydrateCompactEntry,
+  onReleaseCompactEntry,
+  canHydrateCompactEntry,
 }: EntryProps) {
   switch (entry.type) {
     case "text":
@@ -357,12 +361,32 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         </div>
       );
 
-    case "compact":
+    case "compact": {
+      const canAttemptHydration =
+        (entry.originalType === "text" ||
+          entry.originalType === "thinking" ||
+          entry.originalType === "tool-use" ||
+          entry.originalType === "tool-result") &&
+        Boolean(onHydrateCompactEntry) &&
+        (Boolean(entry.hydrateRef) || Boolean(canHydrateCompactEntry?.(entry)));
       return (
         <LazyActivityDetails
           className="pi-entry-collapsible pi-entry-compact"
           summaryClassName="pi-entry-summary pi-tool-summary"
           defaultOpen={!collapsed}
+          onOpenChange={(open) => {
+            if (open) {
+              if (
+                !entry.hydratedEntry &&
+                entry.hydrateStatus !== "loading" &&
+                canAttemptHydration
+              ) {
+                onHydrateCompactEntry?.(entry.id);
+              }
+              return;
+            }
+            onReleaseCompactEntry?.(entry.id);
+          }}
           summary={
             <>
               <span className="pi-tool-icon">◦</span>
@@ -389,9 +413,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                   onOpenMarkdownLink={onOpenMarkdownLink}
                   resolveFileReference={resolveFileReference}
                   onHydrateCompactEntry={onHydrateCompactEntry}
+                  onReleaseCompactEntry={onReleaseCompactEntry}
+                  canHydrateCompactEntry={canHydrateCompactEntry}
                 />
               </div>
-            ) : entry.hydrateRef ? (
+            ) : canAttemptHydration ? (
               <div className="pi-compact-hydration-actions">
                 <button
                   type="button"
@@ -414,6 +440,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           </div>
         </LazyActivityDetails>
       );
+    }
 
     default:
       return null;
