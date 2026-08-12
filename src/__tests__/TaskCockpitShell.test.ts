@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import {
+  makeTaskArtifactTab,
+  resolveActiveCockpitTab,
+  visibleCockpitTabs,
+} from "../lib/taskCockpitShell";
+
+describe("Task Cockpit shell helpers", () => {
+  it("keeps Tech Spec hidden and falls back to Session when unreadable", () => {
+    expect(visibleCockpitTabs(false).map((tab) => tab.label)).toEqual([
+      "Session",
+      "General",
+      "Plan",
+      "Checklist",
+      "Trace",
+      "Friction",
+      "Diff",
+      "AI Trace",
+      "Details",
+    ]);
+    expect(resolveActiveCockpitTab("tech-spec", false)).toBe("session");
+  });
+
+  it("preserves the artifact OpenTab shape used by cockpit markdown panes", () => {
+    expect(
+      makeTaskArtifactTab("task-cockpit-plan", "/ws/T001/plan.md", "# Plan", "plan.md"),
+    ).toMatchObject({
+      id: "task-cockpit-plan:/ws/T001/plan.md",
+      path: "/ws/T001/plan.md",
+      name: "plan.md",
+      content: "# Plan",
+      savedContent: "# Plan",
+      language: "markdown",
+      isMarkdown: true,
+      isReadOnly: true,
+      kind: "task-artifact",
+    });
+  });
+});

@@ -1,0 +1,219 @@
+import { parseChecklistDocument, parseTraceDocument } from "../../parsers";
+import { EmptyState, MarkdownContent } from "../../sharedComponents";
+import type { OpenTab, TaskSummary } from "../../types";
+import { ChecklistStructuredPane } from "../StructuredChecklistPane";
+import { TracePreviewPane } from "../StructuredTracePane";
+
+export type MarkdownLinkHandler = (tabPath: string, href: string | undefined) => void;
+
+function MarkdownArtifactPreview({
+  tab,
+  content,
+  className,
+  onOpenMarkdownLink,
+}: {
+  tab: OpenTab;
+  content: string;
+  className?: string;
+  onOpenMarkdownLink: MarkdownLinkHandler;
+}) {
+  return (
+    <div className={className ? `markdown-preview ${className}` : "markdown-preview"}>
+      <MarkdownContent
+        tab={tab}
+        content={content}
+        onOpenMarkdownLink={(href) => onOpenMarkdownLink(tab.path, href)}
+      />
+    </div>
+  );
+}
+
+export function TaskCockpitChecklistTab({
+  task,
+  tab,
+  content,
+  isWhatsLeftExpanded,
+  onToggleWhatsLeft,
+  onOpenMarkdownLink,
+}: {
+  task: TaskSummary | null;
+  tab: OpenTab | null;
+  content: string | null;
+  isWhatsLeftExpanded: boolean;
+  onToggleWhatsLeft: () => void;
+  onOpenMarkdownLink: MarkdownLinkHandler;
+}) {
+  const structuredChecklist = tab ? parseChecklistDocument(content ?? "") : null;
+
+  if (!task || !tab || !structuredChecklist) {
+    return (
+      <EmptyState
+        title="No checklist"
+        body="Select or activate a task in the live Pi session to populate the cockpit checklist."
+      />
+    );
+  }
+  if (structuredChecklist.hasStructuredSurface) {
+    return (
+      <ChecklistStructuredPane
+        tab={tab}
+        document={structuredChecklist}
+        isWhatsLeftExpanded={isWhatsLeftExpanded}
+        onToggleWhatsLeft={onToggleWhatsLeft}
+        onOpenMarkdownLink={(href) => onOpenMarkdownLink(tab.path, href)}
+        mode="cockpit"
+      />
+    );
+  }
+  return (
+    <MarkdownArtifactPreview
+      tab={tab}
+      content={content ?? ""}
+      onOpenMarkdownLink={onOpenMarkdownLink}
+    />
+  );
+}
+
+export function TaskCockpitTraceTab({
+  task,
+  tab,
+  content,
+  onOpenMarkdownLink,
+}: {
+  task: TaskSummary | null;
+  tab: OpenTab | null;
+  content: string | null;
+  onOpenMarkdownLink: MarkdownLinkHandler;
+}) {
+  const structuredTrace = content ? parseTraceDocument(content) : null;
+
+  if (!task) {
+    return (
+      <EmptyState
+        title="No trace"
+        body="Trace history appears here once the live session is working on a task."
+      />
+    );
+  }
+  if (tab && structuredTrace?.hasStructuredSurface) {
+    return (
+      <TracePreviewPane
+        tab={tab}
+        document={structuredTrace}
+        onOpenMarkdownLink={(href) => onOpenMarkdownLink(tab.path, href)}
+      />
+    );
+  }
+  if (tab) {
+    return (
+      <MarkdownArtifactPreview
+        tab={tab}
+        content={content ?? ""}
+        onOpenMarkdownLink={onOpenMarkdownLink}
+      />
+    );
+  }
+  return (
+    <EmptyState title="Trace unavailable" body="This task has no readable trace artifact yet." />
+  );
+}
+
+export function TaskCockpitFrictionTab({
+  task,
+  tab,
+  content,
+  onOpenMarkdownLink,
+}: {
+  task: TaskSummary | null;
+  tab: OpenTab | null;
+  content: string | null;
+  onOpenMarkdownLink: MarkdownLinkHandler;
+}) {
+  if (!task) {
+    return (
+      <EmptyState
+        title="No friction"
+        body="Friction findings appear here once the live session is associated with a task."
+      />
+    );
+  }
+  if (!tab || content === null) {
+    return (
+      <EmptyState
+        title="No friction findings"
+        body="This task version has no readable friction.md artifact yet. The task-state sweep creates it only when findings are recorded."
+      />
+    );
+  }
+  return (
+    <MarkdownArtifactPreview
+      tab={tab}
+      content={content}
+      className="task-cockpit-friction-preview"
+      onOpenMarkdownLink={onOpenMarkdownLink}
+    />
+  );
+}
+
+export function TaskCockpitPlanTab({
+  task,
+  tab,
+  content,
+  onOpenMarkdownLink,
+}: {
+  task: TaskSummary | null;
+  tab: OpenTab | null;
+  content: string | null;
+  onOpenMarkdownLink: MarkdownLinkHandler;
+}) {
+  if (!task) {
+    return (
+      <EmptyState
+        title="No plan"
+        body="The task plan appears here once the live session is associated with a task."
+      />
+    );
+  }
+  if (!tab) {
+    return (
+      <EmptyState title="Plan unavailable" body="This task has no readable plan artifact yet." />
+    );
+  }
+  return (
+    <MarkdownArtifactPreview
+      tab={tab}
+      content={content ?? ""}
+      className="task-cockpit-plan-preview"
+      onOpenMarkdownLink={onOpenMarkdownLink}
+    />
+  );
+}
+
+export function TaskCockpitTechSpecTab({
+  task,
+  tab,
+  content,
+  onOpenMarkdownLink,
+}: {
+  task: TaskSummary | null;
+  tab: OpenTab | null;
+  content: string | null;
+  onOpenMarkdownLink: MarkdownLinkHandler;
+}) {
+  if (!task || !tab || content === null) {
+    return (
+      <EmptyState
+        title="Tech spec unavailable"
+        body="This task has no readable tech-spec.md artifact yet."
+      />
+    );
+  }
+  return (
+    <MarkdownArtifactPreview
+      tab={tab}
+      content={content}
+      className="task-cockpit-tech-spec-preview"
+      onOpenMarkdownLink={onOpenMarkdownLink}
+    />
+  );
+}

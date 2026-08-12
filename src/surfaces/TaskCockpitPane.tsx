@@ -43,24 +43,16 @@ import {
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
 import { agentDiffTabOpened } from "../store/slices/tabsSlice";
-import type { OpenTab, TaskSummary } from "../types";
-import { findTaskForPath, parseChecklistDocument, parseTraceDocument } from "../parsers";
+import type { TaskSummary } from "../types";
+import { findTaskForPath } from "../parsers";
 import { countSessionFileEdits } from "../lib/cockpit";
 import { formatError } from "../lib/format";
 import { deriveKanbanCards, type KanbanCard } from "../lib/kanbanBoard";
 import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
 import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
-import { EmptyState, MarkdownContent } from "../sharedComponents";
-import {
-  TaskStatusCockpitMeta,
-  ChecklistStructuredPane,
-} from "../components/StructuredChecklistPane";
-import { TracePreviewPane } from "../components/StructuredTracePane";
-import { CockpitSessionFileList } from "../components/CockpitSessionFileList";
-import { CockpitDiffPane } from "../components/CockpitDiffPane";
+import { EmptyState } from "../sharedComponents";
 import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
 import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
-import { workspaceRelativePath } from "../utils";
 import { CockpitGeneralWidgets } from "../components/CockpitGeneralWidgets";
 import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
 import { PiSessionHarnessDock } from "./PiSessionPanel";
@@ -82,52 +74,24 @@ import {
   compactHydrationStarted,
   compactHydrationSucceeded,
 } from "../store/slices/piRpcSlice";
+import {
+  TaskCockpitChecklistTab,
+  TaskCockpitFrictionTab,
+  TaskCockpitPlanTab,
+  TaskCockpitTechSpecTab,
+  TaskCockpitTraceTab,
+} from "../components/cockpit/TaskCockpitArtifactPanes";
+import { TaskCockpitDiffTab } from "../components/cockpit/TaskCockpitDiffTab";
+import { TaskCockpitHeader, TaskCockpitTabs } from "../components/cockpit/TaskCockpitShell";
+import {
+  makeTaskArtifactTab,
+  resolveActiveCockpitTab,
+  type CockpitTabId,
+} from "../lib/taskCockpitShell";
 
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
 // friction, plan, tech spec, diff, and general session context live inside cockpit tabs.
-
-const COCKPIT_TABS = [
-  { id: "session", label: "Session", icon: "🤖" },
-  { id: "general", label: "General", icon: "🧭" },
-  { id: "plan", label: "Plan", icon: "📝" },
-  { id: "tech-spec", label: "Tech Spec", icon: "📐" },
-  { id: "checklist", label: "Checklist", icon: "📋" },
-  { id: "trace", label: "Trace", icon: "🕘" },
-  { id: "friction", label: "Friction", icon: "⚠️" },
-  { id: "diff", label: "Diff", icon: "🔺" },
-  { id: "ai", label: "AI Trace", icon: "💬" },
-  { id: "details", label: "Details", icon: "ℹ️" },
-] as const;
-
-type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
-
-function isCockpitTabId(value: string): value is CockpitTabId {
-  return COCKPIT_TABS.some((tab) => tab.id === value);
-}
-
-function makeArtifactTab(
-  idPrefix: string,
-  path: string | null,
-  content: string | null,
-  fallbackName: string,
-): OpenTab | null {
-  if (!path) return null;
-  return {
-    id: `${idPrefix}:${path}`,
-    path,
-    name: path.split("/").pop() ?? fallbackName,
-    content: content ?? "",
-    savedContent: content ?? "",
-    isDirty: false,
-    language: "markdown",
-    isMarkdown: true,
-    isImage: false,
-    imageUrl: null,
-    isReadOnly: true,
-    kind: "task-artifact",
-  };
-}
 
 export function TaskCockpitPane() {
   const dispatch = useAppDispatch();
@@ -190,11 +154,10 @@ export function TaskCockpitPane() {
   );
 
   const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
-  const activeCockpitTab: CockpitTabId =
-    isCockpitTabId(activeCockpitRailPanel) &&
-    (activeCockpitRailPanel !== "tech-spec" || hasReadableTechSpec)
-      ? activeCockpitRailPanel
-      : "session";
+  const activeCockpitTab: CockpitTabId = resolveActiveCockpitTab(
+    activeCockpitRailPanel,
+    hasReadableTechSpec,
+  );
   const cockpitAiActivityEnabledCategories = useAppSelector(
     (s: RootState) => s.uiPrefs.cockpitAiActivityEnabledCategories,
   );
@@ -237,40 +200,27 @@ export function TaskCockpitPane() {
       ? cockpitKanbanCard
       : null;
 
-  const checklistTab = makeArtifactTab(
+  const checklistTab = makeTaskArtifactTab(
     "task-cockpit-checklist",
     checklistPath,
     checklistContent,
     "checklist.md",
   );
-  const traceTab = makeArtifactTab("task-cockpit-trace", tracePath, traceContent, "trace.md");
-  const frictionTab = makeArtifactTab(
+  const traceTab = makeTaskArtifactTab("task-cockpit-trace", tracePath, traceContent, "trace.md");
+  const frictionTab = makeTaskArtifactTab(
     "task-cockpit-friction",
     frictionPath,
     frictionContent,
     "friction.md",
   );
-  const planTab = makeArtifactTab("task-cockpit-plan", planPath, planContent, "plan.md");
+  const planTab = makeTaskArtifactTab("task-cockpit-plan", planPath, planContent, "plan.md");
   const techSpecTab = hasReadableTechSpec
-    ? makeArtifactTab("task-cockpit-tech-spec", techSpecPath, techSpecContent, "tech-spec.md")
+    ? makeTaskArtifactTab("task-cockpit-tech-spec", techSpecPath, techSpecContent, "tech-spec.md")
     : null;
-  const visibleCockpitTabs = useMemo(
-    () => COCKPIT_TABS.filter((tab) => tab.id !== "tech-spec" || hasReadableTechSpec),
-    [hasReadableTechSpec],
-  );
-  const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
-  const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
   const cockpitSessionFiles = includeHarnessDiffFiles
     ? cockpitSessionFilesIncludingHarness
     : defaultCockpitSessionFiles;
   const diffEditCount = countSessionFileEdits(cockpitSessionFiles);
-  const defaultDiffEditCount = countSessionFileEdits(defaultCockpitSessionFiles);
-  const allDiffEditCount = countSessionFileEdits(cockpitSessionFilesIncludingHarness);
-  const hiddenHarnessEditCount = Math.max(0, allDiffEditCount - defaultDiffEditCount);
-  const hiddenHarnessFileCount = Math.max(
-    0,
-    cockpitSessionFilesIncludingHarness.length - defaultCockpitSessionFiles.length,
-  );
   const aiSessionContext = useMemo(
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
@@ -424,173 +374,6 @@ export function TaskCockpitPane() {
     }
   }
 
-  function renderChecklistTab() {
-    if (!task || !checklistTab || !structuredChecklist) {
-      return (
-        <EmptyState
-          title="No checklist"
-          body="Select or activate a task in the live Pi session to populate the cockpit checklist."
-        />
-      );
-    }
-    if (structuredChecklist.hasStructuredSurface) {
-      return (
-        <ChecklistStructuredPane
-          tab={checklistTab}
-          document={structuredChecklist}
-          isWhatsLeftExpanded={isWhatsLeftExpanded}
-          onToggleWhatsLeft={() => setIsWhatsLeftExpanded((c) => !c)}
-          onOpenMarkdownLink={(href) => handleMarkdownLinkClick(checklistTab.path, href)}
-          mode="cockpit"
-        />
-      );
-    }
-    return (
-      <div className="markdown-preview">
-        <MarkdownContent
-          tab={checklistTab}
-          content={checklistContent}
-          onOpenMarkdownLink={(href) => handleMarkdownLinkClick(checklistTab.path, href)}
-        />
-      </div>
-    );
-  }
-
-  function renderTraceTab() {
-    if (!task) {
-      return (
-        <EmptyState
-          title="No trace"
-          body="Trace history appears here once the live session is working on a task."
-        />
-      );
-    }
-    if (traceTab && structuredTrace?.hasStructuredSurface) {
-      return (
-        <TracePreviewPane
-          tab={traceTab}
-          document={structuredTrace}
-          onOpenMarkdownLink={(href) => handleMarkdownLinkClick(traceTab.path, href)}
-        />
-      );
-    }
-    if (traceTab) {
-      return (
-        <div className="markdown-preview">
-          <MarkdownContent
-            tab={traceTab}
-            content={traceContent ?? ""}
-            onOpenMarkdownLink={(href) => handleMarkdownLinkClick(traceTab.path, href)}
-          />
-        </div>
-      );
-    }
-    return (
-      <EmptyState title="Trace unavailable" body="This task has no readable trace artifact yet." />
-    );
-  }
-
-  function renderFrictionTab() {
-    if (!task) {
-      return (
-        <EmptyState
-          title="No friction"
-          body="Friction findings appear here once the live session is associated with a task."
-        />
-      );
-    }
-    if (!frictionTab || frictionContent === null) {
-      return (
-        <EmptyState
-          title="No friction findings"
-          body="This task version has no readable friction.md artifact yet. The task-state sweep creates it only when findings are recorded."
-        />
-      );
-    }
-    return (
-      <div className="markdown-preview task-cockpit-friction-preview">
-        <MarkdownContent
-          tab={frictionTab}
-          content={frictionContent}
-          onOpenMarkdownLink={(href) => handleMarkdownLinkClick(frictionTab.path, href)}
-        />
-      </div>
-    );
-  }
-
-  function renderPlanTab() {
-    if (!task) {
-      return (
-        <EmptyState
-          title="No plan"
-          body="The task plan appears here once the live session is associated with a task."
-        />
-      );
-    }
-    if (!planTab) {
-      return (
-        <EmptyState title="Plan unavailable" body="This task has no readable plan artifact yet." />
-      );
-    }
-    return (
-      <div className="markdown-preview task-cockpit-plan-preview">
-        <MarkdownContent
-          tab={planTab}
-          content={planContent ?? ""}
-          onOpenMarkdownLink={(href) => handleMarkdownLinkClick(planTab.path, href)}
-        />
-      </div>
-    );
-  }
-
-  function renderTechSpecTab() {
-    if (!task || !techSpecTab || techSpecContent === null) {
-      return (
-        <EmptyState
-          title="Tech spec unavailable"
-          body="This task has no readable tech-spec.md artifact yet."
-        />
-      );
-    }
-    return (
-      <div className="markdown-preview task-cockpit-tech-spec-preview">
-        <MarkdownContent
-          tab={techSpecTab}
-          content={techSpecContent}
-          onOpenMarkdownLink={(href) => handleMarkdownLinkClick(techSpecTab.path, href)}
-        />
-      </div>
-    );
-  }
-
-  function renderTimeline() {
-    return (
-      <CockpitSessionFileList
-        files={cockpitSessionFiles}
-        selected={cockpitDiffSelection}
-        onSelect={selectDiff}
-        onRevealFile={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
-        onOpenAgentDiffTab={(path, edits) => dispatch(agentDiffTabOpened({ path, edits }))}
-        workspaceRoot={workspaceRoot}
-      />
-    );
-  }
-
-  function renderDiffPane() {
-    return (
-      <CockpitDiffPane
-        selection={cockpitDiffSelection}
-        files={cockpitSessionFiles}
-        followLatest={cockpitFollowLatest}
-        onFollowLatestChange={(enabled) => {
-          if (liveCockpitSessionId !== null)
-            dispatch(cockpitFollowLatestSet({ sessionId: liveCockpitSessionId, enabled }));
-        }}
-        workspaceRoot={workspaceRoot}
-      />
-    );
-  }
-
   function renderAiTraceTab() {
     return (
       <CockpitAiTracePane
@@ -696,56 +479,78 @@ export function TaskCockpitPane() {
     );
   }
 
-  function renderDiffTab() {
-    return (
-      <div className="task-cockpit-split-tab task-cockpit-diff-tab">
-        <section className="task-cockpit-column task-cockpit-timeline-column">
-          <div className="task-cockpit-diff-toolbar">
-            <div className="task-cockpit-diff-toolbar-summary">
-              Showing {diffEditCount} edit{diffEditCount === 1 ? "" : "s"} across{" "}
-              {cockpitSessionFiles.length} file{cockpitSessionFiles.length === 1 ? "" : "s"}
-            </div>
-            <label
-              className={`task-cockpit-diff-harness-toggle${includeHarnessDiffFiles ? " active" : ""}`}
-            >
-              <input
-                type="checkbox"
-                checked={includeHarnessDiffFiles}
-                onChange={(event) => setIncludeHarnessDiffFiles(event.currentTarget.checked)}
-              />
-              <span>
-                Include harness/task-state edits
-                {hiddenHarnessEditCount > 0
-                  ? ` (+${hiddenHarnessEditCount} edit${hiddenHarnessEditCount === 1 ? "" : "s"}, ${hiddenHarnessFileCount} file${hiddenHarnessFileCount === 1 ? "" : "s"})`
-                  : ""}
-              </span>
-            </label>
-          </div>
-          {renderTimeline()}
-        </section>
-        <section className="task-cockpit-column task-cockpit-diff-column">
-          {renderDiffPane()}
-        </section>
-      </div>
-    );
-  }
-
   function renderActiveTab() {
     switch (activeCockpitTab) {
       case "session":
         return renderSessionTab();
       case "checklist":
-        return renderChecklistTab();
+        return (
+          <TaskCockpitChecklistTab
+            task={task}
+            tab={checklistTab}
+            content={checklistContent}
+            isWhatsLeftExpanded={isWhatsLeftExpanded}
+            onToggleWhatsLeft={() => setIsWhatsLeftExpanded((c) => !c)}
+            onOpenMarkdownLink={handleMarkdownLinkClick}
+          />
+        );
       case "trace":
-        return renderTraceTab();
+        return (
+          <TaskCockpitTraceTab
+            task={task}
+            tab={traceTab}
+            content={traceContent}
+            onOpenMarkdownLink={handleMarkdownLinkClick}
+          />
+        );
       case "friction":
-        return renderFrictionTab();
+        return (
+          <TaskCockpitFrictionTab
+            task={task}
+            tab={frictionTab}
+            content={frictionContent}
+            onOpenMarkdownLink={handleMarkdownLinkClick}
+          />
+        );
       case "plan":
-        return renderPlanTab();
+        return (
+          <TaskCockpitPlanTab
+            task={task}
+            tab={planTab}
+            content={planContent}
+            onOpenMarkdownLink={handleMarkdownLinkClick}
+          />
+        );
       case "tech-spec":
-        return renderTechSpecTab();
+        return (
+          <TaskCockpitTechSpecTab
+            task={task}
+            tab={techSpecTab}
+            content={techSpecContent}
+            onOpenMarkdownLink={handleMarkdownLinkClick}
+          />
+        );
       case "diff":
-        return renderDiffTab();
+        return (
+          <TaskCockpitDiffTab
+            files={cockpitSessionFiles}
+            defaultFiles={defaultCockpitSessionFiles}
+            filesIncludingHarness={cockpitSessionFilesIncludingHarness}
+            selected={cockpitDiffSelection}
+            followLatest={cockpitFollowLatest}
+            includeHarnessFiles={includeHarnessDiffFiles}
+            workspaceRoot={workspaceRoot}
+            onIncludeHarnessFilesChange={setIncludeHarnessDiffFiles}
+            onSelect={selectDiff}
+            onRevealFile={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
+            onOpenAgentDiffTab={(path, edits) => dispatch(agentDiffTabOpened({ path, edits }))}
+            onFollowLatestChange={(enabled) => {
+              if (liveCockpitSessionId !== null) {
+                dispatch(cockpitFollowLatestSet({ sessionId: liveCockpitSessionId, enabled }));
+              }
+            }}
+          />
+        );
       case "ai":
         return renderAiTraceTab();
       case "details":
@@ -756,59 +561,23 @@ export function TaskCockpitPane() {
     }
   }
 
-  const diffFileCount = diffEditCount;
-
   return (
     <div className="task-cockpit-surface task-cockpit-pane">
-      <section className="task-cockpit-header">
-        <div className="task-cockpit-title-block">
-          <div className="task-cockpit-title-row">
-            {epic ? <span className="task-cockpit-epic-chip">{epic.id}</span> : null}
-            <div className="task-cockpit-title">
-              {task ? `${task.id} — ${task.slug}` : "No live task"}
-            </div>
-            {cockpitIsPlanning ? (
-              <span
-                className="task-cockpit-planning-chip"
-                aria-label="Guided task planning session"
-              >
-                Planning
-              </span>
-            ) : null}
-            {task ? <TaskStatusCockpitMeta task={task} /> : null}
-          </div>
-          {editingNowPath ? (
-            <div className="task-cockpit-live-row">
-              <span className="agent-activity-dot pulsing" />
-              <button
-                className="agent-activity-file-link"
-                onClick={() => dispatch(revealFileInProjectBrowser({ filePath: editingNowPath }))}
-              >
-                {workspaceRelativePath(editingNowPath, workspaceRoot)}
-              </button>
-            </div>
-          ) : null}
-        </div>
-      </section>
+      <TaskCockpitHeader
+        epic={epic}
+        task={task}
+        isPlanning={cockpitIsPlanning}
+        editingNowPath={editingNowPath}
+        workspaceRoot={workspaceRoot}
+        onRevealEditingPath={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
+      />
 
-      <nav className="task-cockpit-tabs" aria-label="Cockpit task tabs">
-        {visibleCockpitTabs.map((tab) => {
-          const badge = tab.id === "diff" && diffFileCount > 0 ? String(diffFileCount) : null;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className={`task-cockpit-tab${activeCockpitTab === tab.id ? " active" : ""}`}
-              onClick={() => dispatch(cockpitRailPanelSet(tab.id))}
-              aria-pressed={activeCockpitTab === tab.id}
-            >
-              <span aria-hidden="true">{tab.icon}</span>
-              <span>{tab.label}</span>
-              {badge ? <span className="task-cockpit-tab-badge">{badge}</span> : null}
-            </button>
-          );
-        })}
-      </nav>
+      <TaskCockpitTabs
+        activeTab={activeCockpitTab}
+        hasReadableTechSpec={hasReadableTechSpec}
+        diffBadgeCount={diffEditCount}
+        onSelectTab={(tabId) => dispatch(cockpitRailPanelSet(tabId))}
+      />
 
       <section className={`task-cockpit-tab-panel tab-${activeCockpitTab}`}>
         {renderActiveTab()}
