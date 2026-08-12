@@ -4,8 +4,12 @@ import { KanbanVelocityDialog } from "../components/kanban/KanbanVelocityDialog"
 import { makeEpicSummary, makeTaskSummary, makeWorkspaceSummary } from "./factories";
 
 const echartsMock = vi.hoisted(() => ({
+  dispatchAction: vi.fn(),
   dispose: vi.fn(),
+  getOption: vi.fn(),
   init: vi.fn(),
+  off: vi.fn(),
+  on: vi.fn(),
   resize: vi.fn(),
   setOption: vi.fn(),
 }));
@@ -56,8 +60,13 @@ describe("KanbanVelocityDialog", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 6, 21, 12, 0));
+    echartsMock.getOption.mockReturnValue({ dataZoom: [{ startValue: 0, endValue: 29 }] });
     echartsMock.init.mockReturnValue({
+      dispatchAction: echartsMock.dispatchAction,
       dispose: echartsMock.dispose,
+      getOption: echartsMock.getOption,
+      off: echartsMock.off,
+      on: echartsMock.on,
       resize: echartsMock.resize,
       setOption: echartsMock.setOption,
     });
@@ -126,6 +135,30 @@ describe("KanbanVelocityDialog", () => {
     ).toBeTruthy();
   });
 
+  it("preserves the horizontal chart dataZoom range across refresh-like rerenders", () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />,
+    );
+    const dataZoomHandler = echartsMock.on.mock.calls.find(
+      ([eventName]) => eventName === "dataZoom",
+    )?.[1];
+
+    expect(dataZoomHandler).toEqual(expect.any(Function));
+    echartsMock.getOption.mockReturnValue({ dataZoom: [{ startValue: 4, endValue: 10 }] });
+    dataZoomHandler?.();
+
+    rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
+
+    expect(echartsMock.dispatchAction).toHaveBeenCalledWith({
+      type: "dataZoom",
+      startValue: 4,
+      endValue: 10,
+    });
+    expect(echartsMock.init).toHaveBeenCalledTimes(1);
+    expect(echartsMock.dispose).not.toHaveBeenCalled();
+  });
+
   it("keeps the compact chart in the details region with accessible bucket details", () => {
     const { container } = render(
       <KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />,
@@ -147,7 +180,7 @@ describe("KanbanVelocityDialog", () => {
     expect(echartsMock.init).toHaveBeenCalledTimes(1);
     expect(echartsMock.setOption).toHaveBeenCalledWith(
       expect.objectContaining({
-        dataZoom: expect.arrayContaining([expect.objectContaining({ endValue: 29 })]),
+        dataZoom: [expect.objectContaining({ endValue: 29, type: "inside" })],
         series: expect.arrayContaining([expect.objectContaining({ name: "Median lead time" })]),
       }),
       true,

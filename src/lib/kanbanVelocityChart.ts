@@ -24,8 +24,21 @@ type KanbanVelocityDataZoomRange = {
   visibleBucketCount: number;
 };
 
+type KanbanVelocityDataZoomOption = {
+  type: "inside" | "slider";
+  xAxisIndex: number;
+  filterMode: "none";
+  zoomOnMouseWheel?: boolean;
+  moveOnMouseWheel?: boolean;
+  moveOnMouseMove?: boolean;
+  height?: number;
+  bottom?: number;
+  startValue: number;
+  endValue: number;
+};
+
 const DEFAULT_VISIBLE_BUCKETS: Record<KanbanVelocityModel["mode"], number> = {
-  daily: 21,
+  daily: 30,
   weekly: 12,
 };
 const MEDIAN_LEAD_TIME_SERIES_NAME = "Median lead time";
@@ -48,6 +61,30 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
   const labels = model.buckets.map((bucket) => bucket.label);
   const latestBucket = model.buckets[model.buckets.length - 1];
   const dataZoomRange = getKanbanVelocityDefaultDataZoomRange(model);
+  const hasScrollableViewport = dataZoomRange.visibleBucketCount < model.buckets.length;
+  const dataZoom: KanbanVelocityDataZoomOption[] = [
+    {
+      type: "inside" as const,
+      xAxisIndex: 0,
+      filterMode: "none" as const,
+      zoomOnMouseWheel: false,
+      moveOnMouseWheel: true,
+      moveOnMouseMove: true,
+      startValue: dataZoomRange.startValue,
+      endValue: dataZoomRange.endValue,
+    },
+  ];
+  if (hasScrollableViewport) {
+    dataZoom.push({
+      type: "slider" as const,
+      xAxisIndex: 0,
+      filterMode: "none" as const,
+      height: 12,
+      bottom: 16,
+      startValue: dataZoomRange.startValue,
+      endValue: dataZoomRange.endValue,
+    });
+  }
   const maxLeadTimeMs = Math.max(
     0,
     ...model.buckets.map((bucket) => bucket.leadTime.medianMs ?? 0),
@@ -65,7 +102,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
     grid: {
       top: 22,
       right: 58,
-      bottom: 62,
+      bottom: hasScrollableViewport ? 62 : 46,
       left: 40,
     },
     tooltip: {
@@ -78,10 +115,10 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
       type: "category",
       data: labels,
       axisLabel: {
-        interval: model.mode === "daily" ? 1 : 0,
-        rotate: model.mode === "daily" ? 34 : 18,
+        interval: 0,
+        rotate: model.mode === "daily" ? 44 : 18,
         hideOverlap: true,
-        fontSize: 10,
+        fontSize: model.mode === "daily" ? 9 : 10,
         color: CHART_AXIS_TEXT_COLOR,
       },
     },
@@ -106,34 +143,14 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
         max: maxLeadTimeMs > 0 ? undefined : 1,
       },
     ],
-    dataZoom: [
-      {
-        type: "inside",
-        xAxisIndex: 0,
-        filterMode: "none",
-        zoomOnMouseWheel: false,
-        moveOnMouseWheel: true,
-        moveOnMouseMove: true,
-        startValue: dataZoomRange.startValue,
-        endValue: dataZoomRange.endValue,
-      },
-      {
-        type: "slider",
-        xAxisIndex: 0,
-        filterMode: "none",
-        height: 12,
-        bottom: 16,
-        startValue: dataZoomRange.startValue,
-        endValue: dataZoomRange.endValue,
-      },
-    ],
+    dataZoom,
     series: [
       ...model.legend.map((entry) => ({
         name: entry.epicLabel,
         type: "bar" as const,
         stack: "completed",
         yAxisIndex: 0,
-        barMaxWidth: 28,
+        barMaxWidth: model.mode === "daily" ? 18 : 28,
         emphasis: { focus: "series" as const },
         itemStyle: { color: entry.color },
         data: model.buckets.map((bucket) => {

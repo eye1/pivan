@@ -60,7 +60,7 @@ function firstDataZoomRange(option: EChartsOption) {
 }
 
 describe("kanban velocity chart options", () => {
-  it("keeps daily buckets chronological while defaulting the viewport to the latest day", () => {
+  it("keeps daily buckets chronological while defaulting the viewport to all 30 days without a visible slider", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
     const option = buildKanbanVelocityChartOption(model);
 
@@ -68,12 +68,12 @@ describe("kanban velocity chart options", () => {
     expect(model.buckets[0]?.key).toBe("2026-06-22");
     expect(model.buckets[model.buckets.length - 1]?.key).toBe("2026-07-21");
     expect(xAxisData(option)).toEqual(model.buckets.map((bucket) => bucket.label));
-    expect(firstDataZoomRange(option)).toEqual({ startValue: 9, endValue: 29 });
-    expect(dataZoom(option)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ startValue: 9, endValue: 29, type: "inside" }),
-        expect.objectContaining({ startValue: 9, endValue: 29, height: 12, type: "slider" }),
-      ]),
+    expect(firstDataZoomRange(option)).toEqual({ startValue: 0, endValue: 29 });
+    expect(dataZoom(option)).toEqual([
+      expect.objectContaining({ startValue: 0, endValue: 29, type: "inside" }),
+    ]);
+    expect(dataZoom(option)).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ type: "slider" })]),
     );
   });
 

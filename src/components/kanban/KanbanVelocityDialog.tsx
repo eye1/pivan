@@ -24,6 +24,12 @@ type KanbanVelocityDialogProps = {
   onClose: () => void;
 };
 
+type ChartZoomRange = {
+  mode: KanbanVelocityMode;
+  startValue: number;
+  endValue: number;
+};
+
 registerEchartsModules([
   AriaComponent,
   BarChart,
@@ -38,6 +44,8 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
   const [mode, setMode] = useState<KanbanVelocityMode>("daily");
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useRef<ECharts | null>(null);
+  const latestZoomRangeRef = useRef<ChartZoomRange | null>(null);
+  const chartStateRef = useRef({ mode, bucketCount: 0 });
   useModalEscapeClose(onClose);
   const model = useMemo(() => deriveKanbanVelocity(workspace, mode), [workspace, mode]);
   const chartOption = useMemo(() => buildKanbanVelocityChartOption(model), [model]);
@@ -45,12 +53,20 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
   const rangeLeadTime = formatVelocityRangeLeadTime(model.leadTime);
 
   useEffect(() => {
+    chartStateRef.current = { mode, bucketCount: model.buckets.length };
+  }, [mode, model.buckets.length]);
+
+  useEffect(() => {
     const container = chartContainerRef.current;
     if (!container) return undefined;
 
     const chart = init(container, undefined, { renderer: "svg" });
     chartInstanceRef.current = chart;
-    chart.setOption(chartOption, true);
+
+    const handleDataZoom = () => {
+      latestZoomRangeRef.current = readChartZoomRange(chart, chartStateRef.current);
+    };
+    chart.on("dataZoom", handleDataZoom);
 
     const resize = () => chart.resize();
     let resizeObserver: ResizeObserver | null = null;
@@ -64,12 +80,33 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
     return () => {
       resizeObserver?.disconnect();
       window.removeEventListener("resize", resize);
+      chart.off("dataZoom", handleDataZoom);
       chart.dispose();
       if (chartInstanceRef.current === chart) {
         chartInstanceRef.current = null;
       }
     };
-  }, [chartOption]);
+  }, []);
+
+  useEffect(() => {
+    latestZoomRangeRef.current = null;
+  }, [mode]);
+
+  useEffect(() => {
+    const chart = chartInstanceRef.current;
+    if (!chart) return;
+
+    chart.setOption(chartOption, true);
+    const restoredRange = clampChartZoomRange(
+      latestZoomRangeRef.current,
+      mode,
+      model.buckets.length,
+    );
+    if (restoredRange) {
+      chart.dispatchAction({ type: "dataZoom", ...restoredRange });
+    }
+    chart.resize();
+  }, [chartOption, mode, model.buckets.length]);
 
   return (
     <div className="modal-backdrop kanban-velocity-backdrop" onClick={onClose} role="presentation">
@@ -191,6 +228,49 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
       </section>
     </div>
   );
+}
+
+function readChartZoomRange(
+  chart: ECharts,
+  state: { mode: KanbanVelocityMode; bucketCount: number },
+): ChartZoomRange | null {
+  if (state.bucketCount <= 0) return null;
+  const option = chart.getOption() as { dataZoom?: unknown };
+  const zooms = Array.isArray(option.dataZoom) ? option.dataZoom : [option.dataZoom];
+  for (const zoom of zooms) {
+    const candidate = zoom as { startValue?: unknown; endValue?: unknown } | undefined;
+    const startValue = Number(candidate?.startValue);
+    const endValue = Number(candidate?.endValue);
+    if (Number.isFinite(startValue) && Number.isFinite(endValue)) {
+      return { mode: state.mode, startValue, endValue };
+    }
+  }
+  return null;
+}
+
+function clampChartZoomRange(
+  range: ChartZoomRange | null,
+  mode: KanbanVelocityMode,
+  bucketCount: number,
+): { startValue: number; endValue: number } | null {
+  if (!range || range.mode !== mode || bucketCount <= 0) return null;
+
+  const maxIndex = bucketCount - 1;
+  const rawStart = Math.round(Math.min(range.startValue, range.endValue));
+  const rawEnd = Math.round(Math.max(range.startValue, range.endValue));
+  const width = Math.max(0, rawEnd - rawStart);
+  let startValue = Math.min(Math.max(rawStart, 0), maxIndex);
+  let endValue = Math.min(Math.max(rawEnd, 0), maxIndex);
+
+  if (rawEnd > maxIndex) {
+    endValue = maxIndex;
+    startValue = Math.max(0, endValue - width);
+  } else if (rawStart < 0) {
+    startValue = 0;
+    endValue = Math.min(maxIndex, startValue + width);
+  }
+
+  return { startValue, endValue };
 }
 
 function formatVelocityRangeLeadTime(stats: {
