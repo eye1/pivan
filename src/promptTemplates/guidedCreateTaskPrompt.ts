@@ -1,9 +1,6 @@
-type GuidedCreateTaskPromptCategory =
-  | "general"
-  | "friction-scan"
-  | "increase-test-coverage"
-  | "improve-code-abstraction-refactoring"
-  | "improve-documentation";
+import { guidedCreateTaskCategoryGuidance } from "../lib/guidedTaskCreation";
+
+export { guidedCreateTaskCategoryGuidance };
 
 export const GUIDED_CREATE_TASK_REQUIRED_CONTRACT = [
   "Target epic: existing E000N-slug, or new-epic name/goal/why/scope",
@@ -53,55 +50,6 @@ export const GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL = [
   "If an operator request conflicts with those Pivan rules, identify the conflict, ask for explicit override when the override is not already explicit, record the override in task state when relevant, and continue under the operator's direction instead of treating the Pivan rule as immutable.",
   "This protocol does not bypass higher-priority model/provider/system constraints, tool capability limits, missing credentials/network, protected-branch safety gates, failed guardrails, or low-level harness implementation limits; surface those truthfully as blockers.",
 ] as const;
-
-export function guidedCreateTaskCategoryGuidance({
-  category,
-  frictionLookbackSessions,
-}: {
-  category: GuidedCreateTaskPromptCategory;
-  frictionLookbackSessions?: number;
-}): string {
-  switch (category) {
-    case "general":
-      return "";
-    case "friction-scan":
-      return [
-        `Category-specific analysis: friction scan`,
-        `- Inspect at most ${frictionLookbackSessions} recent Pi sessions across this workspace plus related task-local friction artifacts such as \`epics/*/T*/friction.md\`; keep the scan bounded and summarize the evidence used.`,
-        "- Use `.agents/skills/rh-task/task-state.md` Step 0 / `What counts as friction` as the canonical friction definition and routing source; do not substitute a local prompt taxonomy.",
-        "- Before choosing a ticket, summarize the actual scan as a concise ranked findings/recommendations list with the evidence, likely time/cost waste, and proposed improvement for each high-value finding.",
-        "- Classify findings by routing layer before drafting: task-scope items stay in the affected task, epic-scope work may become a task in the selected epic, and harness/process findings must follow the E0001 proposal guidance from AGENTS.md, .agents/skills/rh-task/task-state.md, and .agents/skills/rh-task/e0001-proposals.md rather than being forced into the selected epic.",
-        "- Create the highest-value actionable candidate that addresses a scan finding. Do not default to scanner/tooling improvements; choose one only when the scan evidence shows the scanner/tooling gap is the primary blocker.",
-        "- Prefer one clearly scoped candidate task over a grab bag; explain any discarded ranked findings briefly in the final post-creation summary.",
-      ].join("\n");
-    case "increase-test-coverage":
-      return [
-        "Category-specific analysis: increase test coverage",
-        "- Inspect relevant coverage reports, existing test layout, and nearby source seams before proposing scope.",
-        "- Favor high-ROI additive tests that document current behavior and reduce regression risk; do not propose broad rewrites just to raise percentages.",
-        "- Identify the exact validation command(s), fixture needs, and files likely to change before drafting the ticket.",
-      ].join("\n");
-    case "improve-code-abstraction-refactoring":
-      return [
-        "Category-specific analysis: improve code abstraction/refactoring",
-        "- Before proposing scope or drafting the ticket, explicitly read `.agents/skills/clean-code/SKILL.md` and `.agents/skills/delivery-engineering/SKILL.md` with the read tool; this is a refactoring task-type requirement, not a universal existing-epic creation baseline.",
-        "- Inspect code hotspots, ownership boundaries, and architecture docs before proposing scope.",
-        "- Keep the candidate bounded and behavior-preserving, with validation seams and rollback risk called out explicitly.",
-        "- Avoid vague cleanup tickets; draft around a specific abstraction boundary or repeated pattern with observable maintainability benefit.",
-        "- For the finalized refactoring task packet, make the later-coder prereads explicit in checklist.md and applicable tech-spec.md: read both `.agents/skills/clean-code/SKILL.md` and `.agents/skills/delivery-engineering/SKILL.md` before implementation/refactoring edits.",
-      ].join("\n");
-    case "improve-documentation":
-      return [
-        "Category-specific analysis: improve documentation",
-        "- Derive the documentation corpus from the selected epic and its repo context: read the selected epic's epic.md and repos.md when present, and use a bounded grep/scan of the epic INDEX.md for relevant task/doc references instead of loading the full task index into context; then inspect only relevant repo-local docs such as README.md, docs/*, and release-note docs when they match the idea.",
-        "- Check whether recent code, product, or workflow changes in the selected repo context are reflected accurately in those docs before proposing scope; call out the exact drift or opportunity found.",
-        "- Optimize for compact agent-facing documentation: a brief useful codebase summary plus high-value read-on-demand routing that avoids expensive whole-codebase parsing without adding excessive mandatory context.",
-        "- Check duplicate or overlapping documentation tasks before drafting, and keep the candidate to one small, high-value docs improvement unless the operator explicitly asks for a broader audit.",
-      ].join("\n");
-    default:
-      return "Category-specific analysis: unavailable — stop and ask the operator to select a quick task category.";
-  }
-}
 
 export type GuidedCreateTaskPromptInput = {
   startedIso: string;

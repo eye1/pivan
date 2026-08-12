@@ -2,6 +2,7 @@ import { buildSingleCardDispatcherPrompt as buildSingleCardDispatcherPromptFromS
 import { buildSingleCardDispatcherPrompt as buildSingleCardDispatcherPromptFromTemplate } from "./kanbanPromptTemplate";
 import { PromptTemplateRenderError } from "./workspacePromptRenderer";
 import { buildEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
+import { guidedCreateTaskCategoryGuidance } from "../promptTemplates/guidedCreateTaskPrompt";
 import { buildGuidedCreateTaskPrompt } from "../promptTemplates/guidedCreateTaskPromptBuilder";
 import { buildHarnessSyncRepairPrompt } from "../promptTemplates/harnessSyncRepairPrompt";
 import { renderSingleCardDispatcherPrompt } from "../promptTemplates/kanbanDispatcherPrompt";
@@ -22,6 +23,7 @@ void [
   buildSingleCardDispatcherPromptFromTemplate,
   PromptTemplateRenderError,
   buildEpicAssistantPrompt,
+  guidedCreateTaskCategoryGuidance,
   buildGuidedCreateTaskPrompt,
   buildHarnessSyncRepairPrompt,
   renderSingleCardDispatcherPrompt,

@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  GUIDED_CREATE_TASK_CATEGORIES,
+  guidedCreateTaskCategorySpec,
   validateGuidedCreateTaskIntake,
   type GuidedCreateTaskIntake,
 } from "../lib/guidedTaskCreation";
@@ -8,8 +10,21 @@ import {
   guidedCreateTaskCategoryGuidance,
   renderGuidedCreateTaskPrompt,
 } from "../promptTemplates/guidedCreateTaskPrompt";
-import { buildGuidedCreateTaskPrompt } from "../promptTemplates/guidedCreateTaskPromptBuilder";
+import {
+  buildGuidedCreateTaskPrompt,
+  buildWorkspaceGuidedCreateTaskPrompt,
+} from "../promptTemplates/guidedCreateTaskPromptBuilder";
 import type { WorkspaceSummary } from "../types";
+
+vi.mock("../services/promptTemplates", () => ({
+  readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
+    id,
+    relativePath: `.agents/prompts/${id}.md`,
+    path: `/workspace/.agents/prompts/${id}.md`,
+    content:
+      "Launch metadata:\n- Started: {{startedIso}}\n- Task template: {{templateSummary}}{{frictionLookbackLine}}\n- Target: {{targetSummary}}\n{{workspaceContext}}\nOperator's rough idea:\n{{idea}}\n{{categoryGuidanceBlock}}{{operatorOverrideProtocolBlock}}\n\n{{executionFirstAnalysisBlock}}\n\n{{readyToCreateContractBlock}}\n\n{{artifactOwnershipBlock}}\n\n{{technicalSpecContractBlock}}\n\n{{deviationContractBlock}}",
+  })),
+}));
 
 const guidedCreatePromptSeed = readFileSync(
   "src-tauri/workspace-scaffold/.agents/prompts/guided-create-task.md",
@@ -230,6 +245,23 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Do not default to scanner/tooling improvements");
   });
 
+  it("keeps category metadata and prompt guidance in one aligned contract", () => {
+    expect(guidedCreateTaskCategoryGuidance({ category: "general" })).toBe("");
+
+    for (const category of GUIDED_CREATE_TASK_CATEGORIES) {
+      const spec = guidedCreateTaskCategorySpec(category.id);
+      expect(spec).toBe(category);
+      expect(category.label.trim()).not.toBe("");
+      expect(category.description.trim()).not.toBe("");
+      const guidance = guidedCreateTaskCategoryGuidance({
+        category: category.id,
+        frictionLookbackSessions: spec?.requiresFrictionLookback ? 10 : undefined,
+      });
+      expect(guidance).toContain(`Category-specific analysis: ${category.label}`);
+      expect(guidance).not.toContain("undefined");
+    }
+  });
+
   it("builds a generic prompt without quick-template guidance", () => {
     const prompt = buildGuidedCreateTaskPrompt({
       workspace,
@@ -422,6 +454,40 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("create an audit task by default");
     expect(prompt).not.toContain("create an analysis task by default");
     expect(prompt).not.toContain("default to an audit/report ticket");
+  });
+
+  it("builds equivalent sync and workspace-template prompt values for a quick template", async () => {
+    const now = new Date("2026-06-15T12:20:00.000Z");
+    const intake: GuidedCreateTaskIntake = {
+      idea: "  Improve repeated guided task prompt construction without behavior changes.  ",
+      category: "improve-code-abstraction-refactoring",
+      target: { mode: "existing", epicId: "E0007" },
+    };
+
+    const syncPrompt = buildGuidedCreateTaskPrompt({ workspace, now, intake });
+    const workspacePrompt = await buildWorkspaceGuidedCreateTaskPrompt({ workspace, now, intake });
+
+    const expectedBlocks = [
+      "Started: 2026-06-15T12:20:00.000Z",
+      "Task template: improve code abstraction/refactoring",
+      "Existing epic E0007-repohub-gui",
+      "Workspace root: /workspace",
+      "Operator's rough idea:\nImprove repeated guided task prompt construction without behavior changes.",
+      "Category-specific analysis: improve code abstraction/refactoring",
+      "Operator override protocol — scoped to Pivan-authored guidance",
+      "Execution-first task formation — analysis happens before the ticket unless an exception applies",
+      "Ready-to-create contract — for an existing target epic",
+      "Task artifact ownership — avoid duplicating the task contract",
+      "Technical-spec execution packet — make proven implementation details explicit without inventing unknowns",
+      "Bounded coder deviation authority — permit evidence-based local improvement without scope drift",
+    ];
+
+    for (const block of expectedBlocks) {
+      expect(syncPrompt).toContain(block);
+      expect(workspacePrompt).toContain(block);
+    }
+    expect(syncPrompt).not.toContain("undefined");
+    expect(workspacePrompt).not.toContain("undefined");
   });
 
   it("builds coverage prompt guidance without friction lookback noise", () => {
