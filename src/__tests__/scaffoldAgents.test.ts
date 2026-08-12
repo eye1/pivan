@@ -13,6 +13,10 @@ const deliveryEngineeringSkill = readFileSync(
   "utf8",
 );
 const taskSkill = readFileSync(resolve(scaffoldRoot, ".agents/skills/rh-task/SKILL.md"), "utf8");
+const bashCliSkill = readFileSync(
+  resolve(scaffoldRoot, ".agents/skills/bash-cli/SKILL.md"),
+  "utf8",
+);
 const checklistSchemaReference = "../../../docs/checklist-schema.md";
 const epicSkill = readFileSync(resolve(scaffoldRoot, ".agents/skills/rh-epic/SKILL.md"), "utf8");
 const kanbanPrompt = readFileSync(
@@ -83,6 +87,22 @@ describe("workspace scaffold AGENTS.md skill read guidance", () => {
     expect(epicSkill).toContain(
       "This applies only to new-epic creation, not selecting an epic or creating an ordinary task in an existing epic",
     );
+  });
+
+  it("keeps bash-cli long-path multi-file search guidance explicit and bounded", () => {
+    expect(bashCliSkill).toContain("multi-file `rg`/grep/search");
+    expect(bashCliSkill).toContain("pipelines over long exact roots");
+    expect(bashCliSkill).toContain("make grouped file output the default");
+    expect(bashCliSkill).toContain(
+      "rg -n --heading --max-columns 220 -- '<pattern>' \"$repo/src\" | head -n 200",
+    );
+    expect(bashCliSkill).toContain("not required for every single-file or small `rg` search");
+    expect(bashCliSkill).toContain("instead of changing directories or dropping exact roots");
+
+    expect(scaffoldOwnership.files).toContainEqual({
+      path: ".agents/skills/bash-cli/SKILL.md",
+      ownership: "scaffold-owned",
+    });
   });
 
   it("embeds a scaffold-owned, registry-independent balanced clean-code skill", () => {

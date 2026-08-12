@@ -2,9 +2,10 @@
 name: bash-cli
 description: >
   Safe Bash and CLI command-construction guide. TRIGGER before composing
-  non-trivial `bash` tool commands, shell pipelines, commands with user/docs
-  text, paths with spaces/punctuation, inline Python/scripts, here-docs,
-  generated command bodies, or after any retry caused by quoting, backticks,
+  non-trivial `bash` tool commands, shell pipelines, multi-file `rg`/grep/search
+  pipelines over long exact roots, commands with user/docs text, paths with
+  spaces/punctuation, inline Python/scripts, here-docs, generated command bodies,
+  or after any retry caused by quoting, backticks,
   raw markdown, path splitting, or malformed inline scripts. Use alongside
   `rh-gh-git` for GitHub/git-specific CLI patterns.
 ---
@@ -30,14 +31,14 @@ Search in stages: start with file/count views (`rg -l`, `rg -c`, narrow globs), 
 rg -n --max-count 20 --max-columns 220 -- '<pattern>' '<path>' | head -n 80
 ```
 
-For multi-file or many-match searches where repeated long paths would crowd the result rows, group matches by file with `--heading` instead of changing directories or dropping exact roots:
+For multi-file or many-match searches where repeated long paths would crowd the result rows, make grouped file output the default: use `--heading` with the exact root instead of changing directories or dropping exact roots:
 
 ```bash
 repo='/exact/known/repo/root'
 rg -n --heading --max-columns 220 -- '<pattern>' "$repo/src" | head -n 200
 ```
 
-Use `--heading` conditionally for grouped readability; it is not required for every single-file or small `rg` search.
+Use this grouped pattern for noisy multi-file or many-match searches; it is not required for every single-file or small `rg` search.
 
 If a tool lacks width limits, truncate per line before returning output, while saving full evidence to a task artifact when needed:
 
