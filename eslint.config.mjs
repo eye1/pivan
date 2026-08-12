@@ -1,6 +1,7 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
+import sonarjs from "eslint-plugin-sonarjs";
 
 /**
  * Custom rule: no-harness-ui-dispatch
@@ -149,6 +150,9 @@ export default tseslint.config(
   {
     files: ["src/**/*.ts", "src/**/*.tsx"],
     ignores: ["src/__tests__/**"],
+    plugins: {
+      sonarjs,
+    },
     rules: {
       complexity: ["error", { max: 55 }],
       "max-lines": [
@@ -157,6 +161,13 @@ export default tseslint.config(
       ],
       "no-new-func": "error",
       "no-script-url": "error",
+      "sonarjs/cognitive-complexity": ["error", 80],
+      "sonarjs/no-duplicated-branches": "error",
+      "sonarjs/no-empty-collection": "error",
+      "sonarjs/no-hardcoded-passwords": "error",
+      "sonarjs/no-identical-expressions": "error",
+      "sonarjs/no-redundant-assignments": "error",
+      "sonarjs/no-useless-catch": "error",
       "no-restricted-properties": [
         "error",
         {
@@ -173,8 +184,9 @@ export default tseslint.config(
     },
   },
   // Documented complexity baseline for known pre-existing hotspots. New files and
-  // most existing production code are capped at 55; these modules may not grow
-  // beyond the measured current hotspot band without a focused refactor task.
+  // most existing production code are capped at 55 cyclomatic / 80 cognitive;
+  // these modules may not grow beyond the measured current hotspot band without
+  // a focused refactor task.
   {
     files: [
       "src/components/ActivityFeed.tsx",
@@ -185,6 +197,15 @@ export default tseslint.config(
     ],
     rules: {
       complexity: ["error", { max: 110 }],
+    },
+  },
+  {
+    files: [
+      "src/components/ActivityFeed.tsx",
+      "src/components/PiActivityEntry.tsx",
+    ],
+    rules: {
+      "sonarjs/cognitive-complexity": ["error", 220],
     },
   },
   // Custom rule: no-component-export
