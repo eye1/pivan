@@ -233,7 +233,9 @@ run_rust_final_checks() {
       -D clippy::todo \
       -D clippy::unimplemented \
       -D clippy::await_holding_lock \
-      -D clippy::await_holding_refcell_ref
+      -D clippy::await_holding_refcell_ref \
+      -D clippy::suspicious_command_arg_space \
+      -D clippy::wildcard_imports
   )
 
   step "Rust build"

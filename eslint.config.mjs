@@ -128,13 +128,63 @@ export default tseslint.config(
       "react-hooks/set-state-in-effect": "warn",
     },
   },
-  // Test files: relax style rules
+  // Test files: relax style rules while still bounding file growth.
   {
     files: ["src/__tests__/**/*.ts", "src/__tests__/**/*.tsx"],
     rules: {
       "@typescript-eslint/ban-ts-comment": "off",
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-unsafe-function-type": "off",
+      "max-lines": [
+        "error",
+        { max: 3000, skipBlankLines: true, skipComments: true },
+      ],
+    },
+  },
+  // Baseline maintainability and security guardrails for production frontend code.
+  // The limits are intentionally evidence-based: current broad frontend complexity
+  // thresholds at 20/35 are noisy, while max 55 catches new hotspots and the five
+  // existing large hotspots are documented below instead of folded into unrelated
+  // refactors.
+  {
+    files: ["src/**/*.ts", "src/**/*.tsx"],
+    ignores: ["src/__tests__/**"],
+    rules: {
+      complexity: ["error", { max: 55 }],
+      "max-lines": [
+        "error",
+        { max: 900, skipBlankLines: true, skipComments: true },
+      ],
+      "no-new-func": "error",
+      "no-script-url": "error",
+      "no-restricted-properties": [
+        "error",
+        {
+          property: "innerHTML",
+          message:
+            "Avoid raw innerHTML in production frontend code. Use React rendering or a reviewed sanitizer boundary instead.",
+        },
+        {
+          property: "outerHTML",
+          message:
+            "Avoid raw outerHTML in production frontend code. Use React rendering or a reviewed sanitizer boundary instead.",
+        },
+      ],
+    },
+  },
+  // Documented complexity baseline for known pre-existing hotspots. New files and
+  // most existing production code are capped at 55; these modules may not grow
+  // beyond the measured current hotspot band without a focused refactor task.
+  {
+    files: [
+      "src/components/ActivityFeed.tsx",
+      "src/components/PiActivityEntry.tsx",
+      "src/components/kanban/KanbanTaskDetailContent.tsx",
+      "src/hooks/piRpcResponseHandlers.ts",
+      "src/hooks/useDevBridge.ts",
+    ],
+    rules: {
+      complexity: ["error", { max: 110 }],
     },
   },
   // Custom rule: no-component-export
