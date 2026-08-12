@@ -825,6 +825,74 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.rows.map((row) => row.readCount)).toEqual([1, 1]);
   });
 
+  it("excludes skill helper docs and root task kanban context reads from largest files", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-result",
+        toolUseId: "task-state",
+        toolName: "read",
+        filePath: "/ws/.agents/skills/rh-task/task-state.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 10, chars: 100, bytes: 10_000, label: "10 lines" },
+        ts: 1,
+      },
+      {
+        type: "compact",
+        id: "task-lifecycle-compact",
+        title: "Result: read",
+        originalType: "tool-result",
+        toolUseId: "task-lifecycle",
+        toolName: "read",
+        filePath: "/ws/.agents/skills/rh-task/task-lifecycle.md",
+        isError: false,
+        readSize: { lines: 10, chars: 90, bytes: 9_000, label: "10 lines" },
+        ts: 2,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "task-kanban",
+        toolName: "read",
+        filePath:
+          "/ws/epics/E0013-ai-garmin-connect-trainer/T090-document-developer-process-guardrails/kanban.json",
+        content: "",
+        isError: false,
+        readSize: { lines: 10, chars: 80, bytes: 8_000, label: "10 lines" },
+        ts: 3,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "content-kanban",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T771-context/content/kanban.json",
+        content: "",
+        isError: false,
+        readSize: { lines: 10, chars: 70, bytes: 7_000, label: "10 lines" },
+        ts: 4,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "generic-helper",
+        toolName: "read",
+        filePath: "/ws/src/skills/example/task-state.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 10, chars: 60, bytes: 6_000, label: "10 lines" },
+        ts: 5,
+      },
+    ];
+
+    const result = deriveLargestExactFileReads(log);
+
+    expect(result.completedReadCount).toBe(2);
+    expect(result.exactReadCount).toBe(2);
+    expect(result.totalExactBytes).toBe(13_000);
+    expect(result.rows.map((row) => row.filePath)).toEqual([
+      "/ws/epics/E0007-repohub-gui/T771-context/content/kanban.json",
+      "/ws/src/skills/example/task-state.md",
+    ]);
+  });
+
   it("aggregates repeated file reads by returned exact bytes and ranks by consumed total", () => {
     const log: PiRpcActivityEntry[] = [
       {

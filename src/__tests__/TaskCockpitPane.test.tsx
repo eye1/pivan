@@ -1572,7 +1572,8 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("renders Pivan context file reads and opens them through the normal project file tab path", async () => {
-    const pivanPlanPath = "/ws/epics/E0007-repohub-gui/T744-context/plan.md";
+    const pivanKanbanPath =
+      "/ws/epics/E0013-ai-garmin-connect-trainer/T090-document-developer-process-guardrails/kanban.json";
     const { store } = renderCockpit({
       workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
       harness: {
@@ -1600,19 +1601,19 @@ describe("TaskCockpitPane — with data", () => {
             activityLog: [
               {
                 type: "tool-use",
-                id: "read-pivan-plan",
+                id: "read-pivan-kanban",
                 name: "read",
-                input: { path: pivanPlanPath },
+                input: { path: pivanKanbanPath },
                 ts: 1000,
               },
               {
                 type: "tool-result",
-                toolUseId: "read-pivan-plan",
+                toolUseId: "read-pivan-kanban",
                 toolName: "read",
-                filePath: pivanPlanPath,
-                content: "# Plan",
+                filePath: pivanKanbanPath,
+                content: "{}",
                 isError: false,
-                readSize: { lines: 1, chars: 6, bytes: 6, label: "1 line · 6 chars" },
+                readSize: { lines: 1, chars: 2, bytes: 2, label: "1 line · 2 chars" },
                 ts: 1001,
               },
             ],
@@ -1624,17 +1625,17 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
     const skillsWidget = document.querySelector(".task-cockpit-skills-widget") as HTMLElement;
     const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
-    expect(within(skillsWidget).getByText("plan.md")).toBeTruthy();
+    expect(within(skillsWidget).getByText("kanban.json")).toBeTruthy();
     expect(within(skillsWidget).getByText("pivan file")).toBeTruthy();
-    expect(largestFilesWidget?.textContent).not.toContain("plan.md");
+    expect(largestFilesWidget?.textContent).not.toContain("kanban.json");
 
-    fireEvent.click(within(skillsWidget).getByRole("button", { name: "Open plan.md" }));
+    fireEvent.click(within(skillsWidget).getByRole("button", { name: "Open kanban.json" }));
 
-    await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith(pivanPlanPath));
+    await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith(pivanKanbanPath));
     expect(Object.values(store.getState().tabs.byId)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          path: pivanPlanPath,
+          path: pivanKanbanPath,
           kind: "project-file",
         }),
       ]),

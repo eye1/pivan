@@ -194,6 +194,121 @@ describe("deriveAiSessionContext", () => {
     ).toBe(false);
   });
 
+  it("classifies skill helper Markdown files under recognized skill roots", () => {
+    const context = deriveAiSessionContext([
+      {
+        type: "tool-result",
+        toolUseId: "task-state-1",
+        toolName: "read",
+        filePath: "/ws/.agents/skills/rh-task/task-state.md",
+        content: "task state",
+        isError: false,
+        readSize: { lines: 1, chars: 10, bytes: 10, label: "1 line · 10 chars" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "task-state-2",
+        toolName: "read",
+        filePath: "/ws/.agents/skills/rh-task/task-state.md",
+        content: "task state again",
+        isError: false,
+        readSize: { lines: 1, chars: 12, bytes: 12, label: "1 line · 12 chars" },
+        ts: 2,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "task-lifecycle",
+        toolName: "read",
+        filePath: "/ws/.agents/skills/rh-task/task-lifecycle.md",
+        content: "lifecycle",
+        isError: false,
+        readSize: { lines: 1, chars: 9, bytes: 9, label: "1 line · 9 chars" },
+        ts: 3,
+      },
+      {
+        type: "compact",
+        id: "tool-result:nested-helper:4",
+        title: "Result: read",
+        originalType: "tool-result",
+        toolUseId: "nested-helper",
+        toolName: "read",
+        filePath: "/ws/.pi/agent/skills/agent-skill/ast-grep/skills/ast-grep/notes.md",
+        isError: false,
+        readSize: { lines: 1, chars: 5, bytes: 5, label: "1 line · 5 chars" },
+        ts: 4,
+      },
+      {
+        type: "tool-use",
+        id: "startup-helper",
+        name: "read",
+        input: { path: "/ws/.claude/skills/example/reference.md" },
+        ts: 5,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "generic-helper",
+        toolName: "read",
+        filePath: "/workspace/src/skills/example/task-state.md",
+        content: "generic helper",
+        isError: false,
+        readSize: { lines: 1, chars: 14, bytes: 14, label: "1 line · 14 chars" },
+        ts: 6,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "plugins-json",
+        toolName: "read",
+        filePath: "/ws/.agents/skills/rh-task/plugins.json",
+        content: "{}",
+        isError: false,
+        readSize: { lines: 1, chars: 2, bytes: 2, label: "1 line · 2 chars" },
+        ts: 7,
+      },
+    ]);
+
+    expect(context.contextLoads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "skill",
+          name: "rh-task/task-state.md",
+          path: "/ws/.agents/skills/rh-task/task-state.md",
+          readCount: 2,
+          size: expect.objectContaining({ bytes: 22, label: "22 B" }),
+        }),
+        expect.objectContaining({
+          kind: "skill",
+          name: "rh-task/task-lifecycle.md",
+          path: "/ws/.agents/skills/rh-task/task-lifecycle.md",
+          readCount: 1,
+        }),
+        expect.objectContaining({
+          kind: "skill",
+          name: "ast-grep/notes.md",
+          path: "/ws/.pi/agent/skills/agent-skill/ast-grep/skills/ast-grep/notes.md",
+          readCount: 1,
+        }),
+        expect.objectContaining({
+          kind: "skill",
+          name: "example/reference.md",
+          path: "/ws/.claude/skills/example/reference.md",
+          readCount: 1,
+          size: expect.objectContaining({ unavailableReads: 1, label: "size unavailable" }),
+        }),
+      ]),
+    );
+    expect(context.contextLoads.some((load) => load.path.includes("/src/skills/"))).toBe(false);
+    expect(context.contextLoads.some((load) => load.path.endsWith("/plugins.json"))).toBe(false);
+    expect(context.markdownReads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "/workspace/src/skills/example/task-state.md" }),
+      ]),
+    );
+    expect(context.markdownReads.some((read) => read.path.endsWith("/rh-task/task-state.md"))).toBe(
+      false,
+    );
+  });
+
   it("classifies canonical Pivan task and epic files as path-scoped context loads", () => {
     const context = deriveAiSessionContext([
       {
@@ -270,6 +385,17 @@ describe("deriveAiSessionContext", () => {
       },
       {
         type: "tool-result",
+        toolUseId: "kanban",
+        toolName: "read",
+        filePath:
+          "/ws/epics/E0013-ai-garmin-connect-trainer/T090-document-developer-process-guardrails/kanban.json",
+        content: "{}",
+        isError: false,
+        readSize: { lines: 1, chars: 2, bytes: 2, label: "1 line · 2 chars" },
+        ts: 7.5,
+      },
+      {
+        type: "tool-result",
         toolUseId: "epic",
         toolName: "read",
         filePath: "/ws/epics/E0007-repohub-gui/epic.md",
@@ -310,6 +436,16 @@ describe("deriveAiSessionContext", () => {
       },
       {
         type: "tool-result",
+        toolUseId: "content-kanban",
+        toolName: "read",
+        filePath: "/ws/epics/E0007-repohub-gui/T744-context/content/kanban.json",
+        content: "{}",
+        isError: false,
+        readSize: { lines: 1, chars: 2, bytes: 2, label: "1 line · 2 chars" },
+        ts: 11.5,
+      },
+      {
+        type: "tool-result",
         toolUseId: "failed-pivan",
         toolName: "read",
         filePath: "/ws/epics/E0007-repohub-gui/T744-context/trace.md",
@@ -319,13 +455,18 @@ describe("deriveAiSessionContext", () => {
       },
     ]);
 
-    expect(context.contextLoads).toHaveLength(8);
+    expect(context.contextLoads).toHaveLength(9);
     expect(context.contextLoads).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: "pivan file", name: "checklist.md" }),
         expect.objectContaining({ kind: "pivan file", name: "trace.md" }),
         expect.objectContaining({ kind: "pivan file", name: "friction.md" }),
         expect.objectContaining({ kind: "pivan file", name: "tech-spec.md" }),
+        expect.objectContaining({
+          kind: "pivan file",
+          name: "kanban.json",
+          path: "/ws/epics/E0013-ai-garmin-connect-trainer/T090-document-developer-process-guardrails/kanban.json",
+        }),
         expect.objectContaining({ kind: "pivan file", name: "epic.md" }),
         expect.objectContaining({ kind: "pivan file", name: "INDEX.md" }),
         expect.objectContaining({
@@ -346,6 +487,9 @@ describe("deriveAiSessionContext", () => {
     );
     expect(context.contextLoads.some((load) => load.path.endsWith("/README.md"))).toBe(false);
     expect(context.contextLoads.some((load) => load.path.endsWith("/content/plan.md"))).toBe(false);
+    expect(context.contextLoads.some((load) => load.path.endsWith("/content/kanban.json"))).toBe(
+      false,
+    );
     expect(context.markdownReads).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: "/ws/epics/E0007-repohub-gui/README.md" }),

@@ -120,6 +120,7 @@ const PIVAN_TASK_CONTEXT_FILES = new Set([
   "friction.md",
   "plan.md",
   "tech-spec.md",
+  "kanban.json",
 ]);
 const PIVAN_EPIC_CONTEXT_FILES = new Set(["epic.md", "index.md"]);
 
@@ -181,11 +182,12 @@ function contextLoadFromPath(
 
   const skillIndex = lowerParts.lastIndexOf("skills");
   const isSkillDoc =
-    configRootIndex !== -1 && skillIndex > configRootIndex && lastPartLower === "skill.md";
+    configRootIndex !== -1 && skillIndex > configRootIndex && /\.md$/i.test(lastPart);
   if (isSkillDoc) {
-    const next = parts[skillIndex + 1];
-    if (next && next.toLowerCase() !== "skill.md") {
-      return { kind: "skill", name: next, path };
+    const skillName = parts[skillIndex + 1];
+    if (skillName && skillName.toLowerCase() !== "skill.md") {
+      const name = lastPartLower === "skill.md" ? skillName : parts.slice(skillIndex + 1).join("/");
+      return { kind: "skill", name, path };
     }
   }
 
