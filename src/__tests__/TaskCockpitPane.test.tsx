@@ -171,6 +171,12 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
   return { ...result, store };
 }
 
+function cockpitTabLabels() {
+  return Array.from(document.querySelectorAll(".task-cockpit-tab")).map((tab) =>
+    tab.textContent?.replace(/^[^A-Za-z]+/, ""),
+  );
+}
+
 function renderCockpitWithAiActivity(activityLog: unknown[]) {
   return renderCockpit({
     harness: {
@@ -303,16 +309,13 @@ describe("TaskCockpitPane — smoke", () => {
     expect(diffTab.textContent).not.toContain("Δ");
     expect(screen.getByRole("button", { name: /AI Trace/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Details/i })).toBeTruthy();
-    const tabLabels = Array.from(document.querySelectorAll(".task-cockpit-tab")).map((tab) =>
-      tab.textContent?.replace(/^[^A-Za-z]+/, ""),
-    );
-    expect(tabLabels).toEqual([
+    expect(cockpitTabLabels()).toEqual([
       "Session",
       "General",
+      "Plan",
       "Checklist",
       "Trace",
       "Friction",
-      "Plan",
       "Diff",
       "AI Trace",
       "Details",
@@ -721,6 +724,19 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
+    expect(cockpitTabLabels()).toEqual([
+      "Session",
+      "General",
+      "Plan",
+      "Tech Spec",
+      "Checklist",
+      "Trace",
+      "Friction",
+      "Diff",
+      "AI Trace",
+      "Details",
+    ]);
+
     fireEvent.click(screen.getByRole("button", { name: /Tech Spec/i }));
     expect(screen.getByTestId("markdown-content").textContent).toContain("# Tech Spec");
     expect(screen.queryByRole("button", { name: "Open raw tech-spec.md" })).toBeNull();
@@ -759,6 +775,17 @@ describe("TaskCockpitPane — with data", () => {
     });
 
     expect(screen.queryByRole("button", { name: /Tech Spec/i })).toBeNull();
+    expect(cockpitTabLabels()).toEqual([
+      "Session",
+      "General",
+      "Plan",
+      "Checklist",
+      "Trace",
+      "Friction",
+      "Diff",
+      "AI Trace",
+      "Details",
+    ]);
     expect(screen.queryByText("Tech spec unavailable")).toBeNull();
   });
 

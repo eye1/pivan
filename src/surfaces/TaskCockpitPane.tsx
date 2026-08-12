@@ -90,11 +90,11 @@ import {
 const COCKPIT_TABS = [
   { id: "session", label: "Session", icon: "🤖" },
   { id: "general", label: "General", icon: "🧭" },
+  { id: "plan", label: "Plan", icon: "📝" },
+  { id: "tech-spec", label: "Tech Spec", icon: "📐" },
   { id: "checklist", label: "Checklist", icon: "📋" },
   { id: "trace", label: "Trace", icon: "🕘" },
   { id: "friction", label: "Friction", icon: "⚠️" },
-  { id: "plan", label: "Plan", icon: "📝" },
-  { id: "tech-spec", label: "Tech Spec", icon: "📐" },
   { id: "diff", label: "Diff", icon: "🔺" },
   { id: "ai", label: "AI Trace", icon: "💬" },
   { id: "details", label: "Details", icon: "ℹ️" },
