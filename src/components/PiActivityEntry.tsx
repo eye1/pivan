@@ -157,15 +157,12 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         return (
           <LazyActivityDetails
             className="pi-entry-collapsible pi-tool-entry"
-            summaryClassName="pi-entry-summary pi-tool-summary"
+            summaryClassName={`pi-entry-summary pi-tool-summary${isPendingTool && isRunning ? " pi-tool-summary-has-route" : ""}`}
             defaultOpen={defaultExpandedToolContent && !collapsed}
             summary={
               <>
                 <span className="pi-tool-icon">{toolDisplay.icon}</span>
                 <strong>{toolDisplay.label}</strong>
-                {isPendingTool && isRunning ? (
-                  <ToolRouteIndicator status="running" startedAt={entry.startedAt ?? entry.ts} />
-                ) : null}
                 {filePath && <span className="pi-tool-detail pi-tool-detail-path">{filePath}</span>}
                 {editCount > 0 && (
                   <span className="pi-tool-meta">
@@ -178,6 +175,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                       {entry.name === "write" ? "writing" : "editing"}…
                     </span>
                     <LiveTimer startedAt={entry.startedAt ?? entry.ts} />
+                    <ToolRouteIndicator status="running" startedAt={entry.startedAt ?? entry.ts} />
                   </>
                 ) : null}
               </>
@@ -198,18 +196,22 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}`}
           open={isPendingTool || (defaultExpandedToolContent && !collapsed)}
         >
-          <summary className="pi-entry-summary pi-tool-summary">
+          <summary
+            className={`pi-entry-summary pi-tool-summary${isPendingTool && isRunning ? " pi-tool-summary-has-route" : ""}`}
+          >
             <span className="pi-tool-icon">{toolDisplay.icon}</span>
             <strong>{toolDisplay.label}</strong>
-            {isPendingTool && isRunning ? (
-              <ToolRouteIndicator status="running" startedAt={entry.startedAt ?? entry.ts} />
-            ) : null}
             {toolDisplay.detail && (
               <span className={`pi-tool-detail pi-tool-detail-${toolDisplay.detailKind}`}>
                 {toolDisplay.detail}
               </span>
             )}
-            {isPendingTool && isRunning && <LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
+            {isPendingTool && isRunning ? (
+              <>
+                <LiveTimer startedAt={entry.startedAt ?? entry.ts} />
+                <ToolRouteIndicator status="running" startedAt={entry.startedAt ?? entry.ts} />
+              </>
+            ) : null}
           </summary>
           <div className="pi-entry-body pi-tool-body">
             {entry.name === "bash" && toolDisplay.detail ? (
@@ -235,7 +237,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       return (
         <LazyActivityDetails
           className="pi-entry-collapsible"
-          summaryClassName="pi-entry-summary pi-tool-summary"
+          summaryClassName="pi-entry-summary pi-tool-summary pi-tool-summary-has-route"
           defaultOpen={
             defaultExpandedToolContent && !collapsed ? true : !isFileDiffResult && !collapsed
           }
@@ -248,11 +250,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               <strong>
                 {isWriteResult ? "Write result" : isReadResult ? "Read result" : "Tool result"}
               </strong>
-              <ToolRouteIndicator status={entry.isError ? "error" : "done"} />
               {hasFilePath && (
                 <span className="pi-tool-detail pi-tool-detail-path">{entry.filePath}</span>
               )}
               <span className="pi-tool-meta">{entry.isError ? "error" : resultMeta}</span>
+              <ToolRouteIndicator status={entry.isError ? "error" : "done"} />
             </>
           }
         >
@@ -351,11 +353,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     case "tool-output-streaming":
       return (
         <details open={!collapsed} className="pi-entry-collapsible pi-tool-entry">
-          <summary className="pi-entry-summary pi-tool-summary">
+          <summary className="pi-entry-summary pi-tool-summary pi-tool-summary-has-route">
             <span className="pi-tool-icon">↳</span>
             <strong>{entry.toolName ? `${entry.toolName} output` : "Tool output"}</strong>
-            <ToolRouteIndicator status="streaming" />
             {isRunning && <LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
+            <ToolRouteIndicator status="streaming" />
           </summary>
           <div className="pi-entry-body pi-tool-body">
             <pre className="pi-entry-pre">{entry.content}</pre>

@@ -377,6 +377,14 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+.pi-tool-summary-has-route .pi-tool-meta {
+  margin-left: 0;
+}
+
+.pi-tool-route-slot {
+  margin-left: auto;
+}
+
 .pi-tool-route-indicator {
   display: inline-flex;
   align-items: center;

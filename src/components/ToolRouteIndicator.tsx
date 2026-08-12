@@ -85,7 +85,11 @@ export function ToolRouteIndicator({
   const model = buildToolRouteIndicatorModel(derivedStatus, elapsedSeconds);
 
   return (
-    <span className={model.className} aria-label={model.label} title={model.title}>
+    <span
+      className={`pi-tool-route-slot ${model.className}`}
+      aria-label={model.label}
+      title={model.title}
+    >
       <span className="pi-tool-route-dot" aria-hidden="true" />
       <span className="pi-tool-route-text">{model.status}</span>
     </span>

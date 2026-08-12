@@ -295,7 +295,7 @@ export function ActivityFeed({
             <LazyActivityDetails
               key={i}
               className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}${tr.isError ? " pi-tool-error" : ""}`}
-              summaryClassName="pi-entry-summary pi-tool-summary"
+              summaryClassName="pi-entry-summary pi-tool-summary pi-tool-summary-has-route"
               defaultOpen={!collapseQuestionnaire}
               lazy={collapseQuestionnaire}
               onOpenChange={(open) => {
@@ -305,8 +305,8 @@ export function ActivityFeed({
                 <>
                   <span className="pi-tool-icon">❔</span>
                   <strong>{questionnaireLabel}</strong>
-                  <ToolRouteIndicator status={tr.isError ? "error" : "done"} />
                   <span className="pi-tool-meta">{questionnaireMeta}</span>
+                  <ToolRouteIndicator status={tr.isError ? "error" : "done"} />
                 </>
               }
             >
@@ -338,19 +338,19 @@ export function ActivityFeed({
           <LazyActivityDetails
             key={i}
             className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}${tr.isError ? " pi-tool-error" : ""}`}
-            summaryClassName="pi-entry-summary pi-tool-summary"
+            summaryClassName="pi-entry-summary pi-tool-summary pi-tool-summary-has-route"
             lazy
             summary={
               <>
                 <span className="pi-tool-icon">{toolDisplay.icon}</span>
                 <strong>{toolDisplay.label}</strong>
-                <ToolRouteIndicator status={tr.isError ? "error" : "done"} />
                 {toolDetail && (
                   <span className={`pi-tool-detail pi-tool-detail-${toolDisplay.detailKind}`}>
                     {toolDetail}
                   </span>
                 )}
                 <span className="pi-tool-meta">{tr.isError ? "error" : resultMeta}</span>
+                <ToolRouteIndicator status={tr.isError ? "error" : "done"} />
               </>
             }
           >

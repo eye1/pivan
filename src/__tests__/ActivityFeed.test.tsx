@@ -63,6 +63,15 @@ function setScrollMetrics(el: HTMLElement, scrollHeight: number, clientHeight: n
   Object.defineProperty(el, "clientHeight", { value: clientHeight, configurable: true });
 }
 
+function expectTrailingRouteIndicator(indicator: HTMLElement) {
+  const summary = indicator.closest("summary");
+  expect(summary).not.toBeNull();
+  expect(summary).toHaveClass("pi-tool-summary-has-route");
+  expect(indicator).toHaveClass("pi-tool-route-slot");
+  const summaryChildren = Array.from(summary!.children);
+  expect(summaryChildren[summaryChildren.length - 1]).toBe(indicator);
+}
+
 beforeEach(() => {
   triggerResizeObservers = installResizeObserverMock().triggerResize;
 });
@@ -120,6 +129,7 @@ describe("ActivityFeed", () => {
 
     const view = renderFeed([entry], true);
 
+    expectTrailingRouteIndicator(screen.getByLabelText("Tool route: streaming arguments"));
     expect(screen.getByLabelText("Tool route: streaming arguments")).toHaveTextContent("streaming");
     expect(view.container.querySelectorAll(".pi-entry-status")).toHaveLength(0);
   });
@@ -146,8 +156,12 @@ describe("ActivityFeed", () => {
 
     renderFeed([runningEdit, staleWrite], true);
 
-    expect(screen.getByLabelText("Tool route: executing")).toHaveTextContent("running");
-    expect(screen.getByLabelText("Tool route: missing terminal result")).toHaveTextContent("stale");
+    const runningIndicator = screen.getByLabelText("Tool route: executing");
+    const staleIndicator = screen.getByLabelText("Tool route: missing terminal result");
+    expectTrailingRouteIndicator(runningIndicator);
+    expectTrailingRouteIndicator(staleIndicator);
+    expect(runningIndicator).toHaveTextContent("running");
+    expect(staleIndicator).toHaveTextContent("stale");
   });
 
   it("renders success and error route indicators on paired tool rows", () => {
@@ -188,8 +202,12 @@ describe("ActivityFeed", () => {
 
     renderFeed(log, false);
 
-    expect(screen.getByLabelText("Tool route: completed successfully")).toHaveTextContent("done");
-    expect(screen.getByLabelText("Tool route: completed with error")).toHaveTextContent("error");
+    const doneIndicator = screen.getByLabelText("Tool route: completed successfully");
+    const errorIndicator = screen.getByLabelText("Tool route: completed with error");
+    expectTrailingRouteIndicator(doneIndicator);
+    expectTrailingRouteIndicator(errorIndicator);
+    expect(doneIndicator).toHaveTextContent("done");
+    expect(errorIndicator).toHaveTextContent("error");
     expect(screen.queryByText("editing…")).toBeNull();
   });
 

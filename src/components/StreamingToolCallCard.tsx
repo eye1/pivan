@@ -34,13 +34,13 @@ export function StreamingToolCallCard({
 
   return (
     <details open className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}`}>
-      <summary className="pi-entry-summary pi-tool-summary">
+      <summary className="pi-entry-summary pi-tool-summary pi-tool-summary-has-route">
         <span className="pi-tool-icon">{toolDisplay.icon}</span>
         <strong>{toolDisplay.label}</strong>
-        <ToolRouteIndicator status="streaming" />
         {path && <span className="pi-tool-detail pi-tool-detail-path">{path}</span>}
         <span className="pi-tool-meta">{metaLabel}</span>
         {isRunning ? liveTimer : null}
+        <ToolRouteIndicator status="streaming" />
       </summary>
       <div className="pi-entry-body pi-tool-body">
         {summary.kind === "bash" ? (
