@@ -25,6 +25,8 @@ from typing import Any, Iterable
 
 CATEGORIES = ["Added", "Changed", "Fixed", "Removed", "Security", "Internal"]
 APP_NAME = "Pivan.app"
+RELEASES_DIR = pathlib.Path("release-notes/releases")
+VERSION_HEADING_PATTERN = re.compile(r"^## (?P<version>\d+\.\d+\.\d+) — (?P<date>\d{4}-\d{2}-\d{2})$", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -160,7 +162,7 @@ def empty_unreleased() -> str:
     lines = [
         "## Unreleased",
         "",
-        "Use this section for changes that have already been promoted into the published changelog but have not shipped in a dated version yet. New feature/task branches should add fragments under `release-notes/unreleased/` instead of adding bullets here. When cutting a release, validate/copy pending fragments, move applicable bullets under `## x.y.z — YYYY-MM-DD`, update the app version metadata, delete consumed fragments, and leave empty category headings under `Unreleased`.",
+        "Use this section for changes that have already been promoted into the published changelog but have not shipped in a dated version yet. New feature/task branches should add fragments under `release-notes/unreleased/` instead of adding bullets here. When cutting a release, validate/copy pending fragments, write the dated version notes to `release-notes/releases/x.y.z.md`, update the app version metadata, delete consumed fragments, refresh the published release links below, and leave empty category headings under `Unreleased`.",
         "",
     ]
     for category in CATEGORIES:
@@ -168,11 +170,81 @@ def empty_unreleased() -> str:
     return "\n".join(lines).rstrip()
 
 
+def release_file_path(root: pathlib.Path, version: str) -> pathlib.Path:
+    return root / RELEASES_DIR / f"{version}.md"
+
+
+def version_sort_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def release_file_metadata(path: pathlib.Path) -> tuple[str, str]:
+    match = VERSION_HEADING_PATTERN.search(path.read_text())
+    if not match:
+        raise ReleaseError(f"{path}: missing version heading")
+    return match.group("version"), match.group("date")
+
+
+def published_release_entries(root: pathlib.Path) -> list[tuple[str, str, pathlib.Path]]:
+    releases_dir = root / RELEASES_DIR
+    if not releases_dir.exists():
+        return []
+    entries = [(version, release_date, path) for path in releases_dir.glob("*.md") for version, release_date in [release_file_metadata(path)]]
+    return sorted(entries, key=lambda entry: version_sort_key(entry[0]), reverse=True)
+
+
+def release_notes_index(root: pathlib.Path, current_app_version: str) -> str:
+    lines = [
+        "# Release Notes",
+        "",
+        "Pivan keeps this file as the lightweight published release-note index and current-cycle entry point. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into one file per shipped version under `release-notes/releases/` so agents can open this index without reading all historical bodies.",
+        "",
+        f"**Current app version:** {current_app_version}",
+        "**Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.",
+        "",
+        empty_unreleased(),
+        "",
+        "",
+        "## Published releases",
+        "",
+    ]
+    entries = published_release_entries(root)
+    if entries:
+        for version, release_date, path in entries:
+            rel = path.relative_to(root).as_posix()
+            lines.append(f"- [{version} — {release_date}]({rel})")
+    else:
+        lines.append("- _No published releases yet._")
+    lines.extend(
+        [
+            "",
+            "## Entry format",
+            "",
+            "Use the most specific heading that applies (`Added`, `Changed`, `Fixed`, `Removed`, `Security`, or `Internal`). Keep each bullet concise and operator-facing first:",
+            "",
+            "```markdown",
+            "- T123 / PR #45 — Operator-facing summary.",
+            "  - Technical: implementation detail useful to maintainers, if relevant.",
+            "  - Risk/Migration: required operator action, compatibility concern, or rollback note, if relevant.",
+            "```",
+            "",
+            "## When a task needs an entry",
+            "",
+            "Add a release-note fragment for changes that affect operators, users, install/build behavior, app workflow, task lifecycle behavior, persistence, integration contracts, public docs, or repo operation. Use `release-notes/unreleased/TNNN-short-slug.md`; release-cut work promotes reviewed fragments into the appropriate per-version file and refreshes this index.",
+            "",
+            "A task can record “no release note needed” in its checklist/trace instead of editing this file when the change is only tests, refactoring with no behavior change, chores with no repo-operation impact, or an abandoned/experimental change that does not ship.",
+            "",
+            "Multi-repo tasks update each affected repo’s release notes independently. If only one repo has a shippable/operator-facing change, only that repo needs an entry.",
+        ]
+    )
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def release_cut_entry(task: str, version: str) -> str:
     return (
         f"- {task} — Cut Pivan `{version}` with synchronized app/package/Tauri/Cargo metadata, "
         "promoted release notes, and a streamlined release handoff.\n"
-        "  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.\n"
+        "  - Technical: promotes pending release-note fragments into the per-version release file, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.\n"
         "  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body."
     )
 
@@ -190,15 +262,12 @@ def promote_release_notes(root: pathlib.Path, version: str, task: str, release_d
     section = collected_markdown(required)
     section = insert_release_cut_entry(section, release_cut_entry(task, version))
 
-    release_notes = root / "RELEASE_NOTES.md"
-    text = release_notes.read_text()
-    text = re.sub(r"\*\*Current app version:\*\* [^\n]+", f"**Current app version:** {version}", text, count=1)
-    start = text.index("## Unreleased")
-    next_release = text.find("\n\n## ", start + 1)
-    if next_release == -1:
-        next_release = len(text)
-    replacement = empty_unreleased() + f"\n\n\n## {version} — {release_date}\n\n{section.strip()}\n"
-    release_notes.write_text(text[:start] + replacement + text[next_release:])
+    release_path = release_file_path(root, version)
+    if release_path.exists():
+        raise ReleaseError(f"release notes already exist for {version}: {release_path}")
+    release_path.parent.mkdir(parents=True, exist_ok=True)
+    release_path.write_text(f"## {version} — {release_date}\n\n{section.strip()}\n")
+    (root / "RELEASE_NOTES.md").write_text(release_notes_index(root, version))
 
     for fragment in required:
         fragment.path.unlink()
@@ -206,9 +275,15 @@ def promote_release_notes(root: pathlib.Path, version: str, task: str, release_d
 
 
 def release_section(root: pathlib.Path, version: str) -> str:
+    release_path = release_file_path(root, version)
+    if release_path.exists():
+        return release_path.read_text().strip()
+
     text = (root / "RELEASE_NOTES.md").read_text()
-    marker = f"## {version}"
-    start = text.index(marker)
+    marker = f"## {version} —"
+    start = text.find(marker)
+    if start == -1:
+        raise ReleaseError(f"release notes for {version} not found in {release_path}")
     end = text.find("\n\n## ", start + 1)
     if end == -1:
         end = len(text)
@@ -354,6 +429,8 @@ def local_tag_exists(root: pathlib.Path, tag: str) -> bool:
 
 
 def release_notes_has_version(root: pathlib.Path, version: str) -> bool:
+    if release_file_path(root, version).exists():
+        return True
     return f"## {version} —" in (root / "RELEASE_NOTES.md").read_text()
 
 
@@ -588,13 +665,12 @@ def command_publish(args: argparse.Namespace) -> int:
 def command_self_test(_: argparse.Namespace) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
-        shutil.copytree(repo_root() / "release-notes", root / "release-notes")
-        (root / "RELEASE_NOTES.md").write_text(
-            "# Release Notes\n\n**Current app version:** 0.1.0\n\n" + empty_unreleased() + "\n\n## 0.1.0 — 2026-01-01\n\n### Changed\n\n- Old.\n"
-        )
+        release_dir = root / RELEASES_DIR
+        release_dir.mkdir(parents=True)
+        (release_dir / "0.1.0.md").write_text("## 0.1.0 — 2026-01-01\n\n### Changed\n\n- Old.\n")
+        (root / "RELEASE_NOTES.md").write_text(release_notes_index(root, "0.1.0"))
         frag_dir = root / "release-notes/unreleased"
-        shutil.rmtree(frag_dir)
-        frag_dir.mkdir(parents=True)
+        frag_dir.mkdir(parents=True, exist_ok=True)
         (frag_dir / "T999-example.md").write_text(
             "---\ntask: T999\npr: pending\ncategory: Fixed\nrelease_note_required: true\n---\n- T999 — Fixed an example.\n"
         )
@@ -602,9 +678,12 @@ def command_self_test(_: argparse.Namespace) -> int:
         assert consumed == 1
         text = (root / "RELEASE_NOTES.md").read_text()
         assert "**Current app version:** 0.1.1" in text
-        assert "## 0.1.1 — 2026-01-02" in text
-        assert "T999 — Fixed an example" in text
-        assert "T998 — Cut Pivan `0.1.1`" in text
+        assert "## 0.1.1 — 2026-01-02" not in text
+        assert "[0.1.1 — 2026-01-02](release-notes/releases/0.1.1.md)" in text
+        archive = release_file_path(root, "0.1.1").read_text()
+        assert "## 0.1.1 — 2026-01-02" in archive
+        assert "T999 — Fixed an example" in archive
+        assert "T998 — Cut Pivan `0.1.1`" in archive
         assert not list(frag_dir.glob("*.md"))
         body = release_body(root, "0.1.1", "Install.Pivan_0.1.1_aarch64.pkg", "abc123", "- App signed.\n- Installer signed.\n- Not notarized.")
         assert "sha256: abc123" in body
@@ -615,6 +694,10 @@ def command_self_test(_: argparse.Namespace) -> int:
         sample.write_bytes(data)
         assert sha256_file(sample) == hashlib.sha256(data).hexdigest()
         assert package_asset_name("0.1.1").startswith("Install.Pivan_0.1.1_")
+        legacy = root / "legacy"
+        legacy.mkdir()
+        (legacy / "RELEASE_NOTES.md").write_text("# Release Notes\n\n## 0.1.2 — 2026-01-03\n\n### Fixed\n\n- Legacy.\n")
+        assert "Legacy." in release_section(legacy, "0.1.2")
     print("✅ release_full.py self-test passed")
     return 0
 
@@ -630,7 +713,7 @@ def build_parser() -> argparse.ArgumentParser:
     cut.add_argument("--execute", action="store_true", help="Actually modify files")
     cut.set_defaults(func=command_cut)
 
-    body = sub.add_parser("release-body", help="Generate a GitHub release body from RELEASE_NOTES.md")
+    body = sub.add_parser("release-body", help="Generate a GitHub release body from the selected per-version release-note file")
     body.add_argument("--version", required=True)
     body.add_argument("--asset", required=True)
     body.add_argument("--sha256", required=True)

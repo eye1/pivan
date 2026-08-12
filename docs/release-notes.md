@@ -1,6 +1,6 @@
 # Release-note workflow
 
-Pivan uses [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) as the repo-local published release-note artifact. Feature branches capture task-time entries as separate fragments under [`../release-notes/unreleased/`](../release-notes/unreleased/) so parallel work does not conflict in the shared published changelog.
+Pivan uses [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) as the repo-local lightweight published release-note index. Feature branches capture task-time entries as separate fragments under [`../release-notes/unreleased/`](../release-notes/unreleased/), and release cuts promote shipped history into one file per version under [`../release-notes/releases/`](../release-notes/releases/) so agents can inspect the index without loading every historical release body.
 
 ## App version source of truth
 
@@ -49,6 +49,7 @@ python3 scripts/release_full.py status \
 python3 scripts/release_full.py cut --version 0.1.7 --task T123 --execute
 
 # Optional preview/dry-run forms; these do not modify or publish.
+# release-body reads the selected release-notes/releases/<version>.md file.
 python3 scripts/release_full.py cut --version 0.1.7 --task T123
 python3 scripts/release_full.py release-body \
   --version 0.1.7 \
@@ -101,7 +102,7 @@ Still run app-visible version smoke before PR/release handoff, and still wait fo
    - `src-tauri/tauri.conf.json`
    - `src-tauri/Cargo.toml`
    - `src-tauri/Cargo.lock`
-3. Review `RELEASE_NOTES.md` and pending fragments under `release-notes/unreleased/` before editing shared release-note state.
+3. Review the lightweight `RELEASE_NOTES.md` index, existing per-version files under `release-notes/releases/`, and pending fragments under `release-notes/unreleased/` before editing shared release-note state.
 
 ### 2. Choose the version
 
@@ -124,11 +125,12 @@ Review the generated preview for category placement, duplicate entries, missing 
 
 1. Update the canonical version in `package.json` and its lockfile mirror in `package-lock.json`.
 2. Mirror the same version into `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `src-tauri/Cargo.lock`.
-3. Update `RELEASE_NOTES.md`:
-   - Set `**Current app version:**` to the chosen version.
-   - Leave `## Unreleased` at the top with empty category headings for the next cycle.
-   - Move any already-promoted `Unreleased` bullets plus reviewed required fragment bullets into `## x.y.z — YYYY-MM-DD`.
+3. Update published release-note state:
+   - Set `RELEASE_NOTES.md` `**Current app version:**` to the chosen version.
+   - Leave `RELEASE_NOTES.md` `## Unreleased` at the top with empty category headings for the next cycle.
+   - Write any already-promoted `Unreleased` bullets plus reviewed required fragment bullets into `release-notes/releases/x.y.z.md` under `## x.y.z — YYYY-MM-DD`.
    - Add a concise entry for the release-cut task itself when it changes release policy, docs, metadata, or operator workflow.
+   - Refresh the `RELEASE_NOTES.md` published-release links so the new per-version file appears in descending version order.
 4. Delete consumed required fragments from `release-notes/unreleased/` in the same release-cut commit. Preserve optional no-note fragments only when they are intentionally retained for audit.
 
 ### 5. Validate the cut

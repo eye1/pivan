@@ -2,7 +2,7 @@
 
 Feature branches add one release-note fragment per task/change under [`unreleased/`](unreleased/) instead of editing the shared `RELEASE_NOTES.md` `Unreleased` section directly. This keeps parallel branches from conflicting on the same Markdown block.
 
-`RELEASE_NOTES.md` remains the published release log. Fragments are task-time input that a release-cut task validates, reviews, copies into the versioned release section, then deletes after they are consumed.
+`RELEASE_NOTES.md` remains the lightweight published release-note index and current-cycle entry point. Shipped release bodies live one file per version under [`releases/`](releases/). Fragments are task-time input that a release-cut task validates, reviews, copies into the matching per-version release file, then deletes after they are consumed.
 
 ## Fragment filename
 
@@ -48,7 +48,7 @@ reason: test-only refactor with no operator-facing behavior change
 ---
 ```
 
-No-note fragments are validated but are not copied into `RELEASE_NOTES.md`.
+No-note fragments are validated but are not copied into published per-version release files.
 
 ## Release-cut consumption
 
@@ -63,6 +63,6 @@ During a release cut:
 
 1. Validate fragments with `--check`.
 2. Review generated Markdown and edit wording as needed.
-3. Copy required entries into the new dated `RELEASE_NOTES.md` version section.
+3. Copy required entries into the new dated `release-notes/releases/x.y.z.md` version file.
 4. Delete consumed fragment files from `release-notes/unreleased/` in the release-cut commit.
-5. Keep `RELEASE_NOTES.md` as the published history; do not commit generated preview output separately.
+5. Refresh `RELEASE_NOTES.md` as the small published-release index; do not commit generated preview output separately.
