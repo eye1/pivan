@@ -26,7 +26,7 @@ import {
   toKanbanTimestamp,
 } from "./kanbanJson";
 
-function formatSchedulerCostFieldValue(cost: number): number | null {
+function formatKanbanCostFieldValue(cost: number): number | null {
   if (!Number.isFinite(cost) || cost < 0) return null;
   return Number(cost.toFixed(6));
 }
@@ -42,7 +42,7 @@ export function updateKanbanSchedulerSessionCostContent({
   runId: string;
   rpcSessionId: string;
 }): string {
-  const costValue = formatSchedulerCostFieldValue(cost);
+  const costValue = formatKanbanCostFieldValue(cost);
   if (costValue === null) return existingKanbanContent;
   const metadata = parseKanbanJsonContent(existingKanbanContent);
   if (!metadata) throw new Error("Cannot update cost: kanban.json is not schemaVersion 1.");
@@ -51,6 +51,27 @@ export function updateKanbanSchedulerSessionCostContent({
     return existingKanbanContent;
   }
   metadata.scheduler.sessionCostUsd = costValue;
+  return stringifyKanbanMetadata(metadata);
+}
+
+export function updateKanbanPlanningSessionCostContent({
+  existingKanbanContent,
+  cost,
+  timestamp,
+}: {
+  existingKanbanContent: string | null;
+  cost: number;
+  timestamp: string;
+}): string | null {
+  const costValue = formatKanbanCostFieldValue(cost);
+  if (costValue === null) return existingKanbanContent;
+  const metadata = existingKanbanContent
+    ? parseKanbanJsonContent(existingKanbanContent)
+    : emptyKanbanMetadata();
+  if (!metadata)
+    throw new Error("Cannot update planning cost: kanban.json is not schemaVersion 1.");
+  metadata.planningSessionCostUsd = costValue;
+  metadata.lastUpdated = toKanbanTimestamp(timestamp);
   return stringifyKanbanMetadata(metadata);
 }
 

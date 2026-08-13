@@ -3,6 +3,7 @@ import { LIVE_COCKPIT_TAB_ID, type KanbanMetadata, type TaskSummary } from "../t
 import type { AppDispatch } from "../store/store";
 import { createTestStore } from "./factories/store";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories";
+import { persistGuidedCreatePlanningSessionCost } from "../store/thunks/kanbanCostThunks";
 import {
   persistKanbanSchedulerSessionCost,
   resumeKanbanSchedulerDispatcher,
@@ -246,6 +247,143 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         ?.sessionCostUsd,
     ).toBe(0.0456);
     expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).not.toContain("trace.md");
+  });
+
+  it("persists guided Create planning cost to existing kanban.json without appending trace.md", async () => {
+    const kanban = JSON.stringify(metadata({ planningSessionCostUsd: null }));
+    vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
+      if (path.endsWith("kanban.json")) return kanban;
+      if (path.endsWith("trace.md")) return "# Trace\n";
+      throw new Error(`missing ${path}`);
+    });
+    const store = createTestStore({
+      harness: {
+        sessionStatuses: {},
+        sessionActivity: {},
+        liveCockpitSessionId: 8,
+        piRpcSessionIds: [8],
+        piRpcSessionIdByCockpitId: { 8: "guided-create-task-20260813-150000Z" },
+        piRpcSessionLabelByCockpitId: { 8: "Create task · feature · E0007" },
+        piRpcSessionContextByCockpitId: {},
+      },
+    });
+    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: {
+        sessionId: 8,
+        taskPath: "/ws/epics/E0007-repohub-gui/T781-guided-create-planning-cost-tracking",
+      },
+    });
+
+    await store.dispatch(
+      persistGuidedCreatePlanningSessionCost({
+        cockpitSessionId: 8,
+        rpcSessionId: "guided-create-task-20260813-150000Z",
+        cost: 0.0789012,
+      }),
+    );
+
+    expect(writeWorkspaceFile).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).toContain("/kanban.json");
+    const next = JSON.parse(vi.mocked(writeWorkspaceFile).mock.calls[0][1]) as KanbanMetadata;
+    expect(next.planningSessionCostUsd).toBe(0.078901);
+    expect(next.scheduler?.sessionCostUsd).toBeNull();
+    expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).not.toContain("trace.md");
+  });
+
+  it("initializes missing kanban.json for guided Create planning cost", async () => {
+    vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
+      if (path.endsWith("kanban.json")) throw new Error("missing");
+      if (path.endsWith("trace.md")) return "# Trace\n";
+      throw new Error(`missing ${path}`);
+    });
+    const taskPath = "/ws/epics/E0007-repohub-gui/T781-guided-create-planning-cost-tracking";
+    const store = createTestStore({
+      harness: {
+        sessionStatuses: {},
+        sessionActivity: {},
+        liveCockpitSessionId: 8,
+        piRpcSessionIds: [8],
+        piRpcSessionIdByCockpitId: { 8: "guided-create-task-20260813-150000Z" },
+        piRpcSessionLabelByCockpitId: { 8: "Create task · feature · E0007" },
+        piRpcSessionContextByCockpitId: {},
+      },
+    });
+    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 8, taskPath },
+    });
+
+    await store.dispatch(
+      persistGuidedCreatePlanningSessionCost({
+        cockpitSessionId: 8,
+        rpcSessionId: "guided-create-task-20260813-150000Z",
+        cost: 0,
+      }),
+    );
+
+    expect(createWorkspaceFile).toHaveBeenCalledWith(
+      taskPath,
+      "kanban.json",
+      expect.stringContaining('"planningSessionCostUsd": 0'),
+    );
+    expect(writeWorkspaceFile).not.toHaveBeenCalled();
+  });
+
+  it("rejects guided Create planning cost for manual sessions, mismatched RPC sessions, and mismatched task paths", async () => {
+    const taskPath = "/ws/epics/E0007-repohub-gui/T781-guided-create-planning-cost-tracking";
+    const store = createTestStore({
+      harness: {
+        sessionStatuses: {},
+        sessionActivity: {},
+        liveCockpitSessionId: 8,
+        piRpcSessionIds: [8],
+        piRpcSessionIdByCockpitId: { 8: "manual-session" },
+        piRpcSessionLabelByCockpitId: { 8: "Manual task chat" },
+        piRpcSessionContextByCockpitId: {},
+      },
+    });
+    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 8, taskPath },
+    });
+
+    await store.dispatch(
+      persistGuidedCreatePlanningSessionCost({
+        cockpitSessionId: 8,
+        rpcSessionId: "manual-session",
+        cost: 1,
+      }),
+    );
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: {
+        cockpitSessionId: 8,
+        rpcSessionId: "guided-create-task-20260813-150000Z",
+        label: "Create task · feature · E0007",
+      },
+    });
+    await store.dispatch(
+      persistGuidedCreatePlanningSessionCost({
+        cockpitSessionId: 8,
+        rpcSessionId: "other-rpc-session",
+        cost: 1,
+      }),
+    );
+    await store.dispatch(
+      persistGuidedCreatePlanningSessionCost({
+        cockpitSessionId: 8,
+        rpcSessionId: "guided-create-task-20260813-150000Z",
+        taskPath: "/ws/epics/E0007-repohub-gui/T999-wrong-task",
+        cost: 1,
+      }),
+    );
+
+    expect(writeWorkspaceFile).not.toHaveBeenCalled();
+    expect(createWorkspaceFile).not.toHaveBeenCalled();
   });
 
   it("does not persist cost for a manual/non-dispatcher Pi RPC session", async () => {

@@ -21,7 +21,7 @@ TOP_LEVEL_FIELDS = {
     "handoffResumePrompt", "handoffEvidence", "transitions", "pushback",
     "scheduler", "warnings", "historicalExecutionEvidence",
 }
-OPTIONAL_TOP_LEVEL_FIELDS = {"remoteCi"}
+OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi"}
 ACTIVE_REPOSITORY_EXTRA_FIELDS = {
     "path", "repoPath", "worktree", "worktreePath", "baseRef", "baseRefName",
     "baseSha", "headRef", "headRefName", "headSha", "upstream",
@@ -113,6 +113,12 @@ def validate(
             isinstance(value, bool) or not isinstance(value, int) or value < 0
         ):
             raise ValidationError(f"{path} must be a non-negative integer or null")
+
+    def nullable_non_negative_number(value: Any, path: str) -> None:
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0
+        ):
+            raise ValidationError(f"{path} must be a non-negative number or null")
 
     def remote_ci_repository(value: Any, path: str) -> None:
         item = exact_object(value, {"label", "owner", "name"}, path)
@@ -234,6 +240,8 @@ def validate(
         if not isinstance(value, (dict, list)):
             raise ValidationError(f"{path} active warning field must be an object or array")
 
+    if "planningSessionCostUsd" in data:
+        nullable_non_negative_number(data["planningSessionCostUsd"], "planningSessionCostUsd")
     if "remoteCi" in data:
         validate_remote_ci(data["remoteCi"])
 
@@ -427,12 +435,7 @@ def validate(
             or scheduler["attempt"] < 0
         ):
             raise ValidationError("scheduler.attempt must be a non-negative integer or null")
-        if scheduler["sessionCostUsd"] is not None and (
-            isinstance(scheduler["sessionCostUsd"], bool)
-            or not isinstance(scheduler["sessionCostUsd"], (int, float))
-            or scheduler["sessionCostUsd"] < 0
-        ):
-            raise ValidationError("scheduler.sessionCostUsd must be a non-negative number or null")
+        nullable_non_negative_number(scheduler["sessionCostUsd"], "scheduler.sessionCostUsd")
         for key in ("started", "deadline", "lastHeartbeat"):
             nullable_timestamp(scheduler[key], f"scheduler.{key}")
         for key in ("pauseRequested", "stopRequested"):

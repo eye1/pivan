@@ -448,6 +448,7 @@ describe("TaskCockpitPane — with data", () => {
           },
         ],
         warnings: ["Recorded feature branch differs from the latest scan."],
+        planningSessionCostUsd: 0.004567,
         scheduler: {
           runState: "needs-operator",
           runId: "workflow-20260620-0900",
@@ -515,8 +516,11 @@ describe("TaskCockpitPane — with data", () => {
     const executionModelField = within(detail)
       .getByText("Execution model")
       .closest(".kanban-detail-field") as HTMLElement;
-    const costField = within(detail)
-      .getByText("Session cost")
+    const planningCostField = within(detail)
+      .getByText("Planning cost")
+      .closest(".kanban-detail-field") as HTMLElement;
+    const implementationCostField = within(detail)
+      .getByText("Implementation cost")
       .closest(".kanban-detail-field") as HTMLElement;
     const ciMonitorField = within(detail)
       .getByText("CI monitor")
@@ -526,8 +530,10 @@ describe("TaskCockpitPane — with data", () => {
       .closest(".kanban-detail-field") as HTMLElement;
     expect(executionModelField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(executionModelField.classList.contains("kanban-detail-field-wide")).toBe(false);
-    expect(costField.classList.contains("kanban-detail-field-medium")).toBe(true);
-    expect(costField.textContent).toContain("$0.004321");
+    expect(planningCostField.classList.contains("kanban-detail-field-medium")).toBe(true);
+    expect(planningCostField.textContent).toContain("$0.004567");
+    expect(implementationCostField.classList.contains("kanban-detail-field-medium")).toBe(true);
+    expect(implementationCostField.textContent).toContain("$0.004321");
     expect(ciMonitorField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(ciMonitorField.classList.contains("kanban-detail-field-wide")).toBe(false);
     expect(within(detail).queryByText(/PR \/ CI \/ review state/)).toBeNull();

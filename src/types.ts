@@ -394,6 +394,7 @@ export type KanbanMetadata = {
   transitions: KanbanTransition[];
   pushback: KanbanPushback | null;
   scheduler: KanbanSchedulerMetadata | null;
+  planningSessionCostUsd?: number | null;
   warnings: string[];
   historicalExecutionEvidence: KanbanHistoricalExecutionEvidence[];
   remoteCi?: KanbanRemoteCi;

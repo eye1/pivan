@@ -60,6 +60,7 @@ import {
   processGuidedTaskCreationEvidence,
   processPiRpcFileEdited,
 } from "../store/thunks/harnessThunks";
+import { persistGuidedCreatePlanningSessionCost } from "../store/thunks/kanbanCostThunks";
 import { persistKanbanSchedulerSessionCost } from "../store/thunks/kanbanThunks";
 import type { PiRpcEventSetters } from "./usePiRpcEvents";
 import {
@@ -546,6 +547,13 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
       if (cockpitSessionId === null || typeof stats?.cost !== "number") return;
       void dispatch(
         persistKanbanSchedulerSessionCost({
+          cockpitSessionId,
+          rpcSessionId: payload.sessionId,
+          cost: stats.cost,
+        }),
+      );
+      void dispatch(
+        persistGuidedCreatePlanningSessionCost({
           cockpitSessionId,
           rpcSessionId: payload.sessionId,
           cost: stats.cost,

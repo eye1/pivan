@@ -11,7 +11,10 @@ import {
   formatSchedulerSessionCost,
   normalizeKanbanStartHitlGates,
 } from "../lib/kanbanScheduler";
-import { updateKanbanSchedulerSessionCostContent } from "../lib/kanbanMetadataWriter";
+import {
+  updateKanbanPlanningSessionCostContent,
+  updateKanbanSchedulerSessionCostContent,
+} from "../lib/kanbanMetadataWriter";
 import { renderSingleCardDispatcherPrompt } from "../promptTemplates/kanbanDispatcherPrompt";
 import { buildKanbanRunningResumePrompt } from "../promptTemplates/kanbanHandoffPrompts";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories";
@@ -80,6 +83,50 @@ describe("kanbanScheduler", () => {
     expect(formatSchedulerSessionCost(0)).toBe("$0.00");
     expect(formatSchedulerSessionCost(0.004321)).toBe("$0.004321");
     expect(formatSchedulerSessionCost(2.5)).toBe("$2.50");
+  });
+
+  it("updates guided Create planning cost in canonical kanban.json", () => {
+    const existing = JSON.stringify(
+      metadata({
+        scheduler: scheduler({
+          sessionCostUsd: 0.045678,
+        }),
+      }),
+    );
+
+    const updated = updateKanbanPlanningSessionCostContent({
+      existingKanbanContent: existing,
+      cost: 0.0123456,
+      timestamp: "2026-08-13T15:20:00Z",
+    });
+    const parsed = JSON.parse(updated ?? "{}") as KanbanMetadata;
+
+    expect(parsed.planningSessionCostUsd).toBe(0.012346);
+    expect(parsed.scheduler?.sessionCostUsd).toBe(0.045678);
+    expect(parsed.lastUpdated).toBe("2026-08-13T15:20:00Z");
+    expect(updated).not.toContain("Kanban dispatcher workflow");
+    expect(
+      updateKanbanPlanningSessionCostContent({
+        existingKanbanContent: updated,
+        cost: Number.NaN,
+        timestamp: "2026-08-13T15:21:00Z",
+      }),
+    ).toBe(updated);
+  });
+
+  it("initializes missing kanban.json for guided Create planning cost", () => {
+    const created = updateKanbanPlanningSessionCostContent({
+      existingKanbanContent: null,
+      cost: 0,
+      timestamp: "2026-08-13T15:22:00Z",
+    });
+    const parsed = JSON.parse(created ?? "{}") as KanbanMetadata;
+
+    expect(parsed.schemaVersion).toBe(1);
+    expect(parsed.currentLane).toBe("Coding");
+    expect(parsed.substate).toBe("Ready");
+    expect(parsed.scheduler).toBeNull();
+    expect(parsed.planningSessionCostUsd).toBe(0);
   });
 
   it("updates dispatcher scheduler cost in canonical kanban.json", () => {

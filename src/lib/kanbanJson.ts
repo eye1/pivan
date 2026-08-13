@@ -43,7 +43,7 @@ const REQUIRED_KANBAN_KEYS = [
   "warnings",
   "historicalExecutionEvidence",
 ] as const;
-const OPTIONAL_KANBAN_KEYS = ["remoteCi"] as const;
+const OPTIONAL_KANBAN_KEYS = ["planningSessionCostUsd", "remoteCi"] as const;
 
 const REPOSITORY_KEYS = ["name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"];
 const PR_KEYS = ["number", "url", "state", "ci", "taskLink"];
@@ -294,6 +294,13 @@ function remoteCiCheck(value: unknown, path: string): KanbanRemoteCiCheck {
     conclusion: nullableString(item.conclusion, `${path}.conclusion`),
     detailsUrl: nullableString(item.detailsUrl, `${path}.detailsUrl`),
   };
+}
+
+function nonNegativeFiniteNumber(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    throw new Error(`${path} must be a non-negative number.`);
+  }
+  return Number(value);
 }
 
 function nullableNumber(value: unknown, path: string): number | null {
@@ -642,6 +649,17 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
       : null,
     warnings: strings(item.warnings, "kanban.json.warnings"),
     historicalExecutionEvidence: historical,
+    ...(item.planningSessionCostUsd === undefined
+      ? {}
+      : {
+          planningSessionCostUsd:
+            item.planningSessionCostUsd === null
+              ? null
+              : nonNegativeFiniteNumber(
+                  item.planningSessionCostUsd,
+                  "kanban.json.planningSessionCostUsd",
+                ),
+        }),
     ...(item.remoteCi === undefined ? {} : { remoteCi: remoteCi(item.remoteCi) }),
   };
 }

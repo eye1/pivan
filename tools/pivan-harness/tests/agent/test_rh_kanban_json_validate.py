@@ -113,6 +113,14 @@ class ValidationTests(unittest.TestCase):
     def test_canonical_schema_v1_is_valid(self):
         mod.validate(canonical(), profile="active")
 
+    def test_optional_planning_session_cost_is_valid_and_backward_compatible(self):
+        mod.validate(canonical(), profile="active")
+        mod.validate(canonical(planningSessionCostUsd=0.012345), profile="terminal")
+        mod.validate(canonical(planningSessionCostUsd=None), profile="active")
+        invalid = canonical(planningSessionCostUsd=-0.01)
+        with self.assertRaisesRegex(mod.ValidationError, "planningSessionCostUsd"):
+            mod.validate(invalid, profile="active")
+
     def test_optional_remote_ci_domain_is_valid_and_backward_compatible(self):
         mod.validate(canonical(), profile="active")
         value = canonical(

@@ -210,6 +210,8 @@ pub(crate) struct KanbanMetadata {
     transitions: Vec<KanbanTransition>,
     pushback: Option<KanbanPushback>,
     scheduler: Option<KanbanScheduler>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    planning_session_cost_usd: Option<f64>,
     warnings: Vec<String>,
     historical_execution_evidence: Vec<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -242,6 +244,7 @@ impl KanbanMetadata {
             transitions: Vec::new(),
             pushback: None,
             scheduler: None,
+            planning_session_cost_usd: None,
             warnings: Vec::new(),
             historical_execution_evidence: Vec::new(),
             remote_ci: None,

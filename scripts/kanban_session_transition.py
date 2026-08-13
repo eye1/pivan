@@ -150,7 +150,7 @@ def normalize_metadata(raw: Any) -> dict[str, Any]:
             "run pivan-harness kanban-json-validate for diagnostics"
         )
     expected = set(empty_metadata())
-    optional = {"remoteCi"}
+    optional = {"planningSessionCostUsd", "remoteCi"}
     actual = set(raw)
     missing = expected - actual
     extra = actual - expected - optional

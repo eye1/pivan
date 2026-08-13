@@ -29,6 +29,7 @@
     "transitions": {"type": "array", "items": {"$ref": "#/$defs/transition"}},
     "pushback": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/pushback"}]},
     "scheduler": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/scheduler"}]},
+    "planningSessionCostUsd": {"type": ["number", "null"], "minimum": 0},
     "warnings": {"$ref": "#/$defs/stringArray"},
     "historicalExecutionEvidence": {"type": "array", "items": {"$ref": "#/$defs/historicalEvidence"}},
     "remoteCi": {"$ref": "#/$defs/remoteCi"}

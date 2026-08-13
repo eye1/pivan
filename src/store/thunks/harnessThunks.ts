@@ -7,9 +7,13 @@ import { diffRecordUpserted } from "../slices/diffRecordsSlice";
 import { taskRemembered, sessionCleared, cockpitContentLoaded } from "../slices/sessionsSlice";
 import { findTaskForPath, joinPath } from "../../parsers";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
-import { piRpcUpdateSessionShellContext } from "../../services/piRpc";
+import {
+  piRpcSendRawAndWaitForResponsePayload,
+  piRpcUpdateSessionShellContext,
+} from "../../services/piRpc";
 import { buildTaskPiRpcShellContext } from "../../lib/piRpcShellContext";
 import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
+import { persistGuidedCreatePlanningSessionCost } from "./kanbanCostThunks";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
 import { validateGuidedTaskCreationEvidence } from "../../lib/guidedTaskCreationAssociation";
@@ -144,6 +148,25 @@ export const processGuidedTaskCreationEvidence = createAsyncThunk<
     payload.rpcSessionId,
     taskMatch ? buildTaskPiRpcShellContext(taskMatch) : { taskPath: evidence.taskPath },
   ).catch(() => {});
+  void piRpcSendRawAndWaitForResponsePayload(
+    payload.rpcSessionId,
+    JSON.stringify({ type: "get_session_stats" }),
+    ["get_session_stats"],
+    3_000,
+  )
+    .then((response) => {
+      const stats = response.data as { cost?: number } | null;
+      if (typeof stats?.cost !== "number") return;
+      void dispatch(
+        persistGuidedCreatePlanningSessionCost({
+          cockpitSessionId: payload.sessionId,
+          rpcSessionId: payload.rpcSessionId,
+          taskPath: taskMatch?.path ?? evidence.taskPath,
+          cost: stats.cost,
+        }),
+      );
+    })
+    .catch(() => {});
   await dispatch(loadCockpitContent({ sessionId: payload.sessionId }))
     .unwrap()
     .catch(() => {});

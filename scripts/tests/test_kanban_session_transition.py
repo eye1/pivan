@@ -111,6 +111,20 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(kanban["scheduler"]["runState"], "running")
             self.assertEqual(kanban["transitions"][-1]["toLane"], "Coding")
 
+    def test_transition_preserves_optional_planning_session_cost(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = self.make_workspace(Path(tmp))
+            kanban_path = v1 / "kanban.json"
+            metadata = json.loads(kanban_path.read_text())
+            metadata["planningSessionCostUsd"] = 0.012345
+            kanban_path.write_text(json.dumps(metadata, indent=2) + "\n")
+
+            result = self.run_transition(v1, "implementation")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            kanban = json.loads(kanban_path.read_text())
+            self.assertEqual(kanban["planningSessionCostUsd"], 0.012345)
+
     def test_review_pr_transition_keeps_autonomous_run_running(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = self.make_workspace(Path(tmp))

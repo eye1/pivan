@@ -13,20 +13,40 @@ import { diffPayloadIdentity } from "../lib/diffRecords";
 import { createTestStore, makeWorkspaceSummary } from "./factories";
 import type { RootState } from "../store/store";
 
-const { mockScan, mockReadFile, mockReadAssetDataUrl, mockUpdateShellContext } = vi.hoisted(() => ({
+const {
+  mockScan,
+  mockReadFile,
+  mockWriteFile,
+  mockCreateFile,
+  mockReadAssetDataUrl,
+  mockStatsResponse,
+  mockUpdateShellContext,
+} = vi.hoisted(() => ({
   mockScan: vi.fn(),
   mockReadFile: vi.fn(),
+  mockWriteFile: vi.fn(),
+  mockCreateFile: vi.fn(),
   mockReadAssetDataUrl: vi.fn(),
+  mockStatsResponse: vi.fn(),
   mockUpdateShellContext: vi.fn(),
 }));
 
 vi.mock("../services/workspace", () => ({
   scanCurrentWorkspace: () => mockScan(),
   readWorkspaceFile: (path: string) => mockReadFile(path),
+  writeWorkspaceFile: (path: string, content: string) => mockWriteFile(path, content),
+  createWorkspaceFile: (dir: string, filename: string, content: string) =>
+    mockCreateFile(dir, filename, content),
   readWorkspaceAssetDataUrl: (path: string) => mockReadAssetDataUrl(path),
 }));
 
 vi.mock("../services/piRpc", () => ({
+  piRpcSendRawAndWaitForResponsePayload: (
+    sessionId: string,
+    json: string,
+    commands: string[],
+    timeoutMs?: number,
+  ) => mockStatsResponse(sessionId, json, commands, timeoutMs),
   piRpcUpdateSessionShellContext: (sessionId: string, context: unknown) =>
     mockUpdateShellContext(sessionId, context),
 }));
@@ -97,7 +117,10 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     vi.clearAllMocks();
     mockScan.mockResolvedValue(WS);
     mockReadFile.mockResolvedValue("# Test checklist\n\n- [ ] item");
+    mockWriteFile.mockResolvedValue(undefined);
+    mockCreateFile.mockResolvedValue("/ws/kanban.json");
     mockUpdateShellContext.mockResolvedValue(undefined);
+    mockStatsResponse.mockResolvedValue({ command: "get_session_stats", data: { cost: 0.019876 } });
     mockReadAssetDataUrl.mockResolvedValue("data:image/png;base64,refreshed");
   });
 
@@ -230,6 +253,65 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.harness.liveCockpitSessionId).toBe(1);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("plan");
     expect(state.harness.sessionActivity[2]).toBeUndefined();
+  });
+
+  it("persists guided Create planning cost after validated stub evidence resolves the exact created task", async () => {
+    const store = createHarnessStore();
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: {
+        cockpitSessionId: 2,
+        rpcSessionId: "guided-create-task-20260813-150000Z",
+        label: "Create task · feature · E0001",
+      },
+    });
+    mockReadFile.mockImplementation((path: string) => {
+      if (path.endsWith("/kanban.json")) return Promise.reject(new Error("missing kanban"));
+      return Promise.resolve(`# created ${path.split("/").pop()}`);
+    });
+    mockStatsResponse.mockResolvedValue({
+      command: "get_session_stats",
+      data: { cost: 0.0198764 },
+    });
+
+    await store.dispatch(
+      processGuidedTaskCreationEvidence({
+        sessionId: 2,
+        rpcSessionId: "guided-create-task-20260813-150000Z",
+        toolName: "functions.bash",
+        toolInput: JSON.stringify({
+          command:
+            'cd "/ws" && pivan-harness create-task-stub "epics/E0001-test-epic" other-task --title "Other task" --json',
+        }),
+        resultContent: JSON.stringify({
+          task_id: "T002",
+          task_dir: OTHER_TASK_PATH,
+          version: null,
+          version_dir: OTHER_TASK_PATH,
+          commit: "b".repeat(40),
+          push_status: "pushed",
+        }),
+        isError: false,
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mockStatsResponse).toHaveBeenCalledWith(
+      "guided-create-task-20260813-150000Z",
+      JSON.stringify({ type: "get_session_stats" }),
+      ["get_session_stats"],
+      3_000,
+    );
+    expect(mockCreateFile).toHaveBeenCalledWith(
+      OTHER_TASK_PATH,
+      "kanban.json",
+      expect.stringContaining('"planningSessionCostUsd": 0.019876'),
+    );
+    expect(mockWriteFile).not.toHaveBeenCalledWith(
+      expect.stringContaining("trace.md"),
+      expect.any(String),
+    );
   });
 
   it("loads the T615 created task artifacts from deterministic safe-prelude stub evidence", async () => {

@@ -373,7 +373,10 @@ export function KanbanTaskDetailContent({
           <DetailField label="Execution model" className="kanban-detail-field-medium">
             {metadataText(scheduler?.executionModel)}
           </DetailField>
-          <DetailField label="Session cost" className="kanban-detail-field-medium">
+          <DetailField label="Planning cost" className="kanban-detail-field-medium">
+            {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
+          </DetailField>
+          <DetailField label="Implementation cost" className="kanban-detail-field-medium">
             {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
           </DetailField>
           <DetailField label="Last outcome" className="kanban-detail-field-wide">
