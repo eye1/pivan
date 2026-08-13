@@ -6,6 +6,7 @@ import { usePiHarnessInputController } from "../hooks/usePiHarnessInputControlle
 const mockSendInput = vi.fn();
 const mockSendAbort = vi.fn();
 const mockSendRaw = vi.fn();
+type ControllerArgs = Parameters<typeof usePiHarnessInputController>[0];
 
 vi.mock("../services/piRpc", () => ({
   piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
@@ -29,26 +30,27 @@ function makeKeyboardEvent(key: string, target?: HTMLTextAreaElement) {
   return event;
 }
 
-describe("usePiHarnessInputController", () => {
-  beforeEach(() => {
-    mockSendInput.mockReset();
-    mockSendAbort.mockReset();
-    mockSendRaw.mockReset();
-  });
-
-  it("navigates multiple sent prompts with ArrowUp and ArrowDown", () => {
-    const autocomplete = {
-      handleAutocompleteKeyDown: vi.fn(() => false),
-    };
-    const dispatch = vi.fn();
-    const textarea = document.createElement("textarea");
-
-    const { result } = renderHook(() => {
-      const [inputText, setInputText] = useState("");
+function renderController({
+  sessionId = "s1",
+  initialInput = "",
+  promptHistoryEntries = [],
+  autocomplete = { handleAutocompleteKeyDown: vi.fn(() => false) },
+  dispatch = vi.fn(),
+}: {
+  sessionId?: string;
+  initialInput?: string;
+  promptHistoryEntries?: readonly string[];
+  autocomplete?: { handleAutocompleteKeyDown: ReturnType<typeof vi.fn> };
+  dispatch?: ReturnType<typeof vi.fn>;
+} = {}) {
+  const textarea = document.createElement("textarea");
+  return renderHook(
+    (props: { sessionId: string; promptHistoryEntries: readonly string[] }) => {
+      const [inputText, setInputText] = useState(initialInput);
       const inputRef = useRef<HTMLTextAreaElement | null>(textarea);
       const pendingCockpitPromptRef = useRef<string | null>(null);
       const controller = usePiHarnessInputController({
-        sessionId: "s1",
+        sessionId: props.sessionId,
         inputText,
         setInputText,
         inputRef,
@@ -57,21 +59,28 @@ describe("usePiHarnessInputController", () => {
         isCompacting: false,
         setIsCompacting: vi.fn(),
         setCompactionLabel: vi.fn(),
-        dispatch,
-        autocomplete,
+        dispatch: dispatch as unknown as ControllerArgs["dispatch"],
+        autocomplete: autocomplete as unknown as ControllerArgs["autocomplete"],
+        promptHistoryEntries: props.promptHistoryEntries,
         onRequestSettings: vi.fn(),
       });
-      return { inputText, setInputText, ...controller };
-    });
+      return { inputText, setInputText, inputRef, ...controller };
+    },
+    { initialProps: { sessionId, promptHistoryEntries } },
+  );
+}
 
-    for (const prompt of ["first prompt", "second prompt", "third prompt"]) {
-      act(() => {
-        result.current.setInputText(prompt);
-      });
-      act(() => {
-        result.current.handleSend();
-      });
-    }
+describe("usePiHarnessInputController", () => {
+  beforeEach(() => {
+    mockSendInput.mockReset();
+    mockSendAbort.mockReset();
+    mockSendRaw.mockReset();
+  });
+
+  it("navigates multiple context-derived prompts with ArrowUp and ArrowDown", () => {
+    const { result } = renderController({
+      promptHistoryEntries: ["first prompt", "second prompt", "third prompt"],
+    });
 
     act(() => {
       result.current.handleKeyDown(makeKeyboardEvent("ArrowUp"));
@@ -94,44 +103,28 @@ describe("usePiHarnessInputController", () => {
     expect(result.current.inputText).toBe("");
   });
 
+  it("recalls supplied activity-context history after controller remount", () => {
+    const promptHistoryEntries = ["first prompt", "second prompt"];
+    const firstController = renderController({ promptHistoryEntries });
+    act(() => {
+      firstController.result.current.handleKeyDown(makeKeyboardEvent("ArrowUp"));
+    });
+    expect(firstController.result.current.inputText).toBe("second prompt");
+    firstController.unmount();
+
+    const remountedController = renderController({ promptHistoryEntries });
+    act(() => {
+      remountedController.result.current.handleKeyDown(makeKeyboardEvent("ArrowUp"));
+    });
+    expect(remountedController.result.current.inputText).toBe("second prompt");
+  });
+
   it("restores an unsent draft when ArrowDown exits prompt history", () => {
-    const autocomplete = {
-      handleAutocompleteKeyDown: vi.fn(() => false),
-    };
-    const dispatch = vi.fn();
-    const textarea = document.createElement("textarea");
+    const { result } = renderController({ promptHistoryEntries: ["already sent"] });
 
-    const { result } = renderHook(() => {
-      const [inputText, setInputText] = useState("");
-      const inputRef = useRef<HTMLTextAreaElement | null>(textarea);
-      const pendingCockpitPromptRef = useRef<string | null>(null);
-      const controller = usePiHarnessInputController({
-        sessionId: "s1",
-        inputText,
-        setInputText,
-        inputRef,
-        pendingCockpitPromptRef,
-        isRunning: false,
-        isCompacting: false,
-        setIsCompacting: vi.fn(),
-        setCompactionLabel: vi.fn(),
-        dispatch,
-        autocomplete,
-        onRequestSettings: vi.fn(),
-      });
-      return { inputText, setInputText, ...controller };
-    });
-
-    act(() => {
-      result.current.setInputText("already sent");
-    });
-    act(() => {
-      result.current.handleSend();
-    });
     act(() => {
       result.current.setInputText("unsent draft");
     });
-
     act(() => {
       result.current.handleKeyDown(makeKeyboardEvent("ArrowUp"));
     });
@@ -144,12 +137,8 @@ describe("usePiHarnessInputController", () => {
   });
 
   it("preserves native ArrowUp movement inside later lines of multiline drafts", () => {
-    const autocomplete = {
-      handleAutocompleteKeyDown: vi.fn(() => false),
-    };
-    const dispatch = vi.fn();
     const textarea = document.createElement("textarea");
-
+    const autocomplete = { handleAutocompleteKeyDown: vi.fn(() => false) };
     const { result } = renderHook(() => {
       const [inputText, setInputText] = useState("");
       const inputRef = useRef<HTMLTextAreaElement | null>(textarea);
@@ -164,19 +153,14 @@ describe("usePiHarnessInputController", () => {
         isCompacting: false,
         setIsCompacting: vi.fn(),
         setCompactionLabel: vi.fn(),
-        dispatch,
-        autocomplete,
+        dispatch: vi.fn() as unknown as ControllerArgs["dispatch"],
+        autocomplete: autocomplete as unknown as ControllerArgs["autocomplete"],
+        promptHistoryEntries: ["already sent"],
         onRequestSettings: vi.fn(),
       });
       return { inputText, setInputText, ...controller };
     });
 
-    act(() => {
-      result.current.setInputText("already sent");
-    });
-    act(() => {
-      result.current.handleSend();
-    });
     act(() => {
       result.current.setInputText("first line\nsecond line");
     });
@@ -193,33 +177,9 @@ describe("usePiHarnessInputController", () => {
     expect(result.current.inputText).toBe("first line\nsecond line");
   });
 
-  it("sends edited recalled text and stores it as the newest history entry", () => {
-    const autocomplete = {
-      handleAutocompleteKeyDown: vi.fn(() => false),
-    };
+  it("sends edited recalled text and uses the updated activity context as newest history", () => {
     const dispatch = vi.fn();
-    const textarea = document.createElement("textarea");
-
-    const { result } = renderHook(() => {
-      const [inputText, setInputText] = useState("");
-      const inputRef = useRef<HTMLTextAreaElement | null>(textarea);
-      const pendingCockpitPromptRef = useRef<string | null>(null);
-      const controller = usePiHarnessInputController({
-        sessionId: "s1",
-        inputText,
-        setInputText,
-        inputRef,
-        pendingCockpitPromptRef,
-        isRunning: false,
-        isCompacting: false,
-        setIsCompacting: vi.fn(),
-        setCompactionLabel: vi.fn(),
-        dispatch,
-        autocomplete,
-        onRequestSettings: vi.fn(),
-      });
-      return { inputText, setInputText, ...controller };
-    });
+    const { result, rerender } = renderController({ dispatch });
 
     act(() => {
       result.current.setInputText("original prompt");
@@ -227,6 +187,7 @@ describe("usePiHarnessInputController", () => {
     act(() => {
       result.current.handleSend();
     });
+    rerender({ sessionId: "s1", promptHistoryEntries: ["original prompt"] });
     act(() => {
       result.current.handleKeyDown(makeKeyboardEvent("ArrowUp"));
     });
@@ -236,6 +197,7 @@ describe("usePiHarnessInputController", () => {
     act(() => {
       result.current.handleSend();
     });
+    rerender({ sessionId: "s1", promptHistoryEntries: ["original prompt", "edited prompt"] });
     act(() => {
       result.current.handleKeyDown(makeKeyboardEvent("ArrowUp"));
     });
@@ -246,44 +208,12 @@ describe("usePiHarnessInputController", () => {
   });
 
   it("keeps prompt history isolated when the session id changes", () => {
-    const autocomplete = {
-      handleAutocompleteKeyDown: vi.fn(() => false),
-    };
-    const dispatch = vi.fn();
-    const textarea = document.createElement("textarea");
-
-    const { result, rerender } = renderHook(
-      ({ sessionId }) => {
-        const [inputText, setInputText] = useState("");
-        const inputRef = useRef<HTMLTextAreaElement | null>(textarea);
-        const pendingCockpitPromptRef = useRef<string | null>(null);
-        const controller = usePiHarnessInputController({
-          sessionId,
-          inputText,
-          setInputText,
-          inputRef,
-          pendingCockpitPromptRef,
-          isRunning: false,
-          isCompacting: false,
-          setIsCompacting: vi.fn(),
-          setCompactionLabel: vi.fn(),
-          dispatch,
-          autocomplete,
-          onRequestSettings: vi.fn(),
-        });
-        return { inputText, setInputText, ...controller };
-      },
-      { initialProps: { sessionId: "s1" } },
-    );
-
-    act(() => {
-      result.current.setInputText("session one prompt");
-    });
-    act(() => {
-      result.current.handleSend();
+    const { result, rerender } = renderController({
+      sessionId: "s1",
+      promptHistoryEntries: ["session one prompt"],
     });
 
-    rerender({ sessionId: "s2" });
+    rerender({ sessionId: "s2", promptHistoryEntries: [] });
     const event = makeKeyboardEvent("ArrowUp");
     act(() => {
       result.current.handleKeyDown(event);
@@ -297,28 +227,10 @@ describe("usePiHarnessInputController", () => {
     const autocomplete = {
       handleAutocompleteKeyDown: vi.fn(() => true),
     };
-    const dispatch = vi.fn();
-    const textarea = document.createElement("textarea");
-
-    const { result } = renderHook(() => {
-      const [inputText, setInputText] = useState("/m");
-      const inputRef = useRef<HTMLTextAreaElement | null>(textarea);
-      const pendingCockpitPromptRef = useRef<string | null>(null);
-      const controller = usePiHarnessInputController({
-        sessionId: "s1",
-        inputText,
-        setInputText,
-        inputRef,
-        pendingCockpitPromptRef,
-        isRunning: false,
-        isCompacting: false,
-        setIsCompacting: vi.fn(),
-        setCompactionLabel: vi.fn(),
-        dispatch,
-        autocomplete,
-        onRequestSettings: vi.fn(),
-      });
-      return { inputText, ...controller };
+    const { result } = renderController({
+      initialInput: "/m",
+      promptHistoryEntries: ["prior prompt"],
+      autocomplete,
     });
 
     const event = makeKeyboardEvent("ArrowUp");
@@ -330,38 +242,14 @@ describe("usePiHarnessInputController", () => {
     expect(result.current.inputText).toBe("/m");
   });
 
-  it("recalls the last sent message on empty-entry ArrowUp before stale autocomplete can consume it", () => {
+  it("recalls context history on empty-entry ArrowUp before stale autocomplete can consume it", () => {
     const autocomplete = {
       handleAutocompleteKeyDown: vi.fn(() => true),
     };
-    const dispatch = vi.fn();
-    const textarea = document.createElement("textarea");
-
-    const { result } = renderHook(() => {
-      const [inputText, setInputText] = useState("repeat this message");
-      const inputRef = useRef<HTMLTextAreaElement | null>(textarea);
-      const pendingCockpitPromptRef = useRef<string | null>(null);
-      const controller = usePiHarnessInputController({
-        sessionId: "s1",
-        inputText,
-        setInputText,
-        inputRef,
-        pendingCockpitPromptRef,
-        isRunning: false,
-        isCompacting: false,
-        setIsCompacting: vi.fn(),
-        setCompactionLabel: vi.fn(),
-        dispatch,
-        autocomplete,
-        onRequestSettings: vi.fn(),
-      });
-      return { inputText, ...controller };
+    const { result } = renderController({
+      promptHistoryEntries: ["repeat this message"],
+      autocomplete,
     });
-
-    act(() => {
-      result.current.handleSend();
-    });
-    expect(result.current.inputText).toBe("");
 
     const event = makeKeyboardEvent("ArrowUp");
     act(() => {

@@ -719,6 +719,36 @@ describe("PiHarnessPanel — input behavior", () => {
     expect(textarea.value).toBe("");
   });
 
+  it("recalls context-derived prompt history after panel remount", () => {
+    const store = createPanelStore();
+    const firstRender = renderWithProviders(<PiHarnessPanel sessionId="s1" />, { store });
+
+    act(() => {
+      store.dispatch(
+        activityLoaded({
+          sessionId: "s1",
+          entries: [
+            { type: "user-input", text: "first context prompt", ts: 1 },
+            { type: "text", delta: "assistant reply", ts: 2 },
+            { type: "user-input", text: "second context prompt", ts: 3 },
+          ],
+        }),
+      );
+    });
+
+    let textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("second context prompt");
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("first context prompt");
+
+    firstRender.unmount();
+    renderWithProviders(<PiHarnessPanel sessionId="s1" />, { store });
+    textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("second context prompt");
+  });
+
   it("clears entry text on Ctrl+C when no selection or running turn exists", () => {
     renderPanel();
     const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;

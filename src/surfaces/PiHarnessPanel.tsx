@@ -44,6 +44,7 @@ import {
 
 import { formatError, formatRelativeTime } from "../lib/format";
 import { restoreHydrateRefsFromDurableActivity } from "../lib/piRpcActivityLog";
+import { derivePromptHistoryEntriesFromActivityLog } from "../lib/piPromptHistory";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { loadSelectedResumeSessionState } from "../store/thunks/piResumeSessionThunks";
@@ -217,6 +218,10 @@ export function PiHarnessPanel({
   const durableSessionPath = sessionState?.activeSessionPath ?? activeSessionPath;
   const activityLog = useAppSelector((s: RootState) =>
     isActive ? selectPiRpcActivityLogForSession(s, sessionId) : EMPTY_ACTIVITY_LOG,
+  );
+  const promptHistoryEntries = useMemo(
+    () => derivePromptHistoryEntriesFromActivityLog(activityLog),
+    [activityLog],
   );
   const error = sessionState?.error ?? null;
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
@@ -529,6 +534,7 @@ export function PiHarnessPanel({
     setCompactionLabel,
     dispatch,
     autocomplete: ac,
+    promptHistoryEntries,
     onRename: onCommandRename ?? onRename,
     onRequestSettings: openSettings,
   });

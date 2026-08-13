@@ -25,6 +25,7 @@ interface UsePiHarnessInputControllerArgs {
   setCompactionLabel: (label: string | null) => void;
   dispatch: AppDispatch;
   autocomplete: AutocompleteController;
+  promptHistoryEntries: readonly string[];
   onRename?: (name: string) => void | Promise<void>;
   onRequestSettings: () => void;
 }
@@ -41,10 +42,10 @@ export function usePiHarnessInputController({
   setCompactionLabel,
   dispatch,
   autocomplete,
+  promptHistoryEntries,
   onRename,
   onRequestSettings,
 }: UsePiHarnessInputControllerArgs) {
-  const promptHistoryEntriesRef = useRef<string[]>([]);
   const promptHistoryCursorRef = useRef<number | null>(null);
   const draftBeforeHistoryNavigationRef = useRef("");
 
@@ -63,9 +64,15 @@ export function usePiHarnessInputController({
   }, []);
 
   useEffect(() => {
-    promptHistoryEntriesRef.current = [];
     resetPromptHistoryNavigation();
   }, [resetPromptHistoryNavigation, sessionId]);
+
+  useEffect(() => {
+    const cursor = promptHistoryCursorRef.current;
+    if (cursor !== null && cursor >= promptHistoryEntries.length) {
+      resetPromptHistoryNavigation();
+    }
+  }, [promptHistoryEntries.length, resetPromptHistoryNavigation]);
 
   const applyPromptHistoryText = useCallback(
     (text: string) => {
@@ -73,14 +80,6 @@ export function usePiHarnessInputController({
       moveInputCaretToEnd();
     },
     [moveInputCaretToEnd, setInputText],
-  );
-
-  const capturePromptHistoryEntry = useCallback(
-    (text: string) => {
-      promptHistoryEntriesRef.current = [...promptHistoryEntriesRef.current, text];
-      resetPromptHistoryNavigation();
-    },
-    [resetPromptHistoryNavigation],
   );
 
   const canStartPromptHistoryFromInput = useCallback(
@@ -100,7 +99,7 @@ export function usePiHarnessInputController({
   const handlePromptHistoryNavigation = useCallback(
     (event: KeyboardEvent): boolean => {
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
-      const entries = promptHistoryEntriesRef.current;
+      const entries = promptHistoryEntries;
       if (entries.length === 0) return false;
 
       const currentCursor = promptHistoryCursorRef.current;
@@ -129,7 +128,7 @@ export function usePiHarnessInputController({
       applyPromptHistoryText(entries[nextCursor]);
       return true;
     },
-    [applyPromptHistoryText, inputText],
+    [applyPromptHistoryText, inputText, promptHistoryEntries],
   );
 
   const executeAction = useCallback(
@@ -192,7 +191,7 @@ export function usePiHarnessInputController({
 
       const text = raw.trim();
       setInputText("");
-      capturePromptHistoryEntry(text);
+      resetPromptHistoryNavigation();
 
       const action = routePiCommand(text);
       if (action && action.type !== "send-prompt") {
@@ -206,13 +205,13 @@ export function usePiHarnessInputController({
       void piRpcSendInput(sessionId, text);
     },
     [
-      capturePromptHistoryEntry,
       dispatch,
       executeAction,
       inputText,
       isCompacting,
       isRunning,
       pendingCockpitPromptRef,
+      resetPromptHistoryNavigation,
       sessionId,
       setInputText,
     ],
