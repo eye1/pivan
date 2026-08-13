@@ -126,30 +126,36 @@ describe("MemoryIndicator", () => {
     expect(indicator.textContent).not.toMatch(/Mem|footprint|RSS/);
   });
 
-  it("uses distinct RSS fallback styling and non-color explanation without trend classification", async () => {
+  it("uses distinct unknown styling and non-color explanation without trend classification", async () => {
     mockGetMemorySnapshot.mockResolvedValueOnce(fallbackSnapshot());
 
     render(<MemoryIndicator />);
     await act(async () => {});
 
-    const indicator = screen.getByText("160M");
-    expect(indicator).toHaveClass("memory-indicator--fallback");
+    const indicator = screen.getByText("?");
+    expect(indicator).toHaveClass("memory-indicator--unknown");
+    expect(indicator).toHaveAttribute("data-memory-state", "unknown");
     expect(indicator).toHaveAttribute(
       "aria-label",
-      "Memory 160M, RSS fallback. Backend plus frontend physical footprint unavailable; trend signal disabled.",
+      "Memory unknown, physical footprint unavailable; RSS diagnostics available in tooltip; trend signal disabled.",
     );
     expect(indicator).toHaveAttribute(
       "title",
       expect.stringContaining(
-        "Physical footprint unavailable (timeout — footprint timed out after 2500 ms); showing RSS fallback instead.",
+        "Physical footprint unavailable (timeout — footprint timed out after 2500 ms); compact memory value is unknown and RSS diagnostics remain available below.",
       ),
     );
     expect(indicator).toHaveAttribute(
       "title",
       expect.stringContaining(
-        "Unavailable for RSS fallback; RSS values are not added to footprint history.",
+        "Unavailable while physical footprint is unknown; RSS values are not added to footprint history.",
       ),
     );
+    expect(indicator).toHaveAttribute(
+      "title",
+      expect.stringContaining("Diagnostics: RSS fallback 160M"),
+    );
+    expect(indicator.textContent).not.toContain("160M");
     expect(indicator.getAttribute("title")).not.toContain("Classification:");
   });
 
@@ -227,7 +233,7 @@ describe("MemoryIndicator", () => {
     await act(async () => {
       vi.advanceTimersByTime(5_000);
     });
-    expect(screen.getByText("160M")).toHaveClass("memory-indicator--fallback");
+    expect(screen.getByText("?")).toHaveClass("memory-indicator--unknown");
 
     await act(async () => {
       vi.advanceTimersByTime(5_000);
@@ -253,8 +259,11 @@ describe("MemoryIndicator", () => {
     render(<MemoryIndicator />);
 
     await act(async () => {});
-    expect(screen.getByText("—")).toHaveClass("memory-indicator--error");
-    expect(screen.getByText("—")).toHaveAttribute("aria-label", "Memory snapshot unavailable");
+    expect(screen.getByText("?")).toHaveClass("memory-indicator--unknown");
+    expect(screen.getByText("?")).toHaveAttribute(
+      "aria-label",
+      "Memory unknown; snapshot unavailable",
+    );
 
     await act(async () => {
       vi.advanceTimersByTime(5_000);
@@ -272,8 +281,8 @@ describe("MemoryIndicator", () => {
     const { unmount } = render(<MemoryIndicator />);
 
     await act(async () => {});
-    expect(screen.getByText("—")).toHaveClass("memory-indicator--fallback");
-    expect(screen.getByText("—")).toHaveAttribute(
+    expect(screen.getByText("?")).toHaveClass("memory-indicator--unknown");
+    expect(screen.getByText("?")).toHaveAttribute(
       "title",
       expect.stringContaining("Diagnostics: RSS fallback — (backend + largest frontend)"),
     );
@@ -281,7 +290,7 @@ describe("MemoryIndicator", () => {
     await act(async () => {
       vi.advanceTimersByTime(5_000);
     });
-    expect(screen.getByText("—")).toHaveClass("memory-indicator--fallback");
+    expect(screen.getByText("?")).toHaveClass("memory-indicator--unknown");
 
     unmount();
     expect(clearIntervalSpy).toHaveBeenCalled();

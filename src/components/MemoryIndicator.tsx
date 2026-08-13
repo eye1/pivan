@@ -51,7 +51,7 @@ function footprintStatusLine(snapshot: MemorySnapshot): string {
     return `Primary: ${formatMemoryKb(primaryKb)} backend + frontend physical footprint (backend ${formatMemoryKb(snapshot.appFootprintKb)} + frontend ${formatMemoryKb(snapshot.webContentFootprint.totalKb)}; ${formatAge(snapshot.footprintAgeMs)}, collection ${snapshot.footprintDurationMs ?? "—"} ms).`;
   }
   const reason = snapshot.footprintError ? ` — ${snapshot.footprintError}` : "";
-  return `Physical footprint unavailable (${snapshot.footprintStatus || "unknown"}${reason}); showing RSS fallback instead.`;
+  return `Physical footprint unavailable (${snapshot.footprintStatus || "unknown"}${reason}); compact memory value is unknown and RSS diagnostics remain available below.`;
 }
 
 function diagnosticLine(snapshot: MemorySnapshot): string {
@@ -75,7 +75,7 @@ function tooltip(snapshot: MemorySnapshot, trend: MemoryTrendResult): string {
     ? trendLines(trend)
     : [
         "Footprint trend signal",
-        "Unavailable for RSS fallback; RSS values are not added to footprint history.",
+        "Unavailable while physical footprint is unknown; RSS values are not added to footprint history.",
       ];
 
   return [
@@ -90,7 +90,7 @@ function tooltip(snapshot: MemorySnapshot, trend: MemoryTrendResult): string {
 function accessibleLabel(snapshot: MemorySnapshot, trend: MemoryTrendResult): string {
   const primaryKb = primaryFootprintKb(snapshot);
   if (primaryKb === null) {
-    return `Memory ${formatMemoryKb(snapshot.totalRssKb)}, RSS fallback. Backend plus frontend physical footprint unavailable; trend signal disabled.`;
+    return "Memory unknown, physical footprint unavailable; RSS diagnostics available in tooltip; trend signal disabled.";
   }
   return `Memory ${formatMemoryKb(primaryKb)}, backend plus frontend physical footprint, trend ${trend.level}. Excludes WebKit helpers and Pi sessions. ${trend.reason}`;
 }
@@ -100,8 +100,8 @@ function indicatorState(
   trend: MemoryTrendResult,
   failed: boolean,
 ) {
-  if (!snapshot) return failed ? "error" : "loading";
-  if (!hasPrimaryFootprint(snapshot)) return "fallback";
+  if (!snapshot) return failed ? "unknown" : "loading";
+  if (!hasPrimaryFootprint(snapshot)) return "unknown";
   return trend.level;
 }
 
@@ -154,11 +154,16 @@ export function MemoryIndicator() {
   const label = snapshot
     ? accessibleLabel(snapshot, trend)
     : failed
-      ? "Memory snapshot unavailable"
+      ? "Memory unknown; snapshot unavailable"
       : "Loading memory snapshot";
+  const compactPrimaryKb = snapshot ? primaryFootprintKb(snapshot) : null;
   const value = snapshot
-    ? formatMemoryKb(primaryFootprintKb(snapshot) ?? snapshot.totalRssKb)
-    : "—";
+    ? compactPrimaryKb === null
+      ? "?"
+      : formatMemoryKb(compactPrimaryKb)
+    : failed
+      ? "?"
+      : "—";
 
   return (
     <span
