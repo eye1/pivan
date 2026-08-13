@@ -23,6 +23,7 @@ describe("Cockpit Diff layout CSS", () => {
     expect(footerRule).toContain("flex: 0 0 auto;");
     expect(toolBrowserRule).toContain("overflow: hidden;");
     expect(inputSectionRule).toContain("flex: 0 0 auto;");
+    expect(inputSectionRule).toContain("max-height: 50%;");
     expect(inputSectionRule).toContain("overflow: auto;");
     expect(toolResultRule).toContain("flex: 1 1 auto;");
     expect(toolResultRule).toContain("overflow: hidden;");

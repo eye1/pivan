@@ -997,7 +997,7 @@
 .task-cockpit-ai-tool-call-browser
   > .task-cockpit-tool-call-section:not(.task-cockpit-tool-call-result) {
   flex: 0 0 auto;
-  max-height: min(36%, 18rem);
+  max-height: 50%;
   overflow: auto;
 }
 
@@ -1037,7 +1037,8 @@
   overflow: visible;
 }
 
-.task-cockpit-tool-call-body pre {
+.task-cockpit-tool-call-body > .task-cockpit-tool-call-section > pre,
+.task-cockpit-tool-call-result-scroll > pre {
   max-height: 180px;
   margin: 0;
   overflow: auto;

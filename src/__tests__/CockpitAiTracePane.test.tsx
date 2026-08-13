@@ -147,6 +147,47 @@ describe("CockpitAiTracePane", () => {
     expect(resultScroll?.querySelector(".pi-entry-pre")?.textContent).toContain("result line 60");
   });
 
+  it("renders bash tool input with Session command styling inside the 50% input boundary", () => {
+    renderAiTracePane({
+      activityLog: [
+        {
+          type: "tool-use",
+          id: "bash-1",
+          name: "bash",
+          input: {
+            command: Array.from(
+              { length: 30 },
+              (_, index) => `echo long command line ${index + 1}`,
+            ).join("\n"),
+          },
+          ts: 1000,
+        },
+        {
+          type: "tool-result",
+          toolUseId: "bash-1",
+          toolName: "bash",
+          content: "ok",
+          isError: false,
+          ts: 1001,
+        },
+      ],
+      enabledCategories: { assistant: false, thinking: false, tool: true },
+    });
+
+    const toolBrowser = document.querySelector(".task-cockpit-ai-tool-call-browser");
+    const inputSection = toolBrowser?.querySelector(
+      ".task-cockpit-tool-call-section:not(.task-cockpit-tool-call-result)",
+    );
+    const bashCommand = inputSection?.querySelector("pre.pi-bash-command");
+    const css = readFileSync(resolve(__dirname, "../styles/50-task-cockpit.css"), "utf-8");
+
+    expect(bashCommand?.textContent).toContain("$ echo long command line 1");
+    expect(css).toContain("max-height: 50%;");
+    expect(css).not.toContain("max-height: min(36%, 18rem);");
+    expect(css).not.toContain(".task-cockpit-tool-call-body pre {");
+    expect(css).toContain(".task-cockpit-tool-call-body > .task-cockpit-tool-call-section > pre");
+  });
+
   it("uses the same Result scroll boundary for file-backed result renderers", () => {
     renderAiTracePane({
       activityLog: [
@@ -204,7 +245,7 @@ describe("CockpitAiTracePane", () => {
     expect(css).toContain(`.task-cockpit-ai-tool-call-browser
   > .task-cockpit-tool-call-section:not(.task-cockpit-tool-call-result) {
   flex: 0 0 auto;
-  max-height: min(36%, 18rem);
+  max-height: 50%;
   overflow: auto;
 }`);
     expect(css).toContain(`.task-cockpit-ai-tool-call-browser
@@ -227,6 +268,11 @@ describe("CockpitAiTracePane", () => {
       .toContain(`.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-entry-pre {
   overflow: visible;
 }`);
+    expect(css).toContain(`.task-cockpit-tool-call-body > .task-cockpit-tool-call-section > pre,
+.task-cockpit-tool-call-result-scroll > pre {
+  max-height: 180px;`);
+    expect(css).not.toContain(".task-cockpit-tool-call-body pre {");
+    expect(css).not.toContain("max-height: min(36%, 18rem);");
   });
 
   it("keeps compact hydration action presentation inside the AI Trace boundary", () => {
