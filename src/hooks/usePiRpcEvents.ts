@@ -165,8 +165,10 @@ export function usePiRpcEvents(
     let livenessInterval: ReturnType<typeof setInterval> | null = null;
     const lastProgressAtRef = { current: Date.now() };
     const pendingLivenessCheckAtRef = { current: 0 };
+    let compactSettlementPending = false;
     const markProgress = () => {
       lastProgressAtRef.current = Date.now();
+      compactSettlementPending = false;
     };
     const cleanupListeners = () => {
       listeners.splice(0).forEach((unlisten) => unlisten());
@@ -404,14 +406,17 @@ export function usePiRpcEvents(
         router.handleResponse(payload);
         return;
       }
-      dispatch(
-        statusReceived({
-          sessionId: payload.sessionId,
-          status:
-            "Pi RPC state reports no active stream or pending messages; reconciling missed settlement.",
-          running: true,
-        }),
-      );
+      if (!compactSettlementPending) {
+        dispatch(
+          statusReceived({
+            sessionId: payload.sessionId,
+            status:
+              "Pi RPC state reports no active stream or pending messages; reconciling missed settlement.",
+            running: true,
+          }),
+        );
+      }
+      compactSettlementPending = false;
       router.handleResponse(payload);
       router.handleDone({ sessionId: payload.sessionId });
     };
@@ -671,6 +676,8 @@ export function usePiRpcEvents(
                 markProgress();
                 flushBufferedStreams();
                 router.handleCompactionEnd(payload);
+                compactSettlementPending =
+                  !payload.aborted && !payload.willRetry && !payload.errorMessage;
               },
               {
                 reason: payload.reason,

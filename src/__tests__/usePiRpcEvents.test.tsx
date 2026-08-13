@@ -532,6 +532,60 @@ describe("usePiRpcEvents", () => {
       });
     });
 
+    expect(dispatch).toHaveBeenCalledWith(
+      statusReceived({
+        sessionId: "sid-1",
+        status:
+          "Pi RPC state reports no active stream or pending messages; reconciling missed settlement.",
+        running: true,
+      }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+  });
+
+  it("settles normal compact completion from inactive get_state without the missed-settlement diagnostic", async () => {
+    vi.useFakeTimers();
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.compactionStart?.({ sessionId: "sid-1", reason: "manual" });
+      handlers.compactionEnd?.({ sessionId: "sid-1", reason: "manual" });
+      vi.advanceTimersByTime(30_000);
+    });
+
+    expect(refreshPiRpcState).toHaveBeenCalledWith("sid-1");
+
+    act(() => {
+      handlers.response?.({
+        sessionId: "sid-1",
+        command: "get_state",
+        success: true,
+        data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
+      });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      compactionEnded({
+        sessionId: "sid-1",
+        reason: "manual",
+        aborted: undefined,
+        willRetry: undefined,
+        errorMessage: undefined,
+      }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(
+      statusReceived({
+        sessionId: "sid-1",
+        status:
+          "Pi RPC state reports no active stream or pending messages; reconciling missed settlement.",
+        running: true,
+      }),
+    );
     expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
   });
