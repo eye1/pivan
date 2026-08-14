@@ -663,6 +663,34 @@ describe("usePiRpcEvents", () => {
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
   });
 
+  it("passes message_end ids through assistant finalization for durable overlap dedupe", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.messageEnd?.({
+        sessionId: "sid-1",
+        data: {
+          id: "msg-final-1",
+          role: "assistant",
+          content: [{ type: "text", text: "final from history" }],
+        },
+      });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      messageFinalized({
+        sessionId: "sid-1",
+        text: "final from history",
+        appendIfMissing: true,
+        messageId: "msg-final-1",
+      }),
+    );
+  });
+
   it("ignores user-role message_end text so a prompt echo cannot finalize assistant activity", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();

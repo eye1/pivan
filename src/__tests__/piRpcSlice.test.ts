@@ -21,6 +21,7 @@ import {
   questionAnswered,
   userInputSent,
   initialPromptSent,
+  activityLoaded,
   activityHydrateRefsRestored,
   compactHydrationFailed,
   compactHydrationReleased,
@@ -848,6 +849,85 @@ describe("piRpcSlice — user input and activity clear", () => {
     expect(log).toHaveLength(2);
     expect(log[0]).toMatchObject({ type: "user-input", text: "next prompt" });
     expect(log[1]).toMatchObject({ type: "text", delta: "assistant answer" });
+  });
+
+  it("does not append a duplicate final text entry when durable history already has the same assistant message", () => {
+    const terminalHandoff = [
+      "Terminal handoff",
+      "PR: https://github.com/spletnik/repohub-gui/pull/667",
+      "Validation: local-full passed",
+      "Next action: close eligible",
+    ].join("\n");
+    let state = withSession({ s1: emptySession() });
+    state = reduce(
+      state,
+      activityLoaded({
+        sessionId: "s1",
+        entries: [
+          { type: "user-input", text: "summarize T784", ts: 900 },
+          {
+            type: "compact",
+            id: "text:1000",
+            title: "Assistant",
+            detail: "Terminal handoff…",
+            originalType: "text",
+            ts: 1000,
+            hydrateRef: {
+              sessionPath: "/tmp/pi-session.jsonl",
+              lineNumber: 42,
+              messageId: "msg-t784-handoff",
+              blockIndex: 0,
+            },
+          },
+        ],
+      }),
+    );
+
+    state = reduce(
+      state,
+      messageFinalized({
+        sessionId: "s1",
+        text: terminalHandoff,
+        appendIfMissing: true,
+        messageId: "msg-t784-handoff",
+      }),
+    );
+
+    const log = state.sessions["s1"].activityLog;
+    expect(log).toHaveLength(2);
+    expect(log[1]).toMatchObject({ type: "compact", originalType: "text" });
+    expect(log.some((entry) => entry.type === "text" && entry.delta === terminalHandoff)).toBe(
+      false,
+    );
+  });
+
+  it("keeps identical assistant final text visible in separate turns", () => {
+    let state = withSession({ s1: emptySession() });
+    state = reduce(state, userInputSent({ sessionId: "s1", text: "first prompt" }));
+    state = reduce(
+      state,
+      messageFinalized({
+        sessionId: "s1",
+        text: "same answer",
+        appendIfMissing: true,
+        messageId: "msg-1",
+      }),
+    );
+    state = reduce(state, userInputSent({ sessionId: "s1", text: "second prompt" }));
+    state = reduce(
+      state,
+      messageFinalized({
+        sessionId: "s1",
+        text: "same answer",
+        appendIfMissing: true,
+        messageId: "msg-2",
+      }),
+    );
+
+    const assistantTextEntries = state.sessions["s1"].activityLog.filter(
+      (entry) => entry.type === "text" && entry.delta === "same answer",
+    );
+    expect(assistantTextEntries).toHaveLength(2);
   });
 
   it("clearActivity empties activity log, text/thinking buffers, and error", () => {

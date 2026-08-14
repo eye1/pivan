@@ -208,6 +208,32 @@ function findLatestCurrentAssistantEntry<T extends "text" | "thinking">(
   return null;
 }
 
+function assistantEntryHydrateMessageId(entry: PiRpcActivityEntry): string | null {
+  if (entry.type === "text" || entry.type === "thinking") {
+    return entry.hydrateRef?.messageId ?? null;
+  }
+  if (entry.type === "compact") {
+    return entry.hydrateRef?.messageId ?? entry.hydratedEntry?.hydrateRef?.messageId ?? null;
+  }
+  return null;
+}
+
+function hasCurrentAssistantEntryWithMessageId(
+  session: PiRpcSessionState,
+  type: "text" | "thinking",
+  messageId: string | undefined,
+): boolean {
+  if (!messageId) return false;
+  for (let i = session.activityLog.length - 1; i >= 0; i--) {
+    const entry = session.activityLog[i];
+    if (isAssistantFinalizationBoundary(entry)) return false;
+    if (assistantEntryHydrateMessageId(entry) !== messageId) continue;
+    if (entry.type === type) return true;
+    if (entry.type === "compact" && entry.originalType === type) return true;
+  }
+  return false;
+}
+
 // ── Slice ──
 
 export const piRpcSlice = createSlice({
@@ -358,9 +384,10 @@ export const piRpcSlice = createSlice({
         text?: string;
         thinking?: string;
         appendIfMissing?: boolean;
+        messageId?: string;
       }>,
     ) {
-      const { sessionId: sid, text, thinking, appendIfMissing } = action.payload;
+      const { sessionId: sid, text, thinking, appendIfMissing, messageId } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
       if (thinking) {
@@ -368,6 +395,9 @@ export const piRpcSlice = createSlice({
         if (existingThinking) {
           existingThinking.delta = thinking;
           existingThinking.complete = true;
+        } else if (hasCurrentAssistantEntryWithMessageId(session, "thinking", messageId)) {
+          // Durable history can already contain this finalized assistant block as a compact entry.
+          // Do not append a second visible copy when the final message_end for the same message arrives.
         } else if (appendIfMissing) {
           addActivity(session, {
             type: "thinking",
@@ -381,6 +411,9 @@ export const piRpcSlice = createSlice({
         const existingText = findLatestCurrentAssistantEntry(session, "text");
         if (existingText) {
           existingText.delta = text;
+        } else if (hasCurrentAssistantEntryWithMessageId(session, "text", messageId)) {
+          // Durable history can already contain this finalized assistant block as a compact entry.
+          // Do not append a second visible copy when the final message_end for the same message arrives.
         } else if (appendIfMissing) {
           addActivity(session, { type: "text", delta: text, ts: Date.now() });
         }

@@ -70,8 +70,12 @@ import {
   shouldHandlePiRpcSessionEvent,
 } from "./piRpcEventRouting";
 
-function finalMessageTextParts(message: unknown): { text?: string; thinking?: string } {
-  const payload = message as { role?: unknown; content?: unknown } | null;
+function finalMessageTextParts(message: unknown): {
+  text?: string;
+  thinking?: string;
+  messageId?: string;
+} {
+  const payload = message as { id?: unknown; role?: unknown; content?: unknown } | null;
   if (payload?.role !== "assistant") return {};
   const content = payload.content;
   if (!Array.isArray(content)) return {};
@@ -98,6 +102,7 @@ function finalMessageTextParts(message: unknown): { text?: string; thinking?: st
   return {
     ...(text ? { text } : {}),
     ...(thinking ? { thinking } : {}),
+    ...(typeof payload.id === "string" && payload.id ? { messageId: payload.id } : {}),
   };
 }
 
