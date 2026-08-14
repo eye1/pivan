@@ -1636,11 +1636,7 @@ mod tests {
         let env_capture_path = dir.path().join("shell-context.txt");
         std::fs::write(
             &fake_pi,
-            format!(
-                "#!/usr/bin/env python3\nimport os, pathlib, sys\nbash_env = os.environ.get('BASH_ENV', '')\ncontext = pathlib.Path(bash_env).read_text() if bash_env else ''\npathlib.Path({:?}).write_text(bash_env + '\\n---\\n' + context)\npathlib.Path({:?}).write_bytes(sys.stdin.buffer.read())\n",
-                env_capture_path.to_string_lossy(),
-                capture_path.to_string_lossy()
-            ),
+            "#!/bin/sh\nset -eu\nprompt_capture=${PIVAN_TEST_PROMPT_CAPTURE:?}\nenv_capture=${PIVAN_TEST_ENV_CAPTURE:?}\nbash_env=${BASH_ENV:-}\n{\n  printf '%s\\n---\\n' \"$bash_env\"\n  if [ -n \"$bash_env\" ] && [ -f \"$bash_env\" ]; then\n    cat \"$bash_env\"\n  fi\n} > \"$env_capture\"\ncat > \"$prompt_capture\"\n",
         )
         .unwrap();
         #[cfg(unix)]
@@ -1657,6 +1653,8 @@ mod tests {
         std::fs::write(workspace.join("README.md"), "# test\n").unwrap();
         let _root = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &workspace);
         let _source = EnvVarGuard::set("PIVAN_PI_RPC_SOURCE", "system");
+        let _prompt_capture = EnvVarGuard::set("PIVAN_TEST_PROMPT_CAPTURE", &capture_path);
+        let _env_capture = EnvVarGuard::set("PIVAN_TEST_ENV_CAPTURE", &env_capture_path);
         let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));
         let app = test_app();
 
@@ -1695,14 +1693,24 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
 
-        let written = std::fs::read_to_string(&capture_path).unwrap();
+        let written = std::fs::read_to_string(&capture_path).unwrap_or_else(|err| {
+            panic!(
+                "fake pi did not capture the start-session prompt at {}: {err}",
+                capture_path.display()
+            )
+        });
         let first_line: serde_json::Value =
             serde_json::from_str(written.lines().next().unwrap()).unwrap();
         assert_eq!(
             first_line,
             serde_json::json!({"type":"prompt","message":"hello from start"})
         );
-        let shell_context = std::fs::read_to_string(&env_capture_path).unwrap();
+        let shell_context = std::fs::read_to_string(&env_capture_path).unwrap_or_else(|err| {
+            panic!(
+                "fake pi did not capture BASH_ENV shell context at {}: {err}",
+                env_capture_path.display()
+            )
+        });
         assert!(shell_context.contains("pi-rpc-shell-contexts"));
         assert!(shell_context.contains("export PIVAN_WORKSPACE_ROOT='"));
         assert!(shell_context.contains("unset PIVAN_TASK_PATH"));
