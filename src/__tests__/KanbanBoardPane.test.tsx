@@ -830,6 +830,18 @@ describe("KanbanBoardPane", () => {
       .closest(".kanban-detail-field") as HTMLElement;
     expect(executionModelField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(executionModelField.classList.contains("kanban-detail-field-wide")).toBe(false);
+    const indicatorGroup = detail.querySelector(
+      ".kanban-detail-indicator-group",
+    ) as HTMLElement | null;
+    expect(indicatorGroup).toBeTruthy();
+    expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
+      "Run state",
+      "Planning cost",
+      "Implementation cost",
+    ]);
+    expect(indicatorGroup!.textContent).toContain("running");
+    expect(indicatorGroup!.textContent).toContain("not recorded");
+    expect(executionModelField.closest(".kanban-detail-indicator-group")).toBeNull();
     expect(within(detail).getByText("openai/gpt-5 (explicit Start override)")).toBeDefined();
     expect(within(detail).queryByText("Substate")).toBeNull();
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();

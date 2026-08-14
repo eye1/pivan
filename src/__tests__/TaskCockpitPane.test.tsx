@@ -516,6 +516,9 @@ describe("TaskCockpitPane — with data", () => {
     const executionModelField = within(detail)
       .getByText("Execution model")
       .closest(".kanban-detail-field") as HTMLElement;
+    const runStateField = within(detail)
+      .getByText("Run state")
+      .closest(".kanban-detail-field") as HTMLElement;
     const planningCostField = within(detail)
       .getByText("Planning cost")
       .closest(".kanban-detail-field") as HTMLElement;
@@ -530,10 +533,25 @@ describe("TaskCockpitPane — with data", () => {
       .closest(".kanban-detail-field") as HTMLElement;
     expect(executionModelField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(executionModelField.classList.contains("kanban-detail-field-wide")).toBe(false);
-    expect(planningCostField.classList.contains("kanban-detail-field-medium")).toBe(true);
+    // Run/cost indicators share one grouped row and are excluded from the
+    // medium-span cost layout contract; Execution model sits after the group.
+    const indicatorGroup = planningCostField.closest(
+      ".kanban-detail-indicator-group",
+    ) as HTMLElement | null;
+    expect(indicatorGroup).toBeTruthy();
+    expect(runStateField.closest(".kanban-detail-indicator-group")).toBe(indicatorGroup);
+    expect(implementationCostField.closest(".kanban-detail-indicator-group")).toBe(indicatorGroup);
+    expect(executionModelField.closest(".kanban-detail-indicator-group")).toBeNull();
+    expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
+      "Run state",
+      "Planning cost",
+      "Implementation cost",
+    ]);
+    expect(runStateField.textContent).toContain("needs-operator");
     expect(planningCostField.textContent).toContain("$0.004567");
-    expect(implementationCostField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(implementationCostField.textContent).toContain("$0.004321");
+    expect(planningCostField.classList.contains("kanban-detail-field-medium")).toBe(false);
+    expect(implementationCostField.classList.contains("kanban-detail-field-medium")).toBe(false);
     expect(ciMonitorField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(ciMonitorField.classList.contains("kanban-detail-field-wide")).toBe(false);
     expect(within(detail).queryByText(/PR \/ CI \/ review state/)).toBeNull();

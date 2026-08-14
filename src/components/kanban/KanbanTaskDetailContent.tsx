@@ -369,15 +369,17 @@ export function KanbanTaskDetailContent({
         <h3>Operator next step</h3>
         <p className="kanban-next-action-callout">{nextActionText}</p>
         <dl className="kanban-detail-grid kanban-detail-metadata-grid">
-          <DetailField label="Run state">{schedulerState}</DetailField>
+          <div className="kanban-detail-indicator-group">
+            <DetailField label="Run state">{schedulerState}</DetailField>
+            <DetailField label="Planning cost">
+              {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
+            </DetailField>
+            <DetailField label="Implementation cost">
+              {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
+            </DetailField>
+          </div>
           <DetailField label="Execution model" className="kanban-detail-field-medium">
             {metadataText(scheduler?.executionModel)}
-          </DetailField>
-          <DetailField label="Planning cost" className="kanban-detail-field-medium">
-            {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
-          </DetailField>
-          <DetailField label="Implementation cost" className="kanban-detail-field-medium">
-            {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
           </DetailField>
           <DetailField label="Last outcome" className="kanban-detail-field-wide">
             {metadataText(scheduler?.lastOutcome)}

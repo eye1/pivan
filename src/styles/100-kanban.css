@@ -312,6 +312,13 @@
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 
+.kanban-detail-indicator-group {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
 .kanban-detail-field {
   min-width: 0;
   display: flex;
