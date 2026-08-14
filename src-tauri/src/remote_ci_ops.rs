@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
+use std::thread;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -31,6 +32,16 @@ pub(crate) struct RemoteCiMonitorSnapshot {
 }
 
 #[derive(Debug)]
+pub(crate) enum RemoteCiMonitorObservation {
+    Snapshot(RemoteCiMonitorSnapshot),
+    SuppressedTransient {
+        checked_at: String,
+        workspace_root: String,
+        error: String,
+    },
+}
+
+#[derive(Debug)]
 pub(crate) enum RemoteCiMonitorSchedulerCommand {
     RunRequested,
     Stop,
@@ -44,6 +55,10 @@ pub(crate) struct RemoteCiMonitorScheduler {
 pub(crate) type RemoteCiMonitorSchedulerState = Mutex<RemoteCiMonitorScheduler>;
 
 const MIN_REMOTE_CI_INTERVAL_MS: u64 = 60 * 1000;
+const REMOTE_CI_OBSERVER_MAX_ATTEMPTS: usize = 3;
+const REMOTE_CI_OBSERVER_TRANSIENT_RETRY_DELAY_MS: u64 = 50;
+const CONCURRENT_KANBAN_OVERWRITE_MARKER: &str =
+    "refusing to overwrite concurrently changed kanban.json:";
 
 impl RemoteCiMonitorScheduler {
     pub(crate) fn stop(&mut self) {
@@ -119,29 +134,42 @@ fn value_u64(raw: &Value, key: &str) -> u64 {
     raw.get(key).and_then(Value::as_u64).unwrap_or(0)
 }
 
-pub(crate) fn query_remote_ci_monitor_snapshot(
-    request: RemoteCiMonitorStartRequest,
-) -> RemoteCiMonitorSnapshot {
-    let checked_at = now_iso_string();
-    let workspace_path = PathBuf::from(request.workspace_root.trim());
-    if !workspace_path.is_dir() {
-        return unavailable_snapshot(
-            request.workspace_root,
-            checked_at,
-            format!(
-                "Workspace root does not exist or is not a directory: {}",
-                workspace_path.display()
-            ),
-        );
-    }
-    let Some(path) = pivan_harness_cli(&workspace_path) else {
-        return unavailable_snapshot(
-            request.workspace_root,
-            checked_at,
-            "Required installed command is missing: pivan-harness".to_string(),
-        );
+#[derive(Debug)]
+struct RemoteCiCommandResult {
+    success: bool,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+fn is_exact_concurrent_kanban_overwrite_error(message: &str) -> bool {
+    let Some(marker_index) = message.find(CONCURRENT_KANBAN_OVERWRITE_MARKER) else {
+        return false;
     };
-    let output = Command::new(path)
+    let path = message[marker_index + CONCURRENT_KANBAN_OVERWRITE_MARKER.len()..]
+        .trim()
+        .lines()
+        .next()
+        .unwrap_or("")
+        .trim();
+
+    !path.is_empty() && (path == "kanban.json" || path.ends_with("/kanban.json"))
+}
+
+fn observer_error_message(output: &RemoteCiCommandResult) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if stderr.is_empty() {
+        "Remote CI observer failed without stderr".to_string()
+    } else {
+        stderr
+    }
+}
+
+fn run_remote_ci_observer(
+    path: &Path,
+    request: &RemoteCiMonitorStartRequest,
+    workspace_path: &Path,
+) -> Result<RemoteCiCommandResult, String> {
+    Command::new(path)
         .args([
             "--workspace",
             &request.workspace_root,
@@ -150,46 +178,27 @@ pub(crate) fn query_remote_ci_monitor_snapshot(
             "--workspace",
             &request.workspace_root,
         ])
-        .current_dir(&workspace_path)
+        .current_dir(workspace_path)
         .env("PATH", crate::exec_env::augmented_path())
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .output();
-    let output = match output {
-        Ok(output) => output,
-        Err(error) => {
-            return unavailable_snapshot(
-                request.workspace_root,
-                checked_at,
-                format!("Failed to start remote CI observer: {error}"),
-            )
-        }
-    };
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return unavailable_snapshot(
-            request.workspace_root,
-            checked_at,
-            if stderr.is_empty() {
-                "Remote CI observer failed without stderr".to_string()
-            } else {
-                stderr
-            },
-        );
-    }
-    let raw: Value = match serde_json::from_slice(&output.stdout) {
-        Ok(raw) => raw,
-        Err(error) => {
-            return unavailable_snapshot(
-                request.workspace_root,
-                checked_at,
-                format!("Failed to parse remote CI observer JSON: {error}"),
-            )
-        }
-    };
+        .output()
+        .map(|output| RemoteCiCommandResult {
+            success: output.status.success(),
+            stdout: output.stdout,
+            stderr: output.stderr,
+        })
+        .map_err(|error| format!("Failed to start remote CI observer: {error}"))
+}
+
+fn snapshot_from_raw(
+    request: RemoteCiMonitorStartRequest,
+    checked_at: String,
+    raw: Value,
+) -> RemoteCiMonitorSnapshot {
     let active = value_u64(&raw, "active");
     let resolved = value_u64(&raw, "resolved");
     let failed = value_u64(&raw, "failed");
@@ -222,6 +231,123 @@ pub(crate) fn query_remote_ci_monitor_snapshot(
         changed_tasks,
         raw,
         error: None,
+    }
+}
+
+fn query_remote_ci_monitor_observation_with_runner<F>(
+    request: RemoteCiMonitorStartRequest,
+    mut run_observer: F,
+    retry_delay: Duration,
+) -> RemoteCiMonitorObservation
+where
+    F: FnMut() -> Result<RemoteCiCommandResult, String>,
+{
+    let checked_at = now_iso_string();
+    let workspace_path = PathBuf::from(request.workspace_root.trim());
+    if !workspace_path.is_dir() {
+        return RemoteCiMonitorObservation::Snapshot(unavailable_snapshot(
+            request.workspace_root,
+            checked_at,
+            format!(
+                "Workspace root does not exist or is not a directory: {}",
+                workspace_path.display()
+            ),
+        ));
+    }
+
+    let mut last_transient_error: Option<String> = None;
+    for attempt in 1..=REMOTE_CI_OBSERVER_MAX_ATTEMPTS {
+        let output = match run_observer() {
+            Ok(output) => output,
+            Err(error) => {
+                return RemoteCiMonitorObservation::Snapshot(unavailable_snapshot(
+                    request.workspace_root,
+                    checked_at,
+                    error,
+                ));
+            }
+        };
+
+        if !output.success {
+            let error = observer_error_message(&output);
+            if is_exact_concurrent_kanban_overwrite_error(&error) {
+                last_transient_error = Some(error);
+                if attempt < REMOTE_CI_OBSERVER_MAX_ATTEMPTS {
+                    thread::sleep(retry_delay);
+                    continue;
+                }
+                break;
+            }
+            return RemoteCiMonitorObservation::Snapshot(unavailable_snapshot(
+                request.workspace_root,
+                checked_at,
+                error,
+            ));
+        }
+
+        let raw: Value = match serde_json::from_slice(&output.stdout) {
+            Ok(raw) => raw,
+            Err(error) => {
+                return RemoteCiMonitorObservation::Snapshot(unavailable_snapshot(
+                    request.workspace_root,
+                    checked_at,
+                    format!("Failed to parse remote CI observer JSON: {error}"),
+                ));
+            }
+        };
+        return RemoteCiMonitorObservation::Snapshot(snapshot_from_raw(request, checked_at, raw));
+    }
+
+    RemoteCiMonitorObservation::SuppressedTransient {
+        checked_at,
+        workspace_root: request.workspace_root,
+        error: last_transient_error.unwrap_or_else(|| {
+            "Remote CI observation skipped after transient kanban.json contention".to_string()
+        }),
+    }
+}
+
+pub(crate) fn query_remote_ci_monitor_observation(
+    request: RemoteCiMonitorStartRequest,
+) -> RemoteCiMonitorObservation {
+    let checked_at = now_iso_string();
+    let workspace_path = PathBuf::from(request.workspace_root.trim());
+    if !workspace_path.is_dir() {
+        return RemoteCiMonitorObservation::Snapshot(unavailable_snapshot(
+            request.workspace_root,
+            checked_at,
+            format!(
+                "Workspace root does not exist or is not a directory: {}",
+                workspace_path.display()
+            ),
+        ));
+    }
+    let Some(path) = pivan_harness_cli(&workspace_path) else {
+        return RemoteCiMonitorObservation::Snapshot(unavailable_snapshot(
+            request.workspace_root,
+            checked_at,
+            "Required installed command is missing: pivan-harness".to_string(),
+        ));
+    };
+    let request_for_runner = request.clone();
+    let workspace_path_for_runner = workspace_path.clone();
+    query_remote_ci_monitor_observation_with_runner(
+        request,
+        move || run_remote_ci_observer(&path, &request_for_runner, &workspace_path_for_runner),
+        Duration::from_millis(REMOTE_CI_OBSERVER_TRANSIENT_RETRY_DELAY_MS),
+    )
+}
+
+pub(crate) fn query_remote_ci_monitor_snapshot(
+    request: RemoteCiMonitorStartRequest,
+) -> RemoteCiMonitorSnapshot {
+    match query_remote_ci_monitor_observation(request) {
+        RemoteCiMonitorObservation::Snapshot(snapshot) => snapshot,
+        RemoteCiMonitorObservation::SuppressedTransient {
+            checked_at,
+            workspace_root,
+            error,
+        } => unavailable_snapshot(workspace_root, checked_at, error),
     }
 }
 
@@ -325,6 +451,186 @@ mod tests {
             workspace_root: "/workspace".to_string(),
             interval_ms,
         }
+    }
+
+    fn temp_workspace(label: &str) -> PathBuf {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system time should be after epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "repohub-gui-remote-ci-{label}-{}-{unique}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&path).expect("temp workspace should be created");
+        path
+    }
+
+    fn command_result(success: bool, stdout: &str, stderr: &str) -> RemoteCiCommandResult {
+        RemoteCiCommandResult {
+            success,
+            stdout: stdout.as_bytes().to_vec(),
+            stderr: stderr.as_bytes().to_vec(),
+        }
+    }
+
+    fn transient_error() -> String {
+        "Error: refusing to overwrite concurrently changed kanban.json: /workspace/epics/E0007-repohub-gui/T784-default-installer-signing-identity/kanban.json".to_string()
+    }
+
+    #[test]
+    fn exact_concurrent_kanban_overwrite_classifier_is_narrow() {
+        for accepted in [
+            "refusing to overwrite concurrently changed kanban.json: /workspace/epics/E0007-repohub-gui/T784-default-installer-signing-identity/kanban.json",
+            "Error: refusing to overwrite concurrently changed kanban.json: /workspace/epics/E0007-repohub-gui/T784-default-installer-signing-identity/kanban.json",
+            "refusing to overwrite concurrently changed kanban.json: kanban.json",
+        ] {
+            assert!(
+                is_exact_concurrent_kanban_overwrite_error(accepted),
+                "accepted error should classify as exact transient: {accepted}"
+            );
+        }
+
+        for rejected in [
+            "gh auth status failed",
+            "Failed to parse remote CI observer JSON: expected value",
+            "Remote CI observer failed without stderr",
+            "refusing to overwrite concurrently changed checklist.md: /workspace/checklist.md",
+            "refusing to overwrite concurrently changed kanban.json without a path",
+            "refusing to overwrite concurrently changed kanban.json: /workspace/not-kanban.txt",
+        ] {
+            assert!(
+                !is_exact_concurrent_kanban_overwrite_error(rejected),
+                "rejected error should remain visible: {rejected}"
+            );
+        }
+    }
+
+    #[test]
+    fn exact_transient_observer_error_retries_and_stores_success() {
+        let workspace = temp_workspace("retry-success");
+        let request = RemoteCiMonitorStartRequest {
+            workspace_root: workspace.display().to_string(),
+            interval_ms: None,
+        };
+        let mut attempts = 0;
+
+        let observation = query_remote_ci_monitor_observation_with_runner(
+            request,
+            || {
+                attempts += 1;
+                if attempts < 3 {
+                    Ok(command_result(false, "", &transient_error()))
+                } else {
+                    Ok(command_result(
+                        true,
+                        r#"{"active":0,"resolved":1,"failed":0,"unavailable":0,"mergePending":0,"changed":2}"#,
+                        "",
+                    ))
+                }
+            },
+            Duration::ZERO,
+        );
+
+        let RemoteCiMonitorObservation::Snapshot(snapshot) = observation else {
+            panic!("retry success should produce a normal snapshot");
+        };
+        assert_eq!(attempts, 3);
+        assert_eq!(snapshot.state, "passed");
+        assert_eq!(snapshot.resolved, 1);
+        assert_eq!(snapshot.changed_tasks, 2);
+        assert_eq!(snapshot.error, None);
+        let _ = std::fs::remove_dir_all(workspace);
+    }
+
+    #[test]
+    fn exhausted_exact_transient_observer_error_is_suppressed() {
+        let workspace = temp_workspace("transient-exhausted");
+        let request = RemoteCiMonitorStartRequest {
+            workspace_root: workspace.display().to_string(),
+            interval_ms: None,
+        };
+        let mut attempts = 0;
+
+        let observation = query_remote_ci_monitor_observation_with_runner(
+            request,
+            || {
+                attempts += 1;
+                Ok(command_result(false, "", &transient_error()))
+            },
+            Duration::ZERO,
+        );
+
+        let RemoteCiMonitorObservation::SuppressedTransient { error, .. } = observation else {
+            panic!("exhausted exact transient should be suppressed before event emission");
+        };
+        assert_eq!(attempts, REMOTE_CI_OBSERVER_MAX_ATTEMPTS);
+        assert!(is_exact_concurrent_kanban_overwrite_error(&error));
+        let _ = std::fs::remove_dir_all(workspace);
+    }
+
+    #[test]
+    fn non_transient_after_retry_surfaces_as_unavailable() {
+        let workspace = temp_workspace("transient-then-real-error");
+        let request = RemoteCiMonitorStartRequest {
+            workspace_root: workspace.display().to_string(),
+            interval_ms: None,
+        };
+        let mut attempts = 0;
+
+        let observation = query_remote_ci_monitor_observation_with_runner(
+            request,
+            || {
+                attempts += 1;
+                if attempts == 1 {
+                    Ok(command_result(false, "", &transient_error()))
+                } else {
+                    Ok(command_result(false, "", "gh auth status failed"))
+                }
+            },
+            Duration::ZERO,
+        );
+
+        let RemoteCiMonitorObservation::Snapshot(snapshot) = observation else {
+            panic!("non-transient observer failure should surface normally");
+        };
+        assert_eq!(attempts, 2);
+        assert_eq!(snapshot.state, "unavailable");
+        assert_eq!(snapshot.unavailable, 1);
+        assert_eq!(snapshot.error.as_deref(), Some("gh auth status failed"));
+        let _ = std::fs::remove_dir_all(workspace);
+    }
+
+    #[test]
+    fn observer_parse_errors_remain_visible_without_retry() {
+        let workspace = temp_workspace("parse-error");
+        let request = RemoteCiMonitorStartRequest {
+            workspace_root: workspace.display().to_string(),
+            interval_ms: None,
+        };
+        let mut attempts = 0;
+
+        let observation = query_remote_ci_monitor_observation_with_runner(
+            request,
+            || {
+                attempts += 1;
+                Ok(command_result(true, "not json", ""))
+            },
+            Duration::ZERO,
+        );
+
+        let RemoteCiMonitorObservation::Snapshot(snapshot) = observation else {
+            panic!("parse error should surface normally");
+        };
+        assert_eq!(attempts, 1);
+        assert_eq!(snapshot.state, "unavailable");
+        assert_eq!(snapshot.unavailable, 1);
+        assert!(snapshot
+            .error
+            .as_deref()
+            .unwrap_or_default()
+            .starts_with("Failed to parse remote CI observer JSON:"),);
+        let _ = std::fs::remove_dir_all(workspace);
     }
 
     #[test]

@@ -719,8 +719,18 @@ fn start_remote_ci_monitor_scheduler(
 
     tauri::async_runtime::spawn_blocking(move || {
         remote_ci_ops::run_remote_ci_monitor_scheduler(command_rx, interval, || {
-            let snapshot = remote_ci_ops::query_remote_ci_monitor_snapshot(request.clone());
-            let _ = app.emit("remote-ci-monitor:snapshot", snapshot);
+            match remote_ci_ops::query_remote_ci_monitor_observation(request.clone()) {
+                remote_ci_ops::RemoteCiMonitorObservation::Snapshot(snapshot) => {
+                    let _ = app.emit("remote-ci-monitor:snapshot", snapshot);
+                }
+                remote_ci_ops::RemoteCiMonitorObservation::SuppressedTransient {
+                    error, ..
+                } => {
+                    eprintln!(
+                        "Remote CI observation skipped after transient kanban.json contention: {error}"
+                    );
+                }
+            }
         });
     });
     Ok(())
