@@ -318,6 +318,18 @@ def task_link_mentions_task(task_link: str, epic_id: str | None, task_id: str | 
     return bool(epic_id and task_id and epic_id in task_link and task_id in task_link)
 
 
+def task_link_mentions_pr_body_backlink(task_link: str) -> bool:
+    """Return true for retained Kanban shorthand saying the PR body carries the task backlink."""
+    return text_has(
+        r"\b(?:pr|pull request)\s+body\b[^\n]{0,80}\b(?:backlink|task\s+link|included|present)\b|\b(?:backlink|task\s+link|included|present)\b[^\n]{0,80}\b(?:pr|pull request)\s+body\b",
+        task_link,
+    )
+
+
+def task_link_is_terminal_provenance(task_link: str, epic_id: str | None, task_id: str | None) -> bool:
+    return task_link_mentions_task(task_link, epic_id, task_id) or task_link_mentions_pr_body_backlink(task_link)
+
+
 def pr_record_matches(item: dict[str, Any], pr: PrState) -> bool:
     if pr.number is not None and str(item.get("number")) == str(pr.number):
         return True
@@ -357,7 +369,7 @@ def repository_pr_metadata_covers_pending_checks(kanban_path: Path, kanban_raw: 
                 continue
             if "merged" not in str(item.get("state") or "").lower():
                 continue
-            if not task_link_mentions_task(str(item.get("taskLink") or ""), epic_id, task_id):
+            if not task_link_is_terminal_provenance(str(item.get("taskLink") or ""), epic_id, task_id):
                 continue
             if not repository_pr_ci_text_is_registered_async(str(item.get("ci") or "")):
                 continue
