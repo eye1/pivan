@@ -694,6 +694,14 @@ export function emptyKanbanMetadata(): KanbanMetadata {
   };
 }
 
+export function emptyIntakeKanbanMetadata(): KanbanMetadata {
+  return {
+    ...emptyKanbanMetadata(),
+    currentLane: "Intake",
+    substate: "Ready",
+  };
+}
+
 export function parseKanbanJsonContent(content: string | null | undefined): KanbanMetadata | null {
   const trimmed = content?.trim();
   if (!trimmed) return null;

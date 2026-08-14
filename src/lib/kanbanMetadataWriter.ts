@@ -19,6 +19,7 @@ import {
   normalizeSingleLine,
 } from "./kanbanSchedulerPolicy";
 import {
+  emptyIntakeKanbanMetadata,
   emptyKanbanMetadata,
   kanbanMetadataFromTask,
   parseKanbanJsonContent,
@@ -67,7 +68,7 @@ export function updateKanbanPlanningSessionCostContent({
   if (costValue === null) return existingKanbanContent;
   const metadata = existingKanbanContent
     ? parseKanbanJsonContent(existingKanbanContent)
-    : emptyKanbanMetadata();
+    : emptyIntakeKanbanMetadata();
   if (!metadata)
     throw new Error("Cannot update planning cost: kanban.json is not schemaVersion 1.");
   metadata.planningSessionCostUsd = costValue;

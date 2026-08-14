@@ -88,6 +88,8 @@ describe("kanbanScheduler", () => {
   it("updates guided Create planning cost in canonical kanban.json", () => {
     const existing = JSON.stringify(
       metadata({
+        currentLane: "Review/PR",
+        substate: "Needs operator",
         scheduler: scheduler({
           sessionCostUsd: 0.045678,
         }),
@@ -102,6 +104,8 @@ describe("kanbanScheduler", () => {
     const parsed = JSON.parse(updated ?? "{}") as KanbanMetadata;
 
     expect(parsed.planningSessionCostUsd).toBe(0.012346);
+    expect(parsed.currentLane).toBe("Review/PR");
+    expect(parsed.substate).toBe("Needs operator");
     expect(parsed.scheduler?.sessionCostUsd).toBe(0.045678);
     expect(parsed.lastUpdated).toBe("2026-08-13T15:20:00Z");
     expect(updated).not.toContain("Kanban dispatcher workflow");
@@ -114,7 +118,7 @@ describe("kanbanScheduler", () => {
     ).toBe(updated);
   });
 
-  it("initializes missing kanban.json for guided Create planning cost", () => {
+  it("initializes missing kanban.json for guided Create planning cost in Intake", () => {
     const created = updateKanbanPlanningSessionCostContent({
       existingKanbanContent: null,
       cost: 0,
@@ -123,9 +127,11 @@ describe("kanbanScheduler", () => {
     const parsed = JSON.parse(created ?? "{}") as KanbanMetadata;
 
     expect(parsed.schemaVersion).toBe(1);
-    expect(parsed.currentLane).toBe("Coding");
+    expect(parsed.currentLane).toBe("Intake");
     expect(parsed.substate).toBe("Ready");
     expect(parsed.scheduler).toBeNull();
+    expect(parsed.repositories).toEqual([]);
+    expect(parsed.transitions).toEqual([]);
     expect(parsed.planningSessionCostUsd).toBe(0);
   });
 

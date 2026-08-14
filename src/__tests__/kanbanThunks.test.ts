@@ -292,7 +292,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).not.toContain("trace.md");
   });
 
-  it("initializes missing kanban.json for guided Create planning cost", async () => {
+  it("initializes missing kanban.json for guided Create planning cost in Intake", async () => {
     vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
       if (path.endsWith("kanban.json")) throw new Error("missing");
       if (path.endsWith("trace.md")) return "# Trace\n";
@@ -329,6 +329,14 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       "kanban.json",
       expect.stringContaining('"planningSessionCostUsd": 0'),
     );
+    const created = JSON.parse(
+      vi.mocked(createWorkspaceFile).mock.calls[0][2] as string,
+    ) as KanbanMetadata;
+    expect(created.currentLane).toBe("Intake");
+    expect(created.substate).toBe("Ready");
+    expect(created.scheduler).toBeNull();
+    expect(created.repositories).toEqual([]);
+    expect(created.transitions).toEqual([]);
     expect(writeWorkspaceFile).not.toHaveBeenCalled();
   });
 

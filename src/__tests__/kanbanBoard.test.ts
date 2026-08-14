@@ -141,6 +141,39 @@ describe("kanbanBoard derivation", () => {
     expect(card?.laneReason).toContain("kanban.json current lane: Intake");
   });
 
+  it("projects planning-cost-only not-started Intake metadata into Intake", () => {
+    const [card] = deriveKanbanCards([
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [
+          makeTaskSummary({
+            statusText: "🟡 Not started",
+            progressPercent: 0,
+            kanban: testKanbanMetadata({
+              modeType: null,
+              autonomyLevel: null,
+              currentLane: "Intake",
+              substate: "Ready",
+              repositories: [],
+              scheduler: null,
+              transitions: [],
+              planningSessionCostUsd: 0.012345,
+            }),
+          }),
+        ],
+      },
+    ]);
+
+    expect(card?.laneId).toBe("intake");
+    expect(card?.laneSource).toBe("explicit");
+    expect(card?.laneReason).toContain("kanban.json current lane: Intake");
+    expect(card?.task.kanban?.scheduler).toBeNull();
+    expect(card?.task.kanban?.repositories).toEqual([]);
+  });
+
   it("uses terminal checklist status to override stale non-Done kanban metadata", () => {
     const [card] = deriveKanbanCards([
       {
