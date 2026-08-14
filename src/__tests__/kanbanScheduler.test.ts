@@ -129,10 +129,76 @@ describe("kanbanScheduler", () => {
     expect(parsed.schemaVersion).toBe(1);
     expect(parsed.currentLane).toBe("Intake");
     expect(parsed.substate).toBe("Ready");
+    expect(parsed.modeType).toBe("Dispatcher-managed");
+    expect(parsed.autonomyLevel).toBe("A3");
+    expect(parsed.hitlGates).toEqual({
+      qaManualSmoke: false,
+      reviewPr: false,
+      deployRelease: false,
+    });
     expect(parsed.scheduler).toBeNull();
     expect(parsed.repositories).toEqual([]);
     expect(parsed.transitions).toEqual([]);
     expect(parsed.planningSessionCostUsd).toBe(0);
+    expect(
+      deriveSingleCardDispatcherEligibility(
+        task({
+          statusText: "🟡 Not started",
+          taskCreationState: "finalized",
+          kanban: parsed,
+        }),
+      ),
+    ).toEqual({ eligible: true, reasons: [] });
+  });
+
+  it("repairs legacy planning-cost-only Intake metadata during guided Create planning cost refresh", () => {
+    const legacy = JSON.stringify({
+      schemaVersion: 1,
+      modeType: null,
+      autonomyLevel: null,
+      ownerSession: null,
+      lastUpdated: "2026-08-13T15:21:00Z",
+      allowedActions: [],
+      forbiddenActions: [],
+      timeBudget: null,
+      stopConditions: [],
+      lanePersona: null,
+      hitlGates: null,
+      currentLane: "Intake",
+      substate: "Ready",
+      returnCount: null,
+      targetReturnLane: null,
+      repositories: [],
+      guardrails: [],
+      handoffNextAction: null,
+      handoffResumePrompt: null,
+      handoffEvidence: null,
+      transitions: [],
+      pushback: null,
+      scheduler: null,
+      warnings: [],
+      historicalExecutionEvidence: [],
+      planningSessionCostUsd: 1.207881,
+    });
+
+    const updated = updateKanbanPlanningSessionCostContent({
+      existingKanbanContent: legacy,
+      cost: 0.5,
+      timestamp: "2026-08-13T15:22:00Z",
+    });
+    const parsed = JSON.parse(updated ?? "{}") as KanbanMetadata;
+
+    expect(parsed.modeType).toBe("Dispatcher-managed");
+    expect(parsed.autonomyLevel).toBe("A3");
+    expect(parsed.hitlGates).toEqual({
+      qaManualSmoke: false,
+      reviewPr: false,
+      deployRelease: false,
+    });
+    expect(parsed.currentLane).toBe("Intake");
+    expect(parsed.substate).toBe("Ready");
+    expect(parsed.scheduler).toBeNull();
+    expect(parsed.planningSessionCostUsd).toBe(0.5);
   });
 
   it("updates dispatcher scheduler cost in canonical kanban.json", () => {

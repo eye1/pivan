@@ -32,6 +32,55 @@ function formatKanbanCostFieldValue(cost: number): number | null {
   return Number(cost.toFixed(6));
 }
 
+function planningCostStartEligibleIntakeMetadata(): KanbanMetadata {
+  return {
+    ...emptyIntakeKanbanMetadata(),
+    modeType: "Dispatcher-managed",
+    autonomyLevel: "A3",
+    hitlGates: normalizeKanbanStartHitlGates(null),
+    returnCount: 0,
+  };
+}
+
+function isLegacyPlanningCostOnlyIntakeMetadata(metadata: KanbanMetadata): boolean {
+  return (
+    metadata.modeType === null &&
+    metadata.autonomyLevel === null &&
+    metadata.ownerSession === null &&
+    metadata.hitlGates === null &&
+    metadata.currentLane === "Intake" &&
+    metadata.substate === "Ready" &&
+    metadata.returnCount === null &&
+    metadata.targetReturnLane === null &&
+    metadata.scheduler === null &&
+    metadata.repositories.length === 0 &&
+    metadata.transitions.length === 0 &&
+    metadata.guardrails.length === 0 &&
+    metadata.allowedActions.length === 0 &&
+    metadata.forbiddenActions.length === 0 &&
+    metadata.stopConditions.length === 0 &&
+    metadata.warnings.length === 0 &&
+    metadata.historicalExecutionEvidence.length === 0 &&
+    metadata.lanePersona === null &&
+    metadata.timeBudget === null &&
+    metadata.handoffNextAction === null &&
+    metadata.handoffResumePrompt === null &&
+    metadata.handoffEvidence === null &&
+    metadata.pushback === null
+  );
+}
+
+function ensurePlanningCostStartEligibility(metadata: KanbanMetadata): KanbanMetadata {
+  if (!isLegacyPlanningCostOnlyIntakeMetadata(metadata)) return metadata;
+  return {
+    ...metadata,
+    modeType: "Dispatcher-managed",
+    autonomyLevel: "A3",
+    hitlGates: normalizeKanbanStartHitlGates(null),
+    returnCount: metadata.returnCount ?? 0,
+  };
+}
+
 export function updateKanbanSchedulerSessionCostContent({
   existingKanbanContent,
   cost,
@@ -66,11 +115,12 @@ export function updateKanbanPlanningSessionCostContent({
 }): string | null {
   const costValue = formatKanbanCostFieldValue(cost);
   if (costValue === null) return existingKanbanContent;
-  const metadata = existingKanbanContent
+  const parsedMetadata = existingKanbanContent
     ? parseKanbanJsonContent(existingKanbanContent)
-    : emptyIntakeKanbanMetadata();
-  if (!metadata)
+    : planningCostStartEligibleIntakeMetadata();
+  if (!parsedMetadata)
     throw new Error("Cannot update planning cost: kanban.json is not schemaVersion 1.");
+  const metadata = ensurePlanningCostStartEligibility(parsedMetadata);
   metadata.planningSessionCostUsd = costValue;
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
   return stringifyKanbanMetadata(metadata);

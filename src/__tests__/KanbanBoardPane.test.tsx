@@ -1296,6 +1296,48 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText(/kanban-dispatcher-workflow-1 cockpit:7/)).toBeDefined();
   });
 
+  it("shows Start task for guided Create planning-cost-only Intake metadata", () => {
+    const planningCostTask = makeTaskSummary({
+      id: "T121",
+      slug: "guided-create-planning-cost-startable",
+      path: "/ws/epics/E0007/T121-guided-create-planning-cost-startable",
+      statusText: "🟡 Not started",
+      progressPercent: 0,
+      taskCreationState: "finalized",
+      kanban: makeKanbanMetadata({
+        modeType: "Dispatcher-managed",
+        autonomyLevel: "A3",
+        currentLane: "Intake",
+        substate: "Ready",
+        hitlGates: { qaManualSmoke: false, reviewPr: false, deployRelease: false },
+        repositories: [],
+        transitions: [],
+        scheduler: null,
+        planningSessionCostUsd: 1.207881,
+      }),
+    });
+    const workspace = makePivanWorkspaceWithTasks([planningCostTask]);
+
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+      />,
+    );
+
+    const card = screen.getByText("guided-create-planning-cost-startable").closest("article")!;
+    expect(within(card).getByTitle(/kanban\.json current lane: Intake/)).toBeDefined();
+    expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
+
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).getByText("$1.21")).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Start task" })).toBeEnabled();
+  });
+
   it("does not force-open the detail rail after starting from a closed board path", async () => {
     const dispatchableTask = makeTaskSummary({
       id: "T258",

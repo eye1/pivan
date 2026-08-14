@@ -334,6 +334,13 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     ) as KanbanMetadata;
     expect(created.currentLane).toBe("Intake");
     expect(created.substate).toBe("Ready");
+    expect(created.modeType).toBe("Dispatcher-managed");
+    expect(created.autonomyLevel).toBe("A3");
+    expect(created.hitlGates).toEqual({
+      qaManualSmoke: false,
+      reviewPr: false,
+      deployRelease: false,
+    });
     expect(created.scheduler).toBeNull();
     expect(created.repositories).toEqual([]);
     expect(created.transitions).toEqual([]);
