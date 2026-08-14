@@ -42,7 +42,7 @@ Options:
   --identifier ID            Installer package identifier
   --app-install-dir DIR      Absolute app install directory (default: /Applications)
   --sign-app IDENTITY        Codesign the installed app with this identity
-  --sign-installer IDENTITY  Sign the installer PKG with a Developer ID Installer identity
+  --sign-installer IDENTITY  Sign the installer PKG with this identity (defaults to --sign-app)
   --no-sign                  Do not sign the app or installer package
   --skip-build               Reuse an existing target/release app bundle via install-prod.sh
   --dry-run                  Print config, check required tools, and run setup dry-run
@@ -53,6 +53,8 @@ Examples:
   scripts/package-unified-installer-pkg.sh --dry-run --no-sign
   scripts/package-unified-installer-pkg.sh --no-sign
   PIVAN_CODESIGN_IDENTITY="Apple Development: Example (TEAMID)" \
+    scripts/package-unified-installer-pkg.sh
+  PIVAN_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
   PIVAN_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
     scripts/package-unified-installer-pkg.sh
 
@@ -63,6 +65,8 @@ Notes:
   - System Pi is optional and never installed by the prerequisite setup; GUI RPC
     uses Pivan's bundled pinned Pi by default. Install Pi manually if you need
     the terminal command for development or PIVAN_PI_RPC_SOURCE=system testing.
+  - When signing is enabled and no installer identity is supplied, the installer
+    signing identity defaults to the app signing identity.
   - Public no-warning distribution still requires Developer ID Application signing,
     Developer ID Installer signing, notarization/stapling, and explicit release approval.
   - This script never creates tags, GitHub releases, uploads, or notarization tickets.
@@ -146,6 +150,17 @@ case "$APP_INSTALL_DIR" in
   /*) : ;;
   *) echo "--app-install-dir must be absolute: $APP_INSTALL_DIR" >&2; exit 2 ;;
 esac
+
+resolve_signing_identities() {
+  if [ "$NO_SIGN" -eq 1 ]; then
+    APP_SIGN_IDENTITY=""
+    INSTALLER_SIGN_IDENTITY=""
+  elif [ -z "$INSTALLER_SIGN_IDENTITY" ] && [ -n "$APP_SIGN_IDENTITY" ]; then
+    INSTALLER_SIGN_IDENTITY="$APP_SIGN_IDENTITY"
+  fi
+}
+
+resolve_signing_identities
 
 current_version() {
   node -p "require('./package.json').version"

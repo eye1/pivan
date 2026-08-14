@@ -156,11 +156,13 @@ The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is stil
 
 ## Installer and release packaging
 
-Use [`scripts/package-unified-installer-pkg.sh`](scripts/package-unified-installer-pkg.sh) for the normal one-step macOS installer handoff. The helper builds through the production path, installs/signs the app into a package payload, reuses the audited prerequisite setup helper in the PKG postinstall step, and prints a SHA-256 checksum plus app/installer signature summaries.
+Use [`scripts/package-unified-installer-pkg.sh`](scripts/package-unified-installer-pkg.sh) for the normal one-step macOS installer handoff. The helper builds through the production path, installs/signs the app into a package payload, reuses the audited prerequisite setup helper in the PKG postinstall step, and prints a SHA-256 checksum plus app/installer signature summaries. When signing is enabled and no explicit installer identity is provided, the installer signing identity defaults to the app signing identity; pass `--sign-installer` or `PIVAN_INSTALLER_SIGN_IDENTITY` to use a separate Developer ID Installer identity.
 
 ```bash
 scripts/package-unified-installer-pkg.sh --dry-run --no-sign
 scripts/package-unified-installer-pkg.sh --no-sign
+PIVAN_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" \
+  scripts/package-unified-installer-pkg.sh --dry-run
 ```
 
 Use [`package-release-dmg.sh`](package-release-dmg.sh) for local beta and release-candidate DMG support artifacts. The helper builds through the production path, installs/signs the app with [`install-prod.sh`](install-prod.sh), creates the canonical `Pivan_<version>_<arch>.dmg` from that installed app, mounts the DMG, verifies the mounted app signature/version, and prints a SHA-256 checksum.

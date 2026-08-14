@@ -172,7 +172,7 @@ When the operator approves GitHub release publication, standardize the public un
    PIVAN_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
      scripts/package-unified-installer-pkg.sh --version <version> --persist-version
    ```
-   For local unsigned proof only, use `scripts/package-unified-installer-pkg.sh --dry-run --no-sign` or `--no-sign`; do not publish unsigned public artifacts unless the task/operator explicitly accepts that release caveat.
+   If no explicit installer identity is supplied, the helper resolves `installer_sign_identity` from the effective app signing identity and reports that fallback in `--print-config`, dry-run output, and `scripts/release_full.py publish --summary-json`. For public handoff, prefer a proper Developer ID Installer identity whenever available; the fallback does not replace notarization or Apple distribution requirements. For local unsigned proof only, use `scripts/package-unified-installer-pkg.sh --dry-run --no-sign` or `--no-sign`; do not publish unsigned public artifacts unless the task/operator explicitly accepts that release caveat.
 2. Use `package-release-dmg.sh` only for local beta/release-candidate support artifacts that need the app bundle directly. DMGs are not the normal operator-facing install path.
 3. In the GitHub release body, add a short install/download block that includes:
    - latest/install guidance telling normal operators to run `Install Pivan.pkg`,

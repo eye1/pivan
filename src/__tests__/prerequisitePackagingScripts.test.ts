@@ -236,6 +236,45 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).toContain("Operator-facing artifact: Install Pivan.pkg");
   });
 
+  it("resolves unified installer signing identities for fallback, override, and no-sign cases", () => {
+    const fallbackRoot = unifiedInstallerFixture();
+    const fallback = runUnifiedInstallerFixture(fallbackRoot, [
+      "--print-config",
+      "--sign-app",
+      "Apple Development: Example (TEAMID)",
+    ]);
+    expect(fallback.result.status, `${fallback.result.stdout}\n${fallback.result.stderr}`).toBe(0);
+    expect(fallback.result.stdout).toContain(
+      "app_sign_identity=Apple Development: Example (TEAMID)",
+    );
+    expect(fallback.result.stdout).toContain(
+      "installer_sign_identity=Apple Development: Example (TEAMID)",
+    );
+
+    const overrideRoot = unifiedInstallerFixture();
+    const override = runUnifiedInstallerFixture(overrideRoot, [
+      "--print-config",
+      "--sign-app",
+      "Apple Development: Example (TEAMID)",
+      "--sign-installer",
+      "Developer ID Installer: Example (TEAMID)",
+    ]);
+    expect(override.result.status, `${override.result.stdout}\n${override.result.stderr}`).toBe(0);
+    expect(override.result.stdout).toContain(
+      "installer_sign_identity=Developer ID Installer: Example (TEAMID)",
+    );
+
+    const noSignRoot = unifiedInstallerFixture();
+    const noSign = runUnifiedInstallerFixture(noSignRoot, ["--print-config", "--no-sign"], {
+      PIVAN_CODESIGN_IDENTITY: "Apple Development: Example (TEAMID)",
+      PIVAN_INSTALLER_SIGN_IDENTITY: "Developer ID Installer: Example (TEAMID)",
+    });
+    expect(noSign.result.status, `${noSign.result.stdout}\n${noSign.result.stderr}`).toBe(0);
+    expect(noSign.result.stdout).toContain("app_sign_identity=<none>");
+    expect(noSign.result.stdout).toContain("installer_sign_identity=<none>");
+    expect(noSign.result.stdout).toContain("no_sign=1");
+  });
+
   it("preserves seeded selected-workspace state while staging the unified installer payload", () => {
     const root = unifiedInstallerFixture();
     const home = mkdtempSync(resolve(tmpdir(), "pivan-selected-workspace-home-"));

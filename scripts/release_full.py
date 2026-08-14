@@ -371,12 +371,21 @@ def run_unchecked(args: list[str], *, cwd: pathlib.Path) -> subprocess.Completed
     return subprocess.run(args, cwd=str(cwd), text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)  # noqa: S603 - intentional CLI helper
 
 
+def publish_signing_identities(args: argparse.Namespace) -> tuple[str | None, str | None]:
+    if args.no_sign:
+        return None, None
+    app_identity = args.sign
+    installer_identity = args.sign_installer or app_identity
+    return app_identity, installer_identity
+
+
 def package_release(root: pathlib.Path, args: argparse.Namespace) -> pathlib.Path:
+    app_identity, installer_identity = publish_signing_identities(args)
     command = ["scripts/package-unified-installer-pkg.sh"]
-    if args.sign:
-        command.extend(["--sign-app", args.sign])
-    if args.sign_installer:
-        command.extend(["--sign-installer", args.sign_installer])
+    if app_identity:
+        command.extend(["--sign-app", app_identity])
+    if installer_identity:
+        command.extend(["--sign-installer", installer_identity])
     if args.no_sign:
         command.append("--no-sign")
     run(command, cwd=root)
@@ -585,6 +594,7 @@ def command_publish(args: argparse.Namespace) -> int:
         raise ReleaseError(f"package.json version is {current_version(root)}, expected {args.version}")
 
     asset_name = package_asset_name(args.version)
+    app_sign_identity, installer_sign_identity = publish_signing_identities(args)
     signing_status = args.signing_status or (
         "- App signed with the configured application signing identity when provided.\n"
         "- Installer signed with the configured installer signing identity when provided.\n"
@@ -595,10 +605,19 @@ def command_publish(args: argparse.Namespace) -> int:
         print("Dry run only. Re-run with --execute from clean main to package, tag, and publish.")
         print(f"Would require branch {args.base}; current branch is {current_branch(root)}")
         print(f"Would package unified installer {asset_name}")
+        print(f"Would sign app with: {app_sign_identity or '<none>'}")
+        print(f"Would sign installer with: {installer_sign_identity or '<none>'}")
         print(f"Would create/push tag {tag}")
         print(f"Would create GitHub release in {args.repo}")
         if args.summary_json:
             summary = status_summary(root, args.version, args.repo, args.base, tag)
+            summary.update(
+                {
+                    "executed": False,
+                    "app_sign_identity": app_sign_identity,
+                    "installer_sign_identity": installer_sign_identity,
+                }
+            )
             pathlib.Path(args.summary_json).write_text(json.dumps(summary, indent=2) + "\n")
             print(f"Wrote dry-run summary JSON: {args.summary_json}")
         return 0
@@ -650,8 +669,8 @@ def command_publish(args: argparse.Namespace) -> int:
         "body_path": str(body_path),
         "release_url": release.get("url"),
         "latest_tag": latest,
-        "app_sign_identity": args.sign,
-        "installer_sign_identity": args.sign_installer,
+        "app_sign_identity": app_sign_identity,
+        "installer_sign_identity": installer_sign_identity,
         "signing_status": signing_status,
     }
     if args.summary_json:
@@ -694,6 +713,19 @@ def command_self_test(_: argparse.Namespace) -> int:
         sample.write_bytes(data)
         assert sha256_file(sample) == hashlib.sha256(data).hexdigest()
         assert package_asset_name("0.1.1").startswith("Install.Pivan_0.1.1_")
+        app_identity, installer_identity = publish_signing_identities(
+            argparse.Namespace(sign="App Identity", sign_installer=None, no_sign=False)
+        )
+        assert app_identity == "App Identity"
+        assert installer_identity == "App Identity"
+        app_identity, installer_identity = publish_signing_identities(
+            argparse.Namespace(sign="App Identity", sign_installer="Installer Identity", no_sign=False)
+        )
+        assert app_identity == "App Identity"
+        assert installer_identity == "Installer Identity"
+        assert publish_signing_identities(
+            argparse.Namespace(sign="App Identity", sign_installer="Installer Identity", no_sign=True)
+        ) == (None, None)
         legacy = root / "legacy"
         legacy.mkdir()
         (legacy / "RELEASE_NOTES.md").write_text("# Release Notes\n\n## 0.1.2 — 2026-01-03\n\n### Fixed\n\n- Legacy.\n")
@@ -727,7 +759,10 @@ def build_parser() -> argparse.ArgumentParser:
     publish.add_argument("--base", default="main")
     publish.add_argument("--tag")
     sign_group = publish.add_mutually_exclusive_group()
-    sign_group.add_argument("--sign", help="Application signing identity passed to package-unified-installer-pkg.sh --sign-app")
+    sign_group.add_argument(
+        "--sign",
+        help="Application signing identity passed to package-unified-installer-pkg.sh --sign-app; also defaults installer signing when --sign-installer is omitted",
+    )
     sign_group.add_argument("--no-sign", action="store_true")
     publish.add_argument("--sign-installer", help="Installer signing identity passed to package-unified-installer-pkg.sh --sign-installer")
     publish.add_argument("--signing-status")
