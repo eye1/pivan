@@ -12,7 +12,6 @@ export function KanbanDetailRail({
   card,
   onClose,
   onOpenArtifact,
-  onShowTransition,
   onStartDispatcher,
   onResumeDispatcher,
   dispatcherSaving,
@@ -27,7 +26,6 @@ export function KanbanDetailRail({
   onClose: () => void;
   onOpenTask: (task: TaskSummary) => void;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
-  onShowTransition: (card: KanbanCard) => void;
   onStartDispatcher?: StartDispatcherHandler;
   onResumeDispatcher?: ResumeDispatcherHandler;
   dispatcherSaving: boolean;
@@ -64,7 +62,6 @@ export function KanbanDetailRail({
       <KanbanTaskDetailContent
         card={card}
         onOpenArtifact={onOpenArtifact}
-        onShowTransition={onShowTransition}
         onStartDispatcher={onStartDispatcher}
         onResumeDispatcher={onResumeDispatcher}
         dispatcherSaving={dispatcherSaving}

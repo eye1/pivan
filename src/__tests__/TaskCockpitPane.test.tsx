@@ -635,7 +635,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(rawDisclosure).queryByText("Working tree")).toBeNull();
     expect(within(rawDisclosure).queryByText("Git root")).toBeNull();
     expect(within(rawDisclosure).queryByText("Branch confidence")).toBeNull();
-    expect(screen.getByRole("button", { name: "Open transition form" })).toBeTruthy();
+    expect(within(detail).queryByText("Attempt")).toBeNull();
+    expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
+    expect(screen.queryByLabelText("Kanban transition form")).toBeNull();
   });
 
   it("uses the live Cockpit task for Details instead of sidebar selection", () => {

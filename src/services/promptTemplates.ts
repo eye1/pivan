@@ -10,8 +10,7 @@ export type PromptTemplateId =
   | "kanban-preflight-resume"
   | "kanban-running-resume"
   | "kanban-clean-session-resume"
-  | "kanban-interrupted-resume"
-  | "kanban-transition-resume";
+  | "kanban-interrupted-resume";
 
 export type WorkspacePromptTemplate = {
   id: PromptTemplateId;

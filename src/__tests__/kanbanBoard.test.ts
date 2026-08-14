@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   deriveKanbanCards,
   formatKanbanLane,
-  getKanbanLaneCanonicalValue,
   groupKanbanCardsByLane,
   isKanbanCardAssociatedWithCurrentUser,
   isKanbanCardVisibleForTaskAge,
@@ -43,7 +42,6 @@ function laneForProgress(progressPercent: number) {
 describe("kanbanBoard derivation", () => {
   it("presents canonical Coding metadata as Implementation without changing IDs", () => {
     expect(formatKanbanLane("Coding")).toBe("Implementation");
-    expect(getKanbanLaneCanonicalValue("coding")).toBe("Coding");
   });
 
   it.each([

@@ -6,8 +6,6 @@ export const DEFAULT_KANBAN_START_NEXT_ACTION =
 export const DEFAULT_KANBAN_START_RESUME_PROMPT =
   "Read checklist.md, plan.md, trace.md, and kanban.json, then complete the task end-to-end.";
 export const DEFAULT_KANBAN_START_EVIDENCE = "Created by one-click Kanban task start.";
-export const DEFAULT_KANBAN_TRANSITION_RESUME_PROMPT =
-  "Open the task cockpit and read the latest trace checkpoint.";
 
 export function buildKanbanPreflightResumePrompt({
   taskId,
@@ -112,13 +110,4 @@ export async function buildWorkspaceKanbanInterruptedResumePrompt(input: {
 }) {
   const template = await readWorkspacePromptTemplate("kanban-interrupted-resume");
   return renderWorkspacePromptTemplate(template, ["taskId", "runId"], ["taskId", "runId"], input);
-}
-
-export function buildKanbanTransitionResumePrompt(targetLane: string) {
-  return `Open checklist.md, trace.md, and kanban.json, then continue from ${targetLane}.`;
-}
-
-export async function buildWorkspaceKanbanTransitionResumePrompt(targetLane: string) {
-  const template = await readWorkspacePromptTemplate("kanban-transition-resume");
-  return renderWorkspacePromptTemplate(template, ["targetLane"], ["targetLane"], { targetLane });
 }

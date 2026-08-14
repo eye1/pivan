@@ -2088,8 +2088,7 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByLabelText("Kanban guardrail form")).toBeNull();
   });
 
-  it("opens simplified transition modal and submits only transition choices", async () => {
-    const onApplyTransition = vi.fn().mockResolvedValue(undefined);
+  it("omits the Attempt field and manual transition form while retaining raw history", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
         id: "T141",
@@ -2097,7 +2096,18 @@ describe("KanbanBoardPane", () => {
         path: "/ws/epics/E0007/T141-metadata-parser",
         statusText: "🟡 In progress",
         progressPercent: 75,
-        kanban: kanbanMetadata({ currentLane: "QA", substate: "Running" }),
+        kanban: kanbanMetadata({
+          currentLane: "QA",
+          substate: "Running",
+          transitions: [
+            {
+              at: "2026-06-03T19:55:00Z",
+              fromLane: "Coding",
+              toLane: "QA",
+              reason: "Focused validation passed.",
+            },
+          ],
+        }),
       }),
     ]);
 
@@ -2107,71 +2117,21 @@ describe("KanbanBoardPane", () => {
         selectedTaskPath={null}
         onOpenTask={onOpenTask}
         onOpenArtifact={onOpenArtifact}
-        onApplyTransition={onApplyTransition}
       />,
     );
 
     const card = screen.getByText("metadata-parser").closest("article")!;
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
+
+    expect(within(detail).queryByText("Attempt")).toBeNull();
+    expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
+    expect(screen.queryByLabelText("Kanban transition form")).toBeNull();
+
     fireEvent.click(within(detail).getByText("Raw transitions and warnings"));
-    fireEvent.click(within(detail).getByText("Open transition form"));
-    expect(screen.getByLabelText("Kanban transition form")).toBeDefined();
-    expect(screen.getByRole("option", { name: "Implementation" })).toBeDefined();
-    expect(screen.queryByLabelText("Substate")).toBeNull();
-    expect(screen.queryByLabelText("Next action")).toBeNull();
-    expect(screen.queryByLabelText("Resume prompt")).toBeNull();
-    expect(screen.queryByLabelText("Evidence")).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1);
-
-    fireEvent.change(screen.getByLabelText("Transition reason"), {
-      target: { value: "Guardrails passed." },
-    });
-    fireEvent.click(screen.getByText("Write transition"));
-
-    expect(onApplyTransition).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "T141" }),
-      expect.objectContaining({
-        targetLane: "Review/PR",
-        reason: "Guardrails passed.",
-      }),
-    );
-    expect(onApplyTransition.mock.calls[0][1]).not.toHaveProperty("substate");
-    expect(onApplyTransition.mock.calls[0][1]).not.toHaveProperty("nextAction");
-  });
-
-  it("requires structured pushback fields for return transitions", () => {
-    const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({
-        id: "T141",
-        slug: "metadata-parser",
-        path: "/ws/epics/E0007/T141-metadata-parser",
-        statusText: "🟡 In progress",
-        progressPercent: 90,
-        kanban: kanbanMetadata({ currentLane: "Review/PR", substate: "Needs operator" }),
-      }),
-    ]);
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onApplyTransition={vi.fn().mockResolvedValue(undefined)}
-      />,
-    );
-
-    const card = screen.getByText("metadata-parser").closest("article")!;
-    fireEvent.click(within(card).getByText("Details"));
-    const detail = screen.getByLabelText("Kanban task detail");
-    fireEvent.click(within(detail).getByText("Raw transitions and warnings"));
-    fireEvent.click(within(detail).getByText("Open transition form"));
-    fireEvent.change(screen.getByLabelText("Target lane"), { target: { value: "Coding" } });
-
-    expect(screen.getByText("Structured pushback")).toBeDefined();
-    expect(screen.getByText("Enter failed check.")).toBeDefined();
-    expect(screen.getByText("Enter return criteria.")).toBeDefined();
+    expect(within(detail).getByText(/Coding → QA — Focused validation passed\./)).toBeDefined();
+    expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
+    expect(screen.queryByLabelText("Kanban transition form")).toBeNull();
   });
 
   it("opens details from cards and artifacts from the detail rail without cockpit navigation", () => {

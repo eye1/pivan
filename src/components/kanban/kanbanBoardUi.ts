@@ -1,18 +1,12 @@
 import type { TaskSummary, WorkspaceSummary } from "../../types";
 import {
   KANBAN_LANES,
-  getKanbanLaneCanonicalValue,
   getKanbanLaneTitle,
   type KanbanCard,
   type KanbanLaneId,
   type KanbanTaskAgeFilterValue,
 } from "../../lib/kanbanBoard";
 import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../../lib/kanbanScheduler";
-import type {
-  KanbanPushbackInput,
-  KanbanTransitionLane,
-  KanbanTransitionRequest,
-} from "../../lib/kanbanTransition";
 import { getPivanStorageItem, setPivanStorageItem } from "../../lib/pivanStorage";
 
 const KANBAN_FILTER_PREF_KEY = "kanban-filters";
@@ -25,11 +19,6 @@ export interface KanbanFilterPrefs {
   myTasksOnly: boolean;
   taskAgeFilter: KanbanTaskAgeFilterValue;
 }
-
-export type ApplyTransitionHandler = (
-  task: TaskSummary,
-  request: KanbanTransitionRequest,
-) => Promise<void>;
 
 export type StartDispatcherHandler = (task: TaskSummary) => void;
 
@@ -45,10 +34,6 @@ export interface KanbanFilterToolbarState {
   filtersCollapsed: boolean;
   toggleFilters: () => void;
 }
-
-export type KanbanTransitionDraft = Partial<KanbanTransitionRequest> & {
-  pushback?: Partial<KanbanPushbackInput>;
-};
 
 export function toggleValue<T>(values: T[], value: T) {
   return values.includes(value)
@@ -115,25 +100,4 @@ export function metadataText(value: string | number | null | undefined, fallback
 
 export function currentLaneLabel(card: KanbanCard): string {
   return getKanbanLaneTitle(card.laneId);
-}
-
-export function currentLaneCanonicalValue(card: KanbanCard): KanbanTransitionLane {
-  return getKanbanLaneCanonicalValue(card.laneId) as KanbanTransitionLane;
-}
-
-export function nextLaneSuggestion(card: KanbanCard): KanbanTransitionLane {
-  const currentIndex = KANBAN_LANES.findIndex((lane) => lane.id === card.laneId);
-  const nextLane = KANBAN_LANES[Math.min(currentIndex + 1, KANBAN_LANES.length - 1)];
-  return nextLane.canonicalValue as KanbanTransitionLane;
-}
-
-export function emptyPushback(): KanbanPushbackInput {
-  return {
-    failedCheck: "",
-    observed: "",
-    expected: "",
-    repro: "",
-    evidence: "",
-    returnCriteria: "",
-  };
 }

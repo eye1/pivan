@@ -570,10 +570,6 @@ export function getKanbanLaneTitle(laneId: KanbanLaneId) {
   return LANE_BY_ID[laneId].title;
 }
 
-export function getKanbanLaneCanonicalValue(laneId: KanbanLaneId) {
-  return LANE_BY_ID[laneId].canonicalValue;
-}
-
 export function formatKanbanLane(value: string | null | undefined) {
   if (!value) return "Implementation";
   const laneId = KANBAN_LANE_BY_CANONICAL_VALUE[value as KanbanMetadata["currentLane"]];

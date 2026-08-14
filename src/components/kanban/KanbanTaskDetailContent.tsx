@@ -29,7 +29,6 @@ type KanbanTaskDetailContentMode = "kanban" | "cockpit";
 export type KanbanTaskDetailContentProps = {
   card: KanbanCard;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
-  onShowTransition: (card: KanbanCard) => void;
   onStartDispatcher?: StartDispatcherHandler;
   onResumeDispatcher?: ResumeDispatcherHandler;
   dispatcherSaving?: boolean;
@@ -148,7 +147,6 @@ function PullRequestEvidenceList({
 export function KanbanTaskDetailContent({
   card,
   onOpenArtifact,
-  onShowTransition,
   onStartDispatcher,
   onResumeDispatcher,
   dispatcherSaving = false,
@@ -467,7 +465,6 @@ export function KanbanTaskDetailContent({
           <DetailField label="Run ID" className="kanban-detail-field-noisy">
             {metadataText(scheduler?.runId)}
           </DetailField>
-          <DetailField label="Attempt">{metadataText(scheduler?.attempt)}</DetailField>
         </dl>
         {ciMonitorRecord?.failingChecks.length ? (
           <ul className="kanban-detail-list warning" aria-label="Failing CI checks">
@@ -594,15 +591,6 @@ export function KanbanTaskDetailContent({
             ))}
           </ul>
         ) : null}
-        <div className="kanban-detail-actions">
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => onShowTransition(card)}
-          >
-            Open transition form
-          </button>
-        </div>
       </details>
     </div>
   );

@@ -14,8 +14,6 @@ import type {
   KanbanRemoteCiWorkflow,
   TaskSummary,
 } from "../types";
-import { normalizeSingleLine } from "./kanbanSchedulerPolicy";
-
 const REQUIRED_KANBAN_KEYS = [
   "schemaVersion",
   "modeType",
@@ -729,8 +727,4 @@ export function kanbanMetadataFromTask(
     return parsed;
   }
   return validateKanbanMetadata(task.kanban ?? emptyKanbanMetadata());
-}
-
-export function firstNonEmpty(...values: Array<string | null | undefined>) {
-  return values.map((value) => normalizeSingleLine(value)).find(Boolean) ?? "";
 }

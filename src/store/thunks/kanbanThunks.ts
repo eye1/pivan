@@ -5,12 +5,7 @@ import {
   readWorkspaceFile,
   writeWorkspaceFile,
 } from "../../services/workspace";
-import {
-  buildKanbanTransitionFiles,
-  type KanbanTransitionRequest,
-} from "../../lib/kanbanTransition";
 import { updateKanbanSchedulerSessionCostContent } from "../../lib/kanbanMetadataWriter";
-import { formatKanbanLane } from "../../lib/kanbanBoard";
 import { formatError } from "../../lib/format";
 import { formatTaskPiSessionLabel } from "../../lib/piSessionTaskLabel";
 import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../lib/piSessionName";
@@ -24,7 +19,6 @@ import {
   buildWorkspaceKanbanInterruptedResumePrompt,
   buildWorkspaceKanbanPreflightResumePrompt,
   buildWorkspaceKanbanRunningResumePrompt,
-  buildWorkspaceKanbanTransitionResumePrompt,
 } from "../../promptTemplates/kanbanHandoffPrompts";
 import {
   assertKanbanFinalizationState,
@@ -200,43 +194,6 @@ async function writeKanbanAndTrace({
     assertKanbanFinalizationState(await readWorkspaceFile(kanbanPath));
   }
 }
-
-export const applyKanbanTransition = createAsyncThunk<
-  void,
-  { task: TaskSummary; request: KanbanTransitionRequest }
->("kanban/applyTransition", async ({ task, request }, { dispatch, rejectWithValue }) => {
-  try {
-    const kanbanPath = taskFilePath(task, "kanban.json");
-    const tracePath = taskFilePath(task, "trace.md");
-    const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
-    const existingTraceContent = await readWorkspaceFile(tracePath);
-    const fallbackResumePrompt = await buildWorkspaceKanbanTransitionResumePrompt(
-      formatKanbanLane(request.targetLane),
-    );
-    const built = buildKanbanTransitionFiles({
-      task,
-      metadata: task.kanban ?? null,
-      existingKanbanContent,
-      existingTraceContent,
-      request,
-      timestamp: formatTimestamp(),
-      fallbackResumePrompt,
-    });
-
-    await writeKanbanAndTrace({
-      task,
-      existingKanbanContent,
-      kanbanContent: built.kanbanContent,
-      traceContent: built.traceContent,
-    });
-    await dispatch(refreshWorkspaceSummary()).unwrap();
-    dispatch(workspaceErrorSet(null));
-  } catch (error) {
-    const message = formatError(error, "apply Kanban transition");
-    dispatch(workspaceErrorSet(message));
-    return rejectWithValue(message);
-  }
-});
 
 export const startKanbanSchedulerDispatcher = createAsyncThunk<
   void,

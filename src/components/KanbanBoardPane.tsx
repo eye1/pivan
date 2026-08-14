@@ -12,7 +12,6 @@ import {
   isKanbanCardAssociatedWithCurrentUser,
   isKanbanCardVisibleForTaskAge,
   KANBAN_LANES,
-  type KanbanCard,
   type KanbanLaneId,
 } from "../lib/kanbanBoard";
 import { EmptyState } from "../sharedComponents";
@@ -21,12 +20,10 @@ import {
   type KanbanStartHitlGates,
   type KanbanStartSessionOverrides,
 } from "../lib/kanbanScheduler";
-import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
 import { KanbanCardView } from "./kanban/KanbanCardView";
 import { KanbanDetailRail } from "./kanban/KanbanDetailRail";
 import { KanbanFilterToggle } from "./kanban/KanbanFilters";
 import { StartTaskConfirmationDialog } from "./kanban/KanbanStartTaskDialog";
-import { KanbanTransitionModal } from "./kanban/KanbanTransitionModal";
 import { useAppSelector } from "../store/hooks";
 import { piRpcResolveSessionPath } from "../services/piRpc";
 import {
@@ -44,10 +41,8 @@ import {
   normalizePersistedTaskAgeFilter,
   persistKanbanFilterPrefs,
   toggleValue,
-  type ApplyTransitionHandler,
   type ConfirmedStartDispatcherHandler,
   type KanbanFilterToolbarState,
-  type KanbanTransitionDraft,
   type ResumeDispatcherHandler,
 } from "./kanban/kanbanBoardUi";
 
@@ -58,7 +53,6 @@ export function KanbanBoardPane({
   selectedTaskPath,
   onOpenTask,
   onOpenArtifact,
-  onApplyTransition,
   onStartDispatcher,
   onResumeDispatcher,
   allReposGitStatus,
@@ -71,7 +65,6 @@ export function KanbanBoardPane({
   selectedTaskPath: string | null;
   onOpenTask: (task: TaskSummary) => void;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
-  onApplyTransition?: ApplyTransitionHandler;
   onStartDispatcher?: ConfirmedStartDispatcherHandler;
   onResumeDispatcher?: ResumeDispatcherHandler;
   allReposGitStatus?: MultiRepoGitStatus | null;
@@ -103,11 +96,7 @@ export function KanbanBoardPane({
   const defaultReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
   const defaultDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
   const [detailTaskPath, setDetailTaskPath] = useState<string | null>(null);
-  const [transitionTaskPath, setTransitionTaskPath] = useState<string | null>(null);
   const [startDialogTaskPath, setStartDialogTaskPath] = useState<string | null>(null);
-  const [transitionDraft, setTransitionDraft] = useState<KanbanTransitionDraft | undefined>();
-  const [transitionSaving, setTransitionSaving] = useState(false);
-  const [transitionError, setTransitionError] = useState<string | null>(null);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
   const [localResumeSessionPathsByTaskPath, setLocalResumeSessionPathsByTaskPath] = useState<
@@ -249,10 +238,6 @@ export function KanbanBoardPane({
     () => filteredCards.find((card) => card.task.path === detailTaskPath) ?? null,
     [detailTaskPath, filteredCards],
   );
-  const transitionCard = useMemo(
-    () => allCards.find((card) => card.task.path === transitionTaskPath) ?? null,
-    [allCards, transitionTaskPath],
-  );
   const startDialogCard = useMemo(
     () => allCards.find((card) => card.task.path === startDialogTaskPath) ?? null,
     [allCards, startDialogTaskPath],
@@ -269,28 +254,6 @@ export function KanbanBoardPane({
     : myTasksActive
       ? "No Kanban cards match My tasks and the current Epic/Lane filters."
       : "No Kanban cards match the current filters. Clear filters to bring cards back.";
-
-  function openTransition(card: KanbanCard, draft?: KanbanTransitionDraft) {
-    setTransitionError(null);
-    setTransitionDraft(draft);
-    setTransitionTaskPath(card.task.path);
-  }
-
-  async function submitTransition(request: KanbanTransitionRequest) {
-    if (!transitionCard || !onApplyTransition) return;
-    setTransitionSaving(true);
-    setTransitionError(null);
-    try {
-      await onApplyTransition(transitionCard.task, request);
-      setTransitionTaskPath(null);
-      setTransitionDraft(undefined);
-      setDetailTaskPath(transitionCard.task.path);
-    } catch (error) {
-      setTransitionError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setTransitionSaving(false);
-    }
-  }
 
   function openStartDialog(task: TaskSummary) {
     setDispatcherError(null);
@@ -528,7 +491,6 @@ export function KanbanBoardPane({
             onClose={() => setDetailTaskPath(null)}
             onOpenTask={onOpenTask}
             onOpenArtifact={onOpenArtifact}
-            onShowTransition={(nextCard) => openTransition(nextCard)}
             onStartDispatcher={onStartDispatcher ? (task) => openStartDialog(task) : undefined}
             onResumeDispatcher={onResumeDispatcher ? (task) => resumeDispatcher(task) : undefined}
             dispatcherSaving={dispatcherSaving}
@@ -553,19 +515,6 @@ export function KanbanBoardPane({
             onStart={(gates, sessionOverrides) =>
               void startDispatcher(startDialogCard.task, gates, sessionOverrides)
             }
-          />
-        ) : null}
-        {transitionCard && onApplyTransition ? (
-          <KanbanTransitionModal
-            card={transitionCard}
-            initialDraft={transitionDraft}
-            saving={transitionSaving}
-            error={transitionError}
-            onCancel={() => {
-              setTransitionTaskPath(null);
-              setTransitionDraft(undefined);
-            }}
-            onSubmit={(request) => void submitTransition(request)}
           />
         ) : null}
       </div>

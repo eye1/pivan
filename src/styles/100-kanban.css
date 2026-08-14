@@ -650,15 +650,12 @@
   font-size: 12px;
 }
 
-.kanban-transition-grid,
 .kanban-pushback-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
-.kanban-transition-field,
-.kanban-transition-grid label,
 .kanban-pushback-fields label,
 .kanban-start-override-field {
   min-width: 0;
@@ -670,18 +667,12 @@
   font-weight: 600;
 }
 
-.kanban-transition-field span,
-.kanban-transition-grid span,
 .kanban-pushback-fields label span,
 .kanban-start-override-label {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
-.kanban-transition-field input,
-.kanban-transition-field textarea,
-.kanban-transition-grid input,
-.kanban-transition-grid select,
 .kanban-pushback-fields input,
 .kanban-pushback-fields textarea,
 .kanban-pushback-fields select {
@@ -696,7 +687,6 @@
   font-size: 12px;
 }
 
-.kanban-transition-field textarea,
 .kanban-pushback-fields textarea {
   min-height: 54px;
   resize: vertical;
@@ -779,15 +769,10 @@
   font-weight: 700;
 }
 
-.kanban-transition-error,
-.kanban-transition-validation {
+.kanban-transition-error {
   margin: 0;
   color: var(--danger-fg);
   font-size: 12px;
-}
-
-.kanban-transition-validation {
-  padding-left: 18px;
 }
 
 .kanban-transition-actions {

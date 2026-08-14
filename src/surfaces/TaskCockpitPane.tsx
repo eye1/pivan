@@ -31,7 +31,6 @@ import {
 } from "../store/selectors/sessionsSelectors";
 import { openFile, openTaskArtifactForTask } from "../store/thunks/tabsThunks";
 import {
-  applyKanbanTransition,
   resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,
 } from "../store/thunks/kanbanThunks";
@@ -47,9 +46,8 @@ import type { TaskSummary } from "../types";
 import { findTaskForPath } from "../parsers";
 import { countSessionFileEdits } from "../lib/cockpit";
 import { formatError } from "../lib/format";
-import { deriveKanbanCards, type KanbanCard } from "../lib/kanbanBoard";
+import { deriveKanbanCards } from "../lib/kanbanBoard";
 import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
-import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
 import { EmptyState } from "../sharedComponents";
 import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
 import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
@@ -57,7 +55,6 @@ import { CockpitGeneralWidgets } from "../components/CockpitGeneralWidgets";
 import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
 import { PiSessionHarnessDock } from "./PiSessionPanel";
 import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTaskDialog";
-import { KanbanTransitionModal } from "../components/kanban/KanbanTransitionModal";
 import { deriveAiSessionContext } from "../lib/aiSessionContext";
 import type { AiActivityCategory } from "../lib/aiActivityBrowser";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
@@ -185,9 +182,6 @@ export function TaskCockpitPane() {
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const [includeHarnessDiffFiles, setIncludeHarnessDiffFiles] = useState(false);
   const [startDialogTaskPath, setStartDialogTaskPath] = useState<string | null>(null);
-  const [transitionTaskPath, setTransitionTaskPath] = useState<string | null>(null);
-  const [transitionSaving, setTransitionSaving] = useState(false);
-  const [transitionError, setTransitionError] = useState<string | null>(null);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
   const workspaceRoot = workspace?.root ?? null;
@@ -195,11 +189,6 @@ export function TaskCockpitPane() {
     startDialogTaskPath && cockpitKanbanCard?.task.path === startDialogTaskPath
       ? cockpitKanbanCard
       : null;
-  const detailsTransitionCard =
-    transitionTaskPath && cockpitKanbanCard?.task.path === transitionTaskPath
-      ? cockpitKanbanCard
-      : null;
-
   const checklistTab = makeTaskArtifactTab(
     "task-cockpit-checklist",
     checklistPath,
@@ -360,20 +349,6 @@ export function TaskCockpitPane() {
     }
   }
 
-  async function submitDetailsTransition(request: KanbanTransitionRequest) {
-    if (!detailsTransitionCard) return;
-    setTransitionSaving(true);
-    setTransitionError(null);
-    try {
-      await dispatch(applyKanbanTransition({ task: detailsTransitionCard.task, request })).unwrap();
-      setTransitionTaskPath(null);
-    } catch (error) {
-      setTransitionError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setTransitionSaving(false);
-    }
-  }
-
   function renderAiTraceTab() {
     return (
       <CockpitAiTracePane
@@ -460,10 +435,6 @@ export function TaskCockpitPane() {
           onOpenArtifact={(nextTask, fileName) =>
             dispatch(openTaskArtifactForTask({ task: nextTask, fileName, source: "task-cockpit" }))
           }
-          onShowTransition={(nextCard: KanbanCard) => {
-            setTransitionError(null);
-            setTransitionTaskPath(nextCard.task.path);
-          }}
           onStartDispatcher={(nextTask) => {
             setDispatcherError(null);
             setStartDialogTaskPath(nextTask.path);
@@ -596,15 +567,6 @@ export function TaskCockpitPane() {
           onStart={(gates, sessionOverrides) =>
             void startDetailsDispatcher(detailsStartDialogCard.task, gates, sessionOverrides)
           }
-        />
-      ) : null}
-      {detailsTransitionCard ? (
-        <KanbanTransitionModal
-          card={detailsTransitionCard}
-          saving={transitionSaving}
-          error={transitionError}
-          onCancel={() => setTransitionTaskPath(null)}
-          onSubmit={(request) => void submitDetailsTransition(request)}
         />
       ) : null}
     </div>

@@ -30,7 +30,6 @@ import { userCockpitShown } from "../store/slices/uiPrefsSlice";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
-import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
 import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
@@ -52,7 +51,6 @@ import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
 import { relativeTime } from "../utils";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
 import {
-  applyKanbanTransition,
   resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,
 } from "../store/thunks/kanbanThunks";
@@ -414,10 +412,6 @@ export function EditorArea() {
     hideKanbanBoard();
   }
 
-  async function applyKanbanTransitionForTask(task: TaskSummary, request: KanbanTransitionRequest) {
-    await dispatch(applyKanbanTransition({ task, request })).unwrap();
-  }
-
   async function startKanbanDispatcherForTask(
     task: TaskSummary,
     hitlGates: KanbanStartHitlGates,
@@ -693,7 +687,6 @@ export function EditorArea() {
             onOpenTask={openKanbanTask}
             onOpenArtifact={openKanbanArtifact}
             allReposGitStatus={allReposGitStatus}
-            onApplyTransition={applyKanbanTransitionForTask}
             onStartDispatcher={startKanbanDispatcherForTask}
             onResumeDispatcher={resumeKanbanDispatcherForTask}
             liveCockpitSessionIds={liveCockpitSessionIds}
