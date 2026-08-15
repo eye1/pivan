@@ -28,6 +28,7 @@ interface UsePiHarnessInputControllerArgs {
   promptHistoryEntries: readonly string[];
   onRename?: (name: string) => void | Promise<void>;
   onRequestSettings: () => void;
+  onAuthCommand?: (command: { mode: "login" | "logout"; providerRef?: string }) => void;
 }
 
 export function usePiHarnessInputController({
@@ -45,6 +46,7 @@ export function usePiHarnessInputController({
   promptHistoryEntries,
   onRename,
   onRequestSettings,
+  onAuthCommand,
 }: UsePiHarnessInputControllerArgs) {
   const promptHistoryCursorRef = useRef<number | null>(null);
   const draftBeforeHistoryNavigationRef = useRef("");
@@ -175,13 +177,27 @@ export function usePiHarnessInputController({
           onRequestSettings();
           void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
           break;
+        case "auth-login":
+          onAuthCommand?.({ mode: "login", providerRef: action.providerRef });
+          break;
+        case "auth-logout":
+          onAuthCommand?.({ mode: "logout" });
+          break;
         case "send-prompt":
           break;
         case "ignore":
           break;
       }
     },
-    [dispatch, onRename, onRequestSettings, sessionId, setCompactionLabel, setIsCompacting],
+    [
+      dispatch,
+      onAuthCommand,
+      onRename,
+      onRequestSettings,
+      sessionId,
+      setCompactionLabel,
+      setIsCompacting,
+    ],
   );
 
   const handleSend = useCallback(

@@ -6,6 +6,8 @@ export type PiCommandAction =
   | { type: "error"; message: string }
   | { type: "rename"; name: string }
   | { type: "show-settings" }
+  | { type: "auth-login"; providerRef?: string }
+  | { type: "auth-logout" }
   | { type: "send-prompt" }
   | { type: "ignore" };
 
@@ -61,12 +63,12 @@ export function routePiCommand(text: string): PiCommandAction | null {
         message:
           "/session is not supported in GUI mode. Session stats are shown in the status bar below the input (context %, cost).",
       };
-    case "login":
+    case "login": {
+      const providerRef = text.slice(6).trim();
+      return providerRef ? { type: "auth-login", providerRef } : { type: "auth-login" };
+    }
     case "logout":
-      return {
-        type: "error",
-        message: `/${cmd} is only supported in CLI mode. Manage auths via the external pi CLI.`,
-      };
+      return { type: "auth-logout" };
     default:
       return { type: "send-prompt" };
   }

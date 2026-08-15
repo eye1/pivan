@@ -242,6 +242,48 @@ describe("usePiHarnessInputController", () => {
     expect(result.current.inputText).toBe("/m");
   });
 
+  it("routes login and logout slash commands to the GUI auth callback without sending prompts", () => {
+    const onAuthCommand = vi.fn();
+    const { result } = renderHook(() => {
+      const [inputText, setInputText] = useState("/login anthropic");
+      const inputRef = useRef<HTMLTextAreaElement | null>(document.createElement("textarea"));
+      const pendingCockpitPromptRef = useRef<string | null>(null);
+      const controller = usePiHarnessInputController({
+        sessionId: "s1",
+        inputText,
+        setInputText,
+        inputRef,
+        pendingCockpitPromptRef,
+        isRunning: false,
+        isCompacting: false,
+        setIsCompacting: vi.fn(),
+        setCompactionLabel: vi.fn(),
+        dispatch: vi.fn() as unknown as ControllerArgs["dispatch"],
+        autocomplete: {
+          handleAutocompleteKeyDown: vi.fn(() => false),
+        } as unknown as ControllerArgs["autocomplete"],
+        promptHistoryEntries: [],
+        onRequestSettings: vi.fn(),
+        onAuthCommand,
+      });
+      return { inputText, setInputText, ...controller };
+    });
+
+    act(() => {
+      result.current.handleSend();
+    });
+    act(() => {
+      result.current.setInputText("/logout");
+    });
+    act(() => {
+      result.current.handleSend();
+    });
+
+    expect(onAuthCommand).toHaveBeenNthCalledWith(1, { mode: "login", providerRef: "anthropic" });
+    expect(onAuthCommand).toHaveBeenNthCalledWith(2, { mode: "logout" });
+    expect(mockSendInput).not.toHaveBeenCalled();
+  });
+
   it("recalls context history on empty-entry ArrowUp before stale autocomplete can consume it", () => {
     const autocomplete = {
       handleAutocompleteKeyDown: vi.fn(() => true),

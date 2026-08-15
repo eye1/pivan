@@ -145,16 +145,19 @@ describe("routePiCommand", () => {
   });
 
   describe("/login and /logout", () => {
-    it("/login returns error — CLI mode only", () => {
+    it("/login opens the GUI Pi auth flow", () => {
       const result = routePiCommand("/login");
-      expect(result?.type).toBe("error");
-      expect((result as { message: string }).message).toContain("CLI mode");
+      expect(result).toEqual({ type: "auth-login" });
     });
 
-    it("/logout returns error — CLI mode only", () => {
+    it("/login <provider> carries a safe provider reference", () => {
+      const result = routePiCommand("/login anthropic");
+      expect(result).toEqual({ type: "auth-login", providerRef: "anthropic" });
+    });
+
+    it("/logout opens the GUI Pi auth flow", () => {
       const result = routePiCommand("/logout");
-      expect(result?.type).toBe("error");
-      expect((result as { message: string }).message).toContain("CLI mode");
+      expect(result).toEqual({ type: "auth-logout" });
     });
   });
 

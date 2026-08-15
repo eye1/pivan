@@ -73,6 +73,7 @@ import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
 import { PiHarnessInputBar } from "../components/PiHarnessInputBar";
 import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../lib/questionnaire";
 import { PiHarnessStatusBar } from "../components/PiHarnessStatusBar";
+import { PiAuthDialog } from "../components/PiAuthDialog";
 
 // ── Main component ──
 
@@ -164,6 +165,10 @@ export function PiHarnessPanel({
   const [userClosedSettings, setUserClosedSettings] = useState(false);
   const [userRequestedSettings, setUserRequestedSettings] = useState(false);
   const [questionDismissed, setQuestionDismissed] = useState(false);
+  const [authDialogRequest, setAuthDialogRequest] = useState<{
+    mode: "login" | "logout";
+    providerRef?: string;
+  } | null>(null);
 
   const showModelPicker = availableModels.length > 0 && !userClosedModelPicker;
   const showResumePicker = resumeSessions.length > 0 && !userClosedResumePicker;
@@ -537,6 +542,7 @@ export function PiHarnessPanel({
     promptHistoryEntries,
     onRename: onCommandRename ?? onRename,
     onRequestSettings: openSettings,
+    onAuthCommand: setAuthDialogRequest,
   });
 
   const handleQuestionnaireAnswers = useCallback(
@@ -676,6 +682,15 @@ export function PiHarnessPanel({
           {activityLog.length === 0 && status === "connected" && (
             <div className="pi-placeholder">
               <div className="pi-placeholder-text">Type a message below to start.</div>
+              {availableModels.length === 0 ? (
+                <div className="pi-auth-onboarding-hint" role="note">
+                  <strong>No usable Pi models are currently available.</strong>
+                  <span>
+                    Type <code>/login</code> to sign in with OAuth/subscription or save an API key
+                    inside Pivan. This hint is informational and does not block the session.
+                  </span>
+                </div>
+              ) : null}
             </div>
           )}
           <ActivityFeed
@@ -730,6 +745,20 @@ export function PiHarnessPanel({
         onKeyDown={handleKeyDown}
         onSend={() => handleSend()}
       />
+
+      {authDialogRequest ? (
+        <PiAuthDialog
+          mode={authDialogRequest.mode}
+          providerRef={authDialogRequest.providerRef}
+          onClose={() => setAuthDialogRequest(null)}
+          onComplete={(message) => {
+            dispatch(sessionStatusSnapshotUpdated({ sessionId, currentModel }));
+            void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));
+            void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_state" }));
+            dispatch(workspaceErrorSet(message));
+          }}
+        />
+      ) : null}
 
       {/* Model picker modal — visibility derived from data presence */}
       {showModelPicker && (

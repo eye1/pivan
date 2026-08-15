@@ -132,8 +132,8 @@ export function usePiRpcEvents(
     () => [
       { name: "compact", description: "Compact session context", source: "builtin" },
       { name: "fork", description: "Browse and fork session entries", source: "builtin" },
-      { name: "login", description: "Login (CLI only — use external pi CLI)", source: "builtin" },
-      { name: "logout", description: "Logout (CLI only — use external pi CLI)", source: "builtin" },
+      { name: "login", description: "Login to a Pi provider in Pivan", source: "builtin" },
+      { name: "logout", description: "Logout saved Pi credentials in Pivan", source: "builtin" },
       { name: "model", description: "Select model", source: "builtin" },
       { name: "name", description: "Rename session tab", source: "builtin" },
       { name: "new", description: "Start a new session", source: "builtin" },

@@ -7,6 +7,7 @@ mod file_watcher;
 mod git_ops;
 mod local_ci_history;
 mod memory_ops;
+mod pi_auth_ops;
 mod pi_rpc_ops;
 mod pi_runtime;
 mod prerequisite_ops;
@@ -1087,6 +1088,9 @@ pub fn run() {
             clone_workspace,
             run_prerequisite_checks,
             run_pi_readiness_check,
+            pi_auth_ops::pi_auth_list_providers,
+            pi_auth_ops::pi_auth_login,
+            pi_auth_ops::pi_auth_logout,
             read_workspace_directory,
             read_workspace_file,
             read_workspace_prompt_template,
