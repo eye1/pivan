@@ -1178,7 +1178,7 @@ fn check_node() -> PrerequisiteCheckResult {
             "Node.js",
             "required",
             "failed",
-            "Bundled Pi 0.84.1 requires external Node.js 22.19.0 or newer before GUI AI sessions can start.",
+            "Bundled Pi 0.84.2 requires external Node.js 22.19.0 or newer before GUI AI sessions can start.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("brew install node  # or install Node.js >=22.19.0 with nvm"),

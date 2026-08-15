@@ -3660,6 +3660,15 @@ mod tests {
     }
 
     #[test]
+    fn test_map_text_delta_with_cumulative_usage() {
+        let raw = r#"{"type":"message_update","usage":{"input":100,"output":1,"cacheRead":0,"cacheWrite":0,"totalTokens":101,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"assistantMessageEvent":{"type":"text_delta","delta":"Hello"}}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::TextDelta(d) => assert_eq!(d, "Hello"),
+            other => panic!("Expected TextDelta, got {:?}", other),
+        }
+    }
+
+    #[test]
     fn test_map_thinking_delta() {
         let raw = r#"{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"Let me think..."}}"#;
         match map_raw_event(raw) {
