@@ -33,7 +33,6 @@ import {
   readWorkspaceAssetDataUrl,
   writeWorkspaceFile,
 } from "../services/workspace";
-import { startDictation, stopDictation } from "../services/dictation";
 import { runPiReadinessCheck } from "../services/piReadiness";
 import {
   piRpcStartSession,
@@ -274,17 +273,6 @@ describe("service invoke wrappers", () => {
       path: "/ws/README.md",
       content: "updated",
     });
-  });
-
-  it("calls dictation commands with the expected payloads", async () => {
-    mockInvoke.mockResolvedValueOnce(undefined);
-    mockInvoke.mockResolvedValueOnce(undefined);
-
-    await expect(startDictation()).resolves.toBeUndefined();
-    await expect(stopDictation()).resolves.toBeUndefined();
-
-    expect(mockInvoke).toHaveBeenNthCalledWith(1, "start_dictation");
-    expect(mockInvoke).toHaveBeenNthCalledWith(2, "stop_dictation");
   });
 
   it("calls Pi readiness check", async () => {

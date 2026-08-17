@@ -101,13 +101,6 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 
-vi.mock("../hooks/useDictation", () => ({
-  useDictation: () => ({
-    dictationState: { kind: "idle" },
-    toggleDictation: vi.fn(),
-  }),
-}));
-
 vi.mock("@monaco-editor/react", () => ({
   default: () => <div data-testid="mock-editor" />,
 }));
@@ -757,7 +750,6 @@ describe("EditorArea component", () => {
       "Velocity",
       "Open live cockpit (⌘5)",
       "Open Kanban board (⌘6)",
-      "Start dictation (F5)",
       "App Settings",
       "About Pivan",
       "memory-indicator",
@@ -773,7 +765,7 @@ describe("EditorArea component", () => {
     expect(groupTitles).toEqual([
       ["New Pi Session (⌘⇧N)", "Filters", "Velocity"],
       ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)"],
-      ["Start dictation (F5)", "App Settings", "About Pivan"],
+      ["App Settings", "About Pivan"],
       [],
     ]);
     expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(3);

@@ -76,7 +76,6 @@ The profiler is off by default, stores only in-memory aggregate buckets, and rep
 | `pi_rpc_load_session_activity`    | session tree/fork/resume       | medium-high: parses session JSONL                                             | sync command                                                        | Follow-up candidate if session browsing stalls               |
 | `pi_rpc_send_*` / `close`         | user/Pi control                | low: writes stdin/locks                                                       | sync command                                                        | Accept                                                       |
 | `append_state_log_line`           | diagnostics                    | low-medium file append/flush                                                  | async command; no-op unless dev/forced                              | Accept                                                       |
-| dictation commands                | user action                    | external speech manager                                                       | sync                                                                | Accept unless observed                                       |
 
 ## Coding guidance
 

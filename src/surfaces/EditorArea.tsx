@@ -27,7 +27,6 @@ import {
   userTabActivated,
 } from "../store/slices/tabsSlice";
 import { userCockpitShown } from "../store/slices/uiPrefsSlice";
-import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
 import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
@@ -235,7 +234,6 @@ type KanbanAnchor = {
 export function EditorArea() {
   const dispatch = useAppDispatch();
   useNetworkAvailabilityRecovery();
-  const { dictationState, toggleDictation } = useDictation();
   // Kanban is the app landing surface on fresh launch/restart. Anchor it to the
   // empty-tab state only; explicit tab/cockpit navigation changes the active
   // anchor and therefore leaves the board without any harness-driven UI action.
@@ -611,18 +609,6 @@ export function EditorArea() {
           <span className="editor-toolbar-divider" aria-hidden="true" />
 
           <div className="editor-toolbar-group">
-            {/* Dictation */}
-            <button
-              className={`editor-action-btn${dictationState.kind === "listening" ? " active" : ""}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={toggleDictation}
-              title={
-                dictationState.kind === "listening" ? "Stop dictation (F5)" : "Start dictation (F5)"
-              }
-            >
-              🎤
-            </button>
-
             {/* App settings */}
             <button
               className={`editor-action-btn${showAppSettings ? " active" : ""}`}

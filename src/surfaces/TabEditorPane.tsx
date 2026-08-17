@@ -10,7 +10,6 @@ import { saveTabContent, openFile } from "../store/thunks/tabsThunks";
 import { tabContentDirtied, tabEditorSnapshotCaptured } from "../store/slices/tabsSlice";
 import { shouldRenderMarkdownEditorPane, shouldRenderMarkdownPreviewPane } from "../lib/editor";
 import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
-import { registerMonacoInjector } from "../hooks/dictationTextInjection";
 
 type MonacoEditor = Parameters<OnMount>[0];
 type MonacoViewState = Parameters<MonacoEditor["restoreViewState"]>[0];
@@ -419,15 +418,6 @@ export function TabEditorPane({
   const handleToggleWhatsLeft = useCallback(() => {
     setIsWhatsLeftExpanded((current) => !current);
   }, []);
-
-  // Dictation injector
-  useEffect(() => {
-    return registerMonacoInjector((text: string) => {
-      if (mountedEditor) {
-        mountedEditor.trigger("keyboard", "type", { text });
-      }
-    });
-  }, [mountedEditor]);
 
   // Render markdown or plain-text editor
   if (tab.isMarkdown) {

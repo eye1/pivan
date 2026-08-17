@@ -25,12 +25,11 @@ const appCssSource = readAppCssWithImports();
 // ---------------------------------------------------------------------------
 
 describe("TabEditorPane extraction (T069)", () => {
-  it("TabEditorPane owns localContent, isWhatsLeftExpanded, autosave, dictation", () => {
+  it("TabEditorPane owns localContent, isWhatsLeftExpanded, and autosave", () => {
     expect(tabEditorPaneSource).toContain("scheduleAutosave");
     expect(tabEditorPaneSource).toContain("isWhatsLeftExpanded");
     expect(tabEditorPaneSource).toContain("saveTabContent");
     expect(tabEditorPaneSource).toContain("autosaveTimerRef");
-    expect(tabEditorPaneSource).toContain("registerMonacoInjector");
   });
 
   it("TabEditorPane has no eslint-disable comments", () => {
