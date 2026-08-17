@@ -1,0 +1,193 @@
+import type { AiSessionContext } from "./aiSessionContext";
+import {
+  deriveLargestExactFileReads,
+  deriveLargestExactToolResults,
+  deriveLongestLastingToolCalls,
+} from "./cockpitGeneral";
+import { deriveSessionElapsed, type PiSessionStatusSnapshot } from "./piSessionStatus";
+import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { workspaceRelativePath } from "../utils";
+
+const EVIDENCE_ROW_LIMIT = 5;
+const FIELD_PREVIEW_CHARS = 240;
+
+export interface CockpitOptimizationPromptInput {
+  activityLog: PiRpcActivityEntry[];
+  aiSessionContext: AiSessionContext;
+  statusSnapshot: PiSessionStatusSnapshot;
+  workspaceRoot: string | null;
+  taskPath: string | null;
+  rawSessionPath: string | null;
+}
+
+export interface CockpitOptimizationPromptModel {
+  prompt: string;
+  hasUsefulEvidence: boolean;
+  evidenceCounts: {
+    longestToolCalls: number;
+    largestToolResults: number;
+    failedToolCalls: number;
+    largestFileReads: number;
+    contextLoads: number;
+  };
+}
+
+function compactText(value: string | null | undefined, maxChars = FIELD_PREVIEW_CHARS): string {
+  const normalized = (value ?? "").replace(/\s+/g, " ").trim();
+  if (!normalized) return "not available";
+  if (normalized.length <= maxChars) return normalized;
+  return `${normalized.slice(0, maxChars).trimEnd()}…`;
+}
+
+function compactPath(path: string | null | undefined, workspaceRoot: string | null): string {
+  if (!path) return "not available";
+  return compactText(workspaceRelativePath(path, workspaceRoot));
+}
+
+function exactPath(path: string | null | undefined): string {
+  return path?.trim() ? path : "not available";
+}
+
+function rawSessionPathFromActivity(activityLog: PiRpcActivityEntry[]): string | null {
+  for (const entry of activityLog) {
+    if ("hydrateRef" in entry && entry.hydrateRef?.sessionPath) {
+      return entry.hydrateRef.sessionPath;
+    }
+    if (entry.type === "compact" && entry.hydratedEntry?.hydrateRef?.sessionPath) {
+      return entry.hydratedEntry.hydrateRef.sessionPath;
+    }
+  }
+  return null;
+}
+
+function formatMoney(value: number): string {
+  if (!Number.isFinite(value)) return "$0.00";
+  return `$${value.toFixed(2)}`;
+}
+
+function formatContextPct(value: number): string {
+  if (!Number.isFinite(value)) return "0%";
+  return `${Math.round(Math.max(0, Math.min(value, 100)))}%`;
+}
+
+function section(title: string, lines: string[]): string {
+  return [`### ${title}`, ...lines].join("\n");
+}
+
+function countUsefulActivity(activityLog: PiRpcActivityEntry[]): number {
+  return activityLog.filter((entry) => entry.type !== "status" && entry.type !== "initial-prompt")
+    .length;
+}
+
+export function buildCockpitOptimizationSessionPrompt(
+  input: CockpitOptimizationPromptInput,
+): CockpitOptimizationPromptModel {
+  const longestToolCalls = deriveLongestLastingToolCalls(input.activityLog, EVIDENCE_ROW_LIMIT);
+  const largestToolResults = deriveLargestExactToolResults(input.activityLog, EVIDENCE_ROW_LIMIT);
+  const largestFileReads = deriveLargestExactFileReads(input.activityLog, EVIDENCE_ROW_LIMIT);
+  const failedToolCalls = input.aiSessionContext.failedToolCalls.slice(0, EVIDENCE_ROW_LIMIT);
+  const contextLoads = input.aiSessionContext.contextLoads.slice(0, EVIDENCE_ROW_LIMIT);
+  const elapsed = deriveSessionElapsed(input.activityLog);
+  const evidenceCounts = {
+    longestToolCalls: longestToolCalls.eligibleDurationCount,
+    largestToolResults: largestToolResults.exactResultCount,
+    failedToolCalls: input.aiSessionContext.failedToolCalls.length,
+    largestFileReads: largestFileReads.exactReadCount,
+    contextLoads: input.aiSessionContext.contextLoads.length,
+  };
+  const rawSessionPath = input.rawSessionPath ?? rawSessionPathFromActivity(input.activityLog);
+  const usefulActivityCount = countUsefulActivity(input.activityLog);
+  const hasUsefulEvidence =
+    usefulActivityCount > 0 ||
+    Object.values(evidenceCounts).some((count) => count > 0) ||
+    input.statusSnapshot.turnCount > 0 ||
+    input.statusSnapshot.sessionCost > 0 ||
+    input.statusSnapshot.contextPct > 0;
+
+  const metricsLines = [
+    `- Status: ${input.statusSnapshot.status}`,
+    `- Model: ${compactText(input.statusSnapshot.currentModel)}`,
+    `- Thinking level: ${compactText(input.statusSnapshot.currentThinkingLevel)}`,
+    `- Context usage: ${formatContextPct(input.statusSnapshot.contextPct)}`,
+    `- Turns: ${input.statusSnapshot.turnCount}`,
+    `- Session cost: ${formatMoney(input.statusSnapshot.sessionCost)}`,
+    `- Elapsed: ${elapsed?.label ?? "not available"}`,
+    `- Activity entries considered: ${input.activityLog.length}`,
+    `- Current task path: ${compactPath(input.taskPath, input.workspaceRoot)}`,
+    `- Raw Pi session file: ${exactPath(rawSessionPath)}`,
+  ];
+
+  const longestLines = [
+    `- Count: ${longestToolCalls.eligibleDurationCount} timed calls; ${longestToolCalls.rows.length} shown; ${longestToolCalls.belowThresholdDurationCount} below the 5s display threshold.`,
+    ...longestToolCalls.rows.map(
+      (row, index) =>
+        `- ${index + 1}. ${row.name} (${row.kind}, ${row.status}) — ${row.durationLabel}; target ${compactPath(row.filePath ?? row.inputSummary, input.workspaceRoot)}; result preview: ${compactText(row.preview)}`,
+    ),
+  ];
+
+  const largestResultLines = [
+    `- Count: ${largestToolResults.exactResultCount} exact non-read results; ${largestToolResults.rows.length} shown; total exact size ${largestToolResults.totalExactSizeLabel}; ${largestToolResults.unavailableResultCount} unavailable.`,
+    ...largestToolResults.rows.map(
+      (row, index) =>
+        `- ${index + 1}. ${row.name} (${row.kind}, ${row.status}) — ${row.sizeLabel}; target ${compactPath(row.filePath ?? row.inputSummary, input.workspaceRoot)}; result preview: ${compactText(row.preview)}`,
+    ),
+  ];
+
+  const failedLines = [
+    `- Count: ${input.aiSessionContext.failedToolCalls.length} failed tool calls; ${failedToolCalls.length} shown.`,
+    ...failedToolCalls.map(
+      (call, index) =>
+        `- ${index + 1}. ${call.name} — ${compactPath(call.filePath ?? call.summary, input.workspaceRoot)}; result preview: ${compactText(call.result)}`,
+    ),
+  ];
+
+  const largestReadLines = [
+    `- Count: ${largestFileReads.exactReadCount} exact non-context file reads; ${largestFileReads.rows.length} shown; total exact size ${largestFileReads.totalExactSizeLabel}; ${largestFileReads.unavailableReadCount} unavailable.`,
+    ...largestFileReads.rows.map(
+      (row, index) =>
+        `- ${index + 1}. ${compactPath(row.filePath, input.workspaceRoot)} — ${row.sizeLabel}; ${row.readCount} read${row.readCount === 1 ? "" : "s"}.`,
+    ),
+  ];
+
+  const contextLines = [
+    `- Count: ${input.aiSessionContext.contextLoads.length} context/Pivan files; ${contextLoads.length} shown; total size ${input.aiSessionContext.contextLoadTotalSize.label}.`,
+    ...contextLoads.map(
+      (load, index) =>
+        `- ${index + 1}. ${load.kind}: ${load.name} — ${compactPath(load.path, input.workspaceRoot)}; ${load.readCount} read${load.readCount === 1 ? "" : "s"}; ${load.size.label}.`,
+    ),
+  ];
+
+  const prompt = [
+    "You are a dedicated Pivan optimization-analysis session launched from Cockpit → General.",
+    "",
+    "Your job is to analyze the bounded current-session evidence below and decide whether exactly one actionable optimization task is justified.",
+    "",
+    "Rules:",
+    "- Treat the summarized General evidence as the main signal, then inspect the raw Pi session file when it is available. Full tool outputs are not embedded in these widgets; use the raw session data to enrich the thesis, validate examples, and strengthen root-cause analysis.",
+    "- Do not mine the raw transcript for unrelated optimization candidates. Prefer one concrete, correctly routed optimization candidate over a grab-bag. If multiple unrelated issues appear, pick the highest-impact one and mention the rest only as non-selected observations.",
+    "- Route Pivan GUI/source implementation findings to E0007-repohub-gui.",
+    "- Route shared Pivan harness/process/rules findings to E0001 policy, including the normal proposal/approval gate when required.",
+    "- If evidence is insufficient, ask a clarifying question or stop; do not invent a task.",
+    "- Do not implement optimizations inline in this analysis session. The outcome should be clarification or one well-scoped follow-up task.",
+    "",
+    hasUsefulEvidence
+      ? "The evidence packet is intentionally compact and bounded."
+      : "Evidence appears sparse; treat this as a clarification-only prompt unless the operator provides more context.",
+    "",
+    section("Session metrics", metricsLines),
+    "",
+    section("Longest tool calls", longestLines),
+    "",
+    section("Largest tool results", largestResultLines),
+    "",
+    section("Failed tool calls", failedLines),
+    "",
+    section("Largest files read", largestReadLines),
+    "",
+    section("Context/Pivan files read", contextLines),
+    "",
+    "Now decide: create or propose one routed optimization task only if the evidence justifies it; otherwise ask for the missing evidence or state that no task is justified.",
+  ].join("\n");
+
+  return { prompt, hasUsefulEvidence, evidenceCounts };
+}

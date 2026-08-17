@@ -89,12 +89,18 @@ export function CockpitGeneralWidgets({
   aiSessionContext,
   workspaceRoot,
   onOpenReadFile,
+  onAnalyzeOptimizations,
+  analyzeOptimizationsDisabled,
+  analyzeOptimizationsDisabledReason,
 }: {
   piRpcActivityLog: PiRpcActivityEntry[];
   piSessionStatusSnapshot: PiSessionStatusSnapshot;
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
   onOpenReadFile: (path: string) => void;
+  onAnalyzeOptimizations?: () => void;
+  analyzeOptimizationsDisabled?: boolean;
+  analyzeOptimizationsDisabledReason?: string | null;
 }) {
   const longestToolCalls = deriveLongestLastingToolCalls(piRpcActivityLog, 10);
   const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, 10);
@@ -118,7 +124,13 @@ export function CockpitGeneralWidgets({
 
   return (
     <div className="task-cockpit-general-stack" aria-label="General tab session overview">
-      <CockpitGeneralSessionStatusRow snapshot={piSessionStatusSnapshot} elapsed={sessionElapsed} />
+      <CockpitGeneralSessionStatusRow
+        snapshot={piSessionStatusSnapshot}
+        elapsed={sessionElapsed}
+        onAnalyzeOptimizations={onAnalyzeOptimizations}
+        analyzeOptimizationsDisabled={analyzeOptimizationsDisabled}
+        analyzeOptimizationsDisabledReason={analyzeOptimizationsDisabledReason}
+      />
       <div className="task-cockpit-general-grid" aria-label="General tab grouped session overview">
         <div
           className="task-cockpit-general-column task-cockpit-general-tools-column"

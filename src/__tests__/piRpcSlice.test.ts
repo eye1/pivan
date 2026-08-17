@@ -21,6 +21,7 @@ import {
   questionAnswered,
   userInputSent,
   initialPromptSent,
+  sessionPathUpdated,
   activityLoaded,
   activityHydrateRefsRestored,
   compactHydrationFailed,
@@ -849,6 +850,25 @@ describe("piRpcSlice — user input and activity clear", () => {
     expect(log).toHaveLength(2);
     expect(log[0]).toMatchObject({ type: "user-input", text: "next prompt" });
     expect(log[1]).toMatchObject({ type: "text", delta: "assistant answer" });
+  });
+
+  it("records an active session path without replacing loaded activity", () => {
+    let state = withSession({
+      s1: {
+        ...emptySession(),
+        activityLog: [{ type: "status", status: "connected", ts: 1 }],
+      },
+    });
+
+    state = reduce(
+      state,
+      sessionPathUpdated({ sessionId: "s1", sessionPath: "/tmp/pi-session.jsonl" }),
+    );
+
+    expect(state.sessions["s1"].activeSessionPath).toBe("/tmp/pi-session.jsonl");
+    expect(state.sessions["s1"].activityLog).toEqual([
+      { type: "status", status: "connected", ts: 1 },
+    ]);
   });
 
   it("does not append a duplicate final text entry when durable history already has the same assistant message", () => {

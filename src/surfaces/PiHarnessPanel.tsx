@@ -30,6 +30,7 @@ import {
   clearError,
   activityLoaded,
   activityHydrateRefsRestored,
+  sessionPathUpdated,
   compactHydrationFailed,
   compactHydrationReleased,
   compactHydrationStarted,
@@ -798,6 +799,7 @@ export function PiHarnessPanel({
           onSelect={(item) => {
             const s = item as (typeof resumeSessions)[0];
             setActiveSessionPath(s.path);
+            dispatch(sessionPathUpdated({ sessionId, sessionPath: s.path }));
             void loadSelectedResumeSessionState({
               dispatch,
               rpcSessionId: sessionId,

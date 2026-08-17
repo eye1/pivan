@@ -736,6 +736,16 @@ export const piRpcSlice = createSlice({
       });
     },
 
+    sessionPathUpdated(
+      state,
+      action: PayloadAction<{ sessionId: string; sessionPath: string | null }>,
+    ) {
+      const { sessionId: sid, sessionPath } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      session.activeSessionPath = sessionPath;
+    },
+
     activityLoaded(
       state,
       action: PayloadAction<{
@@ -918,6 +928,7 @@ export const {
   questionAnswered,
   userInputSent,
   initialPromptSent,
+  sessionPathUpdated,
   activityLoaded,
   activityHydrateRefsRestored,
   compactHydrationStarted,
