@@ -180,7 +180,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             pr_one = json.dumps({
                 "repository": "repohub-gui",
                 "number": 410,
-                "url": "https://github.com/spletnik/repohub-gui/pull/410",
+                "url": "https://github.com/example-org/repohub-gui/pull/410",
                 "state": "open",
                 "ci": "pending",
                 "taskLink": "checklist.md",
@@ -188,7 +188,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             pr_two = json.dumps({
                 "repository": "repohub-gui",
                 "number": 411,
-                "url": "https://github.com/spletnik/repohub-gui/pull/411",
+                "url": "https://github.com/example-org/repohub-gui/pull/411",
                 "state": "merged",
                 "ci": "passed",
                 "taskLink": None,

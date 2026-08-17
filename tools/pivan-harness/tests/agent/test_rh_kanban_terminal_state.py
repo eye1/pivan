@@ -107,7 +107,7 @@ def stale_t727_pr(*, state="MERGED", run_id=31367651782, branch="feature", head_
     item = {
         "number": 12,
         "state": state,
-        "url": "https://github.com/spletnik/repohub-gui/pull/12",
+        "url": "https://github.com/example-org/repohub-gui/pull/12",
         "headRefName": branch,
         "mergedAt": "2026-08-10T07:53:51Z" if state == "MERGED" else None,
         "mergeCommit": {"oid": "merge-sha"} if state == "MERGED" else None,
@@ -117,19 +117,19 @@ def stale_t727_pr(*, state="MERGED", run_id=31367651782, branch="feature", head_
                 "name": "Lint / Format / TS Build",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
-                "detailsUrl": f"https://github.com/spletnik/repohub-gui/actions/runs/{run_id}/job/100",
+                "detailsUrl": f"https://github.com/example-org/repohub-gui/actions/runs/{run_id}/job/100",
             },
             {
                 "name": "Frontend Tests (Vitest 1/2)",
                 "status": "IN_PROGRESS",
                 "conclusion": "",
-                "detailsUrl": f"https://github.com/spletnik/repohub-gui/actions/runs/{run_id}/job/101",
+                "detailsUrl": f"https://github.com/example-org/repohub-gui/actions/runs/{run_id}/job/101",
             },
             {
                 "name": "Frontend Tests (Vitest 2/2)",
                 "status": "IN_PROGRESS",
                 "conclusion": "",
-                "detailsUrl": f"https://github.com/spletnik/repohub-gui/actions/runs/{run_id}/job/102",
+                "detailsUrl": f"https://github.com/example-org/repohub-gui/actions/runs/{run_id}/job/102",
             },
         ],
     }
@@ -143,7 +143,7 @@ def run_history(
     run_id=31367651782,
     task_id="T999",
     epic_id="E0007",
-    owner="spletnik",
+    owner="example-org",
     repo="repohub-gui",
     branch="feature",
     head_sha=None,
@@ -156,7 +156,7 @@ def run_history(
         "branch": branch,
         "status": status,
         "conclusion": conclusion,
-        "requestIds": [f"{epic_id}-{task_id}-spletnik-repohub-gui-feature-abc123"],
+        "requestIds": [f"{epic_id}-{task_id}-example-org-repohub-gui-feature-abc123"],
         "epicId": epic_id,
         "taskId": task_id,
     }
@@ -254,7 +254,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 "deployTarget": None,
                 "pullRequests": [{
                     "number": 12,
-                    "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                    "url": "https://github.com/example-org/repohub-gui/pull/12",
                     "state": "merged",
                     "ci": "all checks passed",
                     "taskLink": "present",
@@ -272,7 +272,7 @@ class TestKanbanTerminalState(unittest.TestCase):
             "deployTarget": None,
             "pullRequests": [{
                 "number": 12,
-                "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                "url": "https://github.com/example-org/repohub-gui/pull/12",
                 "state": "open",
                 "ci": "pending",
                 "taskLink": "present",
@@ -308,7 +308,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 "deployTarget": None,
                 "pullRequests": [{
                     "number": 12,
-                    "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                    "url": "https://github.com/example-org/repohub-gui/pull/12",
                     "state": "merged",
                     "ci": "pending",
                     "taskLink": "present",
@@ -321,14 +321,14 @@ class TestKanbanTerminalState(unittest.TestCase):
                     "epicPath": "epics/E0007-repohub-gui",
                     "taskId": "T999",
                     "taskPath": "epics/E0007-repohub-gui/T999-fixture",
-                    "repository": {"label": "repohub-gui", "owner": "spletnik", "name": "repohub-gui"},
+                    "repository": {"label": "repohub-gui", "owner": "example-org", "name": "repohub-gui"},
                     "kind": "feature",
                     "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
                     "requiredChecks": ["Lint / Format / TS Build"],
                     "targetBranch": "feature",
                     "targetRef": "refs/heads/feature",
                     "requiredSha": "abc123",
-                    "pullRequest": {"number": 12, "url": "https://github.com/spletnik/repohub-gui/pull/12"},
+                    "pullRequest": {"number": 12, "url": "https://github.com/example-org/repohub-gui/pull/12"},
                     "registeredAt": "2026-07-22T11:00:00Z",
                     "state": "pending",
                     "lastObservation": None,
@@ -355,7 +355,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 "deployTarget": None,
                 "pullRequests": [{
                     "number": 12,
-                    "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                    "url": "https://github.com/example-org/repohub-gui/pull/12",
                     "state": "merged",
                     "ci": "failed",
                     "taskLink": "present",
@@ -495,14 +495,14 @@ class TestKanbanTerminalState(unittest.TestCase):
                         "epicPath": "epics/E0007-repohub-gui",
                         "taskId": "T999",
                         "taskPath": "epics/E0007-repohub-gui/T999-fixture",
-                        "repository": {"label": "repohub-gui", "owner": "spletnik", "name": "repohub-gui"},
+                        "repository": {"label": "repohub-gui", "owner": "example-org", "name": "repohub-gui"},
                         "kind": "feature",
                         "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
                         "requiredChecks": ["Lint / Format / TS Build"],
                         "targetBranch": "feature",
                         "targetRef": "refs/heads/feature",
                         "requiredSha": "abc123",
-                        "pullRequest": {"number": 12, "url": "https://github.com/spletnik/repohub-gui/pull/12"},
+                        "pullRequest": {"number": 12, "url": "https://github.com/example-org/repohub-gui/pull/12"},
                         "registeredAt": "2026-07-22T11:00:00Z",
                         "state": "pending",
                         "lastObservation": None,
@@ -533,7 +533,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     "deployTarget": None,
                     "pullRequests": [{
                         "number": 12,
-                        "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                        "url": "https://github.com/example-org/repohub-gui/pull/12",
                         "state": "merged",
                         "ci": "feature hosted CI pending as registered async hygiene",
                         "taskLink": "present",
@@ -544,10 +544,10 @@ class TestKanbanTerminalState(unittest.TestCase):
                     "at": "2026-08-11T13:39:07+02:00",
                     "fromLane": "Coding",
                     "toLane": "Review/PR",
-                    "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E0007-T999-spletnik-repohub-gui-feature-abc123.",
+                    "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E0007-T999-example-org-repohub-gui-feature-abc123.",
                 }],
             )
-            pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["Rust Tests"], head_ref_name="feature", url="https://github.com/spletnik/repohub-gui/pull/12")]
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["Rust Tests"], head_ref_name="feature", url="https://github.com/example-org/repohub-gui/pull/12")]
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
         self.assertEqual(result.outcome, "close-eligible")
         self.assertEqual(result.findings, [])
@@ -568,17 +568,17 @@ class TestKanbanTerminalState(unittest.TestCase):
                     "baseBranch": "main",
                     "featureBranch": "feature",
                     "deployTarget": None,
-                    "pullRequests": [{"number": 12, "url": "https://github.com/spletnik/repohub-gui/pull/12", "state": "merged", "ci": "pending", "taskLink": "present"}],
+                    "pullRequests": [{"number": 12, "url": "https://github.com/example-org/repohub-gui/pull/12", "state": "merged", "ci": "pending", "taskLink": "present"}],
                 }],
                 remote_ci={"activeRequests": [], "runHistory": []},
                 transitions=[{
                     "at": "2026-08-11T13:39:07+02:00",
                     "fromLane": "Coding",
                     "toLane": "Review/PR",
-                    "reason": "PR #12 opened for branch other-feature; task-pr registered feature remote CI request E0007-T998-spletnik-repohub-gui-feature-abc123.",
+                    "reason": "PR #12 opened for branch other-feature; task-pr registered feature remote CI request E0007-T998-example-org-repohub-gui-feature-abc123.",
                 }],
             )
-            pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["Rust Tests"], head_ref_name="feature", url="https://github.com/spletnik/repohub-gui/pull/12")]
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["Rust Tests"], head_ref_name="feature", url="https://github.com/example-org/repohub-gui/pull/12")]
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
         self.assertEqual(result.outcome, "needs-operator")
         self.assertTrue(any("pending checks" in f.message for f in result.findings))
@@ -620,7 +620,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     "deployTarget": None,
                     "pullRequests": [{
                         "number": 641,
-                        "url": "https://github.com/spletnik/repohub-gui/pull/641",
+                        "url": "https://github.com/example-org/repohub-gui/pull/641",
                         "state": "merged",
                         "ci": "hosted Rust checks pending as registered asynchronous remote CI hygiene",
                         "taskLink": task_link,
@@ -634,7 +634,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 merged=True,
                 checks_pending=["Rust Clippy", "Rust Build", "Rust Tests"],
                 head_ref_name="t757-harden-rust-workspace-root-test-isolation",
-                url="https://github.com/spletnik/repohub-gui/pull/641",
+                url="https://github.com/example-org/repohub-gui/pull/641",
             )]
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
         self.assertEqual(result.outcome, "close-eligible")
@@ -658,7 +658,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     "deployTarget": None,
                     "pullRequests": [{
                         "number": 641,
-                        "url": "https://github.com/spletnik/repohub-gui/pull/641",
+                        "url": "https://github.com/example-org/repohub-gui/pull/641",
                         "state": "merged",
                         "ci": "hosted Rust checks pending as registered asynchronous remote CI hygiene",
                         "taskLink": "included in PR body",
@@ -672,7 +672,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 merged=True,
                 checks_pending=["Rust Tests"],
                 head_ref_name="t757-harden-rust-workspace-root-test-isolation",
-                url="https://github.com/spletnik/repohub-gui/pull/641",
+                url="https://github.com/example-org/repohub-gui/pull/641",
             )]
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
         self.assertEqual(result.outcome, "close-eligible")
@@ -696,7 +696,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     "deployTarget": None,
                     "pullRequests": [{
                         "number": 641,
-                        "url": "https://github.com/spletnik/repohub-gui/pull/641",
+                        "url": "https://github.com/example-org/repohub-gui/pull/641",
                         "state": "merged",
                         "ci": "hosted Rust checks pending as registered asynchronous remote CI hygiene",
                         "taskLink": "present",
@@ -710,7 +710,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 merged=True,
                 checks_pending=["Rust Tests"],
                 head_ref_name="t757-harden-rust-workspace-root-test-isolation",
-                url="https://github.com/spletnik/repohub-gui/pull/641",
+                url="https://github.com/example-org/repohub-gui/pull/641",
             )]
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
         self.assertEqual(result.outcome, "needs-operator")
@@ -806,7 +806,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     "deployTarget": None,
                     "pullRequests": [{
                         "number": 12,
-                        "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                        "url": "https://github.com/example-org/repohub-gui/pull/12",
                         "state": "merged",
                         "ci": "feature CI succeeded",
                         "taskLink": "present",

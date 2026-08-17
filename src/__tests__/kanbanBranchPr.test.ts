@@ -28,7 +28,7 @@ const repository = {
   pullRequests: [
     {
       number: 5,
-      url: "https://github.com/spletnik/repohub-gui/pull/5",
+      url: "https://github.com/example-org/repohub-gui/pull/5",
       state: "clean",
       ci: "green",
       taskLink: "epics/E0007/T145-branch-pr/checklist.md",
@@ -74,7 +74,7 @@ describe("kanban branch/PR snapshots", () => {
     );
 
     expect(snapshot.repoLabel).toBe("repohub-gui");
-    expect(snapshot.prHref).toBe("https://github.com/spletnik/repohub-gui/pull/5");
+    expect(snapshot.prHref).toBe("https://github.com/example-org/repohub-gui/pull/5");
     expect(snapshot.prNumberLabel).toBe("#5");
     expect(snapshot.prStateLabel).toBe("clean");
     expect(snapshot.prCiLabel).toBe("green");
@@ -101,14 +101,14 @@ describe("kanban branch/PR snapshots", () => {
             pullRequests: [
               {
                 number: 120,
-                url: "https://github.com/spletnik/pivan-workspace/pull/120",
+                url: "https://github.com/example-org/pivan-workspace/pull/120",
                 state: "open",
                 ci: "pending",
                 taskLink: "epics/E0007/T145/checklist.md",
               },
               {
                 number: 121,
-                url: "https://github.com/spletnik/pivan-workspace/pull/121",
+                url: "https://github.com/example-org/pivan-workspace/pull/121",
                 state: "merged",
                 ci: "passed",
                 taskLink: null,

@@ -791,7 +791,7 @@ mod tests {
                 "deployTarget": null,
                 "pullRequests": [{
                     "number": 120,
-                    "url": "https://github.com/spletnik/pivan-workspace/pull/120",
+                    "url": "https://github.com/example-org/pivan-workspace/pull/120",
                     "state": "open",
                     "ci": "pending",
                     "taskLink": "epics/E0007/T542/checklist.md"
@@ -805,14 +805,14 @@ mod tests {
                 "pullRequests": [
                     {
                         "number": 410,
-                        "url": "https://github.com/spletnik/repohub-gui/pull/410",
+                        "url": "https://github.com/example-org/repohub-gui/pull/410",
                         "state": "open",
                         "ci": "passed",
                         "taskLink": "epics/E0007/T542/checklist.md"
                     },
                     {
                         "number": 411,
-                        "url": "https://github.com/spletnik/repohub-gui/pull/411",
+                        "url": "https://github.com/example-org/repohub-gui/pull/411",
                         "state": "merged",
                         "ci": "passed",
                         "taskLink": null
@@ -830,7 +830,7 @@ mod tests {
         assert_eq!(metadata.repositories[1].pull_requests[0].number, Some(410));
         assert_eq!(
             metadata.repositories[1].pull_requests[0].url.as_deref(),
-            Some("https://github.com/spletnik/repohub-gui/pull/410")
+            Some("https://github.com/example-org/repohub-gui/pull/410")
         );
         assert_eq!(
             metadata.scheduler.as_ref().unwrap().pause_requested,
@@ -854,22 +854,22 @@ mod tests {
             "runHistory": [{
                 "runId": 29922158119_u64,
                 "attempt": null,
-                "runUrl": "https://github.com/spletnik/repohub-gui/actions/runs/29922158119",
-                "repository": {"label": null, "owner": "spletnik", "name": "repohub-gui"},
+                "runUrl": "https://github.com/example-org/repohub-gui/actions/runs/29922158119",
+                "repository": {"label": null, "owner": "example-org", "name": "repohub-gui"},
                 "workflow": {"name": "CI", "path": null, "id": null},
                 "branch": "main",
                 "headSha": "1277ede51175e94d87ad10ca95aec2a1c599ff88",
                 "status": "completed",
                 "conclusion": "success",
                 "observedAt": "2026-07-22T13:09:16Z",
-                "requestIds": ["E0007-T684-spletnik-repohub-gui-base-bb17f70a7ac4b53a"],
+                "requestIds": ["E0007-T684-example-org-repohub-gui-base-bb17f70a7ac4b53a"],
                 "epicId": "E0007",
                 "taskId": "T684",
                 "checks": [{
                     "name": "Classify changed paths",
                     "status": "completed",
                     "conclusion": "success",
-                    "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/29922158119/job/88930064053"
+                    "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/29922158119/job/88930064053"
                 }]
             }]
         });
@@ -889,19 +889,19 @@ mod tests {
             serde_json::from_str(&canonical_kanban(serde_json::json!([]))).unwrap();
         value["remoteCi"] = serde_json::json!({
             "activeRequests": [{
-                "requestId": "E0007-T687-spletnik-repohub-gui-feature-abc123",
+                "requestId": "E0007-T687-example-org-repohub-gui-feature-abc123",
                 "epicId": "E0007",
                 "epicPath": "epics/E0007-repohub-gui",
                 "taskId": "T687",
                 "taskPath": "epics/E0007-repohub-gui/T687-accept-remote-ci-backend-kanban-metadata",
-                "repository": {"label": null, "owner": "spletnik", "name": "repohub-gui"},
+                "repository": {"label": null, "owner": "example-org", "name": "repohub-gui"},
                 "kind": "feature",
                 "workflow": {"name": "CI", "path": null, "id": null},
                 "requiredChecks": ["Rust Tests"],
                 "targetBranch": "main",
                 "targetRef": "refs/heads/t687-accept-remote-ci-backend-kanban-metadata",
                 "requiredSha": "533bd63c5e1b7d3a9f8c0b2a4d6e8f0011223344",
-                "pullRequest": {"number": 567, "url": "https://github.com/spletnik/repohub-gui/pull/567"},
+                "pullRequest": {"number": 567, "url": "https://github.com/example-org/repohub-gui/pull/567"},
                 "registeredAt": "2026-07-22T15:50:00Z",
                 "state": "pending",
                 "lastObservation": {
@@ -942,7 +942,7 @@ mod tests {
                 "runId": null,
                 "attempt": null,
                 "runUrl": null,
-                "repository": {"label": null, "owner": "spletnik", "name": "repohub-gui"},
+                "repository": {"label": null, "owner": "example-org", "name": "repohub-gui"},
                 "workflow": {"name": "CI", "path": null, "id": null},
                 "branch": null,
                 "headSha": null,
@@ -975,7 +975,7 @@ mod tests {
                 "deployTarget": null,
                 "pullRequests": [{
                     "number": 521,
-                    "url": "https://github.com/spletnik/repohub-gui/pull/521",
+                    "url": "https://github.com/example-org/repohub-gui/pull/521",
                     "state": "MERGED",
                     "ci": "passed",
                     "taskLink": "epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md"
@@ -988,7 +988,7 @@ mod tests {
                 "deployTarget": null,
                 "pullRequests": [{
                     "number": 157,
-                    "url": "https://github.com/spletnik/km-repo-tasks/pull/157",
+                    "url": "https://github.com/example-org/km-repo-tasks/pull/157",
                     "state": "MERGED",
                     "ci": "none",
                     "taskLink": "epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md"

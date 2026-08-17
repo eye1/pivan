@@ -874,7 +874,7 @@ describe("piRpcSlice — user input and activity clear", () => {
   it("does not append a duplicate final text entry when durable history already has the same assistant message", () => {
     const terminalHandoff = [
       "Terminal handoff",
-      "PR: https://github.com/spletnik/repohub-gui/pull/667",
+      "PR: https://github.com/example-org/repohub-gui/pull/667",
       "Validation: local-full passed",
       "Next action: close eligible",
     ].join("\n");

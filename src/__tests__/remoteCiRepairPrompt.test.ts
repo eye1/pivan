@@ -23,19 +23,19 @@ describe("remote CI repair prompt", () => {
         epicPath: "epics/E0007-repohub-gui",
         taskId: "T679",
         taskPath: "epics/E0007-repohub-gui/T679-async-task-linked-remote-ci-hygiene",
-        repository: { label: "repohub-gui", owner: "spletnik", name: "repohub-gui" },
+        repository: { label: "repohub-gui", owner: "example-org", name: "repohub-gui" },
         kind: "base",
         workflow: { name: "CI", path: ".github/workflows/ci.yaml", id: null },
         requiredChecks: ["Rust Tests"],
         targetBranch: "main",
         targetRef: "refs/heads/main",
         requiredSha: "abc123",
-        pullRequest: { number: 679, url: "https://github.com/spletnik/repohub-gui/pull/679" },
+        pullRequest: { number: 679, url: "https://github.com/example-org/repohub-gui/pull/679" },
         registeredAt: "2026-07-22T11:00:00Z",
         state: "failed",
         lastObservation: {
           runId: 42,
-          runUrl: "https://github.com/spletnik/repohub-gui/actions/runs/42",
+          runUrl: "https://github.com/example-org/repohub-gui/actions/runs/42",
           branch: "main",
           headSha: "def456",
           status: "completed",
@@ -48,7 +48,7 @@ describe("remote CI repair prompt", () => {
     });
 
     expect(prompt).toContain("T679");
-    expect(prompt).toContain("spletnik/repohub-gui");
+    expect(prompt).toContain("example-org/repohub-gui");
     expect(prompt).toContain("refs/heads/main");
     expect(prompt).toContain("Rust Tests failed");
     expect(prompt).toContain(

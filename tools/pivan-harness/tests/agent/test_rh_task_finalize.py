@@ -261,11 +261,11 @@ class TestTaskFinalize(unittest.TestCase):
             "activeRequests": [],
             "runHistory": [{
                 "runId": 31367651782,
-                "repository": {"owner": "spletnik", "name": "repohub-gui"},
+                "repository": {"owner": "example-org", "name": "repohub-gui"},
                 "branch": "feature",
                 "status": "completed",
                 "conclusion": "success",
-                "requestIds": ["E9999-T999-spletnik-repohub-gui-feature-abc123"],
+                "requestIds": ["E9999-T999-example-org-repohub-gui-feature-abc123"],
                 "epicId": "E9999",
                 "taskId": "T999",
             }],
@@ -281,7 +281,7 @@ class TestTaskFinalize(unittest.TestCase):
                 "deployTarget": None,
                 "pullRequests": [{
                     "number": 12,
-                    "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                    "url": "https://github.com/example-org/repohub-gui/pull/12",
                     "state": "merged",
                     "ci": "feature CI succeeded",
                     "taskLink": "present",
@@ -294,13 +294,13 @@ class TestTaskFinalize(unittest.TestCase):
         pr_json.write_text(json.dumps({
             "number": 12,
             "state": "MERGED",
-            "url": "https://github.com/spletnik/repohub-gui/pull/12",
+            "url": "https://github.com/example-org/repohub-gui/pull/12",
             "headRefName": "feature",
             "mergedAt": "2026-08-10T07:53:51Z",
             "mergeCommit": {"oid": "merge-sha"},
             "statusCheckRollup": [
-                {"name": "Frontend Tests (Vitest 1/2)", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/101"},
-                {"name": "Frontend Tests (Vitest 2/2)", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/102"},
+                {"name": "Frontend Tests (Vitest 1/2)", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/101"},
+                {"name": "Frontend Tests (Vitest 2/2)", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/102"},
             ],
         }) + "\n")
         original_register = mod.register_base_remote_ci
@@ -329,7 +329,7 @@ class TestTaskFinalize(unittest.TestCase):
                 "deployTarget": None,
                 "pullRequests": [{
                     "number": 12,
-                    "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                    "url": "https://github.com/example-org/repohub-gui/pull/12",
                     "state": "merged",
                     "ci": "feature hosted CI pending as registered async hygiene",
                     "taskLink": "included in PR body",
@@ -342,13 +342,13 @@ class TestTaskFinalize(unittest.TestCase):
         pr_json.write_text(json.dumps({
             "number": 12,
             "state": "MERGED",
-            "url": "https://github.com/spletnik/repohub-gui/pull/12",
+            "url": "https://github.com/example-org/repohub-gui/pull/12",
             "headRefName": "feature",
             "mergedAt": "2026-08-10T07:53:51Z",
             "mergeCommit": {"oid": "merge-sha"},
             "statusCheckRollup": [
-                {"name": "Rust Clippy", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/101"},
-                {"name": "Rust Build", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/102"},
+                {"name": "Rust Clippy", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/101"},
+                {"name": "Rust Build", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/102"},
             ],
         }) + "\n")
         original_register = mod.register_base_remote_ci
@@ -377,7 +377,7 @@ class TestTaskFinalize(unittest.TestCase):
                 "deployTarget": None,
                 "pullRequests": [{
                     "number": 12,
-                    "url": "https://github.com/spletnik/repohub-gui/pull/12",
+                    "url": "https://github.com/example-org/repohub-gui/pull/12",
                     "state": "merged",
                     "ci": "feature hosted CI pending as registered async hygiene",
                     "taskLink": "present",
@@ -388,7 +388,7 @@ class TestTaskFinalize(unittest.TestCase):
                 "at": "2026-08-11T13:39:07+02:00",
                 "fromLane": "Coding",
                 "toLane": "Review/PR",
-                "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E9999-T999-spletnik-repohub-gui-feature-abc123.",
+                "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E9999-T999-example-org-repohub-gui-feature-abc123.",
             }],
         )
         pr_json = v1 / "tmp" / "pr-12-pending.json"
@@ -396,13 +396,13 @@ class TestTaskFinalize(unittest.TestCase):
         pr_json.write_text(json.dumps({
             "number": 12,
             "state": "MERGED",
-            "url": "https://github.com/spletnik/repohub-gui/pull/12",
+            "url": "https://github.com/example-org/repohub-gui/pull/12",
             "headRefName": "feature",
             "mergedAt": "2026-08-10T07:53:51Z",
             "mergeCommit": {"oid": "merge-sha"},
             "statusCheckRollup": [
-                {"name": "Rust Clippy", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/101"},
-                {"name": "Rust Build", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/spletnik/repohub-gui/actions/runs/31367651782/job/102"},
+                {"name": "Rust Clippy", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/101"},
+                {"name": "Rust Build", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/102"},
             ],
         }) + "\n")
         original_register = mod.register_base_remote_ci
