@@ -42,7 +42,7 @@ For routine patch releases, use `scripts/release_full.py` to automate the repeti
 # Non-mutating readiness snapshot before or after a cut.
 python3 scripts/release_full.py status \
   --version 0.1.7 \
-  --repo spletnik/repohub-gui \
+  --repo eye1/pivan \
   --summary-json tmp/release-status-0.1.7.json
 
 # From a task-scoped release worktree after choosing the version.
@@ -61,7 +61,7 @@ python3 scripts/release_full.py release-body \
 # authorized publication gates.
 python3 scripts/release_full.py publish \
   --version 0.1.7 \
-  --repo spletnik/repohub-gui \
+  --repo eye1/pivan \
   --sign "Developer ID Application: Example (TEAMID)" \
   --sign-installer "Developer ID Installer: Example (TEAMID)" \
   --signing-status "- App signed with Developer ID Application identity.\n- Installer signed with Developer ID Installer identity.\n- Not notarized; macOS may require an explicit trust decision." \
@@ -181,7 +181,7 @@ When the operator approves GitHub release publication, standardize the public un
    - app signing, installer signing, and notarization status, or an explicit trust exception if notarization was not performed,
    - prerequisite log path `/var/log/pivan-prerequisites.log` and the post-install readiness/auth/model/workspace recheck boundary.
 4. Public no-warning distribution requires Developer ID Application signing, Developer ID Installer signing, and Apple notarization/stapling. Do not imply Apple Development/local signatures are sufficient for broad distribution.
-5. After publishing, verify `https://github.com/OWNER/repohub-gui/releases/latest` resolves to the new release and that the release asset metadata digest matches the recorded checksum when GitHub exposes it. Use `python3 scripts/release_full.py status --version <version> --repo <owner/repo> --json` to capture tag, release, asset, package, and signing-identity state in one summary.
+5. After publishing, verify `https://github.com/eye1/pivan/releases/latest` resolves to the new release and that the release asset metadata digest matches the recorded checksum when GitHub exposes it. Use `python3 scripts/release_full.py status --version <version> --repo <owner/repo> --json` to capture tag, release, asset, package, and signing-identity state in one summary.
 
 If any gate is not performed, leave the exact handoff state in the task checklist/trace (merged PR, version, commit SHA, validation, smoke evidence, PKG path/checksum if built, signing/notarization status, and the next operator action).
 

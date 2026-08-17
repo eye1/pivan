@@ -99,8 +99,8 @@ function renderAboutDialog() {
       epics: [],
       repos: [
         {
-          name: "repohub-gui",
-          path: "/application support/repositories/repohub-gui",
+          name: "pivan",
+          path: "/application support/repositories/pivan",
           isGitRepo: true,
         },
       ],
@@ -137,7 +137,7 @@ describe("AboutDialog", () => {
     expect(screen.queryByText("npm role")).toBeNull();
     expect(screen.queryByText(/npm is not required at runtime/)).toBeNull();
     expect(screen.getByText("/ws")).toBeTruthy();
-    expect(screen.getByText("/application support/repositories/repohub-gui")).toBeTruthy();
+    expect(screen.getByText("/application support/repositories/pivan")).toBeTruthy();
     expect(screen.getByText("macos/aarch64 · pid 1234")).toBeTruthy();
   });
 
@@ -228,7 +228,7 @@ describe("AboutDialog", () => {
           outputSummary:
             "checked 8 template-owned harness file(s); changed: AGENTS.md; 2 workspace-side extra file(s) ignored as informational; sample: local.md",
           remediationCommand: "Update the workspace harness files from the current scaffold",
-          docsUrl: "https://github.com/OWNER/repohub-gui#new-machine-install-with-pivan-workspace",
+          docsUrl: "https://github.com/eye1/pivan#new-machine-install-with-pivan-workspace",
         },
       ],
     });
@@ -283,7 +283,7 @@ describe("AboutDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Release notes" }));
 
     expect(mockOpenWorkspacePath).toHaveBeenCalledWith(
-      "/application support/repositories/repohub-gui/RELEASE_NOTES.md",
+      "/application support/repositories/pivan/RELEASE_NOTES.md",
     );
   });
 

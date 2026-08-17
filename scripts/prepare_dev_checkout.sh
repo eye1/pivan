@@ -60,7 +60,7 @@ info "Repo root: $ROOT_DIR"
 PRIMARY_REPO=${PIVAN_PRIMARY_REPO_PATH:-}
 if [ -z "$PRIMARY_REPO" ]; then
   REPOSITORY_PATH_RESOLVER="$ROOT_DIR/tools/pivan-harness/runtime/repository_paths.py"
-  PRIMARY_REPO=$(python3 "$REPOSITORY_PATH_RESOLVER" resolve --repo repohub-gui)
+  PRIMARY_REPO=$(python3 "$REPOSITORY_PATH_RESOLVER" resolve --repo pivan)
 fi
 if [ -n "$PRIMARY_REPO" ]; then
   if [ "$ROOT_DIR" = "$PRIMARY_REPO" ]; then

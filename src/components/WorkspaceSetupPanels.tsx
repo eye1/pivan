@@ -4,7 +4,7 @@ import type { WorkspaceSetupFlow } from "../hooks/useWorkspaceSetupFlow";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 
 const UNIFIED_INSTALLER_DOCS_URL =
-  "https://github.com/OWNER/repohub-gui#new-machine-install-with-pivan-workspace";
+  "https://github.com/eye1/pivan#new-machine-install-with-pivan-workspace";
 
 type StartupReadinessBannerProps = {
   flow: WorkspaceSetupFlow;

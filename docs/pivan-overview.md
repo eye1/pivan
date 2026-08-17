@@ -7,8 +7,8 @@ This is the required E0007 pre-read for Pivan tasks. It is intentionally short: 
 1. Read the active task's `checklist.md`, `plan.md`, and latest `trace.md` before editing.
 2. For repo changes, use the installed all-repository helper and record the printed branch/base/worktree facts. New worktrees default to the app-owned Application Support root and are marked with `.metadata_never_index` before content; legacy roots are migration-only audit inputs:
    ```bash
-   pivan-harness task-worktree --repo repohub-gui --branch e0007-t123-task-slug
-   cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-task-slug"
+   pivan-harness task-worktree --repo pivan --branch e0007-t123-task-slug
+   cd "$HOME/Library/Application Support/com.pivan.app/worktrees/pivan/e0007-t123-task-slug"
    scripts/prepare_dev_checkout.sh
    ```
    `pivan-harness task-worktree` owns Git worktree creation and lifecycle. The repository-local preparation script only installs/checks Pivan development dependencies in the selected checkout.

@@ -536,7 +536,7 @@ describe("WorkspaceSetupWizard", () => {
     expect(await screen.findByText("Install Pivan.pkg")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open installer docs" }));
     expect(mockOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/OWNER/repohub-gui#new-machine-install-with-pivan-workspace",
+      "https://github.com/eye1/pivan#new-machine-install-with-pivan-workspace",
     );
   });
 

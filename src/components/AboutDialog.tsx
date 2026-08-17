@@ -96,8 +96,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const diffRecordIds = useAppSelector((s) => s.diffRecords.order);
   const diffSessionIndex = useAppSelector((s) => s.diffRecords.bySessionId);
   const openTabs = useAppSelector(selectOpenTabs);
-  const repoPath =
-    workspaceSummary?.repos.find((repo) => repo.name === "repohub-gui")?.path ?? null;
+  const repoPath = workspaceSummary?.repos.find((repo) => repo.name === "pivan")?.path ?? null;
 
   useEffect(() => {
     let cancelled = false;

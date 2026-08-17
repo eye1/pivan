@@ -6,13 +6,13 @@
 set -u
 
 ROOT_DIR="${PIVAN_WORKSPACE_ROOT:-$(pwd -P)}"
-GUI_REMOTE="${PIVAN_GUI_REMOTE:-git@github.com:OWNER/repohub-gui.git}"
+GUI_REMOTE="${PIVAN_GUI_REMOTE:-git@github.com:eye1/pivan.git}"
 RUNTIME_ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 REPOSITORY_PATH_RESOLVER="$RUNTIME_ROOT/repository_paths.py"
 if [ -n "${PIVAN_GUI_PATH:-}" ]; then
   GUI_PATH="$PIVAN_GUI_PATH"
 else
-  GUI_PATH=$(python3 "$REPOSITORY_PATH_RESOLVER" resolve --repo repohub-gui) || exit 1
+  GUI_PATH=$(python3 "$REPOSITORY_PATH_RESOLVER" resolve --repo pivan) || exit 1
 fi
 APP_PATH="${PIVAN_PROD_APP_PATH:-$HOME/Applications/Pivan.app}"
 GUI_DEV=0
@@ -29,14 +29,14 @@ Usage: pivan-harness bootstrap [options]
 Default: operator profile (lightweight)
   - checks the pivan-workspace harness workspace
   - checks Git, pi, optional gh, and the installed Pivan.app path
-  - does NOT require the repohub-gui source repo, Node/npm, Rust/Cargo, Tauri,
+  - does NOT require the pivan source repo, Node/npm, Rust/Cargo, Tauri,
     or Xcode build tooling
 
 GUI contributor/source-build profile is opt-in.
 
 Options:
   --gui-dev             Also check Pivan source/build prerequisites
-  --clone-gui           Clone repohub-gui into the canonical repositories root if missing (implies --gui-dev)
+  --clone-gui           Clone pivan into the canonical repositories root if missing (implies --gui-dev)
   --install-gui-deps    Run npm ci in the GUI repo (implies --gui-dev)
   --install-prod        Build/install production app from GUI source (implies --gui-dev)
   --no-sign             With --install-prod, skip codesigning
@@ -50,7 +50,7 @@ Environment:
   PIVAN_REPOSITORIES_ROOT     Canonical primary-clone root override
   PIVAN_GUI_PATH              Same as --gui-path; overrides the canonical root for this repo
   PIVAN_GUI_REMOTE            Same as --gui-remote
-  PIVAN_CODESIGN_IDENTITY     Passed through to repohub-gui/install-prod.sh
+  PIVAN_CODESIGN_IDENTITY     Passed through to pivan/install-prod.sh
 USAGE
 }
 
