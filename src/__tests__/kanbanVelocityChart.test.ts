@@ -41,6 +41,25 @@ function chartWorkspace() {
   });
 }
 
+function atThresholdWorkspace() {
+  return makeWorkspaceSummary({
+    epics: [
+      makeEpicSummary({
+        id: "E0007",
+        slug: "repohub-gui",
+        tasks: Array.from({ length: 5 }, (_, index) =>
+          makeTaskSummary({
+            id: `T10${index}`,
+            statusText: "✅ Done",
+            createdDate: `2026-07-20T0${index}:00:00Z`,
+            completedAt: `2026-07-21T0${index}:00:00Z`,
+          }),
+        ),
+      }),
+    ],
+  });
+}
+
 function xAxisData(option: EChartsOption): string[] {
   const axis = Array.isArray(option.xAxis) ? option.xAxis[0] : option.xAxis;
   return (((axis ?? {}) as { data?: string[] }).data ?? []) as string[];
@@ -132,14 +151,53 @@ describe("kanban velocity chart options", () => {
           connectNulls: false,
           data: expect.arrayContaining([
             expect.objectContaining({
-              value: 24,
-              leadTime: expect.objectContaining({ medianMs: 86400000 }),
+              value: null,
+              leadTime: expect.objectContaining({ medianMs: 86400000, includedCount: 1 }),
             }),
             expect.objectContaining({
               value: null,
               leadTime: expect.objectContaining({ includedCount: 0 }),
             }),
           ]),
+        }),
+      ]),
+    );
+  });
+
+  it("plots at-threshold bucket medians while low-sample buckets do not scale the lead-time axis", () => {
+    const belowFloor = buildKanbanVelocityChartOption(
+      deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0)),
+    );
+    const belowFloorSeries = Array.isArray(belowFloor.series)
+      ? belowFloor.series
+      : [belowFloor.series];
+    const belowFloorLine = belowFloorSeries.find(
+      (series) => (series as { name?: string })?.name === "Median lead time",
+    ) as {
+      data?: Array<{ value?: number | null }>;
+    };
+    const [, belowFloorLeadAxis] = yAxes(belowFloor) as Array<{ max?: number }>;
+
+    expect(belowFloorLine.data?.some((point) => point.value !== null)).toBe(false);
+    expect(belowFloorLeadAxis?.max).toBe(1);
+
+    const atThreshold = buildKanbanVelocityChartOption(
+      deriveKanbanVelocity(atThresholdWorkspace(), "daily", new Date(2026, 6, 21, 12, 0)),
+    );
+    const atThresholdSeries = Array.isArray(atThreshold.series)
+      ? atThreshold.series
+      : [atThreshold.series];
+    const atThresholdLine = atThresholdSeries.find(
+      (series) => (series as { name?: string })?.name === "Median lead time",
+    ) as {
+      data?: Array<{ value?: number | null }>;
+    };
+
+    expect(atThresholdLine.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          value: 24,
+          leadTime: expect.objectContaining({ includedCount: 5, medianMs: 86400000 }),
         }),
       ]),
     );
@@ -180,10 +238,22 @@ describe("kanban velocity chart options", () => {
         {
           axisValueLabel: "Jul 21",
           seriesName: "Median lead time",
-          data: { value: 24, leadTime: { medianMs: 86400000, includedCount: 1, excludedCount: 1 } },
+          data: {
+            value: null,
+            leadTime: { medianMs: 86400000, includedCount: 1, excludedCount: 1 },
+          },
         },
       ]),
-    ).toContain("Median lead time: 1440 min (1 sample, 1 excluded)");
+    ).toContain("Median lead time: unavailable — fewer than 5 samples (1 sample, 1 excluded)");
+    expect(
+      tooltip.formatter?.([
+        {
+          axisValueLabel: "Jul 21",
+          seriesName: "Median lead time",
+          data: { value: 24, leadTime: { medianMs: 86400000, includedCount: 5, excludedCount: 1 } },
+        },
+      ]),
+    ).toContain("Median lead time: 1440 min (5 samples, 1 excluded)");
     expect(
       tooltip.formatter?.([
         {

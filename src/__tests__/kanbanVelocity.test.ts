@@ -256,7 +256,39 @@ describe("deriveKanbanVelocity", () => {
     });
     expect(model.leadTime).toEqual(bucket.leadTime);
     expect(describeVelocityBucket(bucket)).toContain(
-      "median lead time 1800 min (3 samples, 1 sample excluded)",
+      "median lead time unavailable — fewer than 5 samples (3 samples, 1 sample excluded)",
+    );
+    expect(describeVelocityBucket(bucket)).not.toContain("median lead time 1800 min");
+  });
+
+  it("displays bucket median lead time once the bucket has five eligible samples", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          id: "E0007",
+          tasks: Array.from({ length: 5 }, (_, index) =>
+            makeTaskSummary({
+              id: `T00${index + 1}`,
+              statusText: "✅ Done",
+              createdDate: `2026-07-20T0${index}:00:00Z`,
+              completedAt: `2026-07-21T0${index}:00:00Z`,
+            }),
+          ),
+        }),
+      ],
+    });
+
+    const model = deriveKanbanVelocity(workspace, "daily", new Date(2026, 6, 21, 18, 0));
+    const bucket = model.buckets[model.buckets.length - 1]!;
+
+    expect(bucket.total).toBe(5);
+    expect(bucket.leadTime).toEqual({
+      medianMs: DAY_MS,
+      includedCount: 5,
+      excludedCount: 0,
+    });
+    expect(describeVelocityBucket(bucket)).toContain(
+      "median lead time 1440 min (5 samples, 0 samples excluded)",
     );
   });
 

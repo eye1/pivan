@@ -94,7 +94,34 @@ describe("KanbanVelocityDialog", () => {
     );
     expect(
       screen.getByRole("button", {
-        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*median lead time 1080 min \(2 samples, 0 samples excluded\)/,
+        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*median lead time unavailable — fewer than 5 samples \(2 samples, 0 samples excluded\)/,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("renders bucket median details at the five-sample display floor", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          id: "E0007",
+          slug: "repohub-gui",
+          tasks: Array.from({ length: 5 }, (_, index) =>
+            makeTaskSummary({
+              id: `T10${index}`,
+              statusText: "✅ Done",
+              createdDate: `2026-07-20T0${index}:00:00Z`,
+              completedAt: `2026-07-21T0${index}:00:00Z`,
+            }),
+          ),
+        }),
+      ],
+    });
+
+    render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+
+    expect(
+      screen.getByRole("button", {
+        name: /5 tasks completed .* E0007 — repohub-gui 5.*median lead time 1440 min \(5 samples, 0 samples excluded\)/,
       }),
     ).toBeTruthy();
   });
@@ -112,7 +139,7 @@ describe("KanbanVelocityDialog", () => {
     ).toHaveAttribute("data-latest-bucket-key", "2026-07-20");
     expect(
       screen.getByRole("button", {
-        name: /3 tasks completed .* E0007 — repohub-gui 2, E0001 — harness-improvements 1.*median lead time 1440 min/,
+        name: /3 tasks completed .* E0007 — repohub-gui 2, E0001 — harness-improvements 1.*median lead time unavailable — fewer than 5 samples \(3 samples, 0 samples excluded\)/,
       }),
     ).toBeTruthy();
   });

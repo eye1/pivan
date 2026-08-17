@@ -4,6 +4,8 @@ export type KanbanVelocityMode = "daily" | "weekly";
 
 const MINUTE_MS = 60 * 1000;
 
+export const KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR = 5;
+
 type KanbanVelocitySegment = {
   epicId: string;
   epicLabel: string;
@@ -189,11 +191,24 @@ export function formatLeadTimeDuration(durationMs: number | null): string | null
   return `${Math.round(durationMs / MINUTE_MS)} min`;
 }
 
+export function getDisplayLeadTimeMedianMs(stats: KanbanLeadTimeStats): number | null {
+  if (stats.includedCount < KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR) return null;
+  return formatLeadTimeDuration(stats.medianMs) ? stats.medianMs : null;
+}
+
+export function hasInsufficientLeadTimeSamples(stats: KanbanLeadTimeStats): boolean {
+  return stats.includedCount > 0 && stats.includedCount < KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR;
+}
+
 function describeLeadTimeStats(stats: KanbanLeadTimeStats): string {
   const sampleLabel = stats.includedCount === 1 ? "sample" : "samples";
   const excludedLabel = stats.excludedCount === 1 ? "sample excluded" : "samples excluded";
-  const median = formatLeadTimeDuration(stats.medianMs);
+  const displayMedian = getDisplayLeadTimeMedianMs(stats);
+  const median = formatLeadTimeDuration(displayMedian);
   if (!median) {
+    if (hasInsufficientLeadTimeSamples(stats)) {
+      return `median lead time unavailable — fewer than ${KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR} samples (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
+    }
     return `median lead time unavailable (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
   }
   return `median lead time ${median} (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;

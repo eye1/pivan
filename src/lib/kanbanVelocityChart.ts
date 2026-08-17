@@ -1,6 +1,11 @@
 import type { EChartsOption } from "echarts";
 import type { KanbanLeadTimeStats, KanbanVelocityModel } from "./kanbanVelocity";
-import { formatLeadTimeDuration } from "./kanbanVelocity";
+import {
+  KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR,
+  formatLeadTimeDuration,
+  getDisplayLeadTimeMedianMs,
+  hasInsufficientLeadTimeSamples,
+} from "./kanbanVelocity";
 
 type KanbanVelocityTooltipParam = {
   axisValue?: string | number;
@@ -87,7 +92,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
   }
   const maxLeadTimeMs = Math.max(
     0,
-    ...model.buckets.map((bucket) => bucket.leadTime.medianMs ?? 0),
+    ...model.buckets.map((bucket) => getDisplayLeadTimeMedianMs(bucket.leadTime) ?? 0),
   );
 
   return {
@@ -172,10 +177,13 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
         smooth: false,
         lineStyle: { color: LEAD_TIME_LINE_COLOR, width: 2 },
         itemStyle: { color: LEAD_TIME_LINE_COLOR },
-        data: model.buckets.map((bucket) => ({
-          value: bucket.leadTime.medianMs === null ? null : bucket.leadTime.medianMs / HOUR_MS,
-          leadTime: bucket.leadTime,
-        })),
+        data: model.buckets.map((bucket) => {
+          const displayMedianMs = getDisplayLeadTimeMedianMs(bucket.leadTime);
+          return {
+            value: displayMedianMs === null ? null : displayMedianMs / HOUR_MS,
+            leadTime: bucket.leadTime,
+          };
+        }),
       },
     ],
   };
@@ -219,8 +227,12 @@ function formatTooltipLeadTime(stats: KanbanLeadTimeStats | null): string {
   if (!stats) return "Median lead time: unavailable (0 samples, 0 excluded)";
   const sampleLabel = stats.includedCount === 1 ? "sample" : "samples";
   const excludedLabel = stats.excludedCount === 1 ? "excluded" : "excluded";
-  const median = formatLeadTimeDuration(stats.medianMs);
+  const displayMedian = getDisplayLeadTimeMedianMs(stats);
+  const median = formatLeadTimeDuration(displayMedian);
   if (!median) {
+    if (hasInsufficientLeadTimeSamples(stats)) {
+      return `Median lead time: unavailable — fewer than ${KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR} samples (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
+    }
     return `Median lead time: unavailable (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
   }
   return `Median lead time: ${escapeHtml(median)} (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
