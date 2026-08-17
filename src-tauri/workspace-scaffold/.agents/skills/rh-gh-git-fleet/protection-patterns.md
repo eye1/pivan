@@ -114,7 +114,7 @@ gh api graphql -f query='query($owner:String!, $repo:String!) {
       }
     }
   }
-}' -F owner=spletnik -F repo=$REPO
+}' -F owner=example-org -F repo=$REPO
 ```
 
 If REST and GraphQL disagree after mutation, prefer GraphQL for final rule-state verification and REST for payload/check inspection.

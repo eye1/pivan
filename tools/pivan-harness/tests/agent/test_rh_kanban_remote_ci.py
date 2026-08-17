@@ -78,7 +78,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             "--task", str(task),
             "--kind", "feature",
             "--repo-label", "repohub-gui",
-            "--repository", "spletnik/repohub-gui",
+            "--repository", "example-org/repohub-gui",
             "--workflow-name", "CI",
             "--workflow-path", ".github/workflows/ci.yaml",
             "--required-check", "Lint / Format / TS Build",
@@ -86,7 +86,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             "--target-ref", "refs/heads/feature",
             "--required-sha", "abc123",
             "--pr-number", "42",
-            "--pr-url", "https://github.com/spletnik/repohub-gui/pull/42",
+            "--pr-url", "https://github.com/example-org/repohub-gui/pull/42",
             "--registered-at", "2026-07-22T11:00:00Z",
         ]
 
@@ -100,7 +100,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
     ) -> dict:
         return mod.build_request(
             kanban_path=task / "kanban.json",
-            owner="spletnik",
+            owner="example-org",
             name="repohub-gui",
             repo_label="repohub-gui",
             kind="base",
@@ -111,7 +111,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             target_branch="main",
             target_ref="refs/heads/main",
             required_sha=required_sha,
-            pull_request={"number": 739, "url": "https://github.com/spletnik/repohub-gui/pull/739"},
+            pull_request={"number": 739, "url": "https://github.com/example-org/repohub-gui/pull/739"},
             registered_at="2026-07-22T11:00:00Z",
             state=state,
         )
@@ -144,7 +144,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 json.dumps(
                     {
                         "number": 42,
-                        "url": "https://github.com/spletnik/repohub-gui/pull/42",
+                        "url": "https://github.com/example-org/repohub-gui/pull/42",
                         "state": "MERGED",
                         "headRefName": "feature",
                         "headRefOid": "abc123",
@@ -205,7 +205,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 json.dumps([
                     {
                         "number": 42,
-                        "url": "https://github.com/spletnik/repohub-gui/pull/42",
+                        "url": "https://github.com/example-org/repohub-gui/pull/42",
                         "state": "MERGED",
                         "baseRefName": "main",
                         "mergeCommit": {"oid": "def456"},
@@ -213,7 +213,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                     },
                     {
                         "number": 7,
-                        "url": "https://github.com/spletnik/km-repo-tasks/pull/7",
+                        "url": "https://github.com/example-org/km-repo-tasks/pull/7",
                         "state": "MERGED",
                         "baseRefName": "main",
                         "mergeCommit": {"oid": "workspace789"},
@@ -253,7 +253,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 json.dumps(
                     {
                         "number": 42,
-                        "url": "https://github.com/spletnik/repohub-gui/pull/42",
+                        "url": "https://github.com/example-org/repohub-gui/pull/42",
                         "state": "MERGED",
                         "headRefName": "feature",
                         "headRefOid": "abc123",
@@ -321,7 +321,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                     "pullRequests": [
                         {
                             "number": 42,
-                            "url": "https://github.com/spletnik/repohub-gui/pull/42",
+                            "url": "https://github.com/example-org/repohub-gui/pull/42",
                             "state": "merged",
                             "ci": "remote unavailable; main later passed",
                             "taskLink": "T679",
@@ -331,7 +331,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             ]
             request = mod.build_request(
                 kanban_path=task / "kanban.json",
-                owner="spletnik",
+                owner="example-org",
                 name="repohub-gui",
                 repo_label="repohub-gui",
                 kind="feature",
@@ -340,7 +340,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 target_branch="feature",
                 target_ref="refs/heads/feature",
                 required_sha="abc123",
-                pull_request={"number": 42, "url": "https://github.com/spletnik/repohub-gui/pull/42"},
+                pull_request={"number": 42, "url": "https://github.com/example-org/repohub-gui/pull/42"},
                 registered_at="2026-07-22T11:00:00Z",
                 state="unavailable",
             )
@@ -361,8 +361,8 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                     {
                         "runId": 100,
                         "attempt": None,
-                        "runUrl": "https://github.com/spletnik/repohub-gui/actions/runs/100",
-                        "repository": {"label": "repohub-gui", "owner": "spletnik", "name": "repohub-gui"},
+                        "runUrl": "https://github.com/example-org/repohub-gui/actions/runs/100",
+                        "repository": {"label": "repohub-gui", "owner": "example-org", "name": "repohub-gui"},
                         "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
                         "branch": "main",
                         "headSha": "def456",
@@ -393,7 +393,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             task = self.make_task(root)
             request = mod.build_request(
                 kanban_path=task / "kanban.json",
-                owner="spletnik",
+                owner="example-org",
                 name="repohub-gui",
                 repo_label="repohub-gui",
                 kind="feature",
@@ -402,7 +402,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 target_branch="feature",
                 target_ref="refs/heads/feature",
                 required_sha="abc123",
-                pull_request={"number": 42, "url": "https://github.com/spletnik/repohub-gui/pull/42"},
+                pull_request={"number": 42, "url": "https://github.com/example-org/repohub-gui/pull/42"},
                 registered_at="2026-07-22T11:00:00Z",
                 state="merge-pending",
             )
@@ -418,7 +418,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 "args=sys.argv[1:]\n"
                 "merged=os.path.exists(os.environ['GH_MERGED_MARKER'])\n"
                 "if args[:2] == ['pr','view']:\n"
-                "  payload={'number':42,'url':'https://github.com/spletnik/repohub-gui/pull/42','headRefName':'feature','headRefOid':'abc123','baseRefName':'main','statusCheckRollup':[{'name':'Lint / Format / TS Build','status':'completed','conclusion':'success'}]}\n"
+                "  payload={'number':42,'url':'https://github.com/example-org/repohub-gui/pull/42','headRefName':'feature','headRefOid':'abc123','baseRefName':'main','statusCheckRollup':[{'name':'Lint / Format / TS Build','status':'completed','conclusion':'success'}]}\n"
                 "  if merged:\n"
                 "    payload.update({'state':'MERGED','mergedAt':'2026-07-22T12:00:00Z','mergeCommit':{'oid':'def456'}})\n"
                 "  else:\n"
@@ -457,7 +457,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 "args=sys.argv[1:]\n"
                 "if args[:2] == ['run','list']:\n"
                 "  print(json.dumps([{\n"
-                "    'databaseId': 100, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/100',\n"
+                "    'databaseId': 100, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/100',\n"
                 "    'headSha': 'abc123', 'headBranch': 'feature', 'status': 'completed',\n"
                 "    'conclusion': 'success', 'workflowName': 'CI'}]))\n"
                 "elif args[:2] == ['run','view']:\n"
@@ -488,10 +488,10 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 "args=sys.argv[1:]\n"
                 "if args[:2] == ['run','list']:\n"
                 "  print(json.dumps([\n"
-                "    {'databaseId': 100, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/100',\n"
+                "    {'databaseId': 100, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/100',\n"
                 "     'headSha': 'abc123', 'headBranch': 'feature', 'status': 'completed',\n"
                 "     'conclusion': 'cancelled', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:00:00Z'},\n"
-                "    {'databaseId': 101, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/101',\n"
+                "    {'databaseId': 101, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/101',\n"
                 "     'headSha': 'def456', 'headBranch': 'feature', 'status': 'completed',\n"
                 "     'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}\n"
                 "  ]))\n"
@@ -534,10 +534,10 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 "args=sys.argv[1:]\n"
                 "if args[:2] == ['run','list']:\n"
                 "  print(json.dumps([\n"
-                "    {'databaseId': 100, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/100',\n"
+                "    {'databaseId': 100, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/100',\n"
                 "     'headSha': 'abc123', 'headBranch': 'main', 'status': 'completed',\n"
                 "     'conclusion': 'cancelled', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:00:00Z'},\n"
-                "    {'databaseId': 101, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/101',\n"
+                "    {'databaseId': 101, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/101',\n"
                 "     'headSha': 'def456', 'headBranch': 'main', 'status': 'completed',\n"
                 "     'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}\n"
                 "  ]))\n"
@@ -588,8 +588,8 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 "args=sys.argv[1:]\n"
                 "if args[:2] == ['run','list']:\n"
                 "  print(json.dumps([\n"
-                "    {'databaseId': 100, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/100', 'headSha': 'abc123', 'headBranch': 'main', 'status': 'completed', 'conclusion': 'cancelled', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:00:00Z'},\n"
-                "    {'databaseId': 101, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/101', 'headSha': 'def456', 'headBranch': 'main', 'status': 'completed', 'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}\n"
+                "    {'databaseId': 100, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/100', 'headSha': 'abc123', 'headBranch': 'main', 'status': 'completed', 'conclusion': 'cancelled', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:00:00Z'},\n"
+                "    {'databaseId': 101, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/101', 'headSha': 'def456', 'headBranch': 'main', 'status': 'completed', 'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}\n"
                 "  ]))\n"
                 "elif args[:2] == ['run','view'] and args[2] == '101':\n"
                 "  print(json.dumps({'jobs':[{'name':'Rust Build','status':'completed','conclusion':'failure','url':'https://example.test/rust'}]}))\n"
@@ -630,7 +630,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 "import json, sys\n"
                 "args=sys.argv[1:]\n"
                 "if args[:2] == ['run','list']:\n"
-                "  print(json.dumps([{'databaseId': 101, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/101', 'headSha': 'def456', 'headBranch': 'main', 'status': 'completed', 'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}]))\n"
+                "  print(json.dumps([{'databaseId': 101, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/101', 'headSha': 'def456', 'headBranch': 'main', 'status': 'completed', 'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}]))\n"
                 "elif args[:2] == ['run','view']:\n"
                 "  print(json.dumps({'jobs':[{'name':'Rust Build','status':'in_progress','conclusion':None,'url':'https://example.test/rust'}]}))\n"
                 "elif args[:1] == ['api'] and args[1].endswith('/compare/abc123...def456'):\n"
@@ -664,7 +664,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 "import json, sys\n"
                 "args=sys.argv[1:]\n"
                 "if args[:2] == ['run','list']:\n"
-                "  print(json.dumps([{'databaseId': 101, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/101', 'headSha': 'def456', 'headBranch': 'main', 'status': 'completed', 'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}]))\n"
+                "  print(json.dumps([{'databaseId': 101, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/101', 'headSha': 'def456', 'headBranch': 'main', 'status': 'completed', 'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}]))\n"
                 "elif args[:2] == ['run','view']:\n"
                 "  print(json.dumps({'jobs':[{'name':'Classify changed paths','status':'completed','conclusion':'success','url':'https://example.test/job'}]}))\n"
                 "elif args[:1] == ['api'] and args[1].endswith('/compare/abc123...def456'):\n"
@@ -696,10 +696,10 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 "args=sys.argv[1:]\n"
                 "if args[:2] == ['run','list']:\n"
                 "  print(json.dumps([\n"
-                "    {'databaseId': 101, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/101',\n"
+                "    {'databaseId': 101, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/101',\n"
                 "     'headSha': 'def456', 'headBranch': 'feature', 'status': 'completed',\n"
                 "     'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'},\n"
-                "    {'databaseId': 100, 'url': 'https://github.com/spletnik/repohub-gui/actions/runs/100',\n"
+                "    {'databaseId': 100, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/100',\n"
                 "     'headSha': 'abc123', 'headBranch': 'feature', 'status': 'completed',\n"
                 "     'conclusion': 'cancelled', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:00:00Z'}\n"
                 "  ]))\n"

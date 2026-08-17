@@ -182,7 +182,7 @@ vi.mock("../components/KanbanBoardPane", async () => {
                           runUrl: "https://github.example/runs/old",
                           repository: {
                             label: "repohub-gui",
-                            owner: "spletnik",
+                            owner: "example-org",
                             name: "repohub-gui",
                           },
                           workflow: { id: "ci", name: "CI", path: ".github/workflows/ci.yaml" },
@@ -202,7 +202,7 @@ vi.mock("../components/KanbanBoardPane", async () => {
                           runUrl: "https://github.example/runs/selected",
                           repository: {
                             label: "repohub-gui",
-                            owner: "spletnik",
+                            owner: "example-org",
                             name: "repohub-gui",
                           },
                           workflow: { id: "ci", name: "CI", path: ".github/workflows/ci.yaml" },
@@ -234,7 +234,7 @@ vi.mock("../components/KanbanBoardPane", async () => {
                   taskId: "T713",
                   taskPath:
                     "/ws/epics/E0007-repohub-gui/T713-editor-area-pi-session-launch-boundary-refactor",
-                  repository: { label: "repohub-gui", owner: "spletnik", name: "repohub-gui" },
+                  repository: { label: "repohub-gui", owner: "example-org", name: "repohub-gui" },
                   kind: "feature",
                   workflow: { id: "ci", name: "CI", path: ".github/workflows/ci.yaml" },
                   requiredChecks: ["Lint / Format / TS Build"],

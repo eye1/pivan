@@ -971,7 +971,7 @@ describe("KanbanBoardPane", () => {
             pullRequests: [
               {
                 number: 521,
-                url: "https://github.com/spletnik/repohub-gui/pull/521",
+                url: "https://github.com/example-org/repohub-gui/pull/521",
                 state: "MERGED",
                 ci: "passed",
                 taskLink: "/ws/epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md",
@@ -986,7 +986,7 @@ describe("KanbanBoardPane", () => {
             pullRequests: [
               {
                 number: 157,
-                url: "https://github.com/spletnik/km-repo-tasks/pull/157",
+                url: "https://github.com/example-org/km-repo-tasks/pull/157",
                 state: "MERGED",
                 ci: "none",
                 taskLink: "/ws/epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md",
@@ -1014,21 +1014,21 @@ describe("KanbanBoardPane", () => {
     expect(within(evidenceSection).getByText("Repository PR/CI evidence")).toBeDefined();
     const evidenceList = within(evidenceSection).getByLabelText("Repository PR and CI evidence");
     expect(evidenceList.textContent).toContain(
-      "repohub-gui · #521: https://github.com/spletnik/repohub-gui/pull/521 · review MERGED · CI passed",
+      "repohub-gui · #521: https://github.com/example-org/repohub-gui/pull/521 · review MERGED · CI passed",
     );
     expect(evidenceList.textContent).toContain(
-      "km-repo-tasks · #157: https://github.com/spletnik/km-repo-tasks/pull/157 · review MERGED · CI none",
+      "km-repo-tasks · #157: https://github.com/example-org/km-repo-tasks/pull/157 · review MERGED · CI none",
     );
     expect(
       within(evidenceList).getByRole("link", {
-        name: "https://github.com/spletnik/repohub-gui/pull/521",
+        name: "https://github.com/example-org/repohub-gui/pull/521",
       }),
-    ).toHaveAttribute("href", "https://github.com/spletnik/repohub-gui/pull/521");
+    ).toHaveAttribute("href", "https://github.com/example-org/repohub-gui/pull/521");
     expect(
       within(evidenceList).getByRole("link", {
-        name: "https://github.com/spletnik/km-repo-tasks/pull/157",
+        name: "https://github.com/example-org/km-repo-tasks/pull/157",
       }),
-    ).toHaveAttribute("href", "https://github.com/spletnik/km-repo-tasks/pull/157");
+    ).toHaveAttribute("href", "https://github.com/example-org/km-repo-tasks/pull/157");
     expect(
       within(detail).getByText("Current lane").closest(".kanban-detail-field")?.textContent,
     ).toContain("Done");
@@ -1702,7 +1702,7 @@ describe("KanbanBoardPane", () => {
             pullRequests: [
               {
                 number: 1007,
-                url: "https://github.com/spletnik/staffera-v2/pull/1007",
+                url: "https://github.com/example-org/staffera-v2/pull/1007",
                 state: "MERGED",
                 ci: "success",
                 taskLink: "/ws/epics/E0012/T124-harden-synthetic-form-cleanup/checklist.md",

@@ -70,7 +70,7 @@ const activeRequest = {
   epicPath: "/workspace/epics/E0007-repohub-gui",
   taskId: "T692",
   taskPath: "/workspace/epics/E0007-repohub-gui/T692-remote-ci-indicator-cadence-tooltip",
-  repository: { label: "repohub-gui", owner: "spletnik", name: "repohub-gui" },
+  repository: { label: "repohub-gui", owner: "example-org", name: "repohub-gui" },
   kind: "feature",
   workflow: { name: "CI", path: ".github/workflows/ci.yaml", id: "ci" },
   requiredChecks: [],
@@ -92,7 +92,7 @@ describe("remote CI monitor policy", () => {
     const workspace = workspaceWithActiveRequests([activeRequest]);
 
     expect(remoteCiActiveRequestKey(workspace).length).toBeGreaterThan(0);
-    expect(remoteCiActiveRequestKey(workspace)).toContain("req-1:T692:spletnik:repohub-gui");
+    expect(remoteCiActiveRequestKey(workspace)).toContain("req-1:T692:example-org:repohub-gui");
   });
 
   it("idles when workspace metadata has no active remote CI requests", () => {
