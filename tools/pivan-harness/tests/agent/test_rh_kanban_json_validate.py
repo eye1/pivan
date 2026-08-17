@@ -436,6 +436,53 @@ class ValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(mod.ValidationError, "unsafe active task lock"):
                 mod.run(v1 / "kanban.json")
 
+    def test_scoped_run_demotes_out_of_scope_active_task_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            selected = root / "epics/E0001-fixture/T001-selected"
+            stale = root / "epics/E0001-fixture/T002-stale"
+            for task in (selected, stale):
+                task.mkdir(parents=True)
+                (task / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
+                (task / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
+            (stale / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+
+            result = subprocess.run(
+                [sys.executable, str(VALIDATOR), str(root), "--scope", "epics/E0001-fixture/T001-selected"],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("warnings: 1", result.stdout)
+            self.assertIn("out-of-scope task lock ignored: E0001/T002", result.stdout)
+            self.assertIn("scoped validation is not blocked", result.stdout)
+            self.assertIn("unscoped validation remains strict", result.stdout)
+            self.assertIn("failures: 0", result.stdout)
+
+    def test_scoped_run_preserves_in_scope_active_task_lock_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = root / "epics/E0001-fixture/T003-active"
+            task.mkdir(parents=True)
+            (task / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
+            (task / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
+            (task / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+
+            result = subprocess.run(
+                [sys.executable, str(VALIDATOR), str(root), "--scope", "epics/E0001-fixture/T003-active"],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("failures: 1", result.stdout)
+            self.assertIn("unsafe active task lock", result.stdout)
+
     def test_local_check_policy_warns_for_normal_active_task_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = Path(tmp) / "epics/E0001-fixture/T003-active"

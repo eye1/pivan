@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -25,6 +26,12 @@ def run(args, cwd: Path, env=None):
         env = os.environ.copy()
         env.pop("GITHUB_ACTIONS", None)
         env.pop("RH_GENERATED_PROGRESS_WRITEBACK", None)
+    else:
+        env = dict(env)
+    env.pop("BASH_ENV", None)
+    env.pop("ENV", None)
+    env["PIVAN_WORKSPACE_ROOT"] = str(cwd)
+    env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(cwd / "scripts")
     return subprocess.run(args, cwd=cwd, text=True, capture_output=True, env=env)
 
 
@@ -50,6 +57,62 @@ def write_checklist(epic: Path, task_dir: str, epic_slug: str, status: str, prog
     )
     version_dir.joinpath("plan.md").write_text(f"{LEFT} [checklist](checklist.md)\n\n# Plan\n")
     version_dir.joinpath("trace.md").write_text(f"{LEFT} [checklist](checklist.md)\n\n# Trace\n")
+
+
+def write_kanban(task: Path, *, lane: str = "Coding", run_state: str = "running") -> None:
+    task.joinpath("kanban.json").write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "modeType": "Dispatcher-managed",
+                "autonomyLevel": "A3",
+                "ownerSession": None,
+                "lastUpdated": "2026-07-16T13:45:00Z",
+                "allowedActions": [],
+                "forbiddenActions": [],
+                "timeBudget": None,
+                "stopConditions": [],
+                "lanePersona": None,
+                "hitlGates": {"qaManualSmoke": False, "reviewPr": False, "deployRelease": False},
+                "currentLane": lane,
+                "substate": "Running",
+                "returnCount": 0,
+                "targetReturnLane": None,
+                "repositories": [],
+                "guardrails": [],
+                "handoffNextAction": "continue",
+                "handoffResumePrompt": None,
+                "handoffEvidence": "test",
+                "transitions": [],
+                "pushback": None,
+                "scheduler": {
+                    "runState": run_state,
+                    "runId": "test-run",
+                    "attempt": 1,
+                    "controller": "test",
+                    "taskPath": str(task),
+                    "version": None,
+                    "piSession": None,
+                    "piSessionName": None,
+                    "piSessionPath": None,
+                    "continuationOf": None,
+                    "executionModel": None,
+                    "sessionCostUsd": None,
+                    "started": "2026-07-16T13:45:00Z",
+                    "deadline": None,
+                    "lastHeartbeat": "2026-07-16T13:45:00Z",
+                    "pauseRequested": None,
+                    "stopRequested": None,
+                    "stopReason": None,
+                    "lastOutcome": None,
+                },
+                "warnings": [],
+                "historicalExecutionEvidence": [],
+            },
+            indent=2,
+        )
+        + "\n"
+    )
 
 
 def write_index(epic: Path, rows: list[str]) -> None:
@@ -139,6 +202,38 @@ def test_clean_validation_is_noop(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "INDEX.md audit clean" in result.stdout
     assert run(["git", "diff", "--quiet"], cwd=ws).returncode == 0
+
+
+def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path):
+    ws = prepare_workspace(tmp_path)
+    selected = ws / "epics" / "E9999-test-epic" / "T001-one"
+    stale = ws / "epics" / "E9998-other-epic" / "T001-other"
+    write_kanban(selected)
+    write_kanban(stale)
+    stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
+
+    result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"], cwd=ws)
+
+    assert result.returncode == 0, result.stderr
+    assert "out-of-scope task lock ignored: E9998/T001" in result.stdout
+    assert "scoped validation is not blocked" in result.stdout
+    assert "failures: 0" in result.stdout
+
+
+def test_unscoped_validation_preserves_task_lock_strictness(tmp_path):
+    ws = prepare_workspace(tmp_path)
+    stale = ws / "epics" / "E9998-other-epic" / "T001-other"
+    write_index(
+        stale.parent,
+        [f"| T001 | [other](T001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
+    )
+    write_kanban(stale)
+    stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
+
+    result = run(["bash", "scripts/ci/validate-harness.sh"], cwd=ws)
+
+    assert result.returncode == 1
+    assert "unsafe active task lock" in result.stdout
 
 
 def test_active_progress_drift_warns_without_failing_or_rewriting(tmp_path):

@@ -523,6 +523,39 @@ def task_label(task_dir: Path) -> str:
     return f"{epic}/{task_id}"
 
 
+def _path_is_relative_to(path: Path, base: Path) -> bool:
+    try:
+        path.relative_to(base)
+    except ValueError:
+        return False
+    return True
+
+
+def scope_roots_for_values(root: Path, scope_values: list[str]) -> list[Path]:
+    """Normalize CLI scope values to workspace paths using path-boundary matching."""
+    scope_roots: list[Path] = []
+    for value in scope_values:
+        if not value:
+            continue
+        candidate = Path(value)
+        if not candidate.is_absolute():
+            if re.match(r"^E\d{4}-", value):
+                candidate = root / "epics" / value
+            else:
+                candidate = root / value
+        if candidate.name in {"kanban.json", "checklist.md", ".lock"}:
+            candidate = candidate.parent
+        scope_roots.append(candidate.resolve(strict=False))
+    return scope_roots
+
+
+def task_in_scope(task_dir: Path, scope_roots: list[Path] | None) -> bool:
+    if scope_roots is None:
+        return True
+    task_path = task_dir.resolve(strict=False)
+    return any(_path_is_relative_to(task_path, scope_root) for scope_root in scope_roots)
+
+
 def lock_details(lock_path: Path) -> tuple[str, str]:
     try:
         raw = json.loads(lock_path.read_text())
@@ -553,6 +586,7 @@ def lock_lifecycle_diagnostics(
     *,
     profile: str = "strict",
     local_check_noise_policy: bool = False,
+    scope_roots: list[Path] | None = None,
 ) -> list[str]:
     task_dir = task_dir_for_kanban(path)
     if task_dir is None:
@@ -561,9 +595,20 @@ def lock_lifecycle_diagnostics(
     if not lock_path.exists():
         return []
 
-    owner, started = lock_details(lock_path)
     label = task_label(task_dir)
     rel_lock = lock_path.relative_to(path.parents[4]) if len(path.parents) > 4 else lock_path
+    if not task_in_scope(task_dir, scope_roots):
+        try:
+            owner, started = lock_details(lock_path)
+            lock_summary = f"owner={owner} started={started}"
+        except ValidationError as exc:
+            lock_summary = f"malformed lock ({exc})"
+        return [
+            f"out-of-scope task lock ignored: {label} {lock_summary}; "
+            f"scoped validation is not blocked by {rel_lock}; unscoped validation remains strict"
+        ]
+
+    owner, started = lock_details(lock_path)
     status = checklist_status(path)
     lane = str(data.get("currentLane") or "") if isinstance(data, dict) else ""
     substate = str(data.get("substate") or "") if isinstance(data, dict) else ""
@@ -606,7 +651,12 @@ def lock_lifecycle_diagnostics(
     )
 
 
-def run(path: Path, *, local_check_noise_policy: bool = False) -> Result:
+def run(
+    path: Path,
+    *,
+    local_check_noise_policy: bool = False,
+    scope_roots: list[Path] | None = None,
+) -> Result:
     data = json.loads(path.read_text())
     diagnostics: list[str] = []
     profile = lifecycle_profile(path)
@@ -622,6 +672,7 @@ def run(path: Path, *, local_check_noise_policy: bool = False) -> Result:
             data,
             profile=profile,
             local_check_noise_policy=local_check_noise_policy,
+            scope_roots=scope_roots,
         )
     )
     return Result(path, tuple(diagnostics))
@@ -635,15 +686,23 @@ def main() -> int:
         help="demote only bounded active-task local Check noise while preserving strict terminal validation",
     )
     parser.add_argument("root", type=Path)
+    parser.add_argument(
+        "--scope",
+        action="append",
+        nargs="*",
+        help="workspace-relative epic/task scope(s); out-of-scope task-lock findings become non-blocking warnings",
+    )
     args = parser.parse_args()
     root = args.root.resolve()
+    scope_values = None if args.scope is None else [item for group in args.scope for item in group]
+    scope_roots = None if scope_values is None else scope_roots_for_values(root, scope_values)
     paths = paths_for(root)
     ignored_scratch = ignored_scratch_paths_for(root)
     failures: list[str] = []
     results: list[Result] = []
     for path in paths:
         try:
-            results.append(run(path, local_check_noise_policy=args.local_check_noise_policy))
+            results.append(run(path, local_check_noise_policy=args.local_check_noise_policy, scope_roots=scope_roots))
         except (OSError, json.JSONDecodeError, ValidationError, TypeError) as exc:
             failures.append(f"{path}: {exc}")
     warnings = [

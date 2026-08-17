@@ -274,10 +274,18 @@ if [ "$audit_status" -ne 0 ]; then
   run_index_audit
 fi
 
+KANBAN_VALIDATE_ARGS=(.)
+if [ "$SCOPE_MODE" -eq 1 ]; then
+  KANBAN_VALIDATE_ARGS+=(--scope)
+  if [ ${#AUDIT_SCOPE[@]} -gt 0 ]; then
+    KANBAN_VALIDATE_ARGS+=("${AUDIT_SCOPE[@]}")
+  fi
+fi
+
 if [ "$LOCAL_CHECK_NOISE_POLICY" -eq 1 ]; then
-  python3 "$RUNTIME_ROOT/agent/rh-kanban-json-validate.py" --local-check-noise-policy .
+  python3 "$RUNTIME_ROOT/agent/rh-kanban-json-validate.py" --local-check-noise-policy "${KANBAN_VALIDATE_ARGS[@]}"
 else
-  python3 "$RUNTIME_ROOT/agent/rh-kanban-json-validate.py" .
+  python3 "$RUNTIME_ROOT/agent/rh-kanban-json-validate.py" "${KANBAN_VALIDATE_ARGS[@]}"
 fi
 
 if [ ${#VALIDATE_ARGS[@]} -gt 0 ]; then
