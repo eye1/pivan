@@ -10,7 +10,12 @@ import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
 import { ActivityFeed } from "../components/ActivityFeed";
 import { flushAnimationFrames, installResizeObserverMock, renderWithProviders } from "./test-utils";
 import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories";
-import { activityLoaded, textReceived, turnIdle } from "../store/slices/piRpcSlice";
+import {
+  activityLoaded,
+  textReceived,
+  turnIdle,
+  type PiRpcActivityEntry,
+} from "../store/slices/piRpcSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 
@@ -187,10 +192,11 @@ interface RenderOptions {
   cockpitSessionId?: number | null;
   onRename?: (name: string) => void;
   isActive?: boolean;
+  activityLog?: PiRpcActivityEntry[];
 }
 
 function createPanelStore(opts: RenderOptions = {}) {
-  const { sessionStatus = "idle", isRunning = false, isConnected = true } = opts;
+  const { sessionStatus = "idle", isRunning = false, isConnected = true, activityLog = [] } = opts;
 
   return createTestStore({
     piRpc: {
@@ -200,7 +206,7 @@ function createPanelStore(opts: RenderOptions = {}) {
           isConnected,
           isRunning,
           status: sessionStatus,
-          activityLog: [],
+          activityLog,
           activeQuestion: null,
           error: null,
         },
@@ -1043,6 +1049,29 @@ describe("PiHarnessPanel — status bar", () => {
     renderPanel();
 
     expect(screen.queryByText(/^Think:/)).toBeNull();
+  });
+
+  it("hides the elapsed indicator while the session has no activity timestamps", () => {
+    renderPanel({ activityLog: [] });
+
+    expect(screen.queryByText(/^Elapsed /)).toBeNull();
+  });
+
+  it("shows the elapsed indicator derived from the session activity log", () => {
+    renderPanel({
+      activityLog: [
+        { type: "status", status: "connected", ts: 1_000 },
+        { type: "user-input", text: "hello", ts: 10_000 },
+      ],
+    });
+
+    expect(screen.getByText("Elapsed 9s")).toBeDefined();
+  });
+
+  it("hides the elapsed indicator when only one reliable timestamp exists", () => {
+    renderPanel({ activityLog: [{ type: "status", status: "connected", ts: 1_000 }] });
+
+    expect(screen.queryByText(/^Elapsed /)).toBeNull();
   });
 
   it("shows the current thinking level when settings are known", () => {

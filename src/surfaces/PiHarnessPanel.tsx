@@ -43,6 +43,7 @@ import {
 } from "../store/slices/piRpcSlice";
 
 import { formatError, formatRelativeTime } from "../lib/format";
+import { deriveSessionElapsed } from "../lib/piSessionStatus";
 import { restoreHydrateRefsFromDurableActivity } from "../lib/piRpcActivityLog";
 import { derivePromptHistoryEntriesFromActivityLog } from "../lib/piPromptHistory";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
@@ -224,6 +225,7 @@ export function PiHarnessPanel({
   const activityLog = useAppSelector((s: RootState) =>
     isActive ? selectPiRpcActivityLogForSession(s, sessionId) : EMPTY_ACTIVITY_LOG,
   );
+  const sessionElapsed = deriveSessionElapsed(activityLog);
   const promptHistoryEntries = useMemo(
     () => derivePromptHistoryEntriesFromActivityLog(activityLog),
     [activityLog],
@@ -721,6 +723,7 @@ export function PiHarnessPanel({
         contextPct={contextPct}
         turnCount={turnCount}
         sessionCost={sessionCost}
+        elapsed={sessionElapsed}
         onOpenModelPicker={() => {
           setUserClosedModelPicker(false);
           void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));

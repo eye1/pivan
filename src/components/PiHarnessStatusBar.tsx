@@ -1,3 +1,6 @@
+import type { PiSessionElapsed } from "../lib/piSessionStatus";
+import { SessionIndicatorSet } from "./SessionIndicatorSet";
+
 export function PiHarnessStatusBar({
   status,
   isCompacting,
@@ -7,6 +10,7 @@ export function PiHarnessStatusBar({
   contextPct,
   turnCount,
   sessionCost,
+  elapsed,
   onOpenModelPicker,
   onOpenSettings,
 }: {
@@ -18,6 +22,7 @@ export function PiHarnessStatusBar({
   contextPct: number;
   turnCount: number;
   sessionCost: number;
+  elapsed: PiSessionElapsed | null;
   onOpenModelPicker: () => void;
   onOpenSettings: () => void;
 }) {
@@ -28,35 +33,17 @@ export function PiHarnessStatusBar({
         {isCompacting ? (compactionLabel ?? "Auto-compacting...") : status}
       </span>
       <span className="pi-status-spacer" />
-      {currentModel && (
-        <span
-          className="pi-current-model"
-          title="Click to change model"
-          onClick={onOpenModelPicker}
-        >
-          {currentModel}
-        </span>
-      )}
-      {currentThinkingLevel && (
-        <button
-          type="button"
-          className="pi-thinking-level"
-          title="Open Pi settings"
-          onClick={onOpenSettings}
-        >
-          Think: {currentThinkingLevel}
-        </button>
-      )}
-      <span className="pi-context-bar">
-        <span className="pi-context-fill" style={{ width: `${Math.min(contextPct, 100)}%` }} />
-      </span>
-      <span className="pi-status-info">{Math.round(contextPct)}%</span>
-      {turnCount > 0 && (
-        <span className="pi-token-stat" title={`Turns: ${turnCount}`}>
-          ⟳{turnCount}
-        </span>
-      )}
-      <span className="pi-status-info">${sessionCost.toFixed(2)}</span>
+      <SessionIndicatorSet
+        currentModel={currentModel}
+        currentThinkingLevel={currentThinkingLevel}
+        contextPct={contextPct}
+        turnCount={turnCount}
+        sessionCost={sessionCost}
+        elapsed={elapsed}
+        variant="status-bar"
+        onOpenModelPicker={onOpenModelPicker}
+        onOpenSettings={onOpenSettings}
+      />
     </div>
   );
 }
