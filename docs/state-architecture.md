@@ -136,7 +136,6 @@ Keep state local when it is single-surface, transient, or an imperative handle w
 - editor keystroke buffer and Monaco refs/view states;
 - Pi session shell UI controls that are local to the harness panel seam;
 - file search query/results/visibility;
-- dictation state;
 - diff-view collapse/expand presentation state;
 - edit dialog paging/window state;
 - button-local notices/in-flight flags;

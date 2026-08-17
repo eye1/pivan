@@ -532,33 +532,6 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
-/* Dictation button — matches cockpit style, red when listening */
-.dictation-btn {
-  padding: 4px 10px;
-  font-size: 11px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 20px;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.dictation-btn:hover {
-  background: var(--bg-surface-2);
-  border-color: var(--border-strong);
-  color: var(--text-main);
-}
-
-.dictation-btn.listening {
-  background: var(--error-color, #e05555);
-  border-color: var(--error-color, #e05555);
-  color: #fff;
-}
-
-/* Sidebar actions — wrap cockpit + dictate together under tabs */
 .sidebar-show-toggle {
   flex-shrink: 0;
   width: 12px;

@@ -81,13 +81,6 @@ vi.mock("@monaco-editor/react", () => {
   return { default: MockEditor };
 });
 
-vi.mock("../hooks/useDictation", () => ({
-  useDictation: () => ({
-    dictationState: { kind: "idle" },
-    toggleDictation: vi.fn(),
-  }),
-}));
-
 const piSessionShellTestValue: PiSessionShellContextValue = {
   tabs: [],
   activePiSessionId: null,
