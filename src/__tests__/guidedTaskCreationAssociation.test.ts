@@ -303,6 +303,66 @@ describe("validateGuidedTaskCreationEvidence", () => {
     }
   });
 
+  it("accepts the T131 Create-task session tail-limited helper output", () => {
+    const t131Root = "/Users/eyeone/IdeaProjects/km-repo-tasks";
+    const t131Path = `${t131Root}/epics/E0013-ai-garmin-connect-trainer/T131-raise-tool-budget-and-planner-guidance`;
+    const t131Task = makeTaskSummary({
+      id: "T131",
+      slug: "raise-tool-budget-and-planner-guidance",
+      path: t131Path,
+      taskCreationState: "creating",
+    });
+    const t131Workspace = makeWorkspaceSummary({
+      root: t131Root,
+      epics: [
+        makePivanEpicWithTasks([t131Task], { id: "E0013", slug: "ai-garmin-connect-trainer" }),
+      ],
+    });
+    const t131Command =
+      'cd /Users/eyeone/IdeaProjects/km-repo-tasks && pivan-harness create-task-stub epics/E0013-ai-garmin-connect-trainer raise-tool-budget-and-planner-guidance --title "Raise per-turn tool budget, exclude failed queries from budget, and add planner efficiency guidance" --json 2>&1 | tail -20';
+    const t131Result = [
+      "warning: leaving unrelated tracked paths unstaged while publishing task stub:",
+      " M epics/E0007-repohub-gui/T798-cli-status-bar-elapsed-shared-indicators/trace.md",
+      "warning: leaving unrelated untracked paths uncommitted while publishing task stub:",
+      "?? epics/E0007-repohub-gui/T779-production-webcontent-memory-retention-profiling-rca/content/controlled-profile-outcome.md",
+      JSON.stringify({
+        attempts: [
+          {
+            attempt: 1,
+            commit: "1c78bb16f5954537ed4d17839f51719606bc11ad",
+            result: "pushed",
+            task_id: "T131",
+          },
+        ],
+        base_sha: "a59c380f7c22faaf4fd2e6e9f20527252db7c678",
+        commit: "1c78bb16f5954537ed4d17839f51719606bc11ad",
+        push_status: "pushed",
+        task_dir: t131Path,
+        task_id: "T131",
+        version: null,
+        version_dir: t131Path,
+      }),
+    ].join("\n");
+
+    expect(
+      validateGuidedTaskCreationEvidence({
+        workspace: t131Workspace,
+        toolName: "bash",
+        toolInput: { command: t131Command, timeout: 180 },
+        resultContent: t131Result,
+        isError: false,
+      }),
+    ).toMatchObject({ task: t131Task, taskPath: t131Path, taskId: "T131" });
+
+    const entries: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "stub-1", name: "bash", input: { command: t131Command }, ts: 1 },
+      { type: "tool-result", toolUseId: "stub-1", content: t131Result, isError: false, ts: 2 },
+    ];
+    expect(
+      findGuidedTaskCreationEvidenceInActivity({ workspace: t131Workspace, entries }),
+    ).toMatchObject({ taskPath: t131Path, taskId: "T131" });
+  });
+
   it("accepts representative historic wrapper families without accepting a broader shell", () => {
     const spacedRoot = "/Users/eyeone/Application Support/pivan-workspace";
     const historicFixtures: StubFixture[] = [
@@ -410,6 +470,7 @@ describe("validateGuidedTaskCreationEvidence", () => {
       { toolInput: { command: command.replace("pivan-harness", "tmp/pivan-harness") } },
     ],
     ["chained shell command", { toolInput: { command: `${command} && echo ok` } }],
+    ["arbitrary output pipe", { toolInput: { command: `${command} | cat` } }],
     [
       "workspace cd outside the workspace",
       { toolInput: { command: workspaceCdCommand.replace('"/ws"', '"/tmp"') } },

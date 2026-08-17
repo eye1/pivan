@@ -145,11 +145,39 @@ function splitTopLevelAndAnd(command: string): [string, string] | null {
   return null;
 }
 
+function stripSafeOutputLimiter(line: string): string | null {
+  const match = /\s+2>&1\s*\|\s*tail\s+-\d+\s*$/.exec(line);
+  if (!match) return line;
+
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+  for (let index = 0; index < match.index; index += 1) {
+    const char = line[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (char === "\\" && quote !== "'") {
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "'" || char === '"') quote = char;
+  }
+
+  return quote ? null : line.slice(0, match.index).trimEnd();
+}
+
 function tokenizeCanonicalStubLine(line: string, workspaceRoot: string): string[] | null {
-  const directTokens = tokenizeBoundedShellCommand(line);
+  const boundedLine = stripSafeOutputLimiter(line);
+  if (!boundedLine) return null;
+  const directTokens = tokenizeBoundedShellCommand(boundedLine);
   if (directTokens) return directTokens;
 
-  const splitCommand = splitTopLevelAndAnd(line);
+  const splitCommand = splitTopLevelAndAnd(boundedLine);
   if (!splitCommand) return null;
   const [left, right] = splitCommand;
   const leftTokens = tokenizeBoundedShellCommand(left);
