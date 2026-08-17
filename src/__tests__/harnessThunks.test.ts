@@ -255,6 +255,55 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.harness.sessionActivity[2]).toBeUndefined();
   });
 
+  it("associates Epic assistant planner stub evidence with the originating session", async () => {
+    const store = createHarnessStore();
+    setupLivePiRpcSession(store, 1);
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: {
+        cockpitSessionId: 2,
+        rpcSessionId: "pi-session-planner-1",
+        label: "Epic assistant · E0013 · ai-garmin-connect-trainer",
+      },
+    });
+    store.dispatch({ type: "uiPrefs/cockpitRailPanelSet", payload: "plan" });
+
+    await store.dispatch(
+      processGuidedTaskCreationEvidence({
+        sessionId: 2,
+        rpcSessionId: "pi-session-planner-1",
+        toolName: "functions.bash",
+        toolInput: JSON.stringify({
+          command:
+            'cd "/ws" && pivan-harness create-task-stub "epics/E0001-test-epic" other-task --title "Other task" --json',
+        }),
+        resultContent: JSON.stringify({
+          attempts: [{ attempt: 1, commit: "a".repeat(40), result: "pushed", task_id: "T002" }],
+          base_sha: "b".repeat(40),
+          task_id: "T002",
+          task_dir: OTHER_TASK_PATH,
+          version: null,
+          version_dir: OTHER_TASK_PATH,
+          commit: "a".repeat(40),
+          push_status: "pushed",
+        }),
+        isError: false,
+      }),
+    );
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[2]?.taskPath).toBe(OTHER_TASK_PATH);
+    expect(state.sessions.byId[2]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/checklist.md`);
+    expect(state.sessions.byId[1]?.taskPath).toBeNull();
+    expect(state.harness.liveCockpitSessionId).toBe(1);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("plan");
+    expect(mockUpdateShellContext).toHaveBeenCalledWith(
+      "pi-session-planner-1",
+      expect.objectContaining({ taskPath: OTHER_TASK_PATH }),
+    );
+  });
+
   it("persists guided Create planning cost after validated stub evidence resolves the exact created task", async () => {
     const store = createHarnessStore();
     store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
