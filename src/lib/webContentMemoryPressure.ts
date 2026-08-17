@@ -1,0 +1,108 @@
+import type { MemorySnapshot } from "../services/workspace";
+import type { OpenTab } from "../types";
+
+type SessionLike = {
+  isConnected?: boolean;
+  isRunning?: boolean;
+  activeQuestion?: unknown;
+};
+
+type WebContentMemoryPressureLevel = "normal" | "elevated" | "high" | "critical";
+
+export type WebContentMemoryPressure = {
+  level: WebContentMemoryPressureLevel;
+  webContentFootprintKb: number | null;
+  webContentRssKb: number;
+  largestWebContentPid: number | null;
+  safeToRestart: boolean;
+  blockers: string[];
+  reason: string;
+};
+
+const WEB_CONTENT_MEMORY_PRESSURE_THRESHOLDS_KB = {
+  elevated: 1_048_576,
+  high: 2_097_152,
+  critical: 5_242_880,
+};
+
+function classifyFootprint(footprintKb: number | null): WebContentMemoryPressureLevel {
+  if (footprintKb === null) return "normal";
+  if (footprintKb >= WEB_CONTENT_MEMORY_PRESSURE_THRESHOLDS_KB.critical) return "critical";
+  if (footprintKb >= WEB_CONTENT_MEMORY_PRESSURE_THRESHOLDS_KB.high) return "high";
+  if (footprintKb >= WEB_CONTENT_MEMORY_PRESSURE_THRESHOLDS_KB.elevated) return "elevated";
+  return "normal";
+}
+
+function activeSessionCount(piRpcSessions: Record<string, SessionLike>) {
+  return Object.values(piRpcSessions).filter(
+    (session) => session.isConnected || session.isRunning || session.activeQuestion,
+  ).length;
+}
+
+function dirtyTabs(openTabs: OpenTab[]) {
+  return openTabs.filter((tab) => !tab.isReadOnly && tab.isDirty);
+}
+
+function largestWebContentPid(snapshot: MemorySnapshot) {
+  const largest = [...snapshot.processes.webContent].sort(
+    (left, right) => right.rssKb - left.rssKb,
+  )[0];
+  return largest?.pid ?? null;
+}
+
+export function classifyWebContentMemoryPressure(input: {
+  snapshot: MemorySnapshot;
+  piRpcSessions: Record<string, SessionLike>;
+  registeredCockpitSessionIds: number[];
+  openTabs: OpenTab[];
+}): WebContentMemoryPressure {
+  const webContentFootprintKb =
+    input.snapshot.footprintStatus === "available"
+      ? input.snapshot.webContentFootprint.totalKb
+      : null;
+  const webContentRssKb = input.snapshot.webContent.totalRssKb;
+  const level = classifyFootprint(webContentFootprintKb);
+  const blockers: string[] = [];
+  const activeSessions = activeSessionCount(input.piRpcSessions);
+  const dirty = dirtyTabs(input.openTabs);
+
+  if (activeSessions > 0) {
+    blockers.push(`${activeSessions} active Pi session${activeSessions === 1 ? "" : "s"}`);
+  }
+  if (input.registeredCockpitSessionIds.length > 0) {
+    blockers.push(
+      `${input.registeredCockpitSessionIds.length} displayed Pi tab${
+        input.registeredCockpitSessionIds.length === 1 ? "" : "s"
+      }`,
+    );
+  }
+  if (input.snapshot.directPiChildren.count > 0) {
+    blockers.push(
+      `${input.snapshot.directPiChildren.count} live Pi child process${
+        input.snapshot.directPiChildren.count === 1 ? "" : "es"
+      }`,
+    );
+  }
+  if (dirty.length > 0) {
+    blockers.push(`${dirty.length} dirty editor tab${dirty.length === 1 ? "" : "s"}`);
+  }
+
+  const safeToRestart = blockers.length === 0;
+  const footprintLabel =
+    webContentFootprintKb === null
+      ? "unknown WebContent physical footprint"
+      : `${Math.round(webContentFootprintKb / 1024)} MB WebContent physical footprint`;
+  const reason = safeToRestart
+    ? `Safe to restart Pivan to reclaim ${footprintLabel}; no sessions, dirty tabs, or live Pi children are active.`
+    : `Cannot safely reclaim ${footprintLabel} yet: ${blockers.join(", ")}.`;
+
+  return {
+    level,
+    webContentFootprintKb,
+    webContentRssKb,
+    largestWebContentPid: largestWebContentPid(input.snapshot),
+    safeToRestart,
+    blockers,
+    reason,
+  };
+}

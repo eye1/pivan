@@ -360,6 +360,12 @@ fn reset_workspace_and_restart(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn restart_app_for_memory_reclaim(app: AppHandle) -> Result<(), String> {
+    app.state::<file_watcher::FileWatcherState>().stop()?;
+    app.restart();
+}
+
+#[tauri::command]
 fn prepare_workspace_clone(
     target_path: Option<String>,
     remote: Option<String>,
@@ -1082,6 +1088,7 @@ pub fn run() {
             select_workspace_root,
             clear_workspace_selection,
             reset_workspace_and_restart,
+            restart_app_for_memory_reclaim,
             prepare_workspace_clone,
             prepare_workspace_scaffold,
             create_workspace_scaffold,

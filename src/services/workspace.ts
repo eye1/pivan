@@ -110,6 +110,10 @@ export function resetWorkspaceAndRestart() {
   return invoke<void>("reset_workspace_and_restart");
 }
 
+export function restartAppForMemoryReclaim() {
+  return invoke<void>("restart_app_for_memory_reclaim");
+}
+
 export function prepareWorkspaceClone(targetPath?: string, remote?: string) {
   return invoke<WorkspaceClonePlan>("prepare_workspace_clone", { targetPath, remote });
 }
