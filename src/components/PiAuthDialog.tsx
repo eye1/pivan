@@ -1,9 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
+  listenPiAuthEvents,
+  piAuthCancelOperation,
   piAuthListProviders,
   piAuthLogin,
   piAuthLogout,
+  piAuthRespondPrompt,
+  piAuthStartLogin,
+  type PiAuthLiveEvent,
   type PiAuthMethodType,
+  type PiAuthPromptRequest,
   type PiAuthProviderOption,
 } from "../services/piAuth";
 import { formatError } from "../lib/format";
@@ -17,14 +23,25 @@ type PiAuthDialogProps = {
 
 type AuthStep = "loading" | "provider" | "method" | "secret" | "running" | "done";
 
+type DeviceCodeState = {
+  userCode: string;
+  verificationUri: string;
+  expiresInSeconds?: number | null;
+  intervalSeconds?: number | null;
+};
+
 function safeEventSummary(event: Record<string, unknown>): string {
   const type = typeof event.type === "string" ? event.type : "auth";
   const message = typeof event.message === "string" ? event.message : null;
   if (message) return `${type}: ${message}`;
-  if (type === "auth_url" && typeof event.url === "string")
-    return "auth_url: browser sign-in opened";
-  if (type === "device_code") return "device_code: provider verification code shown";
-  if (type === "prompt") return `prompt: ${String(event.promptType ?? "input")}`;
+  if ((type === "auth_url" || type === "auth") && typeof event.url === "string")
+    return "auth_url: browser sign-in is ready";
+  if (type === "device_code" || type === "deviceCode")
+    return "device_code: provider verification code shown";
+  if (type === "prompt") {
+    const prompt = event.prompt as { type?: string } | undefined;
+    return `prompt: ${String(prompt?.type ?? event.promptType ?? "input")}`;
+  }
   return type;
 }
 
@@ -39,6 +56,25 @@ function matchesProviderRef(provider: PiAuthProviderOption, providerRef: string)
   return provider.id.toLowerCase() === ref || provider.name.toLowerCase() === ref;
 }
 
+function newOperationId(providerId: string): string {
+  const random =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `pi-auth-${providerId.replace(/[^a-zA-Z0-9_-]/g, "-")}-${random}`;
+}
+
+function promptInputType(prompt: PiAuthPromptRequest): "password" | "text" {
+  return prompt.type === "secret" ? "password" : "text";
+}
+
+function promptSubmitLabel(prompt: PiAuthPromptRequest): string {
+  if (prompt.type === "select") return "Choose";
+  if (prompt.type === "manual_code") return "Send code to Pi";
+  if (prompt.type === "secret") return "Send secret to Pi";
+  return "Send response to Pi";
+}
+
 export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthDialogProps) {
   const [providers, setProviders] = useState<PiAuthProviderOption[]>([]);
   const [step, setStep] = useState<AuthStep>("loading");
@@ -47,6 +83,24 @@ export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthD
   const [secret, setSecret] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [events, setEvents] = useState<string[]>([]);
+  const [currentPrompt, setCurrentPrompt] = useState<PiAuthPromptRequest | null>(null);
+  const [promptValue, setPromptValue] = useState("");
+  const [authUrl, setAuthUrl] = useState<string | null>(null);
+  const [deviceCode, setDeviceCode] = useState<DeviceCodeState | null>(null);
+  const operationIdRef = useRef<string | null>(null);
+  const unlistenRef = useRef<(() => void) | null>(null);
+
+  const stopAuthListener = () => {
+    unlistenRef.current?.();
+    unlistenRef.current = null;
+  };
+
+  const resetLiveState = () => {
+    setCurrentPrompt(null);
+    setPromptValue("");
+    setAuthUrl(null);
+    setDeviceCode(null);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +133,10 @@ export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthD
       });
     return () => {
       cancelled = true;
+      const operationId = operationIdRef.current;
+      if (operationId) void piAuthCancelOperation(operationId).catch(() => undefined);
+      operationIdRef.current = null;
+      stopAuthListener();
     };
   }, [mode, providerRef]);
 
@@ -89,13 +147,96 @@ export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthD
 
   const loginMethods = selectedProvider?.methods.filter((method) => method.interactive) ?? [];
 
+  const finishLiveOperation = () => {
+    operationIdRef.current = null;
+    stopAuthListener();
+    resetLiveState();
+  };
+
+  const applyLiveEvent = (event: PiAuthLiveEvent, provider: PiAuthProviderOption) => {
+    setEvents((items) => [...items.slice(-8), safeEventSummary(event as Record<string, unknown>)]);
+    if (event.type === "prompt") {
+      setCurrentPrompt(event.prompt);
+      setPromptValue("");
+      setMessage(
+        event.prompt.message || `Pi needs ${event.prompt.type} input for ${provider.name}.`,
+      );
+      return;
+    }
+    if (event.type === "auth_url" || event.type === "auth") {
+      setCurrentPrompt(null);
+      setAuthUrl(event.url);
+      setMessage(
+        event.instructions ||
+          event.message ||
+          "Open the provider sign-in URL, then return here for any Pi prompt.",
+      );
+      return;
+    }
+    if (event.type === "device_code" || event.type === "deviceCode") {
+      setCurrentPrompt(null);
+      setDeviceCode({
+        userCode: event.userCode,
+        verificationUri: event.verificationUri,
+        expiresInSeconds: event.expiresInSeconds,
+        intervalSeconds: event.intervalSeconds,
+      });
+      setMessage(
+        event.message || "Enter this device code with the provider, then wait for Pi to finish.",
+      );
+      return;
+    }
+    if (event.type === "complete") {
+      finishLiveOperation();
+      setMessage(event.result.message);
+      if (event.result.providers.length) setProviders(event.result.providers);
+      setStep("done");
+      onComplete(event.result.message);
+      return;
+    }
+    if (event.type === "failed" || event.type === "timeout" || event.type === "cancelled") {
+      finishLiveOperation();
+      setMessage(
+        event.message || (event.type === "cancelled" ? "Login cancelled." : "Pi login failed."),
+      );
+      setStep(selectedMethod === "api_key" ? "secret" : "method");
+      return;
+    }
+    if (event.message) setMessage(event.message);
+  };
+
+  const runLiveLogin = async (provider: PiAuthProviderOption, method: "oauth" | "api_key") => {
+    const operationId = newOperationId(provider.id);
+    operationIdRef.current = operationId;
+    resetLiveState();
+    setStep("running");
+    setMessage(method === "oauth" ? "Starting provider sign-in…" : "Saving API key through Pi…");
+    setEvents([]);
+    try {
+      const unlisten = await listenPiAuthEvents((envelope) => {
+        if (envelope.operationId !== operationIdRef.current) return;
+        applyLiveEvent(envelope.event, provider);
+      });
+      unlistenRef.current = unlisten;
+      await piAuthStartLogin({ providerId: provider.id, method, operationId });
+    } catch (error) {
+      finishLiveOperation();
+      setMessage(formatError(error, "start Pi login"));
+      setStep(method === "api_key" ? "secret" : "method");
+    }
+  };
+
   const runLogin = async (
     provider: PiAuthProviderOption,
     method: "oauth" | "api_key",
     value = "",
   ) => {
+    if (method === "oauth") {
+      await runLiveLogin(provider, method);
+      return;
+    }
     setStep("running");
-    setMessage(method === "oauth" ? "Starting provider sign-in…" : "Saving API key through Pi…");
+    setMessage("Saving API key through Pi…");
     setEvents([]);
     try {
       const result = await piAuthLogin({ providerId: provider.id, method, secret: value || null });
@@ -106,11 +247,11 @@ export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthD
         setStep("done");
         onComplete(result.message);
       } else {
-        setStep(method === "api_key" ? "secret" : "method");
+        setStep("secret");
       }
     } catch (error) {
       setMessage(formatError(error, "run Pi login"));
-      setStep(method === "api_key" ? "secret" : "method");
+      setStep("secret");
     } finally {
       setSecret("");
     }
@@ -137,6 +278,42 @@ export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthD
     }
   };
 
+  const submitPromptResponse = async (prompt: PiAuthPromptRequest, value: string) => {
+    const operationId = operationIdRef.current;
+    if (!operationId) return;
+    setMessage("Sending response to Pi…");
+    try {
+      await piAuthRespondPrompt({ operationId, promptId: prompt.id, value });
+      setPromptValue("");
+      setCurrentPrompt(null);
+      setMessage("Waiting for Pi auth to continue…");
+    } catch (error) {
+      setMessage(formatError(error, "send Pi auth prompt response"));
+    }
+  };
+
+  const cancelLiveAuth = () => {
+    const operationId = operationIdRef.current;
+    if (!operationId) {
+      onClose();
+      return;
+    }
+    operationIdRef.current = null;
+    void piAuthCancelOperation(operationId).catch(() => undefined);
+    stopAuthListener();
+    resetLiveState();
+    setMessage("Login cancelled.");
+    setStep("method");
+  };
+
+  const handleClose = () => {
+    if (step === "running" && operationIdRef.current) {
+      cancelLiveAuth();
+      return;
+    }
+    onClose();
+  };
+
   return (
     <div className="modal-backdrop pi-auth-backdrop" role="presentation">
       <section
@@ -158,7 +335,7 @@ export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthD
           <button
             type="button"
             className="modal-close"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close Pi auth dialog"
           >
             ×
@@ -177,6 +354,68 @@ export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthD
         {step === "loading" || step === "running" ? (
           <div className="workspace-setup-message">
             {step === "loading" ? "Loading Pi providers…" : "Pi auth bridge is running…"}
+          </div>
+        ) : null}
+
+        {authUrl ? (
+          <div className="workspace-setup-message">
+            <a href={authUrl} target="_blank" rel="noreferrer">
+              Open provider sign-in
+            </a>
+          </div>
+        ) : null}
+
+        {deviceCode ? (
+          <div className="workspace-setup-message pi-auth-device-code">
+            <div>Verification URL: {deviceCode.verificationUri}</div>
+            <div>
+              Code: <strong>{deviceCode.userCode}</strong>
+            </div>
+            {deviceCode.expiresInSeconds ? (
+              <small>Expires in {deviceCode.expiresInSeconds} seconds.</small>
+            ) : null}
+          </div>
+        ) : null}
+
+        {currentPrompt ? (
+          <div className="pi-auth-method-list" aria-label="Pi auth prompt">
+            <h4>{currentPrompt.message}</h4>
+            {currentPrompt.type === "select" ? (
+              (currentPrompt.options ?? []).map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className="pi-auth-provider-option"
+                  onClick={() => void submitPromptResponse(currentPrompt, option.id)}
+                >
+                  <span>{option.label}</span>
+                  {option.description ? <small>{option.description}</small> : null}
+                </button>
+              ))
+            ) : (
+              <form
+                className="pi-auth-secret-form"
+                onSubmit={(event: FormEvent) => {
+                  event.preventDefault();
+                  if (promptValue.trim()) void submitPromptResponse(currentPrompt, promptValue);
+                }}
+              >
+                <label>
+                  <span>{currentPrompt.type === "secret" ? "Secret response" : "Response"}</span>
+                  <input
+                    className="modal-input"
+                    type={promptInputType(currentPrompt)}
+                    value={promptValue}
+                    onChange={(event) => setPromptValue(event.target.value)}
+                    autoComplete="off"
+                    placeholder={currentPrompt.placeholder ?? "Enter response"}
+                  />
+                </label>
+                <button type="submit" className="primary-button" disabled={!promptValue.trim()}>
+                  {promptSubmitLabel(currentPrompt)}
+                </button>
+              </form>
+            )}
           </div>
         ) : null}
 
@@ -291,6 +530,11 @@ export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthD
           {step === "done" ? (
             <button type="button" className="primary-button" onClick={onClose}>
               Done
+            </button>
+          ) : null}
+          {step === "running" ? (
+            <button type="button" className="secondary-button" onClick={cancelLiveAuth}>
+              Cancel login
             </button>
           ) : null}
           {step !== "running" ? (

@@ -1,26 +1,78 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
-use std::io::Write;
-use std::process::{Command, Stdio};
-use tauri::{AppHandle, Manager, Runtime};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::{exec_env, pi_runtime};
 
 const AUTH_HELPER_TIMEOUT_MS: u64 = 90_000;
+const PI_AUTH_EVENT_NAME: &str = "pi-auth-event";
+
+static NEXT_OPERATION_ID: AtomicU64 = AtomicU64::new(1);
 
 const NODE_AUTH_HELPER: &str = r#"
+import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
-const chunks = [];
-for await (const chunk of process.stdin) chunks.push(chunk);
-const input = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+const liveMode = process.argv.includes('--live-auth');
+let lineReader = null;
+let promptCounter = 0;
+
+async function readInitialInput() {
+  if (!liveMode) {
+    const chunks = [];
+    for await (const chunk of process.stdin) chunks.push(chunk);
+    return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  }
+  lineReader = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  const line = await readProtocolLine();
+  return JSON.parse(line || '{}');
+}
+
+function readProtocolLine(signal) {
+  if (!lineReader) throw new Error('Auth bridge protocol is not initialized');
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      lineReader.off('line', onLine);
+      lineReader.off('close', onClose);
+      if (signal) signal.removeEventListener('abort', onAbort);
+    };
+    const onLine = (line) => {
+      cleanup();
+      resolve(line);
+    };
+    const onClose = () => {
+      cleanup();
+      reject(new Error('Login cancelled by closed auth bridge'));
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(new Error('Timed out waiting for provider authentication'));
+    };
+    lineReader.once('line', onLine);
+    lineReader.once('close', onClose);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+const input = await readInitialInput();
 const cliPath = input.cliPath;
 const packageRoot = path.dirname(path.dirname(cliPath));
 const { ModelRuntime } = await import(pathToFileURL(path.join(packageRoot, 'dist/core/model-runtime.js')).href);
 
 function sanitizeText(value) {
   return String(value ?? '').replace(/[A-Za-z0-9_=-]{24,}/g, '[redacted]').slice(0, 2000);
+}
+
+function sanitizeUrl(value) {
+  return String(value ?? '').replace(/[A-Za-z0-9_=-]{48,}/g, '[redacted]').slice(0, 2000);
 }
 
 function send(record) {
@@ -74,6 +126,42 @@ async function listProviders(runtime) {
   return runtime.getProviders().map((provider) => providerOption(runtime, provider, storedSet)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function normalizePromptType(prompt) {
+  const raw = String(prompt?.type ?? '').toLowerCase();
+  if (raw === 'secret') return 'secret';
+  if (raw === 'manual_code' || raw === 'code') return 'manual_code';
+  if (Array.isArray(prompt?.options)) return 'select';
+  return 'text';
+}
+
+async function waitForLivePromptResponse(promptId, signal) {
+  while (true) {
+    const line = await readProtocolLine(signal);
+    let message;
+    try {
+      message = JSON.parse(line || '{}');
+    } catch {
+      continue;
+    }
+    if (message?.kind === 'cancel') throw new Error('Login cancelled by user');
+    if (message?.kind === 'response' && message.promptId === promptId) {
+      return typeof message.value === 'string' ? message.value : '';
+    }
+  }
+}
+
+function safeNotifyEvent(event) {
+  const safe = { ...(event ?? {}) };
+  if (safe.type === 'auth' && safe.url) safe.type = 'auth_url';
+  if (safe.type === 'deviceCode') safe.type = 'device_code';
+  if (safe.message) safe.message = sanitizeText(safe.message);
+  if (safe.instructions) safe.instructions = sanitizeText(safe.instructions);
+  if (safe.url) safe.url = sanitizeUrl(safe.url);
+  if (safe.verificationUri) safe.verificationUri = sanitizeUrl(safe.verificationUri);
+  if (safe.userCode) safe.userCode = sanitizeText(safe.userCode);
+  return safe;
+}
+
 try {
   const runtime = await createRuntime();
   if (input.op === 'list') {
@@ -108,23 +196,26 @@ try {
       await runtime.login(provider.id, method, {
         signal: controller.signal,
         notify(event) {
-          const safe = { ...event };
-          if (safe.message) safe.message = sanitizeText(safe.message);
-          if (safe.instructions) safe.instructions = sanitizeText(safe.instructions);
-          send({ kind: 'event', event: safe });
+          send({ kind: 'event', event: safeNotifyEvent(event) });
         },
         async prompt(prompt) {
+          const promptId = `prompt-${++promptCounter}`;
+          const promptType = normalizePromptType(prompt);
           send({
             kind: 'event',
             event: {
               type: 'prompt',
-              promptType: prompt.type,
-              message: sanitizeText(prompt.message),
-              options: Array.isArray(prompt.options) ? prompt.options.map((option) => ({ id: option.id, label: sanitizeText(option.label), description: sanitizeText(option.description ?? '') })) : undefined,
+              prompt: {
+                id: promptId,
+                type: promptType,
+                message: sanitizeText(prompt.message),
+                options: Array.isArray(prompt.options) ? prompt.options.map((option) => ({ id: String(option.id), label: sanitizeText(option.label), description: sanitizeText(option.description ?? '') })) : undefined,
+              },
             },
           });
+          if (liveMode) return await waitForLivePromptResponse(promptId, controller.signal);
           const response = promptResponses.shift();
-          if (typeof response !== 'string' || response.length === 0) throw new Error('Login cancelled');
+          if (typeof response !== 'string' || response.length === 0) throw new Error('Prompt response unavailable');
           return response;
         },
       });
@@ -185,6 +276,23 @@ pub(crate) struct PiAuthOperationResult {
     message: String,
     events: Vec<JsonValue>,
     providers: Vec<PiAuthProviderOption>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PiAuthStartResult {
+    operation_id: String,
+}
+
+#[derive(Clone)]
+struct PiAuthRunningOperation {
+    stdin: Arc<Mutex<ChildStdin>>,
+    child: Arc<Mutex<Child>>,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct PiAuthOperationRegistry {
+    inner: Arc<Mutex<HashMap<String, PiAuthRunningOperation>>>,
 }
 
 fn helper_script() -> String {
@@ -257,6 +365,170 @@ fn run_auth_helper<R: Runtime>(
         return Err("Pi auth bridge failed without a structured safe error.".to_string());
     }
     Ok((result, events))
+}
+
+fn sanitize_operation_id(requested: Option<String>) -> String {
+    let sanitized = requested
+        .unwrap_or_default()
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-' || *ch == '_')
+        .take(80)
+        .collect::<String>();
+    if !sanitized.is_empty() {
+        return sanitized;
+    }
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or_default();
+    let seq = NEXT_OPERATION_ID.fetch_add(1, Ordering::Relaxed);
+    format!("pi-auth-{now_ms}-{seq}")
+}
+
+fn emit_live_event<R: Runtime>(app: &AppHandle<R>, operation_id: &str, event: JsonValue) {
+    let _ = app.emit(
+        PI_AUTH_EVENT_NAME,
+        serde_json::json!({
+            "operationId": operation_id,
+            "event": event,
+        }),
+    );
+}
+
+fn result_record_to_event(record: &JsonValue) -> JsonValue {
+    if record.get("ok").and_then(JsonValue::as_bool) == Some(true) {
+        serde_json::json!({
+            "type": "complete",
+            "result": {
+                "ok": true,
+                "providerId": record.get("providerId").cloned().unwrap_or(JsonValue::Null),
+                "providerName": record.get("providerName").cloned().unwrap_or(JsonValue::Null),
+                "message": record.get("message").cloned().unwrap_or_else(|| JsonValue::String("Login complete".to_string())),
+                "events": [],
+                "providers": record.get("providers").cloned().unwrap_or_else(|| JsonValue::Array(Vec::new())),
+            }
+        })
+    } else {
+        serde_json::json!({
+            "type": "failed",
+            "message": record.get("error").and_then(JsonValue::as_str).unwrap_or("Login failed"),
+        })
+    }
+}
+
+fn start_live_auth_helper<R: Runtime + 'static>(
+    app: AppHandle<R>,
+    registry: PiAuthOperationRegistry,
+    operation_id: String,
+    mut input: JsonValue,
+) -> Result<(), String> {
+    let (node_path, cli_path) = bundled_cli_path(&app)?;
+    input["cliPath"] = JsonValue::String(cli_path);
+    let mut child = Command::new(node_path)
+        .arg("--input-type=module")
+        .arg("--eval")
+        .arg(helper_script())
+        .arg("--")
+        .arg("--live-auth")
+        .env("PATH", exec_env::augmented_path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("Failed to start live Pi auth bridge: {error}"))?;
+
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| "Live Pi auth bridge stdin was unavailable.".to_string())?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Live Pi auth bridge stdout was unavailable.".to_string())?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| "Live Pi auth bridge stderr was unavailable.".to_string())?;
+
+    let input_line = serde_json::to_string(&input).map_err(|error| error.to_string())?;
+    stdin
+        .write_all(input_line.as_bytes())
+        .and_then(|_| stdin.write_all(b"\n"))
+        .and_then(|_| stdin.flush())
+        .map_err(|error| format!("Failed to write live Pi auth bridge input: {error}"))?;
+
+    let stdin = Arc::new(Mutex::new(stdin));
+    let child = Arc::new(Mutex::new(child));
+    registry
+        .inner
+        .lock()
+        .map_err(|_| "Pi auth operation registry is unavailable.".to_string())?
+        .insert(
+            operation_id.clone(),
+            PiAuthRunningOperation {
+                stdin: stdin.clone(),
+                child: child.clone(),
+            },
+        );
+
+    let stderr_lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let stderr_lines_for_thread = stderr_lines.clone();
+    thread::spawn(move || {
+        let reader = BufReader::new(stderr);
+        for line in reader.lines().map_while(Result::ok) {
+            if let Ok(mut lines) = stderr_lines_for_thread.lock() {
+                if lines.len() < 5 {
+                    lines.push(line.chars().take(500).collect());
+                }
+            }
+        }
+    });
+
+    let app_for_thread = app.clone();
+    let registry_for_thread = registry.clone();
+    thread::spawn(move || {
+        let mut saw_result = false;
+        let reader = BufReader::new(stdout);
+        for line in reader.lines().map_while(Result::ok) {
+            let Ok(record) = serde_json::from_str::<JsonValue>(&line) else {
+                continue;
+            };
+            match record.get("kind").and_then(JsonValue::as_str) {
+                Some("event") => {
+                    let event = record.get("event").cloned().unwrap_or(JsonValue::Null);
+                    emit_live_event(&app_for_thread, &operation_id, event);
+                }
+                Some("result") => {
+                    saw_result = true;
+                    emit_live_event(
+                        &app_for_thread,
+                        &operation_id,
+                        result_record_to_event(&record),
+                    );
+                }
+                _ => {}
+            }
+        }
+        let _ = child.lock().map(|mut running| running.wait());
+        let _ = registry_for_thread
+            .inner
+            .lock()
+            .map(|mut operations| operations.remove(&operation_id));
+        if !saw_result {
+            let detail = stderr_lines
+                .lock()
+                .ok()
+                .and_then(|lines| lines.first().cloned())
+                .unwrap_or_else(|| "Pi auth bridge exited before returning a result.".to_string());
+            emit_live_event(
+                &app_for_thread,
+                &operation_id,
+                serde_json::json!({ "type": "failed", "message": detail }),
+            );
+        }
+    });
+
+    Ok(())
 }
 
 #[tauri::command]
@@ -338,6 +610,85 @@ pub(crate) async fn pi_auth_login<R: Runtime>(
 }
 
 #[tauri::command]
+pub(crate) async fn pi_auth_start_login<R: Runtime + 'static>(
+    app: AppHandle<R>,
+    registry: State<'_, PiAuthOperationRegistry>,
+    operation_id: Option<String>,
+    provider_id: String,
+    method: String,
+    secret: Option<String>,
+) -> Result<PiAuthStartResult, String> {
+    let operation_id = sanitize_operation_id(operation_id);
+    let input = serde_json::json!({
+        "op": "login",
+        "providerId": provider_id,
+        "method": method,
+        "secret": secret.unwrap_or_default(),
+    });
+    start_live_auth_helper(app, registry.inner().clone(), operation_id.clone(), input)?;
+    Ok(PiAuthStartResult { operation_id })
+}
+
+#[tauri::command]
+pub(crate) async fn pi_auth_respond_prompt(
+    registry: State<'_, PiAuthOperationRegistry>,
+    operation_id: String,
+    prompt_id: String,
+    value: String,
+) -> Result<(), String> {
+    let operation = registry
+        .inner
+        .lock()
+        .map_err(|_| "Pi auth operation registry is unavailable.".to_string())?
+        .get(&operation_id)
+        .cloned()
+        .ok_or_else(|| "Pi auth operation is no longer running.".to_string())?;
+    let line = serde_json::to_string(&serde_json::json!({
+        "kind": "response",
+        "promptId": prompt_id,
+        "value": value,
+    }))
+    .map_err(|error| error.to_string())?;
+    let mut stdin = operation
+        .stdin
+        .lock()
+        .map_err(|_| "Pi auth operation input is unavailable.".to_string())?;
+    stdin
+        .write_all(line.as_bytes())
+        .and_then(|_| stdin.write_all(b"\n"))
+        .and_then(|_| stdin.flush())
+        .map_err(|error| format!("Failed to send Pi auth prompt response: {error}"))
+}
+
+#[tauri::command]
+pub(crate) async fn pi_auth_cancel_operation<R: Runtime>(
+    app: AppHandle<R>,
+    registry: State<'_, PiAuthOperationRegistry>,
+    operation_id: String,
+) -> Result<(), String> {
+    let operation = registry
+        .inner
+        .lock()
+        .map_err(|_| "Pi auth operation registry is unavailable.".to_string())?
+        .remove(&operation_id);
+    if let Some(operation) = operation {
+        if let Ok(mut stdin) = operation.stdin.lock() {
+            let _ = stdin.write_all(b"{\"kind\":\"cancel\"}\n");
+            let _ = stdin.flush();
+        }
+        if let Ok(mut child) = operation.child.lock() {
+            let _ = child.kill();
+        }
+    }
+    emit_live_event(
+        &app,
+        &operation_id,
+        serde_json::json!({ "type": "cancelled", "message": "Login cancelled." }),
+    );
+    Ok(())
+}
+
+#[tauri::command]
 pub(crate) async fn pi_auth_logout<R: Runtime>(
     app: AppHandle<R>,
     provider_id: String,
@@ -397,6 +748,24 @@ mod tests {
         let script = helper_script();
         assert!(!script.contains("print-api-key"));
         assert!(!script.contains("print-bearer-token"));
+    }
+
+    #[test]
+    fn oauth_prompt_bridge_does_not_cancel_unanswered_live_prompts() {
+        let script = helper_script();
+        assert!(script.contains("waitForLivePromptResponse"));
+        assert!(
+            !script.contains("throw new Error('Login cancelled')"),
+            "OAuth prompts must be bridged live instead of treated as pre-seeded API-key prompts"
+        );
+    }
+
+    #[test]
+    fn helper_script_emits_live_prompt_ids_and_responses() {
+        let script = helper_script();
+        assert!(script.contains("promptId"));
+        assert!(script.contains("message?.kind === 'response'"));
+        assert!(script.contains("message?.kind === 'cancel'"));
     }
 
     #[test]

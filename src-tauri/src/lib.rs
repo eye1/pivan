@@ -1067,6 +1067,7 @@ pub fn run() {
         .manage(RemoteCiMonitorSchedulerState::default())
         .manage(Arc::new(LocalCiHistory::default()))
         .manage(RpcGlobalState::new())
+        .manage(pi_auth_ops::PiAuthOperationRegistry::default())
         .setup(|app| setup_app_runtime(app))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -1097,6 +1098,9 @@ pub fn run() {
             run_pi_readiness_check,
             pi_auth_ops::pi_auth_list_providers,
             pi_auth_ops::pi_auth_login,
+            pi_auth_ops::pi_auth_start_login,
+            pi_auth_ops::pi_auth_respond_prompt,
+            pi_auth_ops::pi_auth_cancel_operation,
             pi_auth_ops::pi_auth_logout,
             read_workspace_directory,
             read_workspace_file,
