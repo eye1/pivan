@@ -35,7 +35,7 @@ import { PiSessionsSidebarPane } from "./PiSessionPanel";
 // Sidebar — left panel (tasks / files / diff views + nav tabs)
 //
 // After T063.2 + T066.2: consumes Redux directly via useAppSelector/useAppDispatch.
-// Only file-search state (local), refs, and dictation toggle remain as props.
+// Only file-search state (local) and refs remain as props.
 // Create/delete modal state is dispatched to modalSlice directly.
 
 export function Sidebar({

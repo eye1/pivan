@@ -31,7 +31,6 @@ const APP_SHORTCUTS = [
   { keys: "⌘6", action: "Open the Kanban board" },
   { keys: "⌘E", action: "Open Recent files" },
   { keys: "⌘⇧N", action: "New Pi Session" },
-  { keys: "⌘⇧D", action: "Start or stop dictation" },
 ];
 
 function valueOrDash(value: string | null | undefined) {

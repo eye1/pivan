@@ -193,12 +193,10 @@ describe("AboutDialog", () => {
     expect(screen.getByText("Open the Kanban board")).toBeTruthy();
     expect(screen.getByText("⌘⇧N")).toBeTruthy();
     expect(screen.getByText("New Pi Session")).toBeTruthy();
-    expect(screen.getByText("⌘⇧D")).toBeTruthy();
-
     const shortcutKeys = Array.from(
       screen.getByLabelText("Application shortcuts").querySelectorAll("kbd"),
     ).map((element) => element.textContent);
-    expect(shortcutKeys).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘E", "⌘⇧N", "⌘⇧D"]);
+    expect(shortcutKeys).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘E", "⌘⇧N"]);
   });
 
   it("shows compact diagnostics by default", async () => {

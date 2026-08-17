@@ -1,7 +1,6 @@
 mod ci_monitor_ops;
 mod dev_bridge;
 mod dev_process_ops;
-mod dictation;
 mod exec_env;
 mod file_watcher;
 mod git_ops;
@@ -31,7 +30,6 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_window_state::{Builder as WindowStateBuilder, StateFlags};
 use workspace_ops::current_workspace_root;
 
-pub(crate) type DictationState = std::sync::Mutex<dictation::DictationManager>;
 pub(crate) type CiMonitorSchedulerState = ci_monitor_ops::CiMonitorSchedulerState;
 pub(crate) type RemoteCiMonitorSchedulerState = remote_ci_ops::RemoteCiMonitorSchedulerState;
 pub(crate) type LocalCiHistoryState = Arc<LocalCiHistory>;
@@ -1031,21 +1029,6 @@ fn pi_rpc_close_session(
     pi_rpc_close_session_inner(session_id, app, state)
 }
 
-#[tauri::command]
-fn start_dictation(app: AppHandle, state: State<DictationState>) -> Result<(), String> {
-    let mut manager = state
-        .lock()
-        .map_err(|_| "Failed to lock dictation state".to_string())?;
-    dictation::start_dictation(&mut manager, app)
-}
-
-#[tauri::command]
-fn stop_dictation(state: State<DictationState>) -> Result<(), String> {
-    let mut manager = state.lock().map_err(|_| "Failed to lock dictation state")?;
-    dictation::stop_dictation(&mut manager);
-    Ok(())
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if let Err(err) = tauri::Builder::default()
@@ -1055,14 +1038,11 @@ pub fn run() {
         )
         .menu(build_app_menu)
         .on_menu_event(|app, event| {
-            if event.id() == "toggle-dictation" {
-                let _ = app.emit("toggle-dictation", ());
-            } else if event.id() == "show-about" {
+            if event.id() == "show-about" {
                 let _ = app.emit("show-about", ());
             }
         })
         .manage(SessionIdState::default())
-        .manage(DictationState::default())
         .manage(CiMonitorSchedulerState::default())
         .manage(RemoteCiMonitorSchedulerState::default())
         .manage(Arc::new(LocalCiHistory::default()))
@@ -1147,8 +1127,6 @@ pub fn run() {
             pi_rpc_load_session_activity,
             pi_rpc_hydrate_activity_entry,
             pi_rpc_close_session,
-            start_dictation,
-            stop_dictation,
             append_state_log_line,
             log_metric
         ])
@@ -1159,7 +1137,7 @@ pub fn run() {
 }
 
 /// Build the macOS application menu (app submenu with About/Services/Hide/Quit
-/// and an Edit submenu with cut/copy/paste/undo/redo plus the dictation toggle).
+/// and an Edit submenu with cut/copy/paste/undo/redo).
 /// On non-macOS targets this returns an empty menu, matching the prior inline
 /// behaviour.
 fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
@@ -1181,11 +1159,6 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
             .build()?;
         menu.append(&app_submenu)?;
 
-        let dictation_item =
-            tauri::menu::MenuItemBuilder::with_id("toggle-dictation", "Start Dictation")
-                .accelerator("CmdOrCtrl+Shift+D")
-                .build(app)?;
-
         let edit_submenu = tauri::menu::SubmenuBuilder::new(app, "Edit")
             .cut()
             .copy()
@@ -1195,8 +1168,6 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
             .separator()
             .undo()
             .redo()
-            .separator()
-            .item(&dictation_item)
             .build()?;
         menu.append(&edit_submenu)?;
     }
@@ -1229,9 +1200,6 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
         );
     }
 
-    // Whisper is loaded lazily on first dictation start and unloaded on
-    // stop. Preloading added ~500 MB to every Pivan session even when
-    // the microphone was never used.
     dev_bridge::start(app.handle().clone());
     Ok(())
 }
@@ -1326,7 +1294,6 @@ mod tests {
     fn test_app() -> tauri::App<MockRuntime> {
         mock_builder()
             .manage(SessionIdState::default())
-            .manage(DictationState::default())
             .manage(RpcGlobalState::new())
             .build(mock_context(noop_assets()))
             .unwrap()
