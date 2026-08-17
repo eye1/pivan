@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { usePiHarnessInputController } from "../hooks/usePiHarnessInputController";
+import { sessionError } from "../store/slices/piRpcSlice";
 
 const mockSendInput = vi.fn();
 const mockSendAbort = vi.fn();
@@ -205,6 +206,24 @@ describe("usePiHarnessInputController", () => {
     expect(mockSendInput).toHaveBeenNthCalledWith(1, "s1", "original prompt");
     expect(mockSendInput).toHaveBeenNthCalledWith(2, "s1", "edited prompt");
     expect(result.current.inputText).toBe("edited prompt");
+  });
+
+  it("surfaces immediate Pi input send rejection as a session error", async () => {
+    const dispatch = vi.fn();
+    mockSendInput.mockRejectedValueOnce(new Error("Codex error: The usage limit has been reached"));
+    const { result } = renderController({ initialInput: "hello", dispatch });
+
+    await act(async () => {
+      result.current.handleSend();
+      await Promise.resolve();
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      sessionError({
+        sessionId: "s1",
+        message: "Failed to send Pi input: Codex error: The usage limit has been reached",
+      }),
+    );
   });
 
   it("keeps prompt history isolated when the session id changes", () => {

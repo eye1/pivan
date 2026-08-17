@@ -227,6 +227,38 @@ describe("usePiRpcEvents", () => {
     );
   });
 
+  it("settles terminal failed prompt responses as visible session errors", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.response?.({
+        sessionId: "sid-1",
+        command: "prompt",
+        success: false,
+        data: {},
+        error: { message: "Codex error: The usage limit has been reached" },
+      });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      sessionError({
+        sessionId: "sid-1",
+        message: "Codex error: The usage limit has been reached",
+      }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "git/flushPendingGitSync",
+      payload: { sessionId: "sid-1" },
+    });
+    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
+    expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
+  });
+
   it("dispatches session, streaming, tool, file, question, done, and error events", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();

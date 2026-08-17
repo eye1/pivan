@@ -76,6 +76,16 @@ export function usePiHarnessInputController({
     }
   }, [promptHistoryEntries.length, resetPromptHistoryNavigation]);
 
+  const surfaceRpcSendFailure = useCallback(
+    (error: unknown, action: string) => {
+      pendingCockpitPromptRef.current = null;
+      setIsCompacting(false);
+      setCompactionLabel(null);
+      dispatch(sessionError({ sessionId, message: formatError(error, action) }));
+    },
+    [dispatch, pendingCockpitPromptRef, sessionId, setCompactionLabel, setIsCompacting],
+  );
+
   const applyPromptHistoryText = useCallback(
     (text: string) => {
       setInputText(text);
@@ -143,11 +153,15 @@ export function usePiHarnessInputController({
             setCompactionLabel("Compacting context...");
           }
           if (action.lockInput) dispatch(turnRunning(sessionId));
-          void piRpcSendRaw(sessionId, action.json);
+          void Promise.resolve(piRpcSendRaw(sessionId, action.json)).catch((error: unknown) => {
+            surfaceRpcSendFailure(error, "send Pi RPC command");
+          });
           break;
         case "rpc+dispatch":
           dispatch(userInputSent({ sessionId, text: action.dispatchText }));
-          void piRpcSendRaw(sessionId, action.json);
+          void Promise.resolve(piRpcSendRaw(sessionId, action.json)).catch((error: unknown) => {
+            surfaceRpcSendFailure(error, "send Pi RPC command");
+          });
           break;
         case "error":
           dispatch(sessionError({ sessionId, message: action.message, quiet: true }));
@@ -175,7 +189,11 @@ export function usePiHarnessInputController({
           break;
         case "show-settings":
           onRequestSettings();
-          void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
+          void Promise.resolve(
+            piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" })),
+          ).catch((error: unknown) => {
+            surfaceRpcSendFailure(error, "load Pi settings");
+          });
           break;
         case "auth-login":
           onAuthCommand?.({ mode: "login", providerRef: action.providerRef });
@@ -197,6 +215,7 @@ export function usePiHarnessInputController({
       sessionId,
       setCompactionLabel,
       setIsCompacting,
+      surfaceRpcSendFailure,
     ],
   );
 
@@ -218,7 +237,9 @@ export function usePiHarnessInputController({
       pendingCockpitPromptRef.current = text;
       dispatch(userInputSent({ sessionId, text }));
       dispatch(turnRunning(sessionId));
-      void piRpcSendInput(sessionId, text);
+      void Promise.resolve(piRpcSendInput(sessionId, text)).catch((error: unknown) => {
+        surfaceRpcSendFailure(error, "send Pi input");
+      });
     },
     [
       dispatch,
@@ -230,6 +251,7 @@ export function usePiHarnessInputController({
       resetPromptHistoryNavigation,
       sessionId,
       setInputText,
+      surfaceRpcSendFailure,
     ],
   );
 

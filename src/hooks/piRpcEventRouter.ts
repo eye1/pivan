@@ -27,7 +27,7 @@ import {
   diffPayloadIdentity,
 } from "../lib/diffRecords";
 import { rememberToolInfo, takeToolInfo, type PiRpcToolInfoMap } from "../lib/piRpcToolMetadata";
-import { handlePiRpcResponse } from "./piRpcResponseHandlers";
+import { handlePiRpcResponse, isTerminalPiRpcResponseFailure } from "./piRpcResponseHandlers";
 import { refreshPiRpcSessionSnapshot, refreshPiRpcStats } from "../services/piRpcRefresh";
 import {
   compactionEnded,
@@ -543,7 +543,16 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
 
     handleResponse(payload: PiRpcResponsePayload) {
       if (!shouldHandle(payload.sessionId)) return;
+      const terminalFailure = isTerminalPiRpcResponseFailure(payload);
       handlePiRpcResponse({ payload, sessionId, dispatch, setters, setRpcCommands });
+      if (terminalFailure) {
+        state.turnActiveRef.current = false;
+        state.turnIdleSettledRef.current = true;
+        resetCompactionUi();
+        markCockpitIdle();
+        runGitSync("turn-done");
+        return;
+      }
       if (payload.command !== "get_session_stats" || !state.pendingKanbanCostRefreshRef.current) {
         return;
       }

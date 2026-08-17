@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { clearActivity, turnIdle } from "../store/slices/piRpcSlice";
+import { clearActivity, sessionError, statusReceived, turnIdle } from "../store/slices/piRpcSlice";
 import { handlePiRpcResponse } from "../hooks/piRpcResponseHandlers";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { refreshPiRpcCommands, refreshPiRpcSessionSnapshot } from "../services/piRpcRefresh";
@@ -34,6 +34,50 @@ function makeSetters(): PiRpcEventSetters {
 describe("handlePiRpcResponse extra branches", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("routes failed prompt responses to a visible session error", () => {
+    const dispatch = vi.fn();
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "prompt",
+        success: false,
+        data: {},
+        error: { message: "Codex error: The usage limit has been reached" },
+      },
+      sessionId: "sid-1",
+      dispatch,
+      setters: makeSetters(),
+      setRpcCommands: vi.fn(),
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      sessionError({
+        sessionId: "sid-1",
+        message: "Codex error: The usage limit has been reached",
+      }),
+    );
+  });
+
+  it("keeps non-terminal failed responses visible with extracted data messages", () => {
+    const dispatch = vi.fn();
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "get_state",
+        success: false,
+        data: { message: "state probe failed" },
+      },
+      sessionId: "sid-1",
+      dispatch,
+      setters: makeSetters(),
+      setRpcCommands: vi.fn(),
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      statusReceived({ sessionId: "sid-1", status: "get_state: state probe failed" }),
+    );
   });
 
   it("maps get_state and set_model data into model/cost/context setters", () => {

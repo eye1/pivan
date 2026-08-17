@@ -1,5 +1,5 @@
 import type { AppDispatch } from "../store/store";
-import { clearActivity, statusReceived, turnIdle } from "../store/slices/piRpcSlice";
+import { clearActivity, sessionError, statusReceived, turnIdle } from "../store/slices/piRpcSlice";
 import type {
   AvailableModel,
   PiResumeSessionSummary,
@@ -18,6 +18,43 @@ interface CommandEntry {
 }
 
 export type SetRpcCommands = (commands: CommandEntry[]) => void;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function stringField(value: unknown, field: string): string | null {
+  if (!isRecord(value)) return null;
+  const candidate = value[field];
+  return typeof candidate === "string" && candidate.trim() ? candidate.trim() : null;
+}
+
+function messageFromErrorLike(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (!isRecord(value)) return null;
+  return stringField(value, "message") ?? stringField(value, "errorMessage");
+}
+
+function piRpcResponseErrorMessage(payload: PiRpcResponsePayload): string {
+  return (
+    messageFromErrorLike(payload.error) ??
+    stringField(payload.data, "message") ??
+    stringField(payload.data, "errorMessage") ??
+    messageFromErrorLike(isRecord(payload.data) ? payload.data.error : null) ??
+    "RPC command failed"
+  );
+}
+
+export function isTerminalPiRpcResponseFailure(payload: PiRpcResponsePayload): boolean {
+  if (payload.success !== false) return false;
+  if (payload.command === "prompt") return true;
+  const message = piRpcResponseErrorMessage(payload).toLowerCase();
+  return (
+    message.includes("codex error") ||
+    message.includes("usage limit") ||
+    message.includes("insufficient balance")
+  );
+}
 
 function normalizeRpcCommands(
   commands: Array<{ name: string; description?: string; source?: string }> | undefined,
@@ -53,11 +90,12 @@ export function handlePiRpcResponse({
   const { command, data } = payload;
 
   if (payload.success === false) {
-    const message =
-      typeof payload.error === "object" && payload.error !== null && "message" in payload.error
-        ? String((payload.error as { message?: unknown }).message ?? "RPC command failed")
-        : "RPC command failed";
-    dispatch(statusReceived({ sessionId, status: `${command}: ${message}` }));
+    const message = piRpcResponseErrorMessage(payload);
+    if (isTerminalPiRpcResponseFailure(payload)) {
+      dispatch(sessionError({ sessionId, message }));
+    } else {
+      dispatch(statusReceived({ sessionId, status: `${command}: ${message}` }));
+    }
     return;
   }
 

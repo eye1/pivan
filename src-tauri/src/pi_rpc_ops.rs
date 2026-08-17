@@ -495,14 +495,23 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
             PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
         }
         "response" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
-        _ => PiRpcEvent::Progress {
-            event_type: val["type"].as_str().unwrap_or("unknown").to_string(),
-            message: "Unknown Pi RPC event ignored".to_string(),
-            attempt: None,
-            max_attempts: None,
-            delay_ms: None,
-            will_retry: None,
-        },
+        _ => {
+            if let Some(message) = unknown_event_error_message_from_value(&val) {
+                return PiRpcEvent::Error {
+                    is_context_overflow: text_mentions_context_overflow(&message)
+                        || json_mentions_context_overflow(&val),
+                    message,
+                };
+            }
+            PiRpcEvent::Progress {
+                event_type: val["type"].as_str().unwrap_or("unknown").to_string(),
+                message: "Unknown Pi RPC event ignored".to_string(),
+                attempt: None,
+                max_attempts: None,
+                delay_ms: None,
+                will_retry: None,
+            }
+        }
     }
 }
 
@@ -875,18 +884,66 @@ fn map_error_event(val: &serde_json::Value) -> PiRpcEvent {
     }
 }
 
-fn error_message_from_value(val: &serde_json::Value) -> String {
+fn non_empty_string(value: &serde_json::Value) -> Option<String> {
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|message| !message.is_empty())
+        .map(ToString::to_string)
+}
+
+fn message_from_error_like(value: &serde_json::Value) -> Option<String> {
+    non_empty_string(value).or_else(|| value.get("message").and_then(non_empty_string))
+}
+
+fn error_message_candidate_from_value(val: &serde_json::Value) -> Option<String> {
     val.get("error")
-        .and_then(|e| {
-            e.get("message")
-                .and_then(|v| v.as_str())
-                .or_else(|| e.as_str())
+        .and_then(message_from_error_like)
+        .or_else(|| val.get("errorMessage").and_then(non_empty_string))
+        .or_else(|| val.get("message").and_then(non_empty_string))
+        .or_else(|| {
+            let data = val.get("data")?;
+            data.get("error")
+                .and_then(message_from_error_like)
+                .or_else(|| data.get("errorMessage").and_then(non_empty_string))
+                .or_else(|| data.get("message").and_then(non_empty_string))
         })
-        .or_else(|| val.get("message").and_then(|v| v.as_str()))
-        .or_else(|| val.get("errorMessage").and_then(|v| v.as_str()))
-        .filter(|message| !message.trim().is_empty())
-        .unwrap_or("Unknown error")
-        .to_string()
+}
+
+fn unknown_event_error_message_from_value(val: &serde_json::Value) -> Option<String> {
+    val.get("error")
+        .and_then(message_from_error_like)
+        .or_else(|| val.get("errorMessage").and_then(non_empty_string))
+        .or_else(|| {
+            val.get("message")
+                .and_then(non_empty_string)
+                .filter(|message| text_looks_like_error(message))
+        })
+        .or_else(|| {
+            let data = val.get("data")?;
+            data.get("error")
+                .and_then(message_from_error_like)
+                .or_else(|| data.get("errorMessage").and_then(non_empty_string))
+                .or_else(|| {
+                    data.get("message")
+                        .and_then(non_empty_string)
+                        .filter(|message| text_looks_like_error(message))
+                })
+        })
+}
+
+fn text_looks_like_error(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("error")
+        || lower.contains("failed")
+        || lower.contains("failure")
+        || lower.contains("usage limit")
+        || lower.contains("insufficient balance")
+        || lower.contains("codex")
+}
+
+fn error_message_from_value(val: &serde_json::Value) -> String {
+    error_message_candidate_from_value(val).unwrap_or_else(|| "Unknown error".to_string())
 }
 
 fn terminal_error_message_from_stderr_line(line: &str) -> Option<String> {
@@ -3779,9 +3836,41 @@ mod tests {
             Some("Error: 402 Insufficient Balance".to_string())
         );
         assert_eq!(
+            terminal_error_message_from_stderr_line(
+                "Error: Codex error: The usage limit has been reached\n"
+            ),
+            Some("Error: Codex error: The usage limit has been reached".to_string())
+        );
+        assert_eq!(
             terminal_error_message_from_stderr_line("debug: retrying model probe"),
             None
         );
+    }
+
+    #[test]
+    fn test_unknown_error_shaped_event_falls_back_to_error() {
+        let raw = r#"{"type":"future_provider_event","errorMessage":"Codex error: The usage limit has been reached"}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::Error {
+                message,
+                is_context_overflow,
+            } => {
+                assert_eq!(message, "Codex error: The usage limit has been reached");
+                assert!(!is_context_overflow);
+            }
+            other => panic!("Expected Error, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_unknown_non_error_event_stays_progress() {
+        let raw = r#"{"type":"future_provider_event","message":"indexing model catalog"}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::Progress { message, .. } => {
+                assert_eq!(message, "Unknown Pi RPC event ignored");
+            }
+            other => panic!("Expected Progress, got {:?}", other),
+        }
     }
 
     #[test]
@@ -4668,7 +4757,7 @@ mod tests {
 
     #[test]
     fn test_map_failed_response_preserves_id_and_error() {
-        let raw = r#"{"type":"response","id":"abc","command":"get_state","success":false,"error":{"message":"bad"}}"#;
+        let raw = r#"{"type":"response","id":"abc","command":"get_state","success":false,"error":{"message":"bad"},"data":{"message":"data fallback"}}"#;
         match map_raw_event(raw) {
             PiRpcEvent::Response {
                 id,
