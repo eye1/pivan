@@ -28,20 +28,6 @@ function isWebviewReloadShortcut(event: KeyboardEvent): boolean {
   return key === "r" && (event.metaKey || event.ctrlKey) && !event.altKey;
 }
 
-const SELECTED_TEXT_CONTEXT_MENU_EVENT = "pivan:selected-text-context-menu";
-
-export type SelectedTextContextMenuEventDetail = {
-  text: string;
-  x: number;
-  y: number;
-};
-
-let activeSelectedTextContextMenu: { root: HTMLDivElement; cleanup: () => void } | null = null;
-
-export function dispatchSelectedTextContextMenu(detail: SelectedTextContextMenuEventDetail) {
-  window.dispatchEvent(new CustomEvent(SELECTED_TEXT_CONTEXT_MENU_EVENT, { detail }));
-}
-
 function selectionTextIsCopyable(text: string | null | undefined): text is string {
   return Boolean(text && text.trim().length > 0);
 }
@@ -75,40 +61,7 @@ function selectionIntersectsTarget(selection: Selection, target: EventTarget | n
   return false;
 }
 
-function pointFallsInsideSelection(
-  selection: Selection,
-  clientX: number,
-  clientY: number,
-): boolean {
-  for (let index = 0; index < selection.rangeCount; index += 1) {
-    const range = selection.getRangeAt(index);
-    const rects =
-      typeof range.getClientRects === "function" ? Array.from(range.getClientRects()) : [];
-    const candidates =
-      rects.length > 0 && typeof range.getBoundingClientRect === "function"
-        ? rects
-        : typeof range.getBoundingClientRect === "function"
-          ? [range.getBoundingClientRect()]
-          : [];
-    for (const rect of candidates) {
-      if (rect.width === 0 && rect.height === 0) {
-        continue;
-      }
-      const padding = 3;
-      if (
-        clientX >= rect.left - padding &&
-        clientX <= rect.right + padding &&
-        clientY >= rect.top - padding &&
-        clientY <= rect.bottom + padding
-      ) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-function getSelectedTextForContextMenu(event: MouseEvent): string | null {
+function getSelectedTextForShortcut(event: KeyboardEvent): string | null {
   const editableSelection = getSelectedTextFromEditable(event.target);
   if (selectionTextIsCopyable(editableSelection)) {
     return editableSelection;
@@ -122,18 +75,14 @@ function getSelectedTextForContextMenu(event: MouseEvent): string | null {
   if (!selectionIntersectsTarget(selection, event.target)) {
     return null;
   }
-  if (!pointFallsInsideSelection(selection, event.clientX, event.clientY)) {
-    return selection.rangeCount > 0 ? selectedText : null;
-  }
   return selectedText;
 }
 
-async function copySelectedText(text: string): Promise<void> {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
+function isSelectedTextCopyShortcut(event: KeyboardEvent): boolean {
+  return event.key.toLowerCase() === "c" && event.metaKey && !event.ctrlKey && !event.altKey;
+}
 
+function copySelectedTextWithFallback(text: string): void {
   const textArea = document.createElement("textarea");
   textArea.value = text;
   textArea.setAttribute("readonly", "");
@@ -145,63 +94,17 @@ async function copySelectedText(text: string): Promise<void> {
   textArea.remove();
 }
 
-function closeSelectedTextContextMenu() {
-  if (!activeSelectedTextContextMenu) {
-    return;
-  }
-  const { root, cleanup } = activeSelectedTextContextMenu;
-  activeSelectedTextContextMenu = null;
-  cleanup();
-  root.remove();
-}
-
-function showSelectedTextContextMenu(detail: SelectedTextContextMenuEventDetail) {
-  if (!selectionTextIsCopyable(detail.text)) {
-    closeSelectedTextContextMenu();
-    return;
-  }
-
-  closeSelectedTextContextMenu();
-
-  const root = document.createElement("div");
-  root.className = "project-context-menu selected-text-context-menu";
-  root.dataset.testid = "selected-text-context-menu";
-  root.style.left = `${Math.max(0, detail.x)}px`;
-  root.style.top = `${Math.max(0, detail.y)}px`;
-  root.setAttribute("role", "menu");
-
-  const copyButton = document.createElement("button");
-  copyButton.type = "button";
-  copyButton.className = "project-context-menu-item";
-  copyButton.textContent = "Copy";
-  copyButton.setAttribute("role", "menuitem");
-  copyButton.addEventListener("mousedown", (event) => event.preventDefault());
-  copyButton.addEventListener("click", () => {
-    void copySelectedText(detail.text).finally(() => closeSelectedTextContextMenu());
-  });
-  root.appendChild(copyButton);
-  document.body.appendChild(root);
-
-  const closeOnPointer = (event: MouseEvent) => {
-    if (event.target instanceof Node && root.contains(event.target)) {
+async function copySelectedText(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
       return;
+    } catch {
+      // Fall through to the hidden-textarea path when the webview denies async clipboard access.
     }
-    closeSelectedTextContextMenu();
-  };
-  const closeOnKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      closeSelectedTextContextMenu();
-    }
-  };
-  const cleanup = () => {
-    window.removeEventListener("click", closeOnPointer, { capture: true });
-    window.removeEventListener("contextmenu", closeOnPointer, { capture: true });
-    window.removeEventListener("keydown", closeOnKey, { capture: true });
-  };
-  activeSelectedTextContextMenu = { root, cleanup };
-  window.addEventListener("click", closeOnPointer, { capture: true });
-  window.addEventListener("contextmenu", closeOnPointer, { capture: true });
-  window.addEventListener("keydown", closeOnKey, { capture: true });
+  }
+
+  copySelectedTextWithFallback(text);
 }
 
 export function useAppLifecycle() {
@@ -242,24 +145,10 @@ export function useAppLifecycle() {
     const handleDefaultContextMenu = (event: MouseEvent) => {
       if (event.defaultPrevented) return;
       event.preventDefault();
-
-      const selectedText = getSelectedTextForContextMenu(event);
-      if (selectionTextIsCopyable(selectedText)) {
-        showSelectedTextContextMenu({ text: selectedText, x: event.clientX, y: event.clientY });
-      } else {
-        closeSelectedTextContextMenu();
-      }
-    };
-    const handleSelectedTextContextMenu = (event: Event) => {
-      const detail = (event as CustomEvent<SelectedTextContextMenuEventDetail>).detail;
-      showSelectedTextContextMenu(detail);
     };
     window.addEventListener("contextmenu", handleDefaultContextMenu);
-    window.addEventListener(SELECTED_TEXT_CONTEXT_MENU_EVENT, handleSelectedTextContextMenu);
     return () => {
       window.removeEventListener("contextmenu", handleDefaultContextMenu);
-      window.removeEventListener(SELECTED_TEXT_CONTEXT_MENU_EVENT, handleSelectedTextContextMenu);
-      closeSelectedTextContextMenu();
     };
   }, []);
 
@@ -270,6 +159,16 @@ export function useAppLifecycle() {
         e.preventDefault();
         e.stopPropagation();
         return;
+      }
+
+      if (isSelectedTextCopyShortcut(e)) {
+        const selectedText = getSelectedTextForShortcut(e);
+        if (selectionTextIsCopyable(selectedText)) {
+          e.preventDefault();
+          e.stopPropagation();
+          void copySelectedText(selectedText);
+          return;
+        }
       }
 
       const sidebarViewShortcut = SIDEBAR_TAB_SHORTCUTS[e.key];

@@ -11,7 +11,6 @@ import { tabContentDirtied, tabEditorSnapshotCaptured } from "../store/slices/ta
 import { shouldRenderMarkdownEditorPane, shouldRenderMarkdownPreviewPane } from "../lib/editor";
 import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
 import { registerMonacoInjector } from "../hooks/dictationTextInjection";
-import { dispatchSelectedTextContextMenu } from "../hooks/useAppLifecycle";
 
 type MonacoEditor = Parameters<OnMount>[0];
 type MonacoViewState = Parameters<MonacoEditor["restoreViewState"]>[0];
@@ -203,33 +202,6 @@ export function TabEditorPane({
     editorContentRef.current = latestTabRef.current.content;
     setMountedEditor(editor);
   }, []);
-
-  useEffect(() => {
-    if (!mountedEditor || typeof mountedEditor.onContextMenu !== "function") {
-      return undefined;
-    }
-
-    const disposable = mountedEditor.onContextMenu((event) => {
-      const model = mountedEditor.getModel();
-      const selection = mountedEditor.getSelection();
-      if (!model || !selection || selection.isEmpty()) {
-        return;
-      }
-      const selectedText = model.getValueInRange(selection);
-      if (!selectedText.trim()) {
-        return;
-      }
-      event.event.preventDefault();
-      event.event.stopPropagation();
-      dispatchSelectedTextContextMenu({
-        text: selectedText,
-        x: event.event.posx,
-        y: event.event.posy,
-      });
-    });
-
-    return () => disposable.dispose();
-  }, [mountedEditor]);
 
   const captureEditorSnapshot = useCallback(() => {
     const editor = mountedEditorRef.current;

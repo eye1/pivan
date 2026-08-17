@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { dispatchSelectedTextContextMenu, useAppLifecycle } from "../hooks/useAppLifecycle";
+import { useAppLifecycle } from "../hooks/useAppLifecycle";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 
@@ -15,6 +15,9 @@ function Harness() {
     <>
       <input aria-label="Pi prompt" />
       <p data-testid="read-only-text">Read-only selected text</p>
+      <dialog open data-testid="modal-copy-surface">
+        <span>Dialog selected text</span>
+      </dialog>
       <button type="button" onContextMenu={(event) => event.preventDefault()}>
         Custom menu owner
       </button>
@@ -215,7 +218,58 @@ describe("useAppLifecycle shortcuts", () => {
     expect(screen.queryByTestId("selected-text-context-menu")).toBeNull();
   });
 
-  it("shows an app-owned Copy action for selected read-only DOM text", async () => {
+  it("copies selected read-only DOM text with Cmd+C", async () => {
+    const writeText = mockClipboard();
+    renderLifecycle();
+    const text = screen.getByTestId("read-only-text");
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+
+    fireEvent.keyDown(window, { key: "c", metaKey: true });
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Read-only selected text"));
+    expect(screen.queryByTestId("selected-text-context-menu")).toBeNull();
+  });
+
+  it("copies selected dialog text with Cmd+C", async () => {
+    const writeText = mockClipboard();
+    renderLifecycle();
+    const text = screen.getByTestId("modal-copy-surface");
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+
+    fireEvent.keyDown(window, { key: "c", metaKey: true });
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Dialog selected text"));
+  });
+
+  it("copies the exact selected text from editable fields with Cmd+C", async () => {
+    const writeText = mockClipboard();
+    renderLifecycle();
+    const input = screen.getByLabelText("Pi prompt") as HTMLInputElement;
+    input.value = "alpha beta gamma";
+    input.setSelectionRange(6, 10);
+
+    fireEvent.keyDown(input, { key: "c", metaKey: true });
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("beta"));
+  });
+
+  it("leaves the clipboard untouched when Cmd+C has no copyable selection", () => {
+    const writeText = mockClipboard();
+    renderLifecycle();
+
+    fireEvent.keyDown(window, { key: "c", metaKey: true });
+
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("selected-text-context-menu")).toBeNull();
+  });
+
+  it("suppresses selected-text right-click without rendering a Copy menu", () => {
     const writeText = mockClipboard();
     renderLifecycle();
     const text = screen.getByTestId("read-only-text");
@@ -225,23 +279,9 @@ describe("useAppLifecycle shortcuts", () => {
     window.getSelection()?.addRange(range);
 
     fireEvent.contextMenu(text, { clientX: 12, clientY: 12 });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Copy" }));
 
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Read-only selected text"));
+    expect(writeText).not.toHaveBeenCalled();
     expect(screen.queryByTestId("selected-text-context-menu")).toBeNull();
-  });
-
-  it("copies the exact selected text from editable fields", async () => {
-    const writeText = mockClipboard();
-    renderLifecycle();
-    const input = screen.getByLabelText("Pi prompt") as HTMLInputElement;
-    input.value = "alpha beta gamma";
-    input.setSelectionRange(6, 10);
-
-    fireEvent.contextMenu(input, { clientX: 18, clientY: 18 });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Copy" }));
-
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("beta"));
   });
 
   it("does not replace existing app-owned context menus", () => {
@@ -255,15 +295,5 @@ describe("useAppLifecycle shortcuts", () => {
     fireEvent.contextMenu(screen.getByRole("button", { name: "Custom menu owner" }));
 
     expect(screen.queryByTestId("selected-text-context-menu")).toBeNull();
-  });
-
-  it("opens the same safe Copy action for editor-owned selected text events", async () => {
-    const writeText = mockClipboard();
-    renderLifecycle();
-
-    dispatchSelectedTextContextMenu({ text: "monaco selected text", x: 24, y: 28 });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Copy" }));
-
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("monaco selected text"));
   });
 });
