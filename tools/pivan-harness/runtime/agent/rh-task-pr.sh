@@ -103,6 +103,9 @@ while [ $# -gt 0 ]; do
 done
 
 command -v git >/dev/null 2>&1 || fail "git is required but was not found in PATH"
+if ! CALLER_DIR=$(pwd -P 2>/dev/null); then
+  fail "could not resolve caller directory"
+fi
 [ -n "$REPO" ] || fail "--repo is required"
 [ -d "$REPO" ] || fail "repository path is not a directory: $REPO"
 if ! REPO=$(cd "$REPO" 2>/dev/null && pwd -P); then
@@ -132,9 +135,6 @@ if [ -n "$BODY_FILE" ]; then
   case "$BODY_FILE" in
     /*) ;;
     *)
-      if ! CALLER_DIR=$(pwd -P 2>/dev/null); then
-        fail "could not resolve caller directory"
-      fi
       BODY_FILE="$CALLER_DIR/$BODY_FILE"
       ;;
   esac
@@ -164,8 +164,34 @@ if [ -z "$TASK_PATH" ]; then
   fi
 fi
 
+canonicalize_task_path() {
+  input_path="$1"
+  case "$input_path" in
+    /*) candidate_path="$input_path" ;;
+    *) candidate_path="$CALLER_DIR/$input_path" ;;
+  esac
+  if [ -d "$candidate_path" ]; then
+    if ! resolved_task_path=$(cd "$candidate_path" 2>/dev/null && pwd -P); then
+      fail "could not resolve task directory: $input_path"
+    fi
+    printf '%s\n' "$resolved_task_path"
+    return 0
+  fi
+  if [ -f "$candidate_path" ]; then
+    task_file_name=$(basename "$candidate_path")
+    [ "$task_file_name" = "kanban.json" ] || fail "task path must be a directory or kanban.json: $input_path"
+    task_file_dir=$(dirname "$candidate_path")
+    if ! resolved_task_dir=$(cd "$task_file_dir" 2>/dev/null && pwd -P); then
+      fail "could not resolve task file directory: $input_path"
+    fi
+    printf '%s/%s\n' "$resolved_task_dir" "$task_file_name"
+    return 0
+  fi
+  fail "task path does not exist: $input_path"
+}
+
 if [ -n "$TASK_PATH" ]; then
-  [ -e "$TASK_PATH" ] || fail "task path does not exist: $TASK_PATH"
+  TASK_PATH=$(canonicalize_task_path "$TASK_PATH")
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
@@ -205,16 +231,24 @@ register_feature_remote_ci() {
   tmp_json=$(mktemp "${TMPDIR:-/tmp}/pivan-task-pr.XXXXXX.json") || fail "could not create temporary PR metadata file"
   printf '%s\n' "$json_payload" >"$tmp_json"
   info "Registering feature remote CI request for task metadata"
-  registration_output=$(python3 "$(dirname "$0")/rh-kanban-remote-ci.py" register-pr-json \
+  if registration_output=$(python3 "$(dirname "$0")/rh-kanban-remote-ci.py" register-pr-json \
     --task "$TASK_PATH" \
     --pr-json "$tmp_json" \
     --kind feature \
     --repo-label "$(basename "$REPO")" \
-    --repo-path "$REPO") || {
+    --repo-path "$REPO" 2>&1); then
     rm -f "$tmp_json"
-    fail "feature remote-CI registration failed"
-  }
-  rm -f "$tmp_json"
+  else
+    registration_status=$?
+    rm -f "$tmp_json"
+    if printf '%s\n' "$registration_output" | grep -q 'missing existing kanban.json under .*remote CI enrollment is Kanban-only'; then
+      printf 'WARNING: task path %s is not eligible for feature remote CI registration: remote CI enrollment is Kanban-only; PR metadata above remains authoritative.\n' "$TASK_PATH" >&2
+      printf '%s\n' "$registration_output" >&2
+      return 0
+    fi
+    printf '%s\n' "$registration_output" >&2
+    fail "feature remote-CI registration failed with exit $registration_status"
+  fi
   printf '%s\n' "$registration_output"
   if printf '%s\n' "$registration_output" | grep -q '"skipped": true'; then
     fail "feature remote-CI registration was skipped; ensure task context and workflow identity are available"

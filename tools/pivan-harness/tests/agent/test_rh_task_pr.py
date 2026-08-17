@@ -39,7 +39,14 @@ class TaskPrTest(unittest.TestCase):
             "created = Path(str(log) + '.created')\n"
             "if sys.argv[1:3] == ['pr', 'view']:\n"
             "    if os.environ.get('GH_EXISTING') == '1' or created.exists():\n"
-            "        print(json.dumps({'number': 42, 'url': 'https://example.invalid/pr/42', 'state': 'OPEN'}))\n"
+            "        print(json.dumps({\n"
+            "            'number': 42,\n"
+            "            'url': os.environ.get('GH_PR_URL', 'https://example.invalid/pr/42'),\n"
+            "            'state': 'OPEN',\n"
+            "            'headRefName': 'task/quoted-path',\n"
+            "            'baseRefName': 'main',\n"
+            "            'headRefOid': 'abc123',\n"
+            "        }))\n"
             "        raise SystemExit(0)\n"
             "    raise SystemExit(1)\n"
             "if sys.argv[1:3] == ['pr', 'create']:\n"
@@ -128,6 +135,50 @@ class TaskPrTest(unittest.TestCase):
         self.assertIn("Existing PR found", result.stdout)
         self.assertEqual(len(self.calls()), 1)
 
+    def test_existing_pr_non_kanban_registration_warns_successfully_after_metadata(self):
+        caller = self.root / "workspace caller"
+        task = caller / "epics" / "E0007-repohub-gui" / "T807-task-pr-remote-ci-scaffold-sync"
+        task.mkdir(parents=True)
+        result = self.run_helper(
+            "--repo", str(self.repo), "--task", "epics/E0007-repohub-gui/T807-task-pr-remote-ci-scaffold-sync",
+            "--title", "ignored",
+            env={**self.env, "GH_EXISTING": "1"},
+            cwd=caller,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Existing PR found", result.stdout)
+        self.assertIn("https://example.invalid/pr/42", result.stdout)
+        self.assertIn("WARNING:", result.stderr)
+        self.assertIn("remote CI enrollment is Kanban-only", result.stderr)
+        self.assertIn(os.path.realpath(task), result.stderr)
+        self.assertEqual([call["args"][:2] for call in self.calls()], [["pr", "view"]])
+
+    def test_created_pr_non_kanban_registration_warns_successfully_after_metadata(self):
+        task = self.root / "non-kanban task"
+        task.mkdir()
+        result = self.run_helper(
+            "--repo", str(self.repo), "--task", str(task), "--title", "T807 helper", "--body", "body",
+            env={**self.env, "GH_EXISTING": "0"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("https://example.invalid/pr/42", result.stdout)
+        self.assertIn("WARNING:", result.stderr)
+        self.assertIn("remote CI enrollment is Kanban-only", result.stderr)
+        self.assertEqual([call["args"][:2] for call in self.calls()], [["pr", "view"], ["pr", "create"], ["pr", "view"]])
+
+    def test_registration_skipped_for_kanban_task_remains_hard_failure(self):
+        task = self.root / "epics" / "E0007-repohub-gui" / "T807-task-pr-remote-ci-scaffold-sync"
+        task.mkdir(parents=True)
+        (task / "kanban.json").write_text("{}\n")
+        result = self.run_helper(
+            "--repo", str(self.repo), "--task", str(task), "--title", "ignored",
+            env={**self.env, "GH_EXISTING": "1", "GH_PR_URL": "https://github.com/eye1/pivan/pull/42"},
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("feature remote-CI registration was skipped", result.stderr)
+        self.assertIn('"skipped": true', result.stdout)
+        self.assertEqual([call["args"][:2] for call in self.calls()], [["pr", "view"]])
+
     def test_view_only_fails_when_pr_does_not_exist(self):
         result = self.run_helper("--repo", str(self.repo), "--view-only")
         self.assertNotEqual(result.returncode, 0)
@@ -153,6 +204,21 @@ class TaskPrTest(unittest.TestCase):
             "--body-file", str(self.root / "missing.md"),
         )
         self.assertIn("body file not found", body.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_missing_or_non_kanban_file_task_path_fails_before_gh(self):
+        missing = self.run_helper(
+            "--repo", str(self.repo), "--title", "title", "--task", str(self.root / "missing task"),
+        )
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("task path does not exist", missing.stderr)
+        note = self.root / "task.txt"
+        note.write_text("not kanban\n")
+        invalid_file = self.run_helper(
+            "--repo", str(self.repo), "--title", "title", "--task", str(note),
+        )
+        self.assertNotEqual(invalid_file.returncode, 0)
+        self.assertIn("task path must be a directory or kanban.json", invalid_file.stderr)
         self.assertEqual(self.calls(), [])
 
     def test_missing_relative_body_file_fails_before_gh(self):
