@@ -68,8 +68,8 @@ function commitFixtureFile(
 
 function worktreeCleanupFixture(prefix: string) {
   const harnessRoot = tempHarness(prefix);
-  const primaryRepo = resolve(harnessRoot, "repos/repohub-gui");
-  const worktreeRoot = resolve(harnessRoot, "repos/_worktrees/repohub-gui");
+  const primaryRepo = resolve(harnessRoot, "repos/pivan");
+  const worktreeRoot = resolve(harnessRoot, "repos/_worktrees/pivan");
   const registered = resolve(worktreeRoot, "e0007-t001-active-worktree");
   const stale = resolve(worktreeRoot, "e0007-t002-stale-leftover");
   const preservedGit = resolve(worktreeRoot, "e0007-t003-preserve-git-dir");
@@ -88,10 +88,10 @@ describe("Pivan task helper scripts", () => {
   it("dry-runs an absolute app-support worktree outside the primary source repo", () => {
     const harnessRoot = tempHarness("pivan-task-worktree-");
     const homeRoot = tempHarness("pivan-task-home With Spaces-");
-    const appWorktreeRoot = resolve(
-      homeRoot,
-      "Library/Application Support/com.pivan.app/worktrees/repohub-gui",
-    );
+    const primaryRepo = resolve(harnessRoot, "repos/pivan");
+    initGitRepo(primaryRepo);
+    const appRoot = resolve(homeRoot, "Library/Application Support/com.pivan.app/worktrees");
+    const appWorktreeRoot = resolve(appRoot, "pivan");
     const result = spawnSync(
       "bash",
       [
@@ -101,6 +101,10 @@ describe("Pivan task helper scripts", () => {
         "T228-pivan-worktree-pr-helpers",
         "--harness-root",
         harnessRoot,
+        "--repo-path",
+        primaryRepo,
+        "--root",
+        appRoot,
       ],
       { encoding: "utf8", env: isolatedFixtureEnv({ HOME: homeRoot }) },
     );
@@ -112,13 +116,13 @@ describe("Pivan task helper scripts", () => {
     expect(result.stdout).toContain(".metadata_never_index");
     expect(result.stdout).toContain("git -C");
     expect(result.stdout).toContain("worktree add -b e0007-t228-pivan-worktree-pr-helpers");
-    expect(result.stdout).not.toContain("repos/repohub-gui/repos/_worktrees");
+    expect(result.stdout).not.toContain("repos/pivan/repos/_worktrees");
   });
 
   it("creates metadata_never_index markers when allocating a default app-support worktree", () => {
     const harnessRoot = tempHarness("pivan-task-marker-harness-");
     const homeRoot = tempHarness("pivan-task-marker-home With Spaces-");
-    const primaryRepo = resolve(harnessRoot, "repos/repohub-gui");
+    const primaryRepo = resolve(harnessRoot, "repos/pivan");
     initGitRepo(primaryRepo);
 
     const result = spawnSync(
@@ -131,6 +135,8 @@ describe("Pivan task helper scripts", () => {
         harnessRoot,
         "--repo-path",
         primaryRepo,
+        "--root",
+        resolve(homeRoot, "Library/Application Support/com.pivan.app/worktrees"),
         "--base",
         "main",
         "--no-fetch",
@@ -139,7 +145,7 @@ describe("Pivan task helper scripts", () => {
     );
 
     const appRoot = resolve(homeRoot, "Library/Application Support/com.pivan.app/worktrees");
-    const repoRoot = resolve(appRoot, "repohub-gui");
+    const repoRoot = resolve(appRoot, "pivan");
     expect(result.status).toBe(0);
     expect(existsSync(resolve(appRoot, ".metadata_never_index"))).toBe(true);
     expect(existsSync(resolve(repoRoot, ".metadata_never_index"))).toBe(true);
@@ -150,7 +156,7 @@ describe("Pivan task helper scripts", () => {
     const harnessRoot = tempHarness("pivan-task-env-override-harness-");
     const homeRoot = tempHarness("pivan-task-env-override-home-");
     const envWorktreeRoot = resolve(tempHarness("pivan-task-env-override-root-"), "worktrees");
-    const primaryRepo = resolve(harnessRoot, "repos/repohub-gui");
+    const primaryRepo = resolve(harnessRoot, "repos/pivan");
     initGitRepo(primaryRepo);
 
     const result = spawnSync(
@@ -164,6 +170,8 @@ describe("Pivan task helper scripts", () => {
         harnessRoot,
         "--repo-path",
         primaryRepo,
+        "--root",
+        envWorktreeRoot,
         "--base",
         "main",
         "--no-fetch",
@@ -175,9 +183,7 @@ describe("Pivan task helper scripts", () => {
     );
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain(
-      `${envWorktreeRoot}/repohub-gui/e0007-t690-fixture-root-override`,
-    );
+    expect(result.stdout).toContain(`${envWorktreeRoot}/pivan/e0007-t690-fixture-root-override`);
     expect(result.stdout).not.toContain(
       `${homeRoot}/Library/Application Support/com.pivan.app/worktrees`,
     );
@@ -264,7 +270,7 @@ describe("Pivan task helper scripts", () => {
 
   it("fails fast when the primary checkout is dirty", () => {
     const harnessRoot = tempHarness("pivan-task-worktree-dirty-");
-    const primaryRepo = resolve(harnessRoot, "repos/repohub-gui");
+    const primaryRepo = resolve(harnessRoot, "repos/pivan");
     mkdirSync(primaryRepo, { recursive: true });
     execFileSync("git", ["init", "-b", "main"], { cwd: primaryRepo });
     execFileSync("git", ["config", "user.email", "test@example.invalid"], { cwd: primaryRepo });
@@ -515,7 +521,7 @@ describe("Pivan task helper scripts", () => {
         "--task",
         "T256",
         "--repo",
-        "OWNER/repohub-gui",
+        "eye1/pivan",
         "--head",
         "e0007-t256-cockpit-general-tab-icon-polish",
         "--label",
@@ -531,10 +537,10 @@ describe("Pivan task helper scripts", () => {
     expect(existsSync(assetPath)).toBe(true);
     expect(result.stdout).toContain(".github/pr-assets/T256/01-general-icon-smoke.png");
     expect(result.stdout).toContain(
-      "Durable Markdown: [General icon smoke](https://github.com/OWNER/repohub-gui/blob/main/.github/pr-assets/T256/01-general-icon-smoke.png)",
+      "Durable Markdown: [General icon smoke](https://github.com/eye1/pivan/blob/main/.github/pr-assets/T256/01-general-icon-smoke.png)",
     );
     expect(result.stdout).toContain(
-      "Source-branch preview: [General icon smoke preview](https://github.com/OWNER/repohub-gui/blob/e0007-t256-cockpit-general-tab-icon-polish/.github/pr-assets/T256/01-general-icon-smoke.png)",
+      "Source-branch preview: [General icon smoke preview](https://github.com/eye1/pivan/blob/e0007-t256-cockpit-general-tab-icon-polish/.github/pr-assets/T256/01-general-icon-smoke.png)",
     );
     expect(result.stdout).not.toContain("raw.githubusercontent.com");
   });

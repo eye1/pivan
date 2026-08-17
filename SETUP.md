@@ -21,7 +21,7 @@ Most operators should follow **Normal operator setup** and should not clone this
 Open the latest Pivan release:
 
 ```text
-https://github.com/OWNER/repohub-gui/releases/latest
+https://github.com/eye1/pivan/releases/latest
 ```
 
 Download the unified installer asset for your architecture. Current Apple Silicon releases use:
@@ -135,8 +135,8 @@ Typical source layout:
 
 ```text
 ~/IdeaProjects/pivan-workspace/                                      # harness/control workspace
-~/Library/Application Support/com.pivan.app/repositories/repohub-gui/ # this source repo clone
-~/Library/Application Support/com.pivan.app/worktrees/repohub-gui/   # task worktrees
+~/Library/Application Support/com.pivan.app/repositories/pivan/ # this source repo clone
+~/Library/Application Support/com.pivan.app/worktrees/pivan/   # task worktrees
 ```
 
 Install source/build prerequisites:
@@ -151,7 +151,7 @@ Bootstrap the source checkout from the harness workspace:
 ```bash
 cd ~/IdeaProjects/pivan-workspace
 pivan-harness bootstrap --gui-dev --clone-gui --install-gui-deps
-cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui"
+cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan"
 ```
 
 Manual equivalent:
@@ -159,8 +159,8 @@ Manual equivalent:
 ```bash
 export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"
 mkdir -p "$PIVAN_REPOSITORIES_ROOT"
-git clone git@github.com:OWNER/repohub-gui.git "$PIVAN_REPOSITORIES_ROOT/repohub-gui"
-cd "$PIVAN_REPOSITORIES_ROOT/repohub-gui"
+git clone git@github.com:eye1/pivan.git "$PIVAN_REPOSITORIES_ROOT/pivan"
+cd "$PIVAN_REPOSITORIES_ROOT/pivan"
 npm ci
 ```
 

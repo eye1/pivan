@@ -28,7 +28,7 @@ Typical local layout keeps task state and primary source clones in separate root
 ```text
 $PIVAN_WORKSPACE_ROOT/                                            # harness/control repo
 $HOME/Library/Application Support/com.pivan.app/repositories/   # canonical primary clones
-  repohub-gui/                                                   # this source repo clone
+  pivan/                                                   # this source repo clone
 $HOME/Library/Application Support/com.pivan.app/worktrees/      # task worktrees
 ```
 
@@ -45,7 +45,7 @@ The app resolves primary clones through `PIVAN_REPOSITORIES_ROOT` or the Applica
 
 See the canonical setup guide in [`SETUP.md`](SETUP.md) for the full normal-operator, contributor, and release-maintainer paths.
 
-Most operators do **not** need this source repo. If you use Pivan to work on other applications, download the latest `Install.Pivan_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/OWNER/repohub-gui/releases/latest), verify its published `sha256`, then run the one-step `Install Pivan.pkg` flow. The unified installer installs `Pivan.app` to `/Applications/Pivan.app`, installs the versioned `pivan-harness` CLI/runtime under `/usr/local`, and installs or launches setup for Git, GitHub CLI, Node/npm, and Python 3 where safe. GUI RPC uses Pivan's bundled pinned Pi by default; system Pi is detected read-only and never installed by the installer. Install Pi manually if you need the terminal command for development or `PIVAN_PI_RPC_SOURCE=system` testing. It never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, launch Pivan and use startup setup to clone any SSH/HTTPS Git repository that contains the canonical Pivan workspace markers, or clone one manually and select it in startup setup. This example uses `pivan-workspace`; it is not a required repository name or host:
+Most operators do **not** need this source repo. If you use Pivan to work on other applications, download the latest `Install.Pivan_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/eye1/pivan/releases/latest), verify its published `sha256`, then run the one-step `Install Pivan.pkg` flow. The unified installer installs `Pivan.app` to `/Applications/Pivan.app`, installs the versioned `pivan-harness` CLI/runtime under `/usr/local`, and installs or launches setup for Git, GitHub CLI, Node/npm, and Python 3 where safe. GUI RPC uses Pivan's bundled pinned Pi by default; system Pi is detected read-only and never installed by the installer. Install Pi manually if you need the terminal command for development or `PIVAN_PI_RPC_SOURCE=system` testing. It never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, launch Pivan and use startup setup to clone any SSH/HTTPS Git repository that contains the canonical Pivan workspace markers, or clone one manually and select it in startup setup. This example uses `pivan-workspace`; it is not a required repository name or host:
 
 ```bash
 git clone git@github.com:OWNER/pivan-workspace.git /path/to/pivan-workspace
@@ -71,7 +71,7 @@ Clone/build this repo only when contributing to Pivan itself:
 export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace
 cd "$PIVAN_WORKSPACE_ROOT"
 pivan-harness bootstrap --gui-dev --clone-gui --install-gui-deps
-cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui"
+cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan"
 ```
 
 Manual source-clone equivalent:
@@ -80,8 +80,8 @@ Manual source-clone equivalent:
 export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace
 export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"
 mkdir -p "$PIVAN_REPOSITORIES_ROOT"
-git clone git@github.com:OWNER/repohub-gui.git "$PIVAN_REPOSITORIES_ROOT/repohub-gui"
-cd "$PIVAN_REPOSITORIES_ROOT/repohub-gui"
+git clone git@github.com:eye1/pivan.git "$PIVAN_REPOSITORIES_ROOT/pivan"
+cd "$PIVAN_REPOSITORIES_ROOT/pivan"
 npm ci
 ```
 
@@ -204,9 +204,9 @@ Pivan task work should use the installed all-repository helper so relative `git 
 ```bash
 export PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace
 cd "$PIVAN_WORKSPACE_ROOT"
-pivan-harness task-worktree --repo repohub-gui \
+pivan-harness task-worktree --repo pivan \
   --branch e0007-t123-pivan-worktree-pr-helpers --base origin/main
-cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-pivan-worktree-pr-helpers"
+cd "$HOME/Library/Application Support/com.pivan.app/worktrees/pivan/e0007-t123-pivan-worktree-pr-helpers"
 scripts/prepare_dev_checkout.sh
 ```
 
@@ -215,7 +215,7 @@ The generic helper supports any workspace repository, resolves `<root>/<normaliz
 Before deleting stale worktree directories, clean up stale dev process groups first so running processes do not keep old task worktrees alive:
 
 ```bash
-cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui"
+cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan"
 node scripts/dev_process_audit.mjs inventory
 node scripts/dev_process_audit.mjs cleanup          # dry run; review stale groups and preserved groups
 node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM for classified stale PIDs only
@@ -236,7 +236,7 @@ The audit preserves registered active/dirty worktrees, reports ignored/upstream/
 After committing reviewed source/docs/script deliverables on the feature branch, open/query PRs from the harness checkout with the shared helper and explicit source worktree:
 
 ```bash
-pivan-harness task-pr --repo "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t228-pivan-worktree-pr-helpers" --title "T228 — Pivan worktree and PR helpers" --body-file /tmp/pr-body.md
+pivan-harness task-pr --repo "$HOME/Library/Application Support/com.pivan.app/worktrees/pivan/e0007-t228-pivan-worktree-pr-helpers" --title "T228 — Pivan worktree and PR helpers" --body-file /tmp/pr-body.md
 ```
 
 It intentionally creates PRs without `gh pr create --json`, then queries metadata with `gh pr view --json`. Add `--view-only` to inspect an existing branch PR.

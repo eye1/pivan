@@ -11,4 +11,4 @@ if [ ! -x "$RUNTIME_HELPER" ]; then
   exit 1
 fi
 
-exec /bin/bash "$RUNTIME_HELPER" --repo repohub-gui --branch-prefix e0007- "$@"
+exec /bin/bash "$RUNTIME_HELPER" --repo pivan --branch-prefix e0007- "$@"

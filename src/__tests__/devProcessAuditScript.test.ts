@@ -13,7 +13,7 @@ import {
 
 const options = {
   repoRoot: "/repo/repos/repohub-gui",
-  worktreeRoot: "/repo/repos/_worktrees/repohub-gui",
+  worktreeRoot: "/repo/repos/_worktrees/pivan",
   currentTaskId: "T276",
 };
 
@@ -26,7 +26,7 @@ function proc(overrides: Partial<any>) {
     etime: "01:00:00",
     stat: "S",
     command: "npm run dev",
-    cwd: "/repo/repos/_worktrees/repohub-gui/e0007-t226-old-task",
+    cwd: "/repo/repos/_worktrees/pivan/e0007-t226-old-task",
     ports: [],
     ...overrides,
   };
@@ -43,13 +43,11 @@ describe("dev process audit helper", () => {
 
   it("parses ps and lsof output without truncating commands", () => {
     const processes = parsePsOutput(
-      " 123 1 99 2048 02:03:04 S node /repo/repos/_worktrees/repohub-gui/e0007-t226-old-task/node_modules/.bin/vite --host 127.0.0.1\n",
+      " 123 1 99 2048 02:03:04 S node /repo/repos/_worktrees/pivan/e0007-t226-old-task/node_modules/.bin/vite --host 127.0.0.1\n",
     );
 
     expect(processes).toHaveLength(1);
-    expect(processes[0].command).toContain(
-      "node /repo/repos/_worktrees/repohub-gui/e0007-t226-old-task",
-    );
+    expect(processes[0].command).toContain("node /repo/repos/_worktrees/pivan/e0007-t226-old-task");
     expect(parseLsofCwd("p123\nn/repo/repos/repohub-gui\n")).toBe("/repo/repos/repohub-gui");
     expect(parseLsofListeningPorts("p123\nn*:15123 (LISTEN)\nn127.0.0.1:18123 (LISTEN)\n")).toEqual(
       [15123, 18123],
@@ -64,8 +62,7 @@ describe("dev process audit helper", () => {
           pid: 202,
           ppid: 201,
           pgid: 200,
-          command:
-            "node /repo/repos/_worktrees/repohub-gui/e0007-t226-old-task/node_modules/.bin/vite",
+          command: "node /repo/repos/_worktrees/pivan/e0007-t226-old-task/node_modules/.bin/vite",
           ports: [15226],
         }),
         proc({
@@ -73,7 +70,7 @@ describe("dev process audit helper", () => {
           ppid: 202,
           pgid: 200,
           command:
-            "/repo/repos/_worktrees/repohub-gui/e0007-t226-old-task/node_modules/@esbuild/darwin-arm64/bin/esbuild --service=0.27.7 --ping",
+            "/repo/repos/_worktrees/pivan/e0007-t226-old-task/node_modules/@esbuild/darwin-arm64/bin/esbuild --service=0.27.7 --ping",
         }),
       ],
       options,
@@ -90,7 +87,7 @@ describe("dev process audit helper", () => {
   });
 
   it("recognizes app support worktree roots with spaces", () => {
-    const appRoot = "/Users/dev/Library/Application Support/com.pivan.app/worktrees/repohub-gui";
+    const appRoot = "/Users/dev/Library/Application Support/com.pivan.app/worktrees/pivan";
     const groups = groupProcesses(
       [
         proc({
@@ -112,12 +109,12 @@ describe("dev process audit helper", () => {
         proc({
           pid: 301,
           pgid: 300,
-          cwd: "/repo/repos/_worktrees/repohub-gui/e0007-t276-smoke-dev-process-cleanup",
+          cwd: "/repo/repos/_worktrees/pivan/e0007-t276-smoke-dev-process-cleanup",
         }),
         proc({
           pid: 401,
           pgid: 400,
-          cwd: "/repo/repos/_worktrees/repohub-gui/e0007-t277-active-task",
+          cwd: "/repo/repos/_worktrees/pivan/e0007-t277-active-task",
         }),
       ],
       options,
@@ -179,9 +176,8 @@ describe("dev process audit helper", () => {
           pid: 701,
           ppid: 42,
           pgid: 700,
-          cwd: "/repo/repos/_worktrees/repohub-gui/e0007-t226-old-task",
-          command:
-            "node /repo/repos/_worktrees/repohub-gui/e0007-t226-old-task/node_modules/.bin/vite",
+          cwd: "/repo/repos/_worktrees/pivan/e0007-t226-old-task",
+          command: "node /repo/repos/_worktrees/pivan/e0007-t226-old-task/node_modules/.bin/vite",
         }),
       ],
       options,

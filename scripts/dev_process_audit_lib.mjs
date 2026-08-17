@@ -69,16 +69,21 @@ export function defaultRepositoriesRoot() {
   );
 }
 
-export function defaultRepositoryRoot(repoName = "repohub-gui") {
+export function defaultRepositoryRoot(repoName = "pivan") {
   return resolve(defaultRepositoriesRoot(), repoName);
 }
 
 export function defaultWorktreeRoot() {
-  return resolve(homedir(), "Library/Application Support/com.pivan.app/worktrees/repohub-gui");
+  return resolve(homedir(), "Library/Application Support/com.pivan.app/worktrees/pivan");
 }
 
 function worktreeRoots(options = {}) {
-  return [options.worktreeRoot, defaultWorktreeRoot(), "repos/_worktrees/repohub-gui"].filter(
+  return [
+    options.worktreeRoot,
+    defaultWorktreeRoot(),
+    "repos/_worktrees/pivan",
+    "repos/_worktrees/repohub-gui",
+  ].filter(
     (value, index, values) => value && values.indexOf(value) === index,
   );
 }

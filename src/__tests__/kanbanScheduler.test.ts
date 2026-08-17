@@ -500,7 +500,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("80 lines and 220 columns");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
     expect(prompt).toContain(
-      "pivan-harness task-worktree --repo repohub-gui --task T148-pi-rpc-scheduler-poc",
+      "pivan-harness task-worktree --repo pivan --task T148-pi-rpc-scheduler-poc",
     );
     expect(prompt).toContain(
       "absolute paths under the app-owned Application Support worktree root",
@@ -528,7 +528,7 @@ describe("kanbanScheduler", () => {
       "Run required focused validation, full validation, and the E0007 dev-app smoke",
     );
     expect(prompt).toContain(
-      'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/repohub-gui}/scripts/kanban_session_transition.py" <task-path>',
+      'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan}/scripts/kanban_session_transition.py" <task-path>',
     );
     expect(prompt).toContain(
       "--phase implementation|qa|review-pr|runner-merge-pending|needs-operator|ci-failed|validation-failed|blocked|done",

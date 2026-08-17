@@ -58,7 +58,7 @@ function workspace(): WorkspaceSummary {
     repos: [
       {
         name: "repohub-gui",
-        path: "/application support/repositories/repohub-gui",
+        path: "/application support/repositories/pivan",
         isGitRepo: true,
       },
     ],
@@ -122,7 +122,7 @@ describe("ciMonitor", () => {
       {
         taskPath,
         prRef: "https://github.com/acme/repo/pull/7",
-        repoPath: "/application support/repositories/repohub-gui",
+        repoPath: "/application support/repositories/pivan",
       },
     ]);
   });
