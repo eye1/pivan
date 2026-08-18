@@ -1083,7 +1083,7 @@ describe("EditorArea component", () => {
       within(modeGroup)
         .getAllByRole("radio")
         .map((radio) => radio.getAttribute("value")),
-    ).toEqual(["create-task", "resume", "epic-assistant", "plain"]);
+    ).toEqual(["create-task", "epic-assistant", "resume", "plain"]);
     expect(within(modeGroup).getByLabelText(/Create task/)).toBeChecked();
     expect(dialog).toHaveClass("new-pi-session-mode-dialog");
     expect(dialog).toHaveAttribute("data-mode", "create-task");
