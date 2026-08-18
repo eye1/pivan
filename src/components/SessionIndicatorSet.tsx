@@ -8,7 +8,7 @@ import { clampContextPct, type PiSessionElapsed } from "../lib/piSessionStatus";
  * spacer, wrapper metrics block, click wiring) stays surface-local.
  *
  * `variant` selects the surface-specific class/tooltip styling:
- * - "status-bar" — compact `pi-status-*` spans inside `PiHarnessStatusBar`.
+ * - "status-bar" — General-like pills inside the compact `PiHarnessStatusBar` shell.
  * - "general-row" — `cockpit-general-session-status-*` pills inside
  *   `CockpitGeneralSessionStatusRow`.
  *
@@ -34,16 +34,16 @@ interface SessionIndicatorVariantStyle {
 
 const VARIANT_STYLES: Record<SessionIndicatorSetVariant, SessionIndicatorVariantStyle> = {
   "status-bar": {
-    model: "pi-current-model",
+    model: "cockpit-general-session-status-pill mono pi-status-indicator-interactive",
     modelTitle: "Click to change model",
-    thinking: "pi-thinking-level",
+    thinking: "cockpit-general-session-status-pill pi-status-indicator-interactive",
     thinkingTitle: "Open Pi settings",
-    contextWrapper: null,
-    contextValue: "pi-status-info",
-    turns: "pi-token-stat",
-    cost: "pi-status-info",
-    costTitle: null,
-    elapsed: "pi-status-info",
+    contextWrapper: "cockpit-general-session-context pi-status-indicator-context",
+    contextValue: "cockpit-general-session-status-value",
+    turns: "cockpit-general-session-status-value",
+    cost: "cockpit-general-session-status-value",
+    costTitle: "Session cost",
+    elapsed: "cockpit-general-session-status-value",
   },
   "general-row": {
     model: "cockpit-general-session-status-pill mono",
@@ -94,9 +94,14 @@ export function SessionIndicatorSet({
     <>
       {currentModel ? (
         onOpenModelPicker ? (
-          <span className={style.model} title={style.modelTitle} onClick={onOpenModelPicker}>
+          <button
+            type="button"
+            className={style.model}
+            title={style.modelTitle}
+            onClick={onOpenModelPicker}
+          >
             {currentModel}
-          </span>
+          </button>
         ) : (
           <span className={style.model} title={style.modelTitle}>
             {currentModel}

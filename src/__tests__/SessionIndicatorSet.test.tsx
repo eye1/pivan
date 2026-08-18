@@ -23,15 +23,25 @@ const FULL_SET = {
 };
 
 describe("SessionIndicatorSet", () => {
-  it("renders the full indicator set on the status-bar variant", () => {
+  it("renders the full indicator set on the status-bar variant with General-like styling", () => {
     render(<SessionIndicatorSet {...FULL_SET} variant="status-bar" />);
 
-    expect(screen.getByText("deepseek/deepseek-v4-flash")).toBeDefined();
-    expect(screen.getByText("Think: medium")).toBeDefined();
-    expect(screen.getByText("42%")).toBeDefined();
-    expect(screen.getByText("⟳7")).toBeDefined();
-    expect(screen.getByText("$0.12")).toBeDefined();
-    expect(screen.getByText("Elapsed 9s")).toBeDefined();
+    expect(screen.getByText("deepseek/deepseek-v4-flash").className).toContain(
+      "cockpit-general-session-status-pill",
+    );
+    expect(screen.getByText("deepseek/deepseek-v4-flash").className).toContain("mono");
+    expect(screen.getByText("Think: medium").className).toContain(
+      "cockpit-general-session-status-pill",
+    );
+    expect(screen.getByText("42%").className).toContain("cockpit-general-session-status-value");
+    expect(screen.getByText("42%").parentElement?.className).toContain(
+      "cockpit-general-session-context",
+    );
+    expect(screen.getByText("⟳7").className).toContain("cockpit-general-session-status-value");
+    expect(screen.getByText("$0.12").className).toContain("cockpit-general-session-status-value");
+    expect(screen.getByText("Elapsed 9s").className).toContain(
+      "cockpit-general-session-status-value",
+    );
   });
 
   it("renders the full indicator set on the general-row variant", () => {
@@ -84,14 +94,15 @@ describe("SessionIndicatorSet", () => {
       />,
     );
 
-    fireEvent.click(screen.getByText("deepseek/deepseek-v4-flash"));
+    fireEvent.click(screen.getByRole("button", { name: "deepseek/deepseek-v4-flash" }));
     fireEvent.click(screen.getByRole("button", { name: "Think: medium" }));
     expect(onOpenModelPicker).toHaveBeenCalledTimes(1);
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
 
     rerender(<SessionIndicatorSet {...FULL_SET} variant="general-row" />);
 
-    // General-row indicators are plain spans: no click handlers, no button.
+    // General-row indicators are plain spans: no click handlers, no buttons.
+    expect(screen.queryByRole("button", { name: "deepseek/deepseek-v4-flash" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Think: medium" })).toBeNull();
     expect(screen.getByText("deepseek/deepseek-v4-flash").getAttribute("title")).toBe(
       "Current model",
