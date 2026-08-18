@@ -8,10 +8,10 @@ import type { PiResumeSessionSummary } from "../types/piRpc";
 import { FilterableSingleSelectField } from "./FilterableSingleSelectField";
 
 export const MODE_LABELS: Record<NewPiSessionMode, string> = {
-  plain: "Plain session",
-  resume: "Resume existing session",
-  "epic-assistant": "Epic assistant",
   "create-task": "Create task",
+  "epic-assistant": "Epic assistant",
+  resume: "Resume existing session",
+  plain: "Plain session",
 };
 
 export type TaskTypeOption = {
@@ -84,6 +84,20 @@ export function NewPiSessionModeOptions({
         <input
           type="radio"
           name="new-pi-session-mode"
+          value="epic-assistant"
+          checked={mode === "epic-assistant"}
+          onChange={() => onChooseMode("epic-assistant")}
+          disabled={disabled}
+        />
+        <span>
+          <strong>{MODE_LABELS["epic-assistant"]}</strong>
+          <small>Start a named long-lived assistant focused on one existing epic.</small>
+        </span>
+      </label>
+      <label className="new-pi-session-mode-option">
+        <input
+          type="radio"
+          name="new-pi-session-mode"
           value="resume"
           checked={mode === "resume"}
           onChange={() => onChooseMode("resume")}
@@ -94,20 +108,6 @@ export function NewPiSessionModeOptions({
           <small>
             Choose a recent session here, then start clean and resume the selected history.
           </small>
-        </span>
-      </label>
-      <label className="new-pi-session-mode-option">
-        <input
-          type="radio"
-          name="new-pi-session-mode"
-          value="epic-assistant"
-          checked={mode === "epic-assistant"}
-          onChange={() => onChooseMode("epic-assistant")}
-          disabled={disabled}
-        />
-        <span>
-          <strong>{MODE_LABELS["epic-assistant"]}</strong>
-          <small>Start a named long-lived assistant focused on one existing epic.</small>
         </span>
       </label>
       <label className="new-pi-session-mode-option">
