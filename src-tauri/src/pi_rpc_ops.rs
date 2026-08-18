@@ -4212,6 +4212,27 @@ mod tests {
     }
 
     #[test]
+    fn test_pending_write_accepts_current_file_path_text_shape() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("current-write.md");
+        fs::write(&path, "old\n").unwrap();
+
+        let args_json = serde_json::json!({"file_path": path, "text": "replacement\n"}).to_string();
+        let pending = pending_file_edit_from_args_json("write-current", "write", &args_json)
+            .expect("current write args should create a pending file edit");
+        let payload = finalize_pending_file_edit(pending).unwrap();
+
+        assert_eq!(payload.before, "old\n");
+        assert_eq!(payload.after, "replacement\n");
+        assert_eq!(payload.tool_name, "write");
+        assert_eq!(payload.hunks[0].before_start_line, Some(1));
+        assert_eq!(payload.hunks[0].before_end_line, Some(2));
+        assert_eq!(payload.hunks[0].after_start_line, Some(1));
+        assert_eq!(payload.hunks[0].after_end_line, Some(2));
+        assert_eq!(payload.hunks[0].match_status, "write");
+    }
+
+    #[test]
     fn test_diff_payload_from_pi_tool_diff_builds_static_hunk_models() {
         let pending = PendingFileEdit {
             tool_call_id: "call_1".to_string(),
