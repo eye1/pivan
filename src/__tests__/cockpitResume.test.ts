@@ -133,6 +133,47 @@ describe("deriveResumedCockpitStateFromPiActivity", () => {
     });
   });
 
+  it("rehydrates current file_path/text write inputs from resumed sessions", () => {
+    const result = deriveResumedCockpitStateFromPiActivity({
+      entries: [
+        { type: "user-input", text: "write", ts: 1000 },
+        {
+          type: "tool-use",
+          id: "write-1",
+          name: "write",
+          input: { file_path: "notes.md", text: "hello\n" },
+          ts: 1001,
+        },
+        {
+          type: "tool-result",
+          toolUseId: "write-1",
+          toolName: "write",
+          content: "ok",
+          isError: false,
+          ts: 1002,
+        },
+      ],
+      sessionId: 77,
+      workspaceRoot: "/workspace",
+    });
+
+    expect(result.activity.turns[0].files["/workspace/notes.md"].edits).toHaveLength(1);
+    expect(result.diffRecords).toHaveLength(1);
+    expect(result.diffRecords[0]).toMatchObject({
+      source: "pi-rpc-input-preview",
+      path: "/workspace/notes.md",
+      before: "",
+      after: "hello\n",
+      toolCallId: "write-1",
+      toolName: "write",
+      meta: {
+        isNewFile: true,
+        notice: expect.stringContaining("Loaded from resumed session tool input"),
+      },
+      hunks: [expect.objectContaining({ matchStatus: "input-preview", afterEndLine: 2 })],
+    });
+  });
+
   it("preserves durable write-created-file payloads without fallback provenance", () => {
     const result = deriveResumedCockpitStateFromPiActivity({
       entries: [

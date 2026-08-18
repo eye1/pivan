@@ -55,6 +55,10 @@ function stringField(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
+function writeContentFromInput(input: Record<string, unknown>): string | null {
+  return stringField(input.content) ?? stringField(input.text);
+}
+
 function editPairsFromInput(input: unknown): Array<{ oldText: string; newText: string }> {
   const raw = input as Record<string, unknown> | null | undefined;
   if (!raw) return [];
@@ -94,7 +98,7 @@ function inputPreviewDiffPayload(
   if (!raw) return null;
 
   if (name === "write") {
-    const content = stringField(raw.content);
+    const content = writeContentFromInput(raw);
     if (content === null) return null;
     return {
       before: "",
