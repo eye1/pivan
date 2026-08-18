@@ -25,20 +25,15 @@
 }
 
 .pi-status-spacer {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 8px;
 }
 
 .pi-status-text {
+  flex: 0 0 auto;
   text-transform: capitalize;
   font-size: 11px;
   color: var(--text-dim);
-}
-
-.pi-status-info {
-  font-size: 12px;
-  color: var(--text-muted);
-  flex-shrink: 0;
-  white-space: nowrap;
 }
 
 .pi-thinking-level {
@@ -60,6 +55,45 @@
   border-color: var(--accent-strong);
   color: var(--text-primary);
   outline: none;
+}
+
+.pi-status-bar .cockpit-general-session-status-pill,
+.pi-status-bar .cockpit-general-session-status-value {
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.pi-status-bar .cockpit-general-session-status-pill.mono {
+  max-width: min(280px, 38vw);
+}
+
+.pi-status-bar .pi-status-indicator-interactive {
+  appearance: none;
+  margin: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.pi-status-bar .cockpit-general-session-status-pill.mono.pi-status-indicator-interactive {
+  font-family: var(--font-mono);
+}
+
+.pi-status-bar .pi-status-indicator-interactive:hover,
+.pi-status-bar .pi-status-indicator-interactive:focus-visible {
+  border-color: var(--accent-strong);
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.07);
+  outline: none;
+}
+
+.pi-status-bar .pi-status-indicator-context {
+  flex: 0 1 auto;
+  gap: 6px;
+}
+
+.pi-status-bar .pi-status-indicator-context .pi-context-bar {
+  width: min(96px, 18vw);
 }
 
 .pi-context-bar {
@@ -1280,33 +1314,6 @@
   font-size: 12px;
   color: var(--text-dim);
   padding: 4px 0;
-}
-
-/* ── Current model display in toolbar ── */
-
-.pi-current-model {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--accent);
-  margin: 0 6px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--bg-subtle);
-  cursor: pointer;
-}
-
-.pi-current-model:hover {
-  background: var(--bg-hover);
-}
-
-/* ── Token stats in status bar ── */
-
-.pi-token-stat {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--text-dim);
-  flex-shrink: 0;
-  white-space: nowrap;
 }
 
 /* ── Settings modal ── */
