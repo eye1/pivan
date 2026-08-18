@@ -3,6 +3,7 @@ import { mergeCommands, type CommandEntry } from "../lib/pi";
 import { rememberToolInfo, takeToolInfo } from "../lib/piRpcToolMetadata";
 import { handlePiRpcResponse } from "../hooks/piRpcResponseHandlers";
 import { createPiRpcEventRouter } from "../hooks/piRpcEventRouter";
+import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { sessionConnected, textReceived, turnRunning } from "../store/slices/piRpcSlice";
 import { agentBusy } from "../store/slices/harnessSlice";
@@ -16,6 +17,18 @@ import {
 vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcCommands: vi.fn(),
   refreshPiRpcSessionSnapshot: vi.fn(),
+  refreshPiRpcStats: vi.fn(),
+}));
+
+vi.mock("../store/thunks/harnessThunks", () => ({
+  processGuidedTaskCreationEvidence: vi.fn((payload) => ({
+    type: "harness/processGuidedTaskCreationEvidence/mock",
+    payload,
+  })),
+  processPiRpcFileEdited: vi.fn((payload) => ({
+    type: "harness/processPiRpcFileEdited/mock",
+    payload,
+  })),
 }));
 
 function makeSetters(): PiRpcEventSetters {
@@ -161,6 +174,9 @@ describe("Pi RPC event routing helpers", () => {
     expect(resolvePiRpcCockpitSessionId({ cockpitSessionId: 7 })).toBe(7);
     expect(resolvePiRpcCockpitSessionId({ cockpitSessionId: null })).toBeNull();
     expect(
+      resolvePiRpcCockpitSessionId({ cockpitSessionId: null, payloadCockpitSessionId: 8 }),
+    ).toBe(8);
+    expect(
       resolvePiRpcCockpitSessionId({ cockpitSessionId: 7, payloadCockpitSessionId: 8 }),
     ).toBeNull();
     expect(resolvePiRpcCockpitSessionId({ cockpitSessionId: 7, payloadCockpitSessionId: 7 })).toBe(
@@ -177,6 +193,69 @@ describe("Pi RPC event routing helpers", () => {
 });
 
 describe("Pi RPC event router", () => {
+  it("routes backend-scoped file edits before the local cockpit tab id prop is hydrated", () => {
+    const dispatch = vi.fn();
+    const router = createPiRpcEventRouter({
+      sessionId: "sid-1",
+      cockpitSessionId: null,
+      workspaceRoot: "/workspace",
+      isCancelled: () => false,
+      pendingPromptPreviewRef: { current: null },
+      dispatch: dispatch as never,
+      setters: makeSetters(),
+      runGitSync: vi.fn(),
+      setRpcCommands: vi.fn(),
+      setWorkspaceCommands: vi.fn(),
+      state: {
+        turnActiveRef: { current: false },
+        turnIdleSettledRef: { current: false },
+        pendingKanbanCostRefreshRef: { current: false },
+        toolInfoMap: new Map(),
+        seenFileEditedRecordIds: new Set(),
+        getCompactionActive: () => false,
+        setCompactionActive: vi.fn(),
+      },
+    });
+
+    const diffPayload = {
+      before: "",
+      after: "LIVE_WRITE_T814_OK\n",
+      source: "pi-rpc" as const,
+      toolCallId: "tool-write",
+      toolName: "write",
+      hunks: [],
+    };
+
+    router.handleFileEdited({
+      sessionId: "sid-1",
+      cockpitSessionId: 9,
+      toolUseId: "tool-write",
+      name: "write",
+      filePath: "/workspace/tmp/T814-live-write-smoke.txt",
+      diffPayload,
+    });
+
+    expect(processPiRpcFileEdited).toHaveBeenCalledWith({
+      sessionId: 9,
+      filePath: "/workspace/tmp/T814-live-write-smoke.txt",
+      diffPayload,
+      rpcSessionId: "sid-1",
+      toolCallId: "tool-write",
+      toolName: "write",
+    });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "harness/processPiRpcFileEdited/mock",
+      payload: {
+        sessionId: 9,
+        filePath: "/workspace/tmp/T814-live-write-smoke.txt",
+        diffPayload,
+        rpcSessionId: "sid-1",
+        toolCallId: "tool-write",
+        toolName: "write",
+      },
+    });
+  });
+
   it("routes active-session connection and streaming events through explicit dependencies", () => {
     const dispatch = vi.fn();
     const runGitSync = vi.fn();
