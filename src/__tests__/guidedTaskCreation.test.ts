@@ -195,6 +195,29 @@ describe("guided task creation prompt", () => {
     ]);
   });
 
+  it("allows new-epic clarification without a proposed epic name", () => {
+    expect(
+      validateGuidedCreateTaskIntake(
+        {
+          idea: "Start a new automation initiative.",
+          category: "general",
+          target: { mode: "new" },
+        },
+        workspace,
+      ).errors,
+    ).toEqual([]);
+    expect(
+      validateGuidedCreateTaskIntake(
+        {
+          idea: "   ",
+          category: "general",
+          target: { mode: "new" },
+        },
+        workspace,
+      ).errors,
+    ).toEqual(["Describe the task idea before starting clarification."]);
+  });
+
   it("renders the centralized guided prompt template with protocol placeholders", () => {
     const prompt = renderGuidedCreateTaskPrompt({
       startedIso: "2026-06-15T12:20:00.000Z",
@@ -603,7 +626,7 @@ describe("guided task creation prompt", () => {
       intake: {
         idea: "Start a new automation initiative.",
         category: "improve-code-abstraction-refactoring",
-        target: { mode: "new", proposedEpicName: "Automation research" },
+        target: { mode: "new" },
       },
     });
 
@@ -611,7 +634,9 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("behavior-preserving");
     expectRefactoringEngineeringPrereads(prompt);
     expect(prompt).toContain("New epic intent");
-    expect(prompt).toContain("Proposed epic name: Automation research");
+    expect(prompt).toContain(
+      "Proposed epic name: unavailable — to be clarified during this session",
+    );
     expect(prompt).toContain("the GUI does not directly create new epics");
     expect(prompt).toContain("Do not silently invent an epic folder");
     for (const text of [prompt, guidedCreatePromptSeed]) {

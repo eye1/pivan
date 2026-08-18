@@ -64,7 +64,6 @@ export function NewPiSessionModeDialog({
   const [frictionLookbackSessions, setFrictionLookbackSessions] = useState<number>(10);
   const [targetMode, setTargetMode] = useState<"existing" | "new">("existing");
   const [createTaskEpicId, setCreateTaskEpicId] = useState("");
-  const [proposedEpicName, setProposedEpicName] = useState("");
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [resumeSessions, setResumeSessions] = useState<PiResumeSessionSummary[]>([]);
@@ -110,16 +109,9 @@ export function NewPiSessionModeDialog({
       target:
         targetMode === "existing"
           ? { mode: "existing", epicId: createTaskEpicId }
-          : { mode: "new", proposedEpicName },
+          : { mode: "new" },
     }),
-    [
-      createTaskCategory,
-      createTaskEpicId,
-      createTaskIdea,
-      frictionLookbackSessions,
-      proposedEpicName,
-      targetMode,
-    ],
+    [createTaskCategory, createTaskEpicId, createTaskIdea, frictionLookbackSessions, targetMode],
   );
   const createTaskValidation = validateGuidedCreateTaskIntake(createTaskIntake, workspace);
   const modeValidationErrors =
@@ -265,7 +257,6 @@ export function NewPiSessionModeDialog({
 
         {mode === "create-task" ? (
           <NewPiSessionCreateTaskFields
-            workspace={workspace}
             epics={epics}
             taskTypeOptions={taskTypeOptions}
             selectedTaskTypeOption={selectedTaskTypeOption}
@@ -273,7 +264,6 @@ export function NewPiSessionModeDialog({
             frictionLookbackSessions={frictionLookbackSessions}
             targetMode={targetMode}
             createTaskEpicId={createTaskEpicId}
-            proposedEpicName={proposedEpicName}
             createTaskIdea={createTaskIdea}
             createTaskIdeaRef={createTaskIdeaRef}
             starting={starting}
@@ -282,7 +272,6 @@ export function NewPiSessionModeDialog({
             onCreateTaskEpicIdChange={setCreateTaskEpicId}
             onCreateTaskIdeaChange={setCreateTaskIdea}
             onTargetModeChange={setTargetMode}
-            onProposedEpicNameChange={setProposedEpicName}
             onPickerOpenChange={handleFilterablePickerOpenChange}
           />
         ) : null}

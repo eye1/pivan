@@ -50,6 +50,18 @@ function existingEpicTargetSummary(epic: EpicSummary | null, epicId: string): st
   ].join("\n");
 }
 
+function newEpicTargetSummary(proposedEpicName?: string): string {
+  const compactName = compact(proposedEpicName ?? "");
+  const nameLine = compactName
+    ? `Proposed epic name: ${compactName}`
+    : "Proposed epic name: unavailable — to be clarified during this session";
+  return [
+    "New epic intent",
+    nameLine,
+    "Important: the GUI does not directly create new epics. Gather the new-epic contract, then stop with a clear handoff unless a canonical new-epic workflow is explicitly available and confirmed.",
+  ].join("\n");
+}
+
 const GUIDED_CREATE_TEMPLATE_KEYS = [
   "startedIso",
   "templateSummary",
@@ -100,7 +112,7 @@ function buildGuidedCreateTaskPromptValues({
   const targetSummary =
     target.mode === "existing"
       ? existingEpicTargetSummary(selectedEpic, target.epicId)
-      : `New epic intent\nProposed epic name: ${compact(target.proposedEpicName)}\nImportant: the GUI does not directly create new epics. Gather the new-epic contract, then stop with a clear handoff unless a canonical new-epic workflow is explicitly available and confirmed.`;
+      : newEpicTargetSummary(target.proposedEpicName);
 
   const workspaceContext = [
     `Workspace root: ${workspace.root}`,

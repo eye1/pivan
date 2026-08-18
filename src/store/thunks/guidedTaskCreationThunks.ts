@@ -38,7 +38,9 @@ function sessionNameFor(intake: GuidedCreateTaskIntake) {
   const target =
     intake.target.mode === "existing"
       ? intake.target.epicId
-      : `new epic: ${intake.target.proposedEpicName}`;
+      : intake.target.proposedEpicName?.trim()
+        ? `new epic: ${intake.target.proposedEpicName.trim()}`
+        : "new epic";
   return `Create task · ${guidedCreateTaskCategoryLabel(intake)} · ${target}`.slice(0, 120);
 }
 
