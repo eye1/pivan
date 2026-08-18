@@ -3,7 +3,7 @@ import type { GuidedCreateTaskTemplateId } from "../lib/guidedTaskCreation";
 import { GUIDED_CREATE_TASK_FRICTION_LOOKBACKS } from "../lib/guidedTaskCreation";
 import { formatRelativeTime } from "../lib/format";
 import type { NewPiSessionMode } from "../lib/newPiSessionModes";
-import type { EpicSummary, WorkspaceSummary } from "../types";
+import type { EpicSummary } from "../types";
 import type { PiResumeSessionSummary } from "../types/piRpc";
 import { FilterableSingleSelectField } from "./FilterableSingleSelectField";
 
@@ -21,12 +21,34 @@ export type TaskTypeOption = {
   filterText: string;
 };
 
+type CreateTaskEpicPickerItem = { kind: "existing"; epic: EpicSummary } | { kind: "new" };
+
+const CREATE_TASK_NEW_EPIC_PICKER_KEY = "__new_epic__";
+
 function formatEpicPickerLabel(epic: EpicSummary): string {
   return `${epic.id} — ${epic.slug}`;
 }
 
 function getEpicPickerFilterText(epic: EpicSummary): string {
   return `${epic.id} ${epic.slug} ${epic.path} ${epic.statusText ?? ""}`;
+}
+
+function getCreateTaskEpicPickerKey(item: CreateTaskEpicPickerItem): string {
+  return item.kind === "existing" ? item.epic.id : CREATE_TASK_NEW_EPIC_PICKER_KEY;
+}
+
+function formatCreateTaskEpicPickerLabel(item: CreateTaskEpicPickerItem): string {
+  return item.kind === "existing" ? formatEpicPickerLabel(item.epic) : "New epic — clarify with AI";
+}
+
+function getCreateTaskEpicPickerFilterText(item: CreateTaskEpicPickerItem): string {
+  return item.kind === "existing"
+    ? getEpicPickerFilterText(item.epic)
+    : "new epic clarify ai create new initiative";
+}
+
+function buildCreateTaskEpicPickerItems(epics: EpicSummary[]): CreateTaskEpicPickerItem[] {
+  return [...epics.map((epic) => ({ kind: "existing" as const, epic })), { kind: "new" }];
 }
 
 export function NewPiSessionModeOptions({
@@ -138,7 +160,6 @@ export function EpicAssistantFields({
 }
 
 export function NewPiSessionCreateTaskFields({
-  workspace,
   epics,
   taskTypeOptions,
   selectedTaskTypeOption,
@@ -146,7 +167,6 @@ export function NewPiSessionCreateTaskFields({
   frictionLookbackSessions,
   targetMode,
   createTaskEpicId,
-  proposedEpicName,
   createTaskIdea,
   createTaskIdeaRef,
   starting,
@@ -155,10 +175,8 @@ export function NewPiSessionCreateTaskFields({
   onCreateTaskEpicIdChange,
   onCreateTaskIdeaChange,
   onTargetModeChange,
-  onProposedEpicNameChange,
   onPickerOpenChange,
 }: {
-  workspace: WorkspaceSummary | null;
   epics: EpicSummary[];
   taskTypeOptions: TaskTypeOption[];
   selectedTaskTypeOption: TaskTypeOption;
@@ -166,7 +184,6 @@ export function NewPiSessionCreateTaskFields({
   frictionLookbackSessions: number;
   targetMode: "existing" | "new";
   createTaskEpicId: string;
-  proposedEpicName: string;
   createTaskIdea: string;
   createTaskIdeaRef: RefObject<HTMLTextAreaElement | null>;
   starting: boolean;
@@ -175,9 +192,20 @@ export function NewPiSessionCreateTaskFields({
   onCreateTaskEpicIdChange: (epicId: string) => void;
   onCreateTaskIdeaChange: (idea: string) => void;
   onTargetModeChange: (mode: "existing" | "new") => void;
-  onProposedEpicNameChange: (name: string) => void;
   onPickerOpenChange: (open: boolean) => void;
 }) {
+  const epicPickerItems = buildCreateTaskEpicPickerItems(epics);
+  const selectedEpicPickerKey =
+    targetMode === "new" ? CREATE_TASK_NEW_EPIC_PICKER_KEY : createTaskEpicId;
+
+  function chooseEpicTarget(item: CreateTaskEpicPickerItem) {
+    if (item.kind === "new") {
+      onTargetModeChange("new");
+      return;
+    }
+    onTargetModeChange("existing");
+    onCreateTaskEpicIdChange(item.epic.id);
+  }
   return (
     <div className="guided-create-task-inline-fields">
       <p className="modal-help-text">
@@ -225,23 +253,21 @@ export function NewPiSessionCreateTaskFields({
         </label>
       ) : null}
 
-      {targetMode === "existing" ? (
-        <FilterableSingleSelectField<EpicSummary>
-          label="Epic"
-          items={epics}
-          selectedKey={createTaskEpicId}
-          getKey={(epic) => epic.id}
-          getLabel={formatEpicPickerLabel}
-          getFilterText={getEpicPickerFilterText}
-          onChange={(epic) => onCreateTaskEpicIdChange(epic.id)}
-          disabled={!workspace || starting || epics.length === 0}
-          placeholder="Search by epic ID or slug…"
-          className="guided-create-task-epic-field"
-          emptyText="No epics are available."
-          noMatchesText="No epics match the current filter."
-          onOpenChange={onPickerOpenChange}
-        />
-      ) : null}
+      <FilterableSingleSelectField<CreateTaskEpicPickerItem>
+        label="Epic"
+        items={epicPickerItems}
+        selectedKey={selectedEpicPickerKey}
+        getKey={getCreateTaskEpicPickerKey}
+        getLabel={formatCreateTaskEpicPickerLabel}
+        getFilterText={getCreateTaskEpicPickerFilterText}
+        onChange={chooseEpicTarget}
+        disabled={starting}
+        placeholder="Search by epic ID, slug, or New epic…"
+        className="guided-create-task-epic-field"
+        emptyText="No epic targets are available."
+        noMatchesText="No epic targets match the current filter."
+        onOpenChange={onPickerOpenChange}
+      />
 
       <div className="guided-create-task-rough-idea-field">
         <label className="modal-label" htmlFor="guided-task-idea">
@@ -258,43 +284,6 @@ export function NewPiSessionCreateTaskFields({
           disabled={starting}
         />
       </div>
-
-      <fieldset className="guided-create-task-fieldset">
-        <legend>Target</legend>
-        <label className="guided-create-task-radio">
-          <input
-            type="radio"
-            name="guided-task-target"
-            checked={targetMode === "existing"}
-            onChange={() => onTargetModeChange("existing")}
-            disabled={starting}
-          />
-          Existing epic
-        </label>
-        <label className="guided-create-task-radio">
-          <input
-            type="radio"
-            name="guided-task-target"
-            checked={targetMode === "new"}
-            onChange={() => onTargetModeChange("new")}
-            disabled={starting}
-          />
-          New epic
-        </label>
-      </fieldset>
-
-      {targetMode === "new" ? (
-        <label className="modal-label guided-create-task-new-epic-field">
-          Proposed new epic name
-          <input
-            className="modal-input"
-            value={proposedEpicName}
-            onChange={(event) => onProposedEpicNameChange(event.target.value)}
-            placeholder="Short name or goal for the new epic"
-            disabled={starting}
-          />
-        </label>
-      ) : null}
 
       {targetMode === "new" ? (
         <p className="guided-create-task-warning">

@@ -2,7 +2,7 @@ import type { WorkspaceSummary } from "../types";
 
 type GuidedCreateTaskTarget =
   | { mode: "existing"; epicId: string }
-  | { mode: "new"; proposedEpicName: string };
+  | { mode: "new"; proposedEpicName?: string };
 
 const GUIDED_CREATE_TASK_CATEGORY_IDS = [
   "friction-scan",
@@ -157,8 +157,6 @@ export function validateGuidedCreateTaskIntake(
     } else if (!workspace?.epics.some((epic) => epic.id === epicId)) {
       errors.push(`Selected epic ${epicId} is not in the current workspace summary.`);
     }
-  } else if (!compact(target.proposedEpicName)) {
-    errors.push("Name the proposed new epic before starting clarification.");
   }
 
   return { valid: errors.length === 0, errors };

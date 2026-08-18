@@ -5,6 +5,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
+import { NewPiSessionModeDialog } from "../components/NewPiSessionModeDialog";
 import type { GitRepoStatus, OpenTab, MarkdownMode } from "../types";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 import { tabsSlice, userTabActivated } from "../store/slices/tabsSlice";
@@ -1163,7 +1164,6 @@ describe("EditorArea component", () => {
     const taskTypeInput = within(dialog).getByLabelText("Task type");
     const epicInput = within(dialog).getByLabelText("Epic");
     const roughIdeaInput = within(dialog).getByLabelText("Rough idea") as HTMLTextAreaElement;
-    const targetGroup = within(dialog).getByRole("group", { name: "Target" });
     const categoryHelp = dialog.querySelector(".guided-create-task-category-help");
 
     expect(taskTypeInput).toBeInTheDocument();
@@ -1173,6 +1173,8 @@ describe("EditorArea component", () => {
     expect(screen.queryByRole("listbox", { name: "Epic options" })).toBeNull();
     expect(epicInput).toBeInTheDocument();
     expect(epicInput).toHaveAttribute("role", "combobox");
+    expect(within(dialog).queryByRole("group", { name: "Target" })).toBeNull();
+    expect(within(dialog).queryByLabelText("Proposed new epic name")).toBeNull();
     expect(roughIdeaInput).toBeInTheDocument();
     expect(roughIdeaInput).toHaveAttribute("rows", "5");
     expect(roughIdeaInput).toHaveClass("guided-create-task-idea");
@@ -1185,9 +1187,6 @@ describe("EditorArea component", () => {
     ).toBeTruthy();
     expect(
       epicInput.compareDocumentPosition(roughIdeaInput) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      epicInput.compareDocumentPosition(targetGroup) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       within(dialog).getByRole("group", { name: "Optional Pi session overrides" }),
@@ -1216,8 +1215,11 @@ describe("EditorArea component", () => {
 
     fireEvent.click(epicInput);
     const epicList = await screen.findByRole("listbox", { name: "Epic options" });
+    expect(
+      within(epicList).getByRole("option", { name: "New epic — clarify with AI" }),
+    ).toBeTruthy();
     fireEvent.change(epicInput, { target: { value: "missing" } });
-    expect(within(epicList).getByText("No epics match the current filter.")).toBeTruthy();
+    expect(within(epicList).getByText("No epic targets match the current filter.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     fireEvent.change(epicInput, { target: { value: "repohub" } });
     fireEvent.click(within(epicList).getByRole("option", { name: "E0007 — repohub-gui" }));
@@ -1250,6 +1252,60 @@ describe("EditorArea component", () => {
 
     expect(mockOpenPiSession).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Rough idea")).toHaveValue(roughIdea);
+  });
+
+  it("starts Create task mode with New epic selected from the Epic picker", async () => {
+    const onStart = vi.fn();
+    renderWithProviders(
+      <NewPiSessionModeDialog
+        workspace={{
+          root: "/ws",
+          epics: [
+            {
+              id: "E0007",
+              slug: "repohub-gui",
+              path: "/ws/epics/E0007-repohub-gui",
+              statusText: "🟡 In progress",
+              tasks: [],
+            },
+          ],
+          repos: [],
+        }}
+        selectedEpicId={null}
+        onCancel={vi.fn()}
+        onStart={onStart}
+      />,
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+    const epicInput = within(dialog).getByLabelText("Epic");
+    fireEvent.click(epicInput);
+    const epicList = await screen.findByRole("listbox", { name: "Epic options" });
+    fireEvent.click(within(epicList).getByRole("option", { name: "New epic — clarify with AI" }));
+
+    expect(epicInput).toHaveValue("New epic — clarify with AI");
+    expect(within(dialog).queryByLabelText("Proposed new epic name")).toBeNull();
+    expect(within(dialog).getByText(/New epic requests start as clarification/)).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText("Rough idea"), {
+      target: { value: "Start a new automation initiative." },
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Proceed" })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "create-task",
+        guidedCreateTaskIntake: {
+          idea: "Start a new automation initiative.",
+          category: "general",
+          frictionLookbackSessions: undefined,
+          target: { mode: "new" },
+        },
+      }),
+    );
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
   });
 
   it("starts Resume mode with an inline selected session and no second picker", async () => {
