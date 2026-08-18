@@ -25,9 +25,11 @@ export function resolvePiRpcCockpitSessionId({
   cockpitSessionId: number | null;
   payloadCockpitSessionId?: number;
 }): number | null {
-  if (cockpitSessionId === null) return null;
-  if (payloadCockpitSessionId !== undefined && payloadCockpitSessionId !== cockpitSessionId) {
-    return null;
+  if (payloadCockpitSessionId !== undefined) {
+    if (cockpitSessionId !== null && payloadCockpitSessionId !== cockpitSessionId) {
+      return null;
+    }
+    return payloadCockpitSessionId;
   }
   return cockpitSessionId;
 }

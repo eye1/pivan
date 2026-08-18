@@ -183,12 +183,13 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
     resolvePiRpcCockpitSessionId({ cockpitSessionId, payloadCockpitSessionId });
 
   const diffRecordIdForPath = (
+    targetCockpitSessionId: number | null,
     toolCallId: string | undefined,
     path: string,
     diffPayload?: PiRpcDiffPayload,
   ): string =>
     buildPiRpcDiffRecordId({
-      sessionId: piRpcDiffRecordSessionId(cockpitSessionId),
+      sessionId: piRpcDiffRecordSessionId(targetCockpitSessionId),
       toolCallId,
       path: canonicalizeDiffPath(path, workspaceRoot),
       payloadIdentity: diffPayload ? diffPayloadIdentity(diffPayload) : undefined,
@@ -407,7 +408,12 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
       const resultCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
       const diffRecordId =
         payload.diffPayload && resultCockpitSessionId !== null && toolInfo?.filePath
-          ? diffRecordIdForPath(payload.toolUseId, toolInfo.filePath, payload.diffPayload)
+          ? diffRecordIdForPath(
+              resultCockpitSessionId,
+              payload.toolUseId,
+              toolInfo.filePath,
+              payload.diffPayload,
+            )
           : undefined;
       dispatch(
         toolUseEnded({
@@ -467,6 +473,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
       if (targetCockpitSessionId === null) return;
       const canonicalPath = canonicalizeDiffPath(payload.filePath, workspaceRoot);
       const diffRecordId = diffRecordIdForPath(
+        targetCockpitSessionId,
         payload.toolUseId,
         canonicalPath,
         payload.diffPayload,
