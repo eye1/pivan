@@ -12,14 +12,10 @@ import { ReadOnlyDiffViewer } from "./ReadOnlyDiffViewer";
 export function CockpitDiffPane({
   selection,
   files,
-  followLatest = true,
-  onFollowLatestChange,
   workspaceRoot = null,
 }: {
   selection: CockpitDiffSelection | null;
   files: CockpitSessionFile[];
-  followLatest?: boolean;
-  onFollowLatestChange?: (enabled: boolean) => void;
   workspaceRoot?: string | null;
 }) {
   const selectedFile = useMemo(() => {
@@ -84,17 +80,6 @@ export function CockpitDiffPane({
             {workspaceRelativePath(selectedFile.path, workspaceRoot)} · {edits.length} edit
             {edits.length === 1 ? "" : "s"} across this Pi session
           </div>
-        </div>
-        <div className="task-cockpit-diff-actions">
-          {onFollowLatestChange ? (
-            <button
-              className={`secondary-button compact-button${followLatest ? " active" : ""}`}
-              onClick={() => onFollowLatestChange(!followLatest)}
-              title={followLatest ? "Following latest streamed diff" : "Manual diff pinned"}
-            >
-              {followLatest ? "Following latest" : "Pinned"}
-            </button>
-          ) : null}
         </div>
       </div>
       <div className="agent-diff-edit-tabs">
