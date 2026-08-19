@@ -16,6 +16,7 @@ export type WebContentMemoryPressure = {
   largestWebContentPid: number | null;
   safeToRestart: boolean;
   blockers: string[];
+  stalePiChildCleanupCandidateCount: number;
   reason: string;
 };
 
@@ -76,11 +77,21 @@ export function classifyWebContentMemoryPressure(input: {
       }`,
     );
   }
+  const canAttemptStalePiChildCleanup =
+    activeSessions === 0 &&
+    input.registeredCockpitSessionIds.length === 0 &&
+    dirty.length === 0 &&
+    input.snapshot.directPiChildren.count > 0;
+
   if (input.snapshot.directPiChildren.count > 0) {
     blockers.push(
-      `${input.snapshot.directPiChildren.count} live Pi child process${
-        input.snapshot.directPiChildren.count === 1 ? "" : "es"
-      }`,
+      canAttemptStalePiChildCleanup
+        ? `${input.snapshot.directPiChildren.count} stale or orphaned app-owned Pi child process${
+            input.snapshot.directPiChildren.count === 1 ? "" : "es"
+          } awaiting cleanup`
+        : `${input.snapshot.directPiChildren.count} live Pi child process${
+            input.snapshot.directPiChildren.count === 1 ? "" : "es"
+          }`,
     );
   }
   if (dirty.length > 0) {
@@ -103,6 +114,9 @@ export function classifyWebContentMemoryPressure(input: {
     largestWebContentPid: largestWebContentPid(input.snapshot),
     safeToRestart,
     blockers,
+    stalePiChildCleanupCandidateCount: canAttemptStalePiChildCleanup
+      ? input.snapshot.directPiChildren.count
+      : 0,
     reason,
   };
 }

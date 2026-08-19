@@ -69,8 +69,22 @@ export interface MemorySnapshot {
   footprintDurationMs: number | null;
 }
 
+export interface StalePiChildCleanupResult {
+  inspectedPids: number[];
+  candidatePids: number[];
+  signaledPids: number[];
+  remainingPids: number[];
+  beforeCount: number;
+  signaledCount: number;
+  remainingCount: number;
+}
+
 export function getMemorySnapshot() {
   return invoke<MemorySnapshot>("get_memory_snapshot");
+}
+
+export function cleanupStalePiRpcChildren(expectedPids: number[]) {
+  return invoke<StalePiChildCleanupResult>("cleanup_stale_pi_rpc_children", { expectedPids });
 }
 
 export function scanCurrentWorkspace() {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getAboutInfo, type AboutInfo } from "../services/about";
 import {
+  cleanupStalePiRpcChildren,
   getMemorySnapshot,
   openWorkspacePathInDefaultApp,
   restartAppForMemoryReclaim,
@@ -85,6 +86,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     "idle" | "checking" | "blocked" | "restarting" | "failed"
   >("idle");
   const [memoryPressure, setMemoryPressure] = useState<WebContentMemoryPressure | null>(null);
+  const [stalePiCleanupSummary, setStalePiCleanupSummary] = useState<string | null>(null);
   const startupDiagnostics = getLatestStartupDiagnostics();
   const startupWarnings = startupDiagnostics.warnings;
   const workspaceSummary = useAppSelector((s) => s.workspace.summary);
@@ -180,14 +182,30 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
       return;
     }
     setMemoryReclaimStatus("checking");
+    setStalePiCleanupSummary(null);
     try {
-      const snapshot = await getMemorySnapshot();
-      const pressure = classifyWebContentMemoryPressure({
+      let snapshot = await getMemorySnapshot();
+      let pressure = classifyWebContentMemoryPressure({
         snapshot,
         piRpcSessions,
         registeredCockpitSessionIds,
         openTabs,
       });
+      if (!pressure.safeToRestart && pressure.stalePiChildCleanupCandidateCount > 0) {
+        const cleanup = await cleanupStalePiRpcChildren(
+          snapshot.processes.directPiChildren.map((summary) => summary.pid),
+        );
+        snapshot = await getMemorySnapshot();
+        pressure = classifyWebContentMemoryPressure({
+          snapshot,
+          piRpcSessions,
+          registeredCockpitSessionIds,
+          openTabs,
+        });
+        setStalePiCleanupSummary(
+          `Stale Pi child cleanup signaled ${cleanup.signaledCount}; ${cleanup.remainingCount} still present after resnapshot.`,
+        );
+      }
       setMemoryPressure(pressure);
       if (!pressure.safeToRestart) {
         setMemoryReclaimStatus("blocked");
@@ -413,7 +431,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             {memoryReclaimStatus === "checking"
               ? "Checking reclaim safety…"
               : memoryReclaimStatus === "blocked"
-                ? memoryPressure?.reason
+                ? [memoryPressure?.reason, stalePiCleanupSummary].filter(Boolean).join(" ")
                 : memoryReclaimStatus === "restarting"
                   ? "Restarting Pivan to reclaim WebContent memory…"
                   : memoryReclaimStatus === "failed"

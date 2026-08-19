@@ -78,6 +78,24 @@ describe("classifyWebContentMemoryPressure", () => {
     expect(pressure.blockers).toEqual([]);
   });
 
+  it("offers stale-child cleanup when only app-owned Pi children block an otherwise safe state", () => {
+    const pressure = classifyWebContentMemoryPressure({
+      snapshot: {
+        ...BASE_SNAPSHOT,
+        directPiChildren: { count: 1, totalRssKb: 40_000, largestRssKb: 40_000 },
+      },
+      piRpcSessions: {},
+      registeredCockpitSessionIds: [],
+      openTabs: [],
+    });
+
+    expect(pressure.safeToRestart).toBe(false);
+    expect(pressure.stalePiChildCleanupCandidateCount).toBe(1);
+    expect(pressure.blockers).toEqual([
+      "1 stale or orphaned app-owned Pi child process awaiting cleanup",
+    ]);
+  });
+
   it("blocks restart for active sessions, displayed Pi tabs, live Pi children, and dirty tabs", () => {
     const pressure = classifyWebContentMemoryPressure({
       snapshot: {
@@ -96,5 +114,6 @@ describe("classifyWebContentMemoryPressure", () => {
       "1 live Pi child process",
       "1 dirty editor tab",
     ]);
+    expect(pressure.stalePiChildCleanupCandidateCount).toBe(0);
   });
 });

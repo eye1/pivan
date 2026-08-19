@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::collections::HashSet;
 use std::process::{Command, Output, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -272,6 +273,32 @@ fn process_summary(row: &Row) -> MemoryProcessSummary {
     }
 }
 
+fn looks_defunct(row: &Row) -> bool {
+    row.stat.contains('Z') || row.command.to_lowercase().contains("defunct")
+}
+
+fn looks_like_pi_command(row: &Row) -> bool {
+    row.command.split_whitespace().any(|token| {
+        let executable = token.trim_matches(|ch| ch == '"' || ch == '\'' || ch == '(' || ch == ')');
+        executable == "pi"
+            || executable.ends_with("/pi")
+            || executable == "[pi]"
+            || executable == "(pi)"
+            || executable.contains("/@earendil-works/pi-coding-agent/")
+            || executable.contains("/pi-coding-agent/dist/cli.js")
+    })
+}
+
+fn is_direct_pi_child(row: &Row, app_pid: u32) -> bool {
+    row.ppid == app_pid && !looks_defunct(row) && looks_like_pi_command(row)
+}
+
+fn direct_pi_child_rows(rows: &[Row], app_pid: u32) -> Vec<&Row> {
+    rows.iter()
+        .filter(|row| is_direct_pi_child(row, app_pid))
+        .collect()
+}
+
 fn sort_process_summaries(processes: &mut [MemoryProcessSummary]) {
     processes.sort_by(|left, right| {
         right
@@ -332,20 +359,12 @@ fn build_memory_snapshot(rows: Vec<Row>, app_pid: u32, footprint: FootprintData)
             continue;
         }
         if row.ppid == app_pid {
-            let command_lc = row.command.to_lowercase();
-            let looks_defunct = row.stat.contains('Z') || command_lc.contains("defunct");
-            if looks_defunct {
+            if looks_defunct(row) {
                 defunct_direct_pi_children += 1;
                 defunct_direct_child_processes.push(process_summary(row));
                 continue;
             }
-            let looks_like_pi = command_lc.contains(" pi")
-                || command_lc.ends_with("/pi")
-                || command_lc.contains("/pi ")
-                || command_lc.contains("pi --mode rpc")
-                || command_lc.contains("(pi)")
-                || command_lc.contains("[pi]");
-            if looks_like_pi {
+            if looks_like_pi_command(row) {
                 direct_pi_children.add(row.rss_kb);
                 direct_pi_child_processes.push(process_summary(row));
             } else {
@@ -406,6 +425,96 @@ fn build_memory_snapshot(rows: Vec<Row>, app_pid: u32, footprint: FootprintData)
         footprint_age_ms: footprint.age_ms,
         footprint_duration_ms: footprint.duration_ms,
     }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StalePiChildCleanupResult {
+    inspected_pids: Vec<u32>,
+    candidate_pids: Vec<u32>,
+    signaled_pids: Vec<u32>,
+    remaining_pids: Vec<u32>,
+    before_count: usize,
+    signaled_count: usize,
+    remaining_count: usize,
+}
+
+fn read_process_rows() -> Result<Vec<Row>, String> {
+    let output = Command::new("ps")
+        .args(["-axo", "pid=,ppid=,rss=,etime=,stat=,command="])
+        .output()
+        .map_err(|err| format!("Failed to run ps: {err}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "ps failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(parse_ps_rows(&String::from_utf8_lossy(&output.stdout)))
+}
+
+#[cfg(unix)]
+fn signal_stale_pi_child(pid: u32) -> bool {
+    unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) == 0 }
+}
+
+#[cfg(not(unix))]
+fn signal_stale_pi_child(_pid: u32) -> bool {
+    false
+}
+
+pub(crate) fn cleanup_stale_pi_rpc_children(
+    expected_pids: Vec<u32>,
+) -> Result<StalePiChildCleanupResult, String> {
+    let app_pid = std::process::id();
+    let mut inspected_pids: Vec<u32> = expected_pids
+        .into_iter()
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    inspected_pids.sort_unstable();
+    let expected: HashSet<u32> = inspected_pids.iter().copied().collect();
+    let rows = read_process_rows()?;
+    let mut candidate_pids: Vec<u32> = direct_pi_child_rows(&rows, app_pid)
+        .into_iter()
+        .filter(|row| expected.contains(&row.pid))
+        .map(|row| row.pid)
+        .collect();
+    candidate_pids.sort_unstable();
+    candidate_pids.dedup();
+
+    let mut signaled_pids = Vec::new();
+    for pid in &candidate_pids {
+        if signal_stale_pi_child(*pid) {
+            signaled_pids.push(*pid);
+        }
+    }
+
+    let mut remaining_pids = candidate_pids.clone();
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(50));
+        let rows = read_process_rows()?;
+        remaining_pids = direct_pi_child_rows(&rows, app_pid)
+            .into_iter()
+            .filter(|row| candidate_pids.contains(&row.pid))
+            .map(|row| row.pid)
+            .collect();
+        remaining_pids.sort_unstable();
+        remaining_pids.dedup();
+        if remaining_pids.is_empty() {
+            break;
+        }
+    }
+
+    Ok(StalePiChildCleanupResult {
+        inspected_pids,
+        before_count: candidate_pids.len(),
+        signaled_count: signaled_pids.len(),
+        remaining_count: remaining_pids.len(),
+        candidate_pids,
+        signaled_pids,
+        remaining_pids,
+    })
 }
 
 fn helper_footprint_pids(rows: &[Row], app_pid: u32) -> Vec<u32> {
@@ -668,18 +777,7 @@ fn collect_footprint(rows: &[Row], app_pid: u32) -> FootprintData {
 
 pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
     let app_pid = std::process::id();
-    let output = Command::new("ps")
-        .args(["-axo", "pid=,ppid=,rss=,etime=,stat=,command="])
-        .output()
-        .map_err(|err| format!("Failed to run ps: {err}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "ps failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    let raw = String::from_utf8_lossy(&output.stdout);
-    let rows = parse_ps_rows(&raw);
+    let rows = read_process_rows()?;
     let footprint = collect_footprint(&rows, app_pid);
     Ok(build_memory_snapshot(rows, app_pid, footprint))
 }
@@ -703,26 +801,32 @@ mod tests {
 
     #[test]
     fn test_parse_ps_memory_snapshot_breaks_out_helpers_and_pi_children() {
-        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n  40  10  700  00:10 S /Users/me/.nvm/versions/node/v22/bin/node /usr/local/bin/pi --mode rpc\n  41  10  0  00:10 Z (pi) <defunct>\n";
+        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n  40  10  700  00:10 S /Users/me/.nvm/versions/node/v22/bin/node /usr/local/bin/pi --mode rpc\n  41  10  0  00:10 Z (pi) <defunct>\n  42  10  800  00:10 S /Users/me/.nvm/versions/node/v22/bin/node /app/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/cli.js --mode rpc\n";
         let snapshot = parse_ps_memory_snapshot(raw, 10);
 
         assert_eq!(snapshot.web_content.count, 1);
         assert_eq!(snapshot.web_kit_gpu.total_rss_kb, 300);
         assert_eq!(snapshot.web_kit_networking.total_rss_kb, 100);
-        assert_eq!(snapshot.direct_pi_children.count, 1);
-        assert_eq!(snapshot.direct_pi_children.total_rss_kb, 700);
+        assert_eq!(snapshot.direct_pi_children.count, 2);
+        assert_eq!(snapshot.direct_pi_children.total_rss_kb, 1500);
         assert_eq!(snapshot.defunct_direct_pi_children, 1);
         assert_eq!(
             snapshot.processes.web_content[0].command_basename,
             "com.apple.WebKit.WebContent"
         );
-        assert_eq!(snapshot.processes.direct_pi_children[0].pid, 40);
+        let direct_pi_child_pids: Vec<u32> = snapshot
+            .processes
+            .direct_pi_children
+            .iter()
+            .map(|process| process.pid)
+            .collect();
+        assert_eq!(direct_pi_child_pids, vec![42, 40]);
         assert_eq!(
             snapshot.processes.direct_pi_children[0].command_basename,
             "node"
         );
         assert_eq!(snapshot.processes.defunct_direct_children[0].pid, 41);
-        assert_eq!(snapshot.process_tree_total_rss_kb, 4100);
+        assert_eq!(snapshot.process_tree_total_rss_kb, 4900);
     }
 
     #[test]
@@ -734,6 +838,47 @@ mod tests {
         assert_eq!(snapshot.processes.defunct_direct_children.len(), 2);
         assert_eq!(snapshot.other_direct_children.count, 0);
         assert_eq!(snapshot.process_tree_total_rss_kb, 1000);
+    }
+
+    #[test]
+    fn test_parse_ps_memory_snapshot_does_not_count_ps_pid_argument_as_pi_child() {
+        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  42  10  2000  00:00 R ps -axo pid=,ppid=,rss=,etime=,stat=,command=\n  43  10  3000  00:10 S /usr/local/bin/pi --mode rpc\n";
+        let snapshot = parse_ps_memory_snapshot(raw, 10);
+
+        assert_eq!(snapshot.direct_pi_children.count, 1);
+        assert_eq!(snapshot.processes.direct_pi_children[0].pid, 43);
+        assert_eq!(snapshot.other_direct_children.count, 1);
+        assert_eq!(snapshot.processes.other_direct_children[0].pid, 42);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_cleanup_stale_pi_rpc_children_signals_only_expected_app_owned_pi_children() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake_pi = dir.path().join("pi");
+        std::fs::write(
+            &fake_pi,
+            "#!/bin/sh\ntrap 'exit 0' TERM\nwhile :; do sleep 0.05; done\n",
+        )
+        .unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(&fake_pi).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&fake_pi, perms).unwrap();
+
+        let mut child = std::process::Command::new(&fake_pi)
+            .args(["--mode", "rpc"])
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+
+        let result = cleanup_stale_pi_rpc_children(vec![child.id()]).unwrap();
+
+        assert_eq!(result.inspected_pids, vec![child.id()]);
+        assert_eq!(result.candidate_pids, vec![child.id()]);
+        assert_eq!(result.signaled_pids, vec![child.id()]);
+        assert_eq!(result.remaining_pids, Vec::<u32>::new());
+        let _ = child.wait();
     }
 
     #[test]
