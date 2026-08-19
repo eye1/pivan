@@ -598,6 +598,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
       state.turnActiveRef.current = false;
       state.turnIdleSettledRef.current = true;
       resetCompactionUi();
+      markCockpitIdle();
       runGitSync("turn-done");
       dispatch(sessionError({ sessionId: payload.sessionId, message: payload.message }));
     },
