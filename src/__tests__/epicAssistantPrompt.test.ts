@@ -76,6 +76,18 @@ describe("buildEpicAssistantPrompt", () => {
     expect(text).toContain("an operator request naming an existing task");
   });
 
+  it("requires clickable Markdown review links in handoffs", () => {
+    const text = prompt();
+
+    expect(text).toContain("Review and handoff links:");
+    expect(text).toContain("created/updated/reviewable files or artifacts");
+    expect(text).toContain("giving review instructions");
+    expect(text).toContain("finalizing/closing work");
+    expect(text).toContain("clickable Markdown links");
+    expect(text).toContain("[epic.md](epics/E0008-not-another-bible-app/epic.md)");
+    expect(text).toContain("Do not rely only on inline-code file paths as the review affordance");
+  });
+
   it("distinguishes workspace-only task-required changes from app/source PR work", () => {
     const text = prompt();
 
@@ -119,6 +131,10 @@ describe("buildEpicAssistantPrompt", () => {
 
     for (const phrase of [
       "Keep visible process copy concise and action-oriented",
+      "Review and handoff links:",
+      "created/updated/reviewable files or artifacts",
+      "clickable Markdown links such as [epic.md](epics/E0008-not-another-bible-app/epic.md)",
+      "Do not rely only on inline-code file paths as the review affordance",
       "Workspace-vs-source PR boundary:",
       "Workspace-only tracked changes in Pivan epic/task/index/policy files",
       "do not claim or imply that an app/source PR is required by default",
