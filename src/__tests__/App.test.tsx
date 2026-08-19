@@ -343,6 +343,16 @@ describe("App", () => {
     });
   });
 
+  it("keeps app shell bottom chrome padding compact while preserving side and top spacing", () => {
+    const css = readFileSync(resolve(__dirname, "../styles/10-shell-frame.css"), "utf-8");
+    const shellRules = css.match(/\.app-shell[^{]*\{[^}]*\}/g)?.join("\n") ?? "";
+
+    expect(shellRules).toContain("height: 100vh;");
+    expect(shellRules).toContain("gap: 4px;");
+    expect(shellRules).toContain("padding: 4px 4px 4px;");
+    expect(shellRules).not.toContain("padding: 4px 4px 10px;");
+  });
+
   it("renders the Tauri window drag strip", async () => {
     const { fireEvent, render } = await import("@testing-library/react");
     const { default: App } = await import("../App");
