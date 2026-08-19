@@ -635,7 +635,6 @@
 
 .cockpit-general-session-status-primary,
 .cockpit-general-session-status-metrics,
-.cockpit-general-session-status-actions,
 .cockpit-general-session-context {
   min-width: 0;
   display: inline-flex;
@@ -653,15 +652,6 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.cockpit-general-session-status-actions {
-  flex: 0 0 auto;
-  justify-content: flex-end;
-}
-
-.cockpit-general-optimization-button {
-  white-space: nowrap;
 }
 
 .cockpit-general-session-status-text {
@@ -1277,8 +1267,7 @@
     flex-direction: column;
   }
 
-  .cockpit-general-session-status-metrics,
-  .cockpit-general-session-status-actions {
+  .cockpit-general-session-status-metrics {
     justify-content: flex-start;
   }
 

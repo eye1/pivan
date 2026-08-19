@@ -66,6 +66,7 @@ import {
 } from "../store/selectors/remoteCiMonitorSelectors";
 import { onShowAbout } from "../services/about";
 import { useEditorPiSessionLaunchActions } from "../hooks/useEditorPiSessionLaunchActions";
+import { useCockpitOptimizationToolbarAction } from "../hooks/useCockpitOptimizationToolbarAction";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
@@ -350,6 +351,11 @@ export function EditorArea() {
   const handleHarnessSyncRepairSession = piSessionLaunchActions.harnessSyncRepairDialog.request;
   const handleLocalHarnessCheckRepairSession =
     piSessionLaunchActions.localCheckRepairDialog.request;
+  const cockpitOptimizationAction = useCockpitOptimizationToolbarAction({
+    canOpenPiSession,
+    isLiveCockpitSurfaceVisible: !showKanbanBoard && activeTab?.kind === "live-cockpit",
+    openPiSession,
+  });
 
   const handleKanbanFilterToolbarStateChange = useCallback(
     (state: KanbanFilterToolbarState | null) => setKanbanFilterToolbarState(state),
@@ -508,6 +514,19 @@ export function EditorArea() {
                 ⌘⇧N
               </span>
             </button>
+
+            {cockpitOptimizationAction.visible ? (
+              <button
+                type="button"
+                className="editor-action-btn"
+                onClick={cockpitOptimizationAction.onAnalyze}
+                disabled={cockpitOptimizationAction.disabled}
+                title={cockpitOptimizationAction.title}
+                aria-label={cockpitOptimizationAction.ariaLabel}
+              >
+                <span aria-hidden="true">🔧</span>
+              </button>
+            ) : null}
 
             {showKanbanBoard ? (
               <>

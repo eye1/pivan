@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
 import { useCockpitAiMessageBrowser } from "../hooks/useCockpitAiMessageBrowser";
-import { usePiSessionShell } from "../hooks/usePiSessionShell";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { RootState } from "../store/store";
@@ -46,7 +45,6 @@ import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { TaskSummary } from "../types";
 import { findTaskForPath } from "../parsers";
 import { countSessionFileEdits } from "../lib/cockpit";
-import { buildCockpitOptimizationSessionPrompt } from "../lib/cockpitOptimizationSessionPrompt";
 import { formatError } from "../lib/format";
 import { deriveKanbanCards } from "../lib/kanbanBoard";
 import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
@@ -87,7 +85,6 @@ import {
   resolveActiveCockpitTab,
   type CockpitTabId,
 } from "../lib/taskCockpitShell";
-import { buildTaskPiRpcShellContext } from "../lib/piRpcShellContext";
 
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
@@ -95,8 +92,6 @@ import { buildTaskPiRpcShellContext } from "../lib/piRpcShellContext";
 
 export function TaskCockpitPane() {
   const dispatch = useAppDispatch();
-  const { canOpenPiSession, openPiSession } = usePiSessionShell();
-
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
   const cockpitIsPlanning = useAppSelector(selectCockpitIsPlanning);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
@@ -176,9 +171,6 @@ export function TaskCockpitPane() {
   const piSessionStatusSnapshot = useAppSelector((s: RootState) =>
     selectPiSessionStatusSnapshotForSession(s, livePiRpcSessionId),
   );
-  const livePiRpcSessionPath = useAppSelector((s: RootState) =>
-    livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.activeSessionPath ?? null) : null,
-  );
   const isLivePiRpcRunning = useAppSelector((s: RootState) =>
     livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.isRunning ?? false) : false,
   );
@@ -221,48 +213,6 @@ export function TaskCockpitPane() {
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
   );
-  const optimizationPromptModel = useMemo(
-    () =>
-      buildCockpitOptimizationSessionPrompt({
-        activityLog: piRpcActivityLog,
-        aiSessionContext,
-        statusSnapshot: piSessionStatusSnapshot,
-        workspaceRoot,
-        taskPath: cockpitTaskPath,
-        rawSessionPath: livePiRpcSessionPath,
-      }),
-    [
-      aiSessionContext,
-      cockpitTaskPath,
-      livePiRpcSessionPath,
-      piRpcActivityLog,
-      piSessionStatusSnapshot,
-      workspaceRoot,
-    ],
-  );
-  const optimizationDisabledReason = !livePiRpcSessionId
-    ? "No live Pi session is selected."
-    : !canOpenPiSession
-      ? "Pi sessions cannot be opened until a workspace is loaded."
-      : !optimizationPromptModel.hasUsefulEvidence
-        ? "No useful Cockpit General evidence is available yet."
-        : null;
-  const canAnalyzeOptimizations = optimizationDisabledReason === null;
-
-  const handleAnalyzeOptimizations = useCallback(() => {
-    if (!canAnalyzeOptimizations) return;
-    const sessionId = openPiSession({
-      showCockpit: true,
-      label: "Optimize from Cockpit General",
-      sessionName: "Optimize from Cockpit General",
-      initialPrompt: optimizationPromptModel.prompt,
-      shellContext: task ? buildTaskPiRpcShellContext(task) : null,
-    });
-    if (!sessionId) {
-      dispatch(workspaceErrorSet("Unable to start an optimization analysis Pi session."));
-    }
-  }, [canAnalyzeOptimizations, dispatch, openPiSession, optimizationPromptModel.prompt, task]);
-
   const handleAiActivityCategoryEnabledChange = useCallback(
     (category: AiActivityCategory, enabled: boolean) => {
       dispatch(cockpitAiActivityCategoryEnabledSet({ category, enabled }));
@@ -441,9 +391,6 @@ export function TaskCockpitPane() {
         aiSessionContext={aiSessionContext}
         workspaceRoot={workspaceRoot}
         onOpenReadFile={handleReadFileOpen}
-        onAnalyzeOptimizations={handleAnalyzeOptimizations}
-        analyzeOptimizationsDisabled={!canAnalyzeOptimizations}
-        analyzeOptimizationsDisabledReason={optimizationDisabledReason}
       />
     );
   }
