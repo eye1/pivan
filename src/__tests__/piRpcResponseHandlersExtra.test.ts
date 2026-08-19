@@ -60,6 +60,33 @@ describe("handlePiRpcResponse extra branches", () => {
     );
   });
 
+  it("routes provider-shaped failed non-prompt responses to visible terminal errors", () => {
+    const examples = [
+      "WebSocket error",
+      "Codex error: Invalid prompt: your prompt was flagged as potentially violating our usage policy.",
+      "Error: Codex error: Our servers are currently overloaded. Please try again later.",
+      "Error: Retry failed after 3 attempts: Codex error: Our servers are currently overloaded. Please try again later.",
+    ];
+
+    for (const message of examples) {
+      const dispatch = vi.fn();
+      handlePiRpcResponse({
+        payload: {
+          sessionId: "sid-1",
+          command: "submit_follow_up",
+          success: false,
+          data: { message },
+        },
+        sessionId: "sid-1",
+        dispatch,
+        setters: makeSetters(),
+        setRpcCommands: vi.fn(),
+      });
+
+      expect(dispatch).toHaveBeenCalledWith(sessionError({ sessionId: "sid-1", message }));
+    }
+  });
+
   it("keeps non-terminal failed responses visible with extracted data messages", () => {
     const dispatch = vi.fn();
     handlePiRpcResponse({
@@ -77,6 +104,9 @@ describe("handlePiRpcResponse extra branches", () => {
 
     expect(dispatch).toHaveBeenCalledWith(
       statusReceived({ sessionId: "sid-1", status: "get_state: state probe failed" }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(
+      sessionError({ sessionId: "sid-1", message: "state probe failed" }),
     );
   });
 

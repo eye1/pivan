@@ -1710,6 +1710,68 @@ mod tests {
     }
 
     #[test]
+    fn pi_rpc_start_session_surfaces_initial_prompt_send_failure() {
+        let _env = env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let bin_dir = dir.path().join("bin");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        let fake_pi = bin_dir.join("pi");
+        std::fs::write(&fake_pi, "#!/bin/sh\nexec 0<&-\nsleep 5\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&fake_pi).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&fake_pi, perms).unwrap();
+        }
+        let workspace = dir.path().join("workspace");
+        std::fs::create_dir_all(workspace.join("epics")).unwrap();
+        std::fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+        std::fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
+        std::fs::write(workspace.join("README.md"), "# test\n").unwrap();
+        let _root = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &workspace);
+        let _source = EnvVarGuard::set("PIVAN_PI_RPC_SOURCE", "system");
+        let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));
+        let app = test_app();
+        let (payloads, listener_id) = collect_event_payloads(&app, "pi-rpc:error");
+
+        let numeric_id = pi_rpc_start_session_inner(
+            "s-start-fail".to_string(),
+            Some("hello from start".to_string()),
+            None,
+            None,
+            app.handle().clone(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+
+        for _ in 0..30 {
+            if payloads.lock().unwrap().iter().any(|payload| {
+                payload.contains("Failed to send initial prompt")
+                    && payload.contains("Failed to write to pi stdin")
+            }) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+
+        pi_rpc_close_session_inner(
+            "s-start-fail".to_string(),
+            app.handle().clone(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+        app.unlisten(listener_id);
+
+        assert!(payloads.lock().unwrap().iter().any(|payload| {
+            payload.contains("Failed to send initial prompt")
+                && payload.contains("Failed to write to pi stdin")
+        }));
+        assert!(!app.state::<SessionIdState>().has_rpc_session(numeric_id));
+    }
+
+    #[test]
     fn pi_rpc_close_session_removes_rpc_session_and_terminal_registration() {
         let app = test_app();
         let capture = insert_capture_session(&app, "s5");

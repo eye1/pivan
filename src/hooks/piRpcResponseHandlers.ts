@@ -45,15 +45,24 @@ function piRpcResponseErrorMessage(payload: PiRpcResponsePayload): string {
   );
 }
 
+function messageLooksLikeTerminalProviderError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("codex error") ||
+    lower.includes("websocket error") ||
+    lower.includes("usage limit") ||
+    lower.includes("insufficient balance") ||
+    lower.includes("invalid prompt") ||
+    lower.includes("usage policy") ||
+    lower.includes("servers are currently overloaded") ||
+    lower.includes("retry failed after")
+  );
+}
+
 export function isTerminalPiRpcResponseFailure(payload: PiRpcResponsePayload): boolean {
   if (payload.success !== false) return false;
   if (payload.command === "prompt") return true;
-  const message = piRpcResponseErrorMessage(payload).toLowerCase();
-  return (
-    message.includes("codex error") ||
-    message.includes("usage limit") ||
-    message.includes("insufficient balance")
-  );
+  return messageLooksLikeTerminalProviderError(piRpcResponseErrorMessage(payload));
 }
 
 function normalizeRpcCommands(

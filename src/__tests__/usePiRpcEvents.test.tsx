@@ -259,6 +259,39 @@ describe("usePiRpcEvents", () => {
     expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
   });
 
+  it("settles terminal pi-rpc errors as visible idle cockpit errors", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "running" });
+      handlers.compactionStart?.({ sessionId: "sid-1", reason: "manual" });
+      handlers.error?.({
+        sessionId: "sid-1",
+        message:
+          "Error: Codex error: Our servers are currently overloaded. Please try again later.",
+      });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      sessionError({
+        sessionId: "sid-1",
+        message:
+          "Error: Codex error: Our servers are currently overloaded. Please try again later.",
+      }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "git/flushPendingGitSync",
+      payload: { sessionId: "sid-1" },
+    });
+    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
+    expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
+  });
+
   it("dispatches session, streaming, tool, file, question, done, and error events", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();

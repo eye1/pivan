@@ -953,6 +953,14 @@ fn terminal_error_message_from_stderr_line(line: &str) -> Option<String> {
     }
     let lower = trimmed.to_ascii_lowercase();
     (lower.starts_with("error:")
+        || lower.starts_with("codex error:")
+        || lower.contains(" codex error:")
+        || lower.contains("websocket error")
+        || lower.contains("invalid prompt")
+        || lower.contains("usage policy")
+        || lower.contains("usage limit")
+        || lower.contains("servers are currently overloaded")
+        || lower.contains("retry failed after")
         || lower.contains("insufficient balance")
         || lower.contains("insufficient_balance")
         || lower.contains("402 insufficient")
@@ -2776,6 +2784,7 @@ fn run_event_loop<R: Runtime>(
     let emitter = EventLoopEmitter::new(app_handle, sid.clone(), numeric_id);
     let state_clone = state.clone();
     let stderr_emitter = emitter.clone();
+    let initial_prompt_emitter = emitter.clone();
 
     std::thread::spawn(move || {
         run_stderr_event_loop(BufReader::new(stderr), stderr_emitter);
@@ -2786,7 +2795,7 @@ fn run_event_loop<R: Runtime>(
     });
 
     if let Some(prompt) = session_prompt {
-        spawn_initial_prompt_sender(session_id, prompt, state);
+        spawn_initial_prompt_sender(session_id, prompt, state, initial_prompt_emitter);
     }
 
     Ok(())
@@ -3483,10 +3492,11 @@ fn stop_child(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
-fn spawn_initial_prompt_sender(
+fn spawn_initial_prompt_sender<R: Runtime>(
     session_id: &str,
     prompt: &str,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
+    emitter: EventLoopEmitter<R>,
 ) {
     let sid = session_id.to_string();
     let prompt_owned = prompt.to_string();
@@ -3494,7 +3504,9 @@ fn spawn_initial_prompt_sender(
         std::thread::sleep(std::time::Duration::from_millis(500));
         if let Ok(mut sessions) = state.lock() {
             if let Some(handle) = sessions.get_mut(&sid) {
-                let _ = handle.send_prompt(&prompt_owned);
+                if let Err(error) = handle.send_prompt(&prompt_owned) {
+                    emitter.handle_error(format!("Failed to send initial prompt: {error}"), false);
+                }
             }
         }
     });
@@ -3831,18 +3843,27 @@ mod tests {
 
     #[test]
     fn test_terminal_stderr_provider_error_is_classified() {
-        assert_eq!(
-            terminal_error_message_from_stderr_line("Error: 402 Insufficient Balance\n"),
-            Some("Error: 402 Insufficient Balance".to_string())
-        );
-        assert_eq!(
-            terminal_error_message_from_stderr_line(
-                "Error: Codex error: The usage limit has been reached\n"
-            ),
-            Some("Error: Codex error: The usage limit has been reached".to_string())
-        );
+        let examples = [
+            "WebSocket error",
+            "Codex error: Invalid prompt: your prompt was flagged as potentially violating our usage policy. Please try again with a different prompt: https://platform.openai.com/docs/guides/reasoning#advice-on-prompting",
+            "Error: Codex error: Our servers are currently overloaded. Please try again later.",
+            "Error: Retry failed after 3 attempts: Codex error: Our servers are currently overloaded. Please try again later.",
+            "Error: 402 Insufficient Balance",
+            "Error: Codex error: The usage limit has been reached",
+        ];
+
+        for example in examples {
+            assert_eq!(
+                terminal_error_message_from_stderr_line(&format!("{example}\n")),
+                Some(example.to_string())
+            );
+        }
         assert_eq!(
             terminal_error_message_from_stderr_line("debug: retrying model probe"),
+            None
+        );
+        assert_eq!(
+            terminal_error_message_from_stderr_line("progress: model catalog loaded"),
             None
         );
     }
