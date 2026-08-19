@@ -48,7 +48,7 @@ function getCreateTaskEpicPickerFilterText(item: CreateTaskEpicPickerItem): stri
 }
 
 function buildCreateTaskEpicPickerItems(epics: EpicSummary[]): CreateTaskEpicPickerItem[] {
-  return [...epics.map((epic) => ({ kind: "existing" as const, epic })), { kind: "new" }];
+  return [{ kind: "new" }, ...epics.map((epic) => ({ kind: "existing" as const, epic }))];
 }
 
 export function NewPiSessionModeOptions({
