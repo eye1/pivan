@@ -1339,98 +1339,12 @@ describe("TaskCockpitPane — with data", () => {
     expect(row.textContent).toContain("⟳5");
     expect(row.textContent).toContain("$0.21");
     expect(row.textContent).toContain("Elapsed 2m 05s");
+    expect(row.textContent).not.toContain("Analyze optimizations");
     expect(
-      within(row as HTMLElement).getByRole("button", {
+      within(row as HTMLElement).queryByRole("button", {
         name: "Analyze Cockpit General optimization opportunities",
       }),
-    ).toBeTruthy();
-  });
-
-  it("launches a dedicated optimization-analysis Pi session from bounded General evidence", () => {
-    renderCockpit({
-      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            currentModel: "openai/gpt-5.5",
-            currentThinkingLevel: "medium",
-            contextPct: 12,
-            turnCount: 2,
-            sessionCost: 0.12,
-            activeQuestion: null,
-            error: null,
-            activeSessionPath: "/Users/example/.pi/sessions/rpc-1.jsonl",
-            activityLog: [
-              {
-                type: "tool-use",
-                id: "bash-1",
-                name: "bash",
-                input: { command: "npm test" },
-                ts: 1,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "bash-1",
-                toolName: "bash",
-                content: `${"x".repeat(600)} SECRET_AFTER_BOUNDARY`,
-                isError: false,
-                exactResultBytes: 4096,
-                durationMs: 7000,
-                ts: 2,
-              },
-            ],
-          },
-        },
-      },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
-    const button = screen.getByRole("button", {
-      name: "Analyze Cockpit General optimization opportunities",
-    });
-    expect(button).not.toBeDisabled();
-
-    fireEvent.click(button);
-
-    expect(openPiSessionMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        showCockpit: true,
-        label: "Optimize from Cockpit General",
-        sessionName: "Optimize from Cockpit General",
-        initialPrompt: expect.stringContaining("Cockpit → General"),
-      }),
-    );
-    const call = openPiSessionMock.mock.calls[openPiSessionMock.mock.calls.length - 1]?.[0];
-    expect(call?.initialPrompt).toContain(
-      "Route Pivan GUI/source implementation findings to E0007",
-    );
-    expect(call?.initialPrompt).toContain("Largest tool results");
-    expect(call?.initialPrompt).toContain(
-      "Raw Pi session file: /Users/example/.pi/sessions/rpc-1.jsonl",
-    );
-    expect(call?.initialPrompt).not.toContain("SECRET_AFTER_BOUNDARY");
-  });
-
-  it("disables optimization analysis when no live Pi session evidence exists", () => {
-    renderCockpit();
-
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
-    const button = screen.getByRole("button", {
-      name: "Analyze Cockpit General optimization opportunities",
-    });
-
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute("title", "No live Pi session is selected.");
-    fireEvent.click(button);
-    expect(openPiSessionMock).not.toHaveBeenCalled();
+    ).toBeNull();
   });
 
   it("renders partial General session status values without misleading unavailable defaults", () => {

@@ -18,7 +18,10 @@ import { selectionSlice } from "../store/slices/selectionSlice";
 import { recentsSlice } from "../store/slices/recentsSlice";
 import { ciMonitorSlice } from "../store/slices/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "../store/slices/remoteCiMonitorSlice";
+import { piRpcSlice } from "../store/slices/piRpcSlice";
+import { diffRecordsSlice } from "../store/slices/diffRecordsSlice";
 import { makeProjectFileTab } from "./factories";
+import { findTaskForPath } from "../parsers";
 
 const {
   mockRequestHarnessGitCleanup,
@@ -72,6 +75,8 @@ function createTestStore(initialState: Record<string, unknown> = {}) {
       recents: recentsSlice.reducer,
       ciMonitor: ciMonitorSlice.reducer,
       remoteCiMonitor: remoteCiMonitorSlice.reducer,
+      piRpc: piRpcSlice.reducer,
+      diffRecords: diffRecordsSlice.reducer,
     },
     preloadedState: initialState as any,
   });
@@ -294,6 +299,7 @@ vi.mock("../parsers", () => ({
 
 vi.mock("../utils", () => ({
   relativeTime: vi.fn(() => "1m ago"),
+  workspaceRelativePath: vi.fn((path: string) => path),
 }));
 
 vi.mock("../lib/cockpit", () => ({
@@ -428,6 +434,7 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
 describe("EditorArea component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(findTaskForPath).mockReturnValue(null);
     Object.keys(mockTauriEventHandlers).forEach((key) => delete mockTauriEventHandlers[key]);
     mockTauriInvoke.mockImplementation((command: string, args?: Record<string, unknown>) => {
       if (command === "pi_rpc_start_session") return Promise.resolve(42);
@@ -1688,6 +1695,197 @@ describe("EditorArea component", () => {
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
     expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  function makeLiveCockpitTab(): OpenTab {
+    return {
+      ...makeProjectFileTab({ id: LIVE_COCKPIT_TAB_ID, name: "Cockpit", path: "/ws/cockpit" }),
+      kind: "live-cockpit" as const,
+      isReadOnly: true,
+    };
+  }
+
+  function makeCockpitOptimizationToolbarState({
+    evidence = true,
+    liveSession = true,
+    railPanel = "general",
+  }: {
+    evidence?: boolean;
+    liveSession?: boolean;
+    railPanel?: string;
+  } = {}) {
+    const state = makeTabStoreState([makeLiveCockpitTab()], LIVE_COCKPIT_TAB_ID);
+    state.uiPrefs.activeCockpitRailPanel = railPanel;
+    state.uiPrefs.cockpitVisible = true;
+    state.workspace.summary = { root: "/ws", epics: [], repos: [] };
+    if (liveSession) {
+      state.harness.liveCockpitSessionId = 1;
+      state.harness.piRpcSessionIds = [1];
+      state.harness.sessionStatuses = { 1: { status: "idle" } };
+      state.harness.piRpcSessionIdByCockpitId = { 1: "rpc-1" };
+      state.sessions.byId = {
+        1: {
+          taskPath: "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon",
+          cockpitTechSpecPath:
+            "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon/tech-spec.md",
+          cockpitTechSpecContent: "# Tech spec",
+        },
+      };
+      state.piRpc = {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            currentModel: "openai/gpt-5.5",
+            currentThinkingLevel: "medium",
+            contextPct: 12,
+            turnCount: 2,
+            sessionCost: 0.12,
+            activeQuestion: null,
+            error: null,
+            activeSessionPath: "/Users/example/.pi/sessions/rpc-1.jsonl",
+            activityLog: evidence
+              ? [
+                  {
+                    type: "tool-use",
+                    id: "bash-1",
+                    name: "bash",
+                    input: { command: "npm test" },
+                    ts: 1,
+                  },
+                  {
+                    type: "tool-result",
+                    toolUseId: "bash-1",
+                    toolName: "bash",
+                    content: `${"x".repeat(600)} SECRET_AFTER_BOUNDARY`,
+                    isError: false,
+                    exactResultBytes: 4096,
+                    durationMs: 7000,
+                    ts: 2,
+                  },
+                ]
+              : [],
+          },
+        },
+      };
+    }
+    return state;
+  }
+
+  it("shows an icon-only Cockpit General optimization action in the contextual toolbar", () => {
+    const store = createTestStore(makeCockpitOptimizationToolbarState());
+    const { container } = renderEditorArea(store);
+
+    const button = screen.getByRole("button", {
+      name: "Analyze Cockpit General optimization opportunities",
+    });
+
+    expect(button.textContent?.trim()).toBe("🔧");
+    expect(button).toHaveAttribute(
+      "title",
+      "Open a dedicated Pi session to analyze bounded Cockpit General evidence.",
+    );
+    expect(button).not.toBeDisabled();
+    expect(screen.queryByText("Analyze optimizations")).toBeNull();
+
+    const firstToolbarGroup = container.querySelector(".editor-toolbar-group");
+    const groupButtons = Array.from(firstToolbarGroup?.querySelectorAll("button[title]") ?? []).map(
+      (element) => element.getAttribute("title"),
+    );
+    expect(groupButtons).toEqual([
+      "New Pi Session (⌘⇧N)",
+      "Open a dedicated Pi session to analyze bounded Cockpit General evidence.",
+    ]);
+  });
+
+  it("launches a dedicated optimization-analysis Pi session from the Cockpit General toolbar", () => {
+    vi.mocked(findTaskForPath).mockReturnValue({
+      epic: { id: "E0005", path: "/ws/epics/E0005-pivan" },
+      task: {
+        id: "T817",
+        slug: "cockpit-general-optimization-toolbar-icon",
+        path: "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon",
+      },
+    } as any);
+    const store = createTestStore(makeCockpitOptimizationToolbarState());
+    renderEditorArea(store);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Analyze Cockpit General optimization opportunities",
+      }),
+    );
+
+    expect(mockOpenPiSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        showCockpit: true,
+        label: "Optimize from Cockpit General",
+        sessionName: "Optimize from Cockpit General",
+        initialPrompt: expect.stringContaining("Cockpit → General"),
+        shellContext: {
+          taskPath: "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon",
+          epicId: "E0005",
+          epicPath: "/ws/epics/E0005-pivan",
+        },
+      }),
+    );
+    const call = mockOpenPiSession.mock.calls[mockOpenPiSession.mock.calls.length - 1]?.[0];
+    expect(call?.initialPrompt).toContain(
+      "Route Pivan GUI/source implementation findings to E0007",
+    );
+    expect(call?.initialPrompt).toContain("Largest tool results");
+    expect(call?.initialPrompt).toContain(
+      "Raw Pi session file: /Users/example/.pi/sessions/rpc-1.jsonl",
+    );
+    expect(call?.initialPrompt).not.toContain("SECRET_AFTER_BOUNDARY");
+  });
+
+  it("keeps the Cockpit General optimization toolbar action disabled with the existing reason when launch evidence is missing", () => {
+    const store = createTestStore(makeCockpitOptimizationToolbarState({ liveSession: false }));
+    renderEditorArea(store);
+
+    const button = screen.getByRole("button", {
+      name: "Analyze Cockpit General optimization opportunities",
+    });
+
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("title", "No live Pi session is selected.");
+    fireEvent.click(button);
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+  });
+
+  it("hides the Cockpit General optimization action away from Cockpit General", () => {
+    const sessionStore = createTestStore(
+      makeCockpitOptimizationToolbarState({ railPanel: "session" }),
+    );
+    renderEditorArea(sessionStore);
+    expect(
+      screen.queryByRole("button", { name: "Analyze Cockpit General optimization opportunities" }),
+    ).toBeNull();
+    cleanup();
+
+    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
+    const fileState = makeCockpitOptimizationToolbarState();
+    fileState.tabs.byId[fileTab.id] = fileTab;
+    fileState.tabs.order = [fileTab.id];
+    fileState.tabs.activeTabId = fileTab.id;
+    const fileStore = createTestStore(fileState);
+    renderEditorArea(fileStore);
+    expect(
+      screen.queryByRole("button", { name: "Analyze Cockpit General optimization opportunities" }),
+    ).toBeNull();
+    cleanup();
+
+    const kanbanStore = createTestStore(makeCockpitOptimizationToolbarState());
+    renderEditorArea(kanbanStore);
+    fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
+    expect(
+      screen.queryByRole("button", { name: "Analyze Cockpit General optimization opportunities" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Velocity" })).toBeTruthy();
   });
 
   it("shows the Kanban Filters and Velocity actions only on the Kanban board surface", async () => {

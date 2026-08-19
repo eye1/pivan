@@ -8,15 +8,9 @@ function statusLabel(status: PiSessionStatusSnapshot["status"]): string {
 export function CockpitGeneralSessionStatusRow({
   snapshot,
   elapsed,
-  onAnalyzeOptimizations,
-  analyzeOptimizationsDisabled,
-  analyzeOptimizationsDisabledReason,
 }: {
   snapshot: PiSessionStatusSnapshot;
   elapsed: PiSessionElapsed | null;
-  onAnalyzeOptimizations?: () => void;
-  analyzeOptimizationsDisabled?: boolean;
-  analyzeOptimizationsDisabledReason?: string | null;
 }) {
   return (
     <section className="cockpit-general-session-status-row" aria-label="Live Pi session status">
@@ -36,24 +30,6 @@ export function CockpitGeneralSessionStatusRow({
           variant="general-row"
         />
       </div>
-
-      {onAnalyzeOptimizations ? (
-        <div className="cockpit-general-session-status-actions">
-          <button
-            type="button"
-            className="secondary-button compact-button cockpit-general-optimization-button"
-            onClick={onAnalyzeOptimizations}
-            disabled={Boolean(analyzeOptimizationsDisabled)}
-            title={
-              analyzeOptimizationsDisabledReason ??
-              "Open a dedicated Pi session to analyze bounded Cockpit General evidence."
-            }
-            aria-label="Analyze Cockpit General optimization opportunities"
-          >
-            Analyze optimizations
-          </button>
-        </div>
-      ) : null}
     </section>
   );
 }
