@@ -253,6 +253,17 @@ async fn get_memory_snapshot() -> Result<memory_ops::MemorySnapshot, String> {
 }
 
 #[tauri::command]
+async fn cleanup_stale_pi_rpc_children(
+    expected_pids: Vec<u32>,
+) -> Result<memory_ops::StalePiChildCleanupResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        memory_ops::cleanup_stale_pi_rpc_children(expected_pids)
+    })
+    .await
+    .map_err(|err| format!("stale Pi child cleanup task failed: {err}"))?
+}
+
+#[tauri::command]
 fn write_self_screenshot(
     output_path: String,
     png_data_url: String,
@@ -1009,8 +1020,13 @@ fn pi_rpc_close_session_inner<R: Runtime>(
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
-    let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
-    sessions.remove(&session_id);
+    let removed_handle = {
+        let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
+        sessions.remove(&session_id)
+    };
+    if let Some(handle) = removed_handle.as_ref() {
+        handle.terminate_child();
+    }
 
     // Unregister from SessionIdState so stale cockpit session IDs are rejected.
     if let Some(session_id_state) = app.try_state::<SessionIdState>() {
@@ -1060,6 +1076,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             complete_dev_bridge_command,
             get_memory_snapshot,
+            cleanup_stale_pi_rpc_children,
             write_self_screenshot,
             get_about_info,
             scan_current_workspace,
@@ -1328,6 +1345,7 @@ mod tests {
             session_id.to_string(),
             PiRpcSessionHandle {
                 stdin,
+                child_pid: child.id(),
                 shell_context_path: None,
             },
         );
@@ -1774,7 +1792,7 @@ mod tests {
     #[test]
     fn pi_rpc_close_session_removes_rpc_session_and_terminal_registration() {
         let app = test_app();
-        let capture = insert_capture_session(&app, "s5");
+        let mut capture = insert_capture_session(&app, "s5");
         let numeric_id = app.state::<SessionIdState>().register_rpc_session("s5");
         assert!(app.state::<SessionIdState>().has_rpc_session(numeric_id));
 
@@ -1793,7 +1811,17 @@ mod tests {
             .contains_key("s5"));
         assert!(!app.state::<SessionIdState>().has_rpc_session(numeric_id));
 
-        let output = finish_capture(&app, capture);
-        assert_eq!(output, "");
+        let exited = (0..20).any(|_| {
+            if capture.child.try_wait().unwrap().is_some() {
+                true
+            } else {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                false
+            }
+        });
+        assert!(
+            exited,
+            "closed Pi RPC session child did not exit after close"
+        );
     }
 }

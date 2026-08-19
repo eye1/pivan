@@ -146,6 +146,7 @@ pub(crate) struct PiRpcShellContextInput {
 /// The stdout reader runs in a background event loop thread.
 pub(crate) struct PiRpcSessionHandle {
     pub(crate) stdin: ChildStdin,
+    pub(crate) child_pid: u32,
     pub(crate) shell_context_path: Option<PathBuf>,
 }
 
@@ -158,6 +159,10 @@ impl Drop for PiRpcSessionHandle {
 }
 
 impl PiRpcSessionHandle {
+    pub(crate) fn terminate_child(&self) {
+        signal_child_process(self.child_pid);
+    }
+
     pub(crate) fn send_prompt(&mut self, message: &str) -> Result<(), String> {
         let payload = serde_json::json!({
             "type": "prompt",
@@ -2778,7 +2783,8 @@ fn run_event_loop<R: Runtime>(
     let stdout = child.stdout.take().ok_or("Failed to capture pi stdout")?;
     let stderr = child.stderr.take().ok_or("Failed to capture pi stderr")?;
 
-    register_session_handle(session_id, &state, stdin, shell_context_path)?;
+    let child_pid = child.id();
+    register_session_handle(session_id, &state, stdin, child_pid, shell_context_path)?;
 
     let sid = session_id.to_string();
     let emitter = EventLoopEmitter::new(app_handle, sid.clone(), numeric_id);
@@ -3391,6 +3397,7 @@ fn register_session_handle(
     session_id: &str,
     state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     stdin: ChildStdin,
+    child_pid: u32,
     shell_context_path: Option<PathBuf>,
 ) -> Result<(), String> {
     let mut sessions = state
@@ -3400,6 +3407,7 @@ fn register_session_handle(
         session_id.to_string(),
         PiRpcSessionHandle {
             stdin,
+            child_pid,
             shell_context_path,
         },
     );
@@ -3491,6 +3499,14 @@ fn stop_child(child: &mut std::process::Child) {
     let _ = child.kill();
     let _ = child.wait();
 }
+
+#[cfg(unix)]
+fn signal_child_process(pid: u32) {
+    let _ = unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+}
+
+#[cfg(not(unix))]
+fn signal_child_process(_pid: u32) {}
 
 fn spawn_initial_prompt_sender<R: Runtime>(
     session_id: &str,
@@ -3604,6 +3620,7 @@ mod tests {
             let stdin = child.stdin.take().unwrap();
             let mut handle = PiRpcSessionHandle {
                 stdin,
+                child_pid: child.id(),
                 shell_context_path: None,
             };
             f(&mut handle)
@@ -4751,6 +4768,7 @@ mod tests {
             let stdin = child.stdin.take().unwrap();
             let mut handle = PiRpcSessionHandle {
                 stdin,
+                child_pid: child.id(),
                 shell_context_path: None,
             };
             assert!(handle

@@ -4,22 +4,30 @@ import { AboutDialog } from "../components/AboutDialog";
 import { installClipboardMock, readAppCssWithImports, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import type { AboutInfo } from "../services/about";
 import { captureStartupDiagnostics } from "../lib/startupDiagnostics";
 
-const { mockGetAboutInfo, mockGetMemorySnapshot, mockOpenWorkspacePath, mockRestartApp } =
-  vi.hoisted(() => ({
-    mockGetAboutInfo: vi.fn(),
-    mockGetMemorySnapshot: vi.fn(),
-    mockOpenWorkspacePath: vi.fn(),
-    mockRestartApp: vi.fn(),
-  }));
+const {
+  mockCleanupStalePiRpcChildren,
+  mockGetAboutInfo,
+  mockGetMemorySnapshot,
+  mockOpenWorkspacePath,
+  mockRestartApp,
+} = vi.hoisted(() => ({
+  mockCleanupStalePiRpcChildren: vi.fn(),
+  mockGetAboutInfo: vi.fn(),
+  mockGetMemorySnapshot: vi.fn(),
+  mockOpenWorkspacePath: vi.fn(),
+  mockRestartApp: vi.fn(),
+}));
 
 vi.mock("../services/about", () => ({
   getAboutInfo: mockGetAboutInfo,
 }));
 
 vi.mock("../services/workspace", () => ({
+  cleanupStalePiRpcChildren: mockCleanupStalePiRpcChildren,
   getMemorySnapshot: mockGetMemorySnapshot,
   openWorkspacePathInDefaultApp: mockOpenWorkspacePath,
   restartAppForMemoryReclaim: mockRestartApp,
@@ -90,7 +98,7 @@ const ABOUT_INFO: AboutInfo = {
   },
 };
 
-function renderAboutDialog() {
+function renderAboutDialog(setupStore?: (store: ReturnType<typeof createTestStore>) => void) {
   const store = createTestStore();
   store.dispatch(
     workspaceLoaded({
@@ -106,6 +114,7 @@ function renderAboutDialog() {
       ],
     }),
   );
+  setupStore?.(store);
   const onClose = vi.fn();
   renderWithProviders(<AboutDialog onClose={onClose} />, { store });
   return { onClose };
@@ -116,6 +125,15 @@ beforeEach(() => {
   captureStartupDiagnostics({ ready: true, checking: false, blockers: [], warnings: [] });
   mockGetAboutInfo.mockResolvedValue(ABOUT_INFO);
   mockGetMemorySnapshot.mockResolvedValue(MEMORY_SNAPSHOT);
+  mockCleanupStalePiRpcChildren.mockResolvedValue({
+    inspectedPids: [],
+    candidatePids: [],
+    signaledPids: [],
+    remainingPids: [],
+    beforeCount: 0,
+    signaledCount: 0,
+    remainingCount: 0,
+  });
   mockRestartApp.mockResolvedValue(undefined);
   installClipboardMock();
 });
@@ -301,18 +319,67 @@ describe("AboutDialog", () => {
     confirmSpy.mockRestore();
   });
 
-  it("blocks WebContent memory reclaim while live Pi children exist", async () => {
-    mockGetMemorySnapshot.mockResolvedValue({
-      ...MEMORY_SNAPSHOT,
-      directPiChildren: { count: 1, totalRssKb: 50_000, largestRssKb: 50_000 },
-      webContentFootprint: { count: 1, totalKb: 2_500_000, largestKb: 2_500_000 },
+  it("cleans up stale Pi children and resnapshots before confirming reclaim", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    mockGetMemorySnapshot
+      .mockResolvedValueOnce({
+        ...MEMORY_SNAPSHOT,
+        directPiChildren: { count: 1, totalRssKb: 50_000, largestRssKb: 50_000 },
+        processes: {
+          ...MEMORY_SNAPSHOT.processes,
+          directPiChildren: [
+            {
+              pid: 777,
+              ppid: 1234,
+              rssKb: 50_000,
+              elapsedSeconds: 300,
+              stat: "S",
+              commandBasename: "node",
+            },
+          ],
+        },
+        webContentFootprint: { count: 1, totalKb: 2_500_000, largestKb: 2_500_000 },
+      })
+      .mockResolvedValueOnce({
+        ...MEMORY_SNAPSHOT,
+        webContentFootprint: { count: 1, totalKb: 2_500_000, largestKb: 2_500_000 },
+      });
+    mockCleanupStalePiRpcChildren.mockResolvedValue({
+      inspectedPids: [777],
+      candidatePids: [777],
+      signaledPids: [777],
+      remainingPids: [],
+      beforeCount: 1,
+      signaledCount: 1,
+      remainingCount: 0,
     });
     renderAboutDialog();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
 
-    await waitFor(() => expect(screen.getByText(/1 live Pi child process/)).toBeTruthy());
+    await waitFor(() => expect(mockRestartApp).toHaveBeenCalled());
+    expect(mockCleanupStalePiRpcChildren).toHaveBeenCalledWith([777]);
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("Safe to restart Pivan"));
+    confirmSpy.mockRestore();
+  });
+
+  it("blocks WebContent memory reclaim without stale cleanup while displayed Pi tabs exist", async () => {
+    mockGetMemorySnapshot.mockResolvedValue({
+      ...MEMORY_SNAPSHOT,
+      directPiChildren: { count: 1, totalRssKb: 50_000, largestRssKb: 50_000 },
+      webContentFootprint: { count: 1, totalKb: 2_500_000, largestKb: 2_500_000 },
+    });
+    renderAboutDialog((store) => {
+      store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s7" }));
+    });
+    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
+
+    await waitFor(() => expect(screen.getByText(/1 displayed Pi tab/)).toBeTruthy());
+    expect(screen.getByText(/1 live Pi child process/)).toBeTruthy();
+    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
     expect(mockRestartApp).not.toHaveBeenCalled();
   });
 
