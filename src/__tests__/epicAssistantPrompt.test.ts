@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { buildEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
 
 const epic = {
@@ -74,15 +76,59 @@ describe("buildEpicAssistantPrompt", () => {
     expect(text).toContain("an operator request naming an existing task");
   });
 
+  it("distinguishes workspace-only task-required changes from app/source PR work", () => {
+    const text = prompt();
+
+    expect(text).toContain("Keep visible process copy concise and action-oriented");
+    expect(text).toContain("Workspace-vs-source PR boundary:");
+    expect(text).toContain("Workspace-only tracked changes in Pivan epic/task/index/policy files");
+    expect(text).toContain("require an owning task before editing durable state");
+    expect(text).toContain("do not claim or imply that an app/source PR is required by default");
+    expect(text).toContain("for those workspace-only changes");
+  });
+
+  it("preserves app/source repository PR and validation policy", () => {
+    const text = prompt();
+
+    expect(text).toContain("For Pivan app/source repository changes");
+    expect(text).toContain("including source, repo docs, config, workflows, scaffold templates");
+    expect(text).toContain("task-scoped worktree/feature branch");
+    expect(text).toContain(
+      "validation, smoke, release-note decision, PR, CI/check, and cleanup flow",
+    );
+  });
+
   it("keeps durable-work and safety gates explicit despite the operational fast path", () => {
     const text = prompt();
 
     expect(text).toContain("Do not bypass ticket boundaries");
-    expect(text).toContain("worktree, branch, PR, validation, smoke, release-note");
+    expect(text).toContain("source-repo worktree, branch, PR, validation, smoke, release-note");
     expect(text).toContain("protected-branch");
     expect(text).toContain("failed-guardrail");
     expect(text).toContain("deploy/release");
     expect(text).toContain("operator gates");
     expect(text).toContain("read that task's active checklist, plan, and trace");
+  });
+
+  it("keeps fallback and scaffold epic-assistant prompt semantics aligned", () => {
+    const text = prompt();
+    const scaffold = readFileSync(
+      join(process.cwd(), "src-tauri/workspace-scaffold/.agents/prompts/epic-assistant.md"),
+      "utf8",
+    );
+
+    for (const phrase of [
+      "Keep visible process copy concise and action-oriented",
+      "Workspace-vs-source PR boundary:",
+      "Workspace-only tracked changes in Pivan epic/task/index/policy files",
+      "do not claim or imply that an app/source PR is required by default",
+      "For Pivan app/source repository changes",
+      "task-scoped worktree/feature branch",
+      "validation, smoke, release-note decision, PR, CI/check, and cleanup flow",
+      "Preserve source-repo worktree, branch, PR, validation, smoke, release-note",
+    ]) {
+      expect(text).toContain(phrase);
+      expect(scaffold).toContain(phrase);
+    }
   });
 });
