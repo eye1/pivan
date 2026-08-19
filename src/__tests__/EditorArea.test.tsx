@@ -1148,6 +1148,20 @@ describe("EditorArea component", () => {
       root: "/ws",
       epics: [
         {
+          id: "E0002",
+          slug: "cli-harness",
+          path: "/ws/epics/E0002-cli-harness",
+          statusText: "✅ Done",
+          tasks: [],
+        },
+        {
+          id: "E0010",
+          slug: "recent-operator-flow",
+          path: "/ws/epics/E0010-recent-operator-flow",
+          statusText: "🟡 In progress",
+          tasks: [],
+        },
+        {
           id: "E0007",
           slug: "repohub-gui",
           path: "/ws/epics/E0007-repohub-gui",
@@ -1223,6 +1237,16 @@ describe("EditorArea component", () => {
     fireEvent.click(epicInput);
     const epicList = await screen.findByRole("listbox", { name: "Epic options" });
     expect(
+      within(epicList)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "New epic — clarify with AI",
+      "E0010 — recent-operator-flow",
+      "E0007 — repohub-gui",
+      "E0002 — cli-harness",
+    ]);
+    expect(
       within(epicList).getByRole("option", { name: "New epic — clarify with AI" }),
     ).toBeTruthy();
     fireEvent.change(epicInput, { target: { value: "missing" } });
@@ -1269,6 +1293,13 @@ describe("EditorArea component", () => {
           root: "/ws",
           epics: [
             {
+              id: "E0001",
+              slug: "harness",
+              path: "/ws/epics/E0001-harness",
+              statusText: "🟡 In progress",
+              tasks: [],
+            },
+            {
               id: "E0007",
               slug: "repohub-gui",
               path: "/ws/epics/E0007-repohub-gui",
@@ -1288,6 +1319,11 @@ describe("EditorArea component", () => {
     const epicInput = within(dialog).getByLabelText("Epic");
     fireEvent.click(epicInput);
     const epicList = await screen.findByRole("listbox", { name: "Epic options" });
+    expect(
+      within(epicList)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["New epic — clarify with AI", "E0007 — repohub-gui", "E0001 — harness"]);
     fireEvent.click(within(epicList).getByRole("option", { name: "New epic — clarify with AI" }));
 
     expect(epicInput).toHaveValue("New epic — clarify with AI");
@@ -1421,6 +1457,13 @@ describe("EditorArea component", () => {
           tasks: [],
         },
         {
+          id: "E0010",
+          slug: "recent-operator-flow",
+          path: "/ws/epics/E0010-recent-operator-flow",
+          statusText: "✅ Done",
+          tasks: [],
+        },
+        {
           id: "E0007",
           slug: "repohub-gui",
           path: "/ws/epics/E0007-repohub-gui",
@@ -1443,6 +1486,11 @@ describe("EditorArea component", () => {
     expect(screen.queryByRole("listbox", { name: "Epic options" })).toBeNull();
     fireEvent.click(assistantEpicInput);
     const assistantEpicList = await screen.findByRole("listbox", { name: "Epic options" });
+    expect(
+      within(assistantEpicList)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["E0010 — recent-operator-flow", "E0007 — repohub-gui", "E0001 — harness"]);
     fireEvent.change(assistantEpicInput, { target: { value: "E0007" } });
     expect(
       within(assistantEpicList).getByRole("option", { name: "E0007 — repohub-gui" }),

@@ -39,6 +39,28 @@ const GENERAL_TASK_TYPE_OPTION: TaskTypeOption = {
   filterText: "general General task no template standard guided task flow",
 };
 
+function parseEpicIdNumber(epicId: string): number | null {
+  const match = /^E(\d+)\b/i.exec(epicId.trim());
+  if (!match) return null;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function orderEpicsByDescendingNumericId(epics: readonly EpicSummary[]): EpicSummary[] {
+  return epics
+    .map((epic, index) => ({ epic, index, numericId: parseEpicIdNumber(epic.id) }))
+    .sort((left, right) => {
+      if (left.numericId !== null && right.numericId !== null) {
+        const numericDifference = right.numericId - left.numericId;
+        return numericDifference === 0 ? left.index - right.index : numericDifference;
+      }
+      if (left.numericId !== null) return -1;
+      if (right.numericId !== null) return 1;
+      return left.index - right.index;
+    })
+    .map(({ epic }) => epic);
+}
+
 export function NewPiSessionModeDialog({
   workspace,
   selectedEpicId,
@@ -50,7 +72,10 @@ export function NewPiSessionModeDialog({
   onCancel: () => void;
   onStart: (request: NewPiSessionModeDialogStart) => void | Promise<void>;
 }) {
-  const epics = useMemo(() => workspace?.epics ?? [], [workspace?.epics]);
+  const epics = useMemo(
+    () => orderEpicsByDescendingNumericId(workspace?.epics ?? []),
+    [workspace?.epics],
+  );
   const initialEpicId = useMemo(
     () =>
       selectedEpicId && epics.some((epic) => epic.id === selectedEpicId) ? selectedEpicId : "",
