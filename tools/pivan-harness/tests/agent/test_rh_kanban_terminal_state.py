@@ -552,6 +552,94 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertEqual(result.outcome, "close-eligible")
         self.assertEqual(result.findings, [])
 
+    def test_t816_task_linked_async_hygiene_transition_allows_pending_pr_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0005-pivan"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #13 merged; local CI/build validation passed; final smoke passed; Release notes: fragment added; hosted remote CI async hygiene.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded; PR #13 merged; cleanup complete; hosted checks pending in app-owned remote CI.",
+                repositories=[{
+                    "name": "pivan",
+                    "baseBranch": "main",
+                    "featureBranch": "t816-pi-rpc-default-error-propagation",
+                    "deployTarget": None,
+                    "pullRequests": [{
+                        "number": 13,
+                        "url": "https://github.com/eye1/pivan/pull/13",
+                        "state": "MERGED",
+                        "ci": "local CI green; hosted remote CI async hygiene (Rust Build pending at last one-shot check)",
+                        "taskLink": "present",
+                    }],
+                }],
+                remote_ci={"activeRequests": [], "runHistory": []},
+                transitions=[{
+                    "at": "2026-08-19T13:06:16+02:00",
+                    "fromLane": "Coding",
+                    "toLane": "Review/PR",
+                    "reason": "PR #13 opened with task backlink, local CI/smoke/release-note evidence, head 3455a85139a22b3c0f486d8caf9354a001f264a9; hosted feature CI currently in progress and registered for task-linked async hygiene.",
+                }],
+            )
+            pr = [mod.PrState(
+                number="13",
+                state="CLOSED",
+                merged=True,
+                checks_pending=["Lint / Format / TS Build", "Rust Build"],
+                head_ref_name="t816-pi-rpc-default-error-propagation",
+                url="https://github.com/eye1/pivan/pull/13",
+            )]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_task_link_present_async_hygiene_transition_requires_task_backlink_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0005-pivan"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #13 merged; local CI/build validation passed; final smoke passed; Release notes: fragment added; hosted remote CI async hygiene.",
+                last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
+                repositories=[{
+                    "name": "pivan",
+                    "baseBranch": "main",
+                    "featureBranch": "t816-pi-rpc-default-error-propagation",
+                    "deployTarget": None,
+                    "pullRequests": [{
+                        "number": 13,
+                        "url": "https://github.com/eye1/pivan/pull/13",
+                        "state": "MERGED",
+                        "ci": "local CI green; hosted remote CI async hygiene (Rust Build pending at last one-shot check)",
+                        "taskLink": "present",
+                    }],
+                }],
+                remote_ci={"activeRequests": [], "runHistory": []},
+                transitions=[{
+                    "at": "2026-08-19T13:06:16+02:00",
+                    "fromLane": "Coding",
+                    "toLane": "Review/PR",
+                    "reason": "PR #13 opened; hosted feature CI currently in progress and registered for task-linked async hygiene.",
+                }],
+            )
+            pr = [mod.PrState(
+                number="13",
+                state="CLOSED",
+                merged=True,
+                checks_pending=["Rust Build"],
+                head_ref_name="t816-pi-rpc-default-error-propagation",
+                url="https://github.com/eye1/pivan/pull/13",
+            )]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("pending checks" in f.message for f in result.findings))
+
     def test_local_ci_sufficient_transition_registration_requires_task_pr_and_branch_match(self):
         with tempfile.TemporaryDirectory() as tmp:
             task_root = Path(tmp) / "epics" / "E0007-repohub-gui"

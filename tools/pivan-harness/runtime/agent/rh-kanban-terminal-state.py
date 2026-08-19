@@ -345,6 +345,26 @@ def repository_pr_ci_text_is_registered_async(ci_text: str) -> bool:
     )
 
 
+def transition_task_backlink_async_hygiene_covers_pending_checks(
+    kanban_raw: dict[str, Any],
+    pr: PrState,
+) -> bool:
+    for text in remote_ci_registration_texts(kanban_raw):
+        if not text_mentions_pr(text, pr):
+            continue
+        if not text_has(r"\btask\s+(?:backlink|link)\b", text):
+            continue
+        if not text_has(r"\b(hosted|remote)\b[^\n]{0,80}\bCI\b|\bCI\b[^\n]{0,80}\b(hosted|remote)\b", text):
+            continue
+        if not text_has(
+            r"\bregistered\b[^\n]{0,160}\btask-linked\b[^\n]{0,160}\b(async(?:hronous)?|hygiene)\b|\btask-linked\b[^\n]{0,160}\b(async(?:hronous)?|hygiene)\b[^\n]{0,160}\bregistered\b",
+            text,
+        ):
+            continue
+        return True
+    return False
+
+
 def repository_pr_metadata_covers_pending_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
     if not pr.merged or not pr.checks_pending:
         return False
@@ -369,9 +389,27 @@ def repository_pr_metadata_covers_pending_checks(kanban_path: Path, kanban_raw: 
                 continue
             if "merged" not in str(item.get("state") or "").lower():
                 continue
-            if not task_link_is_terminal_provenance(str(item.get("taskLink") or ""), epic_id, task_id):
+            task_link = str(item.get("taskLink") or "")
+            has_task_provenance = task_link_is_terminal_provenance(task_link, epic_id, task_id)
+            has_task_link_present = task_link.strip().lower() == "present"
+            has_task_local_async_provenance = (
+                has_task_link_present
+                and transition_task_backlink_async_hygiene_covers_pending_checks(
+                    kanban_raw,
+                    pr,
+                )
+            )
+            if not (has_task_provenance or has_task_local_async_provenance):
                 continue
-            if not repository_pr_ci_text_is_registered_async(str(item.get("ci") or "")):
+            ci_text = str(item.get("ci") or "")
+            has_async_ci_text = contains_ci_pending(ci_text) and text_has(
+                r"\b(remote\s+CI|async(?:hronous)?|hygiene)\b",
+                ci_text,
+            )
+            if not (
+                repository_pr_ci_text_is_registered_async(ci_text)
+                or (has_task_local_async_provenance and has_async_ci_text)
+            ):
                 continue
             return True
     return False
