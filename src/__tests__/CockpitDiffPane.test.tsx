@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import type { CockpitDiffSelection, CockpitSessionFile, EditRecord } from "../types";
 import { makeEditRecord } from "./factories";
@@ -158,19 +158,11 @@ describe("CockpitDiffPane component", () => {
     expect(screen.getByText(/repohub-gui\/src\/App\.tsx/)).toBeDefined();
   });
 
-  it("renders and toggles the follow-latest affordance", () => {
-    const onFollowLatestChange = vi.fn();
-    render(
-      <CockpitDiffPane
-        selection={selection}
-        files={[makeSessionFile(1)]}
-        followLatest={false}
-        onFollowLatestChange={onFollowLatestChange}
-      />,
-    );
+  it("does not render the toolbar-owned follow-latest affordance in the selected-file header", () => {
+    render(<CockpitDiffPane selection={selection} files={[makeSessionFile(1)]} />);
 
-    fireEvent.click(screen.getByText("Pinned"));
-    expect(onFollowLatestChange).toHaveBeenCalledWith(true);
+    expect(screen.queryByText("Following latest")).toBeNull();
+    expect(screen.queryByText("Pinned")).toBeNull();
   });
 
   it("shows newer overflow button when more than 5 edits", () => {
