@@ -224,15 +224,17 @@ function isConcreteChildOrInside(path: string, root: string, minimumSegments: nu
 function extractBashPathCandidates(command: string): string[] {
   const normalizedCommand = command.replace(/\\ /g, " ");
   const candidates: string[] = [];
-  const grepLikeSearchPatternSpans = findGrepLikeSearchPatternQuoteSpans(normalizedCommand);
-  const commandWithoutQuotedText = normalizedCommand.replace(
+  const grepLikeSearchPatternSpans = findGrepLikeSearchPatternSpans(normalizedCommand);
+  const commandWithoutGrepLikePatterns = scrubTextSpans(
+    normalizedCommand,
+    grepLikeSearchPatternSpans,
+  );
+  const commandWithoutQuotedText = commandWithoutGrepLikePatterns.replace(
     /(["'])(.*?)\1/gs,
-    (full: string, _quote: string, body: string, offset: number) => {
-      if (!isInsideSpan(offset, offset + full.length, grepLikeSearchPatternSpans)) {
-        const pivanDefaults = extractAndScrubPivanRepoRootDefaultCandidates(body);
-        candidates.push(...pivanDefaults.candidates);
-        candidates.push(...extractEmbeddedBashPathCandidates(pivanDefaults.scrubbed));
-      }
+    (full: string, _quote: string, body: string) => {
+      const pivanDefaults = extractAndScrubPivanRepoRootDefaultCandidates(body);
+      candidates.push(...pivanDefaults.candidates);
+      candidates.push(...extractEmbeddedBashPathCandidates(pivanDefaults.scrubbed));
       return " ".repeat(full.length);
     },
   );
@@ -273,21 +275,25 @@ function scrubSpans(
   value: string,
   spans: Array<{ candidate: string; start: number; end: number }>,
 ): { candidates: string[]; scrubbed: string } {
-  if (spans.length === 0) return { candidates: [], scrubbed: value };
+  return {
+    candidates: spans.map((span) => span.candidate),
+    scrubbed: scrubTextSpans(value, spans),
+  };
+}
+
+function scrubTextSpans(value: string, spans: Array<{ start: number; end: number }>): string {
+  if (spans.length === 0) return value;
 
   let scrubbed = "";
   let offset = 0;
-  for (const span of spans) {
+  for (const span of [...spans].sort((left, right) => left.start - right.start)) {
+    if (span.start < offset) continue;
     scrubbed += value.slice(offset, span.start);
     scrubbed += " ".repeat(span.end - span.start);
     offset = span.end;
   }
   scrubbed += value.slice(offset);
-
-  return {
-    candidates: spans.map((span) => span.candidate),
-    scrubbed,
-  };
+  return scrubbed;
 }
 
 function extractEmbeddedBashPathCandidates(value: string): string[] {
@@ -326,23 +332,49 @@ function extractPatternSpans(
   return spans;
 }
 
-function findGrepLikeSearchPatternQuoteSpans(
-  command: string,
-): Array<{ start: number; end: number }> {
+function findGrepLikeSearchPatternSpans(command: string): Array<{ start: number; end: number }> {
   const spans: Array<{ start: number; end: number }> = [];
   for (const match of command.matchAll(/(?:^|[\s;|&])(?:rg|grep)(?=\s)/g)) {
     const commandStart = (match.index ?? 0) + match[0].length;
     const commandEnd = findCommandSegmentEnd(command, commandStart);
     const args = parseShellTokens(command, commandStart, commandEnd);
     let afterDoubleDash = false;
-    for (const arg of args) {
+    let hasExplicitPattern = false;
+
+    for (let index = 0; index < args.length; index += 1) {
+      const arg = args[index];
+      if (!arg) continue;
+
       if (!afterDoubleDash && arg.text === "--") {
         afterDoubleDash = true;
         continue;
       }
-      if (!afterDoubleDash && isGrepLikeOption(arg.text)) continue;
-      if (arg.quoteSpan) spans.push(arg.quoteSpan);
-      break;
+
+      if (!afterDoubleDash) {
+        const option = classifyGrepLikeOption(arg);
+        if (option.kind === "flag") continue;
+        if (option.kind === "value") {
+          if (option.consumesNext) index += 1;
+          if (option.providesPattern) hasExplicitPattern = true;
+          continue;
+        }
+        if (option.kind === "pattern") {
+          if (option.valueSpan) spans.push(option.valueSpan);
+          else if (option.consumesNext && args[index + 1]) {
+            index += 1;
+            const span = patternSpanForToken(args[index], { allowUnquoted: true });
+            if (span) spans.push(span);
+          }
+          hasExplicitPattern = true;
+          continue;
+        }
+      }
+
+      if (!hasExplicitPattern) {
+        const span = patternSpanForToken(arg, { allowUnquoted: false });
+        if (span) spans.push(span);
+        hasExplicitPattern = true;
+      }
     }
   }
   return spans;
@@ -367,6 +399,8 @@ function findCommandSegmentEnd(command: string, start: number): number {
 
 type ShellToken = {
   text: string;
+  start: number;
+  end: number;
   quoteSpan?: { start: number; end: number };
 };
 
@@ -387,6 +421,8 @@ function parseShellTokens(command: string, start: number, end: number): ShellTok
       if (index < end) index += 1;
       tokens.push({
         text: command.slice(bodyStart, bodyEnd),
+        start: quoteStart,
+        end: index,
         quoteSpan: { start: quoteStart, end: index },
       });
       continue;
@@ -394,21 +430,88 @@ function parseShellTokens(command: string, start: number, end: number): ShellTok
 
     const tokenStart = index;
     while (index < end && !/\s/.test(command[index] ?? "")) index += 1;
-    tokens.push({ text: command.slice(tokenStart, index) });
+    tokens.push({ text: command.slice(tokenStart, index), start: tokenStart, end: index });
   }
   return tokens;
 }
 
-function isGrepLikeOption(value: string): boolean {
-  return value.startsWith("-") && value !== "-";
+type GrepLikeOption =
+  | { kind: "none" }
+  | { kind: "flag" }
+  | { kind: "value"; consumesNext: boolean; providesPattern?: boolean }
+  | { kind: "pattern"; consumesNext: boolean; valueSpan?: { start: number; end: number } };
+
+const GREP_LIKE_LONG_VALUE_OPTIONS = new Set([
+  "--after-context",
+  "--before-context",
+  "--color",
+  "--colors",
+  "--context",
+  "--encoding",
+  "--engine",
+  "--glob",
+  "--iglob",
+  "--max-columns",
+  "--max-count",
+  "--max-depth",
+  "--replace",
+  "--sort",
+  "--threads",
+  "--type",
+  "--type-not",
+]);
+const GREP_LIKE_SHORT_VALUE_OPTIONS = new Set(["A", "B", "C", "M", "T", "f", "g", "m", "r", "t"]);
+const GREP_LIKE_LONG_PATTERN_FILE_OPTIONS = new Set(["--file"]);
+const GREP_LIKE_LONG_NO_POSITIONAL_PATTERN_OPTIONS = new Set(["--files"]);
+const GREP_LIKE_LONG_PATTERN_OPTIONS = new Set(["--regexp"]);
+
+function classifyGrepLikeOption(arg: ShellToken): GrepLikeOption {
+  const value = arg.text;
+  if (!value.startsWith("-") || value === "-") return { kind: "none" };
+
+  if (value.startsWith("--")) {
+    const equalsIndex = value.indexOf("=");
+    const name = equalsIndex >= 0 ? value.slice(0, equalsIndex) : value;
+    if (GREP_LIKE_LONG_PATTERN_OPTIONS.has(name)) {
+      if (equalsIndex >= 0)
+        return {
+          kind: "pattern",
+          consumesNext: false,
+          valueSpan: { start: arg.start + equalsIndex + 1, end: arg.end },
+        };
+      return { kind: "pattern", consumesNext: true };
+    }
+    if (GREP_LIKE_LONG_VALUE_OPTIONS.has(name))
+      return { kind: "value", consumesNext: equalsIndex < 0 };
+    if (GREP_LIKE_LONG_PATTERN_FILE_OPTIONS.has(name))
+      return { kind: "value", consumesNext: equalsIndex < 0, providesPattern: true };
+    if (GREP_LIKE_LONG_NO_POSITIONAL_PATTERN_OPTIONS.has(name))
+      return { kind: "value", consumesNext: false, providesPattern: true };
+    return { kind: "flag" };
+  }
+
+  if (value === "-e") return { kind: "pattern", consumesNext: true };
+  if (value.startsWith("-e") && value.length > 2)
+    return {
+      kind: "pattern",
+      consumesNext: false,
+      valueSpan: { start: arg.start + 2, end: arg.end },
+    };
+
+  const optionName = value[1];
+  if (optionName === "f")
+    return { kind: "value", consumesNext: value.length === 2, providesPattern: true };
+  if (optionName && GREP_LIKE_SHORT_VALUE_OPTIONS.has(optionName))
+    return { kind: "value", consumesNext: value.length === 2 };
+
+  return { kind: "flag" };
 }
 
-function isInsideSpan(
-  start: number,
-  end: number,
-  spans: Array<{ start: number; end: number }>,
-): boolean {
-  return spans.some((span) => start >= span.start && end <= span.end);
+function patternSpanForToken(
+  arg: ShellToken,
+  options: { allowUnquoted: boolean },
+): { start: number; end: number } | undefined {
+  return arg.quoteSpan ?? (options.allowUnquoted ? { start: arg.start, end: arg.end } : undefined);
 }
 
 function collectPathLikeStrings(value: unknown, candidates: string[]) {

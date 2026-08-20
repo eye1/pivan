@@ -80,6 +80,52 @@ describe("pivanToolBoundaryGuard", () => {
     ).toEqual({ action: "allow" });
   });
 
+  it("allows grep-like path-looking search patterns after option operands when paths are scoped", () => {
+    expect(
+      decideBashCommand(
+        'rg -n --heading --max-columns 220 -- "OPENAI_API_KEY|/Users/example|Application Support" "/Users/eyeone/IdeaProjects/km-repo-tasks/epics"',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+
+    expect(
+      decideBashCommand(
+        'git -C "/Users/eyeone/IdeaProjects/km-repo-tasks" diff origin/main...HEAD -- src | rg -n --max-columns 220 -- "^\\+.*(/Users/|Application Support)"',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+  });
+
+  it("allows grep-like pattern options with path-looking pattern text when paths are scoped", () => {
+    expect(
+      decideBashCommand(
+        'grep -R -n -e "/Users/example" "/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0005-pivan"',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+
+    expect(
+      decideBashCommand(
+        'rg -n --regexp "/Users/example|Application Support" "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/pivan/docs"',
+        roots,
+      ),
+    ).toEqual({ action: "allow" });
+  });
+
+  it("continues blocking broad grep-like filesystem targets after safe patterns", () => {
+    for (const command of [
+      'rg -n --max-columns 220 -- "safe pattern" /Users',
+      'rg -n -- "/Users as pattern text" /Users',
+      'rg -n --max-count 20 -- "safe" "$HOME/Library/Application Support/com.pivan.app/repositories"',
+      'grep -R -n -e "safe" "$HOME/Library/Messages"',
+      'rg -n --heading --max-columns 220 -- "safe" "/Users/eyeone/Library/Application Support/com.apple.Safari"',
+      'rg --files "/Users"',
+      'grep -f "/Users/eyeone/IdeaProjects/km-repo-tasks/patterns.txt" "/Users"',
+    ]) {
+      expect(decideBashCommand(command, roots).action).toBe("block");
+    }
+  });
+
   it("allows standard Pivan repositories-root default expressions for concrete repository children", () => {
     expect(
       decideBashCommand(
