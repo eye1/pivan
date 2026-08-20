@@ -34,6 +34,7 @@ If this run will code or refactor, explicitly read .agents/skills/clean-code/SKI
 
 Run-contract execution notes:
 {{executionNotesBlock}}
+- Source shell context note: after source setup, one-repo tasks may use quoted `$PIVAN_SOURCE_WORKTREE`; when default source variables are unset, choose explicitly from indexed `PIVAN_SOURCE_REPO_<N>_WORKTREE` variables and state the repo per command.
 - Visual-smoke evidence is incomplete until the agent inspects/reads the captured screenshot/PNG and records a concise visual analysis in task state and the PR/terminal handoff: what visible UI state the screenshot shows, which changed behavior or adjacent surface it verifies, and why it passes or fails. A screenshot path, local file, or PR asset link alone is incomplete evidence; non-visual/docs-only tasks may record `Screenshot: not applicable — <reason>` plus stronger textual evidence, and capture failures still require helper diagnostics plus an explicit accepted fallback/blocker.
 
 When opening or updating the task PR, include this backlink section so GitHub → task navigation is reliable:
