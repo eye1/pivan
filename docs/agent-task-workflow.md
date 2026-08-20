@@ -4,13 +4,12 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
 
 ## Mandatory task path
 
-1. **Create the task worktree with installed Pivan tooling** and record the printed facts before edits:
+1. **Create the task source alias with installed Pivan tooling** and record the printed facts before edits:
    ```bash
-   cd /path/to/pivan-workspace
-   pivan-harness task-worktree --repo pivan --branch e0007-t123-task-slug
-   cd "$HOME/Library/Application Support/com.pivan.app/worktrees/pivan/e0007-t123-task-slug"
-   scripts/prepare_dev_checkout.sh
+   pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T123-task-slug
+   git -C "$PIVAN_TASK_PATH/tmp/source-worktree" status --short --branch
    ```
+   The helper creates or reuses the canonical app-owned worktree through `task-worktree`, updates task/Kanban source metadata, and creates the short task-local `tmp/source-worktree` alias.
 2. **Confirm CI scope** from [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Mirror relevant jobs locally where practical; do not claim full CI parity unless you ran equivalent checks.
 3. **Implement only reviewed repo deliverables** on the task branch. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan` on `main`.
 4. **Validate for the changed files after syncing with current `origin/main`**, including `git diff --check`, the final change-aware local profile, and release-note fragment validation when fragments change. Do not spend a final local run before synchronization unless branch content must intentionally change again afterward.
@@ -28,6 +27,8 @@ Tasks that touch `src-tauri/workspace-scaffold/**`, the embedded scaffold manife
 5. **Handoff install/rebuild guidance explicitly.** A released unified installer/reinstall is required when normal operators need installer-managed runtime/scripts, launcher behavior, packaged harness behavior, or a new embedded scaffold baseline. For local verification of source/app scaffold changes without a release, use the repo-local `install-prod.sh`/`launch-prod.sh` rebuild/relaunch flow. Docs-only or workspace-only policy changes require no install action.
 
 ## Worktree guardrails
+
+`pivan-harness task-source-setup <task-path>` is the model-proof first command for task workers: it resolves the source repo from the epic catalog or `--repo`, delegates creation/reuse to `task-worktree`, writes the task-local `tmp/source-worktree` alias, upserts `kanban.json.repositories[]` when present, appends concise trace evidence, and prints the next short `git -C "$PIVAN_TASK_PATH/tmp/source-worktree" ...` command. For ambiguous multi-repo epics, pass `--repo <name>`.
 
 `pivan-harness task-worktree` resolves primary clones from `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<normalized-repo>` and creates or verifies `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main` for GUI, workspace, and arbitrary cataloged repositories. It refuses unsafe primary state, normalizes path segments collision-safely, creates `.metadata_never_index` at the canonical root and repository parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/worktree facts. `scripts/task_worktree.sh` is the repo-local GUI compatibility wrapper. Existing legacy roots are scanned only for bounded migration/cleanup.
 

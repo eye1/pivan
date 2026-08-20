@@ -110,6 +110,7 @@ def test_copied_package_discovers_validation_only_kanban_command(tmp_path: Path)
     assert "files: 0" in validator.stdout
     assert help_result.returncode == 0, help_result.stderr
     assert "kanban-json-validate" in help_result.stdout
+    assert "task-source-setup" in help_result.stdout
     assert "-migrate" not in help_result.stdout
 
 
@@ -171,6 +172,9 @@ def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
     home.mkdir()
     env = os.environ.copy()
     env["HOME"] = str(home)
+    env["PIVAN_WORKSPACE_ROOT"] = str(ws)
+    env["PIVAN_REPOSITORIES_ROOT"] = str(home / "Library/Application Support/com.pivan.app/repositories")
+    env["PIVAN_WORKTREE_ROOT"] = str(home / "Library/Application Support/com.pivan.app/worktrees")
     result = run(
         "--workspace",
         str(ws),
@@ -179,6 +183,12 @@ def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
         "km-payment",
         "--task",
         "T001-generic-create",
+        "--harness-root",
+        str(ws),
+        "--repositories-root",
+        str(home / "Library/Application Support/com.pivan.app/repositories"),
+        "--root",
+        str(home / "Library/Application Support/com.pivan.app/worktrees"),
         "--dry-run",
         env=env,
     )
