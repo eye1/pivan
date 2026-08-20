@@ -7,6 +7,7 @@ import {
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
+import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import {
   deriveDesiredCockpitDiff,
   selectCockpitIsPlanning,
@@ -15,6 +16,7 @@ import {
   selectCockpitSessionFilesIncludingHarness,
 } from "../store/selectors/cockpitSelectors";
 import { createTestStore } from "./factories/store";
+import { makeWorkspaceSummary } from "./factories";
 import type { RootState } from "../store/store";
 import type { EnhancedStore } from "@reduxjs/toolkit";
 
@@ -247,6 +249,56 @@ describe("selectCockpitSessionFiles", () => {
       "/ws/repos/repohub-gui/src/App.tsx",
     ]);
     expect(files.reduce((total, file) => total + file.editCount, 0)).toBe(6);
+  });
+
+  it("retains canonical repositories-root source paths with harness-like names", () => {
+    const store = createStore();
+    store.dispatch(
+      workspaceLoaded(makeWorkspaceSummary({ root: "/ws", repositoriesRoot: "/app/repositories" })),
+    );
+    seedTurns(store, [
+      { path: "/app/repositories/pivan/README.md", editCount: 1 },
+      { path: "/app/repositories/pivan/epics/example/checklist.md", editCount: 1 },
+      { path: "/ws/epics/E0007/T001-test/plan.md", editCount: 2 },
+    ]);
+
+    const defaultPaths = selectCockpitSessionFiles(store.getState() as RootState).map(
+      (file) => file.path,
+    );
+    expect(defaultPaths).toEqual([
+      "/app/repositories/pivan/epics/example/checklist.md",
+      "/app/repositories/pivan/README.md",
+    ]);
+
+    const includingHarnessPaths = selectCockpitSessionFilesIncludingHarness(
+      store.getState() as RootState,
+    ).map((file) => file.path);
+    expect(includingHarnessPaths).toContain("/ws/epics/E0007/T001-test/plan.md");
+  });
+
+  it("retains app-owned task worktree source paths with harness-like names", () => {
+    const store = createStore();
+    store.dispatch(
+      workspaceLoaded(makeWorkspaceSummary({ root: "/ws", repositoriesRoot: "/app/repositories" })),
+    );
+    seedTurns(store, [
+      { path: "/app/worktrees/pivan/t827-cockpit-diff/epics/example/plan.md", editCount: 1 },
+      { path: "/app/worktrees/pivan/t827-cockpit-diff/trace.md", editCount: 1 },
+      { path: "/ws/README.md", editCount: 1 },
+    ]);
+
+    const defaultPaths = selectCockpitSessionFiles(store.getState() as RootState).map(
+      (file) => file.path,
+    );
+    expect(defaultPaths).toEqual([
+      "/app/worktrees/pivan/t827-cockpit-diff/epics/example/plan.md",
+      "/app/worktrees/pivan/t827-cockpit-diff/trace.md",
+    ]);
+
+    const hiddenCount =
+      selectCockpitSessionFilesIncludingHarness(store.getState() as RootState).length -
+      defaultPaths.length;
+    expect(hiddenCount).toBe(1);
   });
 });
 
