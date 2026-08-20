@@ -61,6 +61,24 @@ describe("getSessionFiles cockpit projection", () => {
     ]);
   });
 
+  it("retains task-local source-worktree aliases before root harness filters", () => {
+    const sourceAliasTurn = makeCockpitTurn({
+      turnId: "turn-source-alias",
+      files: {
+        "/workspace/epics/E0005-pivan/T827/tmp/source-worktrees/pivan/epics/example/trace.md": {
+          path: "/workspace/epics/E0005-pivan/T827/tmp/source-worktrees/pivan/epics/example/trace.md",
+          firstEditTs: 1000,
+          lastEditTs: 1001,
+          edits: [{ ts: 1001, before: "a", after: "b" }],
+        },
+      },
+    });
+
+    expect(getSessionFiles([sourceAliasTurn]).map((file) => file.path)).toEqual([
+      "/workspace/epics/E0005-pivan/T827/tmp/source-worktrees/pivan/epics/example/trace.md",
+    ]);
+  });
+
   it("sorts session files by latest edit while preserving per-file chronological edits", () => {
     const newerTurn = makeCockpitTurn({
       turnId: "turn-newer",

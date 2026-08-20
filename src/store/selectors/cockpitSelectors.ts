@@ -101,12 +101,19 @@ export const selectCockpitTechSpec = createSelector(
 // Cockpit diff auto-select policy (T065)
 // ---------------------------------------------------------------------------
 
-export const selectCockpitSessionFiles = createSelector([selectTurns], (turns) =>
-  getSessionFiles(turns),
+const selectCockpitSourceRoots = createSelector(
+  [(s: RootState) => s.workspace.summary?.repositoriesRoot ?? null],
+  (repositoriesRoot) => ({ repositoriesRoot }),
 );
 
-export const selectCockpitSessionFilesIncludingHarness = createSelector([selectTurns], (turns) =>
-  getSessionFiles(turns, { includeHarnessReviewPaths: true }),
+export const selectCockpitSessionFiles = createSelector(
+  [selectTurns, selectCockpitSourceRoots],
+  (turns, sourceRoots) => getSessionFiles(turns, { sourceRoots }),
+);
+
+export const selectCockpitSessionFilesIncludingHarness = createSelector(
+  [selectTurns, selectCockpitSourceRoots],
+  (turns, sourceRoots) => getSessionFiles(turns, { includeHarnessReviewPaths: true, sourceRoots }),
 );
 
 export function deriveDesiredCockpitDiff(
