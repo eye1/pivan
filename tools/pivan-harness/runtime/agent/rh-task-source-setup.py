@@ -156,11 +156,19 @@ def run_task_worktree(
     return fields
 
 
-def ensure_alias(task_path: Path, worktree_path: Path) -> str:
-    tmp_path = task_path / "tmp"
-    tmp_path.mkdir(exist_ok=True)
-    alias = tmp_path / "source-worktree"
-    target = worktree_path.resolve(strict=True)
+def source_alias_segment(repo: str) -> str:
+    name = repo.strip().removesuffix(".git")
+    lower = name.lower()
+    slug = re.sub(r"[^a-z0-9._-]+", "-", lower).strip(".-_") or "source"
+    if slug == lower:
+        return slug
+    import hashlib
+
+    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
+    return f"{slug}-{digest}"
+
+
+def ensure_symlink_alias(alias: Path, target: Path) -> str:
     if alias.is_symlink():
         current = alias.resolve(strict=True)
         if current == target:
@@ -170,6 +178,29 @@ def ensure_alias(task_path: Path, worktree_path: Path) -> str:
         fail(f"alias path already exists and is not a symlink: {alias}")
     alias.symlink_to(target, target_is_directory=True)
     return "created alias"
+
+
+def ensure_aliases(task_path: Path, repo: str, worktree_path: Path) -> tuple[str, str, Path]:
+    tmp_path = task_path / "tmp"
+    tmp_path.mkdir(exist_ok=True)
+    target = worktree_path.resolve(strict=True)
+
+    named_dir = tmp_path / "source-worktrees"
+    named_dir.mkdir(exist_ok=True)
+    named_alias = named_dir / source_alias_segment(repo)
+    named_outcome = ensure_symlink_alias(named_alias, target)
+
+    default_alias = tmp_path / "source-worktree"
+    if default_alias.is_symlink():
+        current = default_alias.resolve(strict=True)
+        default_outcome = "reused existing alias" if current == target else "left existing alias for another repo"
+    elif default_alias.exists():
+        fail(f"alias path already exists and is not a symlink: {default_alias}")
+    else:
+        default_alias.symlink_to(target, target_is_directory=True)
+        default_outcome = "created alias"
+
+    return default_outcome, named_outcome, named_alias
 
 
 def timestamp() -> str:
@@ -223,7 +254,9 @@ def append_trace(
     base: str,
     branch: str,
     worktree_path: Path,
-    alias_outcome: str,
+    default_alias_outcome: str,
+    named_alias_outcome: str,
+    named_alias: Path,
     kanban_updated: bool,
 ) -> None:
     helper = trace_helper()
@@ -231,9 +264,9 @@ def append_trace(
         fail(f"trace helper is unavailable: {helper}")
     bullets = [
         f"Source setup resolved repo {repo}, branch {branch}, base {base}.",
-        f"Source worktree is {worktree_path}; task-local alias tmp/source-worktree {alias_outcome}.",
+        f"Source worktree is {worktree_path}; task-local default alias tmp/source-worktree {default_alias_outcome}; named alias {named_alias.relative_to(task_path)} {named_alias_outcome}.",
         "Kanban repository metadata refreshed." if kanban_updated else "Kanban repository metadata skipped because kanban.json is absent.",
-        "Next: use git -C \"$PIVAN_TASK_PATH/tmp/source-worktree\" status --short --branch before source edits.",
+        f"Next: use git -C \"$PIVAN_TASK_PATH/{named_alias.relative_to(task_path)}\" status --short --branch for this repo; one-repo tasks may also use $PIVAN_TASK_PATH/tmp/source-worktree.",
     ]
     command = [
         sys.executable,
@@ -283,7 +316,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         branch = fields["branch"]
         base = fields["base"]
         worktree_path = Path(fields["worktree"])
-        alias_outcome = ensure_alias(task_path, worktree_path)
+        default_alias_outcome, named_alias_outcome, named_alias = ensure_aliases(task_path, repo, worktree_path)
         kanban_updated = upsert_kanban(task_path, repo=repo, base=base, branch=branch)
         append_trace(
             task_path,
@@ -291,7 +324,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             base=base,
             branch=branch,
             worktree_path=worktree_path,
-            alias_outcome=alias_outcome,
+            default_alias_outcome=default_alias_outcome,
+            named_alias_outcome=named_alias_outcome,
+            named_alias=named_alias,
             kanban_updated=kanban_updated,
         )
     except (SetupError, OSError, json.JSONDecodeError) as exc:
@@ -304,11 +339,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"  Branch:     {branch}")
     print(f"  Base:       {base}")
     print(f"  Alias:      {alias}")
+    print(f"  Named alias:{' ' * 2}{named_alias}")
     print("")
     print("Next command:")
-    print('  git -C "$PIVAN_TASK_PATH/tmp/source-worktree" status --short --branch')
+    print(f'  git -C "$PIVAN_TASK_PATH/{named_alias.relative_to(task_path)}" status --short --branch')
+    print('  # For one-repo tasks, "$PIVAN_SOURCE_WORKTREE" is auto-injected in later Pi Bash calls.')
     if not os.environ.get("PIVAN_TASK_PATH"):
-        print(f"  git -C {shlex.quote(str(alias))} status --short --branch")
+        print(f"  git -C {shlex.quote(str(named_alias))} status --short --branch")
     return 0
 
 

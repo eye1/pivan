@@ -1695,10 +1695,162 @@ fn render_pi_rpc_shell_context(
             None => lines.push(format!("unset {name}")),
         }
     }
+    push_source_context_loader(&mut lines);
 
     lines.push(String::new());
     lines.join("\n")
 }
+
+fn push_source_context_loader(lines: &mut Vec<String>) {
+    lines.push("# Source repository/worktree facts are derived per Bash call from task-local Kanban metadata.".to_string());
+    lines.push("unset PIVAN_SOURCE_REPO".to_string());
+    lines.push("unset PIVAN_SOURCE_BASE_BRANCH".to_string());
+    lines.push("unset PIVAN_SOURCE_FEATURE_BRANCH".to_string());
+    lines.push("unset PIVAN_SOURCE_WORKTREE".to_string());
+    lines.push("export PIVAN_SOURCE_REPO_COUNT='0'".to_string());
+    lines.push(
+        "if command -v python3 >/dev/null 2>&1 && [ -n \"${PIVAN_TASK_PATH:-}\" ]; then"
+            .to_string(),
+    );
+    lines.push(
+        "  if __pivan_source_context_exports=$(python3 - \"$PIVAN_TASK_PATH\" <<'PY'".to_string(),
+    );
+    for line in SOURCE_CONTEXT_PYTHON.lines() {
+        lines.push(line.to_string());
+    }
+    lines.push("PY".to_string());
+    lines.push("  ); then".to_string());
+    lines.push("    if [ -n \"$__pivan_source_context_exports\" ]; then".to_string());
+    lines.push("      eval \"$__pivan_source_context_exports\"".to_string());
+    lines.push("    fi".to_string());
+    lines.push("  fi".to_string());
+    lines.push("fi".to_string());
+    lines.push("unset __pivan_source_context_exports".to_string());
+}
+
+const SOURCE_CONTEXT_PYTHON: &str = r#"import hashlib
+import json
+import os
+import re
+import sys
+
+DEFAULT_NAMES = [
+    "PIVAN_SOURCE_REPO",
+    "PIVAN_SOURCE_BASE_BRANCH",
+    "PIVAN_SOURCE_FEATURE_BRANCH",
+    "PIVAN_SOURCE_WORKTREE",
+]
+
+def emit_unset(name):
+    print(f"unset {name}")
+
+
+def shell_single_quote(value):
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
+def emit_export(name, value):
+    print(f"export {name}={shell_single_quote(value)}")
+
+
+def emit_reset():
+    for name in DEFAULT_NAMES:
+        emit_unset(name)
+    emit_export("PIVAN_SOURCE_REPO_COUNT", "0")
+
+
+def clean(value):
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not value or "\x00" in value or "\n" in value or "\r" in value:
+        return None
+    return value
+
+
+def source_alias_segment(repo_name):
+    name = repo_name.strip()
+    if name.endswith(".git"):
+        name = name[:-4]
+    lower = name.lower()
+    slug = re.sub(r"[^a-z0-9._-]+", "-", lower).strip(".-_") or "source"
+    if slug == lower:
+        return slug
+    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
+    return f"{slug}-{digest}"
+
+
+def usable_dir(path):
+    return os.path.isdir(path)
+
+
+def main():
+    emit_reset()
+    task_path = clean(sys.argv[1] if len(sys.argv) > 1 else None)
+    if not task_path:
+        return
+    kanban_path = os.path.join(task_path, "kanban.json")
+    try:
+        with open(kanban_path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        return
+    repositories = data.get("repositories") if isinstance(data, dict) else None
+    if not isinstance(repositories, list):
+        return
+
+    eligible = []
+    single_alias = os.path.join(task_path, "tmp", "source-worktree")
+    source_worktrees = os.path.join(task_path, "tmp", "source-worktrees")
+    for repository in repositories:
+        if not isinstance(repository, dict):
+            continue
+        name = clean(repository.get("name"))
+        feature_branch = clean(repository.get("featureBranch"))
+        if not name or not feature_branch:
+            continue
+        base_branch = clean(repository.get("baseBranch"))
+        per_repo_alias = os.path.join(source_worktrees, source_alias_segment(name))
+        worktree = None
+        if usable_dir(per_repo_alias):
+            worktree = per_repo_alias
+        elif len(repositories) == 1 and usable_dir(single_alias):
+            worktree = single_alias
+        if not worktree:
+            continue
+        eligible.append(
+            {
+                "name": name,
+                "baseBranch": base_branch,
+                "featureBranch": feature_branch,
+                "worktree": worktree,
+            }
+        )
+
+    if not eligible:
+        return
+    emit_export("PIVAN_SOURCE_REPO_COUNT", str(len(eligible)))
+    if len(eligible) == 1:
+        repository = eligible[0]
+        emit_export("PIVAN_SOURCE_REPO", repository["name"])
+        if repository["baseBranch"]:
+            emit_export("PIVAN_SOURCE_BASE_BRANCH", repository["baseBranch"])
+        emit_export("PIVAN_SOURCE_FEATURE_BRANCH", repository["featureBranch"])
+        emit_export("PIVAN_SOURCE_WORKTREE", repository["worktree"])
+
+    for index, repository in enumerate(eligible, start=1):
+        prefix = f"PIVAN_SOURCE_REPO_{index}"
+        emit_export(f"{prefix}_NAME", repository["name"])
+        if repository["baseBranch"]:
+            emit_export(f"{prefix}_BASE_BRANCH", repository["baseBranch"])
+        else:
+            emit_unset(f"{prefix}_BASE_BRANCH")
+        emit_export(f"{prefix}_FEATURE_BRANCH", repository["featureBranch"])
+        emit_export(f"{prefix}_WORKTREE", repository["worktree"])
+
+
+main()
+"#;
 
 fn push_shell_export(lines: &mut Vec<String>, name: &str, value: &Path) {
     let lossy = value.to_string_lossy();
@@ -3674,7 +3826,178 @@ mod tests {
         assert!(content.contains("export PIVAN_EPIC_ID='E0007'"));
         assert!(content.contains("export PIVAN_REPO_NAME='repo'\\''s-name'"));
         assert!(content.contains("unset PIVAN_REPO_PATH"));
+        assert!(content.contains("export PIVAN_SOURCE_REPO_COUNT='0'"));
+        assert!(content.contains("python3 - \"$PIVAN_TASK_PATH\""));
         assert!(!content.contains("bad\npath"));
+    }
+
+    fn source_shell_context_env(task_path: &Path, command: &str) -> String {
+        let context_file = task_path.join("tmp/context.sh");
+        fs::write(
+            &context_file,
+            render_pi_rpc_shell_context(
+                Path::new("/workspace root"),
+                Path::new("/repos root"),
+                Path::new("/worktrees root"),
+                Some(&PiRpcShellContextInput {
+                    task_path: Some(task_path.to_string_lossy().to_string()),
+                    ..Default::default()
+                }),
+            ),
+        )
+        .unwrap();
+        let output = std::process::Command::new("/bin/bash")
+            .arg("-c")
+            .arg(command)
+            .env("BASH_ENV", &context_file)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "bash failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn write_kanban(task_path: &Path, repositories: serde_json::Value) {
+        fs::write(
+            task_path.join("kanban.json"),
+            serde_json::json!({ "schemaVersion": 1, "repositories": repositories }).to_string(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn pi_rpc_shell_context_exports_one_repo_default_and_indexed_source_context() {
+        let dir = tempdir().unwrap();
+        let task_path = dir.path().join("task with spaces");
+        fs::create_dir_all(task_path.join("tmp/source-worktree")).unwrap();
+        write_kanban(
+            &task_path,
+            serde_json::json!([
+                {
+                    "name": "pivan",
+                    "baseBranch": "origin/main",
+                    "featureBranch": "t826-source-context",
+                    "pullRequests": []
+                }
+            ]),
+        );
+
+        let output = source_shell_context_env(
+            &task_path,
+            "printf 'repo=%s\ncount=%s\nidx=%s\nworktree=%s\nbase=%s\n' \"${PIVAN_SOURCE_REPO-}\" \"${PIVAN_SOURCE_REPO_COUNT-}\" \"${PIVAN_SOURCE_REPO_1_NAME-}\" \"${PIVAN_SOURCE_REPO_1_WORKTREE-}\" \"${PIVAN_SOURCE_BASE_BRANCH-}\"",
+        );
+
+        assert!(output.contains("repo=pivan\n"));
+        assert!(output.contains("count=1\n"));
+        assert!(output.contains("idx=pivan\n"));
+        assert!(output.contains(&format!(
+            "worktree={}\n",
+            task_path.join("tmp/source-worktree").display()
+        )));
+        assert!(output.contains("base=origin/main\n"));
+    }
+
+    #[test]
+    fn pi_rpc_shell_context_exports_multi_repo_indexed_context_without_default() {
+        let dir = tempdir().unwrap();
+        let task_path = dir.path().join("task");
+        fs::create_dir_all(task_path.join("tmp/source-worktrees/pivan")).unwrap();
+        fs::create_dir_all(task_path.join("tmp/source-worktrees/pivan-workspace")).unwrap();
+        write_kanban(
+            &task_path,
+            serde_json::json!([
+                {
+                    "name": "pivan",
+                    "baseBranch": "origin/main",
+                    "featureBranch": "t826-pivan",
+                    "pullRequests": []
+                },
+                {
+                    "name": "pivan-workspace",
+                    "baseBranch": "origin/main",
+                    "featureBranch": "t826-workspace",
+                    "pullRequests": []
+                }
+            ]),
+        );
+
+        let output = source_shell_context_env(
+            &task_path,
+            "printf 'default=%s\ncount=%s\nrepo1=%s\nrepo2=%s\nworktree2=%s\n' \"${PIVAN_SOURCE_REPO-<unset>}\" \"${PIVAN_SOURCE_REPO_COUNT-}\" \"${PIVAN_SOURCE_REPO_1_NAME-}\" \"${PIVAN_SOURCE_REPO_2_NAME-}\" \"${PIVAN_SOURCE_REPO_2_WORKTREE-}\"",
+        );
+
+        assert!(output.contains("default=<unset>\n"));
+        assert!(output.contains("count=2\n"));
+        assert!(output.contains("repo1=pivan\n"));
+        assert!(output.contains("repo2=pivan-workspace\n"));
+        assert!(output.contains(&format!(
+            "worktree2={}\n",
+            task_path
+                .join("tmp/source-worktrees/pivan-workspace")
+                .display()
+        )));
+    }
+
+    #[test]
+    fn pi_rpc_shell_context_omits_source_context_when_alias_or_feature_branch_is_missing() {
+        let dir = tempdir().unwrap();
+        let task_path = dir.path().join("task");
+        fs::create_dir_all(task_path.join("tmp")).unwrap();
+        write_kanban(
+            &task_path,
+            serde_json::json!([
+                {
+                    "name": "pivan",
+                    "baseBranch": "origin/main",
+                    "featureBranch": "",
+                    "pullRequests": []
+                },
+                {
+                    "name": "pivan-workspace",
+                    "baseBranch": "origin/main",
+                    "featureBranch": "t826-workspace",
+                    "pullRequests": []
+                }
+            ]),
+        );
+
+        let output = source_shell_context_env(
+            &task_path,
+            "printf 'default=%s\ncount=%s\nrepo1=%s\n' \"${PIVAN_SOURCE_REPO-<unset>}\" \"${PIVAN_SOURCE_REPO_COUNT-}\" \"${PIVAN_SOURCE_REPO_1_NAME-<unset>}\"",
+        );
+
+        assert!(output.contains("default=<unset>\n"));
+        assert!(output.contains("count=0\n"));
+        assert!(output.contains("repo1=<unset>\n"));
+    }
+
+    #[test]
+    fn pi_rpc_shell_context_shell_escapes_source_values() {
+        let dir = tempdir().unwrap();
+        let task_path = dir.path().join("task");
+        fs::create_dir_all(task_path.join("tmp/source-worktree")).unwrap();
+        write_kanban(
+            &task_path,
+            serde_json::json!([
+                {
+                    "name": "repo's name",
+                    "baseBranch": "origin/main",
+                    "featureBranch": "feature/quote's-safe",
+                    "pullRequests": []
+                }
+            ]),
+        );
+
+        let output = source_shell_context_env(
+            &task_path,
+            "printf 'repo=%s\nfeature=%s\n' \"${PIVAN_SOURCE_REPO-}\" \"${PIVAN_SOURCE_FEATURE_BRANCH-}\"",
+        );
+
+        assert!(output.contains("repo=repo's name\n"));
+        assert!(output.contains("feature=feature/quote's-safe\n"));
     }
 
     #[test]
