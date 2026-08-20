@@ -499,13 +499,14 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("rerun final validation only if branch content changes afterward");
     expect(prompt).toContain("80 lines and 220 columns");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
+    expect(prompt).toContain("pivan-harness task-source-setup /ws/epics/E0001-test/T001-test");
+    expect(prompt).toContain("creates the short task-local tmp/source-worktree alias");
     expect(prompt).toContain(
+      "Use --repo <name> when the epic has multiple or ambiguous repositories",
+    );
+    expect(prompt).not.toContain(
       "pivan-harness task-worktree --repo pivan --task T148-pi-rpc-scheduler-poc",
     );
-    expect(prompt).toContain(
-      "absolute paths under the app-owned Application Support worktree root",
-    );
-    expect(prompt).toContain("legacy repos/_worktrees roots remain discoverable");
     expect(prompt).toContain(
       "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0001-test/T001-test --title",
     );

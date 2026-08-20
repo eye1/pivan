@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Set up a task-local source worktree alias and durable task metadata."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Sequence
+
+CLI = "pivan-harness task-source-setup"
+TASK_RE = re.compile(r"^T\d{3,4}-")
+EPIC_RE = re.compile(r"^E\d{4}-")
+REPO_ROW_RE = re.compile(r"\|\s*\*\*Repo\*\*\s*\|\s*`([^`]+)`")
+OUTPUT_FIELD_RE = re.compile(r"^\s*(Branch|Base|Worktree|HEAD):\s+(.+?)\s*$")
+
+
+class SetupError(ValueError):
+    """Raised for expected setup failures."""
+
+
+def fail(message: str) -> None:
+    raise SetupError(message)
+
+
+def workspace_root() -> Path:
+    raw = os.environ.get("PIVAN_WORKSPACE_ROOT")
+    if raw:
+        workspace = Path(raw).expanduser().resolve()
+        if (workspace / "AGENTS.md").is_file() and (workspace / "README.md").is_file() and (workspace / "epics").is_dir():
+            return workspace
+    fail("selected Pivan workspace is unavailable; invoke through pivan-harness --workspace <path>")
+
+
+def resolve_task_path(raw: str, workspace: Path) -> Path:
+    requested = Path(raw).expanduser()
+    if not requested.is_absolute():
+        requested = workspace / requested
+    try:
+        task_path = requested.resolve(strict=True)
+    except OSError as exc:
+        fail(f"task path does not exist: {raw}")
+    if not task_path.is_dir():
+        fail(f"task path is not a directory: {raw}")
+    if not TASK_RE.match(task_path.name):
+        fail(f"task path must be a TNNN task directory: {task_path}")
+    if not EPIC_RE.match(task_path.parent.name):
+        fail(f"task parent must be an E000N epic directory: {task_path.parent}")
+    if not (task_path / "checklist.md").is_file():
+        fail(f"task path is missing checklist.md: {task_path}")
+    try:
+        task_path.relative_to(workspace.resolve())
+    except ValueError:
+        fail(f"task path is outside the selected workspace: {task_path}")
+    return task_path
+
+
+def repos_from_catalog(epic_path: Path) -> list[str]:
+    catalog = epic_path / "repos.md"
+    if not catalog.is_file():
+        return []
+    repos: list[str] = []
+    for line in catalog.read_text(encoding="utf-8").splitlines():
+        match = REPO_ROW_RE.search(line)
+        if match:
+            repo = match.group(1).strip().removesuffix(".git")
+            if repo and repo not in repos:
+                repos.append(repo)
+    return repos
+
+
+def resolve_repo(task_path: Path, explicit_repo: str | None) -> str:
+    if explicit_repo:
+        repo = explicit_repo.strip().removesuffix(".git")
+        if not repo:
+            fail("--repo must be nonempty")
+        return repo
+    repos = repos_from_catalog(task_path.parent)
+    if len(repos) == 1:
+        return repos[0]
+    if not repos:
+        fail(f"could not resolve a source repo from {task_path.parent / 'repos.md'}; pass --repo <name>")
+    fail(
+        "source repo is ambiguous in epic repos.md "
+        f"({', '.join(repos)}); pass --repo <name>"
+    )
+
+
+def runtime_root() -> Path:
+    raw = os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT")
+    if raw:
+        return Path(raw).expanduser().resolve()
+    return Path(__file__).resolve().parents[1]
+
+
+def worktree_helper() -> Path:
+    override = os.environ.get("PIVAN_TASK_WORKTREE_HELPER")
+    if override:
+        return Path(override).expanduser().resolve()
+    return runtime_root() / "agent" / "rh-task-worktree.sh"
+
+
+def trace_helper() -> Path:
+    return runtime_root() / "agent" / "rh-trace.py"
+
+
+def run_task_worktree(
+    *,
+    task_path: Path,
+    workspace: Path,
+    repo: str,
+    branch: str | None,
+    base: str,
+) -> dict[str, str]:
+    helper = worktree_helper()
+    if not helper.is_file():
+        fail(f"task-worktree helper is unavailable: {helper}")
+    command = ["/bin/bash", str(helper), "--repo", repo, "--harness-root", str(workspace), "--base", base]
+    if branch:
+        command.extend(["--branch", branch])
+    else:
+        command.extend(["--task", task_path.name])
+    completed = subprocess.run(
+        command,
+        cwd=str(workspace),
+        env=os.environ.copy(),
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if completed.returncode != 0:
+        stderr = completed.stderr.strip()
+        stdout = completed.stdout.strip()
+        detail = stderr or stdout or f"exit {completed.returncode}"
+        fail(f"task-worktree failed: {detail}")
+
+    fields: dict[str, str] = {}
+    for line in completed.stdout.splitlines():
+        match = OUTPUT_FIELD_RE.match(line)
+        if not match:
+            continue
+        key = match.group(1).lower()
+        value = match.group(2).strip()
+        if key == "base":
+            value = value.split(" ", 1)[0]
+        fields[key] = value
+    missing = [key for key in ("branch", "base", "worktree", "head") if key not in fields]
+    if missing:
+        fail(f"task-worktree output did not include required fields: {', '.join(missing)}")
+    return fields
+
+
+def ensure_alias(task_path: Path, worktree_path: Path) -> str:
+    tmp_path = task_path / "tmp"
+    tmp_path.mkdir(exist_ok=True)
+    alias = tmp_path / "source-worktree"
+    target = worktree_path.resolve(strict=True)
+    if alias.is_symlink():
+        current = alias.resolve(strict=True)
+        if current == target:
+            return "reused existing alias"
+        fail(f"alias already points elsewhere: {alias} -> {current}; remove it or choose another task")
+    if alias.exists():
+        fail(f"alias path already exists and is not a symlink: {alias}")
+    alias.symlink_to(target, target_is_directory=True)
+    return "created alias"
+
+
+def timestamp() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def upsert_kanban(task_path: Path, *, repo: str, base: str, branch: str) -> bool:
+    path = task_path / "kanban.json"
+    if not path.is_file():
+        return False
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("schemaVersion") != 1:
+        fail(f"kanban.json is malformed or not schemaVersion 1: {path}")
+    repositories = data.get("repositories")
+    if not isinstance(repositories, list):
+        fail("kanban.json repositories must be an array")
+    replacement: dict[str, Any] | None = None
+    for item in repositories:
+        if not isinstance(item, dict):
+            fail("kanban.json repository entries must be objects")
+        if item.get("name") == repo:
+            replacement = {
+                "name": repo,
+                "baseBranch": base,
+                "featureBranch": branch,
+                "deployTarget": item.get("deployTarget"),
+                "pullRequests": item.get("pullRequests") if isinstance(item.get("pullRequests"), list) else [],
+            }
+            item.clear()
+            item.update(replacement)
+            break
+    if replacement is None:
+        repositories.append(
+            {
+                "name": repo,
+                "baseBranch": base,
+                "featureBranch": branch,
+                "deployTarget": None,
+                "pullRequests": [],
+            }
+        )
+    data["lastUpdated"] = timestamp()
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return True
+
+
+def append_trace(
+    task_path: Path,
+    *,
+    repo: str,
+    base: str,
+    branch: str,
+    worktree_path: Path,
+    alias_outcome: str,
+    kanban_updated: bool,
+) -> None:
+    helper = trace_helper()
+    if not helper.is_file():
+        fail(f"trace helper is unavailable: {helper}")
+    bullets = [
+        f"Source setup resolved repo {repo}, branch {branch}, base {base}.",
+        f"Source worktree is {worktree_path}; task-local alias tmp/source-worktree {alias_outcome}.",
+        "Kanban repository metadata refreshed." if kanban_updated else "Kanban repository metadata skipped because kanban.json is absent.",
+        "Next: use git -C \"$PIVAN_TASK_PATH/tmp/source-worktree\" status --short --branch before source edits.",
+    ]
+    command = [
+        sys.executable,
+        str(helper),
+        "append",
+        str(task_path / "trace.md"),
+        "--note",
+        "Task source setup",
+    ]
+    for bullet in bullets:
+        command.extend(["--bullet", bullet])
+    completed = subprocess.run(
+        command,
+        cwd=str(workspace_root()),
+        env=os.environ.copy(),
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if completed.returncode != 0:
+        fail(f"trace append failed: {(completed.stderr or completed.stdout).strip()}")
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog=CLI, description=__doc__)
+    root.add_argument("task_path", help="canonical task directory containing checklist.md")
+    root.add_argument("--repo", help="source repository name; required when repos.md is missing/ambiguous")
+    root.add_argument("--branch", help="explicit feature branch; defaults to task-worktree task normalization")
+    root.add_argument("--base", default="origin/main", help="base ref for task-worktree (default: origin/main)")
+    return root
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        workspace = workspace_root()
+        task_path = resolve_task_path(args.task_path, workspace)
+        repo = resolve_repo(task_path, args.repo)
+        fields = run_task_worktree(
+            task_path=task_path,
+            workspace=workspace,
+            repo=repo,
+            branch=args.branch,
+            base=args.base,
+        )
+        branch = fields["branch"]
+        base = fields["base"]
+        worktree_path = Path(fields["worktree"])
+        alias_outcome = ensure_alias(task_path, worktree_path)
+        kanban_updated = upsert_kanban(task_path, repo=repo, base=base, branch=branch)
+        append_trace(
+            task_path,
+            repo=repo,
+            base=base,
+            branch=branch,
+            worktree_path=worktree_path,
+            alias_outcome=alias_outcome,
+            kanban_updated=kanban_updated,
+        )
+    except (SetupError, OSError, json.JSONDecodeError) as exc:
+        print(f"{CLI}: {exc}", file=sys.stderr)
+        return 1
+
+    alias = task_path / "tmp" / "source-worktree"
+    print("Pivan task source setup ready.")
+    print(f"  Repository: {repo}")
+    print(f"  Branch:     {branch}")
+    print(f"  Base:       {base}")
+    print(f"  Alias:      {alias}")
+    print("")
+    print("Next command:")
+    print('  git -C "$PIVAN_TASK_PATH/tmp/source-worktree" status --short --branch')
+    if not os.environ.get("PIVAN_TASK_PATH"):
+        print(f"  git -C {shlex.quote(str(alias))} status --short --branch")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

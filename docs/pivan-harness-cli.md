@@ -13,6 +13,7 @@ pivan-harness --workspace /path/to/pivan-workspace lock epics/E0007-task/T001-ta
 pivan-harness checklist verify epics/E0007-task/T001-task/checklist.md
 pivan-harness trace append epics/E0007-task/T001-task/trace.md --bullet "Recorded validation."
 pivan-harness create-epic ai-training --title "AI Training" --kind initiative --goal-file /tmp/goal.md --why-file /tmp/why.md --scope-file /tmp/scope.md --json
+pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T001-task
 pivan-harness task-worktree --repo km-payment --branch task/T001-change
 pivan-harness worktree-audit --migration-plan
 pivan-harness validate-harness --scope E0007-task
@@ -48,7 +49,7 @@ Use repeated `--bullet` values for simple single-line text. For Markdown contain
 
 The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, or body-file lines fail without mutation. Workspace agent guidance must adopt this command only after a normal Pivan release containing it is published and installed.
 
-## Operational file manifest (23 commands)
+## Operational file manifest (24 commands)
 
 | Previous workspace path                        | Pivan runtime path                                                | Named command              |
 | ---------------------------------------------- | ----------------------------------------------------------------- | -------------------------- |
@@ -66,6 +67,7 @@ The helper validates only the target and new entry. It preserves existing bytes,
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                               | `sync-progress`            |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                               | `task-finalize`            |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                     | `task-pr`                  |
+| New task source setup helper                    | `runtime/agent/rh-task-source-setup.py`                           | `task-source-setup`        |
 | Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py` | `task-worktree`            |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                      | `trace`                    |
 | `scripts/agent/rh-validate-harness.py`         | `runtime/agent/rh-validate-harness.py`                            | `validate-harness-core`    |
@@ -76,7 +78,7 @@ The helper validates only the target and new entry. It preserves existing bytes,
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                         | `dev-process-audit`        |
 | `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                            | `worktree-audit`           |
 
-## Test and fixture manifest (24 files)
+## Test and fixture manifest (25 files)
 
 The original 20 paths moved from `scripts/tests/` to `tools/pivan-harness/tests/`:
 
@@ -111,6 +113,10 @@ T161 adds:
 
 24. `agent/test_rh_create_epic.py`
 
+T825 adds:
+
+25. `agent/test_rh_task_source_setup.py`
+
 Policy tests read the still-app-maintained workspace scaffold copies of workspace-owned rules. CLI/package tests add explicit/cwd workspace discovery, source-clone independence, dispatch/exit parity, resource discovery, launcher collision, and version diagnostics coverage.
 
 ## Caller and dependency cutover
@@ -118,6 +124,8 @@ Policy tests read the still-app-maintained workspace scaffold copies of workspac
 Current live callers are workspace `AGENTS.md`, `.agents/skills/**`, retained hygiene command docs, `.githooks/pre-push`, setup/schema/hygiene docs, Pivan startup readiness/local Check Rust callers, scaffold drift logic, and the workspace script-test workflow. They migrate to `pivan-harness`; historical task evidence remains untouched.
 
 Runtime helpers may read/write only the selected workspace. Sibling helper invocation resolves through `PIVAN_HARNESS_RUNTIME_ROOT`, never through `<workspace>/scripts`. Workspace validity is `AGENTS.md` + `README.md` + `epics/`; a scripts directory is not a marker.
+
+`task-source-setup` is the preferred model-facing setup path for task source work. It resolves a single epic source repo from `repos.md` or an explicit `--repo`, calls `task-worktree`, creates/reuses the task-local `tmp/source-worktree` alias, upserts canonical Kanban repository metadata, appends trace evidence, and prints a short copy-safe `git -C "$PIVAN_TASK_PATH/tmp/source-worktree" ...` command.
 
 `task-worktree` is the sole creator contract for all repositories. It defaults to `~/Library/Application Support/com.pivan.app/worktrees/<normalized-repo>/<normalized-task-or-branch>`, honors `PIVAN_WORKTREE_ROOT`/`--root`, creates root and repository `.metadata_never_index` markers before descendant content, and accepts an explicit legacy direct-parent override only for migration compatibility. The worktree audit requires a local `.git` marker and canonical Git registration, reports ignored/upstream/ahead/size facts, and offers a read-only `--migration-plan`; it never treats parent-repository discovery as proof that an unregistered directory is a worktree.
 

@@ -5,13 +5,12 @@ This is the required E0007 pre-read for Pivan tasks. It is intentionally short: 
 ## Five-minute task path
 
 1. Read the active task's `checklist.md`, `plan.md`, and latest `trace.md` before editing.
-2. For repo changes, use the installed all-repository helper and record the printed branch/base/worktree facts. New worktrees default to the app-owned Application Support root and are marked with `.metadata_never_index` before content; legacy roots are migration-only audit inputs:
+2. For repo changes, use the installed source-setup helper and record the printed branch/base/alias facts. It resolves the epic source repo, delegates Git lifecycle to `task-worktree`, updates task/Kanban source metadata, and creates a short task-local alias:
    ```bash
-   pivan-harness task-worktree --repo pivan --branch e0007-t123-task-slug
-   cd "$HOME/Library/Application Support/com.pivan.app/worktrees/pivan/e0007-t123-task-slug"
-   scripts/prepare_dev_checkout.sh
+   pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T123-task-slug
+   git -C "$PIVAN_TASK_PATH/tmp/source-worktree" status --short --branch
    ```
-   `pivan-harness task-worktree` owns Git worktree creation and lifecycle. The repository-local preparation script only installs/checks Pivan development dependencies in the selected checkout.
+   `pivan-harness task-worktree` remains the sole Git worktree lifecycle owner. The repository-local preparation script only installs/checks Pivan development dependencies in the selected checkout.
 3. For tasks touching `src-tauri/workspace-scaffold/**` or scaffold-drift behavior, follow the source-first/workspace-second sequence in [`agent-task-workflow.md#scaffold-owned-workspace-files`](agent-task-workflow.md#scaffold-owned-workspace-files) before patching any selected workspace.
 4. Check [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml) before claiming guardrails passed. Mirror relevant jobs locally where practical.
 5. Keep the final task phase as E0007 smoke evidence. Visual changes need a saved screenshot path; docs-only/non-visual changes need an explicit screenshot-not-applicable reason plus alternate evidence.

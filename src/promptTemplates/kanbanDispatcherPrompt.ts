@@ -33,7 +33,7 @@ function buildDispatcherPromptContext({
   const taskStatePath = task.path;
   const transitionCommand =
     'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan}/scripts/kanban_session_transition.py" <task-path> --phase implementation|qa|review-pr|runner-merge-pending|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
-  const worktreeCommand = `pivan-harness task-worktree --repo pivan --task ${task.id}-${task.slug}`;
+  const sourceSetupCommand = `pivan-harness task-source-setup ${task.path}`;
   const prHelperCommand = `pivan-harness task-pr --repo <source-worktree> --task ${task.path} --title "<task title>" --body-file <pr-body.md>`;
   const smokeAssetHelperCommand =
     'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>';
@@ -49,7 +49,7 @@ function buildDispatcherPromptContext({
     "- Use bounded one-shot GitHub metadata checks only when needed for PR creation/update, merge-safety evaluation, failed-check triage, or terminal verifier/finalizer evidence; known failed required checks, open/unmerged PRs after allowed merge attempts/refusals, selected HITL gates, protection/review/conflict gates, failed local validation/smoke, missing credentials/network, and unregistered pending evidence remain stops.",
     "- Preserve hard task/epic policy gates even when this run contract allows end-to-end execution.",
     "- Pi RPC Bash tool calls receive reusable Pivan shell context. Prefer quoted expansions such as `${PIVAN_TASK_PATH}`, `${PIVAN_EPIC_PATH}`, `${PIVAN_REPOSITORIES_ROOT}`, and `${PIVAN_WORKTREE_ROOT}` when they are set; do not repeatedly re-declare task_path/repo/worktree shell-local variables. Unknown task/repo facts are intentionally unset rather than guessed.",
-    `- For E0007 GUI source changes, prefer the canonical worktree helper before source edits: ${worktreeCommand}.`,
+    `- For source changes, prefer one-command source setup before source edits: ${sourceSetupCommand}. It resolves the active epic source repo, delegates Git worktree lifecycle to task-worktree, records repository metadata, creates the short task-local tmp/source-worktree alias, and prints the next git -C command. Use --repo <name> when the epic has multiple or ambiguous repositories.`,
     `- For Pivan PR creation, prefer the shared harness helper after committing reviewed source changes: ${prHelperCommand}.`,
     `- When automatic visual smoke captured screenshots, run the PR asset helper from the source worktree before terminalization: ${smokeAssetHelperCommand}.`,
     "- After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.",
@@ -104,7 +104,7 @@ export function renderSingleCardDispatcherPrompt({
   const taskStatePath = task.path;
   const transitionCommand =
     'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan}/scripts/kanban_session_transition.py" <task-path> --phase implementation|qa|review-pr|runner-merge-pending|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
-  const worktreeCommand = `pivan-harness task-worktree --repo pivan --task ${task.id}-${task.slug}`;
+  const sourceSetupCommand = `pivan-harness task-source-setup ${task.path}`;
   const prHelperCommand = `pivan-harness task-pr --repo <source-worktree> --task ${task.path} --title "<task title>" --body-file <pr-body.md>`;
   const smokeAssetHelperCommand =
     'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>';
@@ -156,7 +156,7 @@ Run-contract execution notes:
 - Selected HITL gates are authoritative: Review/PR approval stops before merge; deploy/release approval stops before a deployment-triggering merge or deploy/release action. With neither applicable gate selected, do not invent an operator approval stop for an ordinary checked merge and its configured push-triggered CI/CD.
 - Preserve hard task/epic policy gates even when this run contract allows end-to-end execution; for example, E0006 proposed/unapproved harness-improvement tasks cannot execute until approved. Explicit no-deploy policy, manual production operations, fleet rollout/reprovision, known failed required checks, open/unmerged PRs, selected HITL gates, protection/review/conflict gates, failed local validation/smoke, unregistered pending evidence, unsafe branch state, missing credentials/network, direct push, and bypass requests still stop truthfully.
 - Pi RPC Bash tool calls receive reusable Pivan shell context. Prefer quoted expansions such as \`\${PIVAN_TASK_PATH}\`, \`\${PIVAN_EPIC_PATH}\`, \`\${PIVAN_REPOSITORIES_ROOT}\`, and \`\${PIVAN_WORKTREE_ROOT}\` when they are set; do not repeatedly re-declare task_path/repo/worktree shell-local variables. Unknown task/repo facts are intentionally unset rather than guessed.
-- For source changes, follow the active task/epic branch, PR, validation, smoke, and release-note policy. For E0007 GUI source changes, prefer the canonical worktree helper before source edits: ${worktreeCommand}. It resolves absolute paths under the app-owned Application Support worktree root (legacy repos/_worktrees roots remain discoverable), creates the non-indexing marker for default roots, prints branch/base/worktree facts to record in task state, and keeps the primary checkout on main.
+- For source changes, follow the active task/epic branch, PR, validation, smoke, and release-note policy. Prefer one-command source setup before source edits: ${sourceSetupCommand}. It resolves the active epic source repo, delegates Git worktree lifecycle to task-worktree, records repository metadata, creates the short task-local tmp/source-worktree alias, and prints the next git -C command. Use --repo <name> when the epic has multiple or ambiguous repositories.
 - For workspace-repo (\`pivan-workspace\`) source changes, create/use the app-owned canonical worktree with \`pivan-harness task-worktree --repo pivan-workspace --branch <branch> --base origin/main\` before source edits. Keep the primary workspace checkout on \`main\`; do not run \`git checkout -b\` or \`git switch -c\` there. If the primary contains only classified operational/task-state dirt, the explicit \`--allow-dirty-primary\` option may be used; unexplained dirt or an off-main primary remains a stop.
 - For Pivan PR creation, prefer the shared harness helper after committing reviewed source changes: ${prHelperCommand}. It must create/update without gh pr create --json, then query metadata with gh pr view --json.
 - For E0007 GUI source changes, include the required dev-app smoke. When the changed behavior has a visual surface, record a valid screenshot path; repeated screenshot failures are not completion evidence unless there is an explicit operator-approved blocker/fallback with helper diagnostics.
