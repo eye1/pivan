@@ -1,5 +1,6 @@
 import { useAppSelector } from "../store/hooks";
 import { selectHarnessDivergenceIndicator } from "../store/selectors/gitSelectors";
+import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
 
 const DIVERGENCE_STATUS_CLASS = {
   ahead: "harness-divergence-indicator--ahead",
@@ -19,9 +20,6 @@ export function HarnessDivergenceIndicator({
   if (!view.visible) return null;
 
   const className = `harness-divergence-indicator ${DIVERGENCE_STATUS_CLASS[view.status]}`;
-  const title = onRequestRepairSession
-    ? `${view.tooltip} Click to start a guided harness sync repair Pi session.`
-    : view.tooltip;
   const ariaLabel = onRequestRepairSession
     ? `${view.ariaLabel} Start guided harness sync repair Pi session.`
     : view.ariaLabel;
@@ -34,21 +32,24 @@ export function HarnessDivergenceIndicator({
 
   if (onRequestRepairSession) {
     return (
-      <button
-        type="button"
-        className={className}
-        title={title}
-        aria-label={ariaLabel}
-        onClick={onRequestRepairSession}
-      >
-        {content}
-      </button>
+      <CopyableStatusTooltip tooltip={view.tooltip}>
+        <button
+          type="button"
+          className={className}
+          aria-label={ariaLabel}
+          onClick={onRequestRepairSession}
+        >
+          {content}
+        </button>
+      </CopyableStatusTooltip>
     );
   }
 
   return (
-    <span className={className} role="status" title={title} aria-label={ariaLabel}>
-      {content}
-    </span>
+    <CopyableStatusTooltip tooltip={view.tooltip}>
+      <span className={className} role="status" aria-label={ariaLabel}>
+        {content}
+      </span>
+    </CopyableStatusTooltip>
   );
 }

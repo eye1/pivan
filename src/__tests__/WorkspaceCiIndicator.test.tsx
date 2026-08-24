@@ -100,8 +100,10 @@ describe("WorkspaceCiIndicator", () => {
     expect(button).toHaveTextContent("CI !");
     expect(button).toHaveClass("workspace-ci-indicator--danger");
     expect(button).toHaveClass("workspace-ci-indicator--repair");
-    expect(button.getAttribute("title")).toContain("Click to start local Check repair.");
-    expect(button.getAttribute("title")).toContain(
+    expect(button.getAttribute("aria-label")).toContain("Click to start local Check repair.");
+    fireEvent.mouseEnter(button);
+    const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
+    expect(repairDetails?.textContent).toContain(
       "Category: actionable failure · local-check-failure",
     );
 
@@ -195,7 +197,9 @@ describe("WorkspaceCiIndicator", () => {
     const status = screen.getByRole("status", { name: /Local harness Check unavailable/i });
     expect(status).toHaveTextContent("CI —");
     expect(status).toHaveClass("workspace-ci-indicator--warning");
-    expect(status.getAttribute("title")).toContain("Required local check script is missing");
+    fireEvent.mouseEnter(status);
+    const unavailableDetails = document.querySelector(".status-details-text") as HTMLElement | null;
+    expect(unavailableDetails?.textContent).toContain("Required local check script is missing");
   });
 
   it("renders mixed generated-progress and root-layout failures as a repair button after the delay", () => {
@@ -220,7 +224,9 @@ describe("WorkspaceCiIndicator", () => {
     });
     expect(button).toHaveTextContent("CI !");
     expect(button).toHaveClass("workspace-ci-indicator--danger");
-    expect(button.getAttribute("title")).toContain(
+    fireEvent.mouseEnter(button);
+    const skewDetails = document.querySelector(".status-details-text") as HTMLElement | null;
+    expect(skewDetails?.textContent).toContain(
       "Category: actionable failure · local-check-root-layout-runtime-skew",
     );
 
@@ -229,7 +235,7 @@ describe("WorkspaceCiIndicator", () => {
     expect(onRequestRepairSession).toHaveBeenCalledTimes(1);
   });
 
-  it("renders the actionable failure line in the local Check repair button title", () => {
+  it("renders the actionable failure line in the local Check repair details surface", () => {
     render(
       <WorkspaceCiIndicator
         record={localRecord({
@@ -247,10 +253,12 @@ describe("WorkspaceCiIndicator", () => {
     const button = screen.getByRole("button", {
       name: /local harness Check failed.*click to start local Check repair/i,
     });
-    expect(button.getAttribute("title")).toContain(
+    fireEvent.mouseEnter(button);
+    const diagnosticDetails = document.querySelector(".status-details-text") as HTMLElement | null;
+    expect(diagnosticDetails?.textContent).toContain(
       "Diagnostic: ERROR: epics/E0005-pivan/T123/kanban.json: Expecting ',' delimiter",
     );
-    expect(button.getAttribute("title")).not.toContain("Diagnostic: Harness validation exited");
+    expect(diagnosticDetails?.textContent).not.toContain("Diagnostic: Harness validation exited");
   });
 
   it("suppresses recoverable local Check warnings from the toolbar", () => {

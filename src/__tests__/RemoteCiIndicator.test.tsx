@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { RemoteCiIndicator } from "../components/RemoteCiIndicator";
 import type { RemoteCiMonitorSnapshot } from "../types";
@@ -78,8 +78,10 @@ describe("RemoteCiIndicator", () => {
     const indicator = screen.getByRole("status");
     expect(indicator).toHaveAttribute("aria-label");
     expect(indicator.getAttribute("aria-label")).toContain("Remote CI hygiene");
-    expect(indicator).toHaveAttribute("title");
-    expect(indicator.getAttribute("title")).toContain("Remote CI: 2 failed");
+    expect(indicator).not.toHaveAttribute("title");
+    fireEvent.mouseEnter(indicator);
+    const details = document.querySelector(".status-details-text") as HTMLElement | null;
+    expect(details?.textContent).toContain("Remote CI: 2 failed");
     expect(indicator).toHaveClass("workspace-ci-indicator--danger");
   });
 
@@ -111,7 +113,9 @@ describe("RemoteCiIndicator", () => {
     const errorIndicator = screen.getByRole("status");
     expect(errorIndicator).toHaveClass("workspace-ci-indicator--warning");
     expect(errorIndicator).toHaveTextContent("☁ CI —");
-    expect(errorIndicator.getAttribute("title")).toContain("Error: gh unavailable");
+    fireEvent.mouseEnter(errorIndicator);
+    const errorDetails = document.querySelector(".status-details-text") as HTMLElement | null;
+    expect(errorDetails?.textContent).toContain("Error: gh unavailable");
     expect(errorIndicator.getAttribute("aria-label")).toContain("Error: gh unavailable");
   });
 });

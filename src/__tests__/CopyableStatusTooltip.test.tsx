@@ -1,0 +1,194 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CopyableStatusTooltip } from "../components/CopyableStatusTooltip";
+
+const RAW_TOOLTIP = ["Backend + frontend physical footprint", "Classification: neutral", ""].join(
+  "\n",
+);
+
+function advanceTimers(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+function clipboardMock() {
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  return writeText;
+}
+
+function renderTrigger(overrides?: { tooltip?: string; closeDelayMs?: number }) {
+  const onClick = vi.fn();
+  const { container } = render(
+    <CopyableStatusTooltip
+      tooltip={overrides?.tooltip ?? RAW_TOOLTIP}
+      closeDelayMs={overrides?.closeDelayMs}
+    >
+      <button
+        type="button"
+        className="trigger"
+        title={RAW_TOOLTIP}
+        aria-label="Git divergence"
+        onClick={onClick}
+      >
+        Git issue
+      </button>
+    </CopyableStatusTooltip>,
+  );
+  const trigger = container.querySelector(".trigger") as HTMLElement;
+  return { container, onClick, trigger };
+}
+
+describe("CopyableStatusTooltip", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    clipboardMock();
+  });
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+  });
+
+  it("reveals the details surface on hover and focus and strips the native title", () => {
+    const { trigger } = renderTrigger();
+
+    expect(trigger).not.toHaveAttribute("title");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.mouseEnter(trigger);
+    expect(screen.getByRole("dialog", { name: "Status indicator details" })).toBeTruthy();
+
+    fireEvent.mouseLeave(trigger);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.focus(trigger);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("keeps the surface open while moving to it and closes after the grace period once both are left", () => {
+    const { trigger } = renderTrigger({ closeDelayMs: 1500 });
+
+    fireEvent.mouseEnter(trigger);
+    const surface = screen.getByRole("dialog");
+
+    // Moving onto the surface cancels the close scheduled by leaving the trigger.
+    fireEvent.mouseLeave(trigger);
+    advanceTimers(1400);
+    fireEvent.mouseEnter(surface);
+    advanceTimers(2000);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    // Leaving both starts exactly one grace period of 1500 ms.
+    fireEvent.mouseLeave(surface);
+    advanceTimers(1499);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    advanceTimers(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // Re-hovering after a scheduled close cancels it.
+    fireEvent.mouseEnter(trigger);
+    fireEvent.mouseLeave(trigger);
+    fireEvent.mouseEnter(trigger);
+    advanceTimers(3000);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("copies the exact raw multiline diagnostic string", async () => {
+    const writeText = clipboardMock();
+    const { trigger } = renderTrigger();
+
+    fireEvent.mouseEnter(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
+    await act(async () => {});
+
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(writeText).toHaveBeenCalledWith(RAW_TOOLTIP);
+    expect(screen.getByText("Copied")).toBeTruthy();
+  });
+
+  it("shows failure feedback when the clipboard write rejects", async () => {
+    const writeText = clipboardMock();
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    const { trigger } = renderTrigger();
+
+    fireEvent.mouseEnter(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
+    await act(async () => {});
+
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(screen.getByText("Copy failed")).toBeTruthy();
+
+    // Feedback resets so the raw content stays available for another attempt.
+    await act(async () => {
+      advanceTimers(1600);
+    });
+    expect(screen.getByRole("button", { name: "Copy details" })).toBeTruthy();
+  });
+
+  it("shows failure feedback when the clipboard API is unavailable", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    const { trigger } = renderTrigger();
+
+    fireEvent.mouseEnter(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
+    await act(async () => {});
+
+    expect(screen.getByText("Copy failed")).toBeTruthy();
+  });
+
+  it("preserves the trigger click action and adds keyboard access for inert triggers", () => {
+    const { container, onClick, trigger } = renderTrigger();
+
+    fireEvent.click(trigger);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(".status-details-surface")).toBeNull();
+
+    render(
+      <CopyableStatusTooltip tooltip={RAW_TOOLTIP}>
+        <span role="status" className="inert-trigger" title={RAW_TOOLTIP} aria-label="Net offline">
+          Net offline
+        </span>
+      </CopyableStatusTooltip>,
+    );
+    const inert = screen.getByRole("status");
+    expect(inert).toHaveAttribute("tabindex", "0");
+    expect(inert).not.toHaveAttribute("title");
+
+    fireEvent.focus(inert);
+    expect(screen.getByRole("dialog", { name: "Status indicator details" })).toBeTruthy();
+    void container;
+  });
+
+  it("closes the surface on Escape while keeping later hovers working", () => {
+    const { trigger } = renderTrigger();
+
+    fireEvent.mouseEnter(trigger);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.mouseEnter(trigger);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("leaves the plain trigger untouched for empty diagnostics", () => {
+    render(
+      <CopyableStatusTooltip tooltip="   ">
+        <span className="plain" title="native fallback">
+          plain
+        </span>
+      </CopyableStatusTooltip>,
+    );
+
+    const plain = screen.getByText("plain");
+    expect(plain).toHaveAttribute("title", "native fallback");
+    fireEvent.mouseEnter(plain);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

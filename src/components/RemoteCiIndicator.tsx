@@ -1,5 +1,6 @@
 import { describeRemoteCiIndicator } from "../lib/remoteCiIndicator";
 import type { RemoteCiMonitorSnapshot } from "../types";
+import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
 
 const TONE_CLASS = {
   success: "workspace-ci-indicator--success",
@@ -22,13 +23,14 @@ export function RemoteCiIndicator({
   if (!view.visible) return null;
 
   return (
-    <span
-      className={`workspace-ci-indicator workspace-ci-indicator--remote ${TONE_CLASS[view.tone]}`}
-      title={view.tooltip}
-      role="status"
-      aria-label={view.ariaLabel}
-    >
-      <span>{view.label}</span>
-    </span>
+    <CopyableStatusTooltip tooltip={view.tooltip}>
+      <span
+        className={`workspace-ci-indicator workspace-ci-indicator--remote ${TONE_CLASS[view.tone]}`}
+        role="status"
+        aria-label={view.ariaLabel}
+      >
+        <span>{view.label}</span>
+      </span>
+    </CopyableStatusTooltip>
   );
 }

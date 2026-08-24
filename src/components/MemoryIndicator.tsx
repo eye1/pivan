@@ -9,6 +9,7 @@ import {
   type MemoryTrendState,
 } from "../lib/memoryTrend";
 import { getMemorySnapshot, type MemorySnapshot } from "../services/workspace";
+import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
 
 function formatAge(ms: number | null): string {
   if (!Number.isFinite(ms) || ms === null || ms < 0) return "fresh";
@@ -166,14 +167,15 @@ export function MemoryIndicator() {
       : "—";
 
   return (
-    <span
-      className={`memory-indicator memory-indicator--${state}`}
-      data-memory-state={state}
-      title={title}
-      aria-label={label}
-      aria-live="polite"
-    >
-      {value}
-    </span>
+    <CopyableStatusTooltip tooltip={title}>
+      <span
+        className={`memory-indicator memory-indicator--${state}`}
+        data-memory-state={state}
+        aria-label={label}
+        aria-live="polite"
+      >
+        {value}
+      </span>
+    </CopyableStatusTooltip>
   );
 }

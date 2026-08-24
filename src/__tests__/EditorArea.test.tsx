@@ -810,7 +810,7 @@ describe("EditorArea component", () => {
     expect(memoryIndicator).toBeTruthy();
     expect(finalDivider).toHaveClass("editor-toolbar-divider");
     expect(statusGroup).toHaveClass("editor-toolbar-group", "editor-toolbar-group--status");
-    expect(statusGroup?.children[0]).toBe(memoryIndicator);
+    expect(statusGroup?.contains(memoryIndicator)).toBe(true);
   });
 
   it("shows bounded refresh only for individual markdown file tabs", () => {
@@ -960,7 +960,10 @@ describe("EditorArea component", () => {
     });
     expect(ciButton).toHaveTextContent("CI !");
     expect(ciButton).toHaveClass("workspace-ci-indicator--danger");
-    expect(ciButton.getAttribute("title")).toContain(
+    expect(ciButton).not.toHaveAttribute("title");
+    fireEvent.mouseEnter(ciButton);
+    const navigationDetails = document.querySelector(".status-details-text") as HTMLElement | null;
+    expect(navigationDetails?.textContent).toContain(
       "Navigation: Open repository Actions: https://github.com/OWNER/pivan-workspace/actions",
     );
 
@@ -1683,8 +1686,11 @@ describe("EditorArea component", () => {
     expect(repairButton).toHaveTextContent("CI !");
     expect(repairButton).toHaveClass("workspace-ci-indicator--danger");
     expect(repairButton).toHaveClass("workspace-ci-indicator--repair");
-    expect(repairButton.getAttribute("title")).toContain("Local harness Check failed");
-    expect(repairButton.getAttribute("title")).toContain("Click to start local Check repair.");
+    expect(repairButton).not.toHaveAttribute("title");
+    fireEvent.mouseEnter(repairButton);
+    const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
+    expect(repairDetails?.textContent).toContain("Local harness Check failed");
+    expect(repairButton.getAttribute("aria-label")).toContain("Click to start local Check repair.");
     fireEvent.click(repairButton);
 
     expect(
