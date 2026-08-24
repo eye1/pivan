@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 import importlib.util
+import io
 import json
 import os
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -306,6 +308,44 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(len(requests), 1)
             self.assertEqual(requests[0]["kind"], "base")
             self.assertEqual(requests[0]["requiredSha"], "def456")
+
+    def test_workspace_observe_isolates_malformed_kanban_and_keeps_valid_neighbor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid_task = self.make_task(root)
+            malformed_task = root / "epics" / "E0001-harness-improvements" / "T165-terminal-verifier-ci-override-gate"
+            malformed_task.mkdir(parents=True)
+            malformed_text = '{"schemaVersion":1,"remoteCi":{"runHistory":[{"observedAt":"2026-08-24T11:18:47Z" "requestIds":[]}]}}\n'
+            malformed_path = malformed_task / "kanban.json"
+            malformed_path.write_text(malformed_text)
+
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(mod.main(["observe", "--workspace", str(root)]), 0)
+            summary = json.loads(stdout.getvalue())
+
+            self.assertEqual(summary["tasks"], 2)
+            self.assertEqual(summary["changed"], 0)
+            self.assertEqual(summary["active"], 0)
+            self.assertEqual(summary["resolved"], 0)
+            self.assertEqual(summary["failed"], 0)
+            self.assertEqual(summary["unavailable"], 1)
+            self.assertEqual(summary["mergePending"], 0)
+            self.assertEqual(malformed_path.read_text(), malformed_text)
+
+            items = {item["path"]: item for item in summary["items"]}
+            malformed = items[str(malformed_path.resolve())]
+            self.assertFalse(malformed["changed"])
+            self.assertEqual(malformed["active"], 0)
+            self.assertEqual(malformed["resolved"], 0)
+            self.assertEqual(malformed["failed"], 0)
+            self.assertEqual(malformed["unavailable"], 1)
+            self.assertEqual(malformed["mergePending"], 0)
+            self.assertIn("Failed to parse kanban.json", malformed["error"])
+            self.assertIn("Expecting ',' delimiter", malformed["error"])
+            valid_path = str((valid_task / "kanban.json").resolve())
+            self.assertIn(valid_path, items)
+            self.assertEqual(items[valid_path]["unavailable"], 0)
 
     def test_observe_removes_merged_feature_when_main_history_supersedes_it(self):
         with tempfile.TemporaryDirectory() as tmp:
