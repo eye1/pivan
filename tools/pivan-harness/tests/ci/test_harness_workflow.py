@@ -62,6 +62,47 @@ def test_push_ci_keeps_single_push_trigger_and_safe_concurrency():
     assert "cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}" in text
 
 
+def test_workflows_preserve_npm_dependency_cache_contract():
+    ci_text = WORKFLOW.read_text()
+    nightly_text = NIGHTLY_WORKFLOW.read_text()
+
+    for text in (ci_text, nightly_text):
+        assert "uses: actions/setup-node@v6" in text
+        assert 'node-version: "22"' in text
+        assert 'cache: "npm"' in text
+        assert "cache-dependency-path: package-lock.json" in text
+        assert "node_modules" not in text
+
+
+def test_push_rust_ci_declares_matrix_safe_rust_cache_contract():
+    text = WORKFLOW.read_text()
+    rust_job = text.split("  rust-checks:", 1)[1]
+
+    assert "uses: actions-rust-lang/setup-rust-toolchain@v1" in rust_job
+    assert "rust-src-dir: src-tauri" in rust_job
+    assert 'cache: "true"' in rust_job
+    assert "cache-workspaces: src-tauri" in rust_job
+    assert "cache-key: routine-rust-${{ matrix.id }}" in rust_job
+    assert 'cache-targets: "true"' in rust_job
+    assert "Swatinem/rust-cache" not in text
+    assert "actions/cache" not in text
+
+
+def test_nightly_macos_validation_declares_os_scoped_rust_cache_contract():
+    text = NIGHTLY_WORKFLOW.read_text()
+    macos_job = text.split("  macos-validation:", 1)[1]
+
+    assert text.count("runs-on: macos-15") == 1
+    assert "uses: actions-rust-lang/setup-rust-toolchain@v1" in macos_job
+    assert "rust-src-dir: src-tauri" in macos_job
+    assert 'cache: "true"' in macos_job
+    assert "cache-workspaces: src-tauri" in macos_job
+    assert "cache-key: nightly-macos-validation" in macos_job
+    assert 'cache-targets: "true"' in macos_job
+    assert "Swatinem/rust-cache" not in text
+    assert "actions/cache" not in text
+
+
 def test_push_ci_uses_linux_only_non_coverage_guardrails():
     text = WORKFLOW.read_text()
 
