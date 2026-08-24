@@ -298,11 +298,21 @@ pub(crate) fn clone_workspace(
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if stderr.is_empty() {
-            "git clone failed without stderr".to_string()
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let diagnostic = if stderr.is_empty() && stdout.is_empty() {
+            "git clone failed without stdout or stderr".to_string()
+        } else if stderr.is_empty() {
+            format!("git clone failed: {}", bounded_clone_output(&stdout))
         } else {
-            format!("git clone failed: {}", stderr)
-        });
+            format!("git clone failed: {}", bounded_clone_output(&stderr))
+        };
+        return Err(format!(
+            "{}; remote: {}; target: {}; protocol: {}; cloned files, if any, were retained for review",
+            diagnostic,
+            remote,
+            target.display(),
+            classify_clone_remote_protocol(&remote)
+        ));
     }
 
     finalize_cloned_workspace(target)
@@ -1451,6 +1461,26 @@ fn repository_name_from_remote(remote: &str) -> Result<String, String> {
         return Err("Clone remote does not contain a usable repository name".to_string());
     }
     Ok(name)
+}
+
+fn bounded_clone_output(output: &str) -> String {
+    const LIMIT: usize = 800;
+    let trimmed = output.trim();
+    if trimmed.chars().count() <= LIMIT {
+        return trimmed.to_string();
+    }
+    let bounded = trimmed.chars().take(LIMIT).collect::<String>();
+    format!("{bounded}…")
+}
+
+fn classify_clone_remote_protocol(remote: &str) -> &'static str {
+    if remote.starts_with("https://") {
+        "https"
+    } else if remote.starts_with("ssh://") || remote.contains('@') && remote.contains(':') {
+        "ssh"
+    } else {
+        "unknown"
+    }
 }
 
 fn build_clone_plan(target: PathBuf, remote: String) -> WorkspaceClonePlan {
@@ -3177,6 +3207,26 @@ mod tests {
                 "git@git.example:team/custom-workspace.git".to_string(),
                 target.display().to_string(),
             ]
+        );
+    }
+
+    #[test]
+    fn test_clone_diagnostics_are_bounded_and_classify_protocol() {
+        let long = "x".repeat(900);
+        let bounded = bounded_clone_output(&long);
+        assert!(bounded.ends_with('…'));
+        assert!(bounded.chars().count() < long.chars().count());
+        assert_eq!(
+            classify_clone_remote_protocol("https://github.com/eye1/pivan.git"),
+            "https"
+        );
+        assert_eq!(
+            classify_clone_remote_protocol("git@github.com:eye1/pivan.git"),
+            "ssh"
+        );
+        assert_eq!(
+            classify_clone_remote_protocol("ssh://git@github.com/eye1/pivan.git"),
+            "ssh"
         );
     }
 

@@ -58,7 +58,7 @@ const readyPrerequisites: PrerequisiteCheckReport = {
     { ...pass("gh-auth", "GitHub CLI"), severity: "warning" },
     pass("pi-cli", "Pi CLI"),
     pass("harness-validation", "Harness validation"),
-    { ...pass("python3", "Python 3"), severity: "warning" },
+    pass("python3", "Python 3"),
     { ...pass("node", "Node.js"), severity: "warning" },
     { ...pass("npm", "npm"), severity: "warning" },
   ],
@@ -144,15 +144,19 @@ describe("evaluateStartupReadiness", () => {
     expect(policy.warnings).toHaveLength(0);
   });
 
-  it("keeps Python, Node.js, and npm warning-only checks visible without blocking startup", () => {
+  it("blocks startup when Python is too old but keeps Node.js and npm warnings visible", () => {
     const policy = evaluateStartupReadiness({
       setupState,
       prerequisiteReport: {
-        checks: readyPrerequisites.checks.map((check) =>
-          ["python3", "node", "npm"].includes(check.id)
-            ? { ...check, status: "warning" as const, explanation: `${check.title} missing` }
-            : check,
-        ),
+        checks: readyPrerequisites.checks.map((check) => {
+          if (check.id === "python3") {
+            return { ...check, status: "failed" as const, explanation: "Python 3.8.2 is too old" };
+          }
+          if (["node", "npm"].includes(check.id)) {
+            return { ...check, status: "warning" as const, explanation: `${check.title} missing` };
+          }
+          return check;
+        }),
         setupLog: [],
       },
       piReport: readyPi,
@@ -160,9 +164,11 @@ describe("evaluateStartupReadiness", () => {
       piBusy: false,
     });
 
-    expect(policy.ready).toBe(true);
-    expect(policy.blockers).toHaveLength(0);
-    expect(policy.warnings.map((warning) => warning.id)).toEqual(["python3", "node", "npm"]);
+    expect(policy.ready).toBe(false);
+    expect(policy.blockers).toEqual([
+      expect.objectContaining({ id: "python3", source: "prerequisite", status: "failed" }),
+    ]);
+    expect(policy.warnings.map((warning) => warning.id)).toEqual(["node", "npm"]);
   });
 
   it("keeps workspace template drift warning-only and non-blocking with bounded details", () => {

@@ -1,6 +1,8 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { useState } from "react";
 import type { PrerequisiteCheckResult, WorkspaceValidationResult } from "../types";
 import type { WorkspaceSetupFlow } from "../hooks/useWorkspaceSetupFlow";
+import { runGithubAuthSetupGit } from "../services/workspace";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 
 const UNIFIED_INSTALLER_DOCS_URL =
@@ -48,6 +50,32 @@ function copyText(text: string | null) {
 function CheckCard({ check }: { check: PrerequisiteCheckResult }) {
   const hasDetails = Boolean(check.command || check.outputSummary);
   const isFailed = check.status === "failed";
+  const showGitHubFallbacks = check.id === "gh-auth" || check.id === "github-access";
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  const handleSetupGit = async () => {
+    if (
+      !window.confirm(
+        "Run `gh auth setup-git` now? This changes your Git credential configuration so GitHub CLI can provide HTTPS credentials. Complete `gh auth login` first if needed.",
+      )
+    ) {
+      setActionMessage(
+        "GitHub setup-git action cancelled; terminal fallback commands are still copyable.",
+      );
+      return;
+    }
+    setActionBusy(true);
+    setActionMessage(null);
+    try {
+      const result = await runGithubAuthSetupGit(true);
+      setActionMessage(result.outputSummary ?? result.explanation);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   return (
     <article className={`workspace-check-card ${check.status}`}>
@@ -82,6 +110,32 @@ function CheckCard({ check }: { check: PrerequisiteCheckResult }) {
             Copy fix
           </button>
         ) : null}
+        {showGitHubFallbacks ? (
+          <>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => copyText("gh auth login")}
+            >
+              Copy gh auth login
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => copyText("gh auth setup-git")}
+            >
+              Copy gh auth setup-git
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => void handleSetupGit()}
+              disabled={actionBusy}
+            >
+              {actionBusy ? "Running setup-git…" : "Run gh setup-git"}
+            </button>
+          </>
+        ) : null}
         {check.docsUrl ? (
           <button
             type="button"
@@ -92,6 +146,7 @@ function CheckCard({ check }: { check: PrerequisiteCheckResult }) {
           </button>
         ) : null}
       </div>
+      {actionMessage ? <div className="workspace-setup-message">{actionMessage}</div> : null}
     </article>
   );
 }
@@ -135,8 +190,9 @@ function PrerequisitePanel({ flow }: { flow: WorkspaceSetupFlow }) {
         Run the one-step <strong>Install Pivan.pkg</strong> installer to install Pivan and set up
         Git, GitHub CLI, Node/npm, and Python 3 in one flow. Pi is bundled with the app for GUI RPC
         sessions; the terminal <code>pi</code> command is optional and can be installed separately.
-        Authentication remains interactive and operator-owned; retry these checks after the
-        installer finishes.
+        Authentication remains interactive and operator-owned; use the GitHub CLI fallback commands
+        <code>gh auth login</code> and <code>gh auth setup-git</code> when GitHub access cards
+        request them, then retry these checks after the installer or terminal setup finishes.
         <button
           type="button"
           className="secondary-button inline-action"
@@ -195,10 +251,10 @@ export function StartupReadinessBanner({
             : "Readiness checks must pass before startup"}
         </h2>
         <p>
-          Pivan checks workspace, Git/GitHub, Pi RPC/model readiness, and harness validation on
-          every launch. Missing software routes to the one-step Install Pivan.pkg path; auth/model
-          setup stays interactive. Warning-only Python, Node.js, npm, Pi CLI/RPC probe, and degraded
-          default-model checks stay visible but do not block startup.
+          Pivan checks workspace, Git/GitHub, Python, Pi RPC/model readiness, and harness validation
+          on every launch. Missing software routes to the one-step Install Pivan.pkg path;
+          auth/model setup stays interactive. Warning-only Node.js, npm, Pi CLI/RPC probe, and
+          degraded default-model checks stay visible but do not block startup.
         </p>
       </div>
       {startupReadiness.ready ? (
@@ -268,6 +324,13 @@ export function WorkspaceConnectionPanel({ flow }: { flow: WorkspaceSetupFlow })
           </p>
         </div>
       </div>
+      {!workspace.rememberedWorkspace && workspace.workspaceActionGate.blocked ? (
+        <div className="workspace-setup-message warning" aria-label="Workspace action gate">
+          {workspace.workspaceActionGate.checking
+            ? "Checking Git, GitHub access, and Python before enabling workspace actions…"
+            : workspace.workspaceActionGate.summary}
+        </div>
+      ) : null}
       {workspace.rememberedWorkspace ? (
         <div className="workspace-setup-panel remembered-workspace-panel">
           <div className="workspace-selected-folder" aria-label="Remembered workspace folder">
@@ -337,7 +400,7 @@ function SelectExistingPanel({ flow }: { flow: WorkspaceSetupFlow }) {
           type="button"
           className="primary-button"
           onClick={actions.handlePickSelected}
-          disabled={workspace.busy}
+          disabled={workspace.busy || workspace.workspaceActionGate.blocked}
         >
           {workspace.busy ? "Opening…" : "Choose folder…"}
         </button>
@@ -351,7 +414,11 @@ function SelectExistingPanel({ flow }: { flow: WorkspaceSetupFlow }) {
           type="button"
           className="secondary-button"
           onClick={actions.handleValidateSelected}
-          disabled={workspace.busy || workspace.selectedPath.trim().length === 0}
+          disabled={
+            workspace.busy ||
+            workspace.workspaceActionGate.blocked ||
+            workspace.selectedPath.trim().length === 0
+          }
         >
           Recheck selected folder
         </button>
@@ -359,7 +426,9 @@ function SelectExistingPanel({ flow }: { flow: WorkspaceSetupFlow }) {
           type="button"
           className="primary-button"
           onClick={actions.handleConnectSelected}
-          disabled={workspace.busy || !workspace.validation?.valid}
+          disabled={
+            workspace.busy || workspace.workspaceActionGate.blocked || !workspace.validation?.valid
+          }
         >
           Use this workspace
         </button>
@@ -386,7 +455,7 @@ function CloneWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
           type="button"
           className="secondary-button"
           onClick={actions.handlePickCloneDestination}
-          disabled={workspace.busy}
+          disabled={workspace.busy || workspace.workspaceActionGate.blocked}
         >
           {workspace.busy ? "Opening…" : "Choose parent folder…"}
         </button>
@@ -402,7 +471,7 @@ function CloneWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
             placeholder="git@code.example:team/pivan-workspace.git"
             autoComplete="off"
             spellCheck={false}
-            disabled={workspace.busy}
+            disabled={workspace.busy || workspace.workspaceActionGate.blocked}
           />
         </label>
         <label>
@@ -415,7 +484,7 @@ function CloneWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
             placeholder="/Users/you/IdeaProjects/pivan-workspace"
             autoComplete="off"
             spellCheck={false}
-            disabled={workspace.busy}
+            disabled={workspace.busy || workspace.workspaceActionGate.blocked}
           />
         </label>
       </div>
@@ -437,6 +506,7 @@ function CloneWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
           onClick={actions.handlePrepareClone}
           disabled={
             workspace.busy ||
+            workspace.workspaceActionGate.blocked ||
             workspace.cloneRemote.trim().length === 0 ||
             workspace.cloneTarget.trim().length === 0
           }
@@ -447,7 +517,11 @@ function CloneWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
           type="button"
           className="primary-button"
           onClick={actions.handleClone}
-          disabled={workspace.busy || !workspace.clonePlan?.canClone}
+          disabled={
+            workspace.busy ||
+            workspace.workspaceActionGate.blocked ||
+            !workspace.clonePlan?.canClone
+          }
         >
           Confirm and run git clone
         </button>
@@ -492,7 +566,7 @@ function CreateWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
           type="button"
           className="primary-button"
           onClick={actions.handlePickCreateDestination}
-          disabled={workspace.busy}
+          disabled={workspace.busy || workspace.workspaceActionGate.blocked}
         >
           {workspace.busy ? "Opening…" : "Choose destination…"}
         </button>
@@ -530,7 +604,11 @@ function CreateWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
           type="button"
           className="secondary-button"
           onClick={actions.handlePrepareScaffold}
-          disabled={workspace.busy || workspace.createTarget.trim().length === 0}
+          disabled={
+            workspace.busy ||
+            workspace.workspaceActionGate.blocked ||
+            workspace.createTarget.trim().length === 0
+          }
         >
           Recheck scaffold
         </button>
@@ -538,7 +616,11 @@ function CreateWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
           type="button"
           className="primary-button"
           onClick={actions.handleCreateScaffold}
-          disabled={workspace.busy || !workspace.scaffoldPlan?.canCreate}
+          disabled={
+            workspace.busy ||
+            workspace.workspaceActionGate.blocked ||
+            !workspace.scaffoldPlan?.canCreate
+          }
         >
           Create and use workspace
         </button>
@@ -551,7 +633,13 @@ function CreateWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
   );
 }
 
-export function SetupReadinessPanels({ flow }: { flow: WorkspaceSetupFlow }) {
+export function SetupReadinessPanels({
+  flow,
+  onOpenPiLogin,
+}: {
+  flow: WorkspaceSetupFlow;
+  onOpenPiLogin?: () => void;
+}) {
   return (
     <>
       <PrerequisitePanel flow={flow} />
@@ -560,6 +648,7 @@ export function SetupReadinessPanels({ flow }: { flow: WorkspaceSetupFlow }) {
         busy={flow.readiness.piBusy}
         error={flow.readiness.piError}
         onRetry={() => void flow.actions.refreshPiReadiness()}
+        onOpenPiLogin={onOpenPiLogin}
       />
     </>
   );

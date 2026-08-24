@@ -38,6 +38,7 @@ const PI_VERSION_TIMEOUT: Duration = Duration::from_secs(15);
 const PI_AUTH_CHECK_TIMEOUT: Duration = Duration::from_secs(7);
 const PI_AUTH_OUTPUT_LIMIT_BYTES: usize = 16 * 1024;
 const MIN_BUNDLED_PI_NODE_VERSION: (u64, u64, u64) = (22, 19, 0);
+const MIN_PIVAN_PYTHON_VERSION: (u64, u64, u64) = (3, 9, 0);
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -219,6 +220,42 @@ pub(crate) fn run_prerequisite_checks(
     let setup_log = build_setup_log(&checks);
 
     PrerequisiteCheckReport { checks, setup_log }
+}
+
+pub(crate) fn run_github_auth_setup_git(
+    confirmed: bool,
+) -> Result<PrerequisiteCheckResult, String> {
+    if !confirmed {
+        return Err("GitHub setup-git requires explicit confirmation before changing Git credential configuration".to_string());
+    }
+    let run = run_command("gh", &["auth", "setup-git"], None, Duration::from_secs(10));
+    if run.success() {
+        Ok(result!(
+            "gh-setup-git",
+            "GitHub Git credential setup",
+            "warning",
+            "passed",
+            "GitHub CLI configured Git credential integration for authenticated HTTPS operations.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            None,
+            Some(GH_DOCS_URL),
+            true,
+        ))
+    } else {
+        Ok(result!(
+            "gh-setup-git",
+            "GitHub Git credential setup",
+            "warning",
+            "failed",
+            "GitHub CLI could not configure Git credential integration. Run the terminal fallback after completing `gh auth login`, then retry checks.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            Some("gh auth login && gh auth setup-git"),
+            Some(GH_DOCS_URL),
+            true,
+        ))
+    }
 }
 
 pub(crate) fn run_pi_readiness_check(resource_dir: Option<PathBuf>) -> PiReadinessReport {
@@ -912,7 +949,7 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
             "GitHub CLI is used for PR and CI workflows. Install Pivan.pkg can install `gh` through an existing Homebrew setup, but `gh auth login` remains an interactive operator-owned step.",
             Some("which gh".to_string()),
             Some(GH_NOT_FOUND_SUMMARY.to_string()),
-            Some("brew install gh && gh auth login"),
+            Some("brew install gh && gh auth login && gh auth setup-git"),
             Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         );
@@ -933,7 +970,7 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
                 path_only_known,
                 GH_OFF_PATH_NOTE,
             )),
-            Some("brew install gh && gh auth login"),
+            Some("brew install gh && gh auth login && gh auth setup-git"),
             Some(GH_DOCS_URL),
             true,
         );
@@ -985,7 +1022,7 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
                 path_only_known,
                 GH_OFF_PATH_NOTE,
             )),
-            Some("gh auth login"),
+            Some("gh auth login && gh auth setup-git"),
             Some(GH_DOCS_URL),
             true,
         )
@@ -1032,7 +1069,7 @@ fn check_github_access(
         "Pivan needs at least one GitHub transport before startup: SSH authorization for the default clone path, or GitHub CLI authentication for HTTPS-backed Git operations. Pivan never stores GitHub credentials.",
         Some("ssh -T git@github.com or gh auth status --hostname github.com".to_string()),
         Some(output_summary),
-        Some("gh auth login"),
+        Some("gh auth login && gh auth setup-git"),
         Some(UNIFIED_INSTALLER_DOCS_URL),
         true,
     )
@@ -1128,33 +1165,66 @@ fn check_system_pi_cli() -> PrerequisiteCheckResult {
 
 fn check_python3() -> PrerequisiteCheckResult {
     let run = run_command("python3", &["--version"], None, Duration::from_secs(3));
-    if run.success() {
+    if run.success() && python_version_satisfies_minimum(&run.combined_output()) {
         result!(
             "python3",
             "Python 3",
-            "warning",
+            "required",
             "passed",
-            "Python 3 is available for workspace harness validation and helper scripts.",
+            "Python 3.9 or newer is available for workspace harness validation and helper scripts.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
-            Some(INSTALL_DOCS_URL),
+            Some(UNIFIED_INSTALLER_DOCS_URL),
+            true,
+        )
+    } else if run.success() {
+        result!(
+            "python3",
+            "Python 3",
+            "required",
+            "failed",
+            "Pivan workspace harness helpers require Python 3.9 or newer; Python 3.8.2 is too old for current installed helper syntax.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            Some("brew install python  # then restart Pivan or ensure python3 resolves to Python >=3.9"),
+            Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         )
     } else {
         result!(
             "python3",
             "Python 3",
-            "warning",
-            "warning",
-            "Python 3 was not available to the app. This does not block startup, but workspace helper scripts and validations may fail until Python is installed or available on PATH. Install Pivan.pkg can install Python 3 through Homebrew when available or launch the Apple tools fallback.",
+            "required",
+            "failed",
+            "Python 3 was not available to the app. Install Python 3.9 or newer before selecting or cloning a Pivan workspace so harness validation and helper scripts can run.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
-            Some("xcode-select --install  # or install Python 3 with Homebrew/pyenv"),
+            Some("brew install python  # or install Python >=3.9 with pyenv"),
             Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         )
     }
+}
+
+fn python_version_satisfies_minimum(output: &str) -> bool {
+    parse_python_version(output)
+        .map(|version| version >= MIN_PIVAN_PYTHON_VERSION)
+        .unwrap_or(false)
+}
+
+fn parse_python_version(output: &str) -> Option<(u64, u64, u64)> {
+    let version = output
+        .split_whitespace()
+        .find(|part| part.chars().next().is_some_and(|ch| ch.is_ascii_digit()))?;
+    let mut parts = version
+        .split('.')
+        .take(3)
+        .map(|part| part.parse::<u64>().ok());
+    let major = parts.next()??;
+    let minor = parts.next()??;
+    let patch = parts.next().flatten().unwrap_or(0);
+    Some((major, minor, patch))
 }
 
 fn check_node() -> PrerequisiteCheckResult {
@@ -2069,6 +2139,15 @@ mod tests {
     }
 
     #[test]
+    fn test_run_github_auth_setup_git_requires_confirmation() {
+        let err = match run_github_auth_setup_git(false) {
+            Ok(_) => panic!("setup-git unexpectedly ran without confirmation"),
+            Err(err) => err,
+        };
+        assert!(err.contains("explicit confirmation"));
+    }
+
+    #[test]
     fn test_check_github_access_fails_when_no_transport_is_ready() {
         let ssh_failed = prerequisite_for_transport("github-ssh", "GitHub SSH", "failed");
         let gh_failed = prerequisite_for_transport("gh-auth", "GitHub CLI", "warning");
@@ -2079,6 +2158,14 @@ mod tests {
         assert_eq!(access.severity, "required");
         assert_eq!(access.status, "failed");
         assert!(access.explanation.contains("at least one GitHub transport"));
+    }
+
+    #[test]
+    fn test_python_version_policy_rejects_3_8_and_accepts_3_12() {
+        assert!(!python_version_satisfies_minimum("Python 3.8.2"));
+        assert!(python_version_satisfies_minimum("Python 3.12.14"));
+        assert!(python_version_satisfies_minimum("Python 3.9.0"));
+        assert!(!python_version_satisfies_minimum("not a version"));
     }
 
     #[test]

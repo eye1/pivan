@@ -40,10 +40,9 @@ type StartupReadinessInput = {
   piBusy: boolean;
 };
 
-const STRICT_PREREQUISITE_IDS = new Set(["git", "github-access", "harness-validation"]);
+const STRICT_PREREQUISITE_IDS = new Set(["git", "github-access", "python3", "harness-validation"]);
 
 const WARNING_ONLY_IDS = new Set([
-  "python3",
   "node",
   "npm",
   "github-keychain",

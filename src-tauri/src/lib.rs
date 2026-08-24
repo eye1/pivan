@@ -434,6 +434,17 @@ async fn run_prerequisite_checks<R: Runtime>(
 }
 
 #[tauri::command]
+async fn run_github_auth_setup_git(
+    confirmed: bool,
+) -> Result<prerequisite_ops::PrerequisiteCheckResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        prerequisite_ops::run_github_auth_setup_git(confirmed)
+    })
+    .await
+    .map_err(|err| format!("GitHub setup-git job failed to join: {err}"))?
+}
+
+#[tauri::command]
 async fn run_pi_readiness_check<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<prerequisite_ops::PiReadinessReport, String> {
@@ -1092,6 +1103,7 @@ pub fn run() {
             create_workspace_scaffold,
             clone_workspace,
             run_prerequisite_checks,
+            run_github_auth_setup_git,
             run_pi_readiness_check,
             pi_auth_ops::pi_auth_list_providers,
             pi_auth_ops::pi_auth_login,
