@@ -897,8 +897,111 @@ fn non_empty_string(value: &serde_json::Value) -> Option<String> {
         .map(ToString::to_string)
 }
 
+fn code_string_from_value(value: &serde_json::Value) -> Option<String> {
+    if let Some(code) = value.as_i64() {
+        return Some(code.to_string());
+    }
+    if let Some(code) = value.as_u64() {
+        return Some(code.to_string());
+    }
+    non_empty_string(value)
+}
+
+fn provider_raw_detail_from_error_like(value: &serde_json::Value) -> Option<String> {
+    value
+        .get("metadata")
+        .and_then(|metadata| metadata.get("raw"))
+        .and_then(non_empty_string)
+        .or_else(|| value.get("raw").and_then(non_empty_string))
+}
+
+fn text_mentions_provider_rate_limit_error(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("provider returned error")
+        || lower.contains("rate-limited")
+        || lower.contains("rate limited")
+        || lower.contains("rate limit")
+        || lower.contains("upstream_provider_shared_pool")
+        || lower.contains("limit_source")
+        || lower.contains("code 429")
+        || lower.contains("status 429")
+        || lower.contains("429:")
+}
+
+fn truncate_error_detail(message: String) -> String {
+    const MAX_ERROR_DETAIL_CHARS: usize = 600;
+    if message.chars().count() <= MAX_ERROR_DETAIL_CHARS {
+        return message;
+    }
+    let truncated: String = message.chars().take(MAX_ERROR_DETAIL_CHARS).collect();
+    format!("{truncated}…")
+}
+
+fn compose_provider_error_message(
+    base: &str,
+    code: Option<&str>,
+    raw_detail: Option<&str>,
+) -> String {
+    let mut message = base.trim().to_string();
+    if let Some(code) = code.filter(|code| !code.trim().is_empty()) {
+        if !message
+            .to_ascii_lowercase()
+            .contains(&code.to_ascii_lowercase())
+        {
+            message.push_str(&format!(" (code {code})"));
+        }
+    }
+    if let Some(raw_detail) = raw_detail.filter(|raw| !raw.trim().is_empty()) {
+        if raw_detail.trim() != base.trim() {
+            message.push_str(": ");
+            message.push_str(raw_detail.trim());
+        }
+    }
+    truncate_error_detail(message)
+}
+
 fn message_from_error_like(value: &serde_json::Value) -> Option<String> {
-    non_empty_string(value).or_else(|| value.get("message").and_then(non_empty_string))
+    if let Some(message) = non_empty_string(value) {
+        return Some(message);
+    }
+    let base_message = value
+        .get("message")
+        .and_then(non_empty_string)
+        .or_else(|| value.get("errorMessage").and_then(non_empty_string));
+    let code = value.get("code").and_then(code_string_from_value);
+    let raw_detail = provider_raw_detail_from_error_like(value);
+    let has_provider_signal = base_message
+        .as_deref()
+        .is_some_and(text_mentions_provider_rate_limit_error)
+        || code.as_deref() == Some("429")
+        || raw_detail
+            .as_deref()
+            .is_some_and(text_mentions_provider_rate_limit_error);
+
+    if let Some(message) = base_message {
+        if has_provider_signal {
+            return Some(compose_provider_error_message(
+                &message,
+                code.as_deref(),
+                raw_detail.as_deref(),
+            ));
+        }
+        return Some(message);
+    }
+
+    if has_provider_signal {
+        let fallback = code
+            .as_deref()
+            .map(|code| format!("Provider error {code}"))
+            .unwrap_or_else(|| "Provider error".to_string());
+        return Some(compose_provider_error_message(
+            &fallback,
+            None,
+            raw_detail.as_deref(),
+        ));
+    }
+
+    None
 }
 
 fn error_message_candidate_from_value(val: &serde_json::Value) -> Option<String> {
@@ -945,6 +1048,7 @@ fn text_looks_like_error(message: &str) -> bool {
         || lower.contains("usage limit")
         || lower.contains("insufficient balance")
         || lower.contains("codex")
+        || text_mentions_provider_rate_limit_error(message)
 }
 
 fn error_message_from_value(val: &serde_json::Value) -> String {
@@ -969,7 +1073,8 @@ fn terminal_error_message_from_stderr_line(line: &str) -> Option<String> {
         || lower.contains("insufficient balance")
         || lower.contains("insufficient_balance")
         || lower.contains("402 insufficient")
-        || lower.contains("402: insufficient"))
+        || lower.contains("402: insufficient")
+        || text_mentions_provider_rate_limit_error(trimmed))
     .then(|| trimmed.to_string())
 }
 
@@ -4194,6 +4299,7 @@ mod tests {
             "Error: Retry failed after 3 attempts: Codex error: Our servers are currently overloaded. Please try again later.",
             "Error: 402 Insufficient Balance",
             "Error: Codex error: The usage limit has been reached",
+            r#"Error: 429: {"message":"Provider returned error","code":429,"metadata":{"raw":"stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly.","provider_name":"Stealth","limit_source":"upstream_provider_shared_pool"}}"#,
         ];
 
         for example in examples {
@@ -4221,6 +4327,23 @@ mod tests {
                 is_context_overflow,
             } => {
                 assert_eq!(message, "Codex error: The usage limit has been reached");
+                assert!(!is_context_overflow);
+            }
+            other => panic!("Expected Error, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_unknown_provider_rate_limit_event_falls_back_to_error() {
+        let raw = r#"{"type":"future_provider_event","error":{"message":"Provider returned error","code":429,"metadata":{"raw":"stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly.","provider_name":"Stealth","limit_source":"upstream_provider_shared_pool"}}}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::Error {
+                message,
+                is_context_overflow,
+            } => {
+                assert!(message.contains("Provider returned error"));
+                assert!(message.contains("code 429"));
+                assert!(message.contains("rate-limited upstream"));
                 assert!(!is_context_overflow);
             }
             other => panic!("Expected Error, got {:?}", other),
@@ -4815,6 +4938,44 @@ mod tests {
         assert_eq!(
             entries[1]["status"],
             "error: Error: 402 Insufficient Balance"
+        );
+    }
+
+    #[test]
+    fn test_load_session_activity_includes_provider_rate_limit_error_detail() {
+        let dir = tempdir().unwrap();
+        let session_path = dir.path().join("provider-rate-limit-error.jsonl");
+        let user = serde_json::json!({
+            "type": "message",
+            "id": "user-1",
+            "message": {
+                "role": "user",
+                "timestamp": 1000,
+                "content": [{"type": "text", "text": "continue"}]
+            }
+        });
+        let error = serde_json::json!({
+            "type": "error",
+            "error": {
+                "message": "Provider returned error",
+                "code": 429,
+                "metadata": {
+                    "raw": "stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly.",
+                    "provider_name": "Stealth",
+                    "limit_source": "upstream_provider_shared_pool"
+                }
+            }
+        });
+        fs::write(&session_path, format!("{}\n{}\n", user, error)).unwrap();
+
+        let loaded = load_session_activity(&session_path, 20, None).unwrap();
+        let entries = loaded["entries"].as_array().unwrap();
+
+        assert_eq!(entries[0]["type"], "user-input");
+        assert_eq!(entries[1]["type"], "status");
+        assert_eq!(
+            entries[1]["status"],
+            "error: Provider returned error (code 429): stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly."
         );
     }
 

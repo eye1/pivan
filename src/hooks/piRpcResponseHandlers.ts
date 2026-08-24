@@ -29,10 +29,74 @@ function stringField(value: unknown, field: string): string | null {
   return typeof candidate === "string" && candidate.trim() ? candidate.trim() : null;
 }
 
+function codeField(value: unknown, field: string): string | null {
+  if (!isRecord(value)) return null;
+  const candidate = value[field];
+  if (typeof candidate === "number" && Number.isFinite(candidate)) return String(candidate);
+  return typeof candidate === "string" && candidate.trim() ? candidate.trim() : null;
+}
+
+function providerRawDetailFromErrorLike(value: unknown): string | null {
+  if (!isRecord(value)) return null;
+  const metadata = value.metadata;
+  return stringField(metadata, "raw") ?? stringField(value, "raw");
+}
+
+function textMentionsProviderRateLimitError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("provider returned error") ||
+    lower.includes("rate-limited") ||
+    lower.includes("rate limited") ||
+    lower.includes("rate limit") ||
+    lower.includes("upstream_provider_shared_pool") ||
+    lower.includes("limit_source") ||
+    lower.includes("code 429") ||
+    lower.includes("status 429") ||
+    lower.includes("429:")
+  );
+}
+
+function truncateErrorDetail(message: string): string {
+  const maxChars = 600;
+  return message.length > maxChars ? `${message.slice(0, maxChars)}…` : message;
+}
+
+function composeProviderErrorMessage(
+  base: string,
+  code: string | null,
+  rawDetail: string | null,
+): string {
+  let message = base.trim();
+  if (code && !message.toLowerCase().includes(code.toLowerCase())) {
+    message = `${message} (code ${code})`;
+  }
+  if (rawDetail && rawDetail.trim() && rawDetail.trim() !== base.trim()) {
+    message = `${message}: ${rawDetail.trim()}`;
+  }
+  return truncateErrorDetail(message);
+}
+
 function messageFromErrorLike(value: unknown): string | null {
   if (typeof value === "string" && value.trim()) return value.trim();
   if (!isRecord(value)) return null;
-  return stringField(value, "message") ?? stringField(value, "errorMessage");
+  const message = stringField(value, "message") ?? stringField(value, "errorMessage");
+  const code = codeField(value, "code");
+  const rawDetail = providerRawDetailFromErrorLike(value);
+  const hasProviderSignal =
+    (message ? textMentionsProviderRateLimitError(message) : false) ||
+    code === "429" ||
+    (rawDetail ? textMentionsProviderRateLimitError(rawDetail) : false);
+
+  if (message) {
+    return hasProviderSignal ? composeProviderErrorMessage(message, code, rawDetail) : message;
+  }
+  if (!hasProviderSignal) return null;
+  return composeProviderErrorMessage(
+    code ? `Provider error ${code}` : "Provider error",
+    null,
+    rawDetail,
+  );
 }
 
 function piRpcResponseErrorMessage(payload: PiRpcResponsePayload): string {
@@ -55,7 +119,8 @@ function messageLooksLikeTerminalProviderError(message: string): boolean {
     lower.includes("invalid prompt") ||
     lower.includes("usage policy") ||
     lower.includes("servers are currently overloaded") ||
-    lower.includes("retry failed after")
+    lower.includes("retry failed after") ||
+    textMentionsProviderRateLimitError(message)
   );
 }
 
