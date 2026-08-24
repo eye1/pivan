@@ -596,6 +596,52 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertEqual(result.outcome, "close-eligible")
         self.assertEqual(result.findings, [])
 
+    def test_t035_local_validate_transition_registration_allows_pending_hosted_validate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0008-not-another-bible-app"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #15 merged; local npm run validate passed; final test-backed smoke passed; Release notes: not required — private no-release task; hosted validate pending as registered asynchronous hygiene.",
+                last_outcome="Local npm run validate passed; release-note decision recorded; hosted validate pending in app-owned remote CI.",
+                repositories=[{
+                    "name": "not-another-bible-app",
+                    "baseBranch": "main",
+                    "featureBranch": "t035-show-reader-note-source-names",
+                    "deployTarget": "none",
+                    "pullRequests": [{
+                        "number": 15,
+                        "url": "https://github.com/eye1/not-another-bible-app/pull/15",
+                        "state": "merged",
+                        "ci": "pending",
+                        "taskLink": "T999",
+                    }],
+                }],
+                remote_ci={"activeRequests": [], "runHistory": []},
+                transitions=[{
+                    "at": "2026-08-20T16:03:12+02:00",
+                    "fromLane": "Coding",
+                    "toLane": "Review/PR",
+                    "reason": "Private PR #15 opened at https://github.com/eye1/not-another-bible-app/pull/15; head b8b140f; npm run validate passed locally; feature remote CI request E0008-T999-eye1-not-another-bible-app-feature-07aeb3ce3872fcac registered.",
+                }],
+            )
+            pr = [mod.PrState(
+                number="15",
+                state="MERGED",
+                merged=True,
+                checks_pending=["validate"],
+                pending_check_runs=[mod.CheckRunRef(name="validate", run_id="32377808675")],
+                head_ref_name="t035-show-reader-note-source-names",
+                head_ref_oid="b8b140f2c90a419f2d703b665beaace7cc7ad6db",
+                url="https://github.com/eye1/not-another-bible-app/pull/15",
+            )]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
     def test_task_link_present_async_hygiene_transition_requires_task_backlink_text(self):
         with tempfile.TemporaryDirectory() as tmp:
             task_root = Path(tmp) / "epics" / "E0005-pivan"
