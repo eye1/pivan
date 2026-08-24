@@ -63,6 +63,18 @@ const apiKeyProvider = {
   storedCredential: false,
 };
 
+const dualMethodProvider = {
+  id: "openai",
+  name: "OpenAI",
+  methods: [
+    { type: "oauth" as const, label: "ChatGPT subscription", interactive: true },
+    { type: "api_key" as const, label: "OpenAI API key", interactive: true },
+  ],
+  status: "missing" as const,
+  sourceLabel: null,
+  storedCredential: false,
+};
+
 function latestStartedOperationId(): string {
   const calls = mockStartLogin.mock.calls as unknown as Array<[options: { operationId: string }]>;
   expect(calls.length).toBeGreaterThan(0);
@@ -83,12 +95,26 @@ describe("PiAuthDialog OAuth prompt flow", () => {
     });
   });
 
+  it("renders mixed login methods under separate auth-type groups", async () => {
+    render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Subscription / account sign-in" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "API key login" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /codex/i })).toHaveTextContent(
+      "ChatGPT subscription",
+    );
+    expect(screen.getByRole("button", { name: /anthropic/i })).toHaveTextContent(
+      "Anthropic API key",
+    );
+  });
+
   it("starts OAuth as a live operation and answers select prompts without persisting a secret", async () => {
     const onComplete = vi.fn();
     render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={onComplete} />);
 
     fireEvent.click(await screen.findByRole("button", { name: /codex/i }));
-    fireEvent.click(screen.getByRole("button", { name: /chatgpt subscription/i }));
 
     await waitFor(() => expect(mockListenPiAuthEvents).toHaveBeenCalledTimes(1));
     await waitFor(() =>
@@ -198,6 +224,43 @@ describe("PiAuthDialog OAuth prompt flow", () => {
       secret: "sk-test-secret",
     });
     expect(mockStartLogin).not.toHaveBeenCalled();
+  });
+
+  it("keeps a dual-method provider reachable through both grouped auth types", async () => {
+    mockListProviders.mockResolvedValue({ providers: [dualMethodProvider] });
+    const { unmount } = render(
+      <PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} />,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Subscription / account sign-in" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "API key login" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText(/ChatGPT subscription/).closest("button") as HTMLElement);
+    await waitFor(() =>
+      expect(mockStartLogin).toHaveBeenCalledWith(
+        expect.objectContaining({ providerId: "openai", method: "oauth" }),
+      ),
+    );
+
+    unmount();
+    mockStartLogin.mockClear();
+    mockLogin.mockClear();
+    mockListProviders.mockResolvedValue({ providers: [dualMethodProvider] });
+    render(<PiAuthDialog mode="login" onClose={vi.fn()} onComplete={vi.fn()} />);
+
+    fireEvent.click((await screen.findByText(/OpenAI API key/)).closest("button") as HTMLElement);
+    fireEvent.change(screen.getByPlaceholderText("Paste API key"), {
+      target: { value: "sk-test-secret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /save with pi/i }));
+
+    expect(mockLogin).toHaveBeenCalledWith({
+      providerId: "openai",
+      method: "api_key",
+      secret: "sk-test-secret",
+    });
   });
 
   it("cancels a running OAuth operation when the user cancels login", async () => {

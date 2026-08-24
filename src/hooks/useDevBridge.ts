@@ -342,6 +342,17 @@ export function useDevBridge() {
         case "send-pi-input":
           // PiSessionShellProvider owns Pi session shell state, so these commands report there.
           return null;
+        case "open-pi-auth-dialog": {
+          window.dispatchEvent(
+            new CustomEvent("pivan-dev-bridge-open-pi-auth-dialog", {
+              detail: {
+                mode: command.mode === "logout" ? "logout" : "login",
+                providerRef: command.providerRef,
+              },
+            }),
+          );
+          return { ok: true, opened: "pi-auth-dialog" };
+        }
         case "click-selector": {
           if (!command.selector) {
             return fail("click-selector requires selector");

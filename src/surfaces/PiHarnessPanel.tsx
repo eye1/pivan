@@ -172,6 +172,19 @@ export function PiHarnessPanel({
     providerRef?: string;
   } | null>(null);
 
+  useEffect(() => {
+    const listener = (event: Event) => {
+      const detail = (event as CustomEvent<{ mode?: "login" | "logout"; providerRef?: string }>)
+        .detail;
+      setAuthDialogRequest({
+        mode: detail?.mode === "logout" ? "logout" : "login",
+        providerRef: detail?.providerRef,
+      });
+    };
+    window.addEventListener("pivan-dev-bridge-open-pi-auth-dialog", listener);
+    return () => window.removeEventListener("pivan-dev-bridge-open-pi-auth-dialog", listener);
+  }, []);
+
   const showModelPicker = availableModels.length > 0 && !userClosedModelPicker;
   const showResumePicker = resumeSessions.length > 0 && !userClosedResumePicker;
   const showTree = treeEntries.length > 0 && !userClosedTree;
