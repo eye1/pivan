@@ -839,6 +839,96 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertEqual(result.outcome, "failed")
         self.assertTrue(any("failing checks" in f.message for f in result.findings))
 
+    def test_operator_approved_hosted_ci_override_allows_merged_pr_close(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added. Operator explicitly approved ignoring hosted GitHub Validate CI failure.",
+                last_outcome="Ordinary PR merge completed without protected-branch bypass; operator-approved hosted-CI override recorded.",
+            )
+            pr = [mod.parse_pr_item({
+                "number": 12,
+                "state": "MERGED",
+                "url": "https://github.com/example-org/repohub-gui/pull/12",
+                "headRefName": "feature",
+                "mergedAt": "2026-08-10T07:53:51Z",
+                "statusCheckRollup": [{
+                    "name": "Validate",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                    "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/123/job/456",
+                }],
+            })]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertTrue(any(f.severity == "warn" and "hosted-CI override" in f.message for f in result.findings))
+
+    def test_hosted_ci_override_requires_local_validation_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; final canonical smoke passed; Release notes: fragment added. Operator explicitly approved ignoring hosted GitHub Validate CI failure.",
+                last_outcome="No local validation evidence recorded.",
+            )
+            pr = [mod.parse_pr_item({
+                "number": 12,
+                "state": "MERGED",
+                "mergedAt": "2026-08-10T07:53:51Z",
+                "statusCheckRollup": [{"name": "Validate", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "https://github.com/example-org/repo/actions/runs/123/job/456"}],
+            })]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "failed")
+        self.assertTrue(any("failing checks" in f.message for f in result.findings))
+
+    def test_hosted_ci_override_does_not_allow_protected_branch_bypass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added. Operator explicitly approved ignoring hosted GitHub Validate CI failure. Protected-branch bypass was used.",
+                last_outcome="Protected-branch bypass recorded.",
+            )
+            pr = [mod.parse_pr_item({
+                "number": 12,
+                "state": "MERGED",
+                "mergedAt": "2026-08-10T07:53:51Z",
+                "statusCheckRollup": [{"name": "Validate", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "https://github.com/example-org/repo/actions/runs/123/job/456"}],
+            })]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "failed")
+        self.assertTrue(any("protected-branch" in f.message for f in result.findings))
+
+    def test_hosted_ci_override_does_not_hide_non_hosted_guardrail_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added. Operator explicitly approved ignoring hosted GitHub Validate CI failure.",
+                last_outcome="Operator-approved hosted-CI override recorded.",
+            )
+            pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_failed=["Required external guardrail"])]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "failed")
+        self.assertTrue(any("failing checks" in f.message for f in result.findings))
+
     def test_local_ci_sufficient_open_pr_still_requires_merge_or_refusal_routing(self):
         with tempfile.TemporaryDirectory() as tmp:
             task_root = Path(tmp) / "epics" / "E0007-repohub-gui"

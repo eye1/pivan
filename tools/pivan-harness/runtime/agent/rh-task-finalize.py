@@ -51,6 +51,7 @@ class FinalizeContext:
 class FinalizeResult:
     outcome: str
     terminal_result: str | None = None
+    hosted_ci_override_used: bool = False
     changed: list[str] = field(default_factory=list)
     blockers: list[str] = field(default_factory=list)
     commands: list[CommandResult] = field(default_factory=list)
@@ -267,7 +268,7 @@ def append_evidence_note(existing: str | None, note: str) -> str:
     return f"{existing}; {note}"
 
 
-def set_kanban_done(path: Path) -> bool:
+def set_kanban_done(path: Path, *, hosted_ci_override_used: bool = False) -> bool:
     text = path.read_text()
     metadata = json.loads(text) if text.strip() else {}
     if not isinstance(metadata, dict):
@@ -282,6 +283,8 @@ def set_kanban_done(path: Path) -> bool:
         raise FinalizeError(f"kanban.json transitions must be an array before finalization: {path}")
 
     note = "deterministic finalization tail completed by pivan-harness task-finalize"
+    if hosted_ci_override_used:
+        note = append_evidence_note(note, "operator-approved hosted-CI override accepted by terminal verifier")
     transition_reason = "finalize helper — task closed"
     already_recorded = any(
         isinstance(item, dict)
@@ -396,6 +399,9 @@ def run_terminal_verifier(ctx: FinalizeContext, pr_json: Path | None, result: Fi
     result.commands.append(command)
     terminal = parse_terminal_result(f"{command.stdout}\n{command.stderr}")
     result.terminal_result = terminal
+    terminal_output = f"{command.stdout}\n{command.stderr}"
+    if "operator-approved hosted-CI override" in terminal_output or "hosted-CI override" in terminal_output:
+        result.hosted_ci_override_used = True
     if command.returncode != 0 or not terminal:
         detail = (command.stderr or command.stdout).strip() or "terminal verifier failed without RESULT"
         result.blockers.append(detail)
@@ -599,8 +605,10 @@ def finalize(
     if set_checklist_done(ctx.checklist_path):
         result.changed.append(f"updated {ctx.checklist_path.relative_to(ctx.workspace)}")
 
-    if ctx.kanban_path is not None and set_kanban_done(ctx.kanban_path):
+    if ctx.kanban_path is not None and set_kanban_done(ctx.kanban_path, hosted_ci_override_used=result.hosted_ci_override_used):
         result.changed.append(f"updated {ctx.kanban_path.relative_to(ctx.workspace)}")
+        if result.hosted_ci_override_used:
+            result.changed.append("recorded operator-approved hosted-CI override in kanban evidence")
 
     if not verify_checklist(ctx, result):
         result.outcome = "failed"

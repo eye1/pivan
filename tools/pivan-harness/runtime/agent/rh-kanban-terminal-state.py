@@ -68,6 +68,7 @@ class PrState:
     head_ref_oid: str | None = None
     checks_failed: list[str] = field(default_factory=list)
     checks_pending: list[str] = field(default_factory=list)
+    failed_check_runs: list[CheckRunRef] = field(default_factory=list)
     pending_check_runs: list[CheckRunRef] = field(default_factory=list)
 
     @property
@@ -189,6 +190,30 @@ def contains_ci_failure(text: str) -> bool:
 
 def contains_ci_pending(text: str) -> bool:
     return text_has(r"\b(ci|check)s?\b[^\n]{0,80}\b(pending|queued|running|in progress|waiting)\b", text)
+
+
+def contains_hosted_ci_override_approval(text: str) -> bool:
+    has_operator_approval = text_has(
+        r"\boperator(?:-approved|\s+approved|\s+explicitly\s+approved)\b|\bexplicit\s+operator\s+approval\b|\boperator\s+approval\s+recorded\b",
+        text,
+    )
+    has_hosted_ci_override = text_has(
+        r"\b(ignore|ignoring|override|overrode|waiv(?:e|ed|er)|bypass(?:ed)?|skip(?:ped)?)\b[^\n.;]{0,140}\b(hosted|github|remote)\b[^\n.;]{0,100}\b(ci|checks?|validate)\b|\b(hosted|github|remote)\b[^\n.;]{0,100}\b(ci|checks?|validate)\b[^\n.;]{0,140}\b(ignore|override|waiv(?:e|ed|er)|bypass(?:ed)?|skip(?:ped)?)\b",
+        text,
+    )
+    return has_operator_approval and has_hosted_ci_override
+
+
+def contains_protected_branch_bypass_signal(text: str) -> bool:
+    for raw_line in text.splitlines():
+        line = raw_line.lower()
+        if "without" in line or "no protected" in line or "no admin" in line or "not a protected" in line:
+            continue
+        if "bypass" in line and ("protected" in line or "admin" in line):
+            return True
+        if "direct push" in line and ("protected" in line or " main" in line or " base" in line):
+            return True
+    return False
 
 
 def contains_operator_gate(text: str) -> bool:
@@ -471,6 +496,12 @@ def kanban_has_selected_hitl_gate(raw: dict[str, Any]) -> bool:
     return any(bool(gates.get(name)) for name in ("qaManualSmoke", "reviewPr", "deployRelease"))
 
 
+def failed_checks_are_hosted_ci(pr: PrState) -> bool:
+    return bool(pr.checks_failed) and len(pr.failed_check_runs) == len(pr.checks_failed) and all(
+        check.run_id for check in pr.failed_check_runs
+    )
+
+
 def contains_local_ci_sufficient_pass(text: str) -> bool:
     return text_has(
         r"\b(ci:local-full|local[- ]full|local ci|local validation|local build|build|validation)\b[^\n.;]{0,140}\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b|\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b[^\n.;]{0,140}\b(ci:local-full|local[- ]full|local ci|local validation|local build|build|validation)\b",
@@ -690,8 +721,14 @@ def kanban_requires_hosted_ci_gate(raw: dict[str, Any]) -> bool:
     return False
 
 
-def local_ci_sufficient_close_evidence(kanban_raw: dict[str, Any], evidence_text: str, checklist_text: str) -> bool:
-    if kanban_requires_hosted_ci_gate(kanban_raw):
+def local_ci_sufficient_close_evidence(
+    kanban_raw: dict[str, Any],
+    evidence_text: str,
+    checklist_text: str,
+    *,
+    ignore_hosted_ci_gate: bool = False,
+) -> bool:
+    if not ignore_hosted_ci_gate and kanban_requires_hosted_ci_gate(kanban_raw):
         return False
     if kanban_has_selected_hitl_gate(kanban_raw):
         return False
@@ -803,6 +840,7 @@ def parse_pr_item(item: dict[str, Any]) -> PrState:
         run_id = parse_actions_run_id(check.get("detailsUrl") or check.get("detailsURL") or check.get("url"))
         if conclusion_norm and conclusion_norm not in SUCCESSFUL_CHECK_CONCLUSIONS:
             pr.checks_failed.append(name)
+            pr.failed_check_runs.append(CheckRunRef(name=name, run_id=run_id))
         elif status_norm in PENDING_CHECK_STATUSES or (status_norm and status_norm != "completed" and not conclusion_norm):
             pr.checks_pending.append(name)
             pr.pending_check_runs.append(CheckRunRef(name=name, run_id=run_id))
@@ -848,14 +886,31 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     stop_reason = fields.get("stop reason", "")
     evidence_text = f"{evidence}\n{last_outcome}"
     scheduler_text = f"{run_state}\n{lane}\n{substate}\n{last_outcome}\n{stop_reason}\n{evidence}"
+    kanban_obj = kanban_raw if isinstance(kanban_raw, dict) else {}
     async_pending_checks_allowed = local_ci_sufficient_async_pending_allowed(
         kanban_path,
-        kanban_raw if isinstance(kanban_raw, dict) else {},
+        kanban_obj,
         evidence_text,
         checklist_text,
     )
     whats_left_text = extract_section(checklist_text, r"^##\s+👉?\s*What'?s?\s+left")
     active_requirement_text = f"{scheduler_text}\n{whats_left_text}"
+    override_state_text = f"{evidence_text}\n{checklist_text}"
+    local_override_evidence_sufficient = local_ci_sufficient_close_evidence(
+        kanban_obj,
+        evidence_text,
+        checklist_text,
+        ignore_hosted_ci_gate=True,
+    )
+    hosted_ci_override_recorded = contains_hosted_ci_override_approval(override_state_text)
+    protected_branch_bypass_recorded = contains_protected_branch_bypass_signal(override_state_text)
+    hosted_ci_override_covers_failed_pr = (
+        bool(pr_states)
+        and hosted_ci_override_recorded
+        and local_override_evidence_sufficient
+        and not protected_branch_bypass_recorded
+        and any(pr.merged is True and failed_checks_are_hosted_ci(pr) for pr in pr_states)
+    )
     runner_merge_pending = (
         async_pending_checks_allowed
         and lane_norm in REVIEW_LANES
@@ -877,25 +932,34 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         "validation/smoke failure is recorded but Kanban is not `failed` with `Validation failed` substate",
     )
     add_if(
-        contains_ci_failure(scheduler_text) and not (run_state_norm == "failed" and "ci failed" in substate_norm),
+        contains_ci_failure(scheduler_text)
+        and not hosted_ci_override_covers_failed_pr
+        and not (run_state_norm == "failed" and "ci failed" in substate_norm),
         findings,
         "failed",
         "CI failure is recorded but Kanban is not `failed` with `CI failed` substate",
     )
+    add_if(
+        protected_branch_bypass_recorded,
+        findings,
+        "failed",
+        "protected-branch/admin bypass or direct protected-branch push is recorded; terminal close cannot treat this as a hosted-CI override",
+    )
 
     local_close_evidence_sufficient = local_ci_sufficient_close_evidence(
-        kanban_raw if isinstance(kanban_raw, dict) else {},
+        kanban_obj,
         evidence_text,
         checklist_text,
     )
     effective_pending_by_pr: list[list[str]] = []
+    blocking_failed_by_pr: list[list[str]] = []
     failed_history_by_pr: list[list[str]] = []
     async_pending_allowed_by_pr: list[bool] = []
     for pr in pr_states:
         label = f"PR #{pr.number}" if pr.number else "PR"
         history_failed_checks = matching_failed_history_checks(
             kanban_path,
-            kanban_raw if isinstance(kanban_raw, dict) else {},
+            kanban_obj,
             pr,
         )
         async_pending_checks_allowed_for_pr = (
@@ -904,7 +968,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             and not history_failed_checks
             and registered_async_remote_ci_covers_pending_checks(
                 kanban_path,
-                kanban_raw if isinstance(kanban_raw, dict) else {},
+                kanban_obj,
                 pr,
             )
         )
@@ -914,15 +978,31 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             and not history_failed_checks
             and successful_history_covers_pending_checks(
                 kanban_path,
-                kanban_raw if isinstance(kanban_raw, dict) else {},
+                kanban_obj,
                 pr,
             )
         )
+        hosted_ci_override_allowed_for_pr = (
+            pr.merged is True
+            and bool(pr.checks_failed)
+            and failed_checks_are_hosted_ci(pr)
+            and hosted_ci_override_recorded
+            and local_override_evidence_sufficient
+            and not protected_branch_bypass_recorded
+        )
+        blocking_failed_checks = [] if hosted_ci_override_allowed_for_pr else pr.checks_failed
+        if hosted_ci_override_allowed_for_pr:
+            findings.append(
+                Finding(
+                    "warn",
+                    f"{label} has failing hosted CI checks accepted by recorded operator-approved hosted-CI override: {', '.join(pr.checks_failed)}",
+                )
+            )
         add_if(
-            pr.checks_failed,
+            blocking_failed_checks,
             findings,
             "failed",
-            f"{label} has failing checks: {', '.join(pr.checks_failed)}",
+            f"{label} has failing checks: {', '.join(blocking_failed_checks)}",
         )
         add_if(
             history_failed_checks,
@@ -930,8 +1010,9 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             "failed",
             f"{label} has failing remote CI history for stale pending checks: {', '.join(history_failed_checks)}",
         )
-        pending_checks = [] if (async_pending_checks_allowed_for_pr or stale_pending_checks_allowed) and not pr.checks_failed and not history_failed_checks else pr.checks_pending
+        pending_checks = [] if (async_pending_checks_allowed_for_pr or stale_pending_checks_allowed) and not blocking_failed_checks and not history_failed_checks else pr.checks_pending
         effective_pending_by_pr.append(pending_checks)
+        blocking_failed_by_pr.append(blocking_failed_checks)
         failed_history_by_pr.append(history_failed_checks)
         async_pending_allowed_by_pr.append(async_pending_checks_allowed_for_pr)
         add_if(
@@ -972,7 +1053,9 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         contains_ci_pending(scheduler_text)
         and not (remote_pending_registered or async_pending_checks_allowed or any(async_pending_allowed_by_pr))
     )
-    pr_failed = any(pr.checks_failed for pr in pr_states) or any(failed_history_by_pr) or contains_ci_failure(scheduler_text)
+    pr_failed = any(blocking_failed_by_pr) or any(failed_history_by_pr) or (
+        contains_ci_failure(scheduler_text) and not hosted_ci_override_covers_failed_pr
+    )
     # Supplied PR metadata is authoritative for the live PR state. Scheduler
     # evidence may still mention a now-merged PR as previously open; do not
     # preserve that stale wording as a human gate after metadata proves merge.
