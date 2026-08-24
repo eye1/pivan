@@ -909,9 +909,25 @@ def process_merge_pending_request(
     return "merged", build_base_request_from_pr(kanban_path, request, merged), history
 
 
+def malformed_kanban_result(path: Path, exc: json.JSONDecodeError) -> dict[str, Any]:
+    return {
+        "path": str(path),
+        "changed": False,
+        "active": 0,
+        "resolved": 0,
+        "failed": 0,
+        "unavailable": 1,
+        "mergePending": 0,
+        "error": f"Failed to parse kanban.json: {exc}",
+    }
+
+
 def observe_kanban(path: Path) -> dict[str, Any]:
     original = path.read_text()
-    metadata = json.loads(original)
+    try:
+        metadata = json.loads(original)
+    except json.JSONDecodeError as exc:
+        return malformed_kanban_result(path, exc)
     remote_ci = metadata.get("remoteCi") if isinstance(metadata, dict) else None
     if not isinstance(remote_ci, dict) or not isinstance(remote_ci.get("activeRequests"), list):
         return {"path": str(path), "changed": False, "active": 0, "resolved": 0, "failed": 0, "unavailable": 0, "mergePending": 0}
