@@ -47,8 +47,8 @@ export function markNativeGitSyncAttempt(): void {
  * interval. No-op when native Pi git sync is disabled for the build/launch.
  *
  * The interval self-gates per tick on a loaded workspace root, no sync in
- * flight, and the skip window, so a late workspace load is picked up without
- * re-wiring.
+ * flight, and the skip window. Lifecycle wiring starts this scheduler once a
+ * workspace root is available, including roots loaded after app mount.
  */
 export function startScheduledHarnessGitRefresh(
   dispatch: AppDispatch,

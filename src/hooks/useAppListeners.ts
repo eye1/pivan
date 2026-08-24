@@ -1,10 +1,16 @@
 // File-watcher startup on mount.
 // Extracted from useAppLifecycle.
 import { useEffect } from "react";
-import { store } from "../store/store";
-import { startFileWatcherListener } from "../store/fileWatcherListener";
+import { store, type RootState } from "../store/store";
+import {
+  startFileWatcherListener,
+  syncNativeGitStartupForWorkspaceRoot,
+} from "../store/fileWatcherListener";
+import { useAppSelector } from "../store/hooks";
 
 export function useAppListeners() {
+  const workspaceRoot = useAppSelector((state: RootState) => state.workspace.summary?.root ?? null);
+
   // Start file watcher listener on mount
   useEffect(() => {
     let cancelled = false;
@@ -18,4 +24,8 @@ export function useAppListeners() {
       cleanup?.();
     };
   }, []);
+
+  useEffect(() => {
+    syncNativeGitStartupForWorkspaceRoot(store.dispatch, store.getState, workspaceRoot);
+  }, [workspaceRoot]);
 }
