@@ -22,6 +22,19 @@ type PiAuthDialogProps = {
 };
 
 type AuthStep = "loading" | "provider" | "method" | "secret" | "running" | "done";
+type InteractiveLoginMethodType = Extract<PiAuthMethodType, "oauth" | "api_key">;
+type PiAuthMethodOption = PiAuthProviderOption["methods"][number];
+type InteractiveLoginMethod = PiAuthMethodOption & { type: InteractiveLoginMethodType };
+type LoginMethodGroup = {
+  type: InteractiveLoginMethodType;
+  title: string;
+  description: string;
+  entries: Array<{
+    provider: PiAuthProviderOption;
+    method: InteractiveLoginMethod;
+    methodIndex: number;
+  }>;
+};
 
 type DeviceCodeState = {
   userCode: string;
@@ -49,6 +62,53 @@ function methodLabel(method: { type: PiAuthMethodType; label: string; interactiv
   if (method.type === "oauth") return method.label || "OAuth / subscription";
   if (method.type === "api_key") return method.label || "API key";
   return method.label || "Ambient configuration";
+}
+
+const LOGIN_GROUP_COPY: Record<
+  InteractiveLoginMethodType,
+  { title: string; description: string; methodDescription: string }
+> = {
+  oauth: {
+    title: "Subscription / account sign-in",
+    description: "Use a browser or device-code flow owned by Pi.",
+    methodDescription: "Browser/device sign-in through Pi",
+  },
+  api_key: {
+    title: "API key login",
+    description: "Paste a provider API key into Pi's masked credential flow.",
+    methodDescription: "Masked API key entry",
+  },
+};
+
+function isInteractiveLoginMethod(method: PiAuthMethodOption): method is InteractiveLoginMethod {
+  return method.interactive && (method.type === "oauth" || method.type === "api_key");
+}
+
+function buildLoginMethodGroups(providers: PiAuthProviderOption[]): LoginMethodGroup[] {
+  const entriesByType: Record<InteractiveLoginMethodType, LoginMethodGroup["entries"]> = {
+    oauth: [],
+    api_key: [],
+  };
+
+  providers.forEach((provider) => {
+    provider.methods.forEach((method, methodIndex) => {
+      if (!isInteractiveLoginMethod(method)) return;
+      entriesByType[method.type].push({ provider, method, methodIndex });
+    });
+  });
+
+  return (["oauth", "api_key"] as const)
+    .map((type) => ({
+      type,
+      title: LOGIN_GROUP_COPY[type].title,
+      description: LOGIN_GROUP_COPY[type].description,
+      entries: entriesByType[type],
+    }))
+    .filter((group) => group.entries.length > 0);
+}
+
+function methodDescription(methodType: InteractiveLoginMethodType): string {
+  return LOGIN_GROUP_COPY[methodType].methodDescription;
 }
 
 function matchesProviderRef(provider: PiAuthProviderOption, providerRef: string): boolean {
@@ -145,7 +205,19 @@ export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthD
     [providers],
   );
 
-  const loginMethods = selectedProvider?.methods.filter((method) => method.interactive) ?? [];
+  const loginMethodGroups = useMemo(
+    () => (mode === "login" ? buildLoginMethodGroups(providers) : []),
+    [mode, providers],
+  );
+  const ambientOnlyProviders = useMemo(
+    () => providers.filter((provider) => !provider.methods.some(isInteractiveLoginMethod)),
+    [providers],
+  );
+  const loginMethods = selectedProvider?.methods.filter(isInteractiveLoginMethod) ?? [];
+  const selectedProviderMethodGroups = useMemo(
+    () => (selectedProvider ? buildLoginMethodGroups([selectedProvider]) : []),
+    [selectedProvider],
+  );
 
   const finishLiveOperation = () => {
     operationIdRef.current = null;
@@ -443,22 +515,65 @@ export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthD
 
         {mode === "login" && step === "provider" ? (
           <div className="pi-auth-provider-list">
-            {providers.map((provider) => (
-              <button
-                key={provider.id}
-                type="button"
-                className="pi-auth-provider-option"
-                onClick={() => {
-                  setSelectedProvider(provider);
-                  setStep("method");
-                }}
+            {loginMethodGroups.length === 0 && ambientOnlyProviders.length === 0 ? (
+              <div className="workspace-setup-message">
+                Pi did not report any login providers for this workspace.
+              </div>
+            ) : null}
+            {loginMethodGroups.map((group) => (
+              <section
+                key={group.type}
+                className="pi-auth-method-group"
+                aria-labelledby={`pi-auth-provider-group-${group.type}`}
               >
-                <span>{provider.name}</span>
-                <small>
-                  {provider.methods.map(methodLabel).join(" · ") || "Ambient configuration only"}
-                </small>
-              </button>
+                <h4 id={`pi-auth-provider-group-${group.type}`}>{group.title}</h4>
+                <p>{group.description}</p>
+                {group.entries.map(({ provider, method, methodIndex }) => (
+                  <button
+                    key={`${provider.id}-${method.type}-${methodIndex}`}
+                    type="button"
+                    className="pi-auth-provider-option"
+                    onClick={() => {
+                      setSelectedProvider(provider);
+                      setSelectedMethod(method.type);
+                      if (method.type === "api_key") {
+                        setStep("secret");
+                      } else {
+                        void runLogin(provider, "oauth");
+                      }
+                    }}
+                  >
+                    <span>{provider.name}</span>
+                    <small>
+                      {methodLabel(method)} · {methodDescription(method.type)}
+                    </small>
+                  </button>
+                ))}
+              </section>
             ))}
+            {ambientOnlyProviders.length ? (
+              <section className="pi-auth-method-group" aria-labelledby="pi-auth-provider-ambient">
+                <h4 id="pi-auth-provider-ambient">Ambient configuration</h4>
+                <p>These providers rely on environment variables, local profiles, or config.</p>
+                {ambientOnlyProviders.map((provider) => (
+                  <button
+                    key={provider.id}
+                    type="button"
+                    className="pi-auth-provider-option"
+                    onClick={() => {
+                      setSelectedProvider(provider);
+                      setStep("method");
+                    }}
+                  >
+                    <span>{provider.name}</span>
+                    <small>
+                      {provider.methods.map(methodLabel).join(" · ") ||
+                        "Ambient configuration only"}
+                    </small>
+                  </button>
+                ))}
+              </section>
+            ) : null}
           </div>
         ) : null}
 
@@ -472,28 +587,32 @@ export function PiAuthDialog({ mode, providerRef, onClose, onComplete }: PiAuthD
                 login method.
               </div>
             ) : null}
-            {loginMethods.map((method) => (
-              <button
-                key={`${selectedProvider.id}-${method.type}`}
-                type="button"
-                className="pi-auth-provider-option"
-                onClick={() => {
-                  if (method.type === "api_key") {
-                    setSelectedMethod("api_key");
-                    setStep("secret");
-                  } else if (method.type === "oauth") {
-                    setSelectedMethod("oauth");
-                    void runLogin(selectedProvider, "oauth");
-                  }
-                }}
+            {selectedProviderMethodGroups.map((group) => (
+              <section
+                key={group.type}
+                className="pi-auth-method-group"
+                aria-labelledby={`pi-auth-selected-group-${group.type}`}
               >
-                <span>{methodLabel(method)}</span>
-                <small>
-                  {method.type === "oauth"
-                    ? "Browser/device sign-in through Pi"
-                    : "Masked API key entry"}
-                </small>
-              </button>
+                <h5 id={`pi-auth-selected-group-${group.type}`}>{group.title}</h5>
+                {group.entries.map(({ method, methodIndex }) => (
+                  <button
+                    key={`${selectedProvider.id}-${method.type}-${methodIndex}`}
+                    type="button"
+                    className="pi-auth-provider-option"
+                    onClick={() => {
+                      setSelectedMethod(method.type);
+                      if (method.type === "api_key") {
+                        setStep("secret");
+                      } else {
+                        void runLogin(selectedProvider, "oauth");
+                      }
+                    }}
+                  >
+                    <span>{methodLabel(method)}</span>
+                    <small>{methodDescription(method.type)}</small>
+                  </button>
+                ))}
+              </section>
             ))}
           </div>
         ) : null}
