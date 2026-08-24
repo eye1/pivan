@@ -8,6 +8,9 @@ describe("gitSync path classification", () => {
     expect(classifyGitSyncPath(`${ROOT}/README.md`, ROOT).className).toBe("harness");
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/INDEX.md`, ROOT).className).toBe("harness");
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/epic.md`, ROOT).className).toBe("harness");
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/repos.md`, ROOT).className).toBe(
+      "harness",
+    );
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/checklist.md`, ROOT).className).toBe(
       "harness",
     );
@@ -72,6 +75,29 @@ describe("gitSync path classification", () => {
     ).toBe("ignored");
     expect(classifyGitSyncPath(`/other/file.ts`, ROOT).className).toBe("ignored");
     expect(classifyGitSyncPath(ROOT, ROOT).className).toBe("ignored");
+  });
+
+  it("rejects non-epic-root repos.md paths from harness classification", () => {
+    expect(classifyGitSyncPath(`${ROOT}/repos.md`, ROOT).className).toBe("workspace");
+    expect(
+      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T837-task/repos.md`, ROOT).className,
+    ).toBe("workspace");
+    expect(
+      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T837-task/content/repos.md`, ROOT)
+        .className,
+    ).toBe("workspace");
+    expect(
+      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/content/repos.md`, ROOT).className,
+    ).toBe("workspace");
+    expect(classifyGitSyncPath(`${ROOT}/repos/pivan/docs/repos.md`, ROOT).className).toBe(
+      "ignored",
+    );
+    expect(classifyGitSyncPath(`${ROOT}/repohub-gui/docs/repos.md`, ROOT).className).toBe(
+      "workspace",
+    );
+    expect(classifyGitSyncPath(`${ROOT}/.agents/skills/example/repos.md`, ROOT).className).toBe(
+      "workspace",
+    );
   });
 
   it("rejects non-root tech-spec paths from harness classification", () => {
