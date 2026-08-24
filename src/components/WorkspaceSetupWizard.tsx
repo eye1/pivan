@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { WorkspaceSummary } from "../types";
 import { useWorkspaceSetupFlow } from "../hooks/useWorkspaceSetupFlow";
 import {
@@ -5,6 +6,7 @@ import {
   StartupReadinessBanner,
   WorkspaceConnectionPanel,
 } from "./WorkspaceSetupPanels";
+import { PiAuthDialog } from "./PiAuthDialog";
 
 type WorkspaceSetupWizardProps = {
   onWorkspaceReady: (summary: WorkspaceSummary) => void;
@@ -21,6 +23,12 @@ export function WorkspaceSetupWizard({
 }: WorkspaceSetupWizardProps) {
   const flow = useWorkspaceSetupFlow({ onWorkspaceReady, onStartupReady });
   const { hero, workspace } = flow;
+  const [piLoginOpen, setPiLoginOpen] = useState(false);
+
+  const handlePiLoginClosed = () => {
+    setPiLoginOpen(false);
+    void flow.actions.refreshPiReadiness();
+  };
 
   return (
     <section
@@ -59,10 +67,13 @@ export function WorkspaceSetupWizard({
           </div>
 
           <div className="workspace-setup-secondary">
-            <SetupReadinessPanels flow={flow} />
+            <SetupReadinessPanels flow={flow} onOpenPiLogin={() => setPiLoginOpen(true)} />
           </div>
         </div>
       </div>
+      {piLoginOpen ? (
+        <PiAuthDialog mode="login" onClose={handlePiLoginClosed} onComplete={handlePiLoginClosed} />
+      ) : null}
     </section>
   );
 }

@@ -4,6 +4,7 @@ import type {
   FileSearchResult,
   FileTreeEntry,
   PrerequisiteCheckReport,
+  PrerequisiteCheckResult,
   PivanWorktreeRootInfo,
   WorkspaceClonePlan,
   WorkspaceCloneResult,
@@ -146,6 +147,10 @@ export function createWorkspaceScaffold(targetPath: string, confirmed: boolean) 
 
 export function runPrerequisiteChecks(workspacePath?: string) {
   return invoke<PrerequisiteCheckReport>("run_prerequisite_checks", { workspacePath });
+}
+
+export function runGithubAuthSetupGit(confirmed: boolean) {
+  return invoke<PrerequisiteCheckResult>("run_github_auth_setup_git", { confirmed });
 }
 
 export function readWorkspaceDirectory(path: string) {

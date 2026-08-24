@@ -14,6 +14,7 @@ const {
   mockPrepareWorkspaceScaffold,
   mockCreateWorkspaceScaffold,
   mockRunPrerequisiteChecks,
+  mockRunGithubAuthSetupGit,
   mockRunPiReadinessCheck,
   mockOpenUrl,
 } = vi.hoisted(() => ({
@@ -27,6 +28,7 @@ const {
   mockPrepareWorkspaceScaffold: vi.fn(),
   mockCreateWorkspaceScaffold: vi.fn(),
   mockRunPrerequisiteChecks: vi.fn(),
+  mockRunGithubAuthSetupGit: vi.fn(),
   mockRunPiReadinessCheck: vi.fn(),
   mockOpenUrl: vi.fn(),
 }));
@@ -45,6 +47,7 @@ vi.mock("../services/workspace", () => ({
   createWorkspaceScaffold: (targetPath: string, confirmed: boolean) =>
     mockCreateWorkspaceScaffold(targetPath, confirmed),
   runPrerequisiteChecks: (workspacePath?: string) => mockRunPrerequisiteChecks(workspacePath),
+  runGithubAuthSetupGit: (confirmed: boolean) => mockRunGithubAuthSetupGit(confirmed),
 }));
 
 vi.mock("../services/piReadiness", () => ({
@@ -53,6 +56,16 @@ vi.mock("../services/piReadiness", () => ({
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: (url: string) => mockOpenUrl(url),
+}));
+
+vi.mock("../components/PiAuthDialog", () => ({
+  PiAuthDialog: ({ onClose }: { onClose: () => void }) => (
+    <div role="dialog" aria-label="Pi login dialog">
+      <button type="button" onClick={onClose}>
+        Close Pi login
+      </button>
+    </div>
+  ),
 }));
 
 const selectedWorkspaceSummary = { root: "/workspace", epics: [], repos: [] };
@@ -237,6 +250,18 @@ describe("WorkspaceSetupWizard", () => {
           retryable: true,
         },
         {
+          id: "github-access",
+          title: "GitHub access",
+          severity: "required",
+          status: "passed",
+          explanation: "GitHub access is ready.",
+          command: "ssh -T git@github.com or gh auth status --hostname github.com",
+          outputSummary: "GitHub SSH: passed; GitHub CLI HTTPS auth: warning",
+          remediationCommand: null,
+          docsUrl: "https://example.com/setup",
+          retryable: true,
+        },
+        {
           id: "gh-auth",
           title: "GitHub CLI",
           severity: "warning",
@@ -248,10 +273,34 @@ describe("WorkspaceSetupWizard", () => {
           docsUrl: "https://example.com/gh",
           retryable: true,
         },
+        {
+          id: "python3",
+          title: "Python 3",
+          severity: "required",
+          status: "passed",
+          explanation: "Python 3.12 is available.",
+          command: "python3 --version",
+          outputSummary: "Python 3.12.14",
+          remediationCommand: null,
+          docsUrl: "https://example.com/python",
+          retryable: true,
+        },
       ],
       setupLog: ["Git: passed via `git --version`"],
     });
     mockRunPiReadinessCheck.mockResolvedValue(readyPiReport);
+    mockRunGithubAuthSetupGit.mockResolvedValue({
+      id: "gh-setup-git",
+      title: "GitHub Git credential setup",
+      severity: "warning",
+      status: "passed",
+      explanation: "GitHub CLI configured Git credential integration.",
+      command: "gh auth setup-git",
+      outputSummary: "configured git credential helper",
+      remediationCommand: null,
+      docsUrl: null,
+      retryable: true,
+    });
   });
 
   it("validates and connects an existing workspace only after markers pass", async () => {
@@ -547,6 +596,12 @@ describe("WorkspaceSetupWizard", () => {
     await screen.findByText("GitHub CLI");
     fireEvent.click(screen.getByRole("button", { name: "Copy fix" }));
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("gh auth login");
+    fireEvent.click(screen.getAllByRole("button", { name: "Copy gh auth setup-git" })[0]);
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("gh auth setup-git");
+    vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Run gh setup-git" })[0]);
+    await waitFor(() => expect(mockRunGithubAuthSetupGit).toHaveBeenCalledWith(true));
+    expect(await screen.findByText("configured git credential helper")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Open docs" })[0]);
     expect(mockOpenUrl).toHaveBeenCalledWith("https://example.com/docs");
   });
@@ -746,5 +801,92 @@ describe("WorkspaceSetupWizard", () => {
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Confirm and run git clone" })).toBeDisabled();
     expect(mockCloneWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("blocks workspace actions until required GitHub and Python prerequisites pass", async () => {
+    mockRunPrerequisiteChecks.mockResolvedValue({
+      checks: [
+        {
+          id: "git",
+          title: "Git",
+          severity: "required",
+          status: "passed",
+          explanation: "Git is available.",
+          command: "git --version",
+          outputSummary: "git version 2.0",
+          remediationCommand: null,
+          docsUrl: null,
+          retryable: true,
+        },
+        {
+          id: "github-access",
+          title: "GitHub access",
+          severity: "required",
+          status: "failed",
+          explanation: "GitHub auth is missing.",
+          command: "gh auth status",
+          outputSummary: "not logged in",
+          remediationCommand: "gh auth login && gh auth setup-git",
+          docsUrl: null,
+          retryable: true,
+        },
+        {
+          id: "python3",
+          title: "Python 3",
+          severity: "required",
+          status: "failed",
+          explanation: "Python 3.8.2 is too old.",
+          command: "python3 --version",
+          outputSummary: "Python 3.8.2",
+          remediationCommand: "brew install python",
+          docsUrl: null,
+          retryable: true,
+        },
+      ],
+      setupLog: [],
+    });
+
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
+
+    expect(await screen.findByLabelText("Workspace action gate")).toHaveTextContent(
+      "GitHub access: failed; Python 3: failed",
+    );
+    expect(screen.getByRole("button", { name: "Choose folder…" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clone workspace" }));
+    expect(screen.getByRole("button", { name: "Choose parent folder…" })).toBeDisabled();
+    expect(screen.getByLabelText("Git clone remote")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirm and run git clone" })).toBeDisabled();
+  });
+
+  it("opens the existing Pi login dialog from the setup Pi readiness CTA and refreshes afterward", async () => {
+    mockRunPiReadinessCheck.mockResolvedValue({
+      ...readyPiReport,
+      status: "no-model",
+      summary: "Pi RPC works, but no model catalog entries are visible yet.",
+      modelCount: 0,
+      checks: [
+        {
+          id: "pi-models",
+          title: "Model catalog",
+          severity: "required",
+          status: "failed",
+          explanation: "No models are configured.",
+          command: "get_available_models",
+          outputSummary: "0 available model(s)",
+          remediationCommand: "pi",
+          docsUrl: null,
+          retryable: true,
+        },
+      ],
+    });
+
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open Pi login" }));
+    expect(screen.getByRole("dialog", { name: "Pi login dialog" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close Pi login" }));
+    await waitFor(() => expect(mockRunPiReadinessCheck).toHaveBeenCalledTimes(2));
   });
 });

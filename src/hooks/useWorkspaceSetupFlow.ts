@@ -34,6 +34,15 @@ import {
 
 export type SetupStep = "select" | "clone" | "create";
 
+const WORKSPACE_ACTION_PREREQUISITES = new Set(["git", "github-access", "python3"]);
+
+type WorkspaceActionGate = {
+  blocked: boolean;
+  checking: boolean;
+  reasons: string[];
+  summary: string | null;
+};
+
 type UseWorkspaceSetupFlowOptions = {
   onWorkspaceReady: (summary: WorkspaceSummary) => void;
   onStartupReady?: () => void;
@@ -145,6 +154,26 @@ export function useWorkspaceSetupFlow({
       }),
     [checksBusy, piBusy, piReport, prerequisiteReport, setupState],
   );
+  const workspaceActionGate = useMemo<WorkspaceActionGate>(() => {
+    if (checksBusy || !prerequisiteReport) {
+      return {
+        blocked: true,
+        checking: true,
+        reasons: ["Prerequisite checks are still running."],
+        summary: "Workspace actions unlock after Git, GitHub access, and Python checks finish.",
+      };
+    }
+    const blockers = prerequisiteReport.checks.filter(
+      (check) => WORKSPACE_ACTION_PREREQUISITES.has(check.id) && check.status !== "passed",
+    );
+    const reasons = blockers.map((check) => `${check.title}: ${check.status}`);
+    return {
+      blocked: blockers.length > 0,
+      checking: false,
+      reasons,
+      summary: blockers.length ? `Resolve required setup first: ${reasons.join("; ")}.` : null,
+    };
+  }, [checksBusy, prerequisiteReport]);
   const heroEyebrow = rememberedWorkspace ? "Workspace startup" : "First-run setup";
   const heroTitle = rememberedWorkspace
     ? "Opening your remembered Pivan workspace"
@@ -162,6 +191,15 @@ export function useWorkspaceSetupFlow({
       onStartupReady?.();
     }
   }, [onStartupReady, setupState?.hasWorkspace, startupReadiness.ready]);
+
+  const guardWorkspaceAction = () => {
+    if (!workspaceActionGate.blocked) return false;
+    setMessage(
+      workspaceActionGate.summary ??
+        "Resolve required setup prerequisites before selecting, cloning, or creating a workspace.",
+    );
+    return true;
+  };
 
   const refreshConnectedSetupState = async (summary: WorkspaceSummary) => {
     const refreshed = await getWorkspaceSetupState();
@@ -185,6 +223,7 @@ export function useWorkspaceSetupFlow({
   };
 
   const handlePickSelected = async () => {
+    if (guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -204,7 +243,7 @@ export function useWorkspaceSetupFlow({
   };
 
   const handleValidateSelected = async () => {
-    if (!selectedPath) return;
+    if (!selectedPath || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -217,6 +256,7 @@ export function useWorkspaceSetupFlow({
   };
 
   const handleConnectSelected = async () => {
+    if (guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -241,6 +281,7 @@ export function useWorkspaceSetupFlow({
   };
 
   const handlePickCloneDestination = async () => {
+    if (guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -266,6 +307,7 @@ export function useWorkspaceSetupFlow({
   };
 
   const handlePrepareClone = async () => {
+    if (guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -296,7 +338,7 @@ export function useWorkspaceSetupFlow({
   };
 
   const handleClone = async () => {
-    if (!clonePlan) return;
+    if (!clonePlan || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -328,6 +370,7 @@ export function useWorkspaceSetupFlow({
   };
 
   const handlePickCreateDestination = async () => {
+    if (guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -350,6 +393,7 @@ export function useWorkspaceSetupFlow({
   };
 
   const handlePrepareScaffold = async () => {
+    if (guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -362,7 +406,7 @@ export function useWorkspaceSetupFlow({
   };
 
   const handleCreateScaffold = async () => {
-    if (!scaffoldPlan) return;
+    if (!scaffoldPlan || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -397,6 +441,7 @@ export function useWorkspaceSetupFlow({
       busy,
       message,
       displayedCommand,
+      workspaceActionGate,
     },
     readiness: {
       startupReadiness,

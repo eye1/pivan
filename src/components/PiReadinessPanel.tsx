@@ -95,6 +95,7 @@ type PiReadinessPanelProps = {
   busy?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  onOpenPiLogin?: () => void;
 };
 
 export function PiReadinessPanel({
@@ -102,6 +103,7 @@ export function PiReadinessPanel({
   busy: controlledBusy,
   error: controlledError,
   onRetry,
+  onOpenPiLogin,
 }: PiReadinessPanelProps = {}) {
   const controlled =
     controlledReport !== undefined || controlledBusy !== undefined || onRetry !== undefined;
@@ -150,6 +152,12 @@ export function PiReadinessPanel({
   const requiredFailures = report?.checks.filter(
     (check) => check.severity === "required" && check.status === "failed",
   ).length;
+  const authCheck = report?.checks.find((check) => check.id === "pi-auth");
+  const shouldOfferLogin = Boolean(
+    onOpenPiLogin &&
+    report &&
+    (report.status === "no-model" || (authCheck && authCheck.status !== "passed")),
+  );
 
   return (
     <section className="pi-readiness-panel" aria-label="Pi readiness status">
@@ -222,6 +230,22 @@ export function PiReadinessPanel({
           {requiredFailures ? (
             <div className="workspace-setup-message warning">
               {requiredFailures} required Pi check{requiredFailures === 1 ? "" : "s"} need action.
+            </div>
+          ) : null}
+
+          {shouldOfferLogin ? (
+            <div className="pi-readiness-login-cta workspace-setup-message warning">
+              <div>
+                <strong>Pi login or model setup needed</strong>
+                <p>
+                  Open Pivan's Pi login dialog to use Pi-owned provider authentication. Pivan never
+                  displays stored credentials, and readiness refreshes after login, cancel, or
+                  failure.
+                </p>
+              </div>
+              <button type="button" className="primary-button" onClick={onOpenPiLogin}>
+                Open Pi login
+              </button>
             </div>
           ) : null}
 
