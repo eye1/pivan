@@ -139,10 +139,16 @@ describe("PiAuthDialog OAuth prompt flow", () => {
     await waitFor(() => expect(mockStartLogin).toHaveBeenCalled());
     const operationId = latestStartedOperationId();
 
+    const authUrl =
+      "https://auth.openai.com/oauth/authorize?response_type=code&code_challenge=" +
+      "A".repeat(43) +
+      "&state=" +
+      "b".repeat(32);
+
     act(() => {
       emitPiAuthEvent({
         operationId,
-        event: { type: "auth_url", url: "https://example.test/auth", instructions: "Open browser" },
+        event: { type: "auth_url", url: authUrl, instructions: "Open browser" },
       });
       emitPiAuthEvent({
         operationId,
@@ -156,7 +162,7 @@ describe("PiAuthDialog OAuth prompt flow", () => {
 
     expect(await screen.findByRole("link", { name: /open provider sign-in/i })).toHaveAttribute(
       "href",
-      "https://example.test/auth",
+      authUrl,
     );
     expect(screen.getByText(/ABCD-1234/)).toBeInTheDocument();
 

@@ -154,9 +154,12 @@ function safeNotifyEvent(event) {
   const safe = { ...(event ?? {}) };
   if (safe.type === 'auth' && safe.url) safe.type = 'auth_url';
   if (safe.type === 'deviceCode') safe.type = 'device_code';
+  const isActionableAuthUrl = (safe.type === 'auth_url' || safe.type === 'auth') && typeof safe.url === 'string';
   if (safe.message) safe.message = sanitizeText(safe.message);
   if (safe.instructions) safe.instructions = sanitizeText(safe.instructions);
-  if (safe.url) safe.url = sanitizeUrl(safe.url);
+  // The auth URL is the credential handoff itself. Keep it transient and raw for the UI link;
+  // summaries/logs stay URL-free, and non-auth URLs remain conservatively sanitized.
+  if (safe.url && !isActionableAuthUrl) safe.url = sanitizeUrl(safe.url);
   if (safe.verificationUri) safe.verificationUri = sanitizeUrl(safe.verificationUri);
   if (safe.userCode) safe.userCode = sanitizeText(safe.userCode);
   return safe;
@@ -766,6 +769,15 @@ mod tests {
         assert!(script.contains("promptId"));
         assert!(script.contains("message?.kind === 'response'"));
         assert!(script.contains("message?.kind === 'cancel'"));
+    }
+
+    #[test]
+    fn helper_script_preserves_actionable_auth_urls_for_browser_handoff() {
+        let script = helper_script();
+        assert!(script.contains("const isActionableAuthUrl"));
+        assert!(script
+            .contains("if (safe.url && !isActionableAuthUrl) safe.url = sanitizeUrl(safe.url);"));
+        assert!(!script.contains("if (safe.url) safe.url = sanitizeUrl(safe.url);"));
     }
 
     #[test]
