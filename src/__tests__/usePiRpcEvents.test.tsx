@@ -259,9 +259,75 @@ describe("usePiRpcEvents", () => {
     expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
   });
 
+  it("settles non-prompt 429 provider responses as visible idle cockpit errors", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "running" });
+      handlers.response?.({
+        sessionId: "sid-1",
+        command: "resume",
+        success: false,
+        error: {
+          message: "Provider returned error",
+          code: 429,
+          metadata: {
+            raw: "stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly.",
+          },
+        },
+      });
+    });
+
+    const expectedMessage =
+      "Provider returned error (code 429): stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly.";
+    expect(dispatch).toHaveBeenCalledWith(
+      sessionError({ sessionId: "sid-1", message: expectedMessage }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "git/flushPendingGitSync",
+      payload: { sessionId: "sid-1" },
+    });
+    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
+    expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
+  });
+
+  it("keeps benign non-prompt response failures visible but non-terminal", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.response?.({
+        sessionId: "sid-1",
+        command: "get_available_models",
+        success: false,
+        error: { message: "model catalog retry scheduled" },
+      });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      statusReceived({
+        sessionId: "sid-1",
+        status: "get_available_models: model catalog retry scheduled",
+      }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(sessionError(expect.anything()));
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+  });
+
   it("settles terminal pi-rpc errors as visible idle cockpit errors", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
+    const rateLimitMessage =
+      'Error: 429: {"message":"Provider returned error","code":429,"metadata":{"raw":"stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly."}}';
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
     await flush();
@@ -271,16 +337,14 @@ describe("usePiRpcEvents", () => {
       handlers.compactionStart?.({ sessionId: "sid-1", reason: "manual" });
       handlers.error?.({
         sessionId: "sid-1",
-        message:
-          "Error: Codex error: Our servers are currently overloaded. Please try again later.",
+        message: rateLimitMessage,
       });
     });
 
     expect(dispatch).toHaveBeenCalledWith(
       sessionError({
         sessionId: "sid-1",
-        message:
-          "Error: Codex error: Our servers are currently overloaded. Please try again later.",
+        message: rateLimitMessage,
       }),
     );
     expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
