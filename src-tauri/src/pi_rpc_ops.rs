@@ -1740,6 +1740,7 @@ DEFAULT_NAMES = [
     "PIVAN_SOURCE_FEATURE_BRANCH",
     "PIVAN_SOURCE_WORKTREE",
 ]
+INDEXED_NAME_RE = re.compile(r"^PIVAN_SOURCE_REPO_[0-9]+_(?:NAME|BASE_BRANCH|FEATURE_BRANCH|WORKTREE)$")
 
 def emit_unset(name):
     print(f"unset {name}")
@@ -1756,6 +1757,9 @@ def emit_export(name, value):
 def emit_reset():
     for name in DEFAULT_NAMES:
         emit_unset(name)
+    for name in sorted(os.environ):
+        if INDEXED_NAME_RE.match(name):
+            emit_unset(name)
     emit_export("PIVAN_SOURCE_REPO_COUNT", "0")
 
 
