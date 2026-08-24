@@ -1,4 +1,5 @@
 import type { WorkspaceCiMonitorRecord } from "../types";
+import { localHarnessCheckDiagnosticExcerpt } from "./localHarnessCheckDiagnostics";
 import { classifyLocalHarnessCheck } from "./localCiHistoryPolicy";
 
 type WorkspaceCiIndicatorNavigationTarget = {
@@ -87,17 +88,6 @@ function repairTarget(record: WorkspaceCiMonitorRecord): WorkspaceCiIndicatorRep
   return { kind: "local-harness-repair", label: "Start local harness Check repair session" };
 }
 
-function conciseLine(value: string | null | undefined, maxLength = 120): string | null {
-  const firstLine = value
-    ?.split(/\r?\n/)
-    .map((line) => line.trim())
-    .find(Boolean);
-  const normalized = firstLine?.replace(/\s+/g, " ").trim();
-  if (!normalized) return null;
-  if (normalized.length <= maxLength) return normalized;
-  return `${normalized.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
-}
-
 export function describeWorkspaceCiIndicator(
   record: WorkspaceCiMonitorRecord | null,
 ): WorkspaceCiIndicatorView {
@@ -149,7 +139,11 @@ export function describeWorkspaceCiIndicator(
     : "Navigation: No navigation target available";
   const repairLine = repair ? "Click to start local Check repair." : null;
   const statusLine = `${sourceLabel} ${source.state}: ${source.summary}`;
-  const conciseDiagnostic = conciseLine(source.error);
+  const localHarnessDiagnosticLines =
+    source.source === "local-harness" &&
+    (source.state === "failed" || source.state === "unavailable")
+      ? localHarnessCheckDiagnosticExcerpt(source)
+      : [];
   const tooltip =
     source.source === "local-harness" &&
     (source.state === "failed" || source.state === "unavailable")
@@ -160,7 +154,9 @@ export function describeWorkspaceCiIndicator(
             : null,
           classification ? `Action: ${classification.operatorAction}` : null,
           detailsLine,
-          conciseDiagnostic ? `Diagnostic: ${conciseDiagnostic}` : null,
+          ...localHarnessDiagnosticLines.map((line, index) =>
+            index === 0 ? `Diagnostic: ${line}` : `Diagnostic detail: ${line}`,
+          ),
           repairLine,
           `Checked: ${source.checkedAt || "not checked yet"}`,
         ]

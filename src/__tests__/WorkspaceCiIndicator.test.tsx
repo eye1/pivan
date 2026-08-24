@@ -229,6 +229,30 @@ describe("WorkspaceCiIndicator", () => {
     expect(onRequestRepairSession).toHaveBeenCalledTimes(1);
   });
 
+  it("renders the actionable failure line in the local Check repair button title", () => {
+    render(
+      <WorkspaceCiIndicator
+        record={localRecord({
+          error: [
+            "Harness validation exited with 1: ✅ INDEX.md audit clean",
+            "ERROR: epics/E0005-pivan/T123/kanban.json: Expecting ',' delimiter",
+          ].join("\n"),
+        })}
+        onRequestRepairSession={vi.fn()}
+      />,
+    );
+
+    advanceWorkspaceCiDelay();
+
+    const button = screen.getByRole("button", {
+      name: /local harness Check failed.*click to start local Check repair/i,
+    });
+    expect(button.getAttribute("title")).toContain(
+      "Diagnostic: ERROR: epics/E0005-pivan/T123/kanban.json: Expecting ',' delimiter",
+    );
+    expect(button.getAttribute("title")).not.toContain("Diagnostic: Harness validation exited");
+  });
+
   it("suppresses recoverable local Check warnings from the toolbar", () => {
     render(
       <WorkspaceCiIndicator

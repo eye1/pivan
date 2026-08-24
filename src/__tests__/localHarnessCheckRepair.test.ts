@@ -38,6 +38,7 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("State: failed");
     expect(prompt).toContain("Local check sweep in flight: yes");
     expect(prompt).toContain("Local Check category: actionable failure / local-check-failure");
+    expect(prompt).toContain("Failure-focused diagnostic excerpt:");
     expect(prompt).toContain("Harness validation — completed/failure");
     expect(prompt).toContain("INDEX audit failed");
     expect(prompt).toContain(
@@ -50,6 +51,41 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Stop for foreign locks, conflicts, unsafe branch/worktree state");
     expect(prompt).toContain("validation-semantics changes");
     expect(prompt).toContain("Do not weaken shared harness validation semantics");
+  });
+
+  it("surfaces failure-focused prompt evidence before the bounded raw output block", () => {
+    const prompt = buildLocalHarnessCheckRepairPrompt({
+      workspaceRoot: "/ws",
+      record: record({
+        error: [
+          "Harness validation exited with 1: ✅ INDEX.md audit clean",
+          "✅ README.md audit clean",
+          "ERROR: epics/E0005-pivan/T123/checklist.md: Expecting ',' delimiter at line 14",
+        ].join("\n"),
+      }),
+    });
+
+    const excerptIndex = prompt.indexOf("Failure-focused diagnostic excerpt:");
+    const failureIndex = prompt.indexOf(
+      "ERROR: epics/E0005-pivan/T123/checklist.md: Expecting ',' delimiter at line 14",
+    );
+    const rawIndex = prompt.indexOf("Bounded error/output snapshot:");
+    expect(excerptIndex).toBeGreaterThan(-1);
+    expect(failureIndex).toBeGreaterThan(excerptIndex);
+    expect(failureIndex).toBeLessThan(rawIndex);
+    expect(prompt).toContain("Harness validation exited with 1: ✅ INDEX.md audit clean");
+  });
+
+  it("adds a no-detail prompt fallback while retaining the raw snapshot", () => {
+    const prompt = buildLocalHarnessCheckRepairPrompt({
+      workspaceRoot: "/ws",
+      record: record({ error: "✅ INDEX.md audit clean" }),
+    });
+
+    expect(prompt).toContain(
+      "No specific failing detail captured in the GUI snapshot; rerun the local Check or start repair to inspect live validation.",
+    );
+    expect(prompt).toContain("Bounded error/output snapshot:\n  ✅ INDEX.md audit clean");
   });
 
   it("describes recoverable scratch noise before the repair instructions", () => {

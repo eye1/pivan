@@ -1,3 +1,4 @@
+import { localHarnessCheckDiagnosticExcerpt } from "../lib/localHarnessCheckDiagnostics";
 import { classifyLocalHarnessCheck } from "../lib/localCiHistoryPolicy";
 import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
@@ -46,6 +47,14 @@ function checksSection(
   return lines;
 }
 
+function diagnosticRecord(
+  record: WorkspaceCiMonitorRecord | null | undefined,
+  lastError: string | null | undefined,
+): WorkspaceCiMonitorRecord | null | undefined {
+  if (record?.error || !lastError || record?.source !== "local-harness") return record;
+  return { ...record, error: lastError };
+}
+
 function buildLocalHarnessCheckRepairDiagnostics({
   workspaceRoot,
   record,
@@ -56,6 +65,7 @@ function buildLocalHarnessCheckRepairDiagnostics({
   errorCharLimit = DEFAULT_ERROR_CHAR_LIMIT,
 }: LocalHarnessCheckRepairPromptInput): string {
   const classification = classifyLocalHarnessCheck(record);
+  const focusedRecord = diagnosticRecord(record, lastError);
   return [
     "## GUI snapshot diagnostics",
     "",
@@ -69,6 +79,10 @@ function buildLocalHarnessCheckRepairDiagnostics({
     `- Last local check scheduler error: ${unavailable(lastError)}`,
     `- Local Check category: ${classification ? `${classification.severity} / ${classification.signature}` : "unclassified"}`,
     `- Category operator action: ${classification?.operatorAction ?? "confirm live state before repair"}`,
+    "- Failure-focused diagnostic excerpt:",
+    ...localHarnessCheckDiagnosticExcerpt(focusedRecord, { maxLines: 4, maxLineLength: 180 }).map(
+      (line) => `  ${line}`,
+    ),
     ...checksSection("Failing checks", record?.failingChecks ?? [], checkLimit),
     ...checksSection("Pending checks", record?.pendingChecks ?? [], checkLimit),
     "- Bounded error/output snapshot:",
@@ -96,27 +110,15 @@ export function buildLocalHarnessCheckRepairPrompt({
   checkLimit = DEFAULT_CHECK_LIMIT,
   errorCharLimit = DEFAULT_ERROR_CHAR_LIMIT,
 }: LocalHarnessCheckRepairPromptInput): string {
-  const classification = classifyLocalHarnessCheck(record);
-  const diagnostics = [
-    "## GUI snapshot diagnostics",
-    "",
-    `- Workspace root: ${unavailable(workspaceRoot)}`,
-    `- Source: ${unavailable(record?.source)}`,
-    `- State: ${unavailable(record?.state)}`,
-    `- Summary: ${unavailable(record?.summary)}`,
-    `- Checked at: ${unavailable(record?.checkedAt)}`,
-    `- Local check sweep in flight: ${sweepInFlight ? "yes" : "no"}`,
-    `- Last local check sweep completion: ${unavailable(lastSweepAt)}`,
-    `- Last local check scheduler error: ${unavailable(lastError)}`,
-    `- Local Check category: ${classification ? `${classification.severity} / ${classification.signature}` : "unclassified"}`,
-    `- Category operator action: ${classification?.operatorAction ?? "confirm live state before repair"}`,
-    ...checksSection("Failing checks", record?.failingChecks ?? [], checkLimit),
-    ...checksSection("Pending checks", record?.pendingChecks ?? [], checkLimit),
-    "- Bounded error/output snapshot:",
-    ...boundedText(record?.error ?? lastError, errorCharLimit)
-      .split("\n")
-      .map((line) => `  ${line}`),
-  ];
+  const diagnostics = buildLocalHarnessCheckRepairDiagnostics({
+    workspaceRoot,
+    record,
+    sweepInFlight,
+    lastSweepAt,
+    lastError,
+    checkLimit,
+    errorCharLimit,
+  }).split("\n");
 
   return [
     "You are a Pivan local harness Check repair Pi session launched from the Pivan toolbar indicator.",

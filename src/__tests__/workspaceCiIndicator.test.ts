@@ -220,6 +220,85 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tooltip).not.toContain("Verbose command output line");
   });
 
+  it("ranks later local Check failure/path lines ahead of green-first validation output", () => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: "failed",
+        summary: "Local harness checks failed: Harness validation",
+        failingChecks: [
+          {
+            name: "Harness validation",
+            status: "completed",
+            conclusion: "failure",
+            detailsUrl: null,
+          },
+        ],
+        error: [
+          "Harness validation exited with 1: ✅ INDEX.md audit clean",
+          "✅ checklist audit clean",
+          "ERROR: epics/E0005-pivan/T123/checklist.md: Expecting ',' delimiter at line 14",
+          "failed validation detail: task-state schema mismatch",
+        ].join("\n"),
+      }),
+    );
+
+    expect(view.visible).toBe(true);
+    expect(view.tooltip).toContain(
+      "Diagnostic: ERROR: epics/E0005-pivan/T123/checklist.md: Expecting ',' delimiter at line 14",
+    );
+    expect(view.tooltip).toContain("Diagnostic detail: failed validation detail");
+    expect(view.tooltip).not.toContain("Diagnostic: Harness validation exited with 1: ✅");
+  });
+
+  it("caps failure-first tooltip diagnostics and omits lower-ranked routine lines", () => {
+    const longFailure = `ERROR: epics/E0005-pivan/T123/kanban.json: ${"schema drift ".repeat(30)}missing repository metadata`;
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: "failed",
+        summary: "Local harness checks failed: Harness validation",
+        error: [
+          "✅ INDEX.md audit clean",
+          longFailure,
+          "ERROR: epics/E0005-pivan/T123/checklist.md: progress mismatch",
+          "ERROR: epics/E0005-pivan/T123/trace.md: missing trace entry",
+          "ERROR: epics/E0005-pivan/T123/plan.md: invalid plan",
+        ].join("\n"),
+      }),
+    );
+
+    const diagnosticLines = view.tooltip
+      .split("\n")
+      .filter((line) => line.startsWith("Diagnostic"));
+    expect(diagnosticLines).toHaveLength(3);
+    expect(diagnosticLines[0]).toContain("…");
+    expect(view.tooltip).not.toContain(longFailure);
+    expect(view.tooltip).not.toContain("✅ INDEX.md audit clean");
+  });
+
+  it("uses an explicit no-detail fallback instead of a misleading green diagnostic", () => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: "failed",
+        summary: "Local harness checks failed: Harness validation",
+        failingChecks: [
+          {
+            name: "Harness validation",
+            status: "completed",
+            conclusion: "failure",
+            detailsUrl: null,
+          },
+        ],
+        error: "✅ INDEX.md audit clean\n✅ README.md audit clean",
+      }),
+    );
+
+    expect(view.visible).toBe(true);
+    expect(view.tooltip).toContain(
+      "Diagnostic: No specific failing detail captured in the GUI snapshot; rerun the local Check or start repair to inspect live validation.",
+    );
+    expect(view.tooltip).not.toContain("Diagnostic: ✅ INDEX.md audit clean");
+  });
+
   it("renders unavailable local harness diagnostics without repository Actions fallback", () => {
     const view = describeWorkspaceCiIndicator(
       record({
