@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import type { MemorySnapshot } from "../services/workspace";
@@ -83,12 +83,20 @@ describe("MemoryIndicator", () => {
     vi.useRealTimers();
   });
 
+  function openDetails(): HTMLElement {
+    const trigger = document.querySelector(".memory-indicator") as HTMLElement | null;
+    expect(trigger).toBeTruthy();
+    fireEvent.mouseEnter(trigger as HTMLElement);
+    const details = document.querySelector(".status-details-text") as HTMLElement | null;
+    expect(details).toBeTruthy();
+    return details as HTMLElement;
+  }
+
   it("renders a compact backend plus frontend footprint value with concise neutral diagnostics", async () => {
     mockGetMemorySnapshot.mockResolvedValueOnce(snapshot());
 
     render(<MemoryIndicator />);
 
-    expect(screen.getByText("—")).toHaveAttribute("title", "Loading memory snapshot…");
     expect(screen.getByText("—")).toHaveClass("memory-indicator--loading");
 
     await act(async () => {});
@@ -96,33 +104,19 @@ describe("MemoryIndicator", () => {
     const indicator = screen.getByText("96M");
     expect(indicator).toHaveClass("memory-indicator--neutral");
     expect(indicator).toHaveAttribute("data-memory-state", "neutral");
-    expect(indicator).toHaveAttribute(
-      "aria-label",
-      expect.stringContaining("backend plus frontend physical footprint, trend neutral"),
+    expect(indicator).not.toHaveAttribute("title");
+    const details = openDetails();
+    expect(details.textContent).toContain(
+      "Primary: 96M backend + frontend physical footprint (backend 32M + frontend 64M; fresh, collection 123 ms).",
     );
-    expect(indicator).toHaveAttribute(
-      "title",
-      expect.stringContaining(
-        "Primary: 96M backend + frontend physical footprint (backend 32M + frontend 64M; fresh, collection 123 ms).",
-      ),
+    expect(details.textContent).toContain("Classification: neutral");
+    expect(details.textContent).toContain("Baseline: 96M");
+    expect(details.textContent).toContain("Delta: 0M (0%)");
+    expect(details.textContent).toContain("Evidence: 1 fresh sample over 0s");
+    expect(details.textContent).toContain(
+      "Excludes WebKit GPU/Networking helpers and spawned Pi sessions from the primary number.",
     );
-    expect(indicator).toHaveAttribute("title", expect.stringContaining("Classification: neutral"));
-    expect(indicator).toHaveAttribute("title", expect.stringContaining("Baseline: 96M"));
-    expect(indicator).toHaveAttribute("title", expect.stringContaining("Delta: 0M (0%)"));
-    expect(indicator).toHaveAttribute(
-      "title",
-      expect.stringContaining("Evidence: 1 fresh sample over 0s"),
-    );
-    expect(indicator).toHaveAttribute(
-      "title",
-      expect.stringContaining(
-        "Excludes WebKit GPU/Networking helpers and spawned Pi sessions from the primary number.",
-      ),
-    );
-    expect(indicator).toHaveAttribute(
-      "title",
-      expect.stringContaining("helper footprint GPU 12M, Networking 4M"),
-    );
+    expect(details.textContent).toContain("helper footprint GPU 12M, Networking 4M");
     expect(indicator.textContent).not.toMatch(/Mem|footprint|RSS/);
   });
 
@@ -139,24 +133,16 @@ describe("MemoryIndicator", () => {
       "aria-label",
       "Memory unknown, physical footprint unavailable; RSS diagnostics available in tooltip; trend signal disabled.",
     );
-    expect(indicator).toHaveAttribute(
-      "title",
-      expect.stringContaining(
-        "Physical footprint unavailable (timeout — footprint timed out after 2500 ms); compact memory value is unknown and RSS diagnostics remain available below.",
-      ),
+    const details = openDetails();
+    expect(details.textContent).toContain(
+      "Physical footprint unavailable (timeout — footprint timed out after 2500 ms); compact memory value is unknown and RSS diagnostics remain available below.",
     );
-    expect(indicator).toHaveAttribute(
-      "title",
-      expect.stringContaining(
-        "Unavailable while physical footprint is unknown; RSS values are not added to footprint history.",
-      ),
+    expect(details.textContent).toContain(
+      "Unavailable while physical footprint is unknown; RSS values are not added to footprint history.",
     );
-    expect(indicator).toHaveAttribute(
-      "title",
-      expect.stringContaining("Diagnostics: RSS fallback 160M"),
-    );
+    expect(details.textContent).toContain("Diagnostics: RSS fallback 160M");
     expect(indicator.textContent).not.toContain("160M");
-    expect(indicator.getAttribute("title")).not.toContain("Classification:");
+    expect(details.textContent).not.toContain("Classification:");
   });
 
   it("ignores cached polls and exposes amber then red sustained-growth states", async () => {
@@ -187,10 +173,8 @@ describe("MemoryIndicator", () => {
     };
 
     await advancePolls(5);
-    expect(screen.getByText("500M")).toHaveAttribute(
-      "title",
-      expect.stringContaining("Evidence: 1 fresh sample over 0s"),
-    );
+    const growingDetails = openDetails();
+    expect(growingDetails.textContent).toContain("Evidence: 1 fresh sample over 0s");
 
     await advancePolls(13);
     expect(screen.getByText("710M")).toHaveClass("memory-indicator--amber");
@@ -201,10 +185,7 @@ describe("MemoryIndicator", () => {
 
     await advancePolls(12);
     expect(screen.getByText("850M")).toHaveClass("memory-indicator--red");
-    expect(screen.getByText("850M")).toHaveAttribute(
-      "title",
-      expect.stringContaining("Classification: red"),
-    );
+    expect(growingDetails.textContent).toContain("Classification: red");
   });
 
   it("resets trend evidence across an RSS fallback and footprint recovery", async () => {
@@ -239,10 +220,7 @@ describe("MemoryIndicator", () => {
       vi.advanceTimersByTime(5_000);
     });
     expect(screen.getByText("700M")).toHaveClass("memory-indicator--neutral");
-    expect(screen.getByText("700M")).toHaveAttribute(
-      "title",
-      expect.stringContaining("Evidence: 1 fresh sample over 0s"),
-    );
+    expect(openDetails().textContent).toContain("Evidence: 1 fresh sample over 0s");
   });
 
   it("shows an unavailable error before any snapshot and recovers on a later poll", async () => {
@@ -264,6 +242,7 @@ describe("MemoryIndicator", () => {
       "aria-label",
       "Memory unknown; snapshot unavailable",
     );
+    expect(openDetails().textContent).toContain("Memory snapshot unavailable");
 
     await act(async () => {
       vi.advanceTimersByTime(5_000);
@@ -282,9 +261,8 @@ describe("MemoryIndicator", () => {
 
     await act(async () => {});
     expect(screen.getByText("?")).toHaveClass("memory-indicator--unknown");
-    expect(screen.getByText("?")).toHaveAttribute(
-      "title",
-      expect.stringContaining("Diagnostics: RSS fallback — (backend + largest frontend)"),
+    expect(openDetails().textContent).toContain(
+      "Diagnostics: RSS fallback — (backend + largest frontend)",
     );
 
     await act(async () => {

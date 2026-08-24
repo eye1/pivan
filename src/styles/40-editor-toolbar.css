@@ -217,6 +217,63 @@ button.workspace-ci-indicator--repair:focus-visible {
   gap: 5px;
 }
 
+.status-copyable-details {
+  position: relative;
+  display: inline-flex;
+}
+
+.status-details-surface {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+  max-width: 440px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+  cursor: default;
+}
+
+.status-details-text {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-dim, var(--text-main));
+}
+
+.status-details-line {
+  min-height: 1em;
+}
+
+.status-details-copy-btn {
+  align-self: flex-end;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.status-details-copy-btn:hover,
+.status-details-copy-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: currentColor;
+}
+
 .editor-toolbar-divider {
   width: 1px;
   height: 18px;

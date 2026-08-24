@@ -1,11 +1,18 @@
 import { act, fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
 import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
 import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
 import { gitSlice } from "../store/slices/gitSlice";
 import { networkUnavailableDetected } from "../store/slices/networkAvailabilitySlice";
 import type { GitRepoStatus } from "../types";
 import { renderWithProviders } from "./test-utils";
+import { describe, expect, it, vi } from "vitest";
+
+function openStatusDetails(trigger: HTMLElement): HTMLElement {
+  fireEvent.mouseEnter(trigger);
+  const details = document.querySelector(".status-details-text") as HTMLElement | null;
+  expect(details).toBeTruthy();
+  return details as HTMLElement;
+}
 
 function harnessStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {
@@ -43,8 +50,10 @@ describe("HarnessDivergenceIndicator", () => {
       name: /harness git divergence: 1 commit ahead of origin\/main/i,
     });
     expect(indicator.textContent).toBe("Git ↑1");
-    expect(indicator.getAttribute("title")).toContain("main ↔ origin/main");
-    expect(indicator.getAttribute("title")).toContain("inspect local commits");
+    expect(indicator).not.toHaveAttribute("title");
+    const details = openStatusDetails(indicator);
+    expect(details.textContent).toContain("main ↔ origin/main");
+    expect(details.textContent).toContain("inspect local commits");
   });
 
   it("renders a clickable repair-session affordance when a repair handler is supplied", () => {
@@ -63,8 +72,8 @@ describe("HarnessDivergenceIndicator", () => {
       name: /start guided harness sync repair pi session/i,
     });
     expect(button).toHaveTextContent("Git ↓2");
-    expect(button.getAttribute("title")).toContain(
-      "Click to start a guided harness sync repair Pi session",
+    expect(button.getAttribute("aria-label")).toContain(
+      "Start guided harness sync repair Pi session",
     );
 
     fireEvent.click(button);
@@ -116,7 +125,8 @@ describe("HarnessDivergenceIndicator", () => {
       name: /harness git diagnostic: harness git cleanup failed/i,
     });
     expect(button).toHaveTextContent("Git issue");
-    expect(button.getAttribute("title")).toContain("1 commit ahead and 3 commits behind");
+    const diagnosticDetails = openStatusDetails(button);
+    expect(diagnosticDetails.textContent).toContain("1 commit ahead and 3 commits behind");
 
     fireEvent.click(button);
     expect(onRequestRepairSession).toHaveBeenCalledTimes(1);

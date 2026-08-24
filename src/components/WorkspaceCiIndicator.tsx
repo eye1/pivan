@@ -5,6 +5,7 @@ import {
   type WorkspaceCiIndicatorView,
 } from "../lib/workspaceCiIndicator";
 import type { WorkspaceCiMonitorRecord } from "../types";
+import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
 
 const WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS = 60_000;
 
@@ -55,40 +56,43 @@ function DelayedWorkspaceCiIndicatorView({
 
   if (view.repairTarget && onRequestRepairSession) {
     return (
-      <button
-        type="button"
-        className={className}
-        title={view.tooltip}
-        aria-label={`${view.ariaLabel}. Click to start local Check repair.`}
-        onClick={onRequestRepairSession}
-      >
-        <span>{view.label}</span>
-      </button>
+      <CopyableStatusTooltip tooltip={view.tooltip}>
+        <button
+          type="button"
+          className={className}
+          aria-label={`${view.ariaLabel}. Click to start local Check repair.`}
+          onClick={onRequestRepairSession}
+        >
+          <span>{view.label}</span>
+        </button>
+      </CopyableStatusTooltip>
     );
   }
 
   if (view.navigationTarget) {
     return (
-      <button
-        type="button"
-        className={className}
-        title={view.tooltip}
-        aria-label={`${view.ariaLabel}. ${view.navigationTarget.label}`}
-        onClick={() => void openUrl(view.navigationTarget!.url)}
-      >
-        <span>{view.label}</span>
-      </button>
+      <CopyableStatusTooltip tooltip={view.tooltip}>
+        <button
+          type="button"
+          className={className}
+          aria-label={`${view.ariaLabel}. ${view.navigationTarget.label}`}
+          onClick={() => void openUrl(view.navigationTarget!.url)}
+        >
+          <span>{view.label}</span>
+        </button>
+      </CopyableStatusTooltip>
     );
   }
 
   return (
-    <span
-      className={className}
-      title={view.tooltip}
-      role="status"
-      aria-label={`${view.ariaLabel}. ${view.repairTarget ? view.repairTarget.label : "No navigation target available"}`}
-    >
-      <span>{view.label}</span>
-    </span>
+    <CopyableStatusTooltip tooltip={view.tooltip}>
+      <span
+        className={className}
+        role="status"
+        aria-label={`${view.ariaLabel}. ${view.repairTarget ? view.repairTarget.label : "No navigation target available"}`}
+      >
+        <span>{view.label}</span>
+      </span>
+    </CopyableStatusTooltip>
   );
 }

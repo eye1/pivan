@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
 import { networkUnavailableDetected } from "../store/slices/networkAvailabilitySlice";
@@ -31,7 +31,11 @@ describe("NetworkAvailabilityIndicator", () => {
       name: /git network unavailable from scheduled-refresh/i,
     });
     expect(indicator.textContent).toBe("Net offline");
-    expect(indicator.getAttribute("title")).toContain("scheduled-refresh");
-    expect(indicator.getAttribute("title")).toContain("ssh: connect");
+    expect(indicator).not.toHaveAttribute("title");
+    fireEvent.mouseEnter(indicator);
+    const details = document.querySelector(".status-details-text") as HTMLElement | null;
+    expect(details).toBeTruthy();
+    expect(details?.textContent).toContain("scheduled-refresh");
+    expect(details?.textContent).toContain("ssh: connect");
   });
 });
