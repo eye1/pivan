@@ -109,6 +109,7 @@ pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <task>/tm
 PR metadata JSON is scratch; do not place it next to `plan.md`, `checklist.md`, or `trace.md` beside root task-state files. For a Kanban task, pass current PR JSON whenever available: merged metadata is authoritative over stale scheduler text such as `PR open`, so rerun the verifier rather than manually repairing that stale wording. The `done` transition records `Done evidence pending`; finalization normalizes it to `Complete`.
 
 - `RESULT: close-eligible` permits the close ceremony only when no task/epic/deploy/protected-branch/failed-guardrail/scope-change/human gate remains.
+- A merged PR with failed hosted GitHub CI may close only when task state records all of: explicit operator approval to ignore/override that hosted CI, local CI/build or validation passed, final smoke passed or is not applicable with stronger evidence, and the release-note decision. This narrow route does not cover failed local validation/smoke, open PRs, protected-branch/admin bypasses, direct protected-branch pushes, deploy/release gates, or failed non-hosted guardrails; route those as blockers/gates.
 - `RESULT: needs-operator`, `failed`, or `blocked` must be reflected in `kanban.json` with the exact gate/evidence.
 - `RESULT: safe-to-continue` means continue the unfinished task work.
 

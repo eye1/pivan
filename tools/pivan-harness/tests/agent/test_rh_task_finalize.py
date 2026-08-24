@@ -315,6 +315,42 @@ class TestTaskFinalize(unittest.TestCase):
             mod.register_base_remote_ci = original_register
             tmp.cleanup()
 
+    def test_finalization_records_operator_approved_hosted_ci_override(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(
+            root,
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added. Operator explicitly approved ignoring hosted GitHub Validate CI failure.",
+            last_outcome="Ordinary PR merge completed without protected-branch bypass; operator-approved hosted-CI override recorded.",
+        )
+        pr_json = v1 / "tmp" / "pr-12-failed-hosted.json"
+        pr_json.parent.mkdir()
+        pr_json.write_text(json.dumps({
+            "number": 12,
+            "state": "MERGED",
+            "url": "https://github.com/example-org/repohub-gui/pull/12",
+            "headRefName": "feature",
+            "mergedAt": "2026-08-10T07:53:51Z",
+            "mergeCommit": {"oid": "merge-sha"},
+            "statusCheckRollup": [
+                {"name": "Validate", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/101"},
+            ],
+        }) + "\n")
+        original_register = mod.register_base_remote_ci
+        mod.register_base_remote_ci = lambda ctx, pr_json, result: True
+        try:
+            ctx = mod.resolve_context(v1)
+            result = mod.finalize(ctx, close_authorized=True, pr_json=pr_json, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertEqual(result.terminal_result, "close-eligible")
+            self.assertTrue(result.hosted_ci_override_used)
+            kanban = json.loads((v1 / "kanban.json").read_text())
+            self.assertIn("operator-approved hosted-CI override", kanban["handoffEvidence"])
+            self.assertTrue(any("hosted-CI override" in item for item in result.changed))
+        finally:
+            mod.register_base_remote_ci = original_register
+            tmp.cleanup()
+
     def test_finalization_accepts_repository_pr_body_backlink_pending_pr_metadata(self):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
