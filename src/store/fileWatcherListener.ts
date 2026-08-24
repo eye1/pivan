@@ -41,6 +41,8 @@ let unlistenFileFn: UnlistenFn | null = null;
 let unlistenDirFn: UnlistenFn | null = null;
 let unlistenGitMetadataFn: UnlistenFn | null = null;
 let startPromise: Promise<() => void> | null = null;
+let startupCleanupWorkspaceRoot: string | null = null;
+let nativeSyncStartupWorkspaceRoot: string | null = null;
 
 function normalizePath(path: string): string {
   return path.replace(/\\/g, "/");
@@ -103,6 +105,41 @@ const GIT_DEBOUNCE_MS = 200;
 const GIT_METADATA_DEBOUNCE_MS = 1000;
 /** Quiet window for non-atomic agent task-file writes before asking the backend scheduler to check. */
 const LOCAL_HARNESS_CHECK_DEBOUNCE_MS = 1500;
+
+export function syncNativeGitStartupForWorkspaceRoot(
+  dispatch: AppDispatch,
+  getState: () => RootState,
+  workspaceRoot: string | null,
+): void {
+  if (!workspaceRoot) {
+    nativeSyncStartupWorkspaceRoot = null;
+    stopScheduledHarnessGitRefresh();
+    return;
+  }
+
+  if (startupCleanupWorkspaceRoot !== workspaceRoot) {
+    startupCleanupWorkspaceRoot = workspaceRoot;
+    void requestStaleDevProcessCleanup(dispatch, workspaceRoot, {
+      bypassCooldown: true,
+      reason: "startup",
+    });
+  }
+
+  if (!isNativePiGitSyncEnabled()) {
+    nativeSyncStartupWorkspaceRoot = null;
+    return;
+  }
+
+  if (nativeSyncStartupWorkspaceRoot === workspaceRoot) return;
+  nativeSyncStartupWorkspaceRoot = workspaceRoot;
+  scheduleHarnessGitCleanup(dispatch, workspaceRoot, HARNESS_CLEANUP_STARTUP_DELAY_MS);
+  startScheduledHarnessGitRefresh(dispatch, getState, runHarnessGitCleanup);
+}
+
+function resetNativeGitStartupLifecycle(): void {
+  startupCleanupWorkspaceRoot = null;
+  nativeSyncStartupWorkspaceRoot = null;
+}
 
 export async function startFileWatcherListener(
   dispatch: AppDispatch,
@@ -384,14 +421,7 @@ export async function startFileWatcherListener(
     // a scary "Could not resolve Pivan workspace root" error banner.
     const startupWorkspaceRoot = getState().workspace.summary?.root ?? null;
     if (startupWorkspaceRoot) {
-      void requestStaleDevProcessCleanup(dispatch, startupWorkspaceRoot, {
-        bypassCooldown: true,
-        reason: "startup",
-      });
-    }
-    if (isNativePiGitSyncEnabled() && startupWorkspaceRoot) {
-      scheduleHarnessGitCleanup(dispatch, startupWorkspaceRoot, HARNESS_CLEANUP_STARTUP_DELAY_MS);
-      startScheduledHarnessGitRefresh(dispatch, getState, runHarnessGitCleanup);
+      syncNativeGitStartupForWorkspaceRoot(dispatch, getState, startupWorkspaceRoot);
     }
 
     unlistenFileFn = unlistenFile;
@@ -405,6 +435,7 @@ export async function startFileWatcherListener(
 
 function stopFileWatcherListener(): void {
   stopScheduledHarnessGitRefresh();
+  resetNativeGitStartupLifecycle();
   resetHarnessGitCleanupScheduler();
   resetStaleDevProcessCleanupScheduler();
   if (unlistenFileFn) {
