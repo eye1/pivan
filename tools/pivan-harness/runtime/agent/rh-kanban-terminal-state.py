@@ -286,6 +286,14 @@ def text_mentions_pr(text: str, pr: PrState) -> bool:
     return text_has(rf"\bPR\s*#?{number}\b|/pull/{number}\b", text)
 
 
+def text_mentions_pr_head(text: str, pr: PrState) -> bool:
+    if not pr.head_ref_oid:
+        return False
+    head = re.escape(pr.head_ref_oid)
+    short_head = re.escape(pr.head_ref_oid[:7])
+    return text_has(rf"(?<![A-Fa-f0-9])(?:{head}|{short_head})(?![A-Fa-f0-9])", text)
+
+
 def transition_registration_covers_pending_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
     if not pr.merged or not pr.checks_pending:
         return False
@@ -298,7 +306,10 @@ def transition_registration_covers_pending_checks(kanban_path: Path, kanban_raw:
         return False
     branch_re = rf"(?<![A-Za-z0-9_-]){re.escape(expected_branch)}(?![A-Za-z0-9_-])"
     for text in remote_ci_registration_texts(kanban_raw):
-        if not text_has(r"\btask-pr\s+registered\b[^\n]{0,160}\bremote\s+CI\s+request\b", text):
+        if not text_has(
+            r"\btask-pr\s+registered\b[^\n]{0,160}\bremote\s+CI\s+request\b|\bremote\s+CI\s+request\b[^\n]{0,160}\bregistered\b",
+            text,
+        ):
             continue
         if epic_id not in text or task_id not in text:
             continue
@@ -308,14 +319,19 @@ def transition_registration_covers_pending_checks(kanban_path: Path, kanban_raw:
             continue
         if expected_owner and expected_owner not in text:
             continue
-        if not text_has(branch_re, text):
+        if not (text_has(branch_re, text) or text_mentions_pr_head(text, pr)):
             continue
         return True
     return False
 
 
 def task_link_mentions_task(task_link: str, epic_id: str | None, task_id: str | None) -> bool:
-    return bool(epic_id and task_id and epic_id in task_link and task_id in task_link)
+    if not task_id:
+        return False
+    if epic_id and epic_id in task_link and task_id in task_link:
+        return True
+    task_id_re = re.escape(task_id)
+    return text_has(rf"(?<![A-Za-z0-9]){task_id_re}(?![A-Za-z0-9])", task_link)
 
 
 def task_link_mentions_pr_body_backlink(task_link: str) -> bool:
@@ -473,7 +489,7 @@ def kanban_has_selected_hitl_gate(raw: dict[str, Any]) -> bool:
 
 def contains_local_ci_sufficient_pass(text: str) -> bool:
     return text_has(
-        r"\b(ci:local-full|local[- ]full|local ci|local validation|local build|build|validation)\b[^\n.;]{0,140}\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b|\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b[^\n.;]{0,140}\b(ci:local-full|local[- ]full|local ci|local validation|local build|build|validation)\b",
+        r"\b(ci:local-full|local[- ]full|local ci|local validation|local build|npm\s+run\s+validate|build|validation)\b[^\n.;]{0,140}\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b|\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b[^\n.;]{0,140}\b(ci:local-full|local[- ]full|local ci|local validation|local build|npm\s+run\s+validate|build|validation)\b",
         text,
     )
 
