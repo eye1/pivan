@@ -130,6 +130,10 @@ jobs:
           toolchain: stable
           components: llvm-tools-preview
           rust-src-dir: src-tauri
+          cache: "true"
+          cache-workspaces: src-tauri
+          cache-key: nightly-macos-validation
+          cache-targets: "true"
 
       - uses: taiki-e/install-action@cargo-llvm-cov
 

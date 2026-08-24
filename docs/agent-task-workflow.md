@@ -40,6 +40,8 @@ Commit only source/docs/script deliverables from the task branch. Do not manuall
 
 CI is the source of truth for routine remote guardrails. It classifies changed paths, keeps docs/release-note-only pushes lightweight, and runs source-impacting push checks on Linux only: Node format/lint/TypeScript/Vite build, uninstrumented Vitest split into `1/2` and `2/2` shards, knip, portable harness tooling checks, and split Rust format/backend guardrails, clippy, build, and test jobs. Routine push CI intentionally omits coverage and macOS runners.
 
+The workflow cache contract is intentionally explicit and narrow. Node jobs use the built-in `actions/setup-node` npm cache keyed by `package-lock.json`; workflows must not cache `node_modules`. Rust/Tauri jobs use the already-adopted Rust toolchain setup action cache for the `src-tauri` workspace, including target artifacts, with routine matrix-specific cache keys and a separate nightly macOS key so warm cache reuse never crosses OS or matrix job boundaries.
+
 Local validation has two change-aware tiers. From the repo root:
 
 ```bash

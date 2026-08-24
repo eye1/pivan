@@ -74,6 +74,8 @@ Detailed boundaries and file tables live in [`agent-codebase-guide.md`](agent-co
 
 Routine push CI is Linux-only: path classification keeps docs/release-note-only pushes lightweight, while source-impacting pushes run Node format/lint/TypeScript/Vite build, uninstrumented Vitest, knip, portable harness tooling checks, and split Rust format/backend guardrails, clippy, build, and test jobs on Ubuntu. Per-push CI intentionally does not run coverage or macOS runners.
 
+Routine and nightly workflows keep dependency caches conservative: `actions/setup-node` owns the npm cache from `package-lock.json` without caching `node_modules`, and the existing Rust toolchain setup action owns `src-tauri` Cargo/Tauri caches with OS/toolchain/lockfile-aware keys. Routine Rust matrix jobs add a matrix-id cache discriminator to avoid save contention, while nightly macOS validation uses a separate macOS-only cache key.
+
 The successful-path publication target is one planned feature-branch publication plus one post-merge `main` CI run. Treat that as an ordering discipline, not a validation cap: every real post-push content change must be pushed normally and receive another feature CI run.
 
 For implementation iteration, use focused Vitest/Cargo commands selected for the edited behavior plus the fast change-aware profile when useful:
