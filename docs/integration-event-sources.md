@@ -45,19 +45,19 @@ Pi session naming follows the RPC state contract: `set_session_name` persists a 
 | `pi-rpc:file-editing`                                                            | `tool_execution_start` for `edit` / `write`          | Sets cockpit `editingNowPath` for the numeric Pi RPC cockpit session.                                                                                                                                                                                                 |
 | `pi-rpc:file-edited`                                                             | `tool_execution_end` for successful `edit` / `write` | Records deterministic before/after diff models plus hunk metadata, refreshes touched open tabs, and rereads matching task artifacts for the exact originating cockpit session.                                                                                        |
 
-### Pi 0.84.2 RPC conformance matrix
+### Pi 0.84.4 RPC conformance matrix
 
-Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 0.84.2. GUI RPC sessions execute that bundle with an external Node.js runtime; Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
+Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 0.84.4. GUI RPC sessions execute that bundle with an external Node.js runtime; Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
 
 | Pi RPC event family | Pivan behavior |
 | ------------------- | -------------- |
 | `agent_start`, `turn_start` | Mark the session/run active and clear stale idle assumptions without dispatching UI intent. |
 | `agent_end`, `turn_end`, `message_end` | Non-terminal boundaries. They may refresh stats or record progress, but they do not set Idle or run turn-done git sync. |
 | `agent_settled` | The normal terminal boundary. Emits `pi-rpc:done`, performs one Idle settlement, stats/state refresh, and turn-done git sync. |
-| `message_update` | Text/thinking deltas and tool-call argument deltas stream through bounded existing projections. Pi 0.84.2 may include top-level cumulative `usage`; current Pivan projections treat it as non-terminal metadata and keep transcript assembly driven by `assistantMessageEvent`. `message_start` and metadata-only transcript events are explicit no-ops until authoritative message refresh/assembly owns richer projection. |
+| `message_update` | Text/thinking deltas and tool-call argument deltas stream through bounded existing projections. Pi 0.84.4 may include top-level cumulative `usage`; current Pivan projections treat it as non-terminal metadata and keep transcript assembly driven by `assistantMessageEvent`. `message_start` and metadata-only transcript events are explicit no-ops until authoritative message refresh/assembly owns richer projection. |
 | `tool_execution_start`, `tool_execution_update`, `tool_execution_end` | Tool start records authoritative name/args and edit/write preimage routing; accumulated `partialResult` replaces the live tool-output preview; final result/diff authority comes from `tool_execution_end` and remains non-terminal even when `isError` is true. |
 | `bash_execution_update` | Routed through the same bounded live tool-output projection for direct-bash transport coverage. |
-| `queue_update`, automatic retry, summarization retry, extension diagnostics | Stored as bounded status/progress facts and keep the run active. Queue status stores counts, not queued prompt bodies. |
+| `queue_update`, automatic retry, summarization retry, extension diagnostics | Stored as bounded status/progress facts and keep the run active. Queue status stores counts, not queued prompt bodies. Pi 0.84.4's `ui_prompt_start` / `ui_prompt_end` prompt-state events are covered by the same non-terminal progress handling unless a future Pivan-owned surface consumes them directly. |
 | `compaction_start`, `compaction_end` | Compaction status is visible. End events clear the compacting subphase but await settlement unless they carry an explicit error/abort. |
 | Extension UI requests | `select`, `confirm`, `input`, and `editor` remain interactive question events. Fire-and-forget extension UI methods are intentional no-ops unless Pivan has a durable surface owner. |
 | `response` | Preserves `id`, `command`, `success`, `data`, and `error` for correlated diagnostics. `get_available_thinking_levels` is consumed only as selected-model capability data and never overwrites Pi's effective current thinking level. `get_state` uses `isStreaming`, `isCompacting`, and `pendingMessageCount` as active liveness facts. |
