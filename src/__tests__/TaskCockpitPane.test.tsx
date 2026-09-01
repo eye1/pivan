@@ -27,7 +27,18 @@ const readWorkspaceFileMock = vi.hoisted(() => vi.fn(async (path: string) => `di
 const readWorkspaceAssetDataUrlMock = vi.hoisted(() =>
   vi.fn(async () => "data:image/png;base64,abc"),
 );
+const readWorkspaceDirectoryMock = vi.hoisted(() => vi.fn(async () => []));
 const openPiSessionMock = vi.hoisted(() => vi.fn(() => "pi-session-optimization"));
+const gitServiceMocks = vi.hoisted(() => ({
+  listAllGitChanges: vi.fn(async () => []),
+  readGitHeadFile: vi.fn(async (path: string) => `head:${path}`),
+  readGitWorkingTreeFile: vi.fn(async (path: string) => `worktree:${path}`),
+  commitAndPushAll: vi.fn(async () => "committed"),
+  commitAndPushSelected: vi.fn(async () => "committed selected"),
+  syncWorkspaceOnPiStart: vi.fn(async () => "up to date"),
+  syncWorkspaceOnPiTurnDone: vi.fn(async () => "synced"),
+  syncWorkspaceHarnessChanges: vi.fn(async () => "synced"),
+}));
 
 // Mock Tauri shell opener
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -38,7 +49,21 @@ vi.mock("../services/workspace", () => ({
   readWorkspaceFile: readWorkspaceFileMock,
   readWorkspaceAssetDataUrl: readWorkspaceAssetDataUrlMock,
   writeWorkspaceFile: vi.fn(async () => undefined),
+  readWorkspaceDirectory: readWorkspaceDirectoryMock,
   openWorkspacePathInDefaultApp: vi.fn(async () => undefined),
+}));
+
+vi.mock("../services/git", () => ({
+  listAllGitChanges: () => gitServiceMocks.listAllGitChanges(),
+  readGitHeadFile: (path: string) => gitServiceMocks.readGitHeadFile(path),
+  readGitWorkingTreeFile: (path: string) => gitServiceMocks.readGitWorkingTreeFile(path),
+  commitAndPushAll: (path: string, message?: string) =>
+    gitServiceMocks.commitAndPushAll(path, message),
+  commitAndPushSelected: (path: string, selectedPaths: string[], message: string) =>
+    gitServiceMocks.commitAndPushSelected(path, selectedPaths, message),
+  syncWorkspaceOnPiStart: () => gitServiceMocks.syncWorkspaceOnPiStart(),
+  syncWorkspaceOnPiTurnDone: (paths: string[]) => gitServiceMocks.syncWorkspaceOnPiTurnDone(paths),
+  syncWorkspaceHarnessChanges: () => gitServiceMocks.syncWorkspaceHarnessChanges(),
 }));
 
 // Mock shared components
@@ -287,6 +312,17 @@ beforeEach(() => {
   vi.clearAllMocks();
   readWorkspaceFileMock.mockImplementation(async (path: string) => `disk:${path}`);
   readWorkspaceAssetDataUrlMock.mockResolvedValue("data:image/png;base64,abc");
+  readWorkspaceDirectoryMock.mockResolvedValue([]);
+  gitServiceMocks.listAllGitChanges.mockResolvedValue([]);
+  gitServiceMocks.readGitHeadFile.mockImplementation(async (path: string) => `head:${path}`);
+  gitServiceMocks.readGitWorkingTreeFile.mockImplementation(
+    async (path: string) => `worktree:${path}`,
+  );
+  gitServiceMocks.commitAndPushAll.mockResolvedValue("committed");
+  gitServiceMocks.commitAndPushSelected.mockResolvedValue("committed selected");
+  gitServiceMocks.syncWorkspaceOnPiStart.mockResolvedValue("up to date");
+  gitServiceMocks.syncWorkspaceOnPiTurnDone.mockResolvedValue("synced");
+  gitServiceMocks.syncWorkspaceHarnessChanges.mockResolvedValue("synced");
   openPiSessionMock.mockReturnValue("pi-session-optimization");
 });
 
@@ -371,7 +407,7 @@ describe("TaskCockpitPane — smoke", () => {
     expect(screen.queryByRole("button", { name: /Review/i })).toBeNull();
   });
 
-  it("renders task-associated git state separately from the Diff tab and opens read-only git diffs", () => {
+  it("renders task-associated git state as a split tab and selects diffs inline", async () => {
     const task = makeTaskSummary({
       id: "T347",
       slug: "cockpit-details-tab-kanban-reuse",
@@ -379,6 +415,79 @@ describe("TaskCockpitPane — smoke", () => {
       kanban: kanbanMetadata(),
     });
     const { store } = renderCockpit({
+      workspace: {
+        summary: makePivanWorkspaceWithTasks([task]),
+        directoryEntries: {},
+        loadingDirectories: [],
+        expandedPaths: [],
+        projectSelectedPath: null,
+      },
+      harness: { liveCockpitSessionId: 1 },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: task.path,
+            cockpitChecklistPath: `${task.path}/checklist.md`,
+            cockpitChecklistContent: "# Test Checklist",
+            cockpitTracePath: `${task.path}/trace.md`,
+            cockpitTraceContent: "# Test Trace",
+            cockpitPlanPath: `${task.path}/plan.md`,
+            cockpitPlanContent: "# Test Plan",
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      tabs: {
+        activeTabId: "live-cockpit",
+      },
+      git: {
+        allReposGitStatus: [makeGitRepoStatus()],
+        selectedDiffPath: null,
+        diffOriginalContent: null,
+        diffModifiedContent: null,
+        diffNotice: null,
+        isLoadingDiff: false,
+      },
+      uiPrefs: { activeCockpitRailPanel: "git", cockpitVisible: true },
+    });
+
+    const gitTab = screen.getByRole("button", { name: /Git\s*2/i });
+    expect(gitTab).toBeTruthy();
+    expect(
+      document.querySelector(".task-cockpit-git-state-tab.task-cockpit-split-tab"),
+    ).toBeTruthy();
+    expect(screen.getByText(/2 git changed files across 1 matched task root/i)).toBeTruthy();
+    expect(screen.getByText(/Pick a changed file/i)).toBeTruthy();
+    expect(screen.getByText(/Read-only/i)).toBeTruthy();
+    expect(screen.queryByLabelText(/Commit actions/i)).toBeNull();
+
+    const selectedPath =
+      "/worktrees/repohub-gui/e0007-t347-cockpit-details-tab-kanban-reuse/src/App.tsx";
+    fireEvent.click(screen.getAllByRole("button", { name: /App\.tsx/i })[0]);
+
+    await waitFor(() => expect(gitServiceMocks.readGitHeadFile).toHaveBeenCalledWith(selectedPath));
+
+    const state = store.getState();
+    expect(state.git.selectedDiffPath).toBe(selectedPath);
+    expect(state.git.diffOriginalContent).toBe(`head:${selectedPath}`);
+    expect(state.git.diffModifiedContent).toBe(`worktree:${selectedPath}`);
+    expect(state.tabs.activeTabId).toBe("live-cockpit");
+    expect(Object.keys(state.tabs.byId).some((tabId) => tabId.startsWith("git-diff:"))).toBe(false);
+    expect(screen.getByTestId("cockpit-git-read-only-diff-viewer")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Reveal src\/App\.tsx in file tree/i }));
+    await waitFor(() => expect(store.getState().workspace.projectSelectedPath).toBe(selectedPath));
+  });
+
+  it("treats an unrelated globally selected git diff path as no Cockpit Git selection", () => {
+    const task = makeTaskSummary({
+      id: "T347",
+      slug: "cockpit-details-tab-kanban-reuse",
+      path: "/ws/epics/E0007/T347-cockpit-details-tab-kanban-reuse",
+      kanban: kanbanMetadata(),
+    });
+    renderCockpit({
       workspace: {
         summary: makePivanWorkspaceWithTasks([task]),
       },
@@ -400,25 +509,18 @@ describe("TaskCockpitPane — smoke", () => {
       },
       git: {
         allReposGitStatus: [makeGitRepoStatus()],
+        selectedDiffPath: "/other/repo/src/Outside.ts",
+        diffOriginalContent: "outside before",
+        diffModifiedContent: "outside after",
+        diffNotice: null,
+        isLoadingDiff: false,
       },
       uiPrefs: { activeCockpitRailPanel: "git" },
     });
 
-    const gitTab = screen.getByRole("button", { name: /Git\s*2/i });
-    expect(gitTab).toBeTruthy();
-    expect(screen.getByText(/2 git changed files across 1 matched task root/i)).toBeTruthy();
-    expect(screen.getByText(/Read-only/i)).toBeTruthy();
-    expect(screen.queryByLabelText(/Commit actions/i)).toBeNull();
-
-    fireEvent.click(screen.getAllByRole("button", { name: /App\.tsx/i })[0]);
-
-    const state = store.getState();
-    expect(state.git.selectedDiffPath).toBe(
-      "/worktrees/repohub-gui/e0007-t347-cockpit-details-tab-kanban-reuse/src/App.tsx",
-    );
-    expect(state.tabs.activeTabId).toBe(
-      "git-diff:/worktrees/repohub-gui/e0007-t347-cockpit-details-tab-kanban-reuse/src/App.tsx",
-    );
+    expect(screen.getByText(/Pick a changed file/i)).toBeTruthy();
+    expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
+    expect(document.querySelector(".diff-file-row.active")).toBeNull();
   });
 
   it("renders the sidebar section labels", () => {

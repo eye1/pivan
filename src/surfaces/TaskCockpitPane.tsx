@@ -42,7 +42,7 @@ import {
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
 import { gitDiffPathSelected } from "../store/slices/gitSlice";
-import { agentDiffTabOpened, gitDiffTabOpened } from "../store/slices/tabsSlice";
+import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { GitChangedFile, TaskSummary } from "../types";
 import { findTaskForPath } from "../parsers";
 import { countSessionFileEdits } from "../lib/cockpit";
@@ -63,6 +63,10 @@ import {
   selectAllReposGitStatus,
   selectIsLoadingAllReposGitStatus,
   selectSelectedDiffPath,
+  selectDiffOriginalContent,
+  selectDiffModifiedContent,
+  selectIsLoadingDiff,
+  selectDiffNotice,
 } from "../store/selectors/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../store/selectors/ciMonitorSelectors";
 import {
@@ -92,6 +96,8 @@ import {
   type CockpitTabId,
 } from "../lib/taskCockpitShell";
 import { buildTaskGitStateView } from "../lib/taskGitState";
+import { loadDiff } from "../store/thunks/gitThunks";
+import { selectVisibleTabs } from "../store/selectors/tabsSelectors";
 
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
@@ -105,6 +111,11 @@ export function TaskCockpitPane() {
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
   const isLoadingAllReposGitStatus = useAppSelector(selectIsLoadingAllReposGitStatus);
   const selectedGitDiffPath = useAppSelector(selectSelectedDiffPath);
+  const diffOriginalContent = useAppSelector(selectDiffOriginalContent);
+  const diffModifiedContent = useAppSelector(selectDiffModifiedContent);
+  const diffNotice = useAppSelector(selectDiffNotice);
+  const isLoadingDiff = useAppSelector(selectIsLoadingDiff);
+  const visibleTabs = useAppSelector(selectVisibleTabs);
   const liveCockpitSessionIds = useAppSelector(selectActivePiRpcCockpitSessionIds);
   const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
   const defaultQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
@@ -227,6 +238,14 @@ export function TaskCockpitPane() {
       ),
     [allReposGitStatus, cockpitKanbanCard?.task.kanban, isLoadingAllReposGitStatus],
   );
+  const cockpitGitSelectedDiffPath = useMemo(() => {
+    if (!selectedGitDiffPath) return null;
+    return taskGitStateView.repos.some((repo) =>
+      repo.files.some((file) => file.path === selectedGitDiffPath),
+    )
+      ? selectedGitDiffPath
+      : null;
+  }, [selectedGitDiffPath, taskGitStateView.repos]);
   const aiSessionContext = useMemo(
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
@@ -336,7 +355,7 @@ export function TaskCockpitPane() {
 
   function openGitDiff(file: GitChangedFile) {
     dispatch(gitDiffPathSelected(file.path));
-    dispatch(gitDiffTabOpened({ path: file.path }));
+    void dispatch(loadDiff({ path: file.path, openTabs: visibleTabs }));
   }
 
   async function startDetailsDispatcher(
@@ -547,7 +566,11 @@ export function TaskCockpitPane() {
         return (
           <TaskCockpitGitStateTab
             view={taskGitStateView}
-            selectedDiffPath={selectedGitDiffPath}
+            selectedDiffPath={cockpitGitSelectedDiffPath}
+            diffOriginalContent={diffOriginalContent}
+            diffModifiedContent={diffModifiedContent}
+            diffNotice={diffNotice}
+            isLoadingDiff={isLoadingDiff}
             onOpenDiff={openGitDiff}
             onRevealFile={(file) => dispatch(revealFileInProjectBrowser({ filePath: file.path }))}
           />

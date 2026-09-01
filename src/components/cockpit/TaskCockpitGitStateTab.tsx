@@ -3,6 +3,7 @@ import { DiffRepoGroup } from "../DiffRepoGroup";
 import type { GitChangedFile } from "../../types";
 import type { TaskGitStateView } from "../../lib/taskGitState";
 import { EmptyState } from "../../sharedComponents";
+import { TaskCockpitGitDiffPreviewPane } from "./TaskCockpitGitDiffPreviewPane";
 
 function formatAheadBehind(aheadBy: number | null, behindBy: number | null) {
   const parts: string[] = [];
@@ -49,11 +50,19 @@ function emptyStateFor(view: TaskGitStateView) {
 export function TaskCockpitGitStateTab({
   view,
   selectedDiffPath,
+  diffOriginalContent,
+  diffModifiedContent,
+  diffNotice,
+  isLoadingDiff,
   onOpenDiff,
   onRevealFile,
 }: {
   view: TaskGitStateView;
   selectedDiffPath: string | null;
+  diffOriginalContent: string | null;
+  diffModifiedContent: string | null;
+  diffNotice: string | null;
+  isLoadingDiff: boolean;
   onOpenDiff: (file: GitChangedFile) => void;
   onRevealFile: (file: GitChangedFile) => void;
 }) {
@@ -68,57 +77,77 @@ export function TaskCockpitGitStateTab({
       })),
     [view.repos],
   );
+  const selectedFile = useMemo(
+    () =>
+      selectedDiffPath
+        ? (view.repos
+            .flatMap((repo) => repo.files)
+            .find((file) => file.path === selectedDiffPath) ?? null)
+        : null,
+    [selectedDiffPath, view.repos],
+  );
 
   if (emptyState) {
     return <EmptyState title={emptyState.title} body={emptyState.body} />;
   }
 
   return (
-    <section className="task-cockpit-git-state-tab" aria-label="Task Git State">
-      <div className="task-cockpit-git-state-summary">
-        <div>
-          <div className="cockpit-section-label">Task git state</div>
-          <p>
-            {view.changedFileCount} git changed {view.changedFileCount === 1 ? "file" : "files"}
-            {" across "}
-            {view.repos.length} matched task {view.repos.length === 1 ? "root" : "roots"}.
-          </p>
-        </div>
-        <span className="task-cockpit-git-readonly-chip">Read-only</span>
-      </div>
-
-      <div className="task-cockpit-git-root-summary" aria-label="Matched git roots">
-        {matchedRootSummary.map((repo) => (
-          <div key={repo.root} className="task-cockpit-git-root-row">
-            <strong>{repo.label}</strong>
-            <span>{repo.metadata}</span>
+    <div className="task-cockpit-split-tab task-cockpit-git-state-tab" aria-label="Task Git State">
+      <section className="task-cockpit-column task-cockpit-git-list-column">
+        <div className="task-cockpit-git-state-summary">
+          <div>
+            <div className="cockpit-section-label">Task git state</div>
+            <p>
+              {view.changedFileCount} git changed {view.changedFileCount === 1 ? "file" : "files"}
+              {" across "}
+              {view.repos.length} matched task {view.repos.length === 1 ? "root" : "roots"}.
+            </p>
           </div>
-        ))}
-      </div>
+          <span className="task-cockpit-git-readonly-chip">Read-only</span>
+        </div>
 
-      <div className="task-cockpit-git-repos">
-        {view.repos.map((repo) => (
-          <DiffRepoGroup
-            key={repo.repoRoot}
-            label={repo.displayName}
-            repoStatus={repo}
-            selectedDiffPath={selectedDiffPath}
-            isExpanded={!collapsedRoots.has(repo.repoRoot)}
-            showCommitAction={false}
-            onToggleExpanded={() => {
-              setCollapsedRoots((prev) => {
-                const next = new Set(prev);
-                if (next.has(repo.repoRoot)) next.delete(repo.repoRoot);
-                else next.add(repo.repoRoot);
-                return next;
-              });
-            }}
-            onOpenDiff={onOpenDiff}
-            onRevealFile={onRevealFile}
-            onCommitAndPush={async () => "Task Cockpit Git State is read-only."}
-          />
-        ))}
-      </div>
-    </section>
+        <div className="task-cockpit-git-root-summary" aria-label="Matched git roots">
+          {matchedRootSummary.map((repo) => (
+            <div key={repo.root} className="task-cockpit-git-root-row">
+              <strong>{repo.label}</strong>
+              <span>{repo.metadata}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="task-cockpit-git-repos">
+          {view.repos.map((repo) => (
+            <DiffRepoGroup
+              key={repo.repoRoot}
+              label={repo.displayName}
+              repoStatus={repo}
+              selectedDiffPath={selectedDiffPath}
+              isExpanded={!collapsedRoots.has(repo.repoRoot)}
+              showCommitAction={false}
+              onToggleExpanded={() => {
+                setCollapsedRoots((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(repo.repoRoot)) next.delete(repo.repoRoot);
+                  else next.add(repo.repoRoot);
+                  return next;
+                });
+              }}
+              onOpenDiff={onOpenDiff}
+              onRevealFile={onRevealFile}
+              onCommitAndPush={async () => "Task Cockpit Git State is read-only."}
+            />
+          ))}
+        </div>
+      </section>
+      <section className="task-cockpit-column task-cockpit-git-diff-column">
+        <TaskCockpitGitDiffPreviewPane
+          selectedFile={selectedFile}
+          originalContent={diffOriginalContent}
+          modifiedContent={diffModifiedContent}
+          diffNotice={diffNotice}
+          isLoadingDiff={isLoadingDiff}
+        />
+      </section>
+    </div>
   );
 }

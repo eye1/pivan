@@ -612,11 +612,13 @@
 .task-cockpit-git-state-tab {
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow: auto;
   padding: 2px;
+}
+
+.task-cockpit-git-list-column,
+.task-cockpit-git-diff-column {
+  min-height: 0;
+  overflow: hidden;
 }
 
 .task-cockpit-git-state-summary,
@@ -654,6 +656,31 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.task-cockpit-git-repos {
+  min-height: 0;
+  overflow: auto;
+}
+
+.task-cockpit-git-diff-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #393b40;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #26282c;
+}
+
+.task-cockpit-git-diff-notice {
+  flex-shrink: 0;
+  border-bottom: 1px solid #393b40;
+  padding: 8px 10px;
+  color: var(--text-soft);
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 11px;
 }
 
 .task-cockpit-general-stack {
