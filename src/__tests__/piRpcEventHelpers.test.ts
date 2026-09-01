@@ -3,7 +3,10 @@ import { mergeCommands, type CommandEntry } from "../lib/pi";
 import { rememberToolInfo, takeToolInfo } from "../lib/piRpcToolMetadata";
 import { handlePiRpcResponse } from "../hooks/piRpcResponseHandlers";
 import { createPiRpcEventRouter } from "../hooks/piRpcEventRouter";
-import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
+import {
+  processGuidedTaskCreationEvidence,
+  processPiRpcFileEdited,
+} from "../store/thunks/harnessThunks";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { sessionConnected, textReceived, turnRunning } from "../store/slices/piRpcSlice";
 import { agentBusy } from "../store/slices/harnessSlice";
@@ -193,6 +196,72 @@ describe("Pi RPC event routing helpers", () => {
 });
 
 describe("Pi RPC event router", () => {
+  it("keeps create-task-stub command metadata through sparse tool output updates", () => {
+    vi.mocked(processGuidedTaskCreationEvidence).mockClear();
+    const dispatch = vi.fn();
+    const router = createPiRpcEventRouter({
+      sessionId: "guided-create-task-20260901-101400Z",
+      cockpitSessionId: 12,
+      workspaceRoot: "/workspace",
+      isCancelled: () => false,
+      pendingPromptPreviewRef: { current: null },
+      dispatch: dispatch as never,
+      setters: makeSetters(),
+      runGitSync: vi.fn(),
+      setRpcCommands: vi.fn(),
+      setWorkspaceCommands: vi.fn(),
+      state: {
+        turnActiveRef: { current: false },
+        turnIdleSettledRef: { current: false },
+        pendingKanbanCostRefreshRef: { current: false },
+        toolInfoMap: new Map(),
+        seenFileEditedRecordIds: new Set(),
+        getCompactionActive: () => false,
+        setCompactionActive: vi.fn(),
+      },
+    });
+    const toolInput = {
+      command:
+        'pivan-harness create-task-stub epics/E0005-pivan cockpit-metadata-retention --title "Cockpit metadata retention" --json',
+    };
+    const resultContent = JSON.stringify({
+      task_id: "T842",
+      task_dir: "/workspace/epics/E0005-pivan/T842-cockpit-task-git-state-tab",
+      version: null,
+      version_dir: "/workspace/epics/E0005-pivan/T842-cockpit-task-git-state-tab",
+      commit: "a".repeat(40),
+      push_status: "pushed",
+    });
+
+    router.handleToolUse({
+      sessionId: "guided-create-task-20260901-101400Z",
+      id: "tool-bash",
+      name: "functions.bash",
+      input: toolInput,
+    });
+    router.handleToolOutputUpdate({
+      sessionId: "guided-create-task-20260901-101400Z",
+      toolUseId: "tool-bash",
+      partialResult: { content: [{ type: "text", text: "creating task..." }] },
+    });
+    router.handleToolResult({
+      sessionId: "guided-create-task-20260901-101400Z",
+      cockpitSessionId: 12,
+      toolUseId: "tool-bash",
+      content: resultContent,
+      isError: false,
+    });
+
+    expect(processGuidedTaskCreationEvidence).toHaveBeenCalledWith({
+      sessionId: 12,
+      rpcSessionId: "guided-create-task-20260901-101400Z",
+      toolName: "functions.bash",
+      toolInput,
+      resultContent,
+      isError: false,
+    });
+  });
+
   it("routes backend-scoped file edits before the local cockpit tab id prop is hydrated", () => {
     const dispatch = vi.fn();
     const router = createPiRpcEventRouter({
@@ -307,6 +376,30 @@ describe("Pi RPC event router", () => {
 });
 
 describe("Pi RPC tool metadata helpers", () => {
+  it("preserves bash command metadata across sparse partial-output updates", () => {
+    const toolInfoById = new Map<string, { name: string; input: unknown; filePath?: string }>();
+    const commandInput = {
+      command:
+        'pivan-harness create-task-stub epics/E0005-pivan cockpit-metadata-retention --title "Cockpit metadata retention" --json',
+    };
+
+    rememberToolInfo(toolInfoById, {
+      id: "tool-bash",
+      name: "bash",
+      input: commandInput,
+    });
+    rememberToolInfo(toolInfoById, {
+      id: "tool-bash",
+      name: "tool",
+      input: undefined,
+    });
+
+    expect(takeToolInfo(toolInfoById, "tool-bash")).toEqual({
+      name: "bash",
+      input: commandInput,
+    });
+  });
+
   it("keeps interleaved tool metadata keyed by tool-use id", () => {
     const toolInfoById = new Map<string, { name: string; input: unknown; filePath?: string }>();
 

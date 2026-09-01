@@ -609,6 +609,53 @@
   grid-column: span 2;
 }
 
+.task-cockpit-git-state-tab {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+  padding: 2px;
+}
+
+.task-cockpit-git-state-summary,
+.task-cockpit-git-root-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #393b40;
+  border-radius: 12px;
+  background: #26282c;
+}
+
+.task-cockpit-git-state-summary p,
+.task-cockpit-git-root-row span {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.task-cockpit-git-readonly-chip {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-soft);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.task-cockpit-git-root-summary,
+.task-cockpit-git-repos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .task-cockpit-general-stack {
   flex: 1;
   min-height: 0;
