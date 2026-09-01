@@ -21,6 +21,25 @@ export type PiRpcShellContext = {
   repoPath?: string | null;
 };
 
+export type PiRpcTempImageAttachment = {
+  id: string;
+  name: string | null;
+  mimeType: string;
+  byteSize: number;
+  tempPath: string;
+};
+
+export type PiRpcCreateTempImageAttachmentRequest = {
+  name?: string | null;
+  mimeType: string;
+  dataBase64: string;
+};
+
+export type PiRpcImageAttachmentRef = {
+  tempPath: string;
+  mimeType: string;
+};
+
 export function piRpcStartSession(
   sessionId: string,
   sessionPrompt?: string,
@@ -64,8 +83,26 @@ export function piRpcListSessionsSnapshot(): Promise<{ sessions: PiResumeSession
   return invoke<{ sessions: PiResumeSessionSummary[] }>("pi_rpc_list_sessions_snapshot");
 }
 
-export function piRpcSendInput(sessionId: string, message: string): Promise<void> {
-  return invoke<void>("pi_rpc_send_input", { sessionId, message });
+export function piRpcCreateTempImageAttachment(
+  attachment: PiRpcCreateTempImageAttachmentRequest,
+): Promise<PiRpcTempImageAttachment> {
+  return invoke<PiRpcTempImageAttachment>("pi_rpc_create_temp_image_attachment", attachment);
+}
+
+export function piRpcDeleteTempImageAttachment(tempPath: string): Promise<boolean> {
+  return invoke<boolean>("pi_rpc_delete_temp_image_attachment", { tempPath });
+}
+
+export function piRpcSendInput(
+  sessionId: string,
+  message: string,
+  images?: readonly PiRpcImageAttachmentRef[],
+): Promise<void> {
+  return invoke<void>("pi_rpc_send_input", {
+    sessionId,
+    message,
+    images: images && images.length > 0 ? images : null,
+  });
 }
 
 export function piRpcSendAnswer(

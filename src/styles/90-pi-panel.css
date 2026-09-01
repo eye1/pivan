@@ -1196,8 +1196,72 @@
   position: relative;
 }
 
-.pi-input-textarea {
+.pi-input-stack {
+  display: flex;
   flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pi-pending-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pi-pending-attachment {
+  display: flex;
+  align-items: center;
+  max-width: min(360px, 100%);
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.pi-pending-attachment-preview {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--bg-panel-strong);
+}
+
+.pi-pending-attachment-details {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.pi-pending-attachment-name,
+.pi-pending-attachment-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi-pending-attachment-name {
+  color: var(--text-main);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pi-pending-attachment-meta {
+  color: var(--text-dim);
+  font-size: 10px;
+}
+
+.pi-pending-attachment-remove {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.pi-input-textarea {
+  width: 100%;
   min-height: 32px;
   padding: 6px 8px;
   border-radius: 8px;

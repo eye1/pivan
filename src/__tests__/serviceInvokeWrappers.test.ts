@@ -39,6 +39,8 @@ import {
   piRpcBuildKanbanSessionPath,
   piRpcGetAvailableModelsSnapshot,
   piRpcGetSettingsSnapshot,
+  piRpcCreateTempImageAttachment,
+  piRpcDeleteTempImageAttachment,
   piRpcSendInput,
   piRpcSendAnswer,
   piRpcSendAbort,
@@ -288,6 +290,14 @@ describe("service invoke wrappers", () => {
     mockInvoke.mockResolvedValueOnce("/sessions/kanban.jsonl");
     mockInvoke.mockResolvedValueOnce({ models: [{ provider: "openai", id: "gpt-5" }] });
     mockInvoke.mockResolvedValueOnce({ settings: { thinkingLevels: ["low", "high"] } });
+    mockInvoke.mockResolvedValueOnce({
+      id: "img-1",
+      name: "clip.png",
+      mimeType: "image/png",
+      byteSize: 12,
+      tempPath: "/tmp/pivan/clip.png",
+    });
+    mockInvoke.mockResolvedValueOnce(true);
     mockInvoke.mockResolvedValueOnce(undefined);
     mockInvoke.mockResolvedValueOnce(undefined);
     mockInvoke.mockResolvedValueOnce(undefined);
@@ -304,7 +314,25 @@ describe("service invoke wrappers", () => {
     await expect(piRpcGetSettingsSnapshot()).resolves.toEqual({
       settings: { thinkingLevels: ["low", "high"] },
     });
-    await expect(piRpcSendInput("sid-1", "message")).resolves.toBeUndefined();
+    await expect(
+      piRpcCreateTempImageAttachment({
+        name: "clip.png",
+        mimeType: "image/png",
+        dataBase64: "aW1n",
+      }),
+    ).resolves.toEqual({
+      id: "img-1",
+      name: "clip.png",
+      mimeType: "image/png",
+      byteSize: 12,
+      tempPath: "/tmp/pivan/clip.png",
+    });
+    await expect(piRpcDeleteTempImageAttachment("/tmp/pivan/clip.png")).resolves.toBe(true);
+    await expect(
+      piRpcSendInput("sid-1", "message", [
+        { tempPath: "/tmp/pivan/clip.png", mimeType: "image/png" },
+      ]),
+    ).resolves.toBeUndefined();
     await expect(piRpcSendAnswer("sid-1", "q-1", "yes")).resolves.toBeUndefined();
     await expect(piRpcSendAbort("sid-1")).resolves.toBeUndefined();
     await expect(piRpcSendRaw("sid-1", '{"type":"get_state"}')).resolves.toBeUndefined();
@@ -323,21 +351,30 @@ describe("service invoke wrappers", () => {
     });
     expect(mockInvoke).toHaveBeenNthCalledWith(3, "pi_rpc_get_available_models_snapshot");
     expect(mockInvoke).toHaveBeenNthCalledWith(4, "pi_rpc_get_settings_snapshot");
-    expect(mockInvoke).toHaveBeenNthCalledWith(5, "pi_rpc_send_input", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(5, "pi_rpc_create_temp_image_attachment", {
+      name: "clip.png",
+      mimeType: "image/png",
+      dataBase64: "aW1n",
+    });
+    expect(mockInvoke).toHaveBeenNthCalledWith(6, "pi_rpc_delete_temp_image_attachment", {
+      tempPath: "/tmp/pivan/clip.png",
+    });
+    expect(mockInvoke).toHaveBeenNthCalledWith(7, "pi_rpc_send_input", {
       sessionId: "sid-1",
       message: "message",
+      images: [{ tempPath: "/tmp/pivan/clip.png", mimeType: "image/png" }],
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(6, "pi_rpc_send_answer", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(8, "pi_rpc_send_answer", {
       sessionId: "sid-1",
       questionId: "q-1",
       value: "yes",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(7, "pi_rpc_send_abort", { sessionId: "sid-1" });
-    expect(mockInvoke).toHaveBeenNthCalledWith(8, "pi_rpc_send_raw", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(9, "pi_rpc_send_abort", { sessionId: "sid-1" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(10, "pi_rpc_send_raw", {
       sessionId: "sid-1",
       json: '{"type":"get_state"}',
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(9, "pi_rpc_close_session", { sessionId: "sid-1" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(11, "pi_rpc_close_session", { sessionId: "sid-1" });
   });
 
   it("updates pi-rpc shell context with allowlisted session facts", async () => {

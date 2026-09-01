@@ -861,16 +861,32 @@ fn pi_rpc_list_sessions_snapshot() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
+fn pi_rpc_create_temp_image_attachment(
+    name: Option<String>,
+    mime_type: String,
+    data_base64: String,
+) -> Result<pi_rpc_ops::PiRpcTempImageAttachment, String> {
+    pi_rpc_ops::create_temp_image_attachment(name, mime_type, data_base64)
+}
+
+#[tauri::command]
+fn pi_rpc_delete_temp_image_attachment(temp_path: String) -> Result<bool, String> {
+    pi_rpc_ops::delete_temp_image_attachment(&temp_path)
+}
+
+#[tauri::command]
 fn pi_rpc_send_input(
     session_id: String,
     message: String,
+    images: Option<Vec<pi_rpc_ops::PiRpcPromptImageInput>>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
     let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
     let handle = sessions
         .get_mut(&session_id)
         .ok_or_else(|| format!("Session {session_id} not found"))?;
-    handle.send_prompt(&message)
+    let images = images.unwrap_or_default();
+    handle.send_prompt(&message, &images)
 }
 
 #[tauri::command]
@@ -1147,6 +1163,8 @@ pub fn run() {
             pi_rpc_get_available_models_snapshot,
             pi_rpc_get_settings_snapshot,
             pi_rpc_list_sessions_snapshot,
+            pi_rpc_create_temp_image_attachment,
+            pi_rpc_delete_temp_image_attachment,
             pi_rpc_send_input,
             pi_rpc_send_answer,
             pi_rpc_send_abort,
@@ -1266,8 +1284,9 @@ fn log_metric(msg: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pi_rpc_ops::PiRpcSessionHandle;
+    use crate::pi_rpc_ops::{PiRpcPromptImageInput, PiRpcSessionHandle};
     use crate::test_support::{env_guard, HomeGuard};
+    use base64::Engine;
     use std::ffi::OsString;
     use std::path::PathBuf;
     use std::process::{Child, Stdio};
@@ -1401,6 +1420,23 @@ mod tests {
         pi_rpc_send_input(
             "s1".to_string(),
             "hello".to_string(),
+            None,
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+        let attachment = pi_rpc_ops::create_temp_image_attachment(
+            Some("clip.png".to_string()),
+            "image/png".to_string(),
+            base64::engine::general_purpose::STANDARD.encode(b"image-bytes"),
+        )
+        .unwrap();
+        pi_rpc_send_input(
+            "s1".to_string(),
+            "".to_string(),
+            Some(vec![PiRpcPromptImageInput {
+                temp_path: attachment.temp_path.clone(),
+                mime_type: attachment.mime_type.clone(),
+            }]),
             app.state::<RpcGlobalState>(),
         )
         .unwrap();
@@ -1429,11 +1465,17 @@ mod tests {
             lines[0],
             serde_json::json!({"type":"prompt","message":"hello"})
         );
+        assert_eq!(lines[1]["type"], "prompt");
+        assert_eq!(lines[1]["message"], "");
+        assert_eq!(lines[1]["images"][0]["type"], "image");
+        assert_eq!(lines[1]["images"][0]["mimeType"], "image/png");
+        assert_eq!(lines[1]["images"][0]["data"], "aW1hZ2UtYnl0ZXM=");
         assert_eq!(
-            lines[1],
+            lines[2],
             serde_json::json!({"type":"extension_ui_response","id":"q1","value":"yes"})
         );
-        assert_eq!(lines[2], serde_json::json!({"type":"abort"}));
+        assert_eq!(lines[3], serde_json::json!({"type":"abort"}));
+        assert!(pi_rpc_ops::delete_temp_image_attachment(&attachment.temp_path).unwrap());
     }
 
     #[test]
@@ -1443,6 +1485,7 @@ mod tests {
         let err = pi_rpc_send_input(
             "missing".to_string(),
             "hello".to_string(),
+            None,
             app.state::<RpcGlobalState>(),
         )
         .unwrap_err();

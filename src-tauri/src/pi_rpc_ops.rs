@@ -1,3 +1,4 @@
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::collections::HashMap;
@@ -5,6 +6,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Runtime};
@@ -15,6 +17,8 @@ use crate::workspace_ops::current_workspace_root;
 
 const MAX_RPC_DIFF_PAYLOAD_BYTES: usize = 200 * 1024;
 const MAX_RESUME_SESSIONS: usize = 30;
+const MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES: usize = 50 * 1024 * 1024;
+static TEMP_IMAGE_ATTACHMENT_COUNTER: AtomicU64 = AtomicU64::new(1);
 const INSTALLED_HARNESS_PYTHON: &str = "/usr/local/share/pivan-harness/python/bin/python3";
 const PIVAN_TOOL_BOUNDARY_GUARD_SOURCE: &str =
     include_str!("../../src/piExtensions/pivanToolBoundaryGuard.ts");
@@ -143,6 +147,157 @@ pub(crate) struct PiRpcShellContextInput {
     pub(crate) repo_path: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PiRpcPromptImageInput {
+    pub(crate) temp_path: String,
+    pub(crate) mime_type: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PiRpcTempImageAttachment {
+    pub(crate) id: String,
+    pub(crate) name: Option<String>,
+    pub(crate) mime_type: String,
+    pub(crate) byte_size: u64,
+    pub(crate) temp_path: String,
+}
+
+fn pi_rpc_temp_image_root() -> PathBuf {
+    std::env::temp_dir().join("pivan-pi-rpc-image-attachments")
+}
+
+fn supported_prompt_image_mime_type(mime_type: &str) -> bool {
+    matches!(
+        mime_type.to_ascii_lowercase().as_str(),
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+    )
+}
+
+fn prompt_image_extension(mime_type: &str) -> &'static str {
+    match mime_type.to_ascii_lowercase().as_str() {
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        _ => "png",
+    }
+}
+
+fn decode_image_base64(data_base64: &str) -> Result<Vec<u8>, String> {
+    let raw = data_base64
+        .split_once(",")
+        .filter(|(prefix, _)| prefix.contains(";base64"))
+        .map(|(_, value)| value)
+        .unwrap_or(data_base64);
+    base64::engine::general_purpose::STANDARD
+        .decode(raw)
+        .map_err(|error| format!("Invalid image attachment data: {error}"))
+}
+
+pub(crate) fn create_temp_image_attachment(
+    name: Option<String>,
+    mime_type: String,
+    data_base64: String,
+) -> Result<PiRpcTempImageAttachment, String> {
+    if !supported_prompt_image_mime_type(&mime_type) {
+        return Err(format!("Unsupported image attachment type: {mime_type}"));
+    }
+    let bytes = decode_image_base64(&data_base64)?;
+    if bytes.is_empty() {
+        return Err("Pasted image attachment is empty".to_string());
+    }
+    if bytes.len() > MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES {
+        return Err(
+            "Pasted image attachment exceeds the 50 MiB temporary storage limit".to_string(),
+        );
+    }
+
+    let root = pi_rpc_temp_image_root();
+    fs::create_dir_all(&root)
+        .map_err(|error| format!("Failed to create Pi image attachment temp directory: {error}"))?;
+    let sequence = TEMP_IMAGE_ATTACHMENT_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let timestamp = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let id = format!("pi-image-{}-{timestamp}-{sequence}", std::process::id());
+    let temp_path = root.join(format!("{}.{}", id, prompt_image_extension(&mime_type)));
+    fs::write(&temp_path, &bytes)
+        .map_err(|error| format!("Failed to write Pi image attachment temp file: {error}"))?;
+
+    Ok(PiRpcTempImageAttachment {
+        id,
+        name: name.and_then(|value| {
+            let trimmed = value.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        }),
+        mime_type,
+        byte_size: bytes.len() as u64,
+        temp_path: temp_path.to_string_lossy().to_string(),
+    })
+}
+
+fn ensure_temp_image_path(path: &Path) -> Result<PathBuf, String> {
+    let root = pi_rpc_temp_image_root();
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|error| format!("Pi image attachment temp directory is unavailable: {error}"))?;
+    let canonical_path = path
+        .canonicalize()
+        .map_err(|error| format!("Pi image attachment temp file is unavailable: {error}"))?;
+    if !canonical_path.starts_with(&canonical_root) {
+        return Err(
+            "Refusing to access image attachment outside the Pi temp directory".to_string(),
+        );
+    }
+    Ok(canonical_path)
+}
+
+pub(crate) fn delete_temp_image_attachment(temp_path: &str) -> Result<bool, String> {
+    let path = Path::new(temp_path);
+    let canonical_path = match ensure_temp_image_path(path) {
+        Ok(path) => path,
+        Err(_error) if !path.exists() => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    match fs::remove_file(&canonical_path) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(format!(
+            "Failed to remove Pi image attachment temp file: {error}"
+        )),
+    }
+}
+
+fn prompt_images_from_temp_files(
+    images: &[PiRpcPromptImageInput],
+) -> Result<Vec<serde_json::Value>, String> {
+    images
+        .iter()
+        .map(|image| {
+            if !supported_prompt_image_mime_type(&image.mime_type) {
+                return Err(format!(
+                    "Unsupported image attachment type: {}",
+                    image.mime_type
+                ));
+            }
+            let path = ensure_temp_image_path(Path::new(&image.temp_path))?;
+            let bytes = fs::read(&path).map_err(|error| {
+                format!("Failed to read Pi image attachment temp file: {error}")
+            })?;
+            if bytes.len() > MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES {
+                return Err("Pi image attachment exceeds the 50 MiB send limit".to_string());
+            }
+            Ok(serde_json::json!({
+                "type": "image",
+                "data": base64::engine::general_purpose::STANDARD.encode(bytes),
+                "mimeType": image.mime_type,
+            }))
+        })
+        .collect()
+}
+
 /// A handle to a running pi RPC session. Stores stdin for command writing.
 /// The stdout reader runs in a background event loop thread.
 pub(crate) struct PiRpcSessionHandle {
@@ -164,11 +319,18 @@ impl PiRpcSessionHandle {
         signal_child_process(self.child_pid);
     }
 
-    pub(crate) fn send_prompt(&mut self, message: &str) -> Result<(), String> {
-        let payload = serde_json::json!({
+    pub(crate) fn send_prompt(
+        &mut self,
+        message: &str,
+        images: &[PiRpcPromptImageInput],
+    ) -> Result<(), String> {
+        let mut payload = serde_json::json!({
             "type": "prompt",
             "message": message
         });
+        if !images.is_empty() {
+            payload["images"] = serde_json::Value::Array(prompt_images_from_temp_files(images)?);
+        }
         self.send_raw(&serde_json::to_string(&payload).map_err(|e| e.to_string())?)
     }
 
@@ -3809,7 +3971,7 @@ fn spawn_initial_prompt_sender<R: Runtime>(
         std::thread::sleep(std::time::Duration::from_millis(500));
         if let Ok(mut sessions) = state.lock() {
             if let Some(handle) = sessions.get_mut(&sid) {
-                if let Err(error) = handle.send_prompt(&prompt_owned) {
+                if let Err(error) = handle.send_prompt(&prompt_owned, &[]) {
                     emitter.handle_error(format!("Failed to send initial prompt: {error}"), false);
                 }
             }
@@ -5260,7 +5422,7 @@ mod tests {
     #[test]
     fn test_send_prompt_answer_and_abort_write_expected_payloads() {
         let output = capture_handle_output(|handle| {
-            handle.send_prompt("hello")?;
+            handle.send_prompt("hello", &[])?;
             handle.send_answer("q-1", "yes")?;
             handle.send_abort()?;
             Ok(())
@@ -5280,6 +5442,45 @@ mod tests {
             serde_json::json!({"type":"extension_ui_response","id":"q-1","value":"yes"})
         );
         assert_eq!(lines[2], serde_json::json!({"type":"abort"}));
+    }
+
+    #[test]
+    fn test_send_prompt_includes_images_from_temp_files() {
+        let attachment = create_temp_image_attachment(
+            Some("clip.png".to_string()),
+            "image/png".to_string(),
+            base64::engine::general_purpose::STANDARD.encode(b"image-bytes"),
+        )
+        .unwrap();
+        let image = PiRpcPromptImageInput {
+            temp_path: attachment.temp_path.clone(),
+            mime_type: attachment.mime_type.clone(),
+        };
+
+        let output = capture_handle_output(|handle| {
+            handle.send_prompt("", &[image])?;
+            Ok(())
+        })
+        .unwrap();
+        let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
+
+        assert_eq!(json["type"], "prompt");
+        assert_eq!(json["message"], "");
+        assert_eq!(json["images"][0]["type"], "image");
+        assert_eq!(json["images"][0]["mimeType"], "image/png");
+        assert_eq!(json["images"][0]["data"], "aW1hZ2UtYnl0ZXM=");
+        assert!(delete_temp_image_attachment(&attachment.temp_path).unwrap());
+    }
+
+    #[test]
+    fn test_temp_image_attachment_cleanup_rejects_non_temp_paths() {
+        let dir = tempdir().unwrap();
+        let external = dir.path().join("external.png");
+        fs::write(&external, b"not owned").unwrap();
+
+        let error = delete_temp_image_attachment(external.to_str().unwrap()).unwrap_err();
+        assert!(error.contains("outside the Pi temp directory"));
+        assert!(external.exists());
     }
 
     #[test]
