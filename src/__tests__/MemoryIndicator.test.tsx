@@ -54,6 +54,12 @@ const snapshot = (overrides: Partial<MemorySnapshot> = {}): MemorySnapshot => ({
   webKitNetworkingFootprint: footprintBucket(1, 4 * 1024),
   footprintAgeMs: 750,
   footprintDurationMs: 123,
+  primaryFootprintStatus: "available",
+  primaryFootprintError: null,
+  primaryFootprintDurationMs: 123,
+  diagnosticFootprintStatus: "available",
+  diagnosticFootprintError: null,
+  diagnosticFootprintDurationMs: 90,
   ...overrides,
 });
 
@@ -68,6 +74,12 @@ const fallbackSnapshot = (overrides: Partial<MemorySnapshot> = {}) =>
     webKitNetworkingFootprint: footprintBucket(0, 0),
     footprintAgeMs: null,
     footprintDurationMs: null,
+    primaryFootprintStatus: "timeout",
+    primaryFootprintError: "footprint timed out after 2500 ms",
+    primaryFootprintDurationMs: null,
+    diagnosticFootprintStatus: "timeout",
+    diagnosticFootprintError: "footprint timed out after 2500 ms",
+    diagnosticFootprintDurationMs: null,
     ...overrides,
   });
 
@@ -116,6 +128,7 @@ describe("MemoryIndicator", () => {
     expect(details.textContent).toContain(
       "Excludes WebKit GPU/Networking helpers and spawned Pi sessions from the primary number.",
     );
+    expect(details.textContent).toContain("helper footprint available (collection 90 ms)");
     expect(details.textContent).toContain("helper footprint GPU 12M, Networking 4M");
     expect(indicator.textContent).not.toMatch(/Mem|footprint|RSS/);
   });
@@ -135,7 +148,7 @@ describe("MemoryIndicator", () => {
     );
     const details = openDetails();
     expect(details.textContent).toContain(
-      "Physical footprint unavailable (timeout — footprint timed out after 2500 ms); compact memory value is unknown and RSS diagnostics remain available below.",
+      "Primary physical footprint unavailable (timeout — footprint timed out after 2500 ms); compact memory value is unknown and RSS diagnostics remain available below.",
     );
     expect(details.textContent).toContain(
       "Unavailable while physical footprint is unknown; RSS values are not added to footprint history.",
@@ -143,6 +156,35 @@ describe("MemoryIndicator", () => {
     expect(details.textContent).toContain("Diagnostics: RSS fallback 160M");
     expect(indicator.textContent).not.toContain("160M");
     expect(details.textContent).not.toContain("Classification:");
+  });
+
+  it("keeps the compact primary number when helper footprint diagnostics time out", async () => {
+    mockGetMemorySnapshot.mockResolvedValueOnce(
+      snapshot({
+        footprintTotalKb: 96 * 1024,
+        webKitGpuFootprint: footprintBucket(0, 0),
+        webKitNetworkingFootprint: footprintBucket(0, 0),
+        diagnosticFootprintStatus: "timeout",
+        diagnosticFootprintError: "footprint timed out after 2500 ms",
+        diagnosticFootprintDurationMs: null,
+      }),
+    );
+
+    render(<MemoryIndicator />);
+    await act(async () => {});
+
+    const indicator = screen.getByText("96M");
+    expect(indicator).toHaveClass("memory-indicator--neutral");
+    expect(indicator).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("Memory 96M, backend plus frontend physical footprint"),
+    );
+    const details = openDetails();
+    expect(details.textContent).toContain("Primary: 96M backend + frontend physical footprint");
+    expect(details.textContent).toContain(
+      "helper footprint partial/unavailable (timeout — footprint timed out after 2500 ms)",
+    );
+    expect(details.textContent).toContain("helper footprint GPU —, Networking —");
   });
 
   it("ignores cached polls and exposes amber then red sustained-growth states", async () => {

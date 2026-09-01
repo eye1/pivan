@@ -4,7 +4,8 @@ use std::process::{Command, Output, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-const FOOTPRINT_TIMEOUT: Duration = Duration::from_millis(2_500);
+const PRIMARY_FOOTPRINT_TIMEOUT: Duration = Duration::from_millis(2_500);
+const DIAGNOSTIC_FOOTPRINT_TIMEOUT: Duration = Duration::from_millis(2_500);
 const FOOTPRINT_CACHE_TTL: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug)]
@@ -113,6 +114,12 @@ pub(crate) struct MemorySnapshot {
     web_kit_networking_footprint: MemoryFootprintBucket,
     footprint_age_ms: Option<u64>,
     footprint_duration_ms: Option<u64>,
+    primary_footprint_status: String,
+    primary_footprint_error: Option<String>,
+    primary_footprint_duration_ms: Option<u64>,
+    diagnostic_footprint_status: String,
+    diagnostic_footprint_error: Option<String>,
+    diagnostic_footprint_duration_ms: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -147,6 +154,75 @@ impl FootprintData {
         self.age_ms = Some(age_ms);
         self
     }
+
+    fn is_available(&self) -> bool {
+        self.status == "available"
+    }
+
+    fn primary_total_kb(&self) -> u64 {
+        self.app_kb.unwrap_or(0) + self.web_content.total_kb
+    }
+
+    fn diagnostic_total_kb(&self) -> u64 {
+        self.web_kit_gpu.total_kb + self.web_kit_networking.total_kb
+    }
+}
+
+#[derive(Clone)]
+struct CombinedFootprintData {
+    status: String,
+    error: Option<String>,
+    total_kb: Option<u64>,
+    app_kb: Option<u64>,
+    web_content: MemoryFootprintBucket,
+    web_kit_gpu: MemoryFootprintBucket,
+    web_kit_networking: MemoryFootprintBucket,
+    age_ms: Option<u64>,
+    duration_ms: Option<u64>,
+    primary_status: String,
+    primary_error: Option<String>,
+    primary_duration_ms: Option<u64>,
+    diagnostic_status: String,
+    diagnostic_error: Option<String>,
+    diagnostic_duration_ms: Option<u64>,
+}
+
+impl CombinedFootprintData {
+    fn from_samples(primary: FootprintData, diagnostic: FootprintData) -> Self {
+        let primary_total_kb = primary.primary_total_kb();
+        let total_kb = if primary.is_available() && primary_total_kb > 0 {
+            Some(
+                primary.total_kb.unwrap_or(primary_total_kb)
+                    + if diagnostic.is_available() {
+                        diagnostic
+                            .total_kb
+                            .unwrap_or_else(|| diagnostic.diagnostic_total_kb())
+                    } else {
+                        0
+                    },
+            )
+        } else {
+            None
+        };
+
+        Self {
+            status: primary.status.clone(),
+            error: primary.error.clone(),
+            total_kb,
+            app_kb: primary.app_kb,
+            web_content: primary.web_content,
+            web_kit_gpu: diagnostic.web_kit_gpu,
+            web_kit_networking: diagnostic.web_kit_networking,
+            age_ms: primary.age_ms,
+            duration_ms: primary.duration_ms,
+            primary_status: primary.status,
+            primary_error: primary.error,
+            primary_duration_ms: primary.duration_ms,
+            diagnostic_status: diagnostic.status,
+            diagnostic_error: diagnostic.error,
+            diagnostic_duration_ms: diagnostic.duration_ms,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -156,7 +232,8 @@ struct CachedFootprint {
     data: FootprintData,
 }
 
-static FOOTPRINT_CACHE: OnceLock<Mutex<Option<CachedFootprint>>> = OnceLock::new();
+static PRIMARY_FOOTPRINT_CACHE: OnceLock<Mutex<Option<CachedFootprint>>> = OnceLock::new();
+static DIAGNOSTIC_FOOTPRINT_CACHE: OnceLock<Mutex<Option<CachedFootprint>>> = OnceLock::new();
 
 fn parse_ps_elapsed_seconds(raw: &str) -> Option<u64> {
     let (days, time) = if let Some((days_raw, time)) = raw.split_once('-') {
@@ -311,11 +388,18 @@ fn sort_process_summaries(processes: &mut [MemoryProcessSummary]) {
 #[cfg(test)]
 fn parse_ps_memory_snapshot(raw: &str, app_pid: u32) -> MemorySnapshot {
     let rows = parse_ps_rows(raw);
-    let footprint = FootprintData::unavailable("not_collected", None);
+    let footprint = CombinedFootprintData::from_samples(
+        FootprintData::unavailable("not_collected", None),
+        FootprintData::unavailable("not_collected", None),
+    );
     build_memory_snapshot(rows, app_pid, footprint)
 }
 
-fn build_memory_snapshot(rows: Vec<Row>, app_pid: u32, footprint: FootprintData) -> MemorySnapshot {
+fn build_memory_snapshot(
+    rows: Vec<Row>,
+    app_pid: u32,
+    footprint: CombinedFootprintData,
+) -> MemorySnapshot {
     let app_elapsed_seconds = rows
         .iter()
         .find(|row| row.pid == app_pid)
@@ -424,6 +508,12 @@ fn build_memory_snapshot(rows: Vec<Row>, app_pid: u32, footprint: FootprintData)
         web_kit_networking_footprint: footprint.web_kit_networking,
         footprint_age_ms: footprint.age_ms,
         footprint_duration_ms: footprint.duration_ms,
+        primary_footprint_status: footprint.primary_status,
+        primary_footprint_error: footprint.primary_error,
+        primary_footprint_duration_ms: footprint.primary_duration_ms,
+        diagnostic_footprint_status: footprint.diagnostic_status,
+        diagnostic_footprint_error: footprint.diagnostic_error,
+        diagnostic_footprint_duration_ms: footprint.diagnostic_duration_ms,
     }
 }
 
@@ -517,7 +607,7 @@ pub(crate) fn cleanup_stale_pi_rpc_children(
     })
 }
 
-fn helper_footprint_pids(rows: &[Row], app_pid: u32) -> Vec<u32> {
+fn primary_footprint_pids(rows: &[Row], app_pid: u32) -> Vec<u32> {
     let app_elapsed_seconds = rows
         .iter()
         .find(|row| row.pid == app_pid)
@@ -527,7 +617,26 @@ fn helper_footprint_pids(rows: &[Row], app_pid: u32) -> Vec<u32> {
         if row.pid == app_pid || !belongs_to_current_app(app_elapsed_seconds, row) {
             continue;
         }
-        if is_web_content(row) || is_web_kit_gpu(row) || is_web_kit_networking(row) {
+        if is_web_content(row) {
+            pids.push(row.pid);
+        }
+    }
+    pids.sort_unstable();
+    pids.dedup();
+    pids
+}
+
+fn diagnostic_footprint_pids(rows: &[Row], app_pid: u32) -> Vec<u32> {
+    let app_elapsed_seconds = rows
+        .iter()
+        .find(|row| row.pid == app_pid)
+        .and_then(|row| row.elapsed_seconds);
+    let mut pids = Vec::new();
+    for row in rows {
+        if row.pid == app_pid || !belongs_to_current_app(app_elapsed_seconds, row) {
+            continue;
+        }
+        if is_web_kit_gpu(row) || is_web_kit_networking(row) {
             pids.push(row.pid);
         }
     }
@@ -674,7 +783,10 @@ enum FootprintRunError {
     Failed(String),
 }
 
-fn run_footprint_with_timeout(pids: &[u32]) -> Result<(Output, u64), FootprintRunError> {
+fn run_footprint_with_timeout(
+    pids: &[u32],
+    timeout: Duration,
+) -> Result<(Output, u64), FootprintRunError> {
     let mut command = Command::new("footprint");
     for pid in pids {
         command.arg("-p").arg(pid.to_string());
@@ -695,7 +807,7 @@ fn run_footprint_with_timeout(pids: &[u32]) -> Result<(Output, u64), FootprintRu
                     .map_err(|err| FootprintRunError::Failed(err.to_string()))?;
                 return Ok((output, duration_ms));
             }
-            Ok(None) if started.elapsed() >= FOOTPRINT_TIMEOUT => {
+            Ok(None) if started.elapsed() >= timeout => {
                 let _ = child.kill();
                 let _ = child.wait_with_output();
                 return Err(FootprintRunError::Timeout);
@@ -706,17 +818,18 @@ fn run_footprint_with_timeout(pids: &[u32]) -> Result<(Output, u64), FootprintRu
     }
 }
 
-fn collect_footprint(rows: &[Row], app_pid: u32) -> FootprintData {
-    if !cfg!(target_os = "macos") {
-        return FootprintData::unavailable("not_macos", None);
-    }
-
-    let pids = helper_footprint_pids(rows, app_pid);
+fn collect_footprint_scope(
+    rows: &[Row],
+    app_pid: u32,
+    pids: Vec<u32>,
+    timeout: Duration,
+    cache: &'static OnceLock<Mutex<Option<CachedFootprint>>>,
+) -> FootprintData {
     if pids.is_empty() {
         return FootprintData::unavailable("no_processes", None);
     }
 
-    let cache = FOOTPRINT_CACHE.get_or_init(|| Mutex::new(None));
+    let cache = cache.get_or_init(|| Mutex::new(None));
     if let Ok(guard) = cache.lock() {
         if let Some(cached) = guard.as_ref() {
             if cached.pids == pids && cached.collected_at.elapsed() < FOOTPRINT_CACHE_TTL {
@@ -731,7 +844,7 @@ fn collect_footprint(rows: &[Row], app_pid: u32) -> FootprintData {
         }
     }
 
-    let data = match run_footprint_with_timeout(&pids) {
+    let data = match run_footprint_with_timeout(&pids, timeout) {
         Ok((output, duration_ms)) if output.status.success() => {
             let raw = String::from_utf8_lossy(&output.stdout);
             let mut parsed = parse_footprint_output(&raw, rows, app_pid, duration_ms);
@@ -758,7 +871,7 @@ fn collect_footprint(rows: &[Row], app_pid: u32) -> FootprintData {
             "timeout",
             Some(format!(
                 "footprint timed out after {} ms",
-                FOOTPRINT_TIMEOUT.as_millis()
+                timeout.as_millis()
             )),
         ),
         Err(FootprintRunError::Failed(err)) => FootprintData::unavailable("failed", Some(err)),
@@ -773,6 +886,36 @@ fn collect_footprint(rows: &[Row], app_pid: u32) -> FootprintData {
     }
 
     data
+}
+
+fn collect_footprint(rows: &[Row], app_pid: u32) -> CombinedFootprintData {
+    if !cfg!(target_os = "macos") {
+        return CombinedFootprintData::from_samples(
+            FootprintData::unavailable("not_macos", None),
+            FootprintData::unavailable("not_macos", None),
+        );
+    }
+
+    let primary = collect_footprint_scope(
+        rows,
+        app_pid,
+        primary_footprint_pids(rows, app_pid),
+        PRIMARY_FOOTPRINT_TIMEOUT,
+        &PRIMARY_FOOTPRINT_CACHE,
+    );
+    let diagnostic_pids = diagnostic_footprint_pids(rows, app_pid);
+    let diagnostic = if diagnostic_pids.is_empty() {
+        FootprintData::unavailable("not_applicable", None)
+    } else {
+        collect_footprint_scope(
+            rows,
+            app_pid,
+            diagnostic_pids,
+            DIAGNOSTIC_FOOTPRINT_TIMEOUT,
+            &DIAGNOSTIC_FOOTPRINT_CACHE,
+        )
+    };
+    CombinedFootprintData::from_samples(primary, diagnostic)
 }
 
 pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
@@ -886,7 +1029,8 @@ mod tests {
         let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  02:00 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n";
         let rows = parse_ps_rows(raw);
 
-        assert_eq!(helper_footprint_pids(&rows, 10), vec![10, 20, 21]);
+        assert_eq!(primary_footprint_pids(&rows, 10), vec![10, 20]);
+        assert_eq!(diagnostic_footprint_pids(&rows, 10), vec![21]);
     }
 
     #[test]
@@ -895,7 +1039,8 @@ mod tests {
         let rows = parse_ps_rows(raw);
         let snapshot = parse_ps_memory_snapshot(raw, 10);
 
-        assert_eq!(helper_footprint_pids(&rows, 10), vec![10, 20]);
+        assert_eq!(primary_footprint_pids(&rows, 10), vec![10, 20]);
+        assert!(diagnostic_footprint_pids(&rows, 10).is_empty());
         assert_eq!(snapshot.web_kit_gpu.count, 0);
         assert_eq!(snapshot.other_direct_children.count, 1);
     }
@@ -928,6 +1073,35 @@ mod tests {
 
         assert_eq!(footprint.status, "available");
         assert_eq!(footprint.total_kb, Some(1536 * 1024 + 512));
+    }
+
+    #[test]
+    fn test_combined_footprint_keeps_primary_available_when_diagnostics_timeout() {
+        let ps_raw = "  10  1  1000  01:00 S target/debug/Pivan
+  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent
+  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU
+";
+        let rows = parse_ps_rows(ps_raw);
+        let primary_raw = "Pivan [10]: 64-bit    Footprint: 45 MB (16384 bytes per page)
+    phys_footprint: 45 MB
+com.apple.WebKit.WebContent [20]: 64-bit    Footprint: 250 MB (16384 bytes per page)
+    phys_footprint: 250 MB
+";
+        let primary = parse_footprint_output(primary_raw, &rows, 10, 40);
+        let diagnostic = FootprintData::unavailable(
+            "timeout",
+            Some("footprint timed out after 2500 ms".to_string()),
+        );
+
+        let footprint = CombinedFootprintData::from_samples(primary, diagnostic);
+
+        assert_eq!(footprint.status, "available");
+        assert_eq!(footprint.primary_status, "available");
+        assert_eq!(footprint.diagnostic_status, "timeout");
+        assert_eq!(footprint.app_kb, Some(45 * 1024));
+        assert_eq!(footprint.web_content.total_kb, 250 * 1024);
+        assert_eq!(footprint.web_kit_gpu.total_kb, 0);
+        assert_eq!(footprint.total_kb, Some((45 + 250) * 1024));
     }
 
     #[test]

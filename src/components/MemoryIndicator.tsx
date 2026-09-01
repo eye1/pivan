@@ -34,8 +34,20 @@ function formatRatio(ratio: number | null): string {
   return `${ratio > 0 ? "+" : ratio < 0 ? "−" : ""}${percent}%`;
 }
 
+function primaryFootprintStatus(snapshot: MemorySnapshot): string {
+  return snapshot.primaryFootprintStatus ?? snapshot.footprintStatus;
+}
+
+function primaryFootprintError(snapshot: MemorySnapshot): string | null {
+  return snapshot.primaryFootprintError ?? snapshot.footprintError;
+}
+
+function diagnosticFootprintStatus(snapshot: MemorySnapshot): string {
+  return snapshot.diagnosticFootprintStatus ?? snapshot.footprintStatus;
+}
+
 function primaryFootprintKb(snapshot: MemorySnapshot): number | null {
-  if (snapshot.footprintStatus !== "available") return null;
+  if (primaryFootprintStatus(snapshot) !== "available") return null;
   const appKb = snapshot.appFootprintKb ?? 0;
   const frontendKb = snapshot.webContentFootprint.totalKb;
   const totalKb = appKb + frontendKb;
@@ -49,14 +61,23 @@ function hasPrimaryFootprint(snapshot: MemorySnapshot): boolean {
 function footprintStatusLine(snapshot: MemorySnapshot): string {
   const primaryKb = primaryFootprintKb(snapshot);
   if (primaryKb !== null) {
-    return `Primary: ${formatMemoryKb(primaryKb)} backend + frontend physical footprint (backend ${formatMemoryKb(snapshot.appFootprintKb)} + frontend ${formatMemoryKb(snapshot.webContentFootprint.totalKb)}; ${formatAge(snapshot.footprintAgeMs)}, collection ${snapshot.footprintDurationMs ?? "—"} ms).`;
+    return `Primary: ${formatMemoryKb(primaryKb)} backend + frontend physical footprint (backend ${formatMemoryKb(snapshot.appFootprintKb)} + frontend ${formatMemoryKb(snapshot.webContentFootprint.totalKb)}; ${formatAge(snapshot.footprintAgeMs)}, collection ${snapshot.primaryFootprintDurationMs ?? snapshot.footprintDurationMs ?? "—"} ms).`;
   }
-  const reason = snapshot.footprintError ? ` — ${snapshot.footprintError}` : "";
-  return `Physical footprint unavailable (${snapshot.footprintStatus || "unknown"}${reason}); compact memory value is unknown and RSS diagnostics remain available below.`;
+  const reason = primaryFootprintError(snapshot) ? ` — ${primaryFootprintError(snapshot)}` : "";
+  return `Primary physical footprint unavailable (${primaryFootprintStatus(snapshot) || "unknown"}${reason}); compact memory value is unknown and RSS diagnostics remain available below.`;
 }
 
 function diagnosticLine(snapshot: MemorySnapshot): string {
-  return `Diagnostics: RSS fallback ${formatMemoryKb(snapshot.totalRssKb)} (backend + largest frontend); process-tree RSS ${formatMemoryKb(snapshot.processTreeTotalRssKb)}; helper footprint GPU ${formatMemoryKb(snapshot.webKitGpuFootprint.totalKb)}, Networking ${formatMemoryKb(snapshot.webKitNetworkingFootprint.totalKb)}; live Pi children ${formatMemoryKb(snapshot.directPiChildren.totalRssKb)} RSS (${snapshot.directPiChildren.count} live, ${snapshot.defunctDirectPiChildren} defunct).`;
+  const status = diagnosticFootprintStatus(snapshot);
+  const error = snapshot.diagnosticFootprintError ? ` — ${snapshot.diagnosticFootprintError}` : "";
+  const duration = snapshot.diagnosticFootprintDurationMs ?? "—";
+  const helperStatus =
+    status === "available"
+      ? `helper footprint available (collection ${duration} ms)`
+      : status === "not_applicable"
+        ? "helper footprint not present"
+        : `helper footprint partial/unavailable (${status || "unknown"}${error})`;
+  return `Diagnostics: RSS fallback ${formatMemoryKb(snapshot.totalRssKb)} (backend + largest frontend); process-tree RSS ${formatMemoryKb(snapshot.processTreeTotalRssKb)}; ${helperStatus}; helper footprint GPU ${formatMemoryKb(snapshot.webKitGpuFootprint.totalKb)}, Networking ${formatMemoryKb(snapshot.webKitNetworkingFootprint.totalKb)}; live Pi children ${formatMemoryKb(snapshot.directPiChildren.totalRssKb)} RSS (${snapshot.directPiChildren.count} live, ${snapshot.defunctDirectPiChildren} defunct).`;
 }
 
 function trendLines(trend: MemoryTrendResult): string[] {
