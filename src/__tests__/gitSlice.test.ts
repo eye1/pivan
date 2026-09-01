@@ -264,6 +264,39 @@ describe("gitSlice — pending native git sync", () => {
     expect(twice.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
   });
 
+  it("gitSyncPathsMarked stores a batch in order", () => {
+    const state = reducer(
+      undefined,
+      actions.gitSyncPathsMarked(["/ws/README.md", "/ws/checklist.md"]),
+    );
+    expect(state.pendingGitSyncPaths).toEqual(["/ws/README.md", "/ws/checklist.md"]);
+  });
+
+  it("gitSyncPathsMarked de-duplicates repeated and already-pending paths", () => {
+    const state = reducer(
+      makeState({ pendingGitSyncPaths: ["/ws/README.md"] }),
+      actions.gitSyncPathsMarked([
+        "/ws/README.md",
+        "/ws/checklist.md",
+        "/ws/checklist.md",
+        "/ws/trace.md",
+      ]),
+    );
+    expect(state.pendingGitSyncPaths).toEqual([
+      "/ws/README.md",
+      "/ws/checklist.md",
+      "/ws/trace.md",
+    ]);
+  });
+
+  it("gitSyncPathsMarked ignores empty batches", () => {
+    const state = reducer(
+      makeState({ pendingGitSyncPaths: ["/ws/README.md"] }),
+      actions.gitSyncPathsMarked([]),
+    );
+    expect(state.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
+  });
+
   it("gitSyncStarted records running state and attempt time", () => {
     const state = reducer(undefined, actions.gitSyncStarted({ attemptedAt: 123 }));
     expect(state.isGitSyncRunning).toBe(true);

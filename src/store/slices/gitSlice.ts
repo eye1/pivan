@@ -77,6 +77,17 @@ function nextSelectedDiffPath(
   return files[0]?.path ?? null;
 }
 
+function markGitSyncPaths(state: GitState, paths: string[]): void {
+  if (paths.length === 0) return;
+  const pending = new Set(state.pendingGitSyncPaths);
+  for (const path of paths) {
+    if (!pending.has(path)) {
+      pending.add(path);
+      state.pendingGitSyncPaths.push(path);
+    }
+  }
+}
+
 export const gitSlice = createSlice({
   name: "git",
   initialState,
@@ -145,9 +156,12 @@ export const gitSlice = createSlice({
 
     /** File watcher observed a workspace path that may need native git sync. */
     gitSyncPathMarked(state, action: PayloadAction<string>) {
-      if (!state.pendingGitSyncPaths.includes(action.payload)) {
-        state.pendingGitSyncPaths.push(action.payload);
-      }
+      markGitSyncPaths(state, [action.payload]);
+    },
+
+    /** File watcher observed multiple workspace paths that may need native git sync. */
+    gitSyncPathsMarked(state, action: PayloadAction<string[]>) {
+      markGitSyncPaths(state, action.payload);
     },
 
     /** Native git sync attempt started for currently eligible pending paths. */
@@ -191,7 +205,7 @@ export const {
   gitDiffLoadFailed,
   gitDiffPathSelected,
   gitDiffNoticeSet,
-  gitSyncPathMarked,
+  gitSyncPathsMarked,
   gitSyncStarted,
   gitSyncSucceeded,
   gitSyncFailed,
