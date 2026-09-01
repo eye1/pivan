@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CopyableStatusTooltip } from "../components/CopyableStatusTooltip";
 
@@ -19,6 +21,18 @@ function clipboardMock() {
     configurable: true,
   });
   return writeText;
+}
+
+function readEditorToolbarCss() {
+  return readFileSync(resolve(__dirname, "../styles/40-editor-toolbar.css"), "utf-8");
+}
+
+function cssRule(css: string, selector: string) {
+  return (
+    css.match(
+      new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{[^}]*\\}`),
+    )?.[0] ?? ""
+  );
 }
 
 function renderTrigger(overrides?: { tooltip?: string; closeDelayMs?: number }) {
@@ -96,6 +110,48 @@ describe("CopyableStatusTooltip", () => {
     fireEvent.mouseEnter(trigger);
     advanceTimers(3000);
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("renders multiline, blank, and long details as line-box-safe rows", () => {
+    const tooltip = [
+      "Backend + frontend physical footprint",
+      "",
+      "VeryLongDiagnosticSegmentWithoutSpaces".repeat(4),
+    ].join("\n");
+    const { trigger } = renderTrigger({ tooltip });
+
+    fireEvent.mouseEnter(trigger);
+    const surface = screen.getByRole("dialog", { name: "Status indicator details" });
+    const text = surface.querySelector(".status-details-text") as HTMLElement | null;
+    const lines = Array.from(surface.querySelectorAll(".status-details-line"));
+    const copyButton = screen.getByRole("button", { name: "Copy details" });
+
+    expect(text).toBeTruthy();
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toHaveTextContent("Backend + frontend physical footprint");
+    expect(lines[1]).toHaveAttribute("aria-hidden", "true");
+    expect(lines[1].textContent).toBe("\u00a0");
+    expect(lines[2]).toHaveTextContent("VeryLongDiagnosticSegmentWithoutSpaces");
+    expect(text!.contains(copyButton)).toBe(false);
+    expect(surface.contains(copyButton)).toBe(true);
+  });
+
+  it("keeps details text on normal block line layout in toolbar CSS", () => {
+    const css = readEditorToolbarCss();
+    const textRule = cssRule(css, ".status-details-text");
+    const lineRule = cssRule(css, ".status-details-line");
+
+    expect(textRule).toContain("display: block;");
+    expect(textRule).toContain("line-height: 1.45;");
+    expect(textRule).toContain("max-height: 240px;");
+    expect(textRule).toContain("overflow-y: auto;");
+    expect(textRule).not.toContain("display: flex;");
+    expect(textRule).not.toContain("flex-direction: column;");
+    expect(lineRule).toContain("display: block;");
+    expect(lineRule).toContain("min-height: 1.45em;");
+    expect(lineRule).toContain("line-height: inherit;");
+    expect(lineRule).toContain("white-space: pre-wrap;");
+    expect(lineRule).toContain("overflow-wrap: anywhere;");
   });
 
   it("copies the exact raw multiline diagnostic string", async () => {
