@@ -395,7 +395,77 @@ chmod 0755 "$HARNESS_PAYLOAD_DIR/cli.py"
 cat >"$HARNESS_LAUNCHER_PAYLOAD" <<'LAUNCHER'
 #!/bin/bash
 # PIVAN-HARNESS-LAUNCHER — managed by Install Pivan.pkg
-exec python3 /usr/local/share/pivan-harness/cli.py "$@"
+set -u
+
+pivan_harness_min_python="3.9"
+pivan_harness_cli="/usr/local/share/pivan-harness/cli.py"
+
+pivan_harness_python_supported() {
+  [ -n "$1" ] || return 1
+  [ -x "$1" ] || return 1
+  "$1" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1
+}
+
+pivan_harness_add_candidate() {
+  [ -n "$1" ] || return 0
+  if [ -z "${pivan_harness_candidates:-}" ]; then
+    pivan_harness_candidates="$1"
+  else
+    pivan_harness_candidates="${pivan_harness_candidates}
+$1"
+  fi
+}
+
+pivan_harness_add_candidate "/usr/local/share/pivan-harness/python/bin/python3"
+pivan_harness_add_candidate "/Applications/Pivan.app/Contents/Resources/python/bin/python3"
+pivan_harness_add_candidate "${PIVAN_HARNESS_PYTHON:-}"
+pivan_harness_add_candidate "/opt/homebrew/bin/python3"
+pivan_harness_add_candidate "/opt/homebrew/bin/python3.14"
+pivan_harness_add_candidate "/opt/homebrew/bin/python3.13"
+pivan_harness_add_candidate "/opt/homebrew/bin/python3.12"
+pivan_harness_add_candidate "/opt/homebrew/bin/python3.11"
+pivan_harness_add_candidate "/opt/homebrew/bin/python3.10"
+pivan_harness_add_candidate "/opt/homebrew/bin/python3.9"
+pivan_harness_add_candidate "/usr/local/bin/python3"
+pivan_harness_add_candidate "/usr/local/bin/python3.14"
+pivan_harness_add_candidate "/usr/local/bin/python3.13"
+pivan_harness_add_candidate "/usr/local/bin/python3.12"
+pivan_harness_add_candidate "/usr/local/bin/python3.11"
+pivan_harness_add_candidate "/usr/local/bin/python3.10"
+pivan_harness_add_candidate "/usr/local/bin/python3.9"
+pivan_harness_add_candidate "$(command -v python3 2>/dev/null || true)"
+pivan_harness_add_candidate "$(command -v python3.14 2>/dev/null || true)"
+pivan_harness_add_candidate "$(command -v python3.13 2>/dev/null || true)"
+pivan_harness_add_candidate "$(command -v python3.12 2>/dev/null || true)"
+pivan_harness_add_candidate "$(command -v python3.11 2>/dev/null || true)"
+pivan_harness_add_candidate "$(command -v python3.10 2>/dev/null || true)"
+pivan_harness_add_candidate "$(command -v python3.9 2>/dev/null || true)"
+pivan_harness_add_candidate "/usr/bin/python3"
+
+pivan_harness_checked=""
+IFS='
+'
+for pivan_harness_python in $pivan_harness_candidates; do
+  [ -n "$pivan_harness_python" ] || continue
+  case "
+$pivan_harness_checked
+" in
+    *"
+$pivan_harness_python
+"*) continue ;;
+  esac
+  pivan_harness_checked="${pivan_harness_checked}
+${pivan_harness_python}"
+  if pivan_harness_python_supported "$pivan_harness_python"; then
+    export PIVAN_HARNESS_PYTHON="$pivan_harness_python"
+    exec "$pivan_harness_python" "$pivan_harness_cli" "$@"
+  fi
+done
+unset IFS
+
+echo "pivan-harness: no supported Python interpreter found (requires Python >=${pivan_harness_min_python})." >&2
+echo "pivan-harness: install or upgrade Python with Homebrew ('brew install python') or set PIVAN_HARNESS_PYTHON to a supported python3 executable." >&2
+exit 1
 LAUNCHER
 chmod 0755 "$HARNESS_LAUNCHER_PAYLOAD"
 

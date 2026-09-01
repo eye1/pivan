@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 CLI_NAME = "pivan-harness"
+PYTHON_MINIMUM = (3, 9)
 RUNTIME_ROOT = Path(__file__).resolve().parent / "runtime"
 PACKAGE_ROOT = Path(__file__).resolve().parent
 
@@ -148,6 +149,10 @@ def command_argv(path: Path, args: list[str]) -> list[str]:
     return [str(path), *args]
 
 
+def python_version() -> str:
+    return ".".join(str(part) for part in sys.version_info[:3])
+
+
 def diagnostics(workspace: Path | None) -> dict[str, object]:
     return {
         "cli": CLI_NAME,
@@ -158,6 +163,9 @@ def diagnostics(workspace: Path | None) -> dict[str, object]:
         "workspace": str(workspace) if workspace else None,
         "workspaceValid": bool(workspace and is_workspace(workspace)),
         "python": sys.executable,
+        "pythonVersion": python_version(),
+        "pythonMinimum": ".".join(str(part) for part in PYTHON_MINIMUM),
+        "pythonSupported": sys.version_info >= PYTHON_MINIMUM,
         "sourceMode": any((parent / ".git").exists() for parent in PACKAGE_ROOT.parents),
     }
 
@@ -208,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
             "PIVAN_HARNESS_RUNTIME_ROOT": str(RUNTIME_ROOT),
             "PIVAN_HARNESS_PACKAGE_ROOT": str(PACKAGE_ROOT),
             "PIVAN_HARNESS_VERSION": version(),
+            "PIVAN_HARNESS_PYTHON": sys.executable,
         }
     )
     completed = subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False)

@@ -9,6 +9,7 @@ set -euo pipefail
 
 ROOT="${PIVAN_WORKSPACE_ROOT:-$(pwd -P)}"
 RUNTIME_ROOT="${PIVAN_HARNESS_RUNTIME_ROOT:-$ROOT/scripts}"
+PYTHON_BIN="${PIVAN_HARNESS_PYTHON:-python3}"
 cd "$ROOT"
 
 SCAN_SCOPE=()
@@ -111,7 +112,7 @@ fi
 
 if [ "$SCOPE_MODE" -eq 0 ] && [ "${GITHUB_ACTIONS:-}" = "true" ]; then
   scope_file=$(mktemp "${TMPDIR:-/tmp}/pivan-kanban-scope.XXXXXX")
-  if python3 - <<'PY' > "$scope_file"
+  if "$PYTHON_BIN" - <<'PY' > "$scope_file"
 import json
 import os
 import re
@@ -187,10 +188,10 @@ fi
 
 if [ "$SCOPE_MODE" -eq 1 ]; then
   if [ ${#SCAN_SCOPE[@]} -gt 0 ]; then
-    exec python3 "$RUNTIME_ROOT/agent/rh-kanban-terminal-state.py" --scan-open . --scope "${SCAN_SCOPE[@]}"
+    exec "$PYTHON_BIN" "$RUNTIME_ROOT/agent/rh-kanban-terminal-state.py" --scan-open . --scope "${SCAN_SCOPE[@]}"
   else
-    exec python3 "$RUNTIME_ROOT/agent/rh-kanban-terminal-state.py" --scan-open . --scope
+    exec "$PYTHON_BIN" "$RUNTIME_ROOT/agent/rh-kanban-terminal-state.py" --scan-open . --scope
   fi
 else
-  exec python3 "$RUNTIME_ROOT/agent/rh-kanban-terminal-state.py" --scan-open .
+  exec "$PYTHON_BIN" "$RUNTIME_ROOT/agent/rh-kanban-terminal-state.py" --scan-open .
 fi

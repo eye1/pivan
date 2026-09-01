@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -172,6 +173,43 @@ class TestCreateTaskStub(unittest.TestCase):
             remote_head = git(ws, "rev-parse", "origin/main").stdout.strip()
             self.assertEqual(payload["commit"], remote_head)
             self.assertIn("T001-new-task", git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout)
+
+    def test_nested_checklist_and_sync_helpers_use_current_interpreter_not_bare_python3(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            wrapper_dir = tmp / "bin"
+            wrapper_dir.mkdir()
+            log = tmp / "python3-wrapper.log"
+            fake_python3 = wrapper_dir / "python3"
+            fake_python3.write_text(
+                "#!/bin/sh\n"
+                "printf '%s\\n' \"$*\" >> \"$PYTHON3_WRAPPER_LOG\"\n"
+                "echo 'bare python3 must not be used for nested harness helpers' >&2\n"
+                "exit 88\n"
+            )
+            fake_python3.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = str(wrapper_dir) + os.pathsep + env["PATH"]
+            env["PYTHON3_WRAPPER_LOG"] = str(log)
+
+            result = run(
+                [
+                    sys.executable,
+                    "scripts/agent/rh-create-task-stub.py",
+                    "epics/E9999-test-epic",
+                    "new-task",
+                    "--title",
+                    "New Task",
+                    "--json",
+                ],
+                cwd=ws,
+                env=env,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(log.exists(), log.read_text() if log.exists() else "")
+            self.assertTrue((ws / "epics/E9999-test-epic/T001-new-task/checklist.md").is_file())
 
     def test_fails_without_git_user_name_instead_of_guessing_identity(self):
         with tempfile.TemporaryDirectory() as tmp_name:

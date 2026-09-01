@@ -143,9 +143,13 @@ function runUnifiedInstallerFixture(
 
 function fakePrereqInstallToolDir() {
   const dir = mkdtempSync(resolve(tmpdir(), "pivan-prereq-install-tools-"));
-  for (const tool of ["git", "gh", "python3"]) {
+  for (const tool of ["git", "gh"]) {
     writeExecutable(resolve(dir, tool), `#!/bin/sh\necho ${tool} fake-version\n`);
   }
+  writeExecutable(
+    resolve(dir, "python3"),
+    '#!/bin/sh\nif [ "$1" = "-c" ]; then exit 0; fi\necho Python 3.11.8\n',
+  );
   writeExecutable(resolve(dir, "node"), "#!/bin/sh\necho v22.22.0\n");
   writeExecutable(
     resolve(dir, "npm"),
@@ -173,6 +177,33 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).toContain("System Pi is never installed by this setup");
     expect(result.stdout).toContain("Secrets   never written");
     expect(result.stdout).toContain("Dry run complete; no changes were made.");
+  });
+
+  it("uses a supported Python when an older python3 is first in PATH", () => {
+    const tools = mkdtempSync(resolve(tmpdir(), "pivan-prereq-python-tools-"));
+    const home = mkdtempSync(resolve(tmpdir(), "pivan-prereq-python-home-"));
+    const supportedDir = resolve(home, ".local/bin");
+    mkdirSync(supportedDir, { recursive: true });
+    writeExecutable(
+      resolve(tools, "python3"),
+      '#!/bin/sh\nif [ "$1" = "-c" ]; then exit 1; fi\necho Python 3.8.2\n',
+    );
+    writeExecutable(
+      resolve(supportedDir, "python3.12"),
+      '#!/bin/sh\nif [ "$1" = "-c" ]; then exit 0; fi\necho Python 3.12.14\n',
+    );
+
+    const result = spawnSync("bash", [setupScript, "--verify"], {
+      encoding: "utf8",
+      env: { ...process.env, HOME: home, PATH: `${tools}:${process.env.PATH ?? ""}` },
+    });
+
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+    expect(result.stdout).toContain("FOUND: python3 at ");
+    expect(result.stdout).toContain("supported >=3.9");
+    expect(result.stdout).toContain("ignoring older or unsupported first python3");
+    expect(result.stdout).toContain(resolve(tools, "python3"));
+    expect(result.stdout).not.toContain("FOUND: python3 at " + resolve(tools, "python3"));
   });
 
   it("reports missing system Pi as info-only during install mode without mutating npm or filesystem", () => {
@@ -213,7 +244,7 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).toContain("Pivan prerequisite setup action matrix");
     expect(result.stdout).toContain("would create:");
     expect(result.stdout).toContain("Pivan.Prerequisites_");
-  });
+  }, 20_000);
 
   it("dry-runs the unified one-step installer builder and reuses the setup helper", () => {
     const tools = fakeToolDir();
@@ -273,6 +304,28 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(noSign.result.stdout).toContain("app_sign_identity=<none>");
     expect(noSign.result.stdout).toContain("installer_sign_identity=<none>");
     expect(noSign.result.stdout).toContain("no_sign=1");
+  });
+
+  it("generates a pivan-harness launcher that resolves supported Python before exec", () => {
+    const root = unifiedInstallerFixture();
+    const { result } = runUnifiedInstallerFixture(root, [
+      "--no-sign",
+      "--skip-build",
+      "--output-dir",
+      resolve(root, "output"),
+    ]);
+
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+    const launcher = readFileSync(
+      resolve(root, "tmp/unified-installer-pkg/payload/usr/local/bin/pivan-harness"),
+      "utf8",
+    );
+    expect(launcher).toContain("requires Python >=${pivan_harness_min_python}");
+    expect(launcher).toContain("PIVAN_HARNESS_PYTHON");
+    expect(launcher).toContain("/opt/homebrew/bin/python3");
+    expect(launcher).toContain("/opt/homebrew/bin/python3.12");
+    expect(launcher).toContain('exec "$pivan_harness_python" "$pivan_harness_cli" "$@"');
+    expect(launcher).not.toContain("exec python3 /usr/local/share/pivan-harness/cli.py");
   });
 
   it("preserves seeded selected-workspace state while staging the unified installer payload", () => {

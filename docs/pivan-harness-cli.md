@@ -4,7 +4,7 @@ Pivan owns and distributes the operational harness implementation. Workspaces ow
 
 ## Installed command
 
-`pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths.
+`pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. The installed launcher selects a supported Python interpreter (Python 3.9 or newer) before starting the harness runtime; it prefers Pivan/package candidates plus common Homebrew unversioned/versioned Python locations, honors `PIVAN_HARNESS_PYTHON` only when that executable satisfies the minimum, and fails with remediation copy instead of running old system/CLT Python. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths.
 
 Examples:
 
@@ -21,7 +21,7 @@ pivan-harness task-pr --repo /path/to/source-worktree --title "T001 — Change" 
 pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T001-task/checklist.md
 ```
 
-The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_WORKSPACE_ROOT`, and `PIVAN_HARNESS_RUNTIME_ROOT` for bundled helpers.
+The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
 
 ## Canonical package layout
 

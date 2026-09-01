@@ -343,11 +343,16 @@ Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task
     (task_state_dir / "trace.md").write_text(trace)
 
 
+def harness_python() -> str:
+    return os.environ.get("PIVAN_HARNESS_PYTHON") or sys.executable
+
+
 def verify_and_sync(epic_dir: Path, reservation: dict[str, str]) -> None:
     task_id = reservation["task_id"]
     checklist = Path(reservation["version_dir"]) / "checklist.md"
-    run(["python3", str(CHECKLIST_SCRIPT), "verify", rel(checklist)])
-    run(["python3", str(SYNC_SCRIPT), epic_dir.name, task_id])
+    python = harness_python()
+    run([python, str(CHECKLIST_SCRIPT), "verify", rel(checklist)])
+    run([python, str(SYNC_SCRIPT), epic_dir.name, task_id])
 
 
 def commit_stub(epic_dir: Path, reservation: dict[str, str], slug: str) -> str:
