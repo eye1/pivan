@@ -4,7 +4,7 @@ Pivan owns and distributes the operational harness implementation. Workspaces ow
 
 ## Installed command
 
-`pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. The installed launcher selects a supported Python interpreter (Python 3.9 or newer) before starting the harness runtime; it prefers Pivan/package candidates plus common Homebrew unversioned/versioned Python locations, honors `PIVAN_HARNESS_PYTHON` only when that executable satisfies the minimum, and fails with remediation copy instead of running old system/CLT Python. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths.
+`pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/usr/local/share/pivan-harness/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths.
 
 Examples:
 
@@ -29,6 +29,7 @@ The `run <runtime-relative-path>` compatibility surface exposes every migrated o
 - `tools/pivan-harness/runtime/` — installed Python/Bash implementation, including canonical `worktree_paths.py` root/segment resolution.
 - `tools/pivan-harness/tests/` — portable pytest suite and fixtures.
 - `/usr/local/share/pivan-harness/` — installer-owned runtime copy.
+- `/usr/local/share/pivan-harness/python/bin/python3` — Pivan-managed harness Python 3.12 entrypoint written by installer prerequisite repair.
 - `/usr/local/bin/pivan-harness` — collision-checked Pivan-managed launcher.
 
 The unified installer refuses to replace a non-Pivan launcher. Upgrade replaces only a launcher carrying the Pivan ownership marker. Rollback is performed by reinstalling a compatible earlier Pivan PKG; `doctor` exposes the installed app/runtime version pairing.
