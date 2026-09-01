@@ -91,6 +91,17 @@ const PROFILER: UiProfilerSummary = {
   droppedBucketCount: 0,
   totalEventCount: 1,
   totalDurationMs: 120,
+  recentEventLimit: 150,
+  recentEventMinDurationMs: 8,
+  recentEvents: [
+    {
+      at: "2026-07-17T12:00:01.000Z",
+      sourceKind: "redux-action",
+      sourceLabel: "tabs/tabContentSaved",
+      durationMs: 120,
+      metadata: { promptText: { length: 18 } },
+    },
+  ],
   topByTotalDuration: [
     {
       sourceKind: "redux-action",
@@ -181,6 +192,12 @@ describe("memoryDiagnosticExport", () => {
     expect(report.memory.webContentFootprint.totalKb).toBe(720_000);
     expect(report.profiler?.topByTotalDuration[0]?.metadata).toMatchObject({
       promptText: { length: 18 },
+    });
+    expect(report.profiler?.recentEvents[0]).toMatchObject({
+      sourceKind: "redux-action",
+      sourceLabel: "tabs/tabContentSaved",
+      durationMs: 120,
+      metadata: { promptText: { length: 18 } },
     });
   });
 });

@@ -85,6 +85,16 @@ function printTable(title, rows) {
   }
 }
 
+function printRecentEvents(rows) {
+  console.log("\nRecent chronological events");
+  console.log("at\tsourceKind\tsourceLabel\tdurationMs\tmetadata");
+  for (const row of rows) {
+    console.log(
+      `${row.at}\t${row.sourceKind}\t${row.sourceLabel}\t${row.durationMs}\t${JSON.stringify(row.metadata ?? {})}`,
+    );
+  }
+}
+
 const response = await requestJson(commandMap.get(command));
 const profiler = response.result?.profiler;
 if (!profiler) {
@@ -102,6 +112,9 @@ console.log(
       droppedBucketCount: profiler.droppedBucketCount,
       totalEventCount: profiler.totalEventCount,
       totalDurationMs: profiler.totalDurationMs,
+      recentEventLimit: profiler.recentEventLimit,
+      recentEventMinDurationMs: profiler.recentEventMinDurationMs,
+      recentEventCount: profiler.recentEvents?.length ?? 0,
     },
     null,
     2,
@@ -109,3 +122,4 @@ console.log(
 );
 printTable("Top by total blocking time", profiler.topByTotalDuration ?? []);
 printTable("Top by frequency", profiler.topByFrequency ?? []);
+printRecentEvents(profiler.recentEvents ?? []);
