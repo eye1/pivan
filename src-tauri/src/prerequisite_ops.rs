@@ -1498,8 +1498,9 @@ fn run_pi_command(
 fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Duration) -> CommandRun {
     // Display the command as the operator would type it, but spawn the resolved
     // absolute path so a macOS app launched from Finder with a limited PATH can
-    // still find Homebrew/npm/nvm tools (`gh`, `pi`, …). Inject the augmented
-    // PATH so the resolved tool can locate its own dependencies.
+    // still find Homebrew/npm/nvm tools (`gh`, `pi`, …). Inject the prompt-safe
+    // startup PATH so automatic readiness checks never evaluate login-shell
+    // profile code merely to connect a workspace.
     let command_text = display_command(program, args);
     let resolved = crate::exec_env::resolved_path(program).unwrap_or_else(|| program.to_string());
     let args = args
@@ -1519,7 +1520,7 @@ fn run_resolved_command(
     let mut command = Command::new(program);
     command
         .args(args)
-        .env("PATH", crate::exec_env::augmented_path())
+        .env("PATH", crate::exec_env::startup_safe_augmented_path())
         // Keep every setup check strictly non-interactive so it can never block
         // on (or raise) a credential prompt. The keychain ACL dialog itself is
         // an OS-level event, but these guards stop Git/GCM from initiating an
@@ -1698,7 +1699,7 @@ fn run_rpc_models_check(
     let mut child = match Command::new(&pi_command.program)
         .args(&full_args)
         .env("PI_OFFLINE", "1")
-        .env("PATH", crate::exec_env::augmented_path())
+        .env("PATH", crate::exec_env::startup_safe_augmented_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

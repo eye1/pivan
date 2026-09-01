@@ -327,7 +327,7 @@ fn node_version_satisfies_minimum(version: Option<&str>) -> bool {
 fn command_first_line(program: &str, args: &[&str]) -> Option<String> {
     let mut child = Command::new(program)
         .args(args)
-        .env("PATH", exec_env::augmented_path())
+        .env("PATH", exec_env::startup_safe_augmented_path())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
