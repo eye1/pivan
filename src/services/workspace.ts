@@ -68,6 +68,12 @@ export interface MemorySnapshot {
   webKitNetworkingFootprint: MemoryFootprintBucket;
   footprintAgeMs: number | null;
   footprintDurationMs: number | null;
+  primaryFootprintStatus?: string;
+  primaryFootprintError?: string | null;
+  primaryFootprintDurationMs?: number | null;
+  diagnosticFootprintStatus?: string;
+  diagnosticFootprintError?: string | null;
+  diagnosticFootprintDurationMs?: number | null;
 }
 
 export interface StalePiChildCleanupResult {

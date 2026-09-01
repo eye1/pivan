@@ -81,6 +81,12 @@ const MEMORY: MemorySnapshot = {
   webKitNetworkingFootprint: footprintBucket(1, 10_000),
   footprintAgeMs: 0,
   footprintDurationMs: 250,
+  primaryFootprintStatus: "available",
+  primaryFootprintError: null,
+  primaryFootprintDurationMs: 120,
+  diagnosticFootprintStatus: "timeout",
+  diagnosticFootprintError: "footprint timed out after 2500 ms",
+  diagnosticFootprintDurationMs: null,
 };
 
 const PROFILER: UiProfilerSummary = {
@@ -190,6 +196,10 @@ describe("memoryDiagnosticExport", () => {
     expect(JSON.stringify(report)).not.toContain("do not export this transcript");
     expect(JSON.stringify(report)).not.toContain("do not export this tool body");
     expect(report.memory.webContentFootprint.totalKb).toBe(720_000);
+    expect(report.interpretation.primaryMetric).toBe("backend + WebContent physical footprint");
+    expect(report.interpretation.caveats[0]).toContain(
+      "Helper footprint diagnostics are partial/unavailable (timeout)",
+    );
     expect(report.profiler?.topByTotalDuration[0]?.metadata).toMatchObject({
       promptText: { length: 18 },
     });

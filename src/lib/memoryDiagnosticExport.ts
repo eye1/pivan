@@ -188,6 +188,16 @@ export function getMemoryDiagnosticDomStats(lifecycle: MemoryDiagnosticLifecycle
 
 export function buildMemoryDiagnosticExport(input: MemoryDiagnosticExportInput) {
   const generatedAt = input.generatedAt ?? new Date().toISOString();
+  const primaryFootprintStatus =
+    input.memory.primaryFootprintStatus ?? input.memory.footprintStatus;
+  const diagnosticFootprintStatus =
+    input.memory.diagnosticFootprintStatus ?? input.memory.footprintStatus;
+  const diagnosticFootprintCaveat =
+    diagnosticFootprintStatus === "available"
+      ? "Helper footprint diagnostics were collected separately from the compact primary number."
+      : diagnosticFootprintStatus === "not_applicable"
+        ? "No WebKit GPU/Networking helper footprint processes were present when diagnostics ran."
+        : `Helper footprint diagnostics are partial/unavailable (${diagnosticFootprintStatus || "unknown"}); primary compact footprint may still be valid.`;
   return {
     schemaVersion: "pivan.memory-diagnostic.v1",
     generatedAt,
@@ -227,10 +237,11 @@ export function buildMemoryDiagnosticExport(input: MemoryDiagnosticExportInput) 
     profiler: input.profiler ?? null,
     interpretation: {
       primaryMetric:
-        input.memory.footprintStatus === "available"
-          ? "backend + WebKit physical footprint"
-          : "RSS fallback; physical footprint unavailable",
+        primaryFootprintStatus === "available"
+          ? "backend + WebContent physical footprint"
+          : "RSS fallback; primary physical footprint unavailable",
       caveats: [
+        diagnosticFootprintCaveat,
         "WebKit helpers may be stale or shared; compare app age, helper counts, and footprint status before attributing leaks.",
         "Stable WebContent or GPU plateaus are not leak proof without repeated repro growth and settle windows.",
         "Pi child buckets are separated from WebKit helpers; defunct Pi children have no resident memory but indicate reaping cleanup evidence.",
