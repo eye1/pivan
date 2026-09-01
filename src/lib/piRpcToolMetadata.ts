@@ -8,6 +8,19 @@ export interface PiRpcToolInfo {
 
 export type PiRpcToolInfoMap = Map<string, PiRpcToolInfo>;
 
+function hasMeaningfulToolName(name: string | undefined): name is string {
+  const normalized = name?.trim();
+  return Boolean(normalized && normalized !== "tool");
+}
+
+function resolveToolInput(input: unknown, existing: PiRpcToolInfo | undefined): unknown {
+  if (input === undefined || input === null) return existing?.input;
+  if (typeof input === "string" && existing && typeof existing.input !== "string") {
+    return existing.input;
+  }
+  return input;
+}
+
 function getToolFilePath(input: unknown): string | undefined {
   let args: Record<string, unknown> | undefined;
   if (typeof input === "string") {
@@ -33,12 +46,12 @@ export function rememberToolInfo(
   const filePath = getToolFilePath(payload.input);
   const existing = toolInfoById.get(payload.id);
   const resolvedFilePath = filePath ?? existing?.filePath;
+  const resolvedName = hasMeaningfulToolName(payload.name)
+    ? payload.name
+    : existing?.name || "tool";
   toolInfoById.set(payload.id, {
-    name: payload.name || existing?.name || "tool",
-    input:
-      typeof payload.input === "string" && existing && typeof existing.input !== "string"
-        ? existing.input
-        : payload.input,
+    name: resolvedName,
+    input: resolveToolInput(payload.input, existing),
     ...(resolvedFilePath ? { filePath: resolvedFilePath } : {}),
   });
 }
