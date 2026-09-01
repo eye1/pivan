@@ -5,13 +5,10 @@ import {
   diffPayloadIdentity,
   diffRecordFromPiRpcPayload,
 } from "../lib/diffRecords";
-import {
-  diffRecordsSlice,
-  diffRecordUpserted,
-  type DiffRecordsState,
-} from "../store/slices/diffRecordsSlice";
+import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 
 const reduce = diffRecordsSlice.reducer;
+type DiffRecordsTestState = ReturnType<typeof reduce>;
 
 function record(patch: Partial<DiffRecord> = {}): DiffRecord {
   return {
@@ -29,7 +26,7 @@ function record(patch: Partial<DiffRecord> = {}): DiffRecord {
   };
 }
 
-function emptyState(): DiffRecordsState {
+function emptyState(): DiffRecordsTestState {
   return { byId: {}, order: [], bySessionId: {}, byPath: {} };
 }
 
