@@ -10,6 +10,9 @@ MODE="verify"
 LOG_PATH=""
 FAILED_ACTIONS=0
 DEFERRED_ACTIONS=0
+HARNESS_PYTHON_PATH="${PIVAN_MANAGED_HARNESS_PYTHON:-/usr/local/share/pivan-harness/python/bin/python3}"
+HARNESS_PYTHON_FORMULA="${PIVAN_HARNESS_PYTHON_FORMULA:-python@3.12}"
+HARNESS_PYTHON_BIN="${PIVAN_HARNESS_PYTHON_BIN:-python3.12}"
 
 usage() {
   cat <<'USAGE'
@@ -22,7 +25,7 @@ Modes:
 
 Safety contract:
   - Does not write SSH keys, GitHub credentials, Pi auth files, provider config, or secrets.
-  - Uses an existing Homebrew installation when available for gh, Node/npm, and Python 3.
+  - Uses an existing Homebrew installation when available for gh, Node/npm, and the package-managed harness Python runtime.
   - GUI RPC uses the app-bundled pinned Pi CLI by default and still requires
     external Node; npm is not required at GUI RPC runtime.
   - System Pi is optional and never installed by this setup; operators who need
@@ -213,7 +216,7 @@ Pivan prerequisite setup action matrix:
   Git       detect `git --version`; if missing, launch Apple Command Line Tools via `xcode-select --install`.
   gh        detect `gh --version`; if missing and Homebrew exists, run `brew install gh`; auth stays manual (`gh auth login`).
   Node/npm  detect `node --version` and `npm --version`; if missing and Homebrew exists, run `brew install node`.
-  Python 3  require Python >=3.9 for installed harness helpers; if missing or too old and Homebrew exists, run `brew install python`; otherwise install a current Python manually.
+  Python    install/verify Pivan-managed harness Python 3.12 at /usr/local/share/pivan-harness/python/bin/python3; when repair is needed and Homebrew exists, install python@3.12 and write the package-owned shim.
   Pi        GUI RPC uses Pivan's bundled pinned Pi CLI by default; detect `pi --version` only for optional Terminal/system override convenience. System Pi is never installed by this setup; operators who need terminal Pi for development can install it manually.
   Secrets   never written; SSH keys, GitHub auth, Pi login/model/provider settings remain operator-owned.
 MATRIX
@@ -223,78 +226,61 @@ python3_version_ok() {
   local path="$1"
   [ -n "$path" ] || return 1
   [ -x "$path" ] || return 1
-  "$path" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1
+  "$path" -c 'import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 12) else 1)' >/dev/null 2>&1
 }
 
-python3_candidate_names() {
-  printf '%s\n' python3 python3.14 python3.13 python3.12 python3.11 python3.10 python3.9
-}
-
-python3_candidates() {
-  local hit dir name
-  python3_candidate_names | while IFS= read -r name; do
-    hit="$(command -v "$name" 2>/dev/null || true)"
-    if [ -n "$hit" ]; then
-      echo "$hit"
+find_harness_python_source() {
+  local brew prefix candidate
+  brew="$(brew_bin)"
+  if [ -n "$brew" ]; then
+    prefix="$("$brew" --prefix "$HARNESS_PYTHON_FORMULA" 2>/dev/null || true)"
+    candidate="$prefix/bin/$HARNESS_PYTHON_BIN"
+    if [ -n "$prefix" ] && [ -x "$candidate" ]; then
+      echo "$candidate"
+      return 0
     fi
-  done
-  candidate_dirs | while IFS= read -r dir; do
-    [ -n "$dir" ] || continue
-    python3_candidate_names | while IFS= read -r name; do
-      if [ -x "$dir/$name" ]; then
-        echo "$dir/$name"
-      fi
-    done
-  done
-}
-
-find_supported_python3() {
-  local path seen
-  seen=""
-  python3_candidates | while IFS= read -r path; do
-    [ -n "$path" ] || continue
-    case "
-$seen
-" in
-      *"
-$path
-"*) continue ;;
-    esac
-    seen="${seen}
-${path}"
-    if python3_version_ok "$path"; then
-      echo "$path"
-      exit 0
+  fi
+  for candidate in "/opt/homebrew/opt/$HARNESS_PYTHON_FORMULA/bin/$HARNESS_PYTHON_BIN" "/usr/local/opt/$HARNESS_PYTHON_FORMULA/bin/$HARNESS_PYTHON_BIN"; do
+    if [ -x "$candidate" ]; then
+      echo "$candidate"
+      return 0
     fi
   done
 }
 
-python3_summary() {
-  local path first version
-  first="$(python3_candidates | head -n 1)"
-  path="$(find_supported_python3 | head -n 1)"
-  if [ -n "$path" ]; then
-    version="$("$path" --version 2>/dev/null | head -n 1 || echo version unavailable)"
-    log "FOUND: python3 at $path ($version; supported >=3.9)"
-    if [ -n "$first" ] && [ "$first" != "$path" ]; then
-      log "INFO: ignoring older or unsupported first python3 at $first for installed harness runtime."
-    fi
+managed_harness_python_summary() {
+  local version
+  if python3_version_ok "$HARNESS_PYTHON_PATH"; then
+    version="$("$HARNESS_PYTHON_PATH" --version 2>/dev/null | head -n 1 || echo version unavailable)"
+    log "FOUND: Pivan-managed harness Python at $HARNESS_PYTHON_PATH ($version; required 3.12)"
     return 0
   fi
-  if [ -n "$first" ]; then
-    version="$("$first" --version 2>/dev/null | head -n 1 || echo version unavailable)"
-    log "UNSUPPORTED: python3 at $first ($version; requires Python >=3.9 for installed harness helpers)"
+  if [ -e "$HARNESS_PYTHON_PATH" ]; then
+    version="$("$HARNESS_PYTHON_PATH" --version 2>/dev/null | head -n 1 || echo version unavailable)"
+    log "UNSUPPORTED: Pivan-managed harness Python at $HARNESS_PYTHON_PATH ($version; requires Python 3.12)"
   else
-    log "MISSING: python3 (requires Python >=3.9 for installed harness helpers)"
+    log "MISSING: Pivan-managed harness Python at $HARNESS_PYTHON_PATH (requires Python 3.12)"
   fi
   return 1
+}
+
+write_harness_python_shim() {
+  local source="$1"
+  if [ "$MODE" = "dry-run" ]; then
+    log "DRY-RUN would write Pivan-managed harness Python shim: $HARNESS_PYTHON_PATH -> $source"
+    return 0
+  fi
+  mkdir -p "$(dirname "$HARNESS_PYTHON_PATH")"
+  printf '#!/bin/sh\nexec %s "$@"\n' "$(shell_quote "$source")" >"$HARNESS_PYTHON_PATH"
+  chmod 0755 "$HARNESS_PYTHON_PATH"
+  log "INSTALLED/UPDATED: Pivan-managed harness Python shim at $HARNESS_PYTHON_PATH -> $source"
 }
 
 version_summary() {
   local tool="$1"
   local path
   if [ "$tool" = "python3" ]; then
-    python3_summary
+    managed_harness_python_summary
     return $?
   fi
   path="$(find_tool "$tool" | head -n 1)"
@@ -386,15 +372,27 @@ ensure_node_npm() {
 }
 
 ensure_python3() {
-  if version_summary python3; then
-    log "SKIP: supported Python 3 already installed."
-  else
-    if [ -n "$(brew_bin)" ]; then
-      brew_install python python3
-    else
-      mark_deferred "Python 3 >=3.9 is required for installed harness helpers; install Python from Homebrew or python.org, then rerun checks."
-    fi
+  local source
+  if managed_harness_python_summary; then
+    log "SKIP: Pivan-managed harness Python already installed."
+    return 0
   fi
+
+  source="$(find_harness_python_source | head -n 1)"
+  if [ -z "$source" ] && [ -n "$(brew_bin)" ]; then
+    brew_install "$HARNESS_PYTHON_FORMULA" "$HARNESS_PYTHON_BIN"
+    source="$(find_harness_python_source | head -n 1)"
+  fi
+  if [ -z "$source" ]; then
+    mark_deferred "Pivan-managed harness Python requires $HARNESS_PYTHON_FORMULA from Homebrew or an equivalent package-owned runtime source; reinstall or repair Install Pivan.pkg, then rerun checks."
+    return 0
+  fi
+  if ! python3_version_ok "$source"; then
+    mark_failed "harness Python source is unsupported: $source (requires Python 3.12)"
+    return 0
+  fi
+  write_harness_python_shim "$source"
+  managed_harness_python_summary || mark_failed "Pivan-managed harness Python shim did not verify after install: $HARNESS_PYTHON_PATH"
 }
 
 log_bounded_file() {

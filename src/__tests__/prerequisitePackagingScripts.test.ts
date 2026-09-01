@@ -147,8 +147,18 @@ function fakePrereqInstallToolDir() {
     writeExecutable(resolve(dir, tool), `#!/bin/sh\necho ${tool} fake-version\n`);
   }
   writeExecutable(
-    resolve(dir, "python3"),
-    '#!/bin/sh\nif [ "$1" = "-c" ]; then exit 0; fi\necho Python 3.11.8\n',
+    resolve(dir, "brew"),
+    `#!/bin/sh
+if [ "$1" = "--prefix" ] && [ "$2" = "python@3.12" ]; then
+  echo ${dir}
+  exit 0
+fi
+exit 0
+`,
+  );
+  writeExecutable(
+    resolve(dir, "python3.12"),
+    '#!/bin/sh\nif [ "$1" = "-c" ]; then exit 0; fi\necho Python 3.12.14\n',
   );
   writeExecutable(resolve(dir, "node"), "#!/bin/sh\necho v22.22.0\n");
   writeExecutable(
@@ -179,30 +189,32 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).toContain("Dry run complete; no changes were made.");
   });
 
-  it("uses a supported Python when an older python3 is first in PATH", () => {
+  it("verifies the managed harness Python even when an older python3 is first in PATH", () => {
     const tools = mkdtempSync(resolve(tmpdir(), "pivan-prereq-python-tools-"));
-    const home = mkdtempSync(resolve(tmpdir(), "pivan-prereq-python-home-"));
-    const supportedDir = resolve(home, ".local/bin");
-    mkdirSync(supportedDir, { recursive: true });
+    const managedRoot = mkdtempSync(resolve(tmpdir(), "pivan-managed-python-"));
+    const managedPython = resolve(managedRoot, "python/bin/python3");
+    mkdirSync(dirname(managedPython), { recursive: true });
     writeExecutable(
       resolve(tools, "python3"),
       '#!/bin/sh\nif [ "$1" = "-c" ]; then exit 1; fi\necho Python 3.8.2\n',
     );
     writeExecutable(
-      resolve(supportedDir, "python3.12"),
+      managedPython,
       '#!/bin/sh\nif [ "$1" = "-c" ]; then exit 0; fi\necho Python 3.12.14\n',
     );
 
     const result = spawnSync("bash", [setupScript, "--verify"], {
       encoding: "utf8",
-      env: { ...process.env, HOME: home, PATH: `${tools}:${process.env.PATH ?? ""}` },
+      env: {
+        ...process.env,
+        PATH: `${tools}:${process.env.PATH ?? ""}`,
+        PIVAN_MANAGED_HARNESS_PYTHON: managedPython,
+      },
     });
 
     expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
-    expect(result.stdout).toContain("FOUND: python3 at ");
-    expect(result.stdout).toContain("supported >=3.9");
-    expect(result.stdout).toContain("ignoring older or unsupported first python3");
-    expect(result.stdout).toContain(resolve(tools, "python3"));
+    expect(result.stdout).toContain(`FOUND: Pivan-managed harness Python at ${managedPython}`);
+    expect(result.stdout).toContain("required 3.12");
     expect(result.stdout).not.toContain("FOUND: python3 at " + resolve(tools, "python3"));
   });
 
@@ -216,6 +228,7 @@ describe("Pivan prerequisite packaging scripts", () => {
         ...process.env,
         PATH: `${tools}:${process.env.PATH ?? ""}`,
         PIVAN_PREREQ_FORCE_PI_MISSING: "1",
+        PIVAN_MANAGED_HARNESS_PYTHON: resolve(tempRoot, "managed/python/bin/python3"),
       },
     });
 
@@ -229,6 +242,10 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).not.toContain("npm install");
     expect(result.stdout).not.toContain("EXIT: Pi CLI npm install");
     expect(result.stdout).toContain("SUMMARY: failed_actions=0 deferred_actions=0");
+    const managedPython = resolve(tempRoot, "managed/python/bin/python3");
+    const managedShim = readFileSync(managedPython, "utf8");
+    expect(managedShim).toContain("exec '");
+    expect(managedShim).toContain('python3.12\' "$@"');
   }, 20_000);
 
   it("dry-runs the prerequisite PKG builder and setup helper", () => {
@@ -306,7 +323,7 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(noSign.result.stdout).toContain("no_sign=1");
   });
 
-  it("generates a pivan-harness launcher that resolves supported Python before exec", () => {
+  it("generates a deterministic pivan-harness launcher for the managed Python path", () => {
     const root = unifiedInstallerFixture();
     const { result } = runUnifiedInstallerFixture(root, [
       "--no-sign",
@@ -320,12 +337,13 @@ describe("Pivan prerequisite packaging scripts", () => {
       resolve(root, "tmp/unified-installer-pkg/payload/usr/local/bin/pivan-harness"),
       "utf8",
     );
-    expect(launcher).toContain("requires Python >=${pivan_harness_min_python}");
+    expect(launcher).toContain("/usr/local/share/pivan-harness/python/bin/python3");
     expect(launcher).toContain("PIVAN_HARNESS_PYTHON");
-    expect(launcher).toContain("/opt/homebrew/bin/python3");
-    expect(launcher).toContain("/opt/homebrew/bin/python3.12");
+    expect(launcher).toContain("Pivan-managed Python runtime is missing or unsupported");
     expect(launcher).toContain('exec "$pivan_harness_python" "$pivan_harness_cli" "$@"');
     expect(launcher).not.toContain("exec python3 /usr/local/share/pivan-harness/cli.py");
+    expect(launcher).not.toContain("/opt/homebrew/bin/python3");
+    expect(launcher).not.toContain("command -v python3");
   });
 
   it("preserves seeded selected-workspace state while staging the unified installer payload", () => {
