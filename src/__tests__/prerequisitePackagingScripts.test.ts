@@ -156,8 +156,10 @@ fi
 exit 0
 `,
   );
+  const pythonBinDir = resolve(dir, "bin");
+  mkdirSync(pythonBinDir, { recursive: true });
   writeExecutable(
-    resolve(dir, "python3.12"),
+    resolve(pythonBinDir, "python3.12"),
     '#!/bin/sh\nif [ "$1" = "-c" ]; then exit 0; fi\necho Python 3.12.14\n',
   );
   writeExecutable(resolve(dir, "node"), "#!/bin/sh\necho v22.22.0\n");
