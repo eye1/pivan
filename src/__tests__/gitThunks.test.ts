@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { gitSyncPathMarked } from "../store/slices/gitSlice";
+import { gitSlice } from "../store/slices/gitSlice";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import { createTestStore } from "./factories";
 import {
@@ -10,6 +10,8 @@ import {
   flushPendingGitSync,
   runHarnessGitCleanup,
 } from "../store/thunks/gitThunks";
+
+const { gitSyncPathMarked } = gitSlice.actions;
 
 const {
   mockListAllGitChanges,

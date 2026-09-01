@@ -3,7 +3,7 @@ import {
   startFileWatcherListener,
   syncNativeGitStartupForWorkspaceRoot,
 } from "../store/fileWatcherListener";
-import { gitSyncPathMarked } from "../store/slices/gitSlice";
+import { gitSyncPathsMarked } from "../store/slices/gitSlice";
 
 const {
   handlers,
@@ -140,10 +140,50 @@ describe("fileWatcherListener pending git sync tracking", () => {
     handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
     await vi.advanceTimersByTimeAsync(60);
 
-    expect(dispatch).toHaveBeenCalledWith(gitSyncPathMarked("/ws/README.md"));
+    expect(dispatch).toHaveBeenCalledWith(gitSyncPathsMarked(["/ws/README.md"]));
     expect(
-      dispatch.mock.calls.filter(([action]) => action.type === gitSyncPathMarked.type),
+      dispatch.mock.calls.filter(([action]) => action.type === gitSyncPathsMarked.type),
     ).toHaveLength(1);
+    stop();
+  });
+
+  it("batches a watcher burst into one pending native git sync action", async () => {
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, state);
+
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    handlers["file-changed"]?.({ payload: { path: "/ws/checklist.md", kind: "modified" } });
+    handlers["file-changed"]?.({ payload: { path: "/ws/trace.md", kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(60);
+
+    const pendingActions = dispatch.mock.calls
+      .map(([action]) => action)
+      .filter((action) => action.type === gitSyncPathsMarked.type);
+    expect(pendingActions).toHaveLength(1);
+    expect(pendingActions[0]).toEqual(
+      gitSyncPathsMarked(["/ws/README.md", "/ws/checklist.md", "/ws/trace.md"]),
+    );
+    stop();
+  });
+
+  it("keeps a large watcher burst to one batched action instead of per-path actions", async () => {
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, state);
+    const paths = Array.from({ length: 1000 }, (_, index) => `/ws/file-${index}.md`);
+
+    for (const path of paths) {
+      handlers["file-changed"]?.({ payload: { path, kind: "modified" } });
+    }
+    await vi.advanceTimersByTimeAsync(60);
+
+    const pendingActions = dispatch.mock.calls
+      .map(([action]) => action)
+      .filter((action) => action.type === gitSyncPathsMarked.type);
+    expect(pendingActions).toHaveLength(1);
+    expect(pendingActions[0]).toEqual(gitSyncPathsMarked(paths));
+    expect(dispatch.mock.calls.some(([action]) => action.type === "git/gitSyncPathMarked")).toBe(
+      false,
+    );
     stop();
   });
 
@@ -194,7 +234,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
     await vi.advanceTimersByTimeAsync(60);
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathMarked.type)).toBe(
+    expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathsMarked.type)).toBe(
       false,
     );
     expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
@@ -671,7 +711,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
     });
     await vi.advanceTimersByTimeAsync(60);
 
-    expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathMarked.type)).toBe(
+    expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathsMarked.type)).toBe(
       false,
     );
     stop();

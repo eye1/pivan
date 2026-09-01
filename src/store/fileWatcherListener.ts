@@ -5,7 +5,7 @@ import { computeFileWatchRoutes, isGitSurfaceLive } from "./fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "./thunks/tabsThunks";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "./thunks/workspaceThunks";
 import { loadAllGitStatus, loadDiff, runHarnessGitCleanup } from "./thunks/gitThunks";
-import { gitSyncPathMarked } from "./slices/gitSlice";
+import { gitSyncPathsMarked } from "./slices/gitSlice";
 import {
   processTaskActivatedForLivePiRpcSession,
   refreshCockpitContentForTouchedFiles,
@@ -255,7 +255,7 @@ export async function startFileWatcherListener(
             () => {
               const paths = [...pendingGitSyncPaths];
               pendingGitSyncPaths.clear();
-              paths.forEach((path) => dispatch(gitSyncPathMarked(path)));
+              dispatch(gitSyncPathsMarked(paths));
             },
             50,
             250,
