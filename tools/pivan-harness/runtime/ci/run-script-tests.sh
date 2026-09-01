@@ -2,6 +2,7 @@
 set -euo pipefail
 
 PACKAGE_ROOT="${PIVAN_HARNESS_PACKAGE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+PYTHON_BIN="${PIVAN_HARNESS_PYTHON:-python3}"
 cd "$PACKAGE_ROOT"
 
-exec python3 -m pytest tests/ -v
+exec "$PYTHON_BIN" -m pytest tests/ -v

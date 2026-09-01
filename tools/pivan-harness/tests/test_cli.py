@@ -40,6 +40,9 @@ def test_version_and_doctor_report_runtime(tmp_path: Path):
     assert report["runtimeAvailable"] is True
     assert report["workspace"] == str(ws)
     assert report["version"] != "unknown"
+    assert report["python"] == sys.executable
+    assert report["pythonMinimum"] == "3.9"
+    assert report["pythonSupported"] is True
 
 
 def test_cwd_workspace_discovery_and_dispatch_exit_code(tmp_path: Path):
@@ -198,6 +201,25 @@ def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
     assert str(expected) in result.stdout
     assert "repos/_worktrees" not in result.stdout
     assert "Would ensure Spotlight marker" in result.stdout
+
+
+def test_dispatch_exports_selected_python_to_helpers(tmp_path: Path):
+    helper = PACKAGE / "runtime" / "agent" / "print-selected-python.py"
+    helper.write_text(
+        "import os\n"
+        "import sys\n"
+        "print(os.environ.get('PIVAN_HARNESS_PYTHON'))\n"
+        "print(sys.executable)\n",
+        encoding="utf-8",
+    )
+    try:
+        ws = workspace(tmp_path / "workspace")
+        result = run("--workspace", str(ws), "run", "agent/print-selected-python.py")
+    finally:
+        helper.unlink(missing_ok=True)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [sys.executable, sys.executable]
 
 
 def test_run_rejects_runtime_path_escape(tmp_path: Path):

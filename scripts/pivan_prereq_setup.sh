@@ -213,15 +213,90 @@ Pivan prerequisite setup action matrix:
   Git       detect `git --version`; if missing, launch Apple Command Line Tools via `xcode-select --install`.
   gh        detect `gh --version`; if missing and Homebrew exists, run `brew install gh`; auth stays manual (`gh auth login`).
   Node/npm  detect `node --version` and `npm --version`; if missing and Homebrew exists, run `brew install node`.
-  Python 3  detect `python3 --version`; if missing and Homebrew exists, run `brew install python`; otherwise launch CLT fallback.
+  Python 3  require Python >=3.9 for installed harness helpers; if missing or too old and Homebrew exists, run `brew install python`; otherwise install a current Python manually.
   Pi        GUI RPC uses Pivan's bundled pinned Pi CLI by default; detect `pi --version` only for optional Terminal/system override convenience. System Pi is never installed by this setup; operators who need terminal Pi for development can install it manually.
   Secrets   never written; SSH keys, GitHub auth, Pi login/model/provider settings remain operator-owned.
 MATRIX
 }
 
+python3_version_ok() {
+  local path="$1"
+  [ -n "$path" ] || return 1
+  [ -x "$path" ] || return 1
+  "$path" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1
+}
+
+python3_candidate_names() {
+  printf '%s\n' python3 python3.14 python3.13 python3.12 python3.11 python3.10 python3.9
+}
+
+python3_candidates() {
+  local hit dir name
+  python3_candidate_names | while IFS= read -r name; do
+    hit="$(command -v "$name" 2>/dev/null || true)"
+    if [ -n "$hit" ]; then
+      echo "$hit"
+    fi
+  done
+  candidate_dirs | while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    python3_candidate_names | while IFS= read -r name; do
+      if [ -x "$dir/$name" ]; then
+        echo "$dir/$name"
+      fi
+    done
+  done
+}
+
+find_supported_python3() {
+  local path seen
+  seen=""
+  python3_candidates | while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    case "
+$seen
+" in
+      *"
+$path
+"*) continue ;;
+    esac
+    seen="${seen}
+${path}"
+    if python3_version_ok "$path"; then
+      echo "$path"
+      exit 0
+    fi
+  done
+}
+
+python3_summary() {
+  local path first version
+  first="$(python3_candidates | head -n 1)"
+  path="$(find_supported_python3 | head -n 1)"
+  if [ -n "$path" ]; then
+    version="$("$path" --version 2>/dev/null | head -n 1 || echo version unavailable)"
+    log "FOUND: python3 at $path ($version; supported >=3.9)"
+    if [ -n "$first" ] && [ "$first" != "$path" ]; then
+      log "INFO: ignoring older or unsupported first python3 at $first for installed harness runtime."
+    fi
+    return 0
+  fi
+  if [ -n "$first" ]; then
+    version="$("$first" --version 2>/dev/null | head -n 1 || echo version unavailable)"
+    log "UNSUPPORTED: python3 at $first ($version; requires Python >=3.9 for installed harness helpers)"
+  else
+    log "MISSING: python3 (requires Python >=3.9 for installed harness helpers)"
+  fi
+  return 1
+}
+
 version_summary() {
   local tool="$1"
   local path
+  if [ "$tool" = "python3" ]; then
+    python3_summary
+    return $?
+  fi
   path="$(find_tool "$tool" | head -n 1)"
   if [ -z "$path" ]; then
     log "MISSING: $tool"
@@ -312,12 +387,12 @@ ensure_node_npm() {
 
 ensure_python3() {
   if version_summary python3; then
-    log "SKIP: Python 3 already installed."
+    log "SKIP: supported Python 3 already installed."
   else
     if [ -n "$(brew_bin)" ]; then
       brew_install python python3
     else
-      trigger_clt_install "Python 3"
+      mark_deferred "Python 3 >=3.9 is required for installed harness helpers; install Python from Homebrew or python.org, then rerun checks."
     fi
   fi
 }
