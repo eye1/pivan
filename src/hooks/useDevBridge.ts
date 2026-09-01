@@ -58,6 +58,35 @@ function setInputValue(target: HTMLElement, value: string): boolean {
   return true;
 }
 
+function bytesFromBase64(dataBase64: string): Uint8Array {
+  const raw = atob(dataBase64);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+function dispatchTestImagePaste(
+  target: HTMLElement,
+  name = "pivan-smoke.png",
+  mimeType = "image/png",
+  dataBase64 = "iVBORw0KGgo=",
+): boolean {
+  if (!(target instanceof HTMLTextAreaElement)) return false;
+  const file = new File([bytesFromBase64(dataBase64)], name, { type: mimeType });
+  const item = {
+    kind: "file",
+    type: mimeType,
+    getAsFile: () => file,
+  };
+  const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "clipboardData", {
+    configurable: true,
+    value: { items: [item], files: [file] },
+  });
+  target.dispatchEvent(event);
+  return true;
+}
+
 async function captureSelfScreenshot(outputPath: string, selector?: string) {
   const target = selector ? document.querySelector<HTMLElement>(selector) : document.body;
   if (!target) {
@@ -426,6 +455,30 @@ export function useDevBridge() {
             });
           }
           return { ok: true, selector: command.selector, index, value };
+        }
+        case "paste-test-image": {
+          if (!command.selector) {
+            return fail("paste-test-image requires selector");
+          }
+          const index = command.index ?? 0;
+          const target = selectorTarget(command.selector, index);
+          if (!target) {
+            return fail("paste-test-image target not found", { selector: command.selector, index });
+          }
+          if (!dispatchTestImagePaste(target, command.name, command.mimeType, command.dataBase64)) {
+            return fail("paste-test-image target is not a textarea", {
+              selector: command.selector,
+              index,
+              tagName: target.tagName,
+            });
+          }
+          return {
+            ok: true,
+            selector: command.selector,
+            index,
+            name: command.name ?? "pivan-smoke.png",
+            mimeType: command.mimeType ?? "image/png",
+          };
         }
         case "scroll-selector": {
           if (!command.selector) {

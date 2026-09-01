@@ -26,6 +26,14 @@ export type DevBridgeCommand = RequestFields &
     | { type: "select-text"; selector?: string; index?: number; text?: string }
     | { type: "set-input-value"; selector?: string; index?: number; value?: string }
     | {
+        type: "paste-test-image";
+        selector?: string;
+        index?: number;
+        name?: string;
+        mimeType?: string;
+        dataBase64?: string;
+      }
+    | {
         type: "scroll-selector";
         selector?: string;
         index?: number;

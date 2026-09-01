@@ -51,19 +51,65 @@ describe("PiHarnessInputBar", () => {
 
     rerender(<PiHarnessInputBar {...baseProps} inputText="   " />);
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+
+    rerender(
+      <PiHarnessInputBar
+        {...baseProps}
+        inputText="   "
+        pendingImageAttachments={[
+          {
+            id: "img-1",
+            name: "clip.png",
+            mimeType: "image/png",
+            byteSize: 2048,
+            tempPath: "/tmp/pivan/clip.png",
+            previewUrl: "blob:clip",
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   });
 
-  it("passes textarea changes, keydown events, and send clicks to callbacks", () => {
-    const { props } = renderInputBar({ inputText: "draft" });
+  it("passes textarea changes, paste, keydown events, and send clicks to callbacks", () => {
+    const onPaste = vi.fn();
+    const { props } = renderInputBar({ inputText: "draft", onPaste });
     const textarea = screen.getByPlaceholderText("Type a message for pi...");
 
     fireEvent.change(textarea, { target: { value: "next draft" } });
+    fireEvent.paste(textarea, { clipboardData: { files: [] } });
     fireEvent.keyDown(textarea, { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     expect(props.onInputChange).toHaveBeenCalledWith("next draft");
+    expect(onPaste).toHaveBeenCalled();
     expect(props.onKeyDown).toHaveBeenCalled();
     expect(props.onSend).toHaveBeenCalledOnce();
+  });
+
+  it("renders pending image attachments with metadata and remove controls", () => {
+    const onRemoveImageAttachment = vi.fn();
+    renderInputBar({
+      pendingImageAttachments: [
+        {
+          id: "img-1",
+          name: "clip.png",
+          mimeType: "image/png",
+          byteSize: 2048,
+          tempPath: "/tmp/pivan/clip.png",
+          previewUrl: "blob:clip",
+        },
+      ],
+      onRemoveImageAttachment,
+    });
+
+    expect(screen.getByLabelText("1 pending image attachment")).toBeInTheDocument();
+    expect(screen.getByText("clip.png")).toBeInTheDocument();
+    expect(screen.getByText("image/png · 2.0 KiB")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove clip.png" }));
+
+    expect(onRemoveImageAttachment).toHaveBeenCalledWith("img-1");
   });
 
   it("renders autocomplete source badges and selects entries on mousedown", () => {

@@ -1,7 +1,27 @@
-import { useCallback, useEffect, useRef, type KeyboardEvent, type MutableRefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type MutableRefObject,
+} from "react";
 import { routePiCommand, type PiCommandAction } from "../lib/pi";
-import { piRpcSendAbort, piRpcSendInput, piRpcSendRaw } from "../services/piRpc";
+import {
+  piRpcDeleteTempImageAttachment,
+  piRpcSendAbort,
+  piRpcSendInput,
+  piRpcSendRaw,
+} from "../services/piRpc";
 import { formatError } from "../lib/format";
+import {
+  createPendingPiImageAttachment,
+  imageFilesFromClipboardPaste,
+  piImageAttachmentActivityLabel,
+  piImageAttachmentRefs,
+  type PendingPiImageAttachment,
+} from "../lib/piImageAttachments";
 import type { AppDispatch } from "../store/store";
 import { sessionError, turnAborted, turnRunning, userInputSent } from "../store/slices/piRpcSlice";
 
@@ -50,6 +70,13 @@ export function usePiHarnessInputController({
 }: UsePiHarnessInputControllerArgs) {
   const promptHistoryCursorRef = useRef<number | null>(null);
   const draftBeforeHistoryNavigationRef = useRef("");
+  const [pendingImageAttachments, setPendingImageAttachments] = useState<
+    PendingPiImageAttachment[]
+  >([]);
+  const pendingImageAttachmentsRef = useRef<PendingPiImageAttachment[]>([]);
+  const cleanupImageAttachmentRef = useRef<(attachment: PendingPiImageAttachment) => void>(
+    () => {},
+  );
 
   const moveInputCaretToEnd = useCallback(() => {
     window.requestAnimationFrame(() => {
@@ -70,6 +97,10 @@ export function usePiHarnessInputController({
   }, [resetPromptHistoryNavigation, sessionId]);
 
   useEffect(() => {
+    pendingImageAttachmentsRef.current = pendingImageAttachments;
+  }, [pendingImageAttachments]);
+
+  useEffect(() => {
     const cursor = promptHistoryCursorRef.current;
     if (cursor !== null && cursor >= promptHistoryEntries.length) {
       resetPromptHistoryNavigation();
@@ -85,6 +116,76 @@ export function usePiHarnessInputController({
     },
     [dispatch, pendingCockpitPromptRef, sessionId, setCompactionLabel, setIsCompacting],
   );
+
+  const surfaceAttachmentError = useCallback(
+    (error: unknown, action: string) => {
+      dispatch(sessionError({ sessionId, message: formatError(error, action), quiet: true }));
+    },
+    [dispatch, sessionId],
+  );
+
+  const cleanupImageAttachment = useCallback(
+    (attachment: PendingPiImageAttachment) => {
+      URL.revokeObjectURL(attachment.previewUrl);
+      void Promise.resolve(piRpcDeleteTempImageAttachment(attachment.tempPath)).catch(
+        (error: unknown) => {
+          surfaceAttachmentError(error, "clean up pasted image attachment");
+        },
+      );
+    },
+    [surfaceAttachmentError],
+  );
+
+  const cleanupImageAttachments = useCallback(
+    (attachments: readonly PendingPiImageAttachment[]) => {
+      attachments.forEach(cleanupImageAttachment);
+    },
+    [cleanupImageAttachment],
+  );
+
+  const handleRemoveImageAttachment = useCallback(
+    (id: string) => {
+      setPendingImageAttachments((current) => {
+        const removed = current.find((attachment) => attachment.id === id);
+        if (removed) cleanupImageAttachment(removed);
+        return current.filter((attachment) => attachment.id !== id);
+      });
+    },
+    [cleanupImageAttachment],
+  );
+
+  const handlePaste = useCallback(
+    (event: ClipboardEvent<HTMLTextAreaElement>) => {
+      const files = imageFilesFromClipboardPaste(event.nativeEvent);
+      if (files.length === 0) return;
+      void Promise.all(files.map((file) => createPendingPiImageAttachment(file)))
+        .then((attachments) => {
+          setPendingImageAttachments((current) => [...current, ...attachments]);
+        })
+        .catch((error: unknown) => {
+          surfaceAttachmentError(error, "attach pasted image");
+        });
+    },
+    [surfaceAttachmentError],
+  );
+
+  useEffect(() => {
+    cleanupImageAttachmentRef.current = cleanupImageAttachment;
+  }, [cleanupImageAttachment]);
+
+  useEffect(() => {
+    let cancelled = false;
+    globalThis.queueMicrotask(() => {
+      if (!cancelled) setPendingImageAttachments([]);
+    });
+    return () => {
+      cancelled = true;
+      pendingImageAttachmentsRef.current.forEach((attachment) => {
+        cleanupImageAttachmentRef.current(attachment);
+      });
+      pendingImageAttachmentsRef.current = [];
+    };
+  }, [sessionId]);
 
   const applyPromptHistoryText = useCallback(
     (text: string) => {
@@ -222,32 +323,57 @@ export function usePiHarnessInputController({
   const handleSend = useCallback(
     (forceText?: string) => {
       const raw = forceText ?? inputText;
-      if (!raw.trim() || isRunning || isCompacting) return;
-
       const text = raw.trim();
-      setInputText("");
-      resetPromptHistoryNavigation();
+      const attachments = pendingImageAttachments;
+      const hasAttachments = attachments.length > 0;
+      if ((!text && !hasAttachments) || isRunning || isCompacting) return;
 
-      const action = routePiCommand(text);
+      const action = text ? routePiCommand(text) : null;
       if (action && action.type !== "send-prompt") {
+        if (hasAttachments) {
+          dispatch(
+            sessionError({
+              sessionId,
+              message: "Remove pasted image attachments before running a slash command.",
+              quiet: true,
+            }),
+          );
+          return;
+        }
+        setInputText("");
+        resetPromptHistoryNavigation();
         executeAction(action);
         return;
       }
 
-      pendingCockpitPromptRef.current = text;
-      dispatch(userInputSent({ sessionId, text }));
+      setInputText("");
+      resetPromptHistoryNavigation();
+      setPendingImageAttachments([]);
+
+      const displayText = text || piImageAttachmentActivityLabel(attachments.length);
+      pendingCockpitPromptRef.current = displayText;
+      dispatch(userInputSent({ sessionId, text: displayText }));
       dispatch(turnRunning(sessionId));
-      void Promise.resolve(piRpcSendInput(sessionId, text)).catch((error: unknown) => {
-        surfaceRpcSendFailure(error, "send Pi input");
-      });
+      const sendPromise = hasAttachments
+        ? piRpcSendInput(sessionId, text, piImageAttachmentRefs(attachments))
+        : piRpcSendInput(sessionId, text);
+      void Promise.resolve(sendPromise)
+        .catch((error: unknown) => {
+          surfaceRpcSendFailure(error, "send Pi input");
+        })
+        .finally(() => {
+          cleanupImageAttachments(attachments);
+        });
     },
     [
+      cleanupImageAttachments,
       dispatch,
       executeAction,
       inputText,
       isCompacting,
       isRunning,
       pendingCockpitPromptRef,
+      pendingImageAttachments,
       resetPromptHistoryNavigation,
       sessionId,
       setInputText,
@@ -291,6 +417,10 @@ export function usePiHarnessInputController({
           return;
         }
         if (inputText.length > 0) setInputText("");
+        if (pendingImageAttachments.length > 0) {
+          cleanupImageAttachments(pendingImageAttachments);
+          setPendingImageAttachments([]);
+        }
         return;
       }
       if (event.key === "Escape") {
@@ -311,14 +441,22 @@ export function usePiHarnessInputController({
       canStartPromptHistoryFromInput,
       dispatch,
       handlePromptHistoryNavigation,
+      cleanupImageAttachments,
       handleSend,
       inputText,
       isCompacting,
       isRunning,
+      pendingImageAttachments,
       sessionId,
       setInputText,
     ],
   );
 
-  return { handleSend, handleKeyDown };
+  return {
+    handleSend,
+    handleKeyDown,
+    handlePaste,
+    handleRemoveImageAttachment,
+    pendingImageAttachments,
+  };
 }

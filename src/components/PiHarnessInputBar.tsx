@@ -1,4 +1,5 @@
 import React from "react";
+import type { PendingPiImageAttachment } from "../lib/piImageAttachments";
 
 interface AutocompleteItem {
   name: string;
@@ -24,6 +25,14 @@ function acSourceClass(source: string): string {
   }
 }
 
+function formatAttachmentSize(byteSize: number): string {
+  if (byteSize < 1024) return `${byteSize} B`;
+  const kib = byteSize / 1024;
+  if (kib < 1024) return `${kib.toFixed(kib < 10 ? 1 : 0)} KiB`;
+  const mib = kib / 1024;
+  return `${mib.toFixed(mib < 10 ? 1 : 0)} MiB`;
+}
+
 export function PiHarnessInputBar({
   inputRef,
   acRef,
@@ -34,9 +43,12 @@ export function PiHarnessInputBar({
   showAutocomplete,
   autocompleteItems,
   autocompleteIdx,
+  pendingImageAttachments = [],
   onInputChange,
   onKeyDown,
+  onPaste,
   onSend,
+  onRemoveImageAttachment,
 }: {
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   acRef: React.RefObject<HTMLDivElement | null>;
@@ -47,10 +59,14 @@ export function PiHarnessInputBar({
   showAutocomplete: boolean;
   autocompleteItems: AutocompleteItem[];
   autocompleteIdx: number;
+  pendingImageAttachments?: readonly PendingPiImageAttachment[];
   onInputChange: (value: string) => void;
-  onKeyDown: (event: React.KeyboardEvent) => void;
+  onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
+  onPaste?: React.ClipboardEventHandler<HTMLTextAreaElement>;
   onSend: () => void;
+  onRemoveImageAttachment?: (id: string) => void;
 }) {
+  const hasPendingAttachments = pendingImageAttachments.length > 0;
   return (
     <div className="pi-input-bar">
       {showAutocomplete && autocompleteItems.length > 0 && (
@@ -73,26 +89,65 @@ export function PiHarnessInputBar({
           ))}
         </div>
       )}
-      <textarea
-        ref={inputRef}
-        className="pi-input-textarea"
-        placeholder={!isConnected ? "Connecting..." : "Type a message for pi..."}
-        value={inputText}
-        onChange={(e) => onInputChange(e.target.value)}
-        onKeyDown={onKeyDown}
-        disabled={!isConnected}
-        rows={2}
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        data-gramm="false"
-        data-gramm_editor="false"
-      />
+      <div className="pi-input-stack">
+        {hasPendingAttachments && (
+          <div
+            className="pi-pending-attachments"
+            aria-label={`${pendingImageAttachments.length} pending image attachment${pendingImageAttachments.length === 1 ? "" : "s"}`}
+          >
+            {pendingImageAttachments.map((attachment, index) => {
+              const label = attachment.name?.trim() || `Pasted image ${index + 1}`;
+              return (
+                <div className="pi-pending-attachment" key={attachment.id}>
+                  <img
+                    className="pi-pending-attachment-preview"
+                    src={attachment.previewUrl}
+                    alt=""
+                    aria-hidden="true"
+                  />
+                  <div className="pi-pending-attachment-details">
+                    <span className="pi-pending-attachment-name">{label}</span>
+                    <span className="pi-pending-attachment-meta">
+                      {attachment.mimeType} · {formatAttachmentSize(attachment.byteSize)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="secondary-button compact-button pi-pending-attachment-remove"
+                    aria-label={`Remove ${label}`}
+                    onClick={() => onRemoveImageAttachment?.(attachment.id)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <textarea
+          ref={inputRef}
+          className="pi-input-textarea"
+          placeholder={!isConnected ? "Connecting..." : "Type a message for pi..."}
+          value={inputText}
+          onChange={(e) => onInputChange(e.target.value)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          disabled={!isConnected}
+          rows={2}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          data-gramm="false"
+          data-gramm_editor="false"
+        />
+      </div>
       <button
         className="secondary-button"
         onClick={onSend}
-        disabled={!isConnected || isRunning || isCompacting || !inputText.trim()}
+        disabled={
+          !isConnected || isRunning || isCompacting || (!inputText.trim() && !hasPendingAttachments)
+        }
       >
         Send
       </button>

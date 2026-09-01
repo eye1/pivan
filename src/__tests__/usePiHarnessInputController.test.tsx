@@ -1,9 +1,11 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { usePiHarnessInputController } from "../hooks/usePiHarnessInputController";
 import { sessionError } from "../store/slices/piRpcSlice";
 
+const mockCreateTempImageAttachment = vi.fn();
+const mockDeleteTempImageAttachment = vi.fn();
 const mockSendInput = vi.fn();
 const mockSendAbort = vi.fn();
 const mockSendRaw = vi.fn();
@@ -13,6 +15,8 @@ vi.mock("../services/piRpc", () => ({
   piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
     levels: ["off", "low", "medium", "high", "xhigh"],
   })),
+  piRpcCreateTempImageAttachment: (...args: unknown[]) => mockCreateTempImageAttachment(...args),
+  piRpcDeleteTempImageAttachment: (...args: unknown[]) => mockDeleteTempImageAttachment(...args),
   piRpcSendInput: (...args: unknown[]) => mockSendInput(...args),
   piRpcSendAbort: (...args: unknown[]) => mockSendAbort(...args),
   piRpcSendRaw: (...args: unknown[]) => mockSendRaw(...args),
@@ -73,9 +77,20 @@ function renderController({
 
 describe("usePiHarnessInputController", () => {
   beforeEach(() => {
+    mockCreateTempImageAttachment.mockReset();
+    mockDeleteTempImageAttachment.mockReset();
     mockSendInput.mockReset();
     mockSendAbort.mockReset();
     mockSendRaw.mockReset();
+    mockDeleteTempImageAttachment.mockResolvedValue(true);
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: vi.fn(() => "blob:clip"),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: vi.fn(),
+    });
   });
 
   it("navigates multiple context-derived prompts with ArrowUp and ArrowDown", () => {
@@ -320,5 +335,85 @@ describe("usePiHarnessInputController", () => {
     expect(event.preventDefault).toHaveBeenCalled();
     expect(autocomplete.handleAutocompleteKeyDown).not.toHaveBeenCalled();
     expect(result.current.inputText).toBe("repeat this message");
+  });
+
+  it("attaches pasted images and sends an image-only prompt", async () => {
+    mockCreateTempImageAttachment.mockResolvedValueOnce({
+      id: "img-1",
+      name: "clip.png",
+      mimeType: "image/png",
+      byteSize: 3,
+      tempPath: "/tmp/pivan/clip.png",
+    });
+    const { result } = renderController();
+    const file = new File(["abc"], "clip.png", { type: "image/png" });
+
+    act(() => {
+      result.current.handlePaste({
+        nativeEvent: {
+          clipboardData: {
+            items: [{ kind: "file", type: "image/png", getAsFile: () => file }],
+            files: [],
+          },
+        },
+      } as never);
+    });
+
+    await waitFor(() => expect(result.current.pendingImageAttachments).toHaveLength(1));
+
+    act(() => {
+      result.current.handleSend();
+    });
+    await waitFor(() =>
+      expect(mockSendInput).toHaveBeenCalledWith("s1", "", [
+        { tempPath: "/tmp/pivan/clip.png", mimeType: "image/png" },
+      ]),
+    );
+    await waitFor(() =>
+      expect(mockDeleteTempImageAttachment).toHaveBeenCalledWith("/tmp/pivan/clip.png"),
+    );
+  });
+
+  it("blocks slash commands while image attachments are pending without dropping them", async () => {
+    const dispatch = vi.fn();
+    mockCreateTempImageAttachment.mockResolvedValueOnce({
+      id: "img-1",
+      name: "clip.png",
+      mimeType: "image/png",
+      byteSize: 3,
+      tempPath: "/tmp/pivan/clip.png",
+    });
+    const { result } = renderController({ dispatch });
+    const file = new File(["abc"], "clip.png", { type: "image/png" });
+
+    act(() => {
+      result.current.handlePaste({
+        nativeEvent: {
+          clipboardData: {
+            items: [{ kind: "file", type: "image/png", getAsFile: () => file }],
+            files: [],
+          },
+        },
+      } as never);
+    });
+    await waitFor(() => expect(result.current.pendingImageAttachments).toHaveLength(1));
+
+    act(() => {
+      result.current.setInputText("/name Smoke");
+    });
+    act(() => {
+      result.current.handleSend();
+    });
+
+    expect(mockSendRaw).not.toHaveBeenCalled();
+    expect(mockSendInput).not.toHaveBeenCalled();
+    expect(result.current.pendingImageAttachments).toHaveLength(1);
+    expect(dispatch).toHaveBeenCalledWith(
+      sessionError({
+        sessionId: "s1",
+        message: "Remove pasted image attachments before running a slash command.",
+        quiet: true,
+      }),
+    );
   });
 });

@@ -543,7 +543,13 @@ export function PiHarnessPanel({
     setUserClosedSettings(false);
   }, [setUserClosedSettings, setUserRequestedSettings]);
 
-  const { handleSend, handleKeyDown } = usePiHarnessInputController({
+  const {
+    handleSend,
+    handleKeyDown,
+    handlePaste,
+    handleRemoveImageAttachment,
+    pendingImageAttachments,
+  } = usePiHarnessInputController({
     sessionId,
     inputText,
     setInputText,
@@ -758,9 +764,12 @@ export function PiHarnessPanel({
         showAutocomplete={showAutocomplete}
         autocompleteItems={autocompleteItems}
         autocompleteIdx={autocompleteIdx}
+        pendingImageAttachments={pendingImageAttachments}
         onInputChange={setInputText}
         onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
         onSend={() => handleSend()}
+        onRemoveImageAttachment={handleRemoveImageAttachment}
       />
 
       {authDialogRequest ? (
