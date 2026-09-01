@@ -242,19 +242,24 @@ button.workspace-ci-indicator--repair:focus-visible {
 }
 
 .status-details-text {
-  display: flex;
-  flex-direction: column;
+  display: block;
+  min-width: 0;
   max-height: 240px;
   overflow-y: auto;
   font-size: 11px;
   line-height: 1.45;
-  white-space: pre-wrap;
-  word-break: break-word;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
   color: var(--text-dim, var(--text-main));
 }
 
 .status-details-line {
-  min-height: 1em;
+  display: block;
+  min-height: 1.45em;
+  line-height: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .status-details-copy-btn {
