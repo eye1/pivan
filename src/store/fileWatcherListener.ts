@@ -166,6 +166,7 @@ export async function startFileWatcherListener(
       fn: () => void,
       delayMs = 50,
       maxWaitMs: number | null = 250,
+      metadata?: () => Record<string, unknown>,
     ) => {
       const existing = schedules.get(targetName);
       if (existing) clearTimeout(existing.timer);
@@ -184,13 +185,14 @@ export async function startFileWatcherListener(
         timer: setTimeout(() => {
           schedules.delete(targetName);
           const startedAt = performance.now();
+          const extraMetadata = metadata?.() ?? {};
           fn();
           const durationMs = performance.now() - startedAt;
           recordUiProfilerTiming({
             sourceKind: "file-watcher-dispatch",
             sourceLabel: targetName,
             durationMs,
-            metadata: { delayMs: scheduledDelayMs, maxWaitMs },
+            metadata: { delayMs: scheduledDelayMs, maxWaitMs, ...extraMetadata },
           });
           tracePerformance("fileWatcherDispatch", {
             targetName,
@@ -248,11 +250,17 @@ export async function startFileWatcherListener(
         const classification = classifyGitSyncPath(payload.path, workspaceRoot);
         if (classification.className !== "ignored") {
           pendingGitSyncPaths.add(classification.path);
-          coalescedDispatch("markPendingGitSyncPaths", () => {
-            const paths = [...pendingGitSyncPaths];
-            pendingGitSyncPaths.clear();
-            paths.forEach((path) => dispatch(gitSyncPathMarked(path)));
-          });
+          coalescedDispatch(
+            "markPendingGitSyncPaths",
+            () => {
+              const paths = [...pendingGitSyncPaths];
+              pendingGitSyncPaths.clear();
+              paths.forEach((path) => dispatch(gitSyncPathMarked(path)));
+            },
+            50,
+            250,
+            () => ({ pathCount: pendingGitSyncPaths.size, paths: [...pendingGitSyncPaths] }),
+          );
 
           requestHarnessGitCleanup(dispatch, classification.path);
         }
