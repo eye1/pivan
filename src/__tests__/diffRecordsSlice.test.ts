@@ -8,7 +8,7 @@ import {
 import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 
 const reduce = diffRecordsSlice.reducer;
-type DiffRecordsState = ReturnType<typeof diffRecordsSlice.getInitialState>;
+type DiffRecordsState = ReturnType<typeof reduce>;
 
 function record(patch: Partial<DiffRecord> = {}): DiffRecord {
   return {
