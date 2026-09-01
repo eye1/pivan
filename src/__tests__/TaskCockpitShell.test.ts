@@ -15,6 +15,7 @@ describe("Task Cockpit shell helpers", () => {
       "Trace",
       "Friction",
       "Diff",
+      "Git",
       "AI Trace",
       "Details",
     ]);
