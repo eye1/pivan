@@ -1,6 +1,6 @@
 ---
 task: T846
-pr: pending
+pr: 48
 category: Fixed
 release_note_required: true
 ---
