@@ -9,6 +9,7 @@ const COCKPIT_TABS = [
   { id: "trace", label: "Trace", icon: "🕘" },
   { id: "friction", label: "Friction", icon: "⚠️" },
   { id: "diff", label: "Diff", icon: "🔺" },
+  { id: "git", label: "Git", icon: "🌿" },
   { id: "ai", label: "AI Trace", icon: "💬" },
   { id: "details", label: "Details", icon: "ℹ️" },
 ] as const;

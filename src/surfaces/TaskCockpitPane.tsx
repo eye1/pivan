@@ -41,8 +41,9 @@ import {
   cockpitRailPanelSet,
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
-import { agentDiffTabOpened } from "../store/slices/tabsSlice";
-import type { TaskSummary } from "../types";
+import { gitDiffPathSelected } from "../store/slices/gitSlice";
+import { agentDiffTabOpened, gitDiffTabOpened } from "../store/slices/tabsSlice";
+import type { GitChangedFile, TaskSummary } from "../types";
 import { findTaskForPath } from "../parsers";
 import { countSessionFileEdits } from "../lib/cockpit";
 import { formatError } from "../lib/format";
@@ -58,7 +59,11 @@ import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTas
 import { deriveAiSessionContext } from "../lib/aiSessionContext";
 import type { AiActivityCategory } from "../lib/aiActivityBrowser";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
-import { selectAllReposGitStatus } from "../store/selectors/gitSelectors";
+import {
+  selectAllReposGitStatus,
+  selectIsLoadingAllReposGitStatus,
+  selectSelectedDiffPath,
+} from "../store/selectors/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../store/selectors/ciMonitorSelectors";
 import {
   selectDefaultKanbanDeployReleaseGate,
@@ -79,12 +84,14 @@ import {
   TaskCockpitTraceTab,
 } from "../components/cockpit/TaskCockpitArtifactPanes";
 import { TaskCockpitDiffTab } from "../components/cockpit/TaskCockpitDiffTab";
+import { TaskCockpitGitStateTab } from "../components/cockpit/TaskCockpitGitStateTab";
 import { TaskCockpitHeader, TaskCockpitTabs } from "../components/cockpit/TaskCockpitShell";
 import {
   makeTaskArtifactTab,
   resolveActiveCockpitTab,
   type CockpitTabId,
 } from "../lib/taskCockpitShell";
+import { buildTaskGitStateView } from "../lib/taskGitState";
 
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
@@ -96,6 +103,8 @@ export function TaskCockpitPane() {
   const cockpitIsPlanning = useAppSelector(selectCockpitIsPlanning);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
+  const isLoadingAllReposGitStatus = useAppSelector(selectIsLoadingAllReposGitStatus);
+  const selectedGitDiffPath = useAppSelector(selectSelectedDiffPath);
   const liveCockpitSessionIds = useAppSelector(selectActivePiRpcCockpitSessionIds);
   const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
   const defaultQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
@@ -209,6 +218,15 @@ export function TaskCockpitPane() {
     ? cockpitSessionFilesIncludingHarness
     : defaultCockpitSessionFiles;
   const diffEditCount = countSessionFileEdits(cockpitSessionFiles);
+  const taskGitStateView = useMemo(
+    () =>
+      buildTaskGitStateView(
+        cockpitKanbanCard?.task.kanban ?? null,
+        allReposGitStatus,
+        isLoadingAllReposGitStatus,
+      ),
+    [allReposGitStatus, cockpitKanbanCard?.task.kanban, isLoadingAllReposGitStatus],
+  );
   const aiSessionContext = useMemo(
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
@@ -314,6 +332,11 @@ export function TaskCockpitPane() {
     if (liveCockpitSessionId !== null) {
       dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection, source: "user" }));
     }
+  }
+
+  function openGitDiff(file: GitChangedFile) {
+    dispatch(gitDiffPathSelected(file.path));
+    dispatch(gitDiffTabOpened({ path: file.path }));
   }
 
   async function startDetailsDispatcher(
@@ -520,6 +543,15 @@ export function TaskCockpitPane() {
             }}
           />
         );
+      case "git":
+        return (
+          <TaskCockpitGitStateTab
+            view={taskGitStateView}
+            selectedDiffPath={selectedGitDiffPath}
+            onOpenDiff={openGitDiff}
+            onRevealFile={(file) => dispatch(revealFileInProjectBrowser({ filePath: file.path }))}
+          />
+        );
       case "ai":
         return renderAiTraceTab();
       case "details":
@@ -545,6 +577,7 @@ export function TaskCockpitPane() {
         activeTab={activeCockpitTab}
         hasReadableTechSpec={hasReadableTechSpec}
         diffBadgeCount={diffEditCount}
+        gitBadgeCount={taskGitStateView.changedFileCount}
         onSelectTab={(tabId) => dispatch(cockpitRailPanelSet(tabId))}
       />
 

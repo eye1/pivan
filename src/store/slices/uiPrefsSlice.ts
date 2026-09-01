@@ -13,6 +13,7 @@ export type CockpitRailPanel =
   | "plan"
   | "tech-spec"
   | "diff"
+  | "git"
   | "ai"
   | "details";
 

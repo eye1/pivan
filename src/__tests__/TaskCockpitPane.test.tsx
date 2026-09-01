@@ -16,7 +16,7 @@ import {
   makeTaskSummary,
   makeWorkspaceSummary,
 } from "./factories";
-import type { KanbanMetadata } from "../types";
+import type { GitRepoStatus, KanbanMetadata } from "../types";
 import { turnIdle, type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 // ---------------------------------------------------------------------------
@@ -225,6 +225,34 @@ function renderCockpitWithAiActivity(activityLog: unknown[]) {
   });
 }
 
+function makeGitRepoStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
+  return {
+    repoRoot: "/worktrees/repohub-gui/e0007-t347-cockpit-details-tab-kanban-reuse",
+    displayName: "repohub-gui / e0007-t347-cockpit-details-tab-kanban-reuse",
+    rootKind: "feature-worktree",
+    rootKindLabel: "Feature worktree",
+    repoName: "repohub-gui",
+    worktreeName: "e0007-t347-cockpit-details-tab-kanban-reuse",
+    branch: "e0007-t347-cockpit-details-tab-kanban-reuse",
+    upstream: "origin/main",
+    aheadBy: 1,
+    behindBy: 0,
+    files: [
+      {
+        path: "/worktrees/repohub-gui/e0007-t347-cockpit-details-tab-kanban-reuse/src/App.tsx",
+        repoRelativePath: "src/App.tsx",
+        status: "M",
+      },
+      {
+        path: "/worktrees/repohub-gui/e0007-t347-cockpit-details-tab-kanban-reuse/src/NewFile.tsx",
+        repoRelativePath: "src/NewFile.tsx",
+        status: "??",
+      },
+    ],
+    ...overrides,
+  };
+}
+
 function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return makeKanbanMetadata({
     repositories: [
@@ -325,6 +353,7 @@ describe("TaskCockpitPane — smoke", () => {
     expect(diffTab).toBeTruthy();
     expect(diffTab.textContent).toContain("🔺");
     expect(diffTab.textContent).not.toContain("Δ");
+    expect(screen.getByRole("button", { name: /Git/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /AI Trace/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Details/i })).toBeTruthy();
     expect(cockpitTabLabels()).toEqual([
@@ -335,10 +364,61 @@ describe("TaskCockpitPane — smoke", () => {
       "Trace",
       "Friction",
       "Diff",
+      "Git",
       "AI Trace",
       "Details",
     ]);
     expect(screen.queryByRole("button", { name: /Review/i })).toBeNull();
+  });
+
+  it("renders task-associated git state separately from the Diff tab and opens read-only git diffs", () => {
+    const task = makeTaskSummary({
+      id: "T347",
+      slug: "cockpit-details-tab-kanban-reuse",
+      path: "/ws/epics/E0007/T347-cockpit-details-tab-kanban-reuse",
+      kanban: kanbanMetadata(),
+    });
+    const { store } = renderCockpit({
+      workspace: {
+        summary: makePivanWorkspaceWithTasks([task]),
+      },
+      harness: { liveCockpitSessionId: 1 },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: task.path,
+            cockpitChecklistPath: `${task.path}/checklist.md`,
+            cockpitChecklistContent: "# Test Checklist",
+            cockpitTracePath: `${task.path}/trace.md`,
+            cockpitTraceContent: "# Test Trace",
+            cockpitPlanPath: `${task.path}/plan.md`,
+            cockpitPlanContent: "# Test Plan",
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      git: {
+        allReposGitStatus: [makeGitRepoStatus()],
+      },
+      uiPrefs: { activeCockpitRailPanel: "git" },
+    });
+
+    const gitTab = screen.getByRole("button", { name: /Git\s*2/i });
+    expect(gitTab).toBeTruthy();
+    expect(screen.getByText(/2 git changed files across 1 matched task root/i)).toBeTruthy();
+    expect(screen.getByText(/Read-only/i)).toBeTruthy();
+    expect(screen.queryByLabelText(/Commit actions/i)).toBeNull();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /App\.tsx/i })[0]);
+
+    const state = store.getState();
+    expect(state.git.selectedDiffPath).toBe(
+      "/worktrees/repohub-gui/e0007-t347-cockpit-details-tab-kanban-reuse/src/App.tsx",
+    );
+    expect(state.tabs.activeTabId).toBe(
+      "git-diff:/worktrees/repohub-gui/e0007-t347-cockpit-details-tab-kanban-reuse/src/App.tsx",
+    );
   });
 
   it("renders the sidebar section labels", () => {
@@ -777,6 +857,7 @@ describe("TaskCockpitPane — with data", () => {
       "Trace",
       "Friction",
       "Diff",
+      "Git",
       "AI Trace",
       "Details",
     ]);
@@ -827,6 +908,7 @@ describe("TaskCockpitPane — with data", () => {
       "Trace",
       "Friction",
       "Diff",
+      "Git",
       "AI Trace",
       "Details",
     ]);

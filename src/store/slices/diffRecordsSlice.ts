@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { DiffRecord } from "../../types";
 
-export interface DiffRecordsState {
+interface DiffRecordsState {
   byId: Record<string, DiffRecord>;
   order: string[];
   bySessionId: Record<number, string[]>;

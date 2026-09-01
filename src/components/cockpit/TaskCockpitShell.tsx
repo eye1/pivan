@@ -53,17 +53,24 @@ export function TaskCockpitTabs({
   activeTab,
   hasReadableTechSpec,
   diffBadgeCount,
+  gitBadgeCount,
   onSelectTab,
 }: {
   activeTab: CockpitTabId;
   hasReadableTechSpec: boolean;
   diffBadgeCount: number;
+  gitBadgeCount: number;
   onSelectTab: (tabId: CockpitTabId) => void;
 }) {
   return (
     <nav className="task-cockpit-tabs" aria-label="Cockpit task tabs">
       {visibleCockpitTabs(hasReadableTechSpec).map((tab) => {
-        const badge = tab.id === "diff" && diffBadgeCount > 0 ? String(diffBadgeCount) : null;
+        const badge =
+          tab.id === "diff" && diffBadgeCount > 0
+            ? String(diffBadgeCount)
+            : tab.id === "git" && gitBadgeCount > 0
+              ? String(gitBadgeCount)
+              : null;
         return (
           <button
             key={tab.id}
