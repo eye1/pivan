@@ -7,10 +7,11 @@
 //! `gh`, …) appear "missing" to Pivan even though `which pi` works in a
 //! normal shell.
 //!
-//! This module centralizes the logic so first-run setup checks and the runtime
-//! Pi RPC launch agree on where executables live. If the resolver used for
-//! checks disagrees with the resolver used to start sessions, setup will report
-//! state that does not match what actually happens at launch.
+//! This module centralizes executable lookup for both automatic startup checks
+//! and explicit runtime launches. Automatic checks use the prompt-safe path
+//! builder so startup never evaluates shell profile code merely to connect a
+//! workspace, while explicit runtime launches can still opt into the richer
+//! login-shell PATH when spawning operator-requested tooling.
 
 use std::collections::HashSet;
 use std::env;
@@ -77,16 +78,28 @@ pub(crate) fn resolved_path(name: &str) -> Option<String> {
 }
 
 /// A `PATH` value that augments the app's limited launch environment with the
-/// login-shell PATH and known Homebrew/npm/nvm/local install directories. Pass
-/// this to spawned children so the tools we resolve can find their own
-/// dependencies (e.g. `pi` finding `node`, `gh` finding `git`).
+/// login-shell PATH and known Homebrew/npm/nvm/local install directories. Use
+/// this only for explicit operator/runtime actions where evaluating shell
+/// profile code is an acceptable compatibility tradeoff.
 pub(crate) fn augmented_path() -> String {
+    let mut sources = startup_path_sources();
+    if let Some(login) = login_shell_path() {
+        sources.push(login);
+    }
+    merge_paths(&sources)
+}
+
+/// Prompt-safe `PATH` for automatic startup and readiness probes. It preserves
+/// the inherited app environment plus known install directories, but never runs
+/// the operator's login shell or profile scripts while connecting a workspace.
+pub(crate) fn startup_safe_augmented_path() -> String {
+    merge_paths(&startup_path_sources())
+}
+
+fn startup_path_sources() -> Vec<String> {
     let mut sources: Vec<String> = Vec::new();
     if let Ok(current) = env::var("PATH") {
         sources.push(current);
-    }
-    if let Some(login) = login_shell_path() {
-        sources.push(login.clone());
     }
     let known = known_bin_dirs()
         .into_iter()
@@ -96,7 +109,7 @@ pub(crate) fn augmented_path() -> String {
     if !known.is_empty() {
         sources.push(known);
     }
-    merge_paths(&sources)
+    sources
 }
 
 /// Known directories where Homebrew, npm global installs, nvm node versions,
@@ -285,6 +298,42 @@ mod tests {
             "/opt/homebrew/bin".to_string(),
         ]);
         assert_eq!(merged, "/usr/bin:/bin:/opt/homebrew/bin");
+    }
+
+    #[test]
+    fn startup_safe_augmented_path_does_not_query_login_shell() {
+        let _env = env_guard();
+        let home = tempdir().unwrap();
+        let _home = HomeGuard::set(home.path());
+        let _path = PathGuard::set("/usr/bin:/bin");
+        let shell_dir = tempdir().unwrap();
+        let shell_path = shell_dir.path().join("login-shell");
+        let marker_path = shell_dir.path().join("queried-marker");
+        fs::write(
+            &shell_path,
+            format!(
+                "#!/bin/sh\nprintf touched > \"{}\"\nprintf %s /shell-only/bin\n",
+                marker_path.display()
+            ),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(&shell_path).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&shell_path, perms).unwrap();
+        }
+        env::set_var("SHELL", &shell_path);
+
+        let safe = startup_safe_augmented_path();
+
+        assert!(safe.starts_with("/usr/bin:/bin"));
+        assert!(!safe.contains("/shell-only/bin"));
+        assert!(
+            !marker_path.exists(),
+            "startup path must not run login shell"
+        );
     }
 
     #[test]
