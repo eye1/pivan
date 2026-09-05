@@ -1,5 +1,11 @@
 import type { AppDispatch } from "../store/store";
-import { clearActivity, sessionError, statusReceived, turnIdle } from "../store/slices/piRpcSlice";
+import {
+  clearActivity,
+  sessionError,
+  sessionPathUpdated,
+  statusReceived,
+  turnIdle,
+} from "../store/slices/piRpcSlice";
 import type {
   AvailableModel,
   PiResumeSessionSummary,
@@ -181,10 +187,22 @@ export function handlePiRpcResponse({
       cost?: number;
       messageCount?: number;
       sessionName?: string;
+      sessionFile?: unknown;
       isStreaming?: boolean;
       isCompacting?: boolean;
       pendingMessageCount?: number;
     };
+    // Pi owns this reference, including absence for an ephemeral/new session.
+    // Preserve literal path characters; recording metadata is not an access check.
+    dispatch(
+      sessionPathUpdated({
+        sessionId,
+        sessionPath:
+          typeof state?.sessionFile === "string" && state.sessionFile.trim()
+            ? state.sessionFile
+            : null,
+      }),
+    );
     const modelLabel = formatModelLabel(state?.model);
     if (modelLabel) {
       setters.setCurrentModel(modelLabel);

@@ -45,7 +45,7 @@ function compactPath(path: string | null | undefined, workspaceRoot: string | nu
 }
 
 function exactPath(path: string | null | undefined): string {
-  return path?.trim() ? path : "not available";
+  return path?.trim() ? path : "reference not recorded in source-session metadata";
 }
 
 function rawSessionPathFromActivity(activityLog: PiRpcActivityEntry[]): string | null {
@@ -115,6 +115,8 @@ export function buildCockpitOptimizationSessionPrompt(
     `- Activity entries considered: ${input.activityLog.length}`,
     `- Current task path: ${compactPath(input.taskPath, input.workspaceRoot)}`,
     `- Raw Pi session file: ${exactPath(rawSessionPath)}`,
+    "- Filesystem access has not been checked. A recorded reference is not proof that the file exists or is readable; report any actual read/resolution error without guessing another session path.",
+    "- These metrics and the raw reference describe the source session at launch, not this new analysis session. A running source file may receive later entries.",
   ];
 
   const longestLines = [
