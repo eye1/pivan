@@ -41,7 +41,7 @@ describe("about service", () => {
         bundledExpectedVersion: "0.81.1",
         bundled: {
           status: "available",
-          path: "/app/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/cli.js",
+          path: "/app/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
           version: "0.81.1",
           reason: null,
         },
