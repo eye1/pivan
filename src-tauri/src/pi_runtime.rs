@@ -8,13 +8,14 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::exec_env::{self, ExecResolution};
 
 const BUNDLED_PI_PACKAGE: &str = "@earendil-works/pi-coding-agent";
-const BUNDLED_PI_VERSION: &str = "0.84.4";
+const BUNDLED_PI_VERSION: &str = "0.85.0";
 const BUNDLED_PI_RESOURCE_DIR: &str = "bundled-pi-cli";
 const BUNDLED_PI_CLI_RELATIVE_PATH: &[&str] = &[
     "node_modules",
     "@earendil-works",
     "pi-coding-agent",
     "dist",
+    "bundle",
     "cli.js",
 ];
 const PI_RPC_SOURCE_ENV: &str = "PIVAN_PI_RPC_SOURCE";
@@ -396,7 +397,7 @@ mod tests {
             .join(BUNDLED_PI_RESOURCE_DIR)
             .join_many(BUNDLED_PI_CLI_RELATIVE_PATH);
         fs::create_dir_all(cli.parent().unwrap()).unwrap();
-        fs::write(&cli, "console.log('0.84.4')\n").unwrap();
+        fs::write(&cli, "console.log('0.85.0')\n").unwrap();
         cli
     }
 

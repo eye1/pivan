@@ -362,7 +362,7 @@ fn looks_like_pi_command(row: &Row) -> bool {
             || executable == "[pi]"
             || executable == "(pi)"
             || executable.contains("/@earendil-works/pi-coding-agent/")
-            || executable.contains("/pi-coding-agent/dist/cli.js")
+            || executable.contains("/pi-coding-agent/dist/bundle/cli.js")
     })
 }
 
@@ -944,7 +944,7 @@ mod tests {
 
     #[test]
     fn test_parse_ps_memory_snapshot_breaks_out_helpers_and_pi_children() {
-        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n  40  10  700  00:10 S /Users/me/.nvm/versions/node/v22/bin/node /usr/local/bin/pi --mode rpc\n  41  10  0  00:10 Z (pi) <defunct>\n  42  10  800  00:10 S /Users/me/.nvm/versions/node/v22/bin/node /app/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/cli.js --mode rpc\n";
+        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n  40  10  700  00:10 S /Users/me/.nvm/versions/node/v22/bin/node /usr/local/bin/pi --mode rpc\n  41  10  0  00:10 Z (pi) <defunct>\n  42  10  800  00:10 S /Users/me/.nvm/versions/node/v22/bin/node /app/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js --mode rpc\n";
         let snapshot = parse_ps_memory_snapshot(raw, 10);
 
         assert_eq!(snapshot.web_content.count, 1);
