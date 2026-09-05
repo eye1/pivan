@@ -190,6 +190,9 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
 
     expect(result.hasUsefulEvidence).toBe(false);
     expect(result.prompt).toContain("Evidence appears sparse");
-    expect(result.prompt).toContain("Raw Pi session file: not available");
+    expect(result.prompt).toContain(
+      "Raw Pi session file: reference not recorded in source-session metadata",
+    );
+    expect(result.prompt).toContain("Filesystem access has not been checked");
   });
 });
