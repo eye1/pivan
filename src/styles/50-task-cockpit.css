@@ -621,8 +621,7 @@
   overflow: hidden;
 }
 
-.task-cockpit-git-state-summary,
-.task-cockpit-git-root-row {
+.task-cockpit-git-state-summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -633,8 +632,7 @@
   background: #26282c;
 }
 
-.task-cockpit-git-state-summary p,
-.task-cockpit-git-root-row span {
+.task-cockpit-git-state-summary p {
   margin: 0;
   color: var(--text-soft);
   font-size: 12px;
@@ -651,7 +649,6 @@
   letter-spacing: 0.04em;
 }
 
-.task-cockpit-git-root-summary,
 .task-cockpit-git-repos {
   display: flex;
   flex-direction: column;
