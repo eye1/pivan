@@ -8,6 +8,8 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
+import { TaskCockpitGitStateTab } from "../components/cockpit/TaskCockpitGitStateTab";
+import type { TaskGitStateView } from "../lib/taskGitState";
 import { renderWithProviders } from "./test-utils";
 import {
   createTestStore,
@@ -407,77 +409,162 @@ describe("TaskCockpitPane — smoke", () => {
     expect(screen.queryByRole("button", { name: /Review/i })).toBeNull();
   });
 
-  it("renders task-associated git state as a split tab and selects diffs inline", async () => {
-    const task = makeTaskSummary({
-      id: "T347",
-      slug: "cockpit-details-tab-kanban-reuse",
-      path: "/ws/epics/E0007/T347-cockpit-details-tab-kanban-reuse",
-      kanban: kanbanMetadata(),
-    });
-    const { store } = renderCockpit({
-      workspace: {
-        summary: makePivanWorkspaceWithTasks([task]),
-        directoryEntries: {},
-        loadingDirectories: [],
-        expandedPaths: [],
-        projectSelectedPath: null,
-      },
-      harness: { liveCockpitSessionId: 1 },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: task.path,
-            cockpitChecklistPath: `${task.path}/checklist.md`,
-            cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: `${task.path}/trace.md`,
-            cockpitTraceContent: "# Test Trace",
-            cockpitPlanPath: `${task.path}/plan.md`,
-            cockpitPlanContent: "# Test Plan",
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
+  it.each([1, 2])(
+    "renders %i task git roots without a duplicate summary and selects diffs inline",
+    async (rootCount) => {
+      const repos = Array.from({ length: rootCount }, (_, index) => {
+        const repo = makeGitRepoStatus();
+        if (index === 0) return repo;
+        const repoRoot = `${repo.repoRoot}-additional-root`;
+        return makeGitRepoStatus({
+          repoRoot,
+          displayName: `${repo.displayName}-additional-root`,
+          files: repo.files.map((file) => ({
+            ...file,
+            path: `${repoRoot}/${file.repoRelativePath}`,
+          })),
+        });
+      });
+      const task = makeTaskSummary({
+        id: "T347",
+        slug: "cockpit-details-tab-kanban-reuse",
+        path: "/ws/epics/E0007/T347-cockpit-details-tab-kanban-reuse",
+        kanban: kanbanMetadata(),
+      });
+      const { store } = renderCockpit({
+        workspace: {
+          summary: makePivanWorkspaceWithTasks([task]),
+          directoryEntries: {},
+          loadingDirectories: [],
+          expandedPaths: [],
+          projectSelectedPath: null,
+        },
+        harness: { liveCockpitSessionId: 1 },
+        sessions: {
+          byId: {
+            "1": {
+              taskPath: task.path,
+              cockpitChecklistPath: `${task.path}/checklist.md`,
+              cockpitChecklistContent: "# Test Checklist",
+              cockpitTracePath: `${task.path}/trace.md`,
+              cockpitTraceContent: "# Test Trace",
+              cockpitPlanPath: `${task.path}/plan.md`,
+              cockpitPlanContent: "# Test Plan",
+              cockpitDiffSelection: null,
+              cockpitFollowLatest: true,
+            },
           },
         },
+        tabs: {
+          activeTabId: "live-cockpit",
+        },
+        git: {
+          allReposGitStatus: repos,
+          selectedDiffPath: null,
+          diffOriginalContent: null,
+          diffModifiedContent: null,
+          diffNotice: null,
+          isLoadingDiff: false,
+        },
+        uiPrefs: { activeCockpitRailPanel: "git", cockpitVisible: true },
+      });
+
+      const gitTab = screen.getByRole("button", {
+        name: new RegExp(`Git\\s*${rootCount * 2}`, "i"),
+      });
+      expect(gitTab).toBeTruthy();
+      expect(
+        document.querySelector(".task-cockpit-git-state-tab.task-cockpit-split-tab"),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          new RegExp(
+            `${rootCount * 2} git changed files across ${rootCount} matched task root`,
+            "i",
+          ),
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByLabelText("Matched git roots")).toBeNull();
+      const navigator = document.querySelector<HTMLElement>(".task-cockpit-git-repos")!;
+      expect(navigator.previousElementSibling?.className).toBe("task-cockpit-git-state-summary");
+      expect(navigator.querySelectorAll(".diff-repo-group")).toHaveLength(rootCount);
+      for (const repo of repos) {
+        expect(within(navigator).getByText(repo.displayName)).toBeTruthy();
+        const toggle = within(navigator).getByTitle(`Collapse ${repo.displayName}`);
+        expect(toggle.getAttribute("aria-expanded")).toBe("true");
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        expect(
+          within(toggle.closest("section")!).queryByRole("button", { name: /App\.tsx/i }),
+        ).toBeNull();
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      }
+      expect(within(navigator).getAllByText("Feature worktree")).toHaveLength(rootCount);
+      expect(within(navigator).getAllByText(/tracks origin\/main/)).toHaveLength(rootCount);
+      expect(screen.getByText(/Pick a changed file/i)).toBeTruthy();
+      expect(screen.getByText(/Read-only/i)).toBeTruthy();
+      expect(screen.queryByLabelText(/Commit actions/i)).toBeNull();
+
+      const selectedPath =
+        "/worktrees/repohub-gui/e0007-t347-cockpit-details-tab-kanban-reuse/src/App.tsx";
+      fireEvent.click(screen.getAllByRole("button", { name: /App\.tsx/i })[0]);
+
+      await waitFor(() =>
+        expect(gitServiceMocks.readGitHeadFile).toHaveBeenCalledWith(selectedPath),
+      );
+
+      const state = store.getState();
+      expect(state.git.selectedDiffPath).toBe(selectedPath);
+      expect(state.git.diffOriginalContent).toBe(`head:${selectedPath}`);
+      expect(state.git.diffModifiedContent).toBe(`worktree:${selectedPath}`);
+      expect(state.tabs.activeTabId).toBe("live-cockpit");
+      expect(Object.keys(state.tabs.byId).some((tabId) => tabId.startsWith("git-diff:"))).toBe(
+        false,
+      );
+      expect(screen.getByTestId("cockpit-git-read-only-diff-viewer")).toBeTruthy();
+
+      fireEvent.click(
+        screen.getAllByRole("button", { name: /Reveal src\/App\.tsx in file tree/i })[0],
+      );
+      await waitFor(() =>
+        expect(store.getState().workspace.projectSelectedPath).toBe(selectedPath),
+      );
+    },
+  );
+
+  it.each<[TaskGitStateView, string]>([
+    [{ status: "loading", changedFileCount: 0, repos: [] }, "Loading task git state"],
+    [{ status: "no-task-repos", changedFileCount: 0, repos: [] }, "No task repository metadata"],
+    [
+      { status: "no-match", changedFileCount: 0, repos: [], repoLabels: ["pivan"] },
+      "No matching task git root",
+    ],
+    [
+      {
+        status: "clean",
+        changedFileCount: 0,
+        repos: [makeGitRepoStatus({ files: [] })],
+        repoLabels: ["repohub-gui"],
       },
-      tabs: {
-        activeTabId: "live-cockpit",
-      },
-      git: {
-        allReposGitStatus: [makeGitRepoStatus()],
-        selectedDiffPath: null,
-        diffOriginalContent: null,
-        diffModifiedContent: null,
-        diffNotice: null,
-        isLoadingDiff: false,
-      },
-      uiPrefs: { activeCockpitRailPanel: "git", cockpitVisible: true },
-    });
-
-    const gitTab = screen.getByRole("button", { name: /Git\s*2/i });
-    expect(gitTab).toBeTruthy();
-    expect(
-      document.querySelector(".task-cockpit-git-state-tab.task-cockpit-split-tab"),
-    ).toBeTruthy();
-    expect(screen.getByText(/2 git changed files across 1 matched task root/i)).toBeTruthy();
-    expect(screen.getByText(/Pick a changed file/i)).toBeTruthy();
-    expect(screen.getByText(/Read-only/i)).toBeTruthy();
-    expect(screen.queryByLabelText(/Commit actions/i)).toBeNull();
-
-    const selectedPath =
-      "/worktrees/repohub-gui/e0007-t347-cockpit-details-tab-kanban-reuse/src/App.tsx";
-    fireEvent.click(screen.getAllByRole("button", { name: /App\.tsx/i })[0]);
-
-    await waitFor(() => expect(gitServiceMocks.readGitHeadFile).toHaveBeenCalledWith(selectedPath));
-
-    const state = store.getState();
-    expect(state.git.selectedDiffPath).toBe(selectedPath);
-    expect(state.git.diffOriginalContent).toBe(`head:${selectedPath}`);
-    expect(state.git.diffModifiedContent).toBe(`worktree:${selectedPath}`);
-    expect(state.tabs.activeTabId).toBe("live-cockpit");
-    expect(Object.keys(state.tabs.byId).some((tabId) => tabId.startsWith("git-diff:"))).toBe(false);
-    expect(screen.getByTestId("cockpit-git-read-only-diff-viewer")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: /Reveal src\/App\.tsx in file tree/i }));
-    await waitFor(() => expect(store.getState().workspace.projectSelectedPath).toBe(selectedPath));
+      "Task working tree clean",
+    ],
+  ])("preserves the Git empty state: %j", (view, title) => {
+    renderWithProviders(
+      <TaskCockpitGitStateTab
+        view={view}
+        selectedDiffPath={null}
+        diffOriginalContent={null}
+        diffModifiedContent={null}
+        diffNotice={null}
+        isLoadingDiff={false}
+        onOpenDiff={vi.fn()}
+        onRevealFile={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.queryByLabelText("Matched git roots")).toBeNull();
+    expect(document.querySelector(".task-cockpit-git-repos")).toBeNull();
   });
 
   it("treats an unrelated globally selected git diff path as no Cockpit Git selection", () => {

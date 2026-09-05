@@ -5,21 +5,6 @@ import type { TaskGitStateView } from "../../lib/taskGitState";
 import { EmptyState } from "../../sharedComponents";
 import { TaskCockpitGitDiffPreviewPane } from "./TaskCockpitGitDiffPreviewPane";
 
-function formatAheadBehind(aheadBy: number | null, behindBy: number | null) {
-  const parts: string[] = [];
-  if (aheadBy && aheadBy > 0) parts.push(`ahead ${aheadBy}`);
-  if (behindBy && behindBy > 0) parts.push(`behind ${behindBy}`);
-  return parts.length ? parts.join(" · ") : "up to date";
-}
-
-function repoMetadataLine(repo: TaskGitStateView["repos"][number]) {
-  const parts = [repo.rootKindLabel];
-  if (repo.branch) parts.push(`branch ${repo.branch}`);
-  if (repo.upstream) parts.push(`tracks ${repo.upstream}`);
-  parts.push(formatAheadBehind(repo.aheadBy, repo.behindBy));
-  return parts.join(" · ");
-}
-
 function emptyStateFor(view: TaskGitStateView) {
   switch (view.status) {
     case "loading":
@@ -68,15 +53,6 @@ export function TaskCockpitGitStateTab({
 }) {
   const [collapsedRoots, setCollapsedRoots] = useState<Set<string>>(new Set());
   const emptyState = emptyStateFor(view);
-  const matchedRootSummary = useMemo(
-    () =>
-      view.repos.map((repo) => ({
-        root: repo.repoRoot,
-        label: repo.displayName,
-        metadata: repoMetadataLine(repo),
-      })),
-    [view.repos],
-  );
   const selectedFile = useMemo(
     () =>
       selectedDiffPath
@@ -104,15 +80,6 @@ export function TaskCockpitGitStateTab({
             </p>
           </div>
           <span className="task-cockpit-git-readonly-chip">Read-only</span>
-        </div>
-
-        <div className="task-cockpit-git-root-summary" aria-label="Matched git roots">
-          {matchedRootSummary.map((repo) => (
-            <div key={repo.root} className="task-cockpit-git-root-row">
-              <strong>{repo.label}</strong>
-              <span>{repo.metadata}</span>
-            </div>
-          ))}
         </div>
 
         <div className="task-cockpit-git-repos">
