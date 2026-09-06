@@ -102,6 +102,10 @@ cat > "$CONFIG_FILE" <<EOF
 }
 EOF
 
+# The isolated beforeDevCommand replaces tauri.conf.json's preparation chain.
+# Prepare before detaching so a failed prerequisite reaches the caller unchanged.
+npm run bundled-pi:prepare
+
 PIVAN_WORKSPACE_ROOT="$PIVAN_WORKSPACE_ROOT" \
 PIVAN_DEV_BRIDGE_PORT="$PIVAN_DEV_BRIDGE_PORT" \
 PIVAN_STATE_LOG_DIR="$PIVAN_STATE_LOG_DIR" \
