@@ -74,11 +74,11 @@ function finalMessageTextParts(message: unknown): {
   text?: string;
   thinking?: string;
   messageId?: string;
-} {
+} | null {
   const payload = message as { id?: unknown; role?: unknown; content?: unknown } | null;
-  if (payload?.role !== "assistant") return {};
+  if (payload?.role !== "assistant") return null;
   const content = payload.content;
-  if (!Array.isArray(content)) return {};
+  if (!Array.isArray(content)) return null;
   const text = content
     .filter((block): block is { type?: unknown; text?: unknown } =>
       Boolean(block && typeof block === "object"),
@@ -100,8 +100,8 @@ function finalMessageTextParts(message: unknown): {
     )
     .join("");
   return {
-    ...(text ? { text } : {}),
-    ...(thinking ? { thinking } : {}),
+    text,
+    thinking,
     ...(typeof payload.id === "string" && payload.id ? { messageId: payload.id } : {}),
   };
 }
@@ -297,7 +297,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
     handleMessageEnd(payload: PiRpcMessageEndPayload) {
       if (!shouldHandle(payload.sessionId)) return;
       const finalParts = finalMessageTextParts(payload.data);
-      if (finalParts.text || finalParts.thinking) {
+      if (finalParts) {
         dispatch(
           messageFinalized({ sessionId: payload.sessionId, ...finalParts, appendIfMissing: true }),
         );
