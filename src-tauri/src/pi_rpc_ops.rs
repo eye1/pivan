@@ -11,11 +11,11 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Runtime};
 
+use crate::pi_rpc_diff::{diff_payload_from_pi_tool_diff, file_edit_payload, PiRpcDiffPayload};
 use crate::pi_runtime;
 
 use crate::workspace_ops::current_workspace_root;
 
-const MAX_RPC_DIFF_PAYLOAD_BYTES: usize = 200 * 1024;
 const MAX_RESUME_SESSIONS: usize = 30;
 const MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES: usize = 50 * 1024 * 1024;
 static TEMP_IMAGE_ATTACHMENT_COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -109,32 +109,6 @@ pub(crate) struct PiRpcActivityHydrateRef {
     pub(crate) block_index: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) tool_use_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PiRpcEditHunk {
-    pub(crate) tool_call_id: Option<String>,
-    pub(crate) tool_name: String,
-    pub(crate) path: String,
-    pub(crate) before_start_line: Option<usize>,
-    pub(crate) before_end_line: Option<usize>,
-    pub(crate) after_start_line: Option<usize>,
-    pub(crate) after_end_line: Option<usize>,
-    pub(crate) old_text: String,
-    pub(crate) new_text: String,
-    pub(crate) match_status: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PiRpcDiffPayload {
-    pub(crate) before: String,
-    pub(crate) after: String,
-    pub(crate) source: String,
-    pub(crate) tool_call_id: Option<String>,
-    pub(crate) tool_name: String,
-    pub(crate) hunks: Vec<PiRpcEditHunk>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -1307,12 +1281,6 @@ struct PendingFileEdit {
     input: serde_json::Value,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct TextReplacement {
-    old_text: String,
-    new_text: String,
-}
-
 fn input_path(input: &serde_json::Value) -> Option<PathBuf> {
     let path = input
         .get("path")
@@ -1324,210 +1292,6 @@ fn input_path(input: &serde_json::Value) -> Option<PathBuf> {
     } else {
         current_workspace_root().ok().map(|root| root.join(path))
     }
-}
-
-fn input_write_content(input: &serde_json::Value) -> String {
-    input
-        .get("content")
-        .or_else(|| input.get("text"))
-        .and_then(|value| value.as_str())
-        .unwrap_or("")
-        .to_string()
-}
-
-fn edit_text_value<'a>(value: &'a serde_json::Value, names: &[&str]) -> Option<&'a str> {
-    names
-        .iter()
-        .find_map(|name| value.get(*name).and_then(|v| v.as_str()))
-}
-
-fn replacement_from_value(value: &serde_json::Value) -> Option<TextReplacement> {
-    let old_text = edit_text_value(value, &["oldText", "old_text", "oldString", "old_string"])?;
-    let new_text = edit_text_value(value, &["newText", "new_text", "newString", "new_string"])?;
-    Some(TextReplacement {
-        old_text: old_text.to_string(),
-        new_text: new_text.to_string(),
-    })
-}
-
-fn normalize_edit_replacements(input: &serde_json::Value) -> Vec<TextReplacement> {
-    if let Some(edits) = input.get("edits").and_then(|value| value.as_array()) {
-        return edits.iter().filter_map(replacement_from_value).collect();
-    }
-    if let Some(edit) = input.get("edit") {
-        return replacement_from_value(edit).into_iter().collect();
-    }
-    replacement_from_value(input).into_iter().collect()
-}
-
-fn count_matches(haystack: &str, needle: &str) -> usize {
-    if needle.is_empty() {
-        return 0;
-    }
-    haystack.match_indices(needle).count()
-}
-
-fn unique_match_offset(haystack: &str, needle: &str) -> Option<usize> {
-    if needle.is_empty() {
-        return None;
-    }
-    let mut matches = haystack.match_indices(needle);
-    let first = matches.next()?.0;
-    if matches.next().is_some() {
-        None
-    } else {
-        Some(first)
-    }
-}
-
-fn line_number_at_offset(content: &str, offset: usize) -> usize {
-    content[..offset.min(content.len())]
-        .bytes()
-        .filter(|byte| *byte == b'\n')
-        .count()
-        + 1
-}
-
-fn text_line_span(text: &str) -> Option<usize> {
-    if text.is_empty() {
-        None
-    } else {
-        Some(text.bytes().filter(|byte| *byte == b'\n').count() + 1)
-    }
-}
-
-fn full_content_range(content: &str) -> (Option<usize>, Option<usize>) {
-    match text_line_span(content) {
-        Some(lines) => (Some(1), Some(lines)),
-        None => (None, None),
-    }
-}
-
-fn translated_offset(original_offset: usize, prior_edits: &[(usize, isize)]) -> Option<usize> {
-    let delta: isize = prior_edits
-        .iter()
-        .filter(|(offset, _)| *offset < original_offset)
-        .map(|(_, delta)| *delta)
-        .sum();
-    original_offset.checked_add_signed(delta)
-}
-
-fn apply_replacement_at(
-    content: &str,
-    offset: usize,
-    old_text: &str,
-    new_text: &str,
-) -> Option<String> {
-    if !content.get(offset..)?.starts_with(old_text) {
-        return None;
-    }
-    let end = offset + old_text.len();
-    Some(format!(
-        "{}{}{}",
-        &content[..offset],
-        new_text,
-        &content[end..]
-    ))
-}
-
-fn compute_edit_hunks(
-    tool_call_id: &str,
-    tool_name: &str,
-    path: &str,
-    before: &str,
-    replacements: &[TextReplacement],
-) -> (String, Vec<PiRpcEditHunk>) {
-    let mut working = before.to_string();
-    let mut prior_edits: Vec<(usize, isize)> = Vec::new();
-    let mut hunks = Vec::new();
-
-    for replacement in replacements {
-        let original_match_count = count_matches(before, &replacement.old_text);
-        let original_offset = unique_match_offset(before, &replacement.old_text);
-        let working_offset = unique_match_offset(&working, &replacement.old_text).or_else(|| {
-            original_offset
-                .and_then(|offset| translated_offset(offset, &prior_edits))
-                .filter(|offset| {
-                    working
-                        .get(*offset..)
-                        .is_some_and(|tail| tail.starts_with(&replacement.old_text))
-                })
-        });
-
-        let before_start_line = original_offset.map(|offset| line_number_at_offset(before, offset));
-        let before_end_line = before_start_line.and_then(|start| {
-            text_line_span(&replacement.old_text).map(|span| start + span.saturating_sub(1))
-        });
-        let after_start_line = working_offset
-            .filter(|_| !replacement.new_text.is_empty())
-            .map(|offset| line_number_at_offset(&working, offset));
-        let after_end_line = after_start_line.and_then(|start| {
-            text_line_span(&replacement.new_text).map(|span| start + span.saturating_sub(1))
-        });
-
-        let match_status = if original_match_count == 0 {
-            "missing"
-        } else if original_match_count > 1 {
-            "ambiguous"
-        } else if working_offset.is_none() {
-            "not-applied"
-        } else {
-            "exact"
-        };
-
-        if let (Some(original_offset), Some(offset)) = (original_offset, working_offset) {
-            if let Some(next) = apply_replacement_at(
-                &working,
-                offset,
-                &replacement.old_text,
-                &replacement.new_text,
-            ) {
-                let delta =
-                    replacement.new_text.len() as isize - replacement.old_text.len() as isize;
-                prior_edits.push((original_offset, delta));
-                working = next;
-            }
-        }
-
-        hunks.push(PiRpcEditHunk {
-            tool_call_id: Some(tool_call_id.to_string()),
-            tool_name: tool_name.to_string(),
-            path: path.to_string(),
-            before_start_line,
-            before_end_line,
-            after_start_line,
-            after_end_line,
-            old_text: replacement.old_text.clone(),
-            new_text: replacement.new_text.clone(),
-            match_status: match_status.to_string(),
-        });
-    }
-
-    (working, hunks)
-}
-
-fn compute_write_hunks(
-    tool_call_id: &str,
-    tool_name: &str,
-    path: &str,
-    before: Option<&str>,
-    after: &str,
-) -> Vec<PiRpcEditHunk> {
-    let (before_start_line, before_end_line) =
-        before.map(full_content_range).unwrap_or((None, None));
-    let (after_start_line, after_end_line) = full_content_range(after);
-    vec![PiRpcEditHunk {
-        tool_call_id: Some(tool_call_id.to_string()),
-        tool_name: tool_name.to_string(),
-        path: path.to_string(),
-        before_start_line,
-        before_end_line,
-        after_start_line,
-        after_end_line,
-        old_text: before.unwrap_or("").to_string(),
-        new_text: after.to_string(),
-        match_status: "write".to_string(),
-    }]
 }
 
 fn pending_file_edit(
@@ -1558,99 +1322,6 @@ fn pending_file_edit_from_args_json(
     pending_file_edit(tool_call_id, tool_name, &input)
 }
 
-fn parse_pi_tool_diff_line(line: &str) -> Option<(char, Option<usize>, String)> {
-    let marker = line.chars().next()?;
-    if marker != '+' && marker != '-' && marker != ' ' {
-        return None;
-    }
-    let rest = line.get(marker.len_utf8()..)?.trim_start();
-    if rest == "..." {
-        return Some((marker, None, "…".to_string()));
-    }
-    let (line_no_raw, content) = rest.split_once(' ').unwrap_or((rest, ""));
-    let line_no = line_no_raw.parse::<usize>().ok();
-    Some((marker, line_no, content.to_string()))
-}
-
-fn diff_payload_from_pi_tool_diff(
-    pending: PendingFileEdit,
-    diff: &str,
-) -> Result<PiRpcDiffPayload, String> {
-    let path = pending.path.to_string_lossy().to_string();
-    let mut before_lines = Vec::new();
-    let mut after_lines = Vec::new();
-    let mut before_start_line = None;
-    let mut before_end_line = None;
-    let mut after_start_line = None;
-    let mut after_end_line = None;
-
-    for line in diff.lines() {
-        let Some((marker, line_no, content)) = parse_pi_tool_diff_line(line) else {
-            continue;
-        };
-        match marker {
-            '-' => {
-                if before_start_line.is_none() {
-                    before_start_line = line_no;
-                }
-                before_end_line = line_no.or(before_end_line);
-                before_lines.push(content);
-            }
-            '+' => {
-                if after_start_line.is_none() {
-                    after_start_line = line_no;
-                }
-                after_end_line = line_no.or(after_end_line);
-                after_lines.push(content);
-            }
-            ' ' => {
-                if before_start_line.is_none() {
-                    before_start_line = line_no;
-                }
-                if after_start_line.is_none() {
-                    after_start_line = line_no;
-                }
-                before_end_line = line_no.or(before_end_line);
-                after_end_line = line_no.or(after_end_line);
-                before_lines.push(content.clone());
-                after_lines.push(content);
-            }
-            _ => {}
-        }
-    }
-
-    let before = before_lines.join("\n");
-    let after = after_lines.join("\n");
-    if before.is_empty() && after.is_empty() {
-        return Err("Pi tool diff did not contain parseable lines".to_string());
-    }
-    if before.len() + after.len() > MAX_RPC_DIFF_PAYLOAD_BYTES {
-        return Err("Pi RPC edit diff payload exceeds size cap".to_string());
-    }
-
-    let hunk = PiRpcEditHunk {
-        tool_call_id: Some(pending.tool_call_id.clone()),
-        tool_name: pending.tool_name.clone(),
-        path: path.clone(),
-        before_start_line,
-        before_end_line,
-        after_start_line,
-        after_end_line,
-        old_text: before.clone(),
-        new_text: after.clone(),
-        match_status: "pi-tool-diff".to_string(),
-    };
-
-    Ok(PiRpcDiffPayload {
-        before,
-        after,
-        source: "pi-rpc-tool-result-diff".to_string(),
-        tool_call_id: Some(pending.tool_call_id),
-        tool_name: pending.tool_name,
-        hunks: vec![hunk],
-    })
-}
-
 fn finalized_edit_diff_payload(
     pending: PendingFileEdit,
     details: Option<&serde_json::Value>,
@@ -1660,58 +1331,30 @@ fn finalized_edit_diff_payload(
             .and_then(|value| value.get("diff"))
             .and_then(|value| value.as_str())
             .ok_or_else(|| "Pi edit result did not include details.diff".to_string())?;
-        return diff_payload_from_pi_tool_diff(pending, diff);
+        return diff_payload_from_pi_tool_diff(
+            &pending.tool_call_id,
+            &pending.tool_name,
+            &pending.path.to_string_lossy(),
+            diff,
+        );
     }
     finalize_pending_file_edit(pending)
 }
 
 fn finalize_pending_file_edit(pending: PendingFileEdit) -> Result<PiRpcDiffPayload, String> {
-    let path = pending.path.to_string_lossy().to_string();
-    let before = pending.before.clone().unwrap_or_default();
-    let (after, hunks) = if pending.tool_name == "write" {
-        let after = input_write_content(&pending.input);
-        let hunks = compute_write_hunks(
-            &pending.tool_call_id,
-            &pending.tool_name,
-            &path,
-            pending.before.as_deref(),
-            &after,
-        );
-        (after, hunks)
+    let current_text = if pending.tool_name == "write" {
+        None
     } else {
-        let replacements = normalize_edit_replacements(&pending.input);
-        let after = fs::read_to_string(&pending.path).unwrap_or_else(|_| {
-            let (computed_after, _) = compute_edit_hunks(
-                &pending.tool_call_id,
-                &pending.tool_name,
-                &path,
-                &before,
-                &replacements,
-            );
-            computed_after
-        });
-        let (_, hunks) = compute_edit_hunks(
-            &pending.tool_call_id,
-            &pending.tool_name,
-            &path,
-            &before,
-            &replacements,
-        );
-        (after, hunks)
+        fs::read_to_string(&pending.path).ok()
     };
-
-    if before.len() + after.len() > MAX_RPC_DIFF_PAYLOAD_BYTES {
-        return Err("Pi RPC edit diff payload exceeds size cap".to_string());
-    }
-
-    Ok(PiRpcDiffPayload {
-        before,
-        after,
-        source: "pi-rpc".to_string(),
-        tool_call_id: Some(pending.tool_call_id),
-        tool_name: pending.tool_name,
-        hunks,
-    })
+    file_edit_payload(
+        &pending.tool_call_id,
+        &pending.tool_name,
+        &pending.path.to_string_lossy(),
+        pending.before.as_deref(),
+        &pending.input,
+        current_text,
+    )
 }
 
 // ── Spawn + event loop ──
@@ -3108,19 +2751,9 @@ fn session_activity_diff_payload(
         .get("details")
         .and_then(|details| details.get("diff"))
         .and_then(|value| value.as_str())?;
-    let (_, input) = stored_tool?;
-    let path = file_path.clone()?;
-    diff_payload_from_pi_tool_diff(
-        PendingFileEdit {
-            tool_call_id: tool_call_id.to_string(),
-            tool_name: tool_name.to_string(),
-            path,
-            before: None,
-            input: input.clone(),
-        },
-        diff,
-    )
-    .ok()
+    stored_tool?;
+    let path = file_path.as_ref()?;
+    diff_payload_from_pi_tool_diff(tool_call_id, tool_name, &path.to_string_lossy(), diff).ok()
 }
 
 fn bounded_session_activity_entries(entries: Vec<JsonValue>, max_entries: usize) -> Vec<JsonValue> {
@@ -4787,90 +4420,125 @@ mod tests {
     }
 
     #[test]
-    fn test_compute_edit_hunks_single_multiline_replacement() {
-        let replacements = vec![TextReplacement {
-            old_text: "beta\ngamma".to_string(),
-            new_text: "BETA\nGAMMA".to_string(),
-        }];
-        let (after, hunks) = compute_edit_hunks(
-            "call_1",
-            "edit",
-            "/tmp/example.txt",
-            "alpha\nbeta\ngamma\ndelta\n",
-            &replacements,
-        );
+    fn test_live_diff_retains_first_snapshot_and_emission_order() {
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        use tauri::Listener;
 
-        assert_eq!(after, "alpha\nBETA\nGAMMA\ndelta\n");
-        assert_eq!(hunks.len(), 1);
-        assert_eq!(hunks[0].before_start_line, Some(2));
-        assert_eq!(hunks[0].before_end_line, Some(3));
-        assert_eq!(hunks[0].after_start_line, Some(2));
-        assert_eq!(hunks[0].after_end_line, Some(3));
-        assert_eq!(hunks[0].match_status, "exact");
+        let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+        let emitter = EventLoopEmitter::new(app.handle().clone(), "fixture".into(), 1);
+        let events = Arc::new(Mutex::new(Vec::new()));
+        for name in ["pi-rpc:file-edited", "pi-rpc:tool-result"] {
+            let events = events.clone();
+            app.listen(name, move |event| {
+                events.lock().unwrap().push((
+                    name,
+                    serde_json::from_str::<JsonValue>(event.payload()).unwrap(),
+                ));
+            });
+        }
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("fixture.txt");
+        fs::write(&path, "first\n").unwrap();
+        let input = serde_json::json!({"path":path,"content":"final\n"});
+        let mut pending = HashMap::new();
+        emitter.handle_tool_use("call".into(), "write".into(), input.clone(), &mut pending);
+        fs::write(&path, "intermediate\n").unwrap();
+        emitter.handle_tool_use("call".into(), "write".into(), input, &mut pending);
+        emitter.handle_tool_result("call".into(), "ok".into(), false, None, &mut pending);
+        assert!(pending.is_empty());
+        let captured = events.lock().unwrap().clone();
+        assert_eq!(
+            captured.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+            ["pi-rpc:file-edited", "pi-rpc:tool-result"]
+        );
+        assert_eq!(captured[0].1["diffPayload"]["before"], "first\n");
+        assert_eq!(captured[0].1["diffPayload"]["after"], "final\n");
+        assert_eq!(captured[0].1["diffPayload"], captured[1].1["diffPayload"]);
+
+        for (is_error, details) in [
+            (true, Some(serde_json::json!({"diff":"-1 old\n+1 new"}))),
+            (false, None),
+            (false, Some(serde_json::json!({"diff":"invalid"}))),
+        ] {
+            events.lock().unwrap().clear();
+            emitter.handle_tool_use(
+                "call".into(),
+                "edit".into(),
+                serde_json::json!({"path":path}),
+                &mut pending,
+            );
+            emitter.handle_tool_result(
+                "call".into(),
+                "result".into(),
+                is_error,
+                details,
+                &mut pending,
+            );
+            assert!(pending.is_empty());
+            let captured = events.lock().unwrap();
+            assert_eq!(captured.len(), 1);
+            assert_eq!(captured[0].0, "pi-rpc:tool-result");
+            assert!(captured[0].1.get("diffPayload").is_none());
+        }
     }
 
     #[test]
-    fn test_compute_edit_hunks_multiple_edits_keep_original_line_numbers() {
-        let replacements = vec![
-            TextReplacement {
-                old_text: "one".to_string(),
-                new_text: "ONE\nONE-B".to_string(),
-            },
-            TextReplacement {
-                old_text: "three".to_string(),
-                new_text: "THREE".to_string(),
-            },
-        ];
-        let (_after, hunks) = compute_edit_hunks(
-            "call_1",
-            "edit",
-            "/tmp/example.txt",
-            "one\ntwo\nthree\n",
-            &replacements,
+    fn test_finalize_write_byte_cap_and_authoritative_edit_gate() {
+        let mut pending = PendingFileEdit {
+            tool_call_id: "call".into(),
+            tool_name: "write".into(),
+            path: PathBuf::from("/fixture"),
+            before: Some("é".repeat((200 * 1024) / 4)),
+            input: serde_json::json!({"content":"é".repeat((200 * 1024) / 4)}),
+        };
+        assert!(finalize_pending_file_edit(pending.clone()).is_ok());
+        pending.before.as_mut().unwrap().push('x');
+        assert_eq!(
+            finalize_pending_file_edit(pending.clone()).unwrap_err(),
+            "Pi RPC edit diff payload exceeds size cap"
         );
-
-        assert_eq!(hunks[0].before_start_line, Some(1));
-        assert_eq!(hunks[0].after_start_line, Some(1));
-        assert_eq!(hunks[1].before_start_line, Some(3));
-        assert_eq!(hunks[1].after_start_line, Some(4));
+        pending.tool_name = "edit".into();
+        assert_eq!(
+            finalized_edit_diff_payload(pending.clone(), None).unwrap_err(),
+            "Pi edit result did not include details.diff"
+        );
+        assert!(finalized_edit_diff_payload(
+            pending,
+            Some(&serde_json::json!({"diff":"-1 old\n+1 new"}))
+        )
+        .is_ok());
     }
 
     #[test]
-    fn test_compute_edit_hunks_ambiguous_and_missing_matches() {
-        let replacements = vec![
-            TextReplacement {
-                old_text: "same".to_string(),
-                new_text: "changed".to_string(),
-            },
-            TextReplacement {
-                old_text: "absent".to_string(),
-                new_text: "changed".to_string(),
-            },
-        ];
-        let (_after, hunks) = compute_edit_hunks(
-            "call_1",
-            "edit",
-            "/tmp/example.txt",
-            "same\nsame\n",
-            &replacements,
+    fn test_resumed_diff_prerequisites_and_serialized_equality() {
+        let message = serde_json::json!({"isError":true,"details":{"diff":"-1 old\n+1 new"}});
+        let stored = ("edit".to_string(), serde_json::json!({}));
+        let path = Some(PathBuf::from("/fixture"));
+        let resumed =
+            session_activity_diff_payload(&message, Some(&stored), &path, "call", "edit").unwrap();
+        let direct =
+            diff_payload_from_pi_tool_diff("call", "edit", "/fixture", "-1 old\n+1 new").unwrap();
+        assert_eq!(
+            serde_json::to_value(resumed).unwrap(),
+            serde_json::to_value(direct).unwrap()
         );
-
-        assert_eq!(hunks[0].before_start_line, None);
-        assert_eq!(hunks[0].match_status, "ambiguous");
-        assert_eq!(hunks[1].before_start_line, None);
-        assert_eq!(hunks[1].match_status, "missing");
-    }
-
-    #[test]
-    fn test_compute_write_hunks_new_file_uses_null_before_range() {
-        let hunks = compute_write_hunks("call_1", "write", "/tmp/new.txt", None, "first\nsecond\n");
-
-        assert_eq!(hunks.len(), 1);
-        assert_eq!(hunks[0].before_start_line, None);
-        assert_eq!(hunks[0].before_end_line, None);
-        assert_eq!(hunks[0].after_start_line, Some(1));
-        assert_eq!(hunks[0].after_end_line, Some(3));
-        assert_eq!(hunks[0].match_status, "write");
+        assert!(session_activity_diff_payload(&message, None, &path, "call", "edit").is_none());
+        assert!(
+            session_activity_diff_payload(&message, Some(&stored), &None, "call", "edit").is_none()
+        );
+        assert!(session_activity_diff_payload(
+            &serde_json::json!({}),
+            Some(&stored),
+            &path,
+            "call",
+            "edit"
+        )
+        .is_none());
+        assert!(pending_file_edit_from_args_json("call", "write", "invalid").is_none());
+        assert!(
+            pending_file_edit("call", "bash", &serde_json::json!({"path":"/fixture"})).is_none()
+        );
+        assert!(input_path(&serde_json::json!({"path":false,"file_path":"/fixture"})).is_none());
     }
 
     #[test]
@@ -4924,35 +4592,6 @@ mod tests {
         assert_eq!(payload.hunks[0].after_start_line, Some(1));
         assert_eq!(payload.hunks[0].after_end_line, Some(2));
         assert_eq!(payload.hunks[0].match_status, "write");
-    }
-
-    #[test]
-    fn test_diff_payload_from_pi_tool_diff_builds_static_hunk_models() {
-        let pending = PendingFileEdit {
-            tool_call_id: "call_1".to_string(),
-            tool_name: "edit".to_string(),
-            path: PathBuf::from("/tmp/example.md"),
-            before: None,
-            input: serde_json::json!({"path":"/tmp/example.md"}),
-        };
-        let diff = " 8 before context\n-9 old value\n+9 new value\n 10 after context\n   ...\n 42 later context";
-
-        let payload = diff_payload_from_pi_tool_diff(pending, diff).unwrap();
-
-        assert_eq!(payload.source, "pi-rpc-tool-result-diff");
-        assert_eq!(
-            payload.before,
-            "before context\nold value\nafter context\n…\nlater context"
-        );
-        assert_eq!(
-            payload.after,
-            "before context\nnew value\nafter context\n…\nlater context"
-        );
-        assert_eq!(payload.hunks[0].before_start_line, Some(8));
-        assert_eq!(payload.hunks[0].before_end_line, Some(42));
-        assert_eq!(payload.hunks[0].after_start_line, Some(8));
-        assert_eq!(payload.hunks[0].after_end_line, Some(42));
-        assert_eq!(payload.hunks[0].match_status, "pi-tool-diff");
     }
 
     #[test]
