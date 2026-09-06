@@ -14,6 +14,9 @@ unset PIVAN_WORKTREE_ROOT
 unset PIVAN_REPOSITORIES_ROOT
 unset BASH_ENV
 
+# Classification and later Python children must not create changed-path inputs.
+export PYTHONDONTWRITEBYTECODE=1
+
 UDEPS_TOOLCHAIN="${UDEPS_TOOLCHAIN:-nightly-2026-06-06}"
 TIER="final"
 

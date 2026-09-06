@@ -1,3 +1,10 @@
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -94,12 +101,248 @@ class TestLocalFullCiApplicability(unittest.TestCase):
             ],
         )
 
+    def test_each_git_discovery_failure_preserves_diagnostics(self):
+        for failure_index in range(4):
+            with self.subTest(failure_index=failure_index):
+                results = [mock.Mock(returncode=0, stdout="", stderr="") for _ in range(failure_index)]
+                results.append(mock.Mock(returncode=1, stdout="", stderr="discovery failed"))
+                with mock.patch("scripts.local_full_ci_applicability.subprocess.run", side_effect=results):
+                    paths, error = local_ci.changed_paths_from_git("origin/main", "HEAD")
+                self.assertEqual(paths, [])
+                self.assertEqual(error, "discovery failed")
+                self.assertEqual(local_ci.fail_closed(error).profile, "full")
+
     def test_git_delta_error_fails_closed(self):
         result = local_ci.fail_closed("git diff failed")
         self.assertTrue(result.required)
         self.assertEqual(result.profile, "full")
         self.assertTrue(result.classification_failed)
         self.assertIn("fail closed", result.reason)
+
+
+class TestLocalCiBytecodeIntegration(unittest.TestCase):
+    """Exercise real entry points and Git provenance, without caller suppression."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="local CI bytecode ")
+        self.addCleanup(temporary.cleanup)
+        self.tmp = Path(temporary.name)
+        self.root = self.tmp / "repo with spaces"
+        self.root.mkdir()
+        self.env = {
+            key: value for key, value in os.environ.items()
+            if key not in {
+                "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX", "PYTHONPATH",
+                "BASH_ENV", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+            }
+        }
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        source = Path(__file__).resolve().parents[2]
+        for name in (
+            ".gitignore", "scripts/local-full-ci.sh",
+            "scripts/local_full_ci_applicability.py", "scripts/ci_path_classifier.py",
+        ):
+            target = self.root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source / name, target)
+        self.write("cache_probe.py", "VALUE = 42\n")
+        self.write("scripts/collect_release_note_fragments.py", "import cache_probe\n")
+        self.git("init", "-q")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.git("add", ".")
+        self.git("commit", "-qm", "fixture base")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def write(self, name, content="fixture\n"):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+        return path
+
+    def run_command(self, *args):
+        result = subprocess.run(
+            args, cwd=self.root, env=self.env, text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout
+
+    def git(self, *args):
+        return self.run_command("git", *args)
+
+    def inspect(self, *args):
+        return json.loads(self.run_command(
+            sys.executable, "scripts/local_full_ci_applicability.py", "--json", *args,
+        ))
+
+    def bytecode(self):
+        return sorted(
+            str(path.relative_to(self.root)) for path in self.root.rglob("*")
+            if path.is_file() and path.suffix in {".pyc", ".pyo"}
+        )
+
+    def test_repeated_standalone_import_does_not_write_bytecode(self):
+        for _ in range(2):
+            result = self.inspect()
+            self.assertEqual(result["profile"], "none", result)
+            self.assertEqual(result["files"], [])
+            self.assertEqual(self.bytecode(), [])
+
+    def test_existing_untracked_bytecode_is_neutral_and_preserved(self):
+        caches = [
+            "scripts/__pycache__/ci_path_classifier.cpython-314.pyc",
+            "tools/pivan-harness/__pycache__/cli.cpython-314.pyc",
+            "scripts/legacy.pyo",
+        ]
+        for path in caches:
+            self.write(path, "existing cache\n")
+        scenarios = [
+            ([], "none"),
+            (["docs/guide with spaces.md"], "exempt"),
+            (["src/App.tsx"], "frontend"),
+            (["src-tauri/src/lib.rs"], "rust"),
+            (["tools/pivan-harness/cli.py"], "harness"),
+            (["docs/guide.md", "src/App.tsx"], "frontend"),
+            (["src/App.tsx", "tools/pivan-harness/cli.py"], "full"),
+        ]
+        for paths, profile in scenarios:
+            with self.subTest(paths=paths):
+                for path in paths:
+                    self.write(path)
+                for _ in range(2):
+                    result = self.inspect()
+                    self.assertEqual(result["profile"], profile, result)
+                    self.assertEqual(result["files"], sorted(paths))
+                    self.assertEqual(self.bytecode(), sorted(caches))
+                    for cache in caches:
+                        self.assertEqual((self.root / cache).read_text(), "existing cache\n")
+                for path in paths:
+                    (self.root / path).unlink()
+
+    def test_tracked_bytecode_remains_visible_in_every_git_delta(self):
+        for suffix in ("pyc", "pyo"):
+            path = f"scripts/tracked.{suffix}"
+            self.write(path, "base\n")
+            self.git("add", "-f", path)
+            self.assertEqual(self.inspect()["files"], [path])
+            self.assertEqual(self.inspect()["profile"], "full")
+            self.git("commit", "-qm", "track bytecode")
+            self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+            for provenance in ("unstaged", "staged", "committed"):
+                with self.subTest(suffix=suffix, provenance=provenance):
+                    self.write(path, provenance + "\n")
+                    if provenance != "unstaged":
+                        self.git("add", path)
+                    if provenance == "committed":
+                        self.git("commit", "-qm", "change tracked bytecode")
+                    result = self.inspect()
+                    self.assertEqual(result["files"], [path])
+                    self.assertEqual(result["profile"], "full")
+            self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def test_real_git_unions_meaningful_change_provenance(self):
+        self.write("src/unstaged.ts", "base\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "tracked source base")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("src/committed.ts")
+        self.git("add", ".")
+        self.git("commit", "-qm", "branch change")
+        self.write("src/staged.ts")
+        self.git("add", ".")
+        self.write("src/unstaged.ts", "changed\n")
+        self.write("src/untracked.ts")
+        self.write("scripts/__pycache__/old.pyc")
+        result = self.inspect()
+        self.assertEqual(result["profile"], "frontend")
+        self.assertEqual(result["files"], [
+            "src/committed.ts", "src/staged.ts", "src/unstaged.ts", "src/untracked.ts",
+        ])
+
+    def test_unknown_and_near_miss_paths_still_fail_closed(self):
+        for path in (
+            "scripts/new_helper.py", "scripts/__pycache__/config.json",
+            "scripts/cache.pyc.txt", "scripts/cache.pyo.backup", "scripts/cache.pyc/config.json",
+            "scripts/cache.pyo/config.json", "scripts/cache.pyd", "unknown.config",
+        ):
+            with self.subTest(path=path):
+                self.write(path)
+                result = self.inspect()
+                self.assertEqual(result["files"], [path])
+                self.assertEqual(result["profile"], "full")
+                (self.root / path).unlink()
+
+    def test_explicit_bytecode_paths_are_not_classifier_exemptions(self):
+        result = self.inspect("scripts/cache.pyc", "src/App.tsx")
+        self.assertEqual(result["profile"], "full")
+        self.assertIn("scripts/cache.pyc", result["files"])
+
+    def test_real_git_error_keeps_diagnostics_and_full_stages(self):
+        result = self.inspect("--base", "missing-base")
+        self.assertTrue(result["classification_failed"])
+        self.assertEqual(result["profile"], "full")
+        self.assertIn("missing-base", result["reason"])
+        self.assertIn("Tauri app build (no raw DMG)", result["stages"])
+
+    def install_command_probes(self):
+        """Keep dispatch real; replace heavyweight stages with recording commands."""
+        bin_dir = self.tmp / "bin with spaces"
+        bin_dir.mkdir()
+        self.env.update(
+            PATH=str(bin_dir) + os.pathsep + self.env["PATH"],
+            BYTECODE_TEST_PYTHON=sys.executable,
+            BYTECODE_TEST_LOG=str(self.tmp / "commands.log"),
+            PIVAN_WORKSPACE_ROOT="sentinel", PIVAN_WORKTREE_ROOT="sentinel",
+            PIVAN_REPOSITORIES_ROOT="sentinel",
+        )
+        python_probe = bin_dir / "python3"
+        python_probe.write_text(
+            '#!/bin/bash\nset -e\n'
+            'test "$PYTHONDONTWRITEBYTECODE" = 1\n'
+            'test -z "${PIVAN_WORKSPACE_ROOT+x}${PIVAN_WORKTREE_ROOT+x}${PIVAN_REPOSITORIES_ROOT+x}${BASH_ENV+x}"\n'
+            'printf "python3 %s\\n" "$*" >> "$BYTECODE_TEST_LOG"\n'
+            '"$BYTECODE_TEST_PYTHON" -c "import cache_probe"\n'
+            'exec "$BYTECODE_TEST_PYTHON" "$@"\n'
+        )
+        python_probe.chmod(0o755)
+        for name in ("npm", "npx"):
+            probe = bin_dir / name
+            probe.write_text(
+                '#!/bin/bash\nset -e\n'
+                'printf "%s %s\\n" "${0##*/}" "$*" >> "$BYTECODE_TEST_LOG"\n'
+                'python3 -c "import cache_probe"\n'
+            )
+            probe.chmod(0o755)
+
+    def test_fast_and_final_shell_entry_points_suppress_all_python_children(self):
+        self.install_command_probes()
+        # Put the probe on the fixture script import path without requiring PYTHONPATH.
+        self.write("scripts/cache_probe.py", "VALUE = 42\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "child probe")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        for profile, paths in (("none", []), ("exempt", ["docs/guide.md"]), ("frontend", ["src/App.tsx"])):
+            for path in paths:
+                self.write(path)
+            for tier in ("fast", "final"):
+                for attempt in range(2):
+                    with self.subTest(profile=profile, tier=tier, attempt=attempt):
+                        output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
+                        self.assertIn("Profile: " + profile, output)
+                        self.assertIn("Tier: " + tier, output)
+                        self.assertIn("Classification failed: no", output)
+                        self.assertEqual(self.bytecode(), [])
+                        if profile == "frontend":
+                            self.assertIn("━━━ TypeScript/Vite build ━━━", output)
+                            self.assertEqual("━━━ Frontend tests (uninstrumented) ━━━" in output, tier == "final")
+                            self.assertNotIn("━━━ Rust clippy ━━━", output)
+            for path in paths:
+                (self.root / path).unlink()
+        commands = (self.tmp / "commands.log").read_text()
+        self.assertIn("python3 scripts/local_full_ci_applicability.py", commands)
+        self.assertIn("python3 scripts/collect_release_note_fragments.py --check", commands)
+        self.assertIn("npm test", commands)
+        self.assertIn("npx knip --production", commands)
 
 
 if __name__ == "__main__":
