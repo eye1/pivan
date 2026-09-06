@@ -32,6 +32,7 @@ if name == "python3":
         os.execv(sys.executable, [sys.executable, *args])
     # Repository guardrails, pytest and release-note checks are recording stubs.
 elif name == "rustup":
+    assert os.environ.get("RUSTUP_AUTO_INSTALL") == "0", "preflight must not install toolchains"
     assert args[:2] == ["which", "--toolchain"], args
     if scenario == "missing-toolchain" or scenario == "missing-" + args[-1]:
         sys.exit("toolchain/component is not installed (fixture diagnostic)")
@@ -57,6 +58,7 @@ elif name == "cargo":
             sys.exit("udeps dynamic loader fixture failure")
         print("cargo-udeps 0.1.61")
     elif args and args[0] in ("rustc", "udeps"):
+        assert os.environ.get("RUSTUP_AUTO_INSTALL") == "0"
         assert os.environ["RUSTC"] == str(root / "selected toolchain" / "rustc")
         assert os.environ["RUSTDOC"] == str(root / "selected toolchain" / "rustdoc")
         compiler = [os.environ["RUSTC"], "-Z", "binary-dep-depinfo"]

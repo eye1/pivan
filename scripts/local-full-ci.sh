@@ -165,7 +165,7 @@ run_tool_availability() {
 # Explicit compiler selection also defeats Homebrew-first PATH and Cargo config
 # compiler overrides, without changing the stable stages or the caller's shell.
 run_udeps_toolchain() {
-  env RUSTUP_TOOLCHAIN="$UDEPS_TOOLCHAIN" \
+  env RUSTUP_AUTO_INSTALL=0 RUSTUP_TOOLCHAIN="$UDEPS_TOOLCHAIN" \
     RUSTC="$UDEPS_RUSTC" RUSTDOC="$UDEPS_RUSTDOC" \
     "$UDEPS_CARGO" "$@"
 }
@@ -179,7 +179,7 @@ udeps_preflight_error() {
 
 resolve_udeps_executable() {
   local executable
-  if ! executable="$(rustup which --toolchain "$UDEPS_TOOLCHAIN" "$1" 2>"$udeps_probe_dir/diagnostic.log")"; then
+  if ! executable="$(RUSTUP_AUTO_INSTALL=0 rustup which --toolchain "$UDEPS_TOOLCHAIN" "$1" 2>"$udeps_probe_dir/diagnostic.log")"; then
     udeps_preflight_error "Unavailable toolchain/component: $UDEPS_TOOLCHAIN ($1)." \
       "Check rustup toolchain list; install with: rustup toolchain install $UDEPS_TOOLCHAIN -c rust-src"
   fi
@@ -210,10 +210,10 @@ run_rust_final_preflight() {
       "Repair the selected toolchain; no Cargo +toolchain proxy is required."
   fi
   local compiler_version doc_version
-  if ! compiler_version="$(env RUSTUP_TOOLCHAIN="$UDEPS_TOOLCHAIN" "$UDEPS_RUSTC" -vV 2>"$udeps_probe_dir/diagnostic.log")"; then
+  if ! compiler_version="$(env RUSTUP_AUTO_INSTALL=0 RUSTUP_TOOLCHAIN="$UDEPS_TOOLCHAIN" "$UDEPS_RUSTC" -vV 2>"$udeps_probe_dir/diagnostic.log")"; then
     udeps_preflight_error "Selected rustc invocation failed ($UDEPS_TOOLCHAIN)." "Repair the selected rustc component."
   fi
-  if ! doc_version="$(env RUSTUP_TOOLCHAIN="$UDEPS_TOOLCHAIN" "$UDEPS_RUSTDOC" --version 2>"$udeps_probe_dir/diagnostic.log")"; then
+  if ! doc_version="$(env RUSTUP_AUTO_INSTALL=0 RUSTUP_TOOLCHAIN="$UDEPS_TOOLCHAIN" "$UDEPS_RUSTDOC" --version 2>"$udeps_probe_dir/diagnostic.log")"; then
     udeps_preflight_error "Selected rustdoc invocation failed ($UDEPS_TOOLCHAIN)." "Repair the selected rustdoc component."
   fi
   printf '%s\n%s\n' "$compiler_version" "$doc_version"
