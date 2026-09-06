@@ -4,6 +4,7 @@ mod dev_process_ops;
 mod exec_env;
 mod file_watcher;
 mod git_ops;
+mod harness_runtime;
 mod local_ci_history;
 mod memory_ops;
 mod pi_auth_ops;

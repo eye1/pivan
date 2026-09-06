@@ -38,7 +38,7 @@ const PI_VERSION_TIMEOUT: Duration = Duration::from_secs(15);
 const PI_AUTH_CHECK_TIMEOUT: Duration = Duration::from_secs(7);
 const PI_AUTH_OUTPUT_LIMIT_BYTES: usize = 16 * 1024;
 const MIN_BUNDLED_PI_NODE_VERSION: (u64, u64, u64) = (22, 19, 0);
-const MIN_PIVAN_PYTHON_VERSION: (u64, u64, u64) = (3, 9, 0);
+use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, REQUIRED_PYTHON_VERSION};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1164,67 +1164,64 @@ fn check_system_pi_cli() -> PrerequisiteCheckResult {
 }
 
 fn check_python3() -> PrerequisiteCheckResult {
-    let run = run_command("python3", &["--version"], None, Duration::from_secs(3));
-    if run.success() && python_version_satisfies_minimum(&run.combined_output()) {
+    check_managed_python(INSTALLED_HARNESS_PYTHON, Duration::from_secs(3))
+}
+
+fn check_managed_python(program: &str, timeout: Duration) -> PrerequisiteCheckResult {
+    // Bypass executable discovery: PATH Python cannot repair or mask the package-owned runtime.
+    let run = run_resolved_command(
+        program,
+        &["--version".to_string()],
+        display_command(program, &["--version"]),
+        None,
+        timeout,
+    );
+    if run.success() && python_version_is_supported(&run.combined_output()) {
         result!(
             "python3",
-            "Python 3",
+            "Pivan-managed Python",
             "required",
             "passed",
-            "Python 3.9 or newer is available for workspace harness validation and helper scripts.",
+            "Pivan-managed Python 3.12 is available for harness helpers and Pi RPC source-repository/worktree context. Subsequent task Bash calls recheck task-local source metadata automatically.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
             Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         )
-    } else if run.success() {
-        result!(
-            "python3",
-            "Python 3",
-            "required",
-            "failed",
-            "Pivan workspace harness helpers require Python 3.9 or newer; Python 3.8.2 is too old for current installed helper syntax.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            Some("brew install python  # then restart Pivan or ensure python3 resolves to Python >=3.9"),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
     } else {
+        let reason = if run.success() {
+            "The managed runtime returned an unsupported or malformed version."
+        } else {
+            "The managed runtime could not complete its version check."
+        };
         result!(
             "python3",
-            "Python 3",
+            "Pivan-managed Python",
             "required",
             "failed",
-            "Python 3 was not available to the app. Install Python 3.9 or newer before selecting or cloning a Pivan workspace so harness validation and helper scripts can run.",
+            &format!("{reason} Python 3.12 is required at {program} for harness helpers and Pi RPC source-repository/worktree context. System/PATH Python is not a substitute. Repair or reinstall using Install Pivan.pkg, then choose Retry checks. An app-only rebuild or relaunch does not install this package-owned runtime. Checks never install or repair software."),
             Some(run.command.clone()),
             Some(summarize_run(&run)),
-            Some("brew install python  # or install Python >=3.9 with pyenv"),
+            None,
             Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         )
     }
 }
 
-fn python_version_satisfies_minimum(output: &str) -> bool {
-    parse_python_version(output)
-        .map(|version| version >= MIN_PIVAN_PYTHON_VERSION)
-        .unwrap_or(false)
-}
-
-fn parse_python_version(output: &str) -> Option<(u64, u64, u64)> {
-    let version = output
-        .split_whitespace()
-        .find(|part| part.chars().next().is_some_and(|ch| ch.is_ascii_digit()))?;
-    let mut parts = version
-        .split('.')
-        .take(3)
-        .map(|part| part.parse::<u64>().ok());
-    let major = parts.next()??;
-    let minor = parts.next()??;
-    let patch = parts.next().flatten().unwrap_or(0);
-    Some((major, minor, patch))
+fn python_version_is_supported(output: &str) -> bool {
+    let Some(version) = output.trim().strip_prefix("Python ") else {
+        return false;
+    };
+    let parts: Vec<_> = version.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|part| !part.is_empty() && part.bytes().all(|ch| ch.is_ascii_digit()))
+        && parts[0].parse::<u64>().ok() == Some(REQUIRED_PYTHON_VERSION.0)
+        && parts[1].parse::<u64>().ok() == Some(REQUIRED_PYTHON_VERSION.1)
+        && parts[2].parse::<u64>().is_ok()
 }
 
 fn check_node() -> PrerequisiteCheckResult {
@@ -2161,12 +2158,75 @@ mod tests {
         assert!(access.explanation.contains("at least one GitHub transport"));
     }
 
+    #[cfg(unix)]
     #[test]
-    fn test_python_version_policy_rejects_3_8_and_accepts_3_12() {
-        assert!(!python_version_satisfies_minimum("Python 3.8.2"));
-        assert!(python_version_satisfies_minimum("Python 3.12.14"));
-        assert!(python_version_satisfies_minimum("Python 3.9.0"));
-        assert!(!python_version_satisfies_minimum("not a version"));
+    fn managed_python_probe_is_read_only_exact_path_and_recovers() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("managed python");
+        let path = program.to_str().unwrap();
+        let probe = || check_managed_python(path, Duration::from_millis(500));
+        let missing = probe();
+        assert_eq!(missing.id, "python3");
+        assert_eq!(missing.status, "failed");
+        assert_eq!(missing.severity, "required");
+        assert!(missing.retryable);
+        assert!(missing.remediation_command.is_none());
+        assert!(missing.explanation.contains("Install Pivan.pkg"));
+        assert!(missing.explanation.contains("Retry checks"));
+        assert!(missing.command.unwrap().contains(path));
+        assert!(!program.exists());
+        symlink(dir.path().join("absent"), &program).unwrap();
+        assert_eq!(probe().status, "failed");
+        std::fs::remove_file(&program).unwrap();
+        std::fs::write(&program, "#!/bin/sh\nprintf 'Python 3.12.14\\n'\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(probe().status, "failed");
+        assert_eq!(
+            std::fs::metadata(&program).unwrap().permissions().mode() & 0o777,
+            0o644
+        );
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let healthy = probe();
+        assert_eq!(healthy.status, "passed", "{:?}", healthy.output_summary);
+        for body in [
+            "printf 'Python 3.8.2\\n'",
+            "printf 'Python 3.14.0\\n'",
+            "printf 'Python 3.12.bad\\n'",
+            "printf 'Python 3.12.14\\n'; exit 7",
+        ] {
+            let source = format!("#!/bin/sh\n{body}\n");
+            std::fs::write(&program, &source).unwrap();
+            assert_eq!(probe().status, "failed", "{body}");
+            assert_eq!(std::fs::read_to_string(&program).unwrap(), source);
+        }
+        std::fs::write(&program, "#!/bin/sh\nexec /bin/sleep 10\n").unwrap();
+        let start = Instant::now();
+        let timed_out = probe();
+        assert_eq!(timed_out.status, "failed");
+        assert!(timed_out.output_summary.unwrap().contains("timed out"));
+        assert!(start.elapsed() < Duration::from_secs(2));
+        std::fs::write(&program, "#!/bin/sh\nprintf 'Python 3.12.14\\n'\n").unwrap();
+        assert_eq!(probe().status, "passed");
+    }
+
+    #[test]
+    fn test_python_version_policy_requires_managed_3_12() {
+        assert!(python_version_is_supported("Python 3.12.14\n"));
+        for output in [
+            "Python 3.8.2",
+            "Python 3.9.0",
+            "Python 3.14.0",
+            "Python 4.12.0",
+            "not a version",
+            "Python 3.12",
+            "Python 3.12.bad",
+            "Python 3.12.1rc1",
+            "Python 3.12.1.extra",
+            "noise 3.12.1",
+        ] {
+            assert!(!python_version_is_supported(output), "{output}");
+        }
     }
 
     #[test]
