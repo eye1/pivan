@@ -77,6 +77,8 @@ def create_remote_task_one_script(remote: Path, marker: Path, task_id: str = "T0
         f"""\
         #!/bin/sh
         set -eu
+        # This hook simulates a different publisher/workspace, not the GUI origin.
+        unset PIVAN_WORKSPACE_ROOT PIVAN_TASK_CREATED_CHANNEL
         if [ ! -f {marker} ]; then
           touch {marker}
           git clone --branch main {remote} {other} >/dev/null 2>&1
@@ -131,6 +133,68 @@ def create_remote_task_one_script(remote: Path, marker: Path, task_id: str = "T0
 
 
 class TestCreateTaskStub(unittest.TestCase):
+    def test_explicit_receipt_is_independent_of_json_output(self):
+        for json_mode in (False, True):
+            with self.subTest(json_mode=json_mode), tempfile.TemporaryDirectory() as name:
+                root = Path(name)
+                ws, _ = init_repo_with_remote(root)
+                channel = root / "channel"
+                channel.mkdir()
+                (channel / "context.json").write_text(json.dumps({"schemaVersion": 1, "origin": "origin-test", "workspaceRoot": str(ws.resolve())}))
+                env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
+                args = [sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--title", "New Task"]
+                result = run(args + (["--json"] if json_mode else []), cwd=ws, env=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                receipts = list(channel.glob("receipt-*.json"))
+                self.assertEqual(len(receipts), 1)
+                receipt = json.loads(receipts[0].read_text())
+                contract = json.loads((HARNESS_ROOT / "tests/fixtures/task-created-v1.json").read_text())
+                self.assertEqual(set(receipt), set(contract))
+                self.assertEqual(receipt["taskId"], "T001")
+                self.assertEqual(receipt["sequence"], 1)
+                self.assertEqual(receipt["commit"], git(ws, "rev-parse", "HEAD").stdout.strip())
+                self.assertIn("task-created: retained", result.stderr)
+
+    def test_concurrent_origin_publications_are_ordered(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            ws, _ = init_repo_with_remote(root)
+            channel = root / "channel"
+            channel.mkdir()
+            (channel / "context.json").write_text(json.dumps({"schemaVersion": 1, "origin": "origin-test", "workspaceRoot": str(ws.resolve())}))
+            env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
+            processes = [subprocess.Popen([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", slug, "--title", slug], cwd=ws, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for slug in ("first", "second")]
+            for process in processes:
+                _stdout, stderr = process.communicate(timeout=30)
+                self.assertEqual(process.returncode, 0, stderr)
+            receipts = [json.loads(path.read_text()) for path in sorted(channel.glob("receipt-*.json"))]
+            self.assertEqual([r["sequence"] for r in receipts], [1, 2])
+            self.assertEqual([r["taskId"] for r in receipts], ["T001", "T002"])
+            self.assertEqual(git(ws, "merge-base", "--is-ancestor", receipts[0]["commit"], receipts[1]["commit"]).returncode, 0)
+
+    def test_notification_failure_preserves_publication_success(self):
+        with tempfile.TemporaryDirectory() as name:
+            ws, _ = init_repo_with_remote(Path(name))
+            env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(Path(name) / "missing")}
+            result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--title", "New Task", "--json"], cwd=ws, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["push_status"], "pushed")
+            self.assertIn("notification failed after successful push", result.stderr)
+
+    def test_failed_push_produces_no_receipt(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            ws, _ = init_repo_with_remote(root)
+            channel = root / "channel"
+            channel.mkdir()
+            hook = ws / ".git/hooks/pre-push"
+            hook.write_text("#!/bin/sh\nexit 1\n")
+            hook.chmod(0o755)
+            env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
+            result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--title", "New Task"], cwd=ws, env=env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(list(channel.glob("receipt-*.json")), [])
+
     def test_successfully_creates_commits_and_pushes_stub(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             ws, _remote = init_repo_with_remote(Path(tmp_name))
@@ -588,6 +652,10 @@ class TestCreateTaskStub(unittest.TestCase):
             hook = ws / ".git" / "hooks" / "pre-push"
             hook.write_text(create_remote_task_one_script(remote, marker))
             hook.chmod(0o755)
+            channel = tmp / "channel"
+            channel.mkdir()
+            (channel / "context.json").write_text(json.dumps({"schemaVersion": 1, "origin": "origin-retry", "workspaceRoot": str(ws.resolve())}))
+            env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
 
             result = run(
                 [
@@ -602,9 +670,14 @@ class TestCreateTaskStub(unittest.TestCase):
                     "2",
                 ],
                 cwd=ws,
+                env=env,
             )
 
             self.assertEqual(result.returncode, 0, result.stderr)
+            receipts = [json.loads(p.read_text()) for p in channel.glob("receipt-*.json")]
+            self.assertEqual(len(receipts), 1)
+            self.assertEqual(receipts[0]["taskId"], "T002")
+            self.assertEqual(receipts[0]["sequence"], 1)
             payload = json.loads(result.stdout)
             self.assertEqual(payload["task_id"], "T002")
             self.assertEqual([attempt["task_id"] for attempt in payload["attempts"]], ["T001", "T002"])

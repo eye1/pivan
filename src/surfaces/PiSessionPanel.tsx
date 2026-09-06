@@ -346,7 +346,11 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       setPiTabs((prev) => [...prev, { sessionId: sid, cockpitSessionId: null, label }]);
       setActivePiSessionId(sid);
 
-      void piRpcStartSession(sid, undefined, { sessionContext: shellContext }).then(
+      const selectedResumeSessionStartOptions = {
+        sessionContext: shellContext,
+        ...(resumeSession ? { sessionPath: resumeSession.path } : {}),
+      };
+      void piRpcStartSession(sid, undefined, selectedResumeSessionStartOptions).then(
         async (cockpitSessionId) => {
           const overrideWarnings: string[] = [];
 
@@ -464,10 +468,10 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
                   workspace: workspaceSummary ?? null,
                   workspaceRoot,
                 });
-                await piRpcSendRaw(
-                  sid,
-                  JSON.stringify({ type: "resume_session", sessionPath: resumeSession.path }),
-                );
+                // Start in the selected file so native origin recovery and the
+                // child environment agree before any producer can run.
+                await piRpcSendRaw(sid, JSON.stringify({ type: "get_state" }));
+                await piRpcSendRaw(sid, JSON.stringify({ type: "get_messages" }));
               } else {
                 await piRpcSendRaw(sid, JSON.stringify({ type: "list_sessions" }));
               }

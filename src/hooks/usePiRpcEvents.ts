@@ -47,6 +47,8 @@ import { classifyNetworkFailure } from "../lib/networkAvailability";
 import { TURN_DONE_GIT_SYNC_RETRY_DELAY_MS } from "./piRpcEventRouting";
 import { createPiRpcEventRouter } from "./piRpcEventRouter";
 import { profileUiEventHandler } from "../lib/uiResponsivenessProfiler";
+import { reconcileTaskCreatedReceipts } from "../store/thunks/harnessThunks";
+import { notificationPush } from "../store/slices/uiPrefsSlice";
 
 const QUIET_RUN_RECONCILE_AFTER_MS = 20_000;
 const QUIET_RUN_RECONCILE_INTERVAL_MS = 15_000;
@@ -163,6 +165,43 @@ export function usePiRpcEvents(
     let cancelled = false;
     let delayedGitSyncRetry: ReturnType<typeof setTimeout> | null = null;
     let livenessInterval: ReturnType<typeof setInterval> | null = null;
+    let receiptInFlight = false;
+    let receiptFailures = 0;
+    let receiptUnsupported = false;
+    const reconcileReceipts = async () => {
+      if (
+        cancelled ||
+        cockpitSid === null ||
+        receiptInFlight ||
+        receiptUnsupported ||
+        receiptFailures >= 30
+      )
+        return;
+      receiptInFlight = true;
+      try {
+        receiptUnsupported = !(await dispatch(
+          reconcileTaskCreatedReceipts({ sessionId: cockpitSid, rpcSessionId: sid }),
+        ).unwrap());
+        receiptFailures = 0;
+      } catch {
+        receiptFailures += 1;
+        if (receiptFailures === 30 && !cancelled)
+          dispatch(
+            notificationPush({
+              id: `task-created-unavailable-${cockpitSid}`,
+              type: "warning",
+              message:
+                "Task-created channel unavailable after 30 attempts. Reconnect this Pi session to retry delivery.",
+            }),
+          );
+      } finally {
+        receiptInFlight = false;
+      }
+    };
+    const receiptInterval = setInterval(() => {
+      void reconcileReceipts();
+    }, 1_000);
+    void reconcileReceipts();
     const lastProgressAtRef = { current: Date.now() };
     const pendingLivenessCheckAtRef = { current: 0 };
     let compactSettlementPending = false;
@@ -744,6 +783,7 @@ export function usePiRpcEvents(
         clearInterval(livenessInterval);
         livenessInterval = null;
       }
+      clearInterval(receiptInterval);
       clearScheduledStreamFlush();
       cleanupListeners();
     };

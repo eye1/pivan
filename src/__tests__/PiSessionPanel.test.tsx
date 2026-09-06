@@ -534,7 +534,7 @@ describe("PiSessionPanel", () => {
     expect(screen.getByTitle(/^Pi Harness · Pi \d+$/)).toBeDefined();
   });
 
-  it("resumes a preselected session after overrides without opening the existing picker", async () => {
+  it("starts in the selected resume file, then refreshes after overrides without switching origins", async () => {
     renderPiSessionPanel();
 
     fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
@@ -542,14 +542,23 @@ describe("PiSessionPanel", () => {
     await waitFor(() =>
       expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
         expect.stringMatching(/^pi-session-/),
-        JSON.stringify({ type: "resume_session", sessionPath: "/tmp/session.jsonl" }),
+        JSON.stringify({ type: "get_messages" }),
       ),
     );
     expect(mockPiRpcLoadSessionActivity).toHaveBeenCalledWith("/tmp/session.jsonl");
+    expect(mockPiRpcStartSession).toHaveBeenCalledWith(
+      expect.stringMatching(/^pi-session-/),
+      undefined,
+      expect.objectContaining({ sessionPath: "/tmp/session.jsonl" }),
+    );
+    expect(
+      mockPiRpcSendRaw.mock.calls.some(
+        ([, payload]) => JSON.parse(payload).type === "resume_session",
+      ),
+    ).toBe(false);
 
     const resumeCall = mockPiRpcSendRaw.mock.calls.findIndex(
-      ([, payload]) =>
-        payload === JSON.stringify({ type: "resume_session", sessionPath: "/tmp/session.jsonl" }),
+      ([, payload]) => payload === JSON.stringify({ type: "get_messages" }),
     );
     const sessionId = mockPiRpcSendRaw.mock.calls[resumeCall][0];
     const modelCall = mockPiRpcSendRaw.mock.calls.findIndex(

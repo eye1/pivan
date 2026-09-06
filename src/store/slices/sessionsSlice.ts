@@ -17,8 +17,23 @@ export interface SessionState {
   cockpitTechSpecContent: string | null;
 }
 
+export interface TaskCreationDelivery {
+  capable: boolean;
+  cockpitSessionId?: number;
+  eventId?: string;
+  channelDiagnostic?: string;
+  origin?: string;
+  sequence?: number;
+  taskPath?: string;
+  pendingEventId?: string;
+  attempts?: number;
+  status: string;
+}
+
 export interface SessionsState {
   byId: Record<number, SessionState>;
+  /** Receipt acknowledgments survive artifact clearing and explicit task switches. */
+  taskCreationByRpcId?: Record<string, TaskCreationDelivery>;
 }
 
 function createEmptySession(): SessionState {
@@ -50,6 +65,13 @@ export const sessionsSlice = createSlice({
   name: "sessions",
   initialState: { byId: {} } as SessionsState,
   reducers: {
+    taskCreationDeliveryRecorded(
+      state,
+      action: PayloadAction<{ rpcSessionId: string; delivery: TaskCreationDelivery }>,
+    ) {
+      state.taskCreationByRpcId ??= {};
+      state.taskCreationByRpcId[action.payload.rpcSessionId] = action.payload.delivery;
+    },
     sessionCreated(state, action: PayloadAction<number>) {
       if (!state.byId[action.payload]) {
         state.byId[action.payload] = createEmptySession();
@@ -67,6 +89,9 @@ export const sessionsSlice = createSlice({
 
     sessionRemoved(state, action: PayloadAction<number>) {
       delete state.byId[action.payload];
+      for (const [rpcId, delivery] of Object.entries(state.taskCreationByRpcId ?? {})) {
+        if (delivery.cockpitSessionId === action.payload) delete state.taskCreationByRpcId?.[rpcId];
+      }
     },
 
     cockpitDiffSelected(
@@ -122,6 +147,7 @@ export const sessionsSlice = createSlice({
 
 export const {
   taskRemembered,
+  taskCreationDeliveryRecorded,
   sessionCleared,
   sessionRemoved,
   cockpitDiffSelected,

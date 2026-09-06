@@ -4,7 +4,14 @@ import type { PiRpcDiffPayload, WorkspaceSummary } from "../../types";
 import { canonicalizeDiffPath, diffRecordFromPiRpcPayload } from "../../lib/diffRecords";
 import { fileEdited, taskActivated } from "../slices/harnessSlice";
 import { diffRecordUpserted } from "../slices/diffRecordsSlice";
-import { taskRemembered, sessionCleared, cockpitContentLoaded } from "../slices/sessionsSlice";
+import {
+  taskRemembered,
+  sessionCleared,
+  cockpitContentLoaded,
+  taskCreationDeliveryRecorded,
+} from "../slices/sessionsSlice";
+import { taskCreatedSnapshot, type TaskCreatedReceipt } from "../../services/taskCreated";
+import { notificationPush, notificationDismiss } from "../slices/uiPrefsSlice";
 import { findTaskForPath, joinPath } from "../../parsers";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
 import {
@@ -109,6 +116,12 @@ export const processGuidedTaskCreationEvidence = createAsyncThunk<
   }
 >("harness/processGuidedTaskCreationEvidence", async (payload, { dispatch, getState }) => {
   const state = getState() as RootState;
+  // Historical-only compatibility. A rejected current receipt never falls back to Bash parsing.
+  if (state.sessions.taskCreationByRpcId?.[payload.rpcSessionId]?.capable) return;
+  if (!state.sessions.taskCreationByRpcId?.[payload.rpcSessionId]) {
+    const capability = await taskCreatedSnapshot(payload.rpcSessionId).catch(() => null);
+    if (!capability || capability.capable) return;
+  }
   if (!state.harness.piRpcSessionIds.includes(payload.sessionId)) return;
   if (state.harness.piRpcSessionIdByCockpitId[payload.sessionId] !== payload.rpcSessionId) return;
   if (
@@ -124,7 +137,12 @@ export const processGuidedTaskCreationEvidence = createAsyncThunk<
   if (!workspace) return;
 
   const currentState = getState() as RootState;
-  if (currentState.harness.piRpcSessionIdByCockpitId[payload.sessionId] !== payload.rpcSessionId) {
+  if (
+    currentState.harness.piRpcSessionIdByCockpitId[payload.sessionId] !== payload.rpcSessionId ||
+    currentState.sessions.taskCreationByRpcId?.[payload.rpcSessionId]?.capable ||
+    currentState.sessions.byId[payload.sessionId]?.taskPath !==
+      state.sessions.byId[payload.sessionId]?.taskPath
+  ) {
     return;
   }
   const evidence = validateGuidedTaskCreationEvidence({
@@ -136,41 +154,213 @@ export const processGuidedTaskCreationEvidence = createAsyncThunk<
   });
   if (!evidence) return;
 
-  const taskMatch = findTaskForPath(workspace, evidence.taskPath)?.task;
+  await dispatch(assignCreatedTask({ ...payload, taskPath: evidence.taskPath })).unwrap();
+});
+
+const assignCreatedTask = createAsyncThunk<
+  void,
+  { sessionId: number; rpcSessionId: string; taskPath: string; recordPlanningCost?: boolean }
+>("harness/assignCreatedTask", async (payload, { dispatch, getState }) => {
+  const workspace = (getState() as RootState).workspace.summary;
+  if (!workspace) return;
+  const taskMatch = findTaskForPath(workspace, payload.taskPath)?.task;
   dispatch(sessionCleared(payload.sessionId));
   dispatch(
-    taskRemembered({
-      sessionId: payload.sessionId,
-      taskPath: taskMatch?.path ?? evidence.taskPath,
-    }),
+    taskRemembered({ sessionId: payload.sessionId, taskPath: taskMatch?.path ?? payload.taskPath }),
   );
+  const reportEffectFailure = (effect: string) =>
+    dispatch(
+      notificationPush({
+        id: `task-created-${payload.sessionId}-${effect}`,
+        type: "warning",
+        message: `Task-created assignment succeeded, but ${effect} could not be refreshed for this session.`,
+      }),
+    );
   void piRpcUpdateSessionShellContext(
     payload.rpcSessionId,
-    taskMatch ? buildTaskPiRpcShellContext(taskMatch) : { taskPath: evidence.taskPath },
-  ).catch(() => {});
-  void piRpcSendRawAndWaitForResponsePayload(
-    payload.rpcSessionId,
-    JSON.stringify({ type: "get_session_stats" }),
-    ["get_session_stats"],
-    3_000,
-  )
-    .then((response) => {
-      const stats = response.data as { cost?: number } | null;
-      if (typeof stats?.cost !== "number") return;
-      void dispatch(
-        persistGuidedCreatePlanningSessionCost({
-          cockpitSessionId: payload.sessionId,
-          rpcSessionId: payload.rpcSessionId,
-          taskPath: taskMatch?.path ?? evidence.taskPath,
-          cost: stats.cost,
-        }),
-      );
-    })
-    .catch(() => {});
+    taskMatch ? buildTaskPiRpcShellContext(taskMatch) : { taskPath: payload.taskPath },
+  ).catch(() => reportEffectFailure("shell context"));
+  if (payload.recordPlanningCost !== false)
+    void piRpcSendRawAndWaitForResponsePayload(
+      payload.rpcSessionId,
+      JSON.stringify({ type: "get_session_stats" }),
+      ["get_session_stats"],
+      3_000,
+    )
+      .then((response) => {
+        const stats = response.data as { cost?: number } | null;
+        if (typeof stats?.cost !== "number") return;
+        void dispatch(
+          persistGuidedCreatePlanningSessionCost({
+            cockpitSessionId: payload.sessionId,
+            rpcSessionId: payload.rpcSessionId,
+            taskPath: taskMatch?.path ?? payload.taskPath,
+            cost: stats.cost,
+          }),
+        );
+      })
+      .catch(() => reportEffectFailure("planning cost"));
   await dispatch(loadCockpitContent({ sessionId: payload.sessionId }))
     .unwrap()
-    .catch(() => {});
+    .catch(() => reportEffectFailure("task artifacts"));
 });
+
+const processTaskCreatedReceipt = createAsyncThunk<
+  void,
+  {
+    sessionId: number;
+    rpcSessionId: string;
+    receipt: TaskCreatedReceipt;
+    acknowledgedSequence: number;
+  }
+>(
+  "harness/processTaskCreatedReceipt",
+  async ({ sessionId, rpcSessionId, receipt, acknowledgedSequence }, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    const previous = state.sessions.taskCreationByRpcId?.[rpcSessionId];
+    if (
+      !previous?.capable ||
+      !state.harness.piRpcSessionIds.includes(sessionId) ||
+      state.harness.piRpcSessionIdByCockpitId[sessionId] !== rpcSessionId
+    )
+      return;
+    if (
+      receipt.workspaceRoot !== state.workspace.summary?.root ||
+      receipt.schemaVersion !== 1 ||
+      receipt.type !== "task-created"
+    )
+      return;
+    if (previous.origin && previous.origin !== receipt.origin) return;
+    if (receipt.sequence <= (previous.sequence ?? 0)) return;
+    if (previous.pendingEventId === receipt.eventId && (previous.attempts ?? 0) >= 30) return;
+    const startingTask = state.sessions.byId[sessionId]?.taskPath ?? null;
+    const delivery = {
+      ...previous,
+      origin: receipt.origin,
+      pendingEventId: receipt.eventId,
+      attempts: previous.pendingEventId === receipt.eventId ? (previous.attempts ?? 0) + 1 : 1,
+      status: "pending-task-visibility",
+    };
+    dispatch(taskCreationDeliveryRecorded({ rpcSessionId, delivery }));
+    const workspace = await dispatch(refreshWorkspaceSummary())
+      .unwrap()
+      .catch(() => null);
+    const current = getState() as RootState;
+    if (
+      current.harness.piRpcSessionIdByCockpitId[sessionId] !== rpcSessionId ||
+      current.workspace.summary?.root !== receipt.workspaceRoot ||
+      (current.sessions.byId[sessionId]?.taskPath ?? null) !== startingTask
+    )
+      return;
+    if ((current.sessions.taskCreationByRpcId?.[rpcSessionId]?.sequence ?? 0) >= receipt.sequence)
+      return;
+    const taskPath = joinPath(receipt.workspaceRoot, receipt.taskPath);
+    const task = workspace ? findTaskForPath(workspace, taskPath)?.task : null;
+    if (!task || task.path !== taskPath || task.id !== receipt.taskId) {
+      if (delivery.attempts >= 30) {
+        dispatch(
+          taskCreationDeliveryRecorded({
+            rpcSessionId,
+            delivery: { ...delivery, status: "recovery-exhausted" },
+          }),
+        );
+        dispatch(
+          notificationPush({
+            id: `task-created-${receipt.eventId}`,
+            type: "warning",
+            message: `Task-created ${receipt.taskId}: workspace visibility recovery exhausted (${receipt.eventId.slice(0, 12)}). Resume the originating session after refreshing the workspace.`,
+          }),
+        );
+      }
+      return;
+    }
+    // Explicit task switching wins over late/replayed creation, including after artifact clear.
+    const switched =
+      startingTask !== null && startingTask !== previous.taskPath && startingTask !== taskPath;
+    dispatch(
+      taskCreationDeliveryRecorded({
+        rpcSessionId,
+        delivery: {
+          capable: true,
+          cockpitSessionId: sessionId,
+          channelDiagnostic: previous.channelDiagnostic,
+          origin: receipt.origin,
+          eventId: receipt.eventId,
+          sequence: receipt.sequence,
+          taskPath,
+          status: switched ? "stale-after-task-switch" : "accepted",
+        },
+      }),
+    );
+    if (!switched)
+      await dispatch(
+        assignCreatedTask({
+          sessionId,
+          rpcSessionId,
+          taskPath,
+          recordPlanningCost: receipt.sequence > acknowledgedSequence,
+        }),
+      ).unwrap();
+  },
+);
+
+export const reconcileTaskCreatedReceipts = createAsyncThunk<
+  boolean,
+  { sessionId: number; rpcSessionId: string }
+>(
+  "harness/reconcileTaskCreatedReceipts",
+  async ({ sessionId, rpcSessionId }, { dispatch, getState }) => {
+    const known = (getState() as RootState).sessions.taskCreationByRpcId?.[rpcSessionId];
+    const snapshot = await taskCreatedSnapshot(rpcSessionId, known);
+    const state = getState() as RootState;
+    if (state.harness.piRpcSessionIdByCockpitId[sessionId] !== rpcSessionId) return true;
+    const retained = state.sessions.taskCreationByRpcId?.[rpcSessionId];
+    const previous = retained?.origin && retained.origin !== snapshot.origin ? undefined : retained;
+    const channelDiagnostic = snapshot.diagnostics.join("; ") || undefined;
+    const status = previous?.status ?? "awaiting-publication";
+    if (
+      !previous ||
+      previous.capable !== snapshot.capable ||
+      previous.channelDiagnostic !== channelDiagnostic
+    ) {
+      dispatch(
+        taskCreationDeliveryRecorded({
+          rpcSessionId,
+          delivery: {
+            ...previous,
+            cockpitSessionId: sessionId,
+            origin: snapshot.origin ?? undefined,
+            capable: snapshot.capable,
+            channelDiagnostic,
+            status,
+          },
+        }),
+      );
+      if (previous?.channelDiagnostic !== channelDiagnostic)
+        dispatch(notificationDismiss(`task-created-channel-${sessionId}`));
+      if (channelDiagnostic)
+        dispatch(
+          notificationPush({
+            id: `task-created-channel-${sessionId}`,
+            type: "warning",
+            message: `Task-created delivery: ${channelDiagnostic}`,
+          }),
+        );
+    }
+    // A reconnect projects the latest publication, not every historical intermediate task.
+    for (const receipt of snapshot.receipts.slice(-1)) {
+      await dispatch(
+        processTaskCreatedReceipt({
+          sessionId,
+          rpcSessionId,
+          receipt,
+          acknowledgedSequence: snapshot.acknowledgedSequence,
+        }),
+      ).unwrap();
+    }
+    return snapshot.capable;
+  },
+);
 
 export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
   void,
@@ -191,12 +381,16 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
 
     if (
       !explicitContext &&
+      !hasExplicitSessionProvenance &&
       isGuidedCreateTaskSessionReference({
         rpcSessionId: state.harness.piRpcSessionIdByCockpitId?.[targetSessionId],
         label: state.harness.piRpcSessionLabelByCockpitId?.[targetSessionId],
       })
     ) {
-      dispatch(sessionCleared(targetSessionId));
+      // Ambiguous watcher evidence must not clear an authoritative creation assignment.
+      const rpcId = state.harness.piRpcSessionIdByCockpitId[targetSessionId];
+      if (!state.sessions.taskCreationByRpcId?.[rpcId]?.capable)
+        dispatch(sessionCleared(targetSessionId));
       return;
     }
 

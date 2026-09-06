@@ -1,0 +1,34 @@
+import { invoke } from "@tauri-apps/api/core";
+
+/** Native-validated publication fact; never reconstructed from a tool transcript. */
+export interface TaskCreatedReceipt {
+  schemaVersion: 1;
+  type: "task-created";
+  eventId: string;
+  origin: string;
+  workspaceRoot: string;
+  taskPath: string;
+  taskId: string;
+  commit: string;
+  sequence: number;
+  publishedAt: number;
+}
+
+export interface TaskCreatedSnapshot {
+  capable: boolean;
+  origin: string | null;
+  acknowledgedSequence: number;
+  receipts: TaskCreatedReceipt[];
+  diagnostics: string[];
+}
+
+export function taskCreatedSnapshot(
+  sessionId: string,
+  acknowledgment?: { origin?: string; eventId?: string },
+): Promise<TaskCreatedSnapshot> {
+  return invoke<TaskCreatedSnapshot>("pi_rpc_task_created_snapshot", {
+    sessionId,
+    acknowledgedOrigin: acknowledgment?.origin ?? null,
+    acknowledgedEventId: acknowledgment?.eventId ?? null,
+  });
+}

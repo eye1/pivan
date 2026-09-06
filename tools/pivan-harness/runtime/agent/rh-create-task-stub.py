@@ -13,6 +13,8 @@ expands the task details.
 from __future__ import annotations
 
 import argparse
+import fcntl
+import time
 import os
 import importlib.util
 import json
@@ -445,6 +447,25 @@ class PushFailed(StubError):
 
 
 def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int) -> dict[str, Any]:
+    # Serialize this origin's publications, not merely notification arrival order.
+    lock = None
+    channel = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")
+    if channel:
+        try:
+            lock = (Path(channel) / "publication.lock").open("a")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        except OSError:
+            if lock:
+                lock.close()
+            lock = None  # Publication remains usable; notify reports the channel failure.
+    try:
+        return publish_with_retries(epic_dir, slug, title, max_retries)
+    finally:
+        if lock:
+            lock.close()
+
+
+def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int) -> dict[str, Any]:
     ensure_on_main()
     creator = creator_name_from_git_config()
     created_at = created_at_timestamp()
@@ -461,6 +482,7 @@ def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int) 
                     "result": "pushed",
                 }
             ]
+            notify_task_created(result)
             return result
         except PushFailed as exc:
             run(["git", "fetch", "origin", "main"], check=False)
@@ -487,6 +509,58 @@ def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int) 
             continue
 
     raise StubError(f"exhausted retries while publishing task stub: {json.dumps(attempts, sort_keys=True)}")
+
+
+def notify_task_created(result: dict[str, Any]) -> None:
+    """Post-push fact delivery is independent of CLI presentation and publication retry."""
+    channel = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")
+    if not channel:
+        return  # Ordinary CLI use has no app dependency.
+    try:
+        outbox = Path(channel)
+        context = json.loads((outbox / "context.json").read_text())
+        if context["schemaVersion"] != 1 or Path(context["workspaceRoot"]).resolve() != WORKSPACE:
+            raise ValueError("invalid channel workspace/version")
+        task = Path(result["task_dir"])
+        task = (WORKSPACE / task).resolve()
+        relative = task.relative_to(WORKSPACE).as_posix()
+        with (outbox / "sequence").open("a+") as counter:
+            fcntl.flock(counter, fcntl.LOCK_EX)
+            counter.seek(0)
+            sequence = int(counter.read() or "0") + 1
+            retained = list(outbox.glob("receipt-*.json"))
+            for path in retained[:64]:
+                try:
+                    existing = json.loads(path.read_text())
+                except FileNotFoundError:
+                    continue  # Native acknowledgment may prune consumed receipts concurrently.
+                if existing.get("eventId") == result["commit"]:
+                    return  # Stable publication identity makes producer redelivery idempotent.
+            if len(retained) >= 64:
+                raise ValueError("receipt retention limit reached")
+            receipt = {
+                "schemaVersion": 1, "type": "task-created",
+                "eventId": result["commit"], "origin": context["origin"],
+                "workspaceRoot": str(WORKSPACE), "taskPath": relative,
+                "taskId": result["task_id"], "commit": result["commit"],
+                "sequence": sequence, "publishedAt": int(time.time()),
+            }
+            counter.seek(0)
+            counter.truncate()
+            counter.write(str(sequence))
+            counter.flush()
+            os.fsync(counter.fileno())
+            temporary = outbox / f".receipt-{os.getpid()}.tmp"
+            with temporary.open("w") as output:
+                json.dump(receipt, output, sort_keys=True)
+                output.flush()
+                os.fsync(output.fileno())
+            temporary.replace(outbox / f"receipt-{sequence:020d}.json")
+        print(f"task-created: retained {result['task_id']} {result['commit']}", file=sys.stderr)
+    except Exception as exc:
+        # Never let a notification exception enter publication cleanup/retry.
+        print(f"task-created: notification failed after successful push ({type(exc).__name__}); "
+              f"task={result['task_id']} commit={result['commit']}", file=sys.stderr)
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:

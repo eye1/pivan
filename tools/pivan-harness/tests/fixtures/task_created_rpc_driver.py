@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Local app smoke transport: real publication, no tool/command evidence or LLM.
+
+Prepare a NEW disposable root with --prepare ROOT; point dev Pi at bin/pi.
+This fixture never creates receipts itself. Only the actual helper can do that.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+from datetime import datetime, timezone
+
+REPO = Path(__file__).resolve().parents[4]
+
+
+def prepare(root):
+    root.mkdir(parents=True, exist_ok=False)
+    for key in ("PIVAN_WORKSPACE_ROOT", "PIVAN_HARNESS_RUNTIME_ROOT", "PIVAN_HARNESS_PYTHON"):
+        os.environ.pop(key, None)
+    sys.path.insert(0, str(REPO / "tools/pivan-harness/tests/agent"))
+    from test_rh_create_task_stub import init_repo_with_remote
+    (root / "scenario").mkdir()
+    workspace, _remote = init_repo_with_remote(root / "scenario")
+    (workspace / "AGENTS.md").write_text("# Disposable task-created smoke workspace\n")
+    (workspace / ".agents/skills").mkdir(parents=True, exist_ok=True)
+    prompts = workspace / ".agents/prompts"
+    prompts.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(REPO / "src-tauri/workspace-scaffold/.agents/prompts/guided-create-task.md", prompts / "guided-create-task.md")
+    for directory in ("home", "repositories", "worktrees", "bin", "screenshots"):
+        (root / directory).mkdir()
+    (root / "bin/pi").symlink_to(Path(__file__).resolve())
+    print(workspace)
+
+
+def receipts(root):
+    channels = root / "home/Library/Application Support/com.pivan.app/task-created-receipts"
+    for context in channels.glob("*/context.json"):
+        for path in context.parent.glob("receipt-*.json"):
+            yield json.loads(context.read_text()), json.loads(path.read_text()), context.parent
+
+
+def verify(root):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        found = list(receipts(root))
+        if len(found) == 2 and all((directory / "acknowledged").exists() for _, _, directory in found):
+            break
+        time.sleep(0.1)
+    assert {receipt["taskId"] for _, receipt, _ in found} == {"T001", "T002"}, found
+    assert len({receipt["origin"] for _, receipt, _ in found}) == 2
+    for _, receipt, directory in found:
+        assert int((directory / "acknowledged").read_text()) == receipt["sequence"] == 1
+    print("PASS: distinct native origins, real publication commits, persisted acknowledgments")
+
+
+def rpc():
+    workspace = Path(os.environ["PIVAN_WORKSPACE_ROOT"]).resolve()
+    assert (workspace / "AGENTS.md").read_text().startswith("# Disposable task-created smoke"), workspace
+    args = sys.argv[1:]
+    session = Path(args[args.index("--session") + 1]) if "--session" in args else workspace.parent / (str(uuid.uuid4()) + ".jsonl")
+    name = "Create task smoke " + session.stem[-6:]
+    if not session.exists():
+        session.parent.mkdir(parents=True, exist_ok=True)
+        now = datetime.now(timezone.utc).isoformat()
+        entries = [{"type": "session", "version": 3, "id": str(uuid.uuid4()), "timestamp": now, "cwd": str(workspace)},
+                   {"type": "session_info", "id": "smokename", "parentId": None, "timestamp": now, "name": name}]
+        session.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
+    model = {"id": "smoke", "provider": "fixture", "name": "No LLM smoke driver", "contextWindow": 200000, "maxTokens": 4096, "reasoning": True, "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
+
+    def emit(value):
+        print(json.dumps(value), flush=True)
+
+    for line in sys.stdin:
+        request = json.loads(line)
+        kind = request.get("type")
+        data = {}
+        if kind == "get_state":
+            data = {"sessionName": name, "sessionFile": str(session), "sessionId": session.stem, "isStreaming": False, "model": model, "thinkingLevel": "medium", "messageCount": 0}
+        elif kind == "get_available_models":
+            data = {"models": [model]}
+        elif kind == "get_available_thinking_levels":
+            data = {"levels": ["off", "medium", "high"]}
+        elif kind == "get_messages":
+            data = {"messages": []}
+        elif kind == "get_commands":
+            data = {"commands": []}
+        elif kind == "get_session_stats":
+            data = {"cost": 0, "tokens": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}
+        elif kind == "set_model":
+            data = model
+        emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
+        if kind != "prompt":
+            continue
+        emit({"type": "agent_start"})
+        channel = Path(os.environ["PIVAN_TASK_CREATED_CHANNEL"])
+        existing = sorted(channel.glob("receipt-*.json"))
+        message = request.get("message", "")
+        if message == "finalize" or message == "replay":
+            receipt = json.loads(existing[-1].read_text())
+            if message == "finalize":
+                task = workspace / receipt["taskPath"]
+                for artifact in ("plan.md", "trace.md", "checklist.md", "friction.md", "tech-spec.md"):
+                    path = task / artifact
+                    original = path.read_text() if path.exists() else ""
+                    path.write_text(original + "\nFinalized " + receipt["taskId"] + " via receipt smoke.\n")
+                # Dev native sync is intentionally off. Persist fixture task
+                # artifacts so the next publisher sees normal operational state.
+                subprocess.run(["git", "add", "--", receipt["taskPath"]], cwd=workspace, check=True, capture_output=True)
+                subprocess.run(["git", "commit", "-m", "Finalize disposable smoke artifacts"], cwd=workspace, check=True, capture_output=True)
+                subprocess.run(["git", "push", "origin", "HEAD:main"], cwd=workspace, check=True, capture_output=True)
+            else:
+                os.utime(existing[-1], None)  # Redelivery trigger, not a forged/new receipt.
+        else:
+            env = os.environ.copy()
+            env.pop("PIVAN_HARNESS_PYTHON", None)
+            result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"), "epics/E9999-test-epic", "smoke-created", "--title", "Receipt smoke task"], cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
+            (channel / "producer.log").write_text(result.stdout + result.stderr)
+            if result.returncode:
+                raise RuntimeError("Actual helper failed; see origin producer.log")
+        # Deliberately no Bash/tool events, task path, or helper output on RPC.
+        emit({"type": "agent_end", "messages": []})
+        emit({"type": "agent_settled"})
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--prepare":
+        prepare(Path(sys.argv[2]).resolve())
+    elif len(sys.argv) == 3 and sys.argv[1] == "--verify":
+        verify(Path(sys.argv[2]).resolve())
+    elif len(sys.argv) == 4 and sys.argv[1] == "--session-path":
+        matches = [context["sessionPath"] for context, receipt, _ in receipts(Path(sys.argv[2]).resolve()) if receipt["taskId"] == sys.argv[3]]
+        assert len(matches) == 1, matches
+        print(matches[0])
+    elif "--version" in sys.argv:
+        print("0.85.0")
+    else:
+        rpc()

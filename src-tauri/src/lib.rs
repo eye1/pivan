@@ -16,6 +16,7 @@ mod screenshot_ops;
 mod session_id_ops;
 pub mod single_instance;
 mod state_log;
+mod task_created;
 mod task_metadata;
 mod webview_origin;
 mod workspace_ops;
@@ -823,6 +824,37 @@ fn pi_rpc_start_session(
 }
 
 #[tauri::command]
+async fn pi_rpc_task_created_snapshot(
+    session_id: String,
+    acknowledged_origin: Option<String>,
+    acknowledged_event_id: Option<String>,
+    state: State<'_, RpcGlobalState>,
+) -> Result<task_created::Snapshot, String> {
+    let sessions = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let workspace = workspace_ops::current_workspace_root()?;
+        let channel = {
+            let sessions = sessions.lock().map_err(|e| e.to_string())?;
+            sessions
+                .get(&session_id)
+                .ok_or("session-unavailable")?
+                .task_created_channel
+                .clone()
+        };
+        Ok(match channel {
+            Some(channel) => channel.lock().map_err(|e| e.to_string())?.reconcile(
+                &workspace,
+                acknowledged_origin.as_deref(),
+                acknowledged_event_id.as_deref(),
+            )?,
+            None => task_created::unsupported(),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn pi_rpc_update_session_shell_context(
     session_id: String,
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
@@ -1159,6 +1191,7 @@ pub fn run() {
             stop_remote_ci_monitor_scheduler,
             pi_rpc_start_session,
             pi_rpc_update_session_shell_context,
+            pi_rpc_task_created_snapshot,
             pi_rpc_build_kanban_session_path,
             pi_rpc_get_available_models_snapshot,
             pi_rpc_get_settings_snapshot,
@@ -1378,6 +1411,7 @@ mod tests {
                 stdin,
                 child_pid: child.id(),
                 shell_context_path: None,
+                task_created_channel: None,
             },
         );
 
