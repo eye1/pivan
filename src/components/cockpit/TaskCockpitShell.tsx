@@ -54,12 +54,14 @@ export function TaskCockpitTabs({
   hasReadableTechSpec,
   diffBadgeCount,
   gitBadgeCount,
+  frictionBadgeCount,
   onSelectTab,
 }: {
   activeTab: CockpitTabId;
   hasReadableTechSpec: boolean;
   diffBadgeCount: number;
   gitBadgeCount: number;
+  frictionBadgeCount: number;
   onSelectTab: (tabId: CockpitTabId) => void;
 }) {
   return (
@@ -70,7 +72,9 @@ export function TaskCockpitTabs({
             ? String(diffBadgeCount)
             : tab.id === "git" && gitBadgeCount > 0
               ? String(gitBadgeCount)
-              : null;
+              : tab.id === "friction" && frictionBadgeCount > 0
+                ? String(frictionBadgeCount)
+                : null;
         return (
           <button
             key={tab.id}

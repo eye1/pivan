@@ -20,6 +20,13 @@ import {
 } from "./factories";
 import type { GitRepoStatus, KanbanMetadata } from "../types";
 import { turnIdle, type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import {
+  cockpitContentLoaded,
+  taskRemembered,
+  sessionCleared,
+} from "../store/slices/sessionsSlice";
+import { userLiveSessionChanged } from "../store/slices/harnessSlice";
+import { refreshCockpitContentForTouchedFiles } from "../store/thunks/harnessThunks";
 
 // ---------------------------------------------------------------------------
 // Mocks — hoist before imports that consume them
@@ -1180,6 +1187,121 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByTestId("markdown-content").textContent).toContain("# Friction");
     expect(screen.getByTestId("markdown-content").textContent).toContain("slow docs");
     expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
+  });
+
+  it("refreshes the Friction badge in the background, preserves cached content on read failure, and hides zero", async () => {
+    const taskPath = "/ws/epics/E0007/T001-test";
+    const finding = "### 2026-09-06 08:10 — Routed finding\n- Routed to: epic task";
+    const { store } = renderCockpit({
+      workspace: { summary: makePivanWorkspaceWithTasks([makeTaskSummary({ path: taskPath })]) },
+      harness: { liveCockpitSessionId: 1 },
+      uiPrefs: { activeCockpitRailPanel: "plan" },
+    });
+    act(() => {
+      store.dispatch(taskRemembered({ sessionId: 1, taskPath }));
+      store.dispatch(
+        cockpitContentLoaded({
+          sessionId: 1,
+          checklistPath: `${taskPath}/checklist.md`,
+          checklistContent: "# Checklist",
+          tracePath: null,
+          traceContent: null,
+          frictionPath: `${taskPath}/friction.md`,
+          frictionContent: finding,
+          planPath: `${taskPath}/plan.md`,
+          planContent: "# Plan",
+        }),
+      );
+    });
+    const badge = () =>
+      screen.getByRole("button", { name: /Friction/ }).querySelector(".task-cockpit-tab-badge");
+    const refresh = () =>
+      store.dispatch(
+        refreshCockpitContentForTouchedFiles({
+          sessionId: 1,
+          filePaths: [`${taskPath}/friction.md`],
+        }),
+      );
+    expect(badge()?.textContent).toBe("1");
+    expect(screen.getByRole("button", { name: "Plan" }).getAttribute("aria-pressed")).toBe("true");
+
+    readWorkspaceFileMock.mockResolvedValueOnce(`${finding}\n\n${finding}`);
+    await act(async () => {
+      await refresh();
+    });
+    expect(badge()?.textContent).toBe("2");
+    expect(screen.getByRole("button", { name: "Plan" }).getAttribute("aria-pressed")).toBe("true");
+
+    readWorkspaceFileMock.mockRejectedValueOnce(new Error("Temporary read failure"));
+    await act(async () => {
+      await refresh();
+    });
+    expect(badge()?.textContent).toBe("2");
+    fireEvent.click(screen.getByRole("button", { name: /Friction/ }));
+    expect(screen.getByTestId("markdown-content").textContent).toContain(finding);
+
+    readWorkspaceFileMock.mockResolvedValueOnce(finding);
+    await act(async () => {
+      await refresh();
+    });
+    expect(badge()?.textContent).toBe("1");
+    readWorkspaceFileMock.mockResolvedValueOnce("# Friction\n");
+    await act(async () => {
+      await refresh();
+    });
+    expect(badge()).toBeNull();
+    expect(screen.getByRole("button", { name: /Friction/ }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+
+  it("isolates Friction counts across live sessions, task replacement, and no live context", () => {
+    const { store } = renderCockpit({ harness: { liveCockpitSessionId: 1 } });
+    const load = (sessionId: number, taskPath: string, frictionContent: string | null) => {
+      store.dispatch(taskRemembered({ sessionId, taskPath }));
+      store.dispatch(
+        cockpitContentLoaded({
+          sessionId,
+          checklistPath: `${taskPath}/checklist.md`,
+          checklistContent: "# Checklist",
+          tracePath: null,
+          traceContent: null,
+          frictionPath: `${taskPath}/friction.md`,
+          frictionContent,
+          planPath: null,
+          planContent: null,
+        }),
+      );
+    };
+    const finding = "### 2026-09-06 08:10 — Finding";
+    const badge = () =>
+      screen.getByRole("button", { name: /Friction/ }).querySelector(".task-cockpit-tab-badge");
+    act(() => {
+      load(1, "/ws/T001", finding);
+      load(2, "/ws/T002", `${finding}\n${finding}`);
+    });
+    expect(badge()?.textContent).toBe("1");
+    act(() => {
+      store.dispatch(userLiveSessionChanged(2));
+    });
+    expect(badge()?.textContent).toBe("2");
+    act(() => {
+      load(1, "/ws/T001", `${finding}\n${finding}\n${finding}`);
+    });
+    expect(badge()?.textContent).toBe("2");
+    act(() => {
+      store.dispatch(sessionCleared(2));
+      load(2, "/ws/T003", null);
+    });
+    expect(badge()).toBeNull();
+    act(() => {
+      store.dispatch(userLiveSessionChanged(1));
+    });
+    expect(badge()?.textContent).toBe("3");
+    act(() => {
+      store.dispatch(userLiveSessionChanged(null));
+    });
+    expect(badge()).toBeNull();
   });
 
   it("renders an explicit Friction empty state without a raw-open action when friction.md is absent", () => {
