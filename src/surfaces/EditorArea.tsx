@@ -196,7 +196,8 @@ function DiffViewerPane({
     return <div className="diff-viewer-pane diff-viewer-pane--inactive" />;
   }
 
-  return isLoadingDiff ? (
+  const hasLoadedComparison = originalContent !== null && modifiedContent !== null;
+  return isLoadingDiff && !hasLoadedComparison ? (
     <EmptyState title="Loading diff" body="Preparing HEAD vs working-tree comparison…" />
   ) : selectedDiffPath ? (
     <div className="diff-viewer-pane">

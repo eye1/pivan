@@ -215,8 +215,12 @@ export const loadAllGitStatus = createAsyncThunk<
 
 export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTab[] }>(
   "git/loadDiff",
-  async ({ path, openTabs = [] }, { dispatch }) => {
-    dispatch(gitDiffLoadStarted(path));
+  async ({ path, openTabs = [] }, { dispatch, getState, requestId }) => {
+    dispatch(gitDiffLoadStarted({ path, requestId }));
+    const ownsRequest = () => {
+      const { git } = getState() as RootState;
+      return git.selectedDiffPath === path && git.diffRequestId === requestId;
+    };
     try {
       const startedAt = performance.now();
       tracePerformance("gitDiffStart", { path });
@@ -249,14 +253,15 @@ export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTa
         originalLen: original?.length ?? 0,
         modifiedLen: modified?.length ?? 0,
       });
-      dispatch(gitDiffLoaded({ path, original, modified }));
-      if (notices.length > 0) {
-        dispatch(gitDiffLoadFailed(notices.join(" ")));
-      }
+      if (!ownsRequest()) return;
+      dispatch(
+        gitDiffLoaded({ path, requestId, original, modified, notice: notices.join(" ") || null }),
+      );
       dispatch(workspaceErrorSet(null));
     } catch (error) {
+      if (!ownsRequest()) return;
       const msg = formatError(error, `load diff for ${path}`);
-      dispatch(gitDiffLoadFailed(msg));
+      dispatch(gitDiffLoadFailed({ path, requestId, message: msg }));
       dispatch(workspaceErrorSet(msg));
     }
   },

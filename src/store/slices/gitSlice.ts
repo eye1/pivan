@@ -18,6 +18,7 @@ export interface GitState {
   diffModifiedContent: string | null;
   isLoadingAllReposGitStatus: boolean;
   isLoadingDiff: boolean;
+  diffRequestId: string | null;
   diffNotice: string | null;
   pendingGitSyncPaths: string[];
   isGitSyncRunning: boolean;
@@ -32,6 +33,7 @@ const initialState: GitState = {
   diffModifiedContent: null,
   isLoadingAllReposGitStatus: false,
   isLoadingDiff: false,
+  diffRequestId: null,
   diffNotice: null,
   pendingGitSyncPaths: [],
   isGitSyncRunning: false,
@@ -88,6 +90,16 @@ function markGitSyncPaths(state: GitState, paths: string[]): void {
   }
 }
 
+function selectDiffPath(state: GitState, path: string | null): void {
+  if (state.selectedDiffPath === path) return;
+  state.selectedDiffPath = path;
+  state.diffOriginalContent = null;
+  state.diffModifiedContent = null;
+  state.diffNotice = null;
+  state.diffRequestId = null;
+  state.isLoadingDiff = false;
+}
+
 export const gitSlice = createSlice({
   name: "git",
   initialState,
@@ -102,7 +114,7 @@ export const gitSlice = createSlice({
       state.isLoadingAllReposGitStatus = false;
       if (areRepoStatusesEqual(state.allReposGitStatus, action.payload)) return;
       state.allReposGitStatus = action.payload;
-      state.selectedDiffPath = nextSelectedDiffPath(state.selectedDiffPath, action.payload);
+      selectDiffPath(state, nextSelectedDiffPath(state.selectedDiffPath, action.payload));
     },
 
     /** Background git status refresh — updates data only, never changes user selection. */
@@ -119,34 +131,53 @@ export const gitSlice = createSlice({
     },
 
     /** Diff load started for a path. */
-    gitDiffLoadStarted(state, action: PayloadAction<string>) {
+    gitDiffLoadStarted(state, action: PayloadAction<{ path: string; requestId: string }>) {
+      selectDiffPath(state, action.payload.path);
       state.isLoadingDiff = true;
-      state.selectedDiffPath = action.payload;
-      state.diffNotice = null;
+      state.diffRequestId = action.payload.requestId;
     },
 
     /** Diff loaded successfully. */
     gitDiffLoaded(
       state,
-      action: PayloadAction<{ path: string; original: string | null; modified: string | null }>,
+      action: PayloadAction<{
+        path: string;
+        requestId: string;
+        original: string;
+        modified: string;
+        notice: string | null;
+      }>,
     ) {
+      if (
+        state.selectedDiffPath !== action.payload.path ||
+        state.diffRequestId !== action.payload.requestId
+      )
+        return;
       state.isLoadingDiff = false;
+      state.diffRequestId = null;
       state.diffOriginalContent = action.payload.original;
       state.diffModifiedContent = action.payload.modified;
+      state.diffNotice = action.payload.notice;
     },
 
-    /** Diff load failed. */
-    gitDiffLoadFailed(state, action: PayloadAction<string | null>) {
+    /** Retain the last comparison on an applicable failed revalidation. */
+    gitDiffLoadFailed(
+      state,
+      action: PayloadAction<{ path: string; requestId: string; message: string }>,
+    ) {
+      if (
+        state.selectedDiffPath !== action.payload.path ||
+        state.diffRequestId !== action.payload.requestId
+      )
+        return;
       state.isLoadingDiff = false;
-      state.diffNotice = action.payload;
+      state.diffRequestId = null;
+      state.diffNotice = action.payload.message;
     },
 
     /** User explicitly selected a different diff path. */
     gitDiffPathSelected(state, action: PayloadAction<string | null>) {
-      state.selectedDiffPath = action.payload;
-      state.diffOriginalContent = null;
-      state.diffModifiedContent = null;
-      state.diffNotice = null;
+      selectDiffPath(state, action.payload);
     },
 
     /** Set diff notice manually. */
