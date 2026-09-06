@@ -7,6 +7,7 @@ mod git_ops;
 mod local_ci_history;
 mod memory_ops;
 mod pi_auth_ops;
+mod pi_rpc_diff;
 mod pi_rpc_ops;
 mod pi_runtime;
 mod prerequisite_ops;
