@@ -55,7 +55,7 @@ describe("validation command documentation", () => {
       "npm run -s format:rust",
       "cargo clippy --all-targets",
       "cargo build",
-      'cargo +"$UDEPS_TOOLCHAIN" udeps',
+      "run_udeps_toolchain udeps --manifest-path src-tauri/Cargo.toml --all-targets",
       "./build-prod.sh --bundles app",
     ];
     for (const command of profileCommands) {

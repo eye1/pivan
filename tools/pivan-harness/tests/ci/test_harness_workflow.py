@@ -166,7 +166,7 @@ def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
         "cargo clippy --all-targets",
         "cargo build",
         "run_isolated_pivan_root_tests cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
-        "cargo +\"$UDEPS_TOOLCHAIN\" udeps",
+        "run_udeps_toolchain udeps --manifest-path src-tauri/Cargo.toml --all-targets",
         "./build-prod.sh --bundles app",
     ]
     for command in required_commands:
@@ -256,6 +256,7 @@ def test_local_ci_applicability_regressions():
     result = subprocess.run(
         [sys.executable, "-B", "-m", "unittest",
          "scripts.tests.test_local_full_ci_applicability",
+         "scripts.tests.test_local_ci_toolchain",
          "scripts.tests.test_ci_path_classifier"],
         cwd=ROOT, text=True, capture_output=True,
     )
