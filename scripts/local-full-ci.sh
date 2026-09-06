@@ -161,6 +161,90 @@ run_tool_availability() {
   esac
 }
 
+# Resolve once, then use this same child environment for probes and udeps.
+# Explicit compiler selection also defeats Homebrew-first PATH and Cargo config
+# compiler overrides, without changing the stable stages or the caller's shell.
+run_udeps_toolchain() {
+  env RUSTUP_TOOLCHAIN="$UDEPS_TOOLCHAIN" \
+    RUSTC="$UDEPS_RUSTC" RUSTDOC="$UDEPS_RUSTDOC" \
+    "$UDEPS_CARGO" "$@"
+}
+
+udeps_preflight_error() {
+  printf 'Rust final preflight: %s\n' "$1" >&2
+  tail -n 20 "$udeps_probe_dir/diagnostic.log" | cut -c 1-300 >&2
+  printf '%s\n' "$2" >&2
+  exit 1
+}
+
+resolve_udeps_executable() {
+  local executable
+  if ! executable="$(rustup which --toolchain "$UDEPS_TOOLCHAIN" "$1" 2>"$udeps_probe_dir/diagnostic.log")"; then
+    udeps_preflight_error "Unavailable toolchain/component: $UDEPS_TOOLCHAIN ($1)." \
+      "Check rustup toolchain list; install with: rustup toolchain install $UDEPS_TOOLCHAIN -c rust-src"
+  fi
+  if [ ! -x "$executable" ]; then
+    udeps_preflight_error "Unavailable $1 executable: $executable" \
+      "Repair the $UDEPS_TOOLCHAIN toolchain installation with rustup."
+  fi
+  printf '%s\n' "$executable"
+}
+
+run_rust_final_preflight() {
+  step "Rust final prerequisites"
+  require_command cargo
+  require_command rustup
+  udeps_probe_dir="$(mktemp -d "${TMPDIR:-/tmp}/pivan-udeps-preflight.XXXXXX")"
+  UDEPS_CARGO="$(resolve_udeps_executable cargo)"
+  UDEPS_RUSTC="$(resolve_udeps_executable rustc)"
+  UDEPS_RUSTDOC="$(resolve_udeps_executable rustdoc)"
+  printf 'Selected udeps toolchain: %s\nCargo: %s\nrustc: %s\nrustdoc: %s\n' \
+    "$UDEPS_TOOLCHAIN" "$UDEPS_CARGO" "$UDEPS_RUSTC" "$UDEPS_RUSTDOC"
+  if { [ -n "${RUSTC:-}" ] && [ "$RUSTC" != "$UDEPS_RUSTC" ]; } || \
+     { [ -n "${RUSTDOC:-}" ] && [ "$RUSTDOC" != "$UDEPS_RUSTDOC" ]; }; then
+    echo "Using selected RUSTC/RUSTDOC for nightly children only; inherited compiler overrides remain unchanged for stable stages."
+  fi
+
+  if ! run_udeps_toolchain --version >"$udeps_probe_dir/diagnostic.log" 2>&1; then
+    udeps_preflight_error "Selected Cargo invocation failed ($UDEPS_TOOLCHAIN)." \
+      "Repair the selected toolchain; no Cargo +toolchain proxy is required."
+  fi
+  local compiler_version doc_version
+  if ! compiler_version="$(env RUSTUP_TOOLCHAIN="$UDEPS_TOOLCHAIN" "$UDEPS_RUSTC" -vV 2>"$udeps_probe_dir/diagnostic.log")"; then
+    udeps_preflight_error "Selected rustc invocation failed ($UDEPS_TOOLCHAIN)." "Repair the selected rustc component."
+  fi
+  if ! doc_version="$(env RUSTUP_TOOLCHAIN="$UDEPS_TOOLCHAIN" "$UDEPS_RUSTDOC" --version 2>"$udeps_probe_dir/diagnostic.log")"; then
+    udeps_preflight_error "Selected rustdoc invocation failed ($UDEPS_TOOLCHAIN)." "Repair the selected rustdoc component."
+  fi
+  printf '%s\n%s\n' "$compiler_version" "$doc_version"
+  case "$compiler_version" in
+    *-nightly*) ;;
+    *) udeps_preflight_error "Incompatible compiler: selected rustc is not nightly." \
+         "Select an installed nightly with UDEPS_TOOLCHAIN (default: nightly-2026-06-06)." ;;
+  esac
+  if ! run_udeps_toolchain udeps --version >"$udeps_probe_dir/diagnostic.log" 2>&1; then
+    if grep -q 'no such command:.*udeps' "$udeps_probe_dir/diagnostic.log"; then
+      udeps_preflight_error "Missing cargo-udeps for $UDEPS_TOOLCHAIN." \
+        "Install with: rustup run $UDEPS_TOOLCHAIN cargo install cargo-udeps --locked --version 0.1.61"
+    fi
+    udeps_preflight_error "cargo-udeps invocation failed ($UDEPS_TOOLCHAIN)." \
+      "Inspect the diagnostic above; verify: rustup run $UDEPS_TOOLCHAIN cargo udeps --version"
+  fi
+
+  # A version-only udeps probe cannot detect a stable compiler selected by a
+  # wrapper. Compile a dependency-free crate offline with the nightly flag used
+  # by udeps. Cargo retains configured compiler-cache wrappers; incompatible
+  # wrappers/configuration fail here rather than after the project test suite.
+  printf '[package]\nname = "pivan-udeps-preflight"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n[lib]\npath = "lib.rs"\n' >"$udeps_probe_dir/Cargo.toml"
+  printf 'pub fn preflight() {}\n' >"$udeps_probe_dir/lib.rs"
+  if ! run_udeps_toolchain rustc --offline --manifest-path "$udeps_probe_dir/Cargo.toml" \
+      --target-dir "$udeps_probe_dir/target" --lib -- -Z binary-dep-depinfo \
+      >"$udeps_probe_dir/diagnostic.log" 2>&1; then
+    udeps_preflight_error "Incompatible compiler/wrapper or Cargo configuration for $UDEPS_TOOLCHAIN." \
+      "Check RUSTC_WRAPPER, RUSTC_WORKSPACE_WRAPPER and Cargo config; wrappers must forward the selected nightly compiler and -Z flags."
+  fi
+}
+
 run_npm_dependencies() {
   step "npm dependencies"
   npm ci --no-audit --no-fund
@@ -251,12 +335,7 @@ run_rust_final_checks() {
   run_isolated_pivan_root_tests cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
 
   step "cargo-udeps"
-  if ! cargo +"$UDEPS_TOOLCHAIN" udeps --version >/dev/null 2>&1; then
-    echo "Missing cargo-udeps for $UDEPS_TOOLCHAIN." >&2
-    echo "Install with: rustup toolchain install $UDEPS_TOOLCHAIN -c rust-src && cargo +$UDEPS_TOOLCHAIN install cargo-udeps --locked --version 0.1.61" >&2
-    exit 1
-  fi
-  cargo +"$UDEPS_TOOLCHAIN" udeps --manifest-path src-tauri/Cargo.toml --all-targets
+  run_udeps_toolchain udeps --manifest-path src-tauri/Cargo.toml --all-targets
 }
 
 run_app_build() {
@@ -265,7 +344,8 @@ run_app_build() {
 }
 
 decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX.json")"
-trap 'rm -f "$decision_file"' EXIT HUP INT TERM
+udeps_probe_dir=""
+trap 'rm -f "$decision_file"; if [ -n "$udeps_probe_dir" ]; then rm -rf "$udeps_probe_dir"; fi' EXIT HUP INT TERM
 
 step "Classification"
 python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD --tier "$TIER" --json >"$decision_file"
@@ -285,6 +365,14 @@ if [ "$applicable" != "true" ]; then
   printf '\n✅ Pivan %s local CI profile not applicable for selected paths\n' "$TIER"
   exit 0
 fi
+
+# Only selected final stages acquire nightly/udeps requirements. Run these
+# checks before npm ci, frontend/harness suites, or project Rust builds.
+case "$profile:$TIER" in
+  rust:final|full:final)
+    run_rust_final_preflight
+    ;;
+esac
 
 case "$profile:$TIER" in
   frontend:fast)
