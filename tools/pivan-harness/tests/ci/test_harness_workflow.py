@@ -257,6 +257,7 @@ def test_local_ci_applicability_regressions():
         [sys.executable, "-B", "-m", "unittest",
          "scripts.tests.test_local_full_ci_applicability",
          "scripts.tests.test_local_ci_toolchain",
+         "scripts.tests.test_local_ci_scratch",
          "scripts.tests.test_ci_path_classifier"],
         cwd=ROOT, text=True, capture_output=True,
     )

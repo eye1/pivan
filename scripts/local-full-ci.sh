@@ -343,9 +343,27 @@ run_app_build() {
   ./build-prod.sh --bundles app
 }
 
-decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX.json")"
+decision_file=""
 udeps_probe_dir=""
-trap 'rm -f "$decision_file"; if [ -n "$udeps_probe_dir" ]; then rm -rf "$udeps_probe_dir"; fi' EXIT HUP INT TERM
+cleanup_scratch() {
+  local status=$?
+  trap - EXIT HUP INT TERM
+  if [ -n "$decision_file" ]; then rm -f -- "$decision_file" || true; fi
+  if [ -n "$udeps_probe_dir" ]; then rm -rf -- "$udeps_probe_dir" || true; fi
+  exit "$status"
+}
+trap cleanup_scratch EXIT
+# Signals must terminate, not clean scratch and then resume a successful profile.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# BSD mktemp requires trailing Xs; no JSON suffix or caller TMPDIR workaround.
+if ! decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX")"; then
+  decision_file=""
+  printf 'Unable to allocate local CI classification scratch under %s; check that the temporary directory exists and is writable.\n' "${TMPDIR:-/tmp}" >&2
+  exit 1
+fi
 
 step "Classification"
 python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD --tier "$TIER" --json >"$decision_file"
