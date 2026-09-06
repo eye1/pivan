@@ -1896,6 +1896,9 @@ describe("EditorArea component", () => {
     );
     const call = mockOpenPiSession.mock.calls[mockOpenPiSession.mock.calls.length - 1]?.[0];
     expect(call?.initialPrompt).toContain(
+      "Default justified optimization follow-ups to E0001 in the selected workspace",
+    );
+    expect(call?.initialPrompt).not.toContain(
       "Route Pivan GUI/source implementation findings to E0007",
     );
     expect(call?.initialPrompt).toContain("Largest tool results");
