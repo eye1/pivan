@@ -251,6 +251,17 @@ CHILD
     subprocess.run(["/bin/bash", str(probe)], check=True, env=env)
 
 
+def test_local_ci_applicability_regressions():
+    # Keep the real Git/entry-point regressions in both hosted and local CI.
+    result = subprocess.run(
+        [sys.executable, "-B", "-m", "unittest",
+         "scripts.tests.test_local_full_ci_applicability",
+         "scripts.tests.test_ci_path_classifier"],
+        cwd=ROOT, text=True, capture_output=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_local_full_ci_applicability_rule():
     module = load_applicability_module()
 
