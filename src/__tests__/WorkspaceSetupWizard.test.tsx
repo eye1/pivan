@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { WorkspaceSetupWizard } from "../components/WorkspaceSetupWizard";
 import { installClipboardMock } from "./test-utils";
@@ -801,6 +801,63 @@ describe("WorkspaceSetupWizard", () => {
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Confirm and run git clone" })).toBeDisabled();
     expect(mockCloneWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("keeps managed Python failure visible after continue-anyway and recovers on retry", async () => {
+    mockGetSetupState.mockResolvedValue(selectedWorkspaceSetupState);
+    const managed = {
+      id: "python3",
+      title: "Pivan-managed Python",
+      severity: "required",
+      status: "failed",
+      explanation:
+        "Python 3.12 is required at /usr/local/share/pivan-harness/python/bin/python3 for Pi RPC source-repository/worktree context. Repair or reinstall using Install Pivan.pkg, then choose Retry checks. An app-only rebuild does not install this runtime.",
+      command: "/usr/local/share/pivan-harness/python/bin/python3 --version",
+      outputSummary: "failed to start command: No such file or directory",
+      remediationCommand: null,
+      docsUrl: "https://github.com/eye1/pivan#new-machine-install-with-pivan-workspace",
+      retryable: true,
+    };
+    mockRunPrerequisiteChecks.mockResolvedValue({
+      ...readyPrerequisiteReport,
+      checks: [
+        ...readyPrerequisiteReport.checks.filter((check) => check.id !== "python3"),
+        managed,
+      ],
+    });
+    const onContinueAnyway = vi.fn();
+    const view = render(
+      <WorkspaceSetupWizard onWorkspaceReady={vi.fn()} onContinueAnyway={onContinueAnyway} />,
+    );
+    await screen.findByText("Startup blocker: Pivan-managed Python");
+    const card = screen.getByRole("heading", { name: "Pivan-managed Python" }).closest("article")!;
+    expect(card).toHaveTextContent("Install Pivan.pkg");
+    expect(card).toHaveTextContent("/usr/local/share/pivan-harness/python/bin/python3");
+    expect(within(card).queryByRole("button", { name: "Copy fix" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Open docs" }));
+    expect(mockOpenUrl).toHaveBeenCalledWith(managed.docsUrl);
+    fireEvent.click(screen.getByRole("button", { name: "Continue anyway for this launch" }));
+    expect(onContinueAnyway).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <WorkspaceSetupWizard
+        onWorkspaceReady={vi.fn()}
+        onContinueAnyway={onContinueAnyway}
+        continuedAnyway
+      />,
+    );
+    expect(screen.getByText(/Failed checks remain visible and retryable/)).toBeTruthy();
+    expect(screen.getByText("Startup blocker: Pivan-managed Python")).toBeTruthy();
+    mockRunPrerequisiteChecks.mockResolvedValue({
+      ...readyPrerequisiteReport,
+      checks: [
+        ...readyPrerequisiteReport.checks.filter((check) => check.id !== "python3"),
+        { ...managed, status: "passed", explanation: "Pivan-managed Python 3.12 is available." },
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Retry checks" }));
+    await screen.findByText("All strict startup checks passed.");
+    expect(screen.queryByText("Startup blocker: Pivan-managed Python")).toBeNull();
+    expect(mockRunGithubAuthSetupGit).not.toHaveBeenCalled();
   });
 
   it("blocks workspace actions until required GitHub and Python prerequisites pass", async () => {

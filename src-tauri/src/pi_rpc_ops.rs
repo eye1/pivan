@@ -19,7 +19,7 @@ use crate::workspace_ops::current_workspace_root;
 const MAX_RESUME_SESSIONS: usize = 30;
 const MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES: usize = 50 * 1024 * 1024;
 static TEMP_IMAGE_ATTACHMENT_COUNTER: AtomicU64 = AtomicU64::new(1);
-const INSTALLED_HARNESS_PYTHON: &str = "/usr/local/share/pivan-harness/python/bin/python3";
+use crate::harness_runtime::INSTALLED_HARNESS_PYTHON;
 const PIVAN_TOOL_BOUNDARY_GUARD_SOURCE: &str =
     include_str!("../../src/piExtensions/pivanToolBoundaryGuard.ts");
 
@@ -3814,6 +3814,55 @@ mod tests {
             serde_json::json!({ "schemaVersion": 1, "repositories": repositories }).to_string(),
         )
         .unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pi_rpc_shell_context_recovers_runtime_and_late_source_setup_without_restart() {
+        use std::os::unix::fs::symlink;
+        let dir = tempdir().unwrap();
+        let task = dir.path().join("task with spaces");
+        fs::create_dir_all(task.join("tmp")).unwrap();
+        let runtime = dir.path().join("managed python");
+        let context = task.join("tmp/context.sh");
+        fs::write(
+            &context,
+            render_pi_rpc_shell_context_with_harness_python(
+                dir.path(),
+                dir.path(),
+                dir.path(),
+                Some(&PiRpcShellContextInput {
+                    task_path: Some(task.to_string_lossy().to_string()),
+                    ..Default::default()
+                }),
+                runtime.to_str().unwrap(),
+            ),
+        )
+        .unwrap();
+        let inspect = || {
+            let output = Command::new("/bin/bash")
+                .args(["-c", "printf '%s|%s|%s' \"$PIVAN_SOURCE_REPO_COUNT\" \"${PIVAN_SOURCE_REPO-unset}\" \"${PIVAN_SOURCE_REPO_1_NAME-unset}\""])
+                .env("BASH_ENV", &context)
+                .output().unwrap();
+            assert!(output.status.success());
+            String::from_utf8(output.stdout).unwrap()
+        };
+        // Ambient Python exists, but cannot mask the missing managed executable.
+        assert!(Path::new(&test_python3_path()).is_file());
+        assert_eq!(inspect(), "0|unset|unset");
+        fs::create_dir_all(task.join("tmp/source-worktree")).unwrap();
+        write_kanban(
+            &task,
+            serde_json::json!([{
+                "name": "pivan", "baseBranch": "main", "featureBranch": "t868", "pullRequests": []
+            }]),
+        );
+        assert_eq!(inspect(), "0|unset|unset");
+        // Test-only interpreter alias: proves actual Bash exports, not Python 3.12 installation.
+        symlink(test_python3_path(), &runtime).unwrap();
+        assert_eq!(inspect(), "1|pivan|pivan");
+        fs::write(task.join("kanban.json"), "invalid json").unwrap();
+        assert_eq!(inspect(), "0|unset|unset");
     }
 
     #[test]
