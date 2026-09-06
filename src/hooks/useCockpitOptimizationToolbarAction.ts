@@ -55,7 +55,8 @@ export function useCockpitOptimizationToolbarAction({
 
   const hasReadableTechSpec = cockpitTechSpec.content !== null;
   const activeCockpitTab = resolveActiveCockpitTab(activeCockpitRailPanel, hasReadableTechSpec);
-  const visible = isLiveCockpitSurfaceVisible && activeCockpitTab === "general";
+  const visible =
+    isLiveCockpitSurfaceVisible && activeCockpitTab === "general" && Boolean(livePiRpcSessionId);
   const workspaceRoot = workspace?.root ?? null;
   const task = useMemo(
     () =>

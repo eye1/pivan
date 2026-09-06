@@ -10,7 +10,12 @@ import type { GitRepoStatus, OpenTab, MarkdownMode } from "../types";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 import { tabsSlice, userTabActivated } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
-import { harnessSlice } from "../store/slices/harnessSlice";
+import {
+  harnessSlice,
+  userLiveSessionChanged,
+  piRpcSessionUnregistered,
+} from "../store/slices/harnessSlice";
+import { usePiSessionShell } from "../hooks/usePiSessionShell";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { gitSlice } from "../store/slices/gitSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
@@ -136,10 +141,10 @@ vi.mock("../surfaces/TaskCockpitPane", () => ({
 }));
 
 vi.mock("../hooks/usePiSessionShell", () => ({
-  usePiSessionShell: () => ({
+  usePiSessionShell: vi.fn(() => ({
     openPiSession: mockOpenPiSession,
     canOpenPiSession: true,
-  }),
+  })),
 }));
 
 vi.mock("../components/KanbanBoardPane", async () => {
@@ -434,6 +439,10 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
 describe("EditorArea component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(usePiSessionShell).mockReturnValue({
+      openPiSession: mockOpenPiSession,
+      canOpenPiSession: true,
+    });
     vi.mocked(findTaskForPath).mockReturnValue(null);
     Object.keys(mockTauriEventHandlers).forEach((key) => delete mockTauriEventHandlers[key]);
     mockTauriInvoke.mockImplementation((command: string, args?: Record<string, unknown>) => {
@@ -1794,9 +1803,9 @@ describe("EditorArea component", () => {
             status: "idle",
             currentModel: "openai/gpt-5.5",
             currentThinkingLevel: "medium",
-            contextPct: 12,
-            turnCount: 2,
-            sessionCost: 0.12,
+            contextPct: evidence ? 12 : 0,
+            turnCount: evidence ? 2 : 0,
+            sessionCost: evidence ? 0.12 : 0,
             activeQuestion: null,
             error: null,
             activeSessionPath: "/Users/example/.pi/sessions/rpc-1.jsonl",
@@ -1828,7 +1837,7 @@ describe("EditorArea component", () => {
     return state;
   }
 
-  it("shows an icon-only Cockpit General optimization action in the contextual toolbar", () => {
+  it("shows an enabled icon-only Cockpit General optimization action for a selected idle session", () => {
     const store = createTestStore(makeCockpitOptimizationToolbarState());
     const { container } = renderEditorArea(store);
 
@@ -1896,19 +1905,76 @@ describe("EditorArea component", () => {
     expect(call?.initialPrompt).not.toContain("SECRET_AFTER_BOUNDARY");
   });
 
-  it("keeps the Cockpit General optimization toolbar action disabled with the existing reason when launch evidence is missing", () => {
-    const store = createTestStore(makeCockpitOptimizationToolbarState({ liveSession: false }));
+  it.each(["no sessions", "unselected existing session", "missing RPC mapping"])(
+    "omits the Cockpit General optimization action with %s",
+    (scenario) => {
+      const state = makeCockpitOptimizationToolbarState({
+        liveSession: scenario !== "no sessions",
+      });
+      if (scenario === "unselected existing session") state.harness.liveCockpitSessionId = null;
+      if (scenario === "missing RPC mapping") state.harness.piRpcSessionIdByCockpitId = {};
+      const { container } = renderEditorArea(createTestStore(state));
+
+      expect(
+        screen.queryByRole("button", {
+          name: "Analyze Cockpit General optimization opportunities",
+          hidden: true,
+        }),
+      ).toBeNull();
+      expect(
+        container.querySelector(".editor-toolbar-group")?.querySelectorAll("button"),
+      ).toHaveLength(1);
+      expect(screen.getByTitle("New Pi Session (⌘⇧N)")).not.toBeDisabled();
+      expect(mockOpenPiSession).not.toHaveBeenCalled();
+    },
+  );
+
+  it("updates optimization visibility as selection is cleared, restored, and removed", () => {
+    const store = createTestStore(makeCockpitOptimizationToolbarState());
     renderEditorArea(store);
+    const optimizationButton = () =>
+      screen.queryByRole("button", {
+        name: "Analyze Cockpit General optimization opportunities",
+        hidden: true,
+      });
 
-    const button = screen.getByRole("button", {
-      name: "Analyze Cockpit General optimization opportunities",
+    expect(optimizationButton()).not.toBeDisabled();
+    act(() => {
+      store.dispatch(userLiveSessionChanged(null));
     });
-
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute("title", "No live Pi session is selected.");
-    fireEvent.click(button);
+    expect(optimizationButton()).toBeNull();
+    expect(store.getState().harness.piRpcSessionIds).toEqual([1]);
+    act(() => {
+      store.dispatch(userLiveSessionChanged(1));
+    });
+    expect(optimizationButton()).not.toBeDisabled();
+    act(() => {
+      store.dispatch(piRpcSessionUnregistered(1));
+    });
+    expect(optimizationButton()).toBeNull();
     expect(mockOpenPiSession).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [false, true, "No useful Cockpit General evidence is available yet."],
+    [true, false, "Pi sessions cannot be opened until a workspace is loaded."],
+  ])(
+    "retains selected-session disabling with evidence=%s and launch=%s",
+    (evidence, canOpenPiSession, reason) => {
+      vi.mocked(usePiSessionShell).mockReturnValue({
+        openPiSession: mockOpenPiSession,
+        canOpenPiSession,
+      });
+      renderEditorArea(createTestStore(makeCockpitOptimizationToolbarState({ evidence })));
+      const button = screen.getByRole("button", {
+        name: "Analyze Cockpit General optimization opportunities",
+      });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute("title", reason);
+      fireEvent.click(button);
+      expect(mockOpenPiSession).not.toHaveBeenCalled();
+    },
+  );
 
   it("hides the Cockpit General optimization action away from Cockpit General", () => {
     const sessionStore = createTestStore(
