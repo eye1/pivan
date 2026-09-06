@@ -14,6 +14,7 @@ import {
   toolUseEnded,
   userInputSent,
   activityLoaded,
+  activityHydrateRefsRestored,
 } from "../store/slices/piRpcSlice";
 
 const prefix =
@@ -36,6 +37,19 @@ function fixture() {
 }
 
 describe("assistant message finalization boundaries", () => {
+  it("preserves a restored durable reference when finalization leaves its block unchanged", () => {
+    const f = fixture();
+    const hydrateRef = { sessionPath: "/fixture.jsonl", messageId: "m1", blockIndex: 0 };
+    f.send(textReceived({ sessionId: "s1", delta: full }));
+    f.send(
+      activityHydrateRefsRestored({
+        sessionId: "s1",
+        entries: [{ type: "text", delta: full, ts: 1, hydrateRef }],
+      }),
+    );
+    f.final(full, "m1");
+    expect(f.log()[0]).toMatchObject({ type: "text", delta: full, hydrateRef });
+  });
   it("does not let a replayed old identity finalize a newer stream", () => {
     const f = fixture();
     f.final("old", "m1");

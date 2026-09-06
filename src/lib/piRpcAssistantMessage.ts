@@ -106,7 +106,13 @@ export function finalizeAssistantMessage(
       continue;
     }
     const first = indices[0];
+    const original = first === undefined ? undefined : log[first];
+    const hydrateRef =
+      original?.type === type && original.delta === content && indices.length === 1
+        ? original.hydrateRef
+        : undefined;
     const entry: PiRpcActivityEntry = {
+      ...(hydrateRef ? { hydrateRef } : {}),
       type,
       delta: content,
       ts: first === undefined ? now : log[first].ts,
