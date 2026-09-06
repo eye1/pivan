@@ -42,15 +42,13 @@ vi.mock("../services/workspace", () => ({
 }));
 
 vi.mock("../services/taskCreated", () => ({
-  taskCreatedSnapshot: vi
-    .fn()
-    .mockResolvedValue({
-      capable: false,
-      origin: null,
-      acknowledgedSequence: 0,
-      receipts: [],
-      diagnostics: [],
-    }),
+  taskCreatedSnapshot: vi.fn().mockResolvedValue({
+    capable: false,
+    origin: null,
+    acknowledgedSequence: 0,
+    receipts: [],
+    diagnostics: [],
+  }),
 }));
 
 vi.mock("../services/piRpc", () => ({
@@ -205,7 +203,7 @@ describe("explicit task-created delivery", () => {
       30,
     );
   });
-  it("a later publication supersedes the prior created task but not a foreign origin", async () => {
+  it("a later publication supersedes the prior created task", async () => {
     const store = setup();
     await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
     await store
