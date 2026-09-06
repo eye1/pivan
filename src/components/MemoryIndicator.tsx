@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { memorySparklinePoints } from "../lib/memorySparkline";
 import {
   MEMORY_TREND_CONSTANTS,
   classifyMemoryTrend,
@@ -11,39 +12,8 @@ import {
 import { getMemorySnapshot, type MemorySnapshot } from "../services/workspace";
 import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
 
-function formatAge(ms: number | null): string {
-  if (!Number.isFinite(ms) || ms === null || ms < 0) return "fresh";
-  if (ms < 1_000) return "fresh";
-  return `${Math.round(ms / 1_000)}s old`;
-}
-
-function formatWindow(ms: number): string {
-  if (ms < 60_000) return `${Math.round(ms / 1_000)}s`;
-  return `${(ms / 60_000).toFixed(ms % 60_000 === 0 ? 0 : 1)}m`;
-}
-
-function formatDelta(kb: number | null): string {
-  if (kb === null || !Number.isFinite(kb)) return "—";
-  if (kb === 0) return "0M";
-  return `${kb > 0 ? "+" : "−"}${formatMemoryKb(Math.abs(kb))}`;
-}
-
-function formatRatio(ratio: number | null): string {
-  if (ratio === null || !Number.isFinite(ratio)) return "—";
-  const percent = Math.round(Math.abs(ratio) * 100);
-  return `${ratio > 0 ? "+" : ratio < 0 ? "−" : ""}${percent}%`;
-}
-
 function primaryFootprintStatus(snapshot: MemorySnapshot): string {
   return snapshot.primaryFootprintStatus ?? snapshot.footprintStatus;
-}
-
-function primaryFootprintError(snapshot: MemorySnapshot): string | null {
-  return snapshot.primaryFootprintError ?? snapshot.footprintError;
-}
-
-function diagnosticFootprintStatus(snapshot: MemorySnapshot): string {
-  return snapshot.diagnosticFootprintStatus ?? snapshot.footprintStatus;
 }
 
 function primaryFootprintKb(snapshot: MemorySnapshot): number | null {
@@ -58,63 +28,17 @@ function hasPrimaryFootprint(snapshot: MemorySnapshot): boolean {
   return primaryFootprintKb(snapshot) !== null;
 }
 
-function footprintStatusLine(snapshot: MemorySnapshot): string {
-  const primaryKb = primaryFootprintKb(snapshot);
-  if (primaryKb !== null) {
-    return `Primary: ${formatMemoryKb(primaryKb)} backend + frontend physical footprint (backend ${formatMemoryKb(snapshot.appFootprintKb)} + frontend ${formatMemoryKb(snapshot.webContentFootprint.totalKb)}; ${formatAge(snapshot.footprintAgeMs)}, collection ${snapshot.primaryFootprintDurationMs ?? snapshot.footprintDurationMs ?? "—"} ms).`;
-  }
-  const reason = primaryFootprintError(snapshot) ? ` — ${primaryFootprintError(snapshot)}` : "";
-  return `Primary physical footprint unavailable (${primaryFootprintStatus(snapshot) || "unknown"}${reason}); compact memory value is unknown and RSS diagnostics remain available below.`;
-}
-
-function diagnosticLine(snapshot: MemorySnapshot): string {
-  const status = diagnosticFootprintStatus(snapshot);
-  const error = snapshot.diagnosticFootprintError ? ` — ${snapshot.diagnosticFootprintError}` : "";
-  const duration = snapshot.diagnosticFootprintDurationMs ?? "—";
-  const helperStatus =
-    status === "available"
-      ? `helper footprint available (collection ${duration} ms)`
-      : status === "not_applicable"
-        ? "helper footprint not present"
-        : `helper footprint partial/unavailable (${status || "unknown"}${error})`;
-  return `Diagnostics: RSS fallback ${formatMemoryKb(snapshot.totalRssKb)} (backend + largest frontend); process-tree RSS ${formatMemoryKb(snapshot.processTreeTotalRssKb)}; ${helperStatus}; helper footprint GPU ${formatMemoryKb(snapshot.webKitGpuFootprint.totalKb)}, Networking ${formatMemoryKb(snapshot.webKitNetworkingFootprint.totalKb)}; live Pi children ${formatMemoryKb(snapshot.directPiChildren.totalRssKb)} RSS (${snapshot.directPiChildren.count} live, ${snapshot.defunctDirectPiChildren} defunct).`;
-}
-
-function trendLines(trend: MemoryTrendResult): string[] {
-  return [
-    "Footprint trend signal",
-    `Classification: ${trend.level}`,
-    `Baseline: ${formatMemoryKb(trend.baselineKb)}`,
-    `Delta: ${formatDelta(trend.deltaKb)} (${formatRatio(trend.deltaRatio)})`,
-    `Evidence: ${trend.evidenceCount} fresh sample${trend.evidenceCount === 1 ? "" : "s"} over ${formatWindow(trend.windowMs)}`,
-    `Bound: ${MEMORY_TREND_CONSTANTS.maxSamples} samples / ${formatWindow(MEMORY_TREND_CONSTANTS.historyWindowMs)}`,
-    `Reason: ${trend.reason}`,
-  ];
-}
-
-function tooltip(snapshot: MemorySnapshot, trend: MemoryTrendResult): string {
-  const trendSection = hasPrimaryFootprint(snapshot)
-    ? trendLines(trend)
-    : [
-        "Footprint trend signal",
-        "Unavailable while physical footprint is unknown; RSS values are not added to footprint history.",
-      ];
-
-  return [
-    "Backend + frontend physical footprint (macOS best effort)",
-    footprintStatusLine(snapshot),
-    "Excludes WebKit GPU/Networking helpers and spawned Pi sessions from the primary number.",
-    ...trendSection,
-    diagnosticLine(snapshot),
-  ].join("\n");
-}
-
 function accessibleLabel(snapshot: MemorySnapshot, trend: MemoryTrendResult): string {
   const primaryKb = primaryFootprintKb(snapshot);
   if (primaryKb === null) {
-    return "Memory unknown, physical footprint unavailable; RSS diagnostics available in tooltip; trend signal disabled.";
+    return "Memory unknown, physical footprint unavailable; trend signal disabled.";
   }
-  return `Memory ${formatMemoryKb(primaryKb)}, backend plus frontend physical footprint, trend ${trend.level}. Excludes WebKit helpers and Pi sessions. ${trend.reason}`;
+  const meaning = {
+    neutral: "no sustained growth signal",
+    amber: "sustained growth",
+    red: "strong sustained growth",
+  }[trend.level];
+  return `Memory ${formatMemoryKb(primaryKb)}, backend plus frontend physical footprint, trend ${trend.level}: ${meaning}.`;
 }
 
 function indicatorState(
@@ -130,10 +54,8 @@ function indicatorState(
 export function MemoryIndicator() {
   const [snapshot, setSnapshot] = useState<MemorySnapshot | null>(null);
   const [failed, setFailed] = useState(false);
-  const trendStateRef = useRef<MemoryTrendState>(emptyMemoryTrendState());
-  const [trend, setTrend] = useState<MemoryTrendResult>(() =>
-    classifyMemoryTrend(emptyMemoryTrendState()),
-  );
+  const [trendState, setTrendState] = useState<MemoryTrendState>(emptyMemoryTrendState);
+  const trend = classifyMemoryTrend(trendState);
 
   useEffect(() => {
     let cancelled = false;
@@ -144,13 +66,15 @@ export function MemoryIndicator() {
         .then((next) => {
           if (cancelled) return;
           const primaryKb = primaryFootprintKb(next);
-          trendStateRef.current = recordMemoryObservation(trendStateRef.current, {
-            metric: primaryKb !== null ? "footprint" : "rss",
-            valueKb: primaryKb ?? next.totalRssKb,
-            observedAtMs: Date.now(),
-            sourceAgeMs: primaryKb !== null ? next.footprintAgeMs : null,
-          });
-          setTrend(classifyMemoryTrend(trendStateRef.current));
+          const observedAtMs = Date.now();
+          setTrendState((previous) =>
+            recordMemoryObservation(previous, {
+              metric: primaryKb !== null ? "footprint" : "rss",
+              valueKb: primaryKb ?? next.totalRssKb,
+              observedAtMs,
+              sourceAgeMs: primaryKb !== null ? next.footprintAgeMs : null,
+            }),
+          );
           setSnapshot(next);
           setFailed(false);
         })
@@ -168,11 +92,12 @@ export function MemoryIndicator() {
   }, []);
 
   const state = indicatorState(snapshot, trend, failed);
-  const title = snapshot
-    ? tooltip(snapshot, trend)
-    : failed
-      ? "Memory snapshot unavailable"
-      : "Loading memory snapshot…";
+  const available = snapshot && hasPrimaryFootprint(snapshot);
+  const backend = available ? formatMemoryKb(snapshot.appFootprintKb) : "—";
+  const frontend = available ? formatMemoryKb(snapshot.webContentFootprint.totalKb) : "—";
+  const title = `Backend ${backend}\nFrontend ${frontend}`;
+  const points = memorySparklinePoints(trendState.samples);
+  const latest = points[points.length - 1];
   const label = snapshot
     ? accessibleLabel(snapshot, trend)
     : failed
@@ -188,13 +113,35 @@ export function MemoryIndicator() {
       : "—";
 
   return (
-    <CopyableStatusTooltip tooltip={title}>
+    <CopyableStatusTooltip
+      tooltip={title}
+      copyLabel="Copy values"
+      surfaceClassName="memory-details-surface"
+      content={
+        <span className="memory-breakdown">
+          <span className="memory-metric memory-metric--backend">
+            <span className="memory-metric-label">Backend</span>
+            <strong className="memory-metric-value">{backend}</strong>
+          </span>
+          <span className="memory-metric memory-metric--frontend">
+            <span className="memory-metric-label">Frontend</span>
+            <strong className="memory-metric-value">{frontend}</strong>
+          </span>
+        </span>
+      }
+    >
       <span
         className={`memory-indicator memory-indicator--${state}`}
         data-memory-state={state}
         aria-label={label}
         aria-live="polite"
       >
+        <svg className="memory-sparkline" viewBox="0 0 42 20" aria-hidden="true" focusable="false">
+          {points.length > 1 && (
+            <polyline points={points.map(({ x, y }) => `${x},${y}`).join(" ")} />
+          )}
+          {latest && <circle cx={latest.x} cy={latest.y} r="1.8" />}
+        </svg>
         {value}
       </span>
     </CopyableStatusTooltip>

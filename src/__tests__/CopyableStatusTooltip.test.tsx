@@ -233,6 +233,37 @@ describe("CopyableStatusTooltip", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
+  it("opts into rich content while preserving copy text and focus traversal", async () => {
+    const writeText = clipboardMock();
+    render(
+      <CopyableStatusTooltip
+        tooltip="Backend 32M"
+        content={<strong>Styled metric</strong>}
+        surfaceClassName="custom-surface"
+        copyLabel="Copy values"
+      >
+        <span aria-label="Memory">32M</span>
+      </CopyableStatusTooltip>,
+    );
+    const trigger = screen.getByLabelText("Memory");
+    fireEvent.focus(trigger);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveClass("custom-surface");
+    expect(screen.getByText("Styled metric").tagName).toBe("STRONG");
+    expect(dialog.querySelector(".status-details-line")).toBeNull();
+    const copy = screen.getByRole("button", { name: "Copy values" });
+    fireEvent.blur(trigger, { relatedTarget: copy });
+    fireEvent.focus(copy);
+    advanceTimers(1500);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(copy);
+    await act(async () => {});
+    expect(writeText).toHaveBeenCalledWith("Backend 32M");
+    fireEvent.blur(copy, { relatedTarget: document.body });
+    advanceTimers(1201);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("leaves the plain trigger untouched for empty diagnostics", () => {
     render(
       <CopyableStatusTooltip tooltip="   ">
