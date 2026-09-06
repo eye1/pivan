@@ -11,11 +11,14 @@ bridge() {
   # Tauri listener replacement can drop a dev-only request during render churn.
   # Retry only idempotent observations, never publication/session creation.
   case "$1" in
-    wait-for-*|assert-*|get-about-info) "$REPO/scripts/dev_bridge.sh" "$@" ;;
+    wait-for-*|assert-*|get-about-info|set-input-value) "$REPO/scripts/dev_bridge.sh" "$@" ;;
+    click-selector)
+      [ "$2" != '.new-pi-session-mode-dialog .primary-button' ] || return 1
+      "$REPO/scripts/dev_bridge.sh" "$@" ;;
     *) return 1 ;;
   esac
 }
-plan_tab() { bridge click-selector '.task-cockpit-tab' 2 || bridge click-selector '.task-cockpit-tab' 2; }
+plan_tab() { bridge click-selector '.task-cockpit-tab' 2; }
 new_guided() {
   bridge click-selector '[aria-label="New Pi Session"]'
   bridge click-selector 'input[value="create-task"]'
@@ -60,5 +63,8 @@ bridge wait-for-text 'T001 — smoke-created' 15000 '.task-cockpit-title'
 bridge click-selector '.task-cockpit-tab' 2
 bridge wait-for-text 'Finalized T001 via receipt smoke' 15000
 python3 "$DRIVER" --verify "$ROOT"
-PIVAN_CAPTURE_BRIDGE_PORT="${PIVAN_DEV_BRIDGE_PORT:?}" "$REPO/scripts/capture_app_window.sh" "$ROOT/screenshots/resumed-assignment.png"
+capture() {
+  PIVAN_CAPTURE_BRIDGE_PORT="${PIVAN_DEV_BRIDGE_PORT:?}" "$REPO/scripts/capture_app_window.sh" "$ROOT/screenshots/resumed-assignment.png"
+}
+capture || capture
 printf 'PASS: real helper/native/Redux assignment, final artifacts, separate origins and resume replay. Inspect the screenshot before accepting visual evidence.\n'
