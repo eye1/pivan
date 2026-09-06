@@ -129,8 +129,8 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
       contextLoads: 1,
     });
     expect(result.prompt).toContain("Cockpit → General");
-    expect(result.prompt).toContain("Route Pivan GUI/source implementation findings to E0007");
-    expect(result.prompt).toContain("Route shared Pivan harness/process/rules findings to E0001");
+    expect(result.prompt).toContain("Default justified optimization follow-ups to E0001");
+    expect(result.prompt).toContain("including Pivan GUI/source and shared harness/process/rules");
     expect(result.prompt).toContain(
       "Treat the summarized General evidence as the main signal, then inspect the raw Pi session file",
     );
@@ -145,6 +145,81 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
     expect(result.prompt).toContain("src/App.tsx");
     expect(result.prompt).toContain("rh-task");
     expect(result.prompt).not.toContain("SECRET_AFTER_BOUNDARY");
+  });
+
+  it.each([
+    "/ws/epics/E0001-harness-improvements/T166-routing",
+    "/ws/epics/E0005-pivan/T864-rust-ci",
+    "/ws/epics/E0007-repohub-gui/T800-optimization",
+    null,
+  ])("keeps default routing independent of source task %s", (taskPath) => {
+    const { prompt } = buildCockpitOptimizationSessionPrompt({
+      activityLog: [],
+      aiSessionContext: emptyContext(),
+      statusSnapshot,
+      workspaceRoot: "/ws",
+      taskPath,
+      rawSessionPath: null,
+    });
+    const policy = prompt.split("### Session metrics")[0];
+
+    expect(policy).toContain(
+      "Default justified optimization follow-ups to E0001 in the selected workspace",
+    );
+    expect(policy).toContain(
+      "including Pivan GUI/source and shared harness/process/rules findings",
+    );
+    expect(policy).toContain("Do not infer the destination from the source task's epic");
+    expect(policy).not.toContain("E0007");
+    expect(policy).not.toContain("E0005");
+    expect(policy).not.toContain("Route Pivan GUI/source implementation findings");
+    expect(policy).not.toContain("Route shared Pivan harness/process/rules findings");
+    expect(policy).toContain(
+      "Honor an explicit operator destination override after normal epic resolution",
+    );
+    expect(policy).toContain(
+      "Verify the default or explicit target exists and is unambiguous in the selected workspace",
+    );
+    expect(policy).toContain(
+      "otherwise ask for clarification, without inventing paths or creating an epic",
+    );
+    expect(policy).toContain(
+      "Task destination does not change implementation repository ownership",
+    );
+    expect(policy).toContain(
+      "resolve the source repo separately using the epic repo catalog and task evidence",
+    );
+  });
+
+  it("preserves evidence, bounded analysis, candidate and approval safeguards", () => {
+    const { prompt } = buildCockpitOptimizationSessionPrompt({
+      activityLog: [],
+      aiSessionContext: emptyContext(),
+      statusSnapshot,
+      workspaceRoot: "/ws",
+      taskPath: null,
+      rawSessionPath: null,
+    });
+
+    expect(prompt).toContain("one actionable optimization task is justified by default");
+    expect(prompt).toContain("create more only when explicitly authorized by the operator");
+    expect(prompt).toContain(
+      "Do not mine the raw transcript for unrelated optimization candidates",
+    );
+    expect(prompt).toContain("pick the highest-impact issue");
+    expect(prompt).toContain(
+      "If evidence is insufficient, ask a clarifying question or stop; do not invent a task",
+    );
+    expect(prompt).toContain("Do not implement optimizations inline in this analysis session");
+    expect(prompt).toContain(
+      "operator-created E0001 tasks require target layer and preliminary cost",
+    );
+    expect(prompt).toContain(
+      "automatic E0001 proposals require operator approval before activation or implementation",
+    );
+    expect(prompt).toContain(
+      "These metrics and the raw reference describe the source session at launch",
+    );
   });
 
   it("falls back to hydrate refs for the raw session file path", () => {
@@ -189,7 +264,10 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
     });
 
     expect(result.hasUsefulEvidence).toBe(false);
-    expect(result.prompt).toContain("Evidence appears sparse");
+    expect(result.prompt).toContain(
+      "Evidence appears sparse; treat this as a clarification-only prompt unless the operator provides more context",
+    );
+    expect(result.prompt).toContain("Default justified optimization follow-ups to E0001");
     expect(result.prompt).toContain(
       "Raw Pi session file: reference not recorded in source-session metadata",
     );
