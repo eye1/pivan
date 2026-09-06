@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiRpcDiffPayload } from "../../types";
 import type { PiSessionStatusSnapshot } from "../../lib/piSessionStatus";
+import { finalizeAssistantMessage } from "../../lib/piRpcAssistantMessage";
 import {
   compactionStatusLabel,
   measureExactResultBytes,
@@ -27,14 +28,26 @@ export interface PiRpcActivityHydrateRef {
   toolUseId?: string;
 }
 
+interface PiRpcAssistantMessageBoundary {
+  finalized: boolean;
+  messageId?: string;
+}
+
 export type PiRpcHydratableActivityEntry =
-  | { type: "text"; delta: string; ts: number; hydrateRef?: PiRpcActivityHydrateRef }
+  | {
+      type: "text";
+      delta: string;
+      ts: number;
+      hydrateRef?: PiRpcActivityHydrateRef;
+      assistantMessage?: PiRpcAssistantMessageBoundary;
+    }
   | {
       type: "thinking";
       delta: string;
       ts: number;
       complete?: boolean;
       hydrateRef?: PiRpcActivityHydrateRef;
+      assistantMessage?: PiRpcAssistantMessageBoundary;
     }
   | {
       type: "tool-use";
@@ -100,6 +113,7 @@ export type PiRpcActivityEntry =
       meta?: string;
       originalType: string;
       ts: number;
+      assistantMessage?: PiRpcAssistantMessageBoundary;
       hydrateRef?: PiRpcActivityHydrateRef;
       hydrateStatus?: "loading" | "loaded" | "error";
       hydrateError?: string;
@@ -188,50 +202,6 @@ function findCompactEntry(
         entry.type === "compact" && entry.id === compactId,
     ) ?? null
   );
-}
-
-function isAssistantFinalizationBoundary(entry: PiRpcActivityEntry): boolean {
-  return (
-    entry.type === "user-input" || entry.type === "initial-prompt" || entry.type === "question"
-  );
-}
-
-function findLatestCurrentAssistantEntry<T extends "text" | "thinking">(
-  session: PiRpcSessionState,
-  type: T,
-): Extract<PiRpcActivityEntry, { type: T }> | null {
-  for (let i = session.activityLog.length - 1; i >= 0; i--) {
-    const entry = session.activityLog[i];
-    if (isAssistantFinalizationBoundary(entry)) return null;
-    if (entry.type === type) return entry as Extract<PiRpcActivityEntry, { type: T }>;
-  }
-  return null;
-}
-
-function assistantEntryHydrateMessageId(entry: PiRpcActivityEntry): string | null {
-  if (entry.type === "text" || entry.type === "thinking") {
-    return entry.hydrateRef?.messageId ?? null;
-  }
-  if (entry.type === "compact") {
-    return entry.hydrateRef?.messageId ?? entry.hydratedEntry?.hydrateRef?.messageId ?? null;
-  }
-  return null;
-}
-
-function hasCurrentAssistantEntryWithMessageId(
-  session: PiRpcSessionState,
-  type: "text" | "thinking",
-  messageId: string | undefined,
-): boolean {
-  if (!messageId) return false;
-  for (let i = session.activityLog.length - 1; i >= 0; i--) {
-    const entry = session.activityLog[i];
-    if (isAssistantFinalizationBoundary(entry)) return false;
-    if (assistantEntryHydrateMessageId(entry) !== messageId) continue;
-    if (entry.type === type) return true;
-    if (entry.type === "compact" && entry.originalType === type) return true;
-  }
-  return false;
 }
 
 // ── Slice ──
@@ -344,10 +314,20 @@ export const piRpcSlice = createSlice({
       // Accumulate into last text entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
-      if (lastEntry && lastEntry.type === "text") {
+      if (
+        lastEntry &&
+        lastEntry.type === "text" &&
+        !lastEntry.assistantMessage?.finalized &&
+        !lastEntry.hydrateRef
+      ) {
         lastEntry.delta += delta;
       } else {
-        addActivity(session, { type: "text", delta, ts: Date.now() });
+        addActivity(session, {
+          type: "text",
+          delta,
+          ts: Date.now(),
+          assistantMessage: { finalized: false },
+        });
       }
     },
 
@@ -358,10 +338,21 @@ export const piRpcSlice = createSlice({
       // Accumulate into last incomplete thinking entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
-      if (lastEntry && lastEntry.type === "thinking" && !lastEntry.complete) {
+      if (
+        lastEntry &&
+        lastEntry.type === "thinking" &&
+        !lastEntry.complete &&
+        !lastEntry.assistantMessage?.finalized &&
+        !lastEntry.hydrateRef
+      ) {
         lastEntry.delta += delta;
       } else {
-        addActivity(session, { type: "thinking", delta, ts: Date.now() });
+        addActivity(session, {
+          type: "thinking",
+          delta,
+          ts: Date.now(),
+          assistantMessage: { finalized: false },
+        });
       }
     },
 
@@ -387,37 +378,13 @@ export const piRpcSlice = createSlice({
         messageId?: string;
       }>,
     ) {
-      const { sessionId: sid, text, thinking, appendIfMissing, messageId } = action.payload;
-      const session = state.sessions[sid];
+      const session = state.sessions[action.payload.sessionId];
       if (!session) return;
-      if (thinking) {
-        const existingThinking = findLatestCurrentAssistantEntry(session, "thinking");
-        if (existingThinking) {
-          existingThinking.delta = thinking;
-          existingThinking.complete = true;
-        } else if (hasCurrentAssistantEntryWithMessageId(session, "thinking", messageId)) {
-          // Durable history can already contain this finalized assistant block as a compact entry.
-          // Do not append a second visible copy when the final message_end for the same message arrives.
-        } else if (appendIfMissing) {
-          addActivity(session, {
-            type: "thinking",
-            delta: thinking,
-            complete: true,
-            ts: Date.now(),
-          });
-        }
-      }
-      if (text) {
-        const existingText = findLatestCurrentAssistantEntry(session, "text");
-        if (existingText) {
-          existingText.delta = text;
-        } else if (hasCurrentAssistantEntryWithMessageId(session, "text", messageId)) {
-          // Durable history can already contain this finalized assistant block as a compact entry.
-          // Do not append a second visible copy when the final message_end for the same message arrives.
-        } else if (appendIfMissing) {
-          addActivity(session, { type: "text", delta: text, ts: Date.now() });
-        }
-      }
+      session.activityLog = finalizeAssistantMessage(
+        session.activityLog,
+        action.payload,
+        Date.now(),
+      );
     },
 
     toolCallUpdate(
@@ -756,7 +723,13 @@ export const piRpcSlice = createSlice({
     ) {
       const { sessionId: sid, entries, sessionPath } = action.payload;
       if (!state.sessions[sid]) return;
-      state.sessions[sid].activityLog = trimAndCompactActivity(entries);
+      state.sessions[sid].activityLog = trimAndCompactActivity(
+        entries.map((entry) =>
+          entry.type === "text" || entry.type === "thinking"
+            ? { ...entry, assistantMessage: { finalized: true } }
+            : entry,
+        ),
+      );
       state.sessions[sid].error = null;
       if (sessionPath) state.sessions[sid].activeSessionPath = sessionPath;
     },
