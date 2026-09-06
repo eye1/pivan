@@ -31,6 +31,7 @@ function makeState(overrides: Partial<GitState> = {}): GitState {
     diffModifiedContent: null,
     isLoadingAllReposGitStatus: false,
     isLoadingDiff: false,
+    diffRequestId: null,
     diffNotice: null,
     pendingGitSyncPaths: [],
     isGitSyncRunning: false,
@@ -208,7 +209,7 @@ describe("gitSlice — diff actions", () => {
   it("gitDiffLoadStarted sets loading flag, selected path, and clears notice", () => {
     const state = reducer(
       makeState({ diffNotice: "previous error" }),
-      actions.gitDiffLoadStarted("/repo/a.ts"),
+      actions.gitDiffLoadStarted({ path: "/repo/a.ts", requestId: "read-1" }),
     );
     expect(state.isLoadingDiff).toBe(true);
     expect(state.selectedDiffPath).toBe("/repo/a.ts");
@@ -217,11 +218,13 @@ describe("gitSlice — diff actions", () => {
 
   it("gitDiffLoaded stores diff content and clears loading", () => {
     const state = reducer(
-      makeState({ selectedDiffPath: "/repo/a.ts", isLoadingDiff: true }),
+      makeState({ selectedDiffPath: "/repo/a.ts", isLoadingDiff: true, diffRequestId: "read-1" }),
       actions.gitDiffLoaded({
         path: "/repo/a.ts",
         original: "old content",
         modified: "new content",
+        requestId: "read-1",
+        notice: null,
       }),
     );
     expect(state.diffOriginalContent).toBe("old content");
@@ -230,7 +233,14 @@ describe("gitSlice — diff actions", () => {
   });
 
   it("gitDiffLoadFailed clears loading flag and sets notice", () => {
-    const state = reducer(undefined, actions.gitDiffLoadFailed("connection timeout"));
+    const state = reducer(
+      makeState({ selectedDiffPath: "/repo/a.ts", diffRequestId: "read-1", isLoadingDiff: true }),
+      actions.gitDiffLoadFailed({
+        path: "/repo/a.ts",
+        requestId: "read-1",
+        message: "connection timeout",
+      }),
+    );
     expect(state.isLoadingDiff).toBe(false);
     expect(state.diffNotice).toBe("connection timeout");
   });
@@ -249,6 +259,71 @@ describe("gitSlice — diff actions", () => {
     expect(state.diffOriginalContent).toBeNull();
     expect(state.diffModifiedContent).toBeNull();
     expect(state.diffNotice).toBeNull();
+  });
+
+  it("ignores stale successes and failures, retains data on the current failed refresh", () => {
+    const current = makeState({
+      selectedDiffPath: "/a.ts",
+      diffRequestId: "latest",
+      isLoadingDiff: true,
+      diffOriginalContent: "head",
+      diffModifiedContent: "working",
+      diffNotice: "previous notice",
+    });
+    for (const path of ["/a.ts", "/b.ts"]) {
+      expect(
+        reducer(
+          current,
+          actions.gitDiffLoaded({
+            path,
+            requestId: "old",
+            original: "stale",
+            modified: "stale",
+            notice: "stale",
+          }),
+        ),
+      ).toBe(current);
+      expect(
+        reducer(
+          current,
+          actions.gitDiffLoadFailed({ path, requestId: "old", message: "stale error" }),
+        ),
+      ).toBe(current);
+    }
+    const failed = reducer(
+      current,
+      actions.gitDiffLoadFailed({ path: "/a.ts", requestId: "latest", message: "Refresh failed" }),
+    );
+    expect(failed).toMatchObject({
+      isLoadingDiff: false,
+      diffOriginalContent: "head",
+      diffModifiedContent: "working",
+      diffNotice: "Refresh failed",
+    });
+  });
+
+  it("invalidates pending requests on path selection and status fallback", () => {
+    const current = makeState({
+      selectedDiffPath: "/a.ts",
+      diffRequestId: "latest",
+      isLoadingDiff: true,
+      diffOriginalContent: "head",
+      diffModifiedContent: "working",
+    });
+    const selected = reducer(current, actions.gitDiffPathSelected("/b.ts"));
+    expect(selected).toMatchObject({
+      diffRequestId: null,
+      isLoadingDiff: false,
+      diffOriginalContent: null,
+      diffModifiedContent: null,
+    });
+    const clean = reducer(current, actions.allReposGitStatusLoaded([]));
+    expect(clean).toMatchObject({
+      selectedDiffPath: null,
+      diffRequestId: null,
+      diffOriginalContent: null,
+    });
+    expect(reducer(current, actions.gitDiffPathSelected("/a.ts"))).toBe(current);
   });
 
   it("gitDiffNoticeSet updates the diff notice", () => {

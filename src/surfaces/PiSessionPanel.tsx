@@ -495,6 +495,19 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
             await piRpcSendInput(sid, initialPrompt);
           }
         },
+        (error: unknown) => {
+          settleResponseReadiness(sid, false);
+          responseReadinessBySessionIdRef.current.delete(sid);
+          // Keep the failed tab's diagnostic without registering a backend session
+          // or changing selection. sessionError ignores an already-closed session.
+          dispatch(
+            sessionError({
+              sessionId: sid,
+              message: formatError(error, "start Pi session"),
+              quiet: false,
+            }),
+          );
+        },
       );
       return sid;
     },

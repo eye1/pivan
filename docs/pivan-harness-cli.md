@@ -23,6 +23,20 @@ pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T001-task/checkl
 
 The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
 
+## Managed Python readiness and recovery
+
+The required **Pivan-managed Python** readiness card probes that same package-owned executable,
+not ambient `python3`, and requires Python 3.12.x. Missing, non-executable, broken, unsupported,
+malformed, failing, or timed-out runtimes fail the check even when system Python works. Open the
+card's raw command details for the exact path and diagnostic.
+
+Repair or reinstall through **Install Pivan.pkg**, then choose **Retry checks**. Readiness never
+installs or repairs software. An app-only `install-prod.sh` rebuild/relaunch does not provision
+installer-owned Python. Continue-anyway remains a launch-only override; it does not mark the
+runtime healthy. After runtime recovery, subsequent task-associated Bash calls load current source
+metadata/aliases without a Pi restart solely for source setup. Missing task metadata or aliases
+still omit source facts; multiple repositories still omit ambiguous defaults.
+
 ## Canonical package layout
 
 - `tools/pivan-harness/cli.py` — standard-library dispatcher and diagnostics.
@@ -68,9 +82,9 @@ The helper validates only the target and new entry. It preserves existing bytes,
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                               | `sync-progress`            |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                               | `task-finalize`            |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                     | `task-pr`                  |
-| New task source setup helper                    | `runtime/agent/rh-task-source-setup.py`                           | `task-source-setup`        |
+| New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                           | `task-source-setup`        |
 | Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py` | `task-worktree`            |
-| Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                      | `trace`                    |
+| Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                       | `trace`                    |
 | `scripts/agent/rh-validate-harness.py`         | `runtime/agent/rh-validate-harness.py`                            | `validate-harness-core`    |
 | `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                    | `bootstrap`                |
 | `scripts/ci/run-script-tests.sh`               | `runtime/ci/run-script-tests.sh`                                  | `script-tests`             |

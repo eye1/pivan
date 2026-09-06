@@ -370,6 +370,77 @@ describe("PiSessionPanel", () => {
     expect(state.harness.liveCockpitSessionId).toBe(7);
   });
 
+  it.each([
+    "New Pi Harness Session",
+    "New Pi Session with Resume Picker",
+    "New Pi Session with Selected Resume",
+  ])("projects rejected startup for %s without registering a ghost session", async (title) => {
+    mockPiRpcStartSession.mockRejectedValueOnce(
+      "Bundled Pi entrypoint missing: /diagnostic/cli.js",
+    );
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle(title));
+    await waitFor(() => {
+      const session = Object.values(store.getState().piRpc.sessions)[0];
+      expect(session).toMatchObject({
+        status: "error",
+        isConnected: false,
+        isRunning: false,
+        error: expect.stringContaining("Bundled Pi entrypoint missing: /diagnostic/cli.js"),
+      });
+    });
+    expect(document.querySelector(".pi-error-banner")?.textContent).toContain(
+      "Bundled Pi entrypoint missing",
+    );
+    expect(screen.queryByText("Connecting…")).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(store.getState().harness.piRpcSessionIds).toEqual([]);
+    expect(mockPiRpcSendRawAndWaitForResponsePayload).not.toHaveBeenCalled();
+    expect(mockPiRpcSendRaw).not.toHaveBeenCalled();
+    expect(mockPiRpcSendInput).not.toHaveBeenCalled();
+  });
+
+  it("does not recreate a closed session when pending startup rejects", async () => {
+    let rejectStart!: (reason: unknown) => void;
+    mockPiRpcStartSession.mockReturnValueOnce(
+      new Promise<number>((_resolve, reject) => {
+        rejectStart = reject;
+      }),
+    );
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Session with Resume Picker"));
+    fireEvent.click(screen.getByRole("button", { name: /^Close Pi \d+$/ }));
+    await act(async () => rejectStart(new Error("late startup failure")));
+    expect(store.getState().piRpc.sessions).toEqual({});
+    expect(store.getState().harness.piRpcSessionIds).toEqual([]);
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(mockPiRpcSendRaw).not.toHaveBeenCalled();
+  });
+
+  it("keeps a late startup rejection on its originating tab after switching sessions", async () => {
+    let rejectStart!: (reason: unknown) => void;
+    mockPiRpcStartSession.mockReturnValueOnce(
+      new Promise<number>((_resolve, reject) => {
+        rejectStart = reject;
+      }),
+    );
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Session with Resume Picker"));
+    const failedId = mockPiRpcStartSession.mock.calls[0][0];
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toEqual([7]));
+    const activeTab = screen.getByRole("tab", { selected: true });
+    await act(async () => rejectStart("original startup failure"));
+    expect(store.getState().piRpc.sessions[failedId].status).toBe("error");
+    expect(store.getState().harness.liveCockpitSessionId).toBe(7);
+    expect(activeTab.getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector(".pi-session.active .pi-error-banner")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { selected: false }));
+    expect(document.querySelector(".pi-error-banner")?.textContent).toContain(
+      "original startup failure",
+    );
+  });
+
   it("preserves the active session input draft when Cockpit switches away from the Session rail", async () => {
     renderPiSessionPanelWithDockToggle();
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));

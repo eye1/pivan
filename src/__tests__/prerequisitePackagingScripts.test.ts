@@ -179,6 +179,23 @@ exit 42
 }
 
 describe("Pivan prerequisite packaging scripts", () => {
+  it("shares the package-owned Python contract between readiness and RPC without discovery", () => {
+    const runtime = readFileSync(resolve(repoRoot, "src-tauri/src/harness_runtime.rs"), "utf8");
+    const readiness = readFileSync(resolve(repoRoot, "src-tauri/src/prerequisite_ops.rs"), "utf8");
+    const rpc = readFileSync(resolve(repoRoot, "src-tauri/src/pi_rpc_ops.rs"), "utf8");
+    expect(runtime).toContain("/usr/local/share/pivan-harness/python/bin/python3");
+    expect(runtime).toContain("(3, 12)");
+    expect(rpc).toContain("use crate::harness_runtime::INSTALLED_HARNESS_PYTHON");
+    expect(readiness).toContain("check_managed_python(INSTALLED_HARNESS_PYTHON");
+    const probe = readiness.slice(
+      readiness.indexOf("fn check_managed_python("),
+      readiness.indexOf("fn python_version_is_supported("),
+    );
+    expect(probe).toContain("run_resolved_command(");
+    expect(probe).not.toContain("run_command(");
+    expect(probe).not.toContain("resolved_path");
+    expect(probe).not.toContain("brew install python");
+  });
   it("prints the safe setup action matrix in dry-run mode without mutating", () => {
     const result = spawnSync("bash", [setupScript, "--dry-run"], { encoding: "utf8" });
 

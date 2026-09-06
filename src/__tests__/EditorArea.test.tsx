@@ -116,25 +116,30 @@ vi.mock("@monaco-editor/react", () => ({
   default: () => <div data-testid="mock-editor" />,
 }));
 
-vi.mock("../components/ReadOnlyDiffViewer", () => ({
-  ReadOnlyDiffViewer: (props: {
-    original: string;
-    modified: string;
-    splitView?: boolean;
-    testId?: string;
-    enableSyntaxHighlight?: boolean;
-    syntaxHighlightLanguage?: string;
-  }) => (
-    <div
-      data-testid={props.testId ?? "mock-read-only-diff-viewer"}
-      data-original={props.original}
-      data-modified={props.modified}
-      data-split-view={String(props.splitView)}
-      data-enable-syntax-highlight={String(props.enableSyntaxHighlight)}
-      data-syntax-highlight-language={props.syntaxHighlightLanguage ?? ""}
-    />
-  ),
-}));
+vi.mock("../components/ReadOnlyDiffViewer", async (importOriginal) => {
+  const { ReadOnlyDiffViewer: RealDiffViewer } = await importOriginal();
+  return {
+    ReadOnlyDiffViewer: (props: {
+      original: string;
+      modified: string;
+      splitView?: boolean;
+      testId?: string;
+      enableSyntaxHighlight?: boolean;
+      syntaxHighlightLanguage?: string;
+    }) => (
+      <div
+        data-testid={props.testId ?? "mock-read-only-diff-viewer"}
+        data-original={props.original}
+        data-modified={props.modified}
+        data-split-view={String(props.splitView)}
+        data-enable-syntax-highlight={String(props.enableSyntaxHighlight)}
+        data-syntax-highlight-language={props.syntaxHighlightLanguage ?? ""}
+      >
+        <RealDiffViewer {...props} testId="real-diff-content" />
+      </div>
+    ),
+  };
+});
 
 vi.mock("../surfaces/TaskCockpitPane", () => ({
   TaskCockpitPane: () => <div data-testid="mock-cockpit-pane">Cockpit</div>,
@@ -1896,6 +1901,9 @@ describe("EditorArea component", () => {
     );
     const call = mockOpenPiSession.mock.calls[mockOpenPiSession.mock.calls.length - 1]?.[0];
     expect(call?.initialPrompt).toContain(
+      "Default justified optimization follow-ups to E0001 in the selected workspace",
+    );
+    expect(call?.initialPrompt).not.toContain(
       "Route Pivan GUI/source implementation findings to E0007",
     );
     expect(call?.initialPrompt).toContain("Largest tool results");
@@ -2094,6 +2102,56 @@ describe("EditorArea component", () => {
     expect(diff.getAttribute("data-split-view")).toBe("false");
     expect(diff.getAttribute("data-enable-syntax-highlight")).toBe("true");
     expect(diff.getAttribute("data-syntax-highlight-language")).toBe("typescript");
+  });
+
+  it("retains the git viewer and scroll container while the same comparison refreshes", () => {
+    const tab = {
+      ...makeProjectFileTab({ id: "git-diff:/ws/file.ts", path: "/ws/file.ts" }),
+      kind: "git-diff" as const,
+      isReadOnly: true,
+    };
+    const state = makeTabStoreState([tab], tab.id);
+    state.git = {
+      ...state.git,
+      selectedDiffPath: tab.path,
+      diffOriginalContent: "",
+      diffModifiedContent: "new file",
+      diffNotice: "New file — no HEAD version yet.",
+    };
+    const store = createTestStore(state);
+    renderEditorArea(store);
+    const viewer = screen.getByTestId("git-read-only-diff-viewer");
+    const scroll = viewer.parentElement;
+    scroll.scrollTop = 80;
+    const text = viewer.querySelector("pre").firstChild;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    act(() =>
+      store.dispatch(gitSlice.actions.gitDiffLoadStarted({ path: tab.path, requestId: "refresh" })),
+    );
+    expect(screen.queryByText("Loading diff")).toBeNull();
+    expect(screen.getByTestId("git-read-only-diff-viewer")).toBe(viewer);
+    expect(viewer.parentElement).toBe(scroll);
+    expect(scroll.scrollTop).toBe(80);
+    expect(viewer.querySelector("pre").firstChild).toBe(text);
+    expect(window.getSelection().anchorNode).toBe(text);
+    expect(screen.getByText("New file — no HEAD version yet.")).toBeDefined();
+    act(() =>
+      store.dispatch(
+        gitSlice.actions.gitDiffLoaded({
+          path: tab.path,
+          requestId: "refresh",
+          original: "",
+          modified: "new file",
+          notice: "New file — no HEAD version yet.",
+        }),
+      ),
+    );
+    expect(viewer.querySelector("pre").firstChild).toBe(text);
+    expect(window.getSelection().anchorNode).toBe(text);
+    expect(scroll.scrollTop).toBe(80);
   });
 
   it("renders agent diff tabs with the shared read-only diff viewer", () => {
