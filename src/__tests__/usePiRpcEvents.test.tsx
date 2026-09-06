@@ -787,7 +787,27 @@ describe("usePiRpcEvents", () => {
     });
 
     expect(dispatch).toHaveBeenCalledWith(
-      messageFinalized({ sessionId: "sid-1", text: "partial final", appendIfMissing: true }),
+      messageFinalized({
+        sessionId: "sid-1",
+        text: "partial final",
+        thinking: "",
+        appendIfMissing: true,
+      }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+  });
+
+  it("finalizes an empty assistant message without settling the run", async () => {
+    const dispatch = vi.fn();
+    renderHook(() =>
+      usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, makeSetters()),
+    );
+    await flush();
+    act(() =>
+      handlers.messageEnd?.({ sessionId: "sid-1", data: { role: "assistant", content: [] } }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      messageFinalized({ sessionId: "sid-1", text: "", thinking: "", appendIfMissing: true }),
     );
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
   });
@@ -814,6 +834,7 @@ describe("usePiRpcEvents", () => {
       messageFinalized({
         sessionId: "sid-1",
         text: "final from history",
+        thinking: "",
         appendIfMissing: true,
         messageId: "msg-final-1",
       }),

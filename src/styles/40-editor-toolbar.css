@@ -159,14 +159,94 @@ button.workspace-ci-indicator--repair:focus-visible {
 
 .memory-indicator {
   justify-content: center;
-  min-width: 42px;
+  width: 94px;
+  flex-shrink: 0;
+  gap: 5px;
   padding: 0 6px;
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
   letter-spacing: -0.01em;
   transition:
     color 120ms ease,
     border-color 120ms ease,
     background 120ms ease;
+}
+
+.memory-sparkline {
+  width: 42px;
+  height: 20px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.memory-sparkline polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.memory-sparkline circle {
+  fill: currentColor;
+}
+
+.memory-indicator:focus-visible {
+  outline: 2px solid var(--text-main);
+  outline-offset: 2px;
+}
+
+.status-details-surface.memory-details-surface {
+  min-width: 204px;
+  padding: 12px;
+  gap: 10px;
+}
+
+.memory-breakdown {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.memory-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.memory-metric--frontend {
+  border-left: 1px solid var(--border-strong);
+  padding-left: 14px;
+}
+
+.memory-metric-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.memory-metric-label::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-soft);
+}
+
+.memory-metric--frontend .memory-metric-label::before {
+  background: var(--accent);
+}
+
+.memory-metric-value {
+  color: var(--text-main);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
 }
 
 .memory-indicator--neutral {

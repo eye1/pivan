@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ReactElement,
+  type ReactNode,
 } from "react";
 
 const DEFAULT_CLOSE_DELAY_MS = 1200;
@@ -17,6 +18,9 @@ type CopyableStatusTooltipProps = {
   tooltip: string;
   /** The single status-indicator trigger element; its native `title` is replaced by the details surface. */
   children: ReactElement;
+  /** Optional visual presentation; tooltip remains the exact clipboard text. */
+  content?: ReactNode;
+  surfaceClassName?: string;
   copyLabel?: string;
   closeDelayMs?: number;
 };
@@ -34,6 +38,8 @@ type CopyableStatusTooltipProps = {
 export function CopyableStatusTooltip({
   tooltip,
   children,
+  content,
+  surfaceClassName,
   copyLabel = "Copy details",
   closeDelayMs = DEFAULT_CLOSE_DELAY_MS,
 }: CopyableStatusTooltipProps) {
@@ -124,22 +130,23 @@ export function CopyableStatusTooltip({
       {cloneElement(children, triggerProps)}
       {open && (
         <span
-          className="status-details-surface"
+          className={`status-details-surface${surfaceClassName ? ` ${surfaceClassName}` : ""}`}
           role="dialog"
           aria-label="Status indicator details"
         >
           <span className="status-details-text">
-            {tooltip.split("\n").map((line, index) =>
-              line ? (
-                <span className="status-details-line" key={index}>
-                  {line}
-                </span>
-              ) : (
-                <span className="status-details-line" key={index} aria-hidden="true">
-                  &nbsp;
-                </span>
-              ),
-            )}
+            {content ??
+              tooltip.split("\n").map((line, index) =>
+                line ? (
+                  <span className="status-details-line" key={index}>
+                    {line}
+                  </span>
+                ) : (
+                  <span className="status-details-line" key={index} aria-hidden="true">
+                    &nbsp;
+                  </span>
+                ),
+              )}
           </span>
           <button
             type="button"

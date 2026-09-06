@@ -121,6 +121,59 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     vi.useRealTimers();
   });
 
+  it("renders one complete assistant response after split streaming and preserves the next tool-using message", async () => {
+    const store = createStreamingStore();
+    renderWithProviders(
+      <PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={() => undefined} />,
+      { store },
+    );
+    await flushPiEventSetup();
+    const prefix =
+      "Created E0005/T857 — Prevent Python bytecode from widening local CI profiles. Checks: no bytecode follow";
+    const full = `${prefix}-on widening. Next: implementation.`;
+    act(() => {
+      handlers.text?.({ sessionId: "s1", delta: prefix });
+      handlers.progress?.({
+        sessionId: "s1",
+        eventType: "extension_diagnostic",
+        message: "Status between chunks",
+      });
+      handlers.text?.({ sessionId: "s1", delta: full.slice(prefix.length) });
+      handlers.messageEnd?.({
+        sessionId: "s1",
+        data: { id: "m1", role: "assistant", content: [{ type: "text", text: full }] },
+      });
+    });
+    expect(screen.getAllByText(full)).toHaveLength(1);
+    expect(screen.queryByText(prefix)).not.toBeInTheDocument();
+    expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
+    act(() => {
+      handlers.toolUse?.({
+        sessionId: "s1",
+        id: "read-1",
+        name: "read",
+        input: { path: "fixture.md" },
+      });
+      handlers.toolResult?.({
+        sessionId: "s1",
+        toolUseId: "read-1",
+        content: "Fixture read",
+        isError: false,
+      });
+      handlers.text?.({ sessionId: "s1", delta: full });
+      handlers.messageEnd?.({
+        sessionId: "s1",
+        data: { id: "m2", role: "assistant", content: [{ type: "text", text: full }] },
+      });
+      handlers.done?.({ sessionId: "s1" });
+    });
+    expect(screen.getAllByText(full)).toHaveLength(2);
+    expect(
+      store.getState().piRpc.sessions.s1.activityLog.filter((entry) => entry.type === "tool-use"),
+    ).toHaveLength(1);
+    expect(store.getState().piRpc.sessions.s1.isRunning).toBe(false);
+  });
+
   it("keeps listeners subscribed and preserves exact streamed chunks across changing parent callbacks", async () => {
     vi.useFakeTimers();
     const store = createStreamingStore();

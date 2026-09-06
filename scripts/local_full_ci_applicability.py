@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# Standalone inspection must not generate cache files before Git discovery.
+sys.dont_write_bytecode = True
+
 from scripts.ci_path_classifier import (
     is_docs_or_release_asset,
     is_frontend_path,

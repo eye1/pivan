@@ -15,6 +15,12 @@ dist
 dist-ssr
 *.local
 
+# Generated Python bytecode only; other files in __pycache__ stay visible.
+*.pyc
+*.pyo
+!*.pyc/
+!*.pyo/
+
 # Editor directories and files
 .pivan-state-log/
 # Legacy state-log directory remains ignored during transition cleanup; do not generate it.
