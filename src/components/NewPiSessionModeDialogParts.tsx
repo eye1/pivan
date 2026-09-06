@@ -105,9 +105,7 @@ export function NewPiSessionModeOptions({
         />
         <span>
           <strong>{MODE_LABELS.resume}</strong>
-          <small>
-            Choose a recent session here, then start clean and resume the selected history.
-          </small>
+          <small>Choose a recent session here, then start directly in its saved history.</small>
         </span>
       </label>
       <label className="new-pi-session-mode-option">
@@ -323,8 +321,8 @@ export function NewPiSessionResumeFields({
   return (
     <div className="new-pi-session-resume-fields">
       <p className="modal-help-text">
-        Select the historical Pi session to resume. The app starts one clean Pi session and switches
-        it directly to the selected path.
+        Select the historical Pi session to resume. The app starts directly in the selected session
+        file and restores its saved state.
       </p>
       <div className="new-pi-session-resume-toolbar">
         <label className="modal-label" htmlFor="new-pi-session-resume-filter">

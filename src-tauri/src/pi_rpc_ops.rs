@@ -278,6 +278,7 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) stdin: ChildStdin,
     pub(crate) child_pid: u32,
     pub(crate) shell_context_path: Option<PathBuf>,
+    pub(crate) task_created_channel: Option<Arc<Mutex<crate::task_created::Channel>>>,
 }
 
 impl Drop for PiRpcSessionHandle {
@@ -315,6 +316,19 @@ impl PiRpcSessionHandle {
         let val: JsonValue =
             serde_json::from_str(json).map_err(|e| format!("Invalid JSON: {e}"))?;
         let cmd_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        if matches!(
+            cmd_type,
+            "new_session"
+                | "clone"
+                | "switch_session"
+                | "resume_session"
+                | "fork"
+                | "session_branch"
+        ) {
+            if let Some(channel) = &self.task_created_channel {
+                channel.lock().map_err(|e| e.to_string())?.invalidate();
+            }
+        }
 
         match cmd_type {
             // Direct RPC equivalents — forward unchanged
@@ -1376,8 +1390,31 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
 
     let guard_path = materialize_pivan_tool_boundary_guard()?;
 
+    let harness_runtime_root = std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/usr/local/share/pivan-harness/runtime"));
+    let task_created_channel = if session_file_path.is_some()
+        || crate::task_created::producer_supports_receipts(&harness_runtime_root)
+    {
+        crate::task_created::Channel::provision(
+            &pivan_app_support_root().join("task-created-receipts"),
+            &default_session_dir_for_cwd(&workspace_root)?,
+            &workspace_root,
+            session_id,
+            session_file_path,
+        )?
+    } else {
+        None
+    };
+    let retained_session_path = task_created_channel
+        .as_ref()
+        .map(|c| c.session_path.to_string_lossy().into_owned());
     let mut command_args: Vec<String> = Vec::new();
-    if let Some(path) = session_file_path.filter(|path| !path.trim().is_empty()) {
+    if let Some(path) = retained_session_path
+        .as_deref()
+        .or(session_file_path)
+        .filter(|path| !path.trim().is_empty())
+    {
         command_args.push("--session".to_string());
         command_args.push(path.to_string());
     }
@@ -1411,6 +1448,12 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         .stderr(Stdio::piped())
         .current_dir(&workspace_root);
 
+    if let Some(channel) = &task_created_channel {
+        command.env("PIVAN_TASK_CREATED_CHANNEL", &channel.directory);
+    } else {
+        command.env_remove("PIVAN_TASK_CREATED_CHANNEL");
+    }
+
     // RPC-mode sessions emit all cockpit facts through internal Tauri events;
     // no embedded-terminal HTTP event-ingestion environment is injected.
 
@@ -1421,10 +1464,14 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         session_prompt,
         child,
         app_handle,
-        state,
+        state.clone(),
         numeric_id,
         Some(shell_context_path),
     )?;
+    if let Some(handle) = state.lock().map_err(|e| e.to_string())?.get_mut(session_id) {
+        handle.task_created_channel =
+            task_created_channel.map(|channel| Arc::new(Mutex::new(channel)));
+    }
     Ok(())
 }
 
@@ -2868,7 +2915,13 @@ fn run_event_loop<R: Runtime>(
     let stderr = child.stderr.take().ok_or("Failed to capture pi stderr")?;
 
     let child_pid = child.id();
-    register_session_handle(session_id, &state, stdin, child_pid, shell_context_path)?;
+    if let Err(error) =
+        register_session_handle(session_id, &state, stdin, child_pid, shell_context_path)
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error);
+    }
 
     let sid = session_id.to_string();
     let emitter = EventLoopEmitter::new(app_handle, sid.clone(), numeric_id);
@@ -3487,12 +3540,16 @@ fn register_session_handle(
     let mut sessions = state
         .lock()
         .map_err(|error| format!("Lock error: {error}"))?;
+    if sessions.contains_key(session_id) {
+        return Err(format!("RPC session {session_id} is already registered"));
+    }
     sessions.insert(
         session_id.to_string(),
         PiRpcSessionHandle {
             stdin,
             child_pid,
             shell_context_path,
+            task_created_channel: None,
         },
     );
     Ok(())
@@ -3706,6 +3763,7 @@ mod tests {
                 stdin,
                 child_pid: child.id(),
                 shell_context_path: None,
+                task_created_channel: None,
             };
             f(&mut handle)
         };
@@ -5191,6 +5249,7 @@ mod tests {
                 stdin,
                 child_pid: child.id(),
                 shell_context_path: None,
+                task_created_channel: None,
             };
             assert!(handle
                 .send_raw("not json")

@@ -3,6 +3,7 @@ import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import {
   processGuidedTaskCreationEvidence,
+  reconcileTaskCreatedReceipts,
   processPiRpcFileEdited,
   processTaskActivatedForLivePiRpcSession,
   refreshCockpitContentForTouchedFiles,
@@ -40,6 +41,16 @@ vi.mock("../services/workspace", () => ({
   readWorkspaceAssetDataUrl: (path: string) => mockReadAssetDataUrl(path),
 }));
 
+vi.mock("../services/taskCreated", () => ({
+  taskCreatedSnapshot: vi.fn().mockResolvedValue({
+    capable: false,
+    origin: null,
+    acknowledgedSequence: 0,
+    receipts: [],
+    diagnostics: [],
+  }),
+}));
+
 vi.mock("../services/piRpc", () => ({
   piRpcSendRawAndWaitForResponsePayload: (
     sessionId: string,
@@ -50,6 +61,10 @@ vi.mock("../services/piRpc", () => ({
   piRpcUpdateSessionShellContext: (sessionId: string, context: unknown) =>
     mockUpdateShellContext(sessionId, context),
 }));
+
+import { taskCreationDeliveryRecorded } from "../store/slices/sessionsSlice";
+import { taskCreatedSnapshot, type TaskCreatedReceipt } from "../services/taskCreated";
+import receiptFixture from "../../tools/pivan-harness/tests/fixtures/task-created-v1.json";
 
 const TASK_PATH = "/ws/epics/E0001-test-epic/T001-test-task";
 const OTHER_TASK_PATH = "/ws/epics/E0001-test-epic/T002-other-task";
@@ -85,6 +100,150 @@ const WS = makeWorkspaceSummary({
       ],
     },
   ],
+});
+
+const RECEIPT = receiptFixture as TaskCreatedReceipt;
+function processTaskCreatedReceipt(payload: {
+  sessionId: number;
+  rpcSessionId: string;
+  receipt: TaskCreatedReceipt;
+  acknowledgedSequence?: number;
+}) {
+  vi.mocked(taskCreatedSnapshot).mockResolvedValueOnce({
+    capable: true,
+    origin: payload.receipt.origin,
+    acknowledgedSequence: payload.acknowledgedSequence ?? 0,
+    receipts: [payload.receipt],
+    diagnostics: [],
+  });
+  return reconcileTaskCreatedReceipts(payload);
+}
+
+describe("explicit task-created delivery", () => {
+  function setup() {
+    const store = createHarnessStore();
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: {
+        cockpitSessionId: 2,
+        rpcSessionId: "guided-create-task-current",
+        label: "Create task",
+      },
+    });
+    store.dispatch(
+      taskCreationDeliveryRecorded({
+        rpcSessionId: "guided-create-task-current",
+        delivery: { capable: true, status: "awaiting-publication" },
+      }),
+    );
+    mockScan.mockResolvedValue(WS);
+    mockReadFile.mockResolvedValue("final artifact");
+    mockUpdateShellContext.mockResolvedValue(undefined);
+    mockStatsResponse.mockResolvedValue({ data: {} });
+    return store;
+  }
+  const payload = { sessionId: 2, rpcSessionId: "guided-create-task-current", receipt: RECEIPT };
+  it("assigns without any tool metadata, refreshes artifacts, and preserves UI and other sessions", async () => {
+    const store = setup();
+    const ui = store.getState().uiPrefs;
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(store.getState().sessions.byId[2].taskPath).toBe(OTHER_TASK_PATH);
+    expect(store.getState().sessions.byId[2].cockpitChecklistContent).toBe("final artifact");
+    expect(store.getState().sessions.byId[1]).toBeUndefined();
+    expect(store.getState().uiPrefs).toEqual(ui);
+    const calls = mockStatsResponse.mock.calls.length;
+    expect(calls).toBeGreaterThan(0);
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(mockStatsResponse.mock.calls.length).toBe(calls);
+  });
+  it("retries delayed workspace visibility and does not replay over a task switch", async () => {
+    const store = setup();
+    mockScan.mockResolvedValueOnce(makeWorkspaceSummary({ root: "/ws", epics: [] }));
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(store.getState().sessions.byId[2]?.taskPath).toBeFalsy();
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(store.getState().sessions.byId[2].taskPath).toBe(OTHER_TASK_PATH);
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 2, taskPath: TASK_PATH },
+    });
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(store.getState().sessions.byId[2].taskPath).toBe(TASK_PATH);
+  });
+  it("rehydrates acknowledged native receipts without recording planning cost again", async () => {
+    const store = setup();
+    const calls = mockStatsResponse.mock.calls.length;
+    await store
+      .dispatch(processTaskCreatedReceipt({ ...payload, acknowledgedSequence: 1 }))
+      .unwrap();
+    expect(store.getState().sessions.byId[2].taskPath).toBe(OTHER_TASK_PATH);
+    expect(store.getState().sessions.byId[2].cockpitChecklistContent).toBe("final artifact");
+    expect(mockStatsResponse.mock.calls.length).toBe(calls);
+  });
+  it("allows explicit same-session activation and prevents replay from undoing it", async () => {
+    const store = setup();
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    await store
+      .dispatch(processTaskActivatedForLivePiRpcSession({ sessionId: 2, taskPath: TASK_PATH }))
+      .unwrap();
+    expect(store.getState().sessions.byId[2].taskPath).toBe(TASK_PATH);
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(store.getState().sessions.byId[2].taskPath).toBe(TASK_PATH);
+  });
+  it("reports exhausted visibility recovery once with no assignment", async () => {
+    const store = setup();
+    mockScan.mockResolvedValue(makeWorkspaceSummary({ root: "/ws", epics: [] }));
+    for (let attempt = 0; attempt < 31; attempt++)
+      await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(store.getState().sessions.byId[2]?.taskPath).toBeFalsy();
+    expect(store.getState().sessions.taskCreationByRpcId?.[payload.rpcSessionId]?.status).toBe(
+      "recovery-exhausted",
+    );
+    expect(store.getState().sessions.taskCreationByRpcId?.[payload.rpcSessionId]?.attempts).toBe(
+      30,
+    );
+  });
+  it("a later publication supersedes the prior created task", async () => {
+    const store = setup();
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    await store
+      .dispatch(
+        processTaskCreatedReceipt({
+          ...payload,
+          receipt: {
+            ...RECEIPT,
+            sequence: 2,
+            eventId: "b".repeat(40),
+            commit: "b".repeat(40),
+            taskId: "T001",
+            taskPath: "epics/E0001-test-epic/T001-test-task",
+          },
+        }),
+      )
+      .unwrap();
+    expect(store.getState().sessions.byId[2].taskPath).toBe(TASK_PATH);
+  });
+  it("rejects foreign workspace and changed mapping during refresh", async () => {
+    const store = setup();
+    await store
+      .dispatch(
+        processTaskCreatedReceipt({
+          ...payload,
+          receipt: { ...RECEIPT, workspaceRoot: "/foreign" },
+        }),
+      )
+      .unwrap();
+    expect(store.getState().sessions.byId[2]?.taskPath).toBeFalsy();
+    mockScan.mockImplementationOnce(async () => {
+      store.dispatch({
+        type: "harness/piRpcSessionRegistered",
+        payload: { cockpitSessionId: 2, rpcSessionId: "other" },
+      });
+      return WS;
+    });
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(store.getState().sessions.byId[2]?.taskPath).toBeFalsy();
+  });
 });
 
 function createHarnessStore() {

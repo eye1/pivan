@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "type": "task-created",
+  "eventId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "origin": "origin-test",
+  "workspaceRoot": "/ws",
+  "taskPath": "epics/E0001-test-epic/T002-other-task",
+  "taskId": "T002",
+  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "sequence": 1,
+  "publishedAt": 1
+}
