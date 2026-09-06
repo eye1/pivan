@@ -58,6 +58,8 @@ PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 
 Feature worktrees get isolated Vite/bridge ports and a unique dev app id. Use the bridge port printed by `launch-dev.sh`, or set all ports explicitly as shown in the quick path.
 
+`launch-dev.sh` runs the existing `npm run bundled-pi:prepare` prerequisite before detaching Tauri. A fresh checkout installs the pinned Pi bundle; a warm checkout verifies and reuses it. Preparation errors return nonzero directly to the caller without printing a launch-success message or falling back to system Pi. After preparation succeeds, `wait-health` is still required to verify actual app readiness. If a later Pi session start is rejected, its tab retains the original startup diagnostic in an error state instead of staying Connecting; close it and open a new session after correcting the reported prerequisite.
+
 Use `wait-health` immediately after launch. It waits for `/health` and for the frontend bridge handler to complete a safe `get-state`; this avoids the startup window where Rust is listening but the UI has not subscribed yet.
 
 ### Production build
