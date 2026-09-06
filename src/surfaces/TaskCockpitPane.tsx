@@ -90,6 +90,7 @@ import {
 import { TaskCockpitDiffTab } from "../components/cockpit/TaskCockpitDiffTab";
 import { TaskCockpitGitStateTab } from "../components/cockpit/TaskCockpitGitStateTab";
 import { TaskCockpitHeader, TaskCockpitTabs } from "../components/cockpit/TaskCockpitShell";
+import { countFrictionEntries } from "../parsers/friction-parser";
 import {
   makeTaskArtifactTab,
   resolveActiveCockpitTab,
@@ -148,6 +149,10 @@ export function TaskCockpitPane() {
   const cockpitFriction = useAppSelector(selectCockpitFriction);
   const frictionPath = cockpitFriction.path;
   const frictionContent = cockpitFriction.content;
+  const frictionEntryCount = useMemo(
+    () => countFrictionEntries(frictionContent),
+    [frictionContent],
+  );
 
   const cockpitPlan = useAppSelector(selectCockpitPlan);
   const planPath = cockpitPlan.path;
@@ -600,6 +605,7 @@ export function TaskCockpitPane() {
       <TaskCockpitTabs
         activeTab={activeCockpitTab}
         hasReadableTechSpec={hasReadableTechSpec}
+        frictionBadgeCount={frictionEntryCount}
         diffBadgeCount={diffEditCount}
         gitBadgeCount={taskGitStateView.changedFileCount}
         onSelectTab={(tabId) => dispatch(cockpitRailPanelSet(tabId))}
