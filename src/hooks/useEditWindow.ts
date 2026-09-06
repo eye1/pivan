@@ -47,10 +47,9 @@ export function useEditWindow(
     if (identityChanged || wasNewest || selectionInvalid) setInternalSelectedIdx(newestIndex);
     if (
       identityChanged ||
-      internalWindowStart >= Math.max(0, previous.count - DIFF_EDIT_WINDOW_SIZE)
+      internalWindowStart >= Math.max(0, previous.count - DIFF_EDIT_WINDOW_SIZE) ||
+      internalWindowStart > newestWindow
     ) {
-      setInternalWindowStart(newestWindow);
-    } else if (internalWindowStart > newestWindow) {
       setInternalWindowStart(newestWindow);
     }
     setPrevious({ count: edits.length, identity: options.identity, allowTotal });
