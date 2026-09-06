@@ -35,7 +35,10 @@ export function CockpitDiffPane({
     setSelectedEditIdx,
     windowStart,
     setWindowStart,
-  } = useEditWindow(edits, undefined, undefined, { allowTotal: canShowTotalDiff });
+  } = useEditWindow(edits, undefined, undefined, {
+    allowTotal: canShowTotalDiff,
+    identity: selectedFile?.path,
+  });
 
   const selectedEdit: EditRecord | undefined =
     selectedEditIdx === "total"

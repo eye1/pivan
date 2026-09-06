@@ -134,6 +134,97 @@ describe("gitThunks", () => {
     expect(store.getState().git.diffNotice).toBeNull();
   });
 
+  it("retains content and notice during revalidation and commits changed HEAD/working data atomically", async () => {
+    const store = createStore();
+    mockReadGitHeadFile.mockResolvedValue(null);
+    mockReadGitWorkingTreeFile.mockResolvedValue("new file");
+    await store.dispatch(loadDiff({ path: "/a.ts" }));
+    let resolve!: (value: string) => void;
+    mockReadGitHeadFile.mockResolvedValue("committed file");
+    mockReadGitWorkingTreeFile.mockReturnValue(
+      new Promise<string>((r) => {
+        resolve = r;
+      }),
+    );
+    const pending = store.dispatch(loadDiff({ path: "/a.ts" }));
+    expect(store.getState().git).toMatchObject({
+      isLoadingDiff: true,
+      diffOriginalContent: "",
+      diffModifiedContent: "new file",
+      diffNotice: "New file — no HEAD version yet.",
+    });
+    const snapshots: unknown[] = [];
+    const unsubscribe = store.subscribe(() => snapshots.push(store.getState().git));
+    resolve("updated file");
+    await pending;
+    unsubscribe();
+    expect(store.getState().git).toMatchObject({
+      isLoadingDiff: false,
+      diffOriginalContent: "committed file",
+      diffModifiedContent: "updated file",
+      diffNotice: null,
+    });
+    for (const snapshot of snapshots)
+      expect(snapshot).not.toMatchObject({
+        diffModifiedContent: "updated file",
+        diffNotice: "New file — no HEAD version yet.",
+      });
+  });
+
+  it.each([false, true])(
+    "ignores superseded same-path results including deletion notices (reject=%s)",
+    async (rejectOld) => {
+      const store = createStore();
+      let resolve!: (value: string) => void;
+      let reject!: (error: Error) => void;
+      mockReadGitHeadFile.mockResolvedValue("head");
+      mockReadGitWorkingTreeFile.mockReturnValueOnce(
+        new Promise<string>((yes, no) => {
+          resolve = yes;
+          reject = no;
+        }),
+      );
+      const old = store.dispatch(loadDiff({ path: "/a.ts" }));
+      mockReadGitWorkingTreeFile.mockResolvedValue("latest");
+      await store.dispatch(loadDiff({ path: "/a.ts" }));
+      const latest = store.getState().git;
+      if (rejectOld) reject(new Error("missing"));
+      else resolve("stale");
+      await old;
+      expect(store.getState().git).toBe(latest);
+    },
+  );
+
+  it("clears cross-path data and rejects A→B→A late completions", async () => {
+    const store = createStore();
+    mockReadGitHeadFile.mockResolvedValue("head");
+    mockReadGitWorkingTreeFile.mockResolvedValue("a loaded");
+    await store.dispatch(loadDiff({ path: "/a.ts" }));
+    let resolve!: (value: string) => void;
+    mockReadGitWorkingTreeFile.mockReturnValueOnce(
+      new Promise<string>((r) => {
+        resolve = r;
+      }),
+    );
+    const pending = store.dispatch(loadDiff({ path: "/b.ts" }));
+    expect(store.getState().git).toMatchObject({
+      selectedDiffPath: "/b.ts",
+      isLoadingDiff: true,
+      diffOriginalContent: null,
+      diffModifiedContent: null,
+      diffNotice: null,
+    });
+    mockReadGitWorkingTreeFile.mockResolvedValue("a latest");
+    await store.dispatch(loadDiff({ path: "/a.ts" }));
+    resolve("b late");
+    await pending;
+    expect(store.getState().git).toMatchObject({
+      selectedDiffPath: "/a.ts",
+      diffModifiedContent: "a latest",
+      isLoadingDiff: false,
+    });
+  });
+
   it("loadDiff preserves new-file content and notice", async () => {
     mockReadGitHeadFile.mockResolvedValue(null);
     mockReadGitWorkingTreeFile.mockResolvedValue("new\n");

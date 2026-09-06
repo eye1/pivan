@@ -544,6 +544,7 @@ export function TaskCockpitPane() {
       case "diff":
         return (
           <TaskCockpitDiffTab
+            key={liveCockpitSessionId}
             files={cockpitSessionFiles}
             defaultFiles={defaultCockpitSessionFiles}
             filesIncludingHarness={cockpitSessionFilesIncludingHarness}
