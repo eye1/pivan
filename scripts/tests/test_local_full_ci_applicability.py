@@ -136,7 +136,8 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
                 "BASH_ENV", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
             }
         }
-        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        # Nested shell profiles must not share the outer local CI decision file.
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", TMPDIR=str(self.tmp))
         source = Path(__file__).resolve().parents[2]
         for name in (
             ".gitignore", "scripts/local-full-ci.sh",
