@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { selectMemoryDisplay } from "../lib/memoryDisplay";
 import { memorySparklinePoints } from "../lib/memorySparkline";
 import {
   MEMORY_TREND_CONSTANTS,
@@ -6,50 +7,10 @@ import {
   emptyMemoryTrendState,
   formatMemoryKb,
   recordMemoryObservation,
-  type MemoryTrendResult,
   type MemoryTrendState,
 } from "../lib/memoryTrend";
 import { getMemorySnapshot, type MemorySnapshot } from "../services/workspace";
 import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
-
-function primaryFootprintStatus(snapshot: MemorySnapshot): string {
-  return snapshot.primaryFootprintStatus ?? snapshot.footprintStatus;
-}
-
-function primaryFootprintKb(snapshot: MemorySnapshot): number | null {
-  if (primaryFootprintStatus(snapshot) !== "available") return null;
-  const appKb = snapshot.appFootprintKb ?? 0;
-  const frontendKb = snapshot.webContentFootprint.totalKb;
-  const totalKb = appKb + frontendKb;
-  return totalKb > 0 ? totalKb : null;
-}
-
-function hasPrimaryFootprint(snapshot: MemorySnapshot): boolean {
-  return primaryFootprintKb(snapshot) !== null;
-}
-
-function accessibleLabel(snapshot: MemorySnapshot, trend: MemoryTrendResult): string {
-  const primaryKb = primaryFootprintKb(snapshot);
-  if (primaryKb === null) {
-    return "Memory unknown, physical footprint unavailable; trend signal disabled.";
-  }
-  const meaning = {
-    neutral: "no sustained growth signal",
-    amber: "sustained growth",
-    red: "strong sustained growth",
-  }[trend.level];
-  return `Memory ${formatMemoryKb(primaryKb)}, backend plus frontend physical footprint, trend ${trend.level}: ${meaning}.`;
-}
-
-function indicatorState(
-  snapshot: MemorySnapshot | null,
-  trend: MemoryTrendResult,
-  failed: boolean,
-) {
-  if (!snapshot) return failed ? "unknown" : "loading";
-  if (!hasPrimaryFootprint(snapshot)) return "unknown";
-  return trend.level;
-}
 
 export function MemoryIndicator() {
   const [snapshot, setSnapshot] = useState<MemorySnapshot | null>(null);
@@ -61,56 +22,78 @@ export function MemoryIndicator() {
     let cancelled = false;
     let timer: number | null = null;
 
-    const refresh = () => {
-      void getMemorySnapshot()
-        .then((next) => {
-          if (cancelled) return;
-          const primaryKb = primaryFootprintKb(next);
-          const observedAtMs = Date.now();
-          setTrendState((previous) =>
-            recordMemoryObservation(previous, {
-              metric: primaryKb !== null ? "footprint" : "rss",
-              valueKb: primaryKb ?? next.totalRssKb,
-              observedAtMs,
-              sourceAgeMs: primaryKb !== null ? next.footprintAgeMs : null,
-            }),
-          );
-          setSnapshot(next);
-          setFailed(false);
-        })
-        .catch(() => {
-          if (!cancelled) setFailed(true);
-        });
+    const refresh = async () => {
+      try {
+        const next = await getMemorySnapshot();
+        if (cancelled) return;
+        const display = selectMemoryDisplay(next);
+        setTrendState((previous) =>
+          recordMemoryObservation(previous, {
+            metric: display?.metric ?? "rss",
+            valueKb: display?.totalKb,
+            observedAtMs: Date.now(),
+            sourceAgeMs: display?.metric === "footprint" ? next.footprintAgeMs : null,
+          }),
+        );
+        setSnapshot(next);
+        setFailed(false);
+      } catch {
+        if (cancelled) return;
+        // An old snapshot cannot supply a current footprint or fresh RSS fallback.
+        setSnapshot(null);
+        setTrendState(emptyMemoryTrendState());
+        setFailed(true);
+      } finally {
+        // Schedule after completion: slow primary/helper collection cannot pile up polls.
+        if (!cancelled) timer = window.setTimeout(refresh, MEMORY_TREND_CONSTANTS.pollMs);
+      }
     };
 
-    refresh();
-    timer = window.setInterval(refresh, MEMORY_TREND_CONSTANTS.pollMs);
+    void refresh();
     return () => {
       cancelled = true;
-      if (timer !== null) window.clearInterval(timer);
+      if (timer !== null) window.clearTimeout(timer);
     };
   }, []);
 
-  const state = indicatorState(snapshot, trend, failed);
-  const available = snapshot && hasPrimaryFootprint(snapshot);
-  const backend = available ? formatMemoryKb(snapshot.appFootprintKb) : "—";
-  const frontend = available ? formatMemoryKb(snapshot.webContentFootprint.totalKb) : "—";
-  const title = `Backend ${backend}\nFrontend ${frontend}`;
+  const display = snapshot ? selectMemoryDisplay(snapshot) : null;
+  const loading = !snapshot && !failed;
+  const state = display
+    ? display.metric === "rss"
+      ? "rss"
+      : trend.level
+    : loading
+      ? "loading"
+      : "unknown";
+  const backend = display
+    ? display.backendKb === 0
+      ? "0M"
+      : formatMemoryKb(display.backendKb)
+    : "—";
+  const frontend = display
+    ? display.frontendKb === 0
+      ? "0M"
+      : formatMemoryKb(display.frontendKb)
+    : "—";
+  const metricText =
+    display?.metric === "footprint"
+      ? "Physical footprint"
+      : display?.metric === "rss"
+        ? "RSS fallback — physical footprint unavailable; shared pages may be counted more than once."
+        : loading
+          ? "Loading memory snapshot"
+          : "Memory unknown; snapshot or measurements unavailable";
+  const trendText =
+    display?.metric === "footprint"
+      ? `Footprint trend: ${trend.level}. ${trend.reason}`
+      : "No current footprint history; trend signal disabled.";
+  const title = `${metricText}\nBackend ${backend}\nFrontend ${frontend}\n${trendText}`;
   const points = memorySparklinePoints(trendState.samples);
   const latest = points[points.length - 1];
-  const label = snapshot
-    ? accessibleLabel(snapshot, trend)
-    : failed
-      ? "Memory unknown; snapshot unavailable"
-      : "Loading memory snapshot";
-  const compactPrimaryKb = snapshot ? primaryFootprintKb(snapshot) : null;
-  const value = snapshot
-    ? compactPrimaryKb === null
-      ? "?"
-      : formatMemoryKb(compactPrimaryKb)
-    : failed
-      ? "?"
-      : "—";
+  const value = display ? formatMemoryKb(display.totalKb) : loading ? "—" : "?";
+  const label = display
+    ? `Memory ${value}, backend plus frontend ${metricText.toLowerCase()}. ${trendText}`
+    : metricText;
 
   return (
     <CopyableStatusTooltip
@@ -118,15 +101,34 @@ export function MemoryIndicator() {
       copyLabel="Copy values"
       surfaceClassName="memory-details-surface"
       content={
-        <span className="memory-breakdown">
-          <span className="memory-metric memory-metric--backend">
-            <span className="memory-metric-label">Backend</span>
-            <strong className="memory-metric-value">{backend}</strong>
+        <span className="memory-details">
+          <span className="memory-details-caption">{metricText}</span>
+          <span className="memory-breakdown">
+            <span className="memory-metric memory-metric--backend">
+              <span className="memory-metric-label">Backend</span>
+              <strong className="memory-metric-value">{backend}</strong>
+            </span>
+            <span className="memory-metric memory-metric--frontend">
+              <span className="memory-metric-label">Frontend</span>
+              <strong className="memory-metric-value">{frontend}</strong>
+            </span>
           </span>
-          <span className="memory-metric memory-metric--frontend">
-            <span className="memory-metric-label">Frontend</span>
-            <strong className="memory-metric-value">{frontend}</strong>
-          </span>
+          <svg
+            className={`memory-sparkline ${
+              { neutral: "", amber: "memory-sparkline--amber", red: "memory-sparkline--red" }[
+                trend.level
+              ]
+            }`}
+            viewBox="0 0 42 20"
+            aria-hidden="true"
+            focusable="false"
+          >
+            {points.length > 1 && (
+              <polyline points={points.map(({ x, y }) => `${x},${y}`).join(" ")} />
+            )}
+            {latest && <circle cx={latest.x} cy={latest.y} r="1.8" />}
+          </svg>
+          <span className="memory-details-caption">{trendText}</span>
         </span>
       }
     >
@@ -136,13 +138,8 @@ export function MemoryIndicator() {
         aria-label={label}
         aria-live="polite"
       >
-        <svg className="memory-sparkline" viewBox="0 0 42 20" aria-hidden="true" focusable="false">
-          {points.length > 1 && (
-            <polyline points={points.map(({ x, y }) => `${x},${y}`).join(" ")} />
-          )}
-          {latest && <circle cx={latest.x} cy={latest.y} r="1.8" />}
-        </svg>
         {value}
+        {display?.metric === "rss" && <span className="memory-rss-label">RSS</span>}
       </span>
     </CopyableStatusTooltip>
   );
