@@ -6,17 +6,22 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const roots: string[] = [];
-function fixture() {
-  const root = mkdtempSync(resolve(tmpdir(), "pivan dev launcher "));
+function fixture(useAlias = false) {
+  const root = realpathSync(mkdtempSync(resolve(tmpdir(), "pivan dev launcher ")));
   roots.push(root);
+  const alias = resolve(root, "checkout alias with spaces");
+  symlinkSync(root, alias, "dir");
+  const checkout = useAlias ? alias : root;
   for (const dir of ["scripts", "bin", "src-tauri/bundled-pi-cli", "home"]) {
     mkdirSync(resolve(root, dir), { recursive: true });
   }
@@ -28,9 +33,9 @@ function fixture() {
   ]) {
     copyFileSync(resolve(path), resolve(root, path));
   }
-  const manifest = JSON.parse(
-    readFileSync(resolve(root, "src-tauri/bundled-pi-cli/package.json"), "utf8"),
-  );
+  const bundle = resolve(root, "src-tauri/bundled-pi-cli");
+  const cli = resolve(bundle, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
+  const manifest = JSON.parse(readFileSync(resolve(bundle, "package.json"), "utf8"));
   const version = manifest.dependencies["@earendil-works/pi-coding-agent"];
   function executable(name: string, body: string) {
     const path = resolve(root, "bin", name);
@@ -43,27 +48,40 @@ function fixture() {
 if [ "$1 $2" = "run bundled-pi:prepare" ]; then
   exec /bin/bash scripts/prepare-bundled-pi-cli.sh
 fi
-if [ "$1" = install ]; then
-  echo install >> "$TEST_ROOT/installs"
+if [ "$1" = install ] || [ "$1" = ci ]; then
+  printf '%s\\n' "$@" > "$TEST_ROOT/npm-args"
+  printf '%s\\n' "$PWD" > "$TEST_ROOT/npm-cwd"
+  [ "$PWD" = "$TEST_ROOT/src-tauri/bundled-pi-cli" ] || exit 98
+  [ "$3" = "$PWD" ] || exit 97
+  echo "$1" >> "$TEST_ROOT/installs"
   if [ -n "$TEST_PREP_ERROR" ]; then
     echo "$TEST_PREP_ERROR" >&2
     exit 42
   fi
-  mkdir -p "$3/node_modules/@earendil-works/pi-coding-agent/dist/bundle"
-  touch "$3/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+  if [ "$TEST_SKIP_CLI" != 1 ]; then
+    mkdir -p "$3/node_modules/@earendil-works/pi-coding-agent/dist/bundle"
+    printf '%s\\n' "$TEST_INSTALL_VERSION" > "$3/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+  fi
+  if [ "$1" = install ]; then
+    echo '{}' > "$3/package-lock.json"
+  fi
   exit 0
 fi
 exit 99`,
   );
-  executable("node", `echo '${version}'`);
+  executable("node", `head -n 1 "$1"`);
   executable("npx", `printf '%s\\n' "$@" > "$TEST_ROOT/launched"`);
   const env = {
     ...process.env,
     PATH: `${resolve(root, "bin")}:${process.env.PATH}`,
     HOME: resolve(root, "home"),
     TMPDIR: root,
+    BASH_ENV: "",
+    PWD: checkout,
     TEST_ROOT: root,
     TEST_PREP_ERROR: "",
+    TEST_INSTALL_VERSION: version,
+    TEST_SKIP_CLI: "",
     PIVAN_WORKSPACE_ROOT: root,
     PIVAN_PRIMARY_REPO_PATH: root,
     PIVAN_DEV_INSTANCE_ID: "t865",
@@ -71,25 +89,32 @@ exit 99`,
     PIVAN_DEV_HMR_PORT: "15866",
     PIVAN_DEV_BRIDGE_PORT: "18865",
   };
-  const launch = (extra = {}) =>
-    spawnSync("/bin/bash", [resolve(root, "launch-dev.sh")], {
-      cwd: root,
+  const run = (script: string, extra = {}) =>
+    spawnSync("/bin/bash", [resolve(checkout, script)], {
+      cwd: checkout,
       env: { ...env, ...extra },
       encoding: "utf8",
     });
-  return { root, launch };
+  const launch = (extra = {}) => run("launch-dev.sh", extra);
+  const prepare = (extra = {}) => run("scripts/prepare-bundled-pi-cli.sh", extra);
+  const inputs = () =>
+    ["package.json", "package-lock.json"].map((name) =>
+      readFileSync(resolve(bundle, name), "utf8"),
+    );
+  return { root, bundle, cli, version, launch, prepare, inputs };
 }
 
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
 
-describe("isolated dev launcher", () => {
+describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
   it("prepares an absent bundle before launch and reuses the verified warm bundle", async () => {
-    const { root, launch } = fixture();
+    const { root, launch, inputs } = fixture(useAlias);
+    const before = inputs();
     const result = launch();
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("Bundled Pi CLI ready:");
     await vi.waitFor(() => expect(existsSync(resolve(root, "launched"))).toBe(true));
-    expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("install\n");
+    expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
     const config = JSON.parse(readFileSync(resolve(root, "pivan-tauri-dev-t865.json"), "utf8"));
     expect(config.identifier).toBe("com.pivan.app.dev.t865");
     expect(config.build).toEqual({
@@ -101,15 +126,79 @@ describe("isolated dev launcher", () => {
     expect(warm.status, warm.stderr).toBe(0);
     expect(warm.stdout).toContain("already prepared");
     await vi.waitFor(() => expect(existsSync(resolve(root, "launched"))).toBe(true));
-    expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("install\n");
+    expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
+    expect(inputs()).toEqual(before);
   });
 
   it("returns the original preparation failure without launching Tauri or claiming success", () => {
-    const { root, launch } = fixture();
+    const { root, launch } = fixture(useAlias);
     const result = launch({ TEST_PREP_ERROR: "registry unavailable: original failure" });
     expect(result.status).toBe(42);
     expect(result.stderr).toContain("registry unavailable: original failure");
     expect(result.stdout).not.toContain("Pivan launching");
     expect(existsSync(resolve(root, "launched"))).toBe(false);
   });
+});
+
+describe.each([false, true])("shared bundled Pi preparation (alias=%s)", (useAlias) => {
+  it("uses physical npm cwd/prefix and immutable locked inputs for cold and warm preparation", () => {
+    const { root, bundle, prepare, inputs } = fixture(useAlias);
+    const before = inputs();
+    const cold = prepare();
+    expect(cold.status, cold.stderr).toBe(0);
+    expect(readFileSync(resolve(root, "npm-cwd"), "utf8")).toBe(`${bundle}\n`);
+    expect(readFileSync(resolve(root, "npm-args"), "utf8").trim().split("\n")).toEqual([
+      "ci",
+      "--prefix",
+      bundle,
+      "--omit=dev",
+      "--no-audit",
+      "--no-fund",
+    ]);
+    expect(inputs()).toEqual(before);
+    const warm = prepare();
+    expect(warm.status, warm.stderr).toBe(0);
+    expect(warm.stdout).toContain("already prepared");
+    expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
+    expect(inputs()).toEqual(before);
+  });
+
+  it("repairs a wrong existing runtime using the pinned lock", () => {
+    const { root, cli, version, prepare, inputs } = fixture(useAlias);
+    const before = inputs();
+    mkdirSync(dirname(cli), { recursive: true });
+    writeFileSync(cli, "wrong-version\n");
+    const result = prepare();
+    expect(result.status, result.stderr).toBe(0);
+    expect(readFileSync(cli, "utf8")).toBe(`${version}\n`);
+    expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
+    expect(inputs()).toEqual(before);
+  });
+
+  it("retains missing-lock bootstrap installation", () => {
+    const { root, bundle, prepare } = fixture(useAlias);
+    rmSync(resolve(bundle, "package-lock.json"));
+    const result = prepare();
+    expect(result.status, result.stderr).toBe(0);
+    expect(existsSync(resolve(bundle, "package-lock.json"))).toBe(true);
+    expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("install\n");
+  });
+
+  it.each([
+    [{ TEST_SKIP_CLI: "1" }, "entrypoint missing after install"],
+    [{ TEST_INSTALL_VERSION: "wrong-version" }, "version mismatch"],
+  ])(
+    "rejects an invalid installed runtime without detaching the launcher: %j",
+    (extra, message) => {
+      const { root, launch, inputs } = fixture(useAlias);
+      const before = inputs();
+      const result = launch(extra);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(message);
+      expect(result.stdout).not.toContain("Bundled Pi CLI ready:");
+      expect(result.stdout).not.toContain("Pivan launching");
+      expect(existsSync(resolve(root, "launched"))).toBe(false);
+      expect(inputs()).toEqual(before);
+    },
+  );
 });
