@@ -107,7 +107,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                         PROBE_PYTHON=sys.executable, TMPDIR=str(self.root),
                         PIVAN_WORKSPACE_ROOT="sentinel", PIVAN_WORKTREE_ROOT="sentinel",
                         PIVAN_REPOSITORIES_ROOT="sentinel")
-        for command in ("dirname", "mktemp", "rm", "env", "tail", "cut", "grep", "head"):
+        for command in ("dirname", "mktemp", "rm", "env", "tail", "cut", "grep", "head", "chmod"):
             (self.bin / command).symlink_to(shutil.which(command))
         for folder, names in ((self.bin, ("python3", "cargo", "rustup", "npm", "npx")),
                               (self.selected, ("cargo", "rustc", "rustdoc"))):
@@ -129,6 +129,7 @@ class TestLocalCiToolchain(unittest.TestCase):
         else:
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(list(self.root.glob("pivan-udeps-preflight.*")), [])
+        self.assertEqual(list(self.root.glob("pivan-local-ci-python.*")), [])
         return result.stdout + result.stderr
 
     def commands(self):

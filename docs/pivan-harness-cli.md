@@ -37,6 +37,39 @@ runtime healthy. After runtime recovery, subsequent task-associated Bash calls l
 metadata/aliases without a Pi restart solely for source setup. Missing task metadata or aliases
 still omit source facts; multiple repositories still omit ambiguous defaults.
 
+## Installer-managed pytest
+
+The unified installer and support prerequisite PKG share the same helper and
+`scripts/pivan-python-requirements.txt`. Fresh installation and repair provision
+Python 3.12 with pytest 9.0.2 and its complete pinned dependency closure in a
+Pivan-owned venv. Updating these pins requires reviewing/testing the whole closure;
+provisioning uses binary wheels only, `--no-deps`, isolated pip configuration and
+no pip cache. Network access to PyPI is required only when repair is needed.
+No packages are installed into system Python, Homebrew's base or the user site.
+
+The stable Python wrapper selects a unique generation under
+`/usr/local/share/pivan-harness/python/environments/`. Repair verifies Python,
+venv isolation, pinned distributions and actual `-m pytest --version` before an
+atomic wrapper replacement. Generations are never relocated. Failed staging
+preserves the previous entrypoint; interrupted orphan generations are never
+selected. Old generations remain for in-flight callers (no automatic pruning).
+Unsafe directory ownership or group/world-writable runtime directories fail
+repair rather than silently making shared executable dependencies user-writable.
+
+A healthy repeat repair downloads nothing. A Python-only legacy shim, missing
+pytest, pin mismatch or a venv broken by Homebrew interpreter replacement triggers
+repair. `pivan_prereq_setup.sh --verify` and `--dry-run` do not install packages,
+write logs or bytecode, or repair state. Installer verification checks the full
+dependency contract; the app's existing Python readiness card remains a runtime
+version/launch check, not a pytest status UI. Repair failures identify the failed
+stage without printing package-index credentials.
+
+Pivan-launched local CI captures the managed interpreter before scrubbing session
+routing, then uses a scratch Python-only adapter for probes and nested tests.
+A stale managed runtime fails actionably, never via ambient fallback. Validation
+and readiness do not provision dependencies. Normal operators receive this change
+through a later released installer upgrade/repair, not an app-only rebuild.
+
 ## Canonical package layout
 
 - `tools/pivan-harness/cli.py` — standard-library dispatcher and diagnostics.

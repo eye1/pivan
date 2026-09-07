@@ -95,12 +95,44 @@ class TestLocalCiEnvironment(unittest.TestCase):
                     self.assertTrue(self.commands())
                     (self.root / "commands.jsonl").unlink()
 
+    def test_managed_selection_defeats_old_ambient_python_and_preserves_nested_boundary(self):
+        managed = self.root / "managed Python"
+        self.executable(managed, '#!/bin/bash\nexec "$PROBE_PYTHON" "$0.py" python3 "$@"\n')
+        Path(str(managed) + ".py").write_text(fixtures.DRIVER)
+        self.executable(self.bin / "python3", '#!/bin/bash\necho ambient-old-python >&2\nexit 89\n')
+        output = self.run_ci(profile="harness", scenario="failing-pytest", success=False,
+                             PIVAN_HARNESS_PYTHON=str(managed))
+        self.assertNotIn("ambient-old-python", output)
+        self.assertIn("genuine pytest fixture failure", output)
+        probes = [c for c in self.commands() if c["args"][:2] == ["-m", "pytest"]]
+        self.assertEqual(len(probes), 2)
+        self.assertEqual(probes[0]["python"], probes[1]["python"])
+        self.assertTrue(all(not c["routing"] for c in self.commands()))
+
+    def test_missing_managed_path_never_falls_back(self):
+        output = self.run_ci(profile="full", success=False,
+                             PIVAN_HARNESS_PYTHON=str(self.root / "missing"))
+        self.assertIn("Managed Python is unavailable", output)
+        self.assertFalse((self.root / "commands.jsonl").exists())
+
+    def test_managed_missing_pytest_reports_installer_repair_and_exempt_skips_probe(self):
+        output = self.run_ci(profile="full", scenario="missing-pytest", success=False,
+                             PIVAN_HARNESS_PYTHON=str(self.bin / "python3"))
+        self.assertIn("Repair the installer-managed Python/pytest", output)
+        self.assertNotIn("pip install", output)
+        self.assert_no_heavy_work()
+        (self.root / "commands.jsonl").unlink()
+        self.run_ci(profile="exempt", scenario="missing-pytest",
+                    PIVAN_HARNESS_PYTHON=str(self.bin / "python3"))
+        self.assertFalse(any(c["args"][:2] == ["-m", "pytest"] for c in self.commands()))
+
     def test_healthy_probe_and_failing_suite_use_same_python_without_session_context(self):
         self.env.update(dict.fromkeys(ROUTING_KEYS, "stale context"))
         hook = self.root / "runner hook.sh"
         hook.write_text("export PIVAN_SOURCE_REPO_999_WORKTREE='reinjected'\n")
         output = self.run_ci(profile="harness", scenario="failing-pytest", success=False,
-                             BASH_ENV=str(hook), PIVAN_BUILD_SENTINEL="preserved")
+                             BASH_ENV=str(hook), PIVAN_BUILD_SENTINEL="preserved",
+                             PIVAN_HARNESS_PYTHON=str(self.bin / "python3"))
         commands = self.commands()
         probes = [c for c in commands if c["args"][:2] == ["-m", "pytest"]]
         self.assertEqual([c["args"][2:] for c in probes],

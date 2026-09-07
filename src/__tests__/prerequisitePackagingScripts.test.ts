@@ -59,6 +59,10 @@ function unifiedInstallerFixture() {
     '[[package]]\nname = "pivan"\nversion = "1.2.3"\n',
   );
   writeExecutable(resolve(root, "scripts/pivan_prereq_setup.sh"), "#!/bin/sh\nexit 0\n");
+  copyFileSync(
+    resolve(repoRoot, "scripts/pivan-python-requirements.txt"),
+    resolve(root, "scripts/pivan-python-requirements.txt"),
+  );
   writeExecutable(resolve(root, "tools/pivan-harness/cli.py"), "#!/usr/bin/env python3\n");
   writeExecutable(
     resolve(root, "tools/pivan-harness/check-launcher-collision.sh"),
@@ -160,7 +164,21 @@ exit 0
   mkdirSync(pythonBinDir, { recursive: true });
   writeExecutable(
     resolve(pythonBinDir, "python3.12"),
-    '#!/bin/sh\nif [ "$1" = "-c" ]; then exit 0; fi\necho Python 3.12.14\n',
+    `#!/bin/sh
+while [ "$1" = "-I" ] || [ "$1" = "-B" ]; do shift; done
+if [ "$1" = "-c" ]; then
+  case "$2" in
+    *"import os,"*) exec python3 "$@" ;;
+  esac
+  exit 0
+fi
+if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then
+  mkdir -p "$3/bin"
+  cp "$0" "$3/bin/python3"
+  exit 0
+fi
+echo Python 3.12.14
+`,
   );
   writeExecutable(resolve(dir, "node"), "#!/bin/sh\necho v22.22.0\n");
   writeExecutable(
@@ -264,8 +282,17 @@ describe("Pivan prerequisite packaging scripts", () => {
     const managedPython = resolve(tempRoot, "managed/python/bin/python3");
     const managedShim = readFileSync(managedPython, "utf8");
     expect(managedShim).toContain("exec '");
-    expect(managedShim).toContain('python3.12\' "$@"');
+    expect(managedShim).toContain("/environments/env.");
+    expect(managedShim).toContain('/bin/python3\' "$@"');
   }, 20_000);
+
+  it("packages the same pinned Python dependency manifest in both installer paths", () => {
+    for (const script of [packageScript, unifiedInstallerScript]) {
+      expect(readFileSync(script, "utf8")).toContain(
+        'cp scripts/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"',
+      );
+    }
+  });
 
   it("dry-runs the prerequisite PKG builder and setup helper", () => {
     const tools = fakeToolDir();

@@ -381,6 +381,8 @@ else
   cp -R "$STAGED_APP" "$APP_PAYLOAD_DIR/$APP_NAME"
 fi
 cp scripts/pivan_prereq_setup.sh "$INSTALL_DIR/pivan_prereq_setup.sh"
+cp scripts/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"
+chmod 0644 "$INSTALL_DIR/pivan-python-requirements.txt"
 chmod 0755 "$INSTALL_DIR/pivan_prereq_setup.sh"
 if [ ! -f "$HARNESS_SOURCE/cli.py" ] || [ ! -d "$HARNESS_SOURCE/runtime" ]; then
   echo "❌ Pivan harness package is incomplete: $HARNESS_SOURCE" >&2

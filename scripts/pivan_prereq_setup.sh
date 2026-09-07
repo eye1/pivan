@@ -13,6 +13,7 @@ DEFERRED_ACTIONS=0
 HARNESS_PYTHON_PATH="${PIVAN_MANAGED_HARNESS_PYTHON:-/usr/local/share/pivan-harness/python/bin/python3}"
 HARNESS_PYTHON_FORMULA="${PIVAN_HARNESS_PYTHON_FORMULA:-python@3.12}"
 HARNESS_PYTHON_BIN="${PIVAN_HARNESS_PYTHON_BIN:-python3.12}"
+PYTHON_REQUIREMENTS="$(cd "$(dirname "$0")" && pwd)/pivan-python-requirements.txt"
 
 usage() {
   cat <<'USAGE'
@@ -20,7 +21,7 @@ Usage: scripts/pivan_prereq_setup.sh [--dry-run|--verify|--install] [--log PATH]
 
 Modes:
   --dry-run   Print detection and the exact safe setup action matrix; make no changes.
-  --verify    Check Git, gh, Node/npm, Python 3, and Pi; exit non-zero if any are missing.
+  --verify    Check Git, gh, Node/npm, isolated Python 3.12/pytest, and optional Pi without writes.
   --install   Run the safe installer-level setup plan, logging installed/skipped/deferred actions.
 
 Safety contract:
@@ -78,14 +79,14 @@ fi
 log() {
   local message="$1"
   echo "$message"
-  if [ "$MODE" != "dry-run" ]; then
+  if [ "$MODE" = "install" ]; then
     mkdir -p "$(dirname "$LOG_PATH")" 2>/dev/null || true
     printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$message" >>"$LOG_PATH" 2>/dev/null || true
   fi
 }
 
 shell_quote() {
-  printf "'%s'" "$(printf "%s" "$1" | sed "s/'/'\\''/g")"
+  printf "'%s'" "$(printf "%s" "$1" | sed "s/'/'\\\\''/g")"
 }
 
 is_darwin() {
@@ -216,7 +217,7 @@ Pivan prerequisite setup action matrix:
   Git       detect `git --version`; if missing, launch Apple Command Line Tools via `xcode-select --install`.
   gh        detect `gh --version`; if missing and Homebrew exists, run `brew install gh`; auth stays manual (`gh auth login`).
   Node/npm  detect `node --version` and `npm --version`; if missing and Homebrew exists, run `brew install node`.
-  Python    install/verify Pivan-managed harness Python 3.12 at /usr/local/share/pivan-harness/python/bin/python3; when repair is needed and Homebrew exists, install python@3.12 and write the package-owned shim.
+  Python    install/verify isolated Pivan-managed Python 3.12 plus pinned pytest at /usr/local/share/pivan-harness/python/bin/python3; repair stages a private venv from Homebrew python@3.12 before switching the package-owned wrapper. Never installs into system, Homebrew base or user site packages.
   Pi        GUI RPC uses Pivan's bundled pinned Pi CLI by default; detect `pi --version` only for optional Terminal/system override convenience. System Pi is never installed by this setup; operators who need terminal Pi for development can install it manually.
   Secrets   never written; SSH keys, GitHub auth, Pi login/model/provider settings remain operator-owned.
 MATRIX
@@ -226,7 +227,7 @@ python3_version_ok() {
   local path="$1"
   [ -n "$path" ] || return 1
   [ -x "$path" ] || return 1
-  "$path" -c 'import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 12) else 1)' >/dev/null 2>&1
+  "$path" -I -B -c 'import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 12) else 1)' >/dev/null 2>&1
 }
 
 find_harness_python_source() {
@@ -248,33 +249,119 @@ find_harness_python_source() {
   done
 }
 
+harness_python_healthy() {
+  local path="$1"
+  python3_version_ok "$path" || return 1
+  [ -f "$PYTHON_REQUIREMENTS" ] || return 1
+  "$path" -I -B -c '
+import importlib.metadata, pathlib, sys
+assert sys.prefix != sys.base_prefix, "isolated venv required"
+prefix = pathlib.Path(sys.prefix).resolve()
+config = (prefix / "pyvenv.cfg").read_text().lower()
+assert "include-system-site-packages = false" in config, "system packages must be disabled"
+for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
+    if line.strip() and not line.startswith("#"):
+        name, version = line.split("==")
+        distribution = importlib.metadata.distribution(name)
+        assert distribution.version == version, name
+        assert pathlib.Path(distribution.locate_file("")).resolve().is_relative_to(prefix), name
+' "$PYTHON_REQUIREMENTS" >/dev/null 2>&1 || return 1
+  "$path" -I -B -m pytest --version >/dev/null 2>&1
+}
+
 managed_harness_python_summary() {
   local version
-  if python3_version_ok "$HARNESS_PYTHON_PATH"; then
-    version="$("$HARNESS_PYTHON_PATH" --version 2>/dev/null | head -n 1 || echo version unavailable)"
-    log "FOUND: Pivan-managed harness Python at $HARNESS_PYTHON_PATH ($version; required 3.12)"
+  if harness_python_healthy "$HARNESS_PYTHON_PATH"; then
+    version="$("$HARNESS_PYTHON_PATH" -I -B --version 2>/dev/null | head -n 1 || echo version unavailable)"
+    log "FOUND: Pivan-managed harness Python at $HARNESS_PYTHON_PATH ($version; required 3.12; isolated pinned pytest verified)"
     return 0
   fi
   if [ -e "$HARNESS_PYTHON_PATH" ]; then
-    version="$("$HARNESS_PYTHON_PATH" --version 2>/dev/null | head -n 1 || echo version unavailable)"
-    log "UNSUPPORTED: Pivan-managed harness Python at $HARNESS_PYTHON_PATH ($version; requires Python 3.12)"
+    version="$("$HARNESS_PYTHON_PATH" -I -B --version 2>/dev/null | head -n 1 || echo version unavailable)"
+    log "UNHEALTHY: Pivan-managed harness Python at $HARNESS_PYTHON_PATH ($version; requires isolated Python 3.12 and pinned pytest; rerun installer repair)"
   else
     log "MISSING: Pivan-managed harness Python at $HARNESS_PYTHON_PATH (requires Python 3.12)"
   fi
   return 1
 }
 
-write_harness_python_shim() {
-  local source="$1"
-  if [ "$MODE" = "dry-run" ]; then
-    log "DRY-RUN would write Pivan-managed harness Python shim: $HARNESS_PYTHON_PATH -> $source"
-    return 0
+provision_harness_python() (
+  # Subshell keeps permissions and signal cleanup local to this transaction.
+  set -e
+  umask 077
+  local source="$1" root candidate="" wrapper="" ready_candidate=""
+  root="$(dirname "$(dirname "$HARNESS_PYTHON_PATH")")"
+  cleanup_python_candidate() {
+    [ -z "$wrapper" ] || rm -f -- "$wrapper"
+    [ -z "$candidate" ] || rm -rf -- "$candidate"
+  }
+  trap cleanup_python_candidate EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  [ -f "$PYTHON_REQUIREMENTS" ] || exit 1
+  # Refuse shared writable/symlink directories rather than blessing unsafe code.
+  # Existing ancestors must be safe too; freshly created directories are private.
+  "$source" -I -B -c '
+import os, pathlib, stat, sys
+root = pathlib.Path(sys.argv[1]).resolve()
+for path in reversed((root, *root.parents)):
+    if not path.exists():
+        path.mkdir(mode=0o755)
+    info = path.lstat()
+    sticky_root = info.st_uid == 0 and info.st_mode & stat.S_ISVTX
+    if info.st_mode & 0o022 and not sticky_root:
+        raise SystemExit("Unsafe managed Python directory: " + str(path))
+    if info.st_uid not in (0, os.geteuid()):
+        raise SystemExit("Unexpected managed Python directory owner: " + str(path))
+' "$(dirname "$root")" || exit 1
+  "$source" -I -B -c '
+import os, pathlib, stat, sys
+for value in sys.argv[1:]:
+    path = pathlib.Path(value)
+    if not path.exists() and not path.is_symlink():
+        path.mkdir(mode=0o755)
+    info = path.lstat()
+    assert stat.S_ISDIR(info.st_mode) and not info.st_mode & 0o022, value
+    assert info.st_uid == os.geteuid(), value
+' "$root" "$root/bin" "$root/environments" || exit 1
+  candidate="$(mktemp -d "$root/environments/env.XXXXXX")" || exit 1
+  log "Provisioning isolated Python 3.12 and pinned pytest (previous runtime remains active)."
+  "$source" -I -B -m venv "$candidate" >"$candidate/provision.log" 2>&1 || {
+    log "FAILED: isolated Python venv creation; check the Python 3.12 base and available disk space."
+    exit 1
+  }
+  "$candidate/bin/python3" -I -B -m pip --isolated --disable-pip-version-check --no-cache-dir install \
+    --only-binary=:all: --no-deps -r "$PYTHON_REQUIREMENTS" >>"$candidate/provision.log" 2>&1 || {
+    log "FAILED: pinned pytest wheel installation; check network access to PyPI and the packaged requirements."
+    exit 1
+  }
+  harness_python_healthy "$candidate/bin/python3" || {
+    log "FAILED: staged isolated Python/pytest verification; previous runtime remains active."
+    exit 1
+  }
+  rm -f "$candidate/provision.log"
+  # Read/execute for other users, never group/world write. Do not follow base symlinks.
+  chmod -R u+rwX,go+rX,go-w "$candidate" || exit 1
+  chmod 0755 "$root" "$root/bin" "$root/environments" || exit 1
+  wrapper="$(mktemp "$root/bin/.python3.XXXXXX")" || exit 1
+  printf '#!/bin/sh\nexec %s "$@"\n' "$(shell_quote "$candidate/bin/python3")" >"$wrapper" || exit 1
+  chmod 0755 "$wrapper" || exit 1
+  harness_python_healthy "$wrapper" || exit 1
+  [ ! -d "$HARNESS_PYTHON_PATH" ] || exit 1
+  # Never relocate a venv: its scripts contain absolute paths. Retain old generations
+  # for in-flight callers; interrupted orphan generations are never reused.
+  # Disarm generation deletion before publication so a signal immediately after
+  # rename cannot delete the now-active runtime. An interrupted orphan is harmless.
+  ready_candidate="$candidate"
+  candidate=""
+  if ! mv -f "$wrapper" "$HARNESS_PYTHON_PATH"; then
+    rm -rf -- "$ready_candidate"
+    exit 1
   fi
-  mkdir -p "$(dirname "$HARNESS_PYTHON_PATH")"
-  printf '#!/bin/sh\nexec %s "$@"\n' "$(shell_quote "$source")" >"$HARNESS_PYTHON_PATH"
-  chmod 0755 "$HARNESS_PYTHON_PATH"
-  log "INSTALLED/UPDATED: Pivan-managed harness Python shim at $HARNESS_PYTHON_PATH -> $source"
-}
+  wrapper=""
+  log "INSTALLED/UPDATED: isolated Pivan-managed harness Python and pytest at $HARNESS_PYTHON_PATH"
+)
 
 version_summary() {
   local tool="$1"
@@ -391,8 +478,11 @@ ensure_python3() {
     mark_failed "harness Python source is unsupported: $source (requires Python 3.12)"
     return 0
   fi
-  write_harness_python_shim "$source"
-  managed_harness_python_summary || mark_failed "Pivan-managed harness Python shim did not verify after install: $HARNESS_PYTHON_PATH"
+  if ! provision_harness_python "$source"; then
+    mark_failed "isolated Python/pytest provisioning failed (permissions, venv, package download or verification); previous entrypoint preserved. Check directory ownership and network access to PyPI, then rerun installer repair."
+    return 0
+  fi
+  managed_harness_python_summary || mark_failed "Pivan-managed isolated Python/pytest did not verify after install: $HARNESS_PYTHON_PATH"
 }
 
 log_bounded_file() {
