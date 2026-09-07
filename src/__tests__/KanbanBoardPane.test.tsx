@@ -353,14 +353,16 @@ describe("KanbanBoardPane", () => {
     expect(within(highRiskCard).queryByText("running")).toBeNull();
 
     const runningCard = screen.getByText("running-card").closest("article")!;
-    expect(within(runningCard).getByText("running")).toBeDefined();
+    expect(within(runningCard).queryByText("running")).toBeNull();
+    expect(within(runningCard).queryByRole("img", { name: /Dispatcher session/ })).toBeNull();
     expect(within(runningCard).queryByText("blocked")).toBeNull();
     expect(within(runningCard).queryByText("QA failed")).toBeNull();
 
     const overlappingCard = screen.getByText("overlapping-card").closest("article")!;
     expect(within(overlappingCard).getByText("blocked")).toBeDefined();
     expect(within(overlappingCard).getByText("QA failed")).toBeDefined();
-    expect(within(overlappingCard).getByText("running")).toBeDefined();
+    expect(within(overlappingCard).queryByText("running")).toBeNull();
+    expect(within(overlappingCard).queryByRole("img", { name: /Dispatcher session/ })).toBeNull();
 
     for (const card of [
       normalCard,
