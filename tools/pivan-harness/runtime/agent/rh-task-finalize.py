@@ -329,7 +329,7 @@ def parse_terminal_result(output: str) -> str | None:
 
 
 def verify_checklist_path(ctx: FinalizeContext, result: FinalizeResult, checklist_path: Path) -> bool:
-    command = run_command(ctx, ["python3", runtime_script("agent/rh-checklist.py"), "verify", str(checklist_path)])
+    command = run_command(ctx, [sys.executable, runtime_script("agent/rh-checklist.py"), "verify", str(checklist_path)])
     result.commands.append(command)
     if command.returncode != 0:
         detail = (command.stderr or command.stdout).strip() or "checklist verification failed"
@@ -366,7 +366,7 @@ def register_base_remote_ci(ctx: FinalizeContext, pr_json: Path | None, result: 
     command = run_command(
         ctx,
         [
-            "python3",
+            sys.executable,
             runtime_script("agent/rh-kanban-remote-ci.py"),
             "register-pr-json",
             "--task",
@@ -392,7 +392,7 @@ def run_terminal_verifier(ctx: FinalizeContext, pr_json: Path | None, result: Fi
     # supplied: there is no kanban.json to reconcile in that path.
     if ctx.kanban_path is None:
         return None
-    args = ["python3", runtime_script("agent/rh-kanban-terminal-state.py"), "--soft-exit", str(ctx.version_dir)]
+    args = [sys.executable, runtime_script("agent/rh-kanban-terminal-state.py"), "--soft-exit", str(ctx.version_dir)]
     if pr_json is not None:
         args.extend(["--pr-json", str(pr_json)])
     command = run_command(ctx, args)
@@ -491,7 +491,7 @@ def unblock_dependents(ctx: FinalizeContext, result: FinalizeResult) -> bool:
 
 
 def sync_task_progress(ctx: FinalizeContext, result: FinalizeResult, epic_slug: str, task_id: str) -> bool:
-    command = run_command(ctx, ["python3", runtime_script("agent/rh-sync-progress.py"), epic_slug, task_id])
+    command = run_command(ctx, [sys.executable, runtime_script("agent/rh-sync-progress.py"), epic_slug, task_id])
     result.commands.append(command)
     if command.returncode != 0:
         detail = (command.stderr or command.stdout).strip() or "INDEX.md row sync failed"
