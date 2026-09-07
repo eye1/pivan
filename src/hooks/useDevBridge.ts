@@ -382,6 +382,47 @@ export function useDevBridge() {
           );
           return { ok: true, opened: "pi-auth-dialog" };
         }
+        case "focus-selector":
+        case "press-escape-selector": {
+          const { selector, type } = command;
+          const index = command.index === undefined ? 0 : command.index;
+          if (typeof selector !== "string" || !selector.trim()) {
+            return fail(`${type} requires a nonempty selector`);
+          }
+          if (!Number.isSafeInteger(index) || index < 0) {
+            return fail(`${type} requires a nonnegative integer index`);
+          }
+          let target: HTMLElement | null;
+          try {
+            target = document.querySelectorAll<HTMLElement>(selector)[index] ?? null;
+          } catch {
+            return fail(`${type} invalid CSS selector`);
+          }
+          if (!(target instanceof HTMLElement)) {
+            return fail(`${type} HTML target not found`, { index });
+          }
+          if (type === "focus-selector") {
+            target.focus();
+            return document.activeElement === target
+              ? { ok: true, selector, index, focused: true }
+              : fail(`${type} focus did not land on target`, { index });
+          }
+          const event = new KeyboardEvent("keydown", {
+            key: "Escape",
+            code: "Escape",
+            bubbles: true,
+            cancelable: true,
+          });
+          target.dispatchEvent(event);
+          return {
+            ok: true,
+            selector,
+            index,
+            escapeDispatched: true,
+            defaultPrevented: event.defaultPrevented,
+            isTrusted: event.isTrusted,
+          };
+        }
         case "click-selector": {
           if (!command.selector) {
             return fail("click-selector requires selector");

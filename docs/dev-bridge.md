@@ -97,12 +97,26 @@ Core commands by category:
 - Cockpit/Pi flow: `open-cockpit`, `toggle-cockpit`, `open-pi-session`, `send-pi-input` (`/name` avoids model/API dependency).
 - Diff/tab flow: `open-git-diff`, `close-active-tab`, `close-all-diff-tabs`.
 - DOM assertions: `assert-selector`, `wait-for-selector`, `assert-text`, `wait-for-text` (failures return HTTP `409`).
-- DOM interactions: `click-selector`, `contextmenu-selector`, `set-input-value`, `scroll-selector`.
+- DOM interactions: `click-selector`, `contextmenu-selector`, `focus-selector`, `press-escape-selector`, `set-input-value`, `scroll-selector`.
 - State setup/debug: `dispatch`; prefer semantic commands for happy-path smoke.
 - Screenshot internals: `capture-self` (called by `capture_app_window.sh`).
 - Raw/debug: `raw`.
 
 Examples: `scripts/dev_bridge.sh get-state`, `scripts/dev_bridge.sh capture-self tmp/screenshots/self.png`, `scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000`, `scripts/dev_bridge.sh open-git-diff "$PWD/src/App.tsx"`, `scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'`.
+
+### Tooltip focus and Escape smoke (full bridge only)
+
+```bash
+scripts/dev_bridge.sh focus-selector '.memory-indicator' 0
+scripts/dev_bridge.sh wait-for-selector '.memory-details-surface[role="dialog"]' 5000
+scripts/dev_bridge.sh capture-self tmp/screenshots/tooltip-focus.png
+scripts/dev_bridge.sh press-escape-selector '.memory-indicator' 0
+scripts/dev_bridge.sh wait-for-selector 'body:not(:has(.memory-details-surface))' 5000
+```
+
+Both commands accept a nonempty CSS selector and optional nonnegative safe-integer index (default `0`). Invalid selectors/indexes, missing HTML targets, and failed focus return structured failures and nonzero CLI exits. Focus succeeds only when `document.activeElement` is the addressed light-DOM target; it does not alter tabindex or disabled state. Already-focused targets succeed.
+
+Escape dispatches a synthetic bubbling, cancelable `keydown` with `key`/`code` `Escape` to the addressed target without focusing it. `escapeDispatched`, `defaultPrevented`, and `isTrusted: false` describe delivery, not application handling; cancellation is successful delivery. Assert tooltip closure separately. This is not trusted/native input, Tab navigation, arbitrary keys, shadow-DOM traversal, or accessibility certification. Neither command is allowed in production capture-only mode.
 
 ### Command result semantics
 
