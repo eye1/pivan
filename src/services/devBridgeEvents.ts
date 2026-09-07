@@ -77,6 +77,13 @@ export function onDevBridgeCommand(
   return listen<DevBridgeCommand>("pivan-dev-bridge", (event) => handler(event.payload));
 }
 
+export function writeSelfScreenshot(
+  outputPath: string,
+  pngDataUrl: string,
+): Promise<Record<string, unknown>> {
+  return invoke<Record<string, unknown>>("write_self_screenshot", { outputPath, pngDataUrl });
+}
+
 export function reportDevBridgeResult(requestId: string | undefined, result: DevBridgeResult) {
   if (!requestId) return Promise.resolve();
   return invoke<void>("complete_dev_bridge_command", { requestId, result });

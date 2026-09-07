@@ -22,6 +22,44 @@ function memberName(node) {
   return undefined;
 }
 
+function isTauriInvoke(context, callee) {
+  if (callee.type === "Identifier") {
+    const binding = importFor(context, callee);
+    return (
+      binding?.parent.source.value === "@tauri-apps/api/core" &&
+      binding.node.type === "ImportSpecifier" &&
+      binding.node.imported.name === "invoke"
+    );
+  }
+  if (memberName(callee) !== "invoke") return false;
+  const binding = importFor(context, callee.object);
+  return (
+    binding?.parent.source.value === "@tauri-apps/api/core" &&
+    binding.node.type === "ImportNamespaceSpecifier"
+  );
+}
+
+export const noRawTauriInvoke = {
+  meta: {
+    type: "problem",
+    docs: { description: "Keep raw Tauri invoke transport out of UI/lifecycle owners" },
+    schema: [],
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        if (isTauriInvoke(context, node.callee)) {
+          context.report({
+            node,
+            message:
+              "Components, surfaces and hooks must use typed services/ wrappers, not raw Tauri invoke() calls.",
+          });
+        }
+      },
+    };
+  },
+};
+
 export function isReactUseEffect(context, node) {
   const callee = node.callee;
   if (callee.type === "Identifier") {
