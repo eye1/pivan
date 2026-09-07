@@ -262,6 +262,7 @@ def test_local_ci_applicability_regressions():
          "scripts.tests.test_local_full_ci_applicability",
          "scripts.tests.test_local_ci_toolchain",
          "scripts.tests.test_local_ci_environment",
+         "scripts.tests.test_installer_python",
          "scripts.tests.test_local_ci_scratch",
          "scripts.tests.test_ci_path_classifier"],
         cwd=ROOT, text=True, capture_output=True,

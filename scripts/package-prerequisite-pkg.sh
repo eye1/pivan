@@ -171,6 +171,8 @@ POSTINSTALL="$SCRIPTS_DIR/postinstall"
 rm -rf "$TMP_ROOT"
 mkdir -p "$INSTALL_DIR" "$SCRIPTS_DIR" "$(dirname "$PKG_PATH")"
 cp scripts/pivan_prereq_setup.sh "$INSTALL_DIR/pivan_prereq_setup.sh"
+cp scripts/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"
+chmod 0644 "$INSTALL_DIR/pivan-python-requirements.txt"
 chmod 0755 "$INSTALL_DIR/pivan_prereq_setup.sh"
 
 cat >"$POSTINSTALL" <<'POSTINSTALL'

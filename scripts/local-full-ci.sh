@@ -6,6 +6,10 @@ set -o pipefail
 
 cd "$(dirname "$0")/.."
 
+# Capture the managed identity before scrubbing session routing. Keep it private;
+# nested tests receive a Python-only adapter, never the session runtime overrides.
+local_ci_python="${PIVAN_HARNESS_PYTHON:-}"
+
 # Resolve checkout identity above before removing inherited Pi routing. A hook
 # may already have run at Bash startup; prevent onward reinjection, not arbitrary
 # pre-entry side effects. Keep PATH, compiler/cache and unrelated build controls.
@@ -91,7 +95,11 @@ import sys
 print(f"Python executable: {sys.executable}")
 print(f"Python version: {sys.version.split()[0]}")
 PY
-    echo "Install it in this checkout's Python environment, for example: python3 -m pip install $1" >&2
+    if [ -n "$local_ci_python" ]; then
+      printf 'Repair the installer-managed Python/pytest runtime with Install Pivan.pkg: %s\n' "$local_ci_python" >&2
+    else
+      echo "Install it in this checkout's Python environment, for example: python3 -m pip install $1" >&2
+    fi
     echo "Then rerun scripts/local-full-ci.sh." >&2
     exit 1
   fi
@@ -349,11 +357,13 @@ run_app_build() {
 
 decision_file=""
 udeps_probe_dir=""
+python_adapter_dir=""
 cleanup_scratch() {
   local status=$?
   trap - EXIT HUP INT TERM
   if [ -n "$decision_file" ]; then rm -f -- "$decision_file" || true; fi
   if [ -n "$udeps_probe_dir" ]; then rm -rf -- "$udeps_probe_dir" || true; fi
+  if [ -n "$python_adapter_dir" ]; then rm -rf -- "$python_adapter_dir" || true; fi
   exit "$status"
 }
 trap cleanup_scratch EXIT
@@ -367,6 +377,25 @@ if ! decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX")";
   decision_file=""
   printf 'Unable to allocate local CI classification scratch under %s; check that the temporary directory exists and is writable.\n' "${TMPDIR:-/tmp}" >&2
   exit 1
+fi
+
+if [ -n "$local_ci_python" ]; then
+  case "$local_ci_python" in
+    /*) ;;
+    *) echo "Managed Python must be an absolute executable path; repair Install Pivan.pkg: $local_ci_python" >&2; exit 1 ;;
+  esac
+  if [ ! -x "$local_ci_python" ] || [ -d "$local_ci_python" ]; then
+    echo "Managed Python is unavailable; repair Install Pivan.pkg: $local_ci_python" >&2
+    exit 1
+  fi
+  python_adapter_dir="$(mktemp -d "${TMPDIR:-/tmp}/pivan-local-ci-python.XXXXXX")" || exit 1
+  # A wrapper preserves the venv prefix. POSIX sh must not reload fixture-owned
+  # BASH_ENV hooks: those hooks may themselves invoke Python (recursive in Bash).
+  local_ci_python_quoted="$(printf '%s' "$local_ci_python" | sed "s/'/'\\\\''/g")"
+  printf '%s\n' '#!/bin/sh' "exec '$local_ci_python_quoted' \"\$@\"" >"$python_adapter_dir/python3"
+  chmod 0755 "$python_adapter_dir/python3"
+  export PATH="$python_adapter_dir:$PATH"
+  printf 'Selected installer-managed Python: %s\n' "$local_ci_python"
 fi
 
 step "Classification"

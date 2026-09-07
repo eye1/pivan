@@ -306,6 +306,8 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
             'exec "$BYTECODE_TEST_PYTHON" "$@"\n'
         )
         python_probe.chmod(0o755)
+        # This fixture owns interpreter routing even inside a managed Pi session.
+        self.env["PIVAN_HARNESS_PYTHON"] = str(python_probe)
         for name in ("npm", "npx"):
             probe = bin_dir / name
             probe.write_text(
