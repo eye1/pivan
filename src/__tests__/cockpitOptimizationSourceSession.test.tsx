@@ -10,6 +10,7 @@ import {
   sessionConnecting,
   sessionStatusSnapshotUpdated,
 } from "../store/slices/piRpcSlice";
+import { cockpitContentLoaded, taskRemembered } from "../store/slices/sessionsSlice";
 import { cockpitRailPanelSet } from "../store/slices/uiPrefsSlice";
 import { createTestStore } from "./factories/store";
 import { renderHookWithProviders } from "./test-utils";
@@ -82,48 +83,87 @@ function setup() {
       ],
     }),
   );
-  return { store, receiveState, register };
+  function loadFriction(cockpitSessionId: number, label: string) {
+    const taskPath = `/ws/epics/E0005-pivan/T877-${label}`;
+    store.dispatch(taskRemembered({ sessionId: cockpitSessionId, taskPath }));
+    store.dispatch(
+      cockpitContentLoaded({
+        sessionId: cockpitSessionId,
+        checklistPath: `${taskPath}/checklist.md`,
+        checklistContent: "# Task",
+        tracePath: null,
+        traceContent: null,
+        planPath: null,
+        planContent: null,
+        frictionPath: `${taskPath}/friction.md`,
+        frictionContent: `### 2026-09-07 12:00 — ${label} finding\n- Scope: task\n- Finding: ${label} evidence`,
+      }),
+    );
+    return taskPath;
+  }
+  return { store, receiveState, register, loadFriction };
 }
 
 describe("Cockpit optimization source reference handoff", () => {
-  it("carries live RPC metadata with populated metrics into a source-isolated destination prompt", () => {
-    const { store, receiveState, register } = setup();
-    const sourcePath = "/exact/Pi sessions/source [1];'literal'.jsonl";
-    receiveState("source", sourcePath);
-    register("other", 2);
-    receiveState("other", "/exact/other.jsonl", 9);
-    const openPiSession = vi.fn<PiSessionShellContextValue["openPiSession"]>(() => {
-      register("destination", 3);
-      receiveState("destination", "/exact/destination.jsonl", 0);
-      store.dispatch(userLiveSessionChanged(3));
-      return "destination";
-    });
-    const { result } = renderHookWithProviders(
-      () =>
-        useCockpitOptimizationToolbarAction({
-          canOpenPiSession: true,
-          isLiveCockpitSurfaceVisible: true,
-          openPiSession,
-        }),
-      { store },
-    );
+  it.each(["general", "friction"] as const)(
+    "carries live RPC metadata and updated friction into a source-isolated prompt from %s",
+    (railPanel) => {
+      const { store, receiveState, register, loadFriction } = setup();
+      store.dispatch(cockpitRailPanelSet(railPanel));
+      loadFriction(1, "source-old");
+      const sourcePath = "/exact/Pi sessions/source [1];'literal'.jsonl";
+      receiveState("source", sourcePath);
+      register("other", 2);
+      receiveState("other", "/exact/other.jsonl", 9);
+      const otherTask = loadFriction(2, "other");
+      const openPiSession = vi.fn<PiSessionShellContextValue["openPiSession"]>(() => {
+        register("destination", 3);
+        receiveState("destination", "/exact/destination.jsonl", 0);
+        loadFriction(3, "destination");
+        store.dispatch(userLiveSessionChanged(3));
+        return "destination";
+      });
+      const { result } = renderHookWithProviders(
+        () =>
+          useCockpitOptimizationToolbarAction({
+            canOpenPiSession: true,
+            isLiveCockpitSurfaceVisible: true,
+            openPiSession,
+          }),
+        { store },
+      );
 
-    act(() => result.current.onAnalyze());
-    const prompt = openPiSession.mock.calls[0]?.[0]?.initialPrompt ?? "";
-    expect(prompt).toContain(`Raw Pi session file: ${sourcePath}`);
-    expect(prompt).toContain("Turns: 81");
-    expect(prompt).toContain("Activity entries considered: 3");
-    expect(prompt).not.toContain("/exact/destination.jsonl");
-    expect(prompt).not.toContain("/exact/other.jsonl");
-    expect(prompt).not.toContain("SECRET_AFTER_BOUNDARY");
-    expect(store.getState().harness.liveCockpitSessionId).toBe(3);
-    expect(store.getState().piRpc.sessions.source.activeSessionPath).toBe(sourcePath);
+      let sourceTask = "";
+      act(() => {
+        sourceTask = loadFriction(1, "source-updated");
+      });
+      act(() => result.current.onAnalyze());
+      const prompt = openPiSession.mock.calls[0]?.[0]?.initialPrompt ?? "";
+      expect(prompt).toContain(`Friction file: ${sourceTask}/friction.md`);
+      expect(prompt).toContain("source-updated finding");
+      expect(prompt).not.toContain("source-old");
+      expect(prompt).not.toContain("other finding");
+      expect(prompt).not.toContain("destination finding");
+      expect(prompt).not.toContain("T877-destination");
+      expect(prompt).toContain(`Raw Pi session file: ${sourcePath}`);
+      expect(prompt).toContain("Turns: 81");
+      expect(prompt).toContain("Activity entries considered: 3");
+      expect(prompt).not.toContain("/exact/destination.jsonl");
+      expect(prompt).not.toContain("/exact/other.jsonl");
+      expect(prompt).not.toContain("SECRET_AFTER_BOUNDARY");
+      expect(store.getState().harness.liveCockpitSessionId).toBe(3);
+      expect(store.getState().piRpc.sessions.source.activeSessionPath).toBe(sourcePath);
 
-    act(() => store.dispatch(userLiveSessionChanged(2)));
-    act(() => result.current.onAnalyze());
-    expect(openPiSession.mock.calls[1]?.[0]?.initialPrompt).toContain("/exact/other.jsonl");
-    expect(openPiSession.mock.calls[1]?.[0]?.initialPrompt).not.toContain(sourcePath);
-  });
+      act(() => store.dispatch(userLiveSessionChanged(2)));
+      act(() => result.current.onAnalyze());
+      expect(openPiSession.mock.calls[1]?.[0]?.initialPrompt).toContain("/exact/other.jsonl");
+      expect(openPiSession.mock.calls[1]?.[0]?.initialPrompt).not.toContain(sourcePath);
+      expect(openPiSession.mock.calls[1]?.[0]?.initialPrompt).toContain(`${otherTask}/friction.md`);
+      expect(openPiSession.mock.calls[1]?.[0]?.initialPrompt).toContain("other finding");
+      expect(openPiSession.mock.calls[1]?.[0]?.initialPrompt).not.toContain("source-updated");
+      expect(openPiSession.mock.calls[1]?.[0]?.initialPrompt).not.toContain("destination finding");
+    },
+  );
 
   it.each([undefined, null, "", "   ", 123])(
     "clears a previous raw reference when authoritative state supplies %s without claiming an access failure",
