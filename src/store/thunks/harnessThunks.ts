@@ -2,7 +2,9 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { PiRpcDiffPayload, WorkspaceSummary } from "../../types";
 import { canonicalizeDiffPath, diffRecordFromPiRpcPayload } from "../../lib/diffRecords";
-import { fileEdited, taskActivated } from "../slices/harnessSlice";
+import { fileEdited, taskActivated, piRpcSessionLabelChanged } from "../slices/harnessSlice";
+import { createdTaskSessionName } from "../../lib/piSessionName";
+import { renameCreatedTaskSession } from "../piSessionNaming";
 import { diffRecordUpserted } from "../slices/diffRecordsSlice";
 import {
   taskRemembered,
@@ -292,7 +294,7 @@ const processTaskCreatedReceipt = createAsyncThunk<
         },
       }),
     );
-    if (!switched)
+    if (!switched) {
       await dispatch(
         assignCreatedTask({
           sessionId,
@@ -301,6 +303,32 @@ const processTaskCreatedReceipt = createAsyncThunk<
           recordPlanningCost: receipt.sequence > acknowledgedSequence,
         }),
       ).unwrap();
+      const match = findTaskForPath(workspace!, taskPath);
+      if (!match) return;
+      await renameCreatedTaskSession(
+        rpcSessionId,
+        createdTaskSessionName(match.epic.id, task.id, task.slug),
+        () => {
+          const latest = getState() as RootState;
+          return (
+            latest.workspace.summary?.root === receipt.workspaceRoot &&
+            latest.harness.piRpcSessionIds.includes(sessionId) &&
+            latest.harness.piRpcSessionIdByCockpitId[sessionId] === rpcSessionId &&
+            latest.sessions.byId[sessionId]?.taskPath === taskPath &&
+            latest.sessions.taskCreationByRpcId?.[rpcSessionId]?.eventId === receipt.eventId
+          );
+        },
+        (label) => dispatch(piRpcSessionLabelChanged({ cockpitSessionId: sessionId, label })),
+      ).catch(() =>
+        dispatch(
+          notificationPush({
+            id: `task-created-name-${sessionId}`,
+            type: "warning",
+            message: `Task-created ${task.id}: assignment succeeded, but the session name could not be confirmed (${receipt.eventId.slice(0, 12)}).`,
+          }),
+        ),
+      );
+    }
   },
 );
 

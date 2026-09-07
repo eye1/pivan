@@ -58,6 +58,8 @@ export function mergePiSessionTabs(
       next[existingIndex] = {
         ...localTab,
         cockpitSessionId: next[existingIndex].cockpitSessionId,
+        // Registered labels project confirmed Pi facts, including background renames.
+        label: next[existingIndex].label,
       };
       continue;
     }

@@ -1,5 +1,9 @@
 import type { PiRpcResponsePayload } from "../types/piRpc";
 
+export function createdTaskSessionName(epicId: string, taskId: string, slug: string): string {
+  return `Create task · ${epicId}/${taskId} · ${slug}`;
+}
+
 export function confirmedPiSessionName(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
   const value = (data as { sessionName?: unknown }).sessionName;

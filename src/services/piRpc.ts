@@ -12,6 +12,7 @@ import type {
   PiRpcResponsePayload,
 } from "../types/piRpc";
 import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
+import { invalidatePiSessionMutation, serializeSessionMutation } from "./piRpcMutations";
 
 export type PiRpcShellContext = {
   taskPath?: string | null;
@@ -118,6 +119,18 @@ export function piRpcSendAbort(sessionId: string): Promise<void> {
 }
 
 export function piRpcSendRaw(sessionId: string, json: string): Promise<void> {
+  let command: unknown;
+  try {
+    command = JSON.parse(json)?.type;
+  } catch {
+    /* Native transport owns malformed JSON errors. */
+  }
+  if (["switch_session", "new_session", "fork", "clone"].includes(String(command))) {
+    invalidatePiSessionMutation(sessionId);
+    return serializeSessionMutation(sessionId, () =>
+      invoke<void>("pi_rpc_send_raw", { sessionId, json }),
+    );
+  }
   return invoke<void>("pi_rpc_send_raw", { sessionId, json });
 }
 
@@ -267,5 +280,8 @@ export function piRpcHydrateActivityEntry(
 }
 
 export function piRpcCloseSession(sessionId: string): Promise<void> {
-  return invoke<void>("pi_rpc_close_session", { sessionId });
+  invalidatePiSessionMutation(sessionId);
+  return serializeSessionMutation(sessionId, () =>
+    invoke<void>("pi_rpc_close_session", { sessionId }),
+  );
 }

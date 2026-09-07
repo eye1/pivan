@@ -65,6 +65,8 @@ vi.mock("../services/piRpc", () => ({
 import { taskCreationDeliveryRecorded } from "../store/slices/sessionsSlice";
 import { taskCreatedSnapshot, type TaskCreatedReceipt } from "../services/taskCreated";
 import receiptFixture from "../../tools/pivan-harness/tests/fixtures/task-created-v1.json";
+import { rememberAutomaticSessionName } from "../store/piSessionNaming";
+import { invalidatePiSessionMutation } from "../services/piRpcMutations";
 
 const TASK_PATH = "/ws/epics/E0001-test-epic/T001-test-task";
 const OTHER_TASK_PATH = "/ws/epics/E0001-test-epic/T002-other-task";
@@ -122,6 +124,7 @@ function processTaskCreatedReceipt(payload: {
 describe("explicit task-created delivery", () => {
   function setup() {
     const store = createHarnessStore();
+    invalidatePiSessionMutation("guided-create-task-current");
     store.dispatch({
       type: "harness/piRpcSessionRegistered",
       payload: {
@@ -143,6 +146,40 @@ describe("explicit task-created delivery", () => {
     return store;
   }
   const payload = { sessionId: 2, rpcSessionId: "guided-create-task-current", receipt: RECEIPT };
+  async function namingSetup() {
+    const store = setup();
+    let name = "Create task · Feature · E0001";
+    mockStatsResponse.mockImplementation(async (_sid: string, json: string) => {
+      const command = JSON.parse(json);
+      if (command.type === "set_session_name") name = command.name;
+      return { success: true, data: { sessionName: name, sessionFile: "/session.jsonl" } };
+    });
+    await rememberAutomaticSessionName(payload.rpcSessionId, name);
+    return { store, savedName: () => name };
+  }
+  it("renames the accepted originating background session with persisted confirmed labels, without replay writes", async () => {
+    const { store, savedName } = await namingSetup();
+    const ui = store.getState().uiPrefs;
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(savedName()).toBe("Create task · E0001/T002 · other-task");
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[2]).toBe(savedName());
+    expect(store.getState().harness.liveCockpitSessionId).toBeNull();
+    expect(store.getState().uiPrefs).toEqual(ui);
+    const calls = mockStatsResponse.mock.calls.length;
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(mockStatsResponse.mock.calls).toHaveLength(calls);
+  });
+  it("isolates rename failure from accepted assignment and artifact loading, with bounded replay diagnostics", async () => {
+    const { store } = await namingSetup();
+    mockStatsResponse.mockRejectedValue(new Error("Pi unavailable"));
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(store.getState().sessions.byId[2].taskPath).toBe(OTHER_TASK_PATH);
+    expect(store.getState().sessions.byId[2].cockpitChecklistContent).toBe("final artifact");
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[2]).toBe("Create task");
+    const calls = mockStatsResponse.mock.calls.length;
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(mockStatsResponse.mock.calls).toHaveLength(calls);
+  });
   it("assigns without any tool metadata, refreshes artifacts, and preserves UI and other sessions", async () => {
     const store = setup();
     const ui = store.getState().uiPrefs;
