@@ -25,12 +25,21 @@ import { turnIdle, type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 // Mocks — hoist before imports that consume them
 // ---------------------------------------------------------------------------
 
-const readWorkspaceFileMock = vi.hoisted(() => vi.fn(async (path: string) => `disk:${path}`));
-const readWorkspaceAssetDataUrlMock = vi.hoisted(() =>
-  vi.fn(async () => "data:image/png;base64,abc"),
-);
-const readWorkspaceDirectoryMock = vi.hoisted(() => vi.fn(async () => []));
-const openPiSessionMock = vi.hoisted(() => vi.fn(() => "pi-session-optimization"));
+const workspace = await vi.hoisted(async () => {
+  const { createWorkspaceMocks } = await import("./factories/workspaceMocks");
+  return createWorkspaceMocks({
+    readWorkspaceFile: async (path) => `disk:${path}`,
+    readWorkspaceAssetDataUrl: async () => "data:image/png;base64,abc",
+    readWorkspaceDirectory: async () => [],
+    writeWorkspaceFile: async () => undefined,
+    openWorkspacePathInDefaultApp: async () => undefined,
+  });
+});
+const shell = await vi.hoisted(async () => {
+  const { createPiSessionShellMock } = await import("./factories/piSessionShellMocks");
+  return createPiSessionShellMock({ openPiSession: () => "pi-session-optimization" });
+});
+const { readWorkspaceFile: readWorkspaceFileMock } = workspace.mocks;
 const gitServiceMocks = vi.hoisted(() => ({
   listAllGitChanges: vi.fn(async () => []),
   readGitHeadFile: vi.fn(async (path: string) => `head:${path}`),
@@ -47,13 +56,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock("../services/workspace", () => ({
-  readWorkspaceFile: readWorkspaceFileMock,
-  readWorkspaceAssetDataUrl: readWorkspaceAssetDataUrlMock,
-  writeWorkspaceFile: vi.fn(async () => undefined),
-  readWorkspaceDirectory: readWorkspaceDirectoryMock,
-  openWorkspacePathInDefaultApp: vi.fn(async () => undefined),
-}));
+vi.mock("../services/workspace", () => workspace.mocks);
 
 vi.mock("../services/git", () => ({
   listAllGitChanges: () => gitServiceMocks.listAllGitChanges(),
@@ -122,19 +125,7 @@ vi.mock("../hooks/useCockpitAutoSelect", () => ({
 }));
 
 vi.mock("../hooks/usePiSessionShell", () => ({
-  usePiSessionShell: () => ({
-    tabs: [],
-    activePiSessionId: null,
-    effectiveActivePiSessionId: null,
-    activeTab: null,
-    focusCounter: 0,
-    canOpenPiSession: true,
-    openPiSession: openPiSessionMock,
-    selectPiSession: vi.fn(),
-    renamePiSession: vi.fn(),
-    closePiSession: vi.fn(async () => undefined),
-    registerHarnessHost: vi.fn(),
-  }),
+  usePiSessionShell: () => shell.value,
 }));
 
 vi.mock("../surfaces/PiSessionPanel", () => ({
@@ -312,9 +303,8 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
 
 beforeEach(() => {
   vi.clearAllMocks();
-  readWorkspaceFileMock.mockImplementation(async (path: string) => `disk:${path}`);
-  readWorkspaceAssetDataUrlMock.mockResolvedValue("data:image/png;base64,abc");
-  readWorkspaceDirectoryMock.mockResolvedValue([]);
+  workspace.reset();
+  shell.reset();
   gitServiceMocks.listAllGitChanges.mockResolvedValue([]);
   gitServiceMocks.readGitHeadFile.mockImplementation(async (path: string) => `head:${path}`);
   gitServiceMocks.readGitWorkingTreeFile.mockImplementation(
@@ -325,7 +315,6 @@ beforeEach(() => {
   gitServiceMocks.syncWorkspaceOnPiStart.mockResolvedValue("up to date");
   gitServiceMocks.syncWorkspaceOnPiTurnDone.mockResolvedValue("synced");
   gitServiceMocks.syncWorkspaceHarnessChanges.mockResolvedValue("synced");
-  openPiSessionMock.mockReturnValue("pi-session-optimization");
 });
 
 describe("TaskCockpitPane — smoke", () => {
