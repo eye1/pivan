@@ -385,7 +385,7 @@ describe("TaskCockpitPane — smoke", () => {
               contextPct: 42,
               sessionCost: 0.21,
               activityLog: [
-                { type: "tool-start", toolCallId: "tool-1", toolName, args: { path }, ts: 1000 },
+                { type: "tool-use", id: "tool-1", name: toolName, input: { path }, ts: 1000 },
               ],
             },
           },
