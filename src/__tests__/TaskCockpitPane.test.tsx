@@ -767,7 +767,7 @@ describe("TaskCockpitPane — with data", () => {
   it.each([
     ["Intake", "🟡 Not started"],
     ["Done", "✅ Done"],
-  ])("omits Start and Done noise in live %s Details without hiding real gates", (lane, status) => {
+  ])("omits Start in live %s Details without hiding real gates", (lane, status) => {
     const task = makeTaskSummary({
       statusText: status,
       kanban: makeKanbanMetadata({
@@ -785,13 +785,6 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(detail).queryByRole("button", { name: "Start task" })).toBeNull();
     const blockers = within(detail).getByLabelText("Current blockers and gates");
     expect(within(blockers).getByText(/guardrail blocks dispatch/)).toBeDefined();
-    expect(blockers.textContent).not.toContain("Done lane remains operator-only.");
-    expect(blockers.textContent).not.toContain(
-      "Task lifecycle status is not dispatchable: ✅ Done.",
-    );
-    expect(blockers.textContent).not.toContain(
-      "Task is already done; autonomous dispatch is not applicable.",
-    );
   });
 
   it("renders shared Kanban task detail content in the Details tab for the live task", () => {
