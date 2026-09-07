@@ -64,6 +64,21 @@ Use repeated `--bullet` values for simple single-line text. For Markdown contain
 
 The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, or body-file lines fail without mutation. Workspace agent guidance must adopt this command only after a normal Pivan release containing it is published and installed.
 
+## Terminal failure evidence
+
+`kanban-terminal-state` recognizes complete local assertions such as `No failed checks`,
+`no known failed checks`, `offline failure smoke passed`, and `healthy/failure smoke passed`
+as non-failures. Recognition is case-insensitive and bounded by punctuation, newlines, or
+conjunctions; unsupported qualifications remain conservative. Only the benign failure word
+is excluded, not neighboring assertions or other evidence fields.
+
+Negation alone supplies no passing validation or smoke evidence. `smoke not passed` and
+`no evidence that smoke passed` do not satisfy smoke requirements. Affirmative failures,
+failed scheduler/request/check/history records, PR/HITL gates, CI provenance and explicit
+hosted-CI override prerequisites remain authoritative. No schema or close-authority change
+is introduced; installed operators receive this runtime behavior through a compatible Pivan
+installer update, not by editing task history.
+
 ## Operational file manifest (24 commands)
 
 | Previous workspace path                        | Pivan runtime path                                                | Named command              |

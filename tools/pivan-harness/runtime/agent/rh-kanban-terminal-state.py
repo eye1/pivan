@@ -176,16 +176,51 @@ def contains_required_smoke_signal(all_text: str) -> bool:
     return text_has(r"\b(required|final|canonical|dev-app)\b[^\n]{0,80}\bsmoke\b|\bsmoke\b[^\n]{0,80}\b(required|final|canonical|dev-app)\b", all_text)
 
 
+# Separators are retained so classification cannot join words or evidence fields.
+ASSERTION_BOUNDARY = re.compile(r"(\n|[.;,]|\b(?:and|but|however|yet)\b)", re.IGNORECASE)
+BENIGN_FAILURE_ASSERTIONS = (
+    re.compile(r"\s*(?:[-*]\s+)?no\s+(?:known\s+)?(?P<failure>failed)\s+checks?\s*(?:in\s+handoff\s*)?", re.IGNORECASE),
+    re.compile(r"\s*(?:[-*]\s+)?(?:final\s+)?(?:offline\s+|healthy/)?(?P<failure>failure)(?:-scenario)?\s+smoke\s+passed\s*", re.IGNORECASE),
+)
+
+
+def mask_benign_failure_words(text: str) -> str:
+    """Exempt only finite, complete assertions, never a whole successful line.
+
+    Keep subjects and all other words: a later 'smoke failed', or even a
+    contradictory 'but failed', must remain visible to the failure detectors.
+    Unsupported qualifications (e.g. 'not passed' or 'passed?') are not exempt.
+    """
+    parts = ASSERTION_BOUNDARY.split(text)
+    for index in range(0, len(parts), 2):
+        for pattern in BENIGN_FAILURE_ASSERTIONS:
+            match = pattern.fullmatch(parts[index])
+            if match:
+                start, end = match.span("failure")
+                parts[index] = parts[index][:start] + " " * (end - start) + parts[index][end:]
+                break
+    return "".join(parts)
+
+
 def contains_smoke_pass(evidence_text: str) -> bool:
-    return text_has(r"\b(smoke|dev-app)[^\n.;]{0,120}\b(pass(?:ed)?|succeed(?:ed)?)\b|\b(pass(?:ed)?|succeed(?:ed)?)[^\n.;]{0,80}\b(smoke|dev-app)\b", evidence_text)
+    for assertion in ASSERTION_BOUNDARY.split(evidence_text)[::2]:
+        # A negated/uncertain success is not positive evidence. Another explicit
+        # passing assertion can still supply evidence, but cannot erase failure.
+        if text_has(r"\b(no|not|never|without|if|whether)\b|\?", assertion) or contains_validation_failure(assertion):
+            continue
+        if text_has(r"\b(smoke|dev-app)[^\n.;]{0,120}\b(pass(?:ed)?|succeed(?:ed)?)\b|\b(pass(?:ed)?|succeed(?:ed)?)[^\n.;]{0,80}\b(smoke|dev-app)\b", assertion):
+            return True
+    return False
 
 
 def contains_validation_failure(text: str) -> bool:
-    return text_has(r"\b(validation|smoke)\b[^\n]{0,80}\b(fail(?:ed|ure)?|error)\b|\b(fail(?:ed|ure)?)\b[^\n]{0,80}\b(validation|smoke)\b", text)
+    text = mask_benign_failure_words(text)
+    return text_has(r"\b(validation|smoke)\b[^\n]{0,80}\b(fail(?:ed|ure|ing)?|error)\b|\b(fail(?:ed|ure|ing)?)\b[^\n]{0,80}\b(validation|smoke)\b", text)
 
 
 def contains_ci_failure(text: str) -> bool:
-    return text_has(r"\b(ci|checks?)\s*(failed|failing|failure|red)\b|\b(failed|failing)\s+(ci|checks?)\b|\b(ci|checks?)\b[^.;\n]{0,40}\b(status|conclusion)\s*[:=]\s*(failure|failed|red)\b", text)
+    text = mask_benign_failure_words(text)
+    return text_has(r"\b(ci|checks?)\s*(?:(?:is|are)\s+)?(fail(?:ed|ing|ure)?|red)\b|\b(failed|failing)\s+(ci|checks?)\b|\b(ci|checks?)\b[^.;\n]{0,40}\b(status|conclusion)\s*[:=]\s*(failure|failed|red)\b|\bchecks?\s+did\s+not\s+fail\b", text)
 
 
 def contains_ci_pending(text: str) -> bool:
@@ -902,6 +937,9 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     stop_reason = fields.get("stop reason", "")
     evidence_text = f"{evidence}\n{last_outcome}"
     scheduler_text = f"{run_state}\n{lane}\n{substate}\n{last_outcome}\n{stop_reason}\n{evidence}"
+    failure_fields = (lane, substate, last_outcome, stop_reason, evidence)
+    validation_failed = any(contains_validation_failure(field) for field in failure_fields)
+    ci_failed = any(contains_ci_failure(field) for field in failure_fields)
     kanban_obj = kanban_raw if isinstance(kanban_raw, dict) else {}
     async_pending_checks_allowed = local_ci_sufficient_async_pending_allowed(
         kanban_path,
@@ -942,13 +980,25 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     )
 
     add_if(
-        contains_validation_failure(scheduler_text) and not (run_state_norm == "failed" and "validation failed" in substate_norm),
+        run_state_norm == "failed",
+        findings,
+        "failed",
+        "scheduler runState is failed; passing prose does not resolve the structured failure",
+    )
+    add_if(
+        kanban_has_failed_remote_ci_request(kanban_obj),
+        findings,
+        "failed",
+        "active remote CI request records failure; passing prose does not resolve the structured failure",
+    )
+    add_if(
+        validation_failed and not (run_state_norm == "failed" and "validation failed" in substate_norm),
         findings,
         "failed",
         "validation/smoke failure is recorded but Kanban is not `failed` with `Validation failed` substate",
     )
     add_if(
-        contains_ci_failure(scheduler_text)
+        ci_failed
         and not hosted_ci_override_covers_failed_pr
         and not (run_state_norm == "failed" and "ci failed" in substate_norm),
         findings,
@@ -1070,7 +1120,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         and not (remote_pending_registered or async_pending_checks_allowed or any(async_pending_allowed_by_pr))
     )
     pr_failed = any(blocking_failed_by_pr) or any(failed_history_by_pr) or (
-        contains_ci_failure(scheduler_text) and not hosted_ci_override_covers_failed_pr
+        ci_failed and not hosted_ci_override_covers_failed_pr
     )
     # Supplied PR metadata is authoritative for the live PR state. Scheduler
     # evidence may still mention a now-merged PR as previously open; do not
@@ -1147,7 +1197,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         "operator/open-PR gate exists but Kanban is not `needs-operator` in Review/PR with a matching gate substate",
     )
 
-    failed_truth = contains_validation_failure(scheduler_text) or pr_failed
+    failed_truth = validation_failed or pr_failed
     if any(f.severity == "failed" for f in findings):
         outcome = "failed"
     elif needs_operator_truth or any(f.severity == "needs-operator" for f in findings):
