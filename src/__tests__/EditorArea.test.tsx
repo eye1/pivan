@@ -1841,76 +1841,82 @@ describe("EditorArea component", () => {
     return state;
   }
 
-  it("shows an enabled icon-only Cockpit General optimization action for a selected idle session", () => {
-    const store = createTestStore(makeCockpitOptimizationToolbarState());
-    const { container } = renderEditorArea(store);
+  it.each(["general", "friction"])(
+    "shows an enabled icon-only optimization action on %s for a selected idle session",
+    (railPanel) => {
+      const store = createTestStore(makeCockpitOptimizationToolbarState({ railPanel }));
+      const { container } = renderEditorArea(store);
 
-    const button = screen.getByRole("button", {
-      name: "Analyze Cockpit General optimization opportunities",
-    });
+      const button = screen.getByRole("button", {
+        name: "Analyze Cockpit optimization opportunities",
+      });
 
-    expect(button.textContent?.trim()).toBe("🔧");
-    expect(button).toHaveAttribute(
-      "title",
-      "Open a dedicated Pi session to analyze bounded Cockpit General evidence.",
-    );
-    expect(button).not.toBeDisabled();
-    expect(screen.queryByText("Analyze optimizations")).toBeNull();
+      expect(button.textContent?.trim()).toBe("🔧");
+      expect(button).toHaveAttribute(
+        "title",
+        "Open a dedicated Pi session to analyze bounded General and recorded Friction evidence.",
+      );
+      expect(button).not.toBeDisabled();
+      expect(screen.queryByText("Analyze optimizations")).toBeNull();
 
-    const firstToolbarGroup = container.querySelector(".editor-toolbar-group");
-    const groupButtons = Array.from(firstToolbarGroup?.querySelectorAll("button[title]") ?? []).map(
-      (element) => element.getAttribute("title"),
-    );
-    expect(groupButtons).toEqual([
-      "New Pi Session (⌘⇧N)",
-      "Open a dedicated Pi session to analyze bounded Cockpit General evidence.",
-    ]);
-  });
+      const firstToolbarGroup = container.querySelector(".editor-toolbar-group");
+      const groupButtons = Array.from(
+        firstToolbarGroup?.querySelectorAll("button[title]") ?? [],
+      ).map((element) => element.getAttribute("title"));
+      expect(groupButtons).toEqual([
+        "New Pi Session (⌘⇧N)",
+        "Open a dedicated Pi session to analyze bounded General and recorded Friction evidence.",
+      ]);
+    },
+  );
 
-  it("launches a dedicated optimization-analysis Pi session from the Cockpit General toolbar", () => {
-    vi.mocked(findTaskForPath).mockReturnValue({
-      epic: { id: "E0005", path: "/ws/epics/E0005-pivan" },
-      task: {
-        id: "T817",
-        slug: "cockpit-general-optimization-toolbar-icon",
-        path: "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon",
-      },
-    } as any);
-    const store = createTestStore(makeCockpitOptimizationToolbarState());
-    renderEditorArea(store);
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Analyze Cockpit General optimization opportunities",
-      }),
-    );
-
-    expect(mockOpenPiSession).toHaveBeenCalledWith(
-      expect.objectContaining({
-        showCockpit: true,
-        label: "Optimize from Cockpit General",
-        sessionName: "Optimize from Cockpit General",
-        initialPrompt: expect.stringContaining("Cockpit → General"),
-        shellContext: {
-          taskPath: "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon",
-          epicId: "E0005",
-          epicPath: "/ws/epics/E0005-pivan",
+  it.each(["general", "friction"])(
+    "launches a dedicated optimization-analysis Pi session from %s",
+    (railPanel) => {
+      vi.mocked(findTaskForPath).mockReturnValue({
+        epic: { id: "E0005", path: "/ws/epics/E0005-pivan" },
+        task: {
+          id: "T817",
+          slug: "cockpit-general-optimization-toolbar-icon",
+          path: "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon",
         },
-      }),
-    );
-    const call = mockOpenPiSession.mock.calls[mockOpenPiSession.mock.calls.length - 1]?.[0];
-    expect(call?.initialPrompt).toContain(
-      "Default justified optimization follow-ups to E0001 in the selected workspace",
-    );
-    expect(call?.initialPrompt).not.toContain(
-      "Route Pivan GUI/source implementation findings to E0007",
-    );
-    expect(call?.initialPrompt).toContain("Largest tool results");
-    expect(call?.initialPrompt).toContain(
-      "Raw Pi session file: /Users/example/.pi/sessions/rpc-1.jsonl",
-    );
-    expect(call?.initialPrompt).not.toContain("SECRET_AFTER_BOUNDARY");
-  });
+      } as any);
+      const store = createTestStore(makeCockpitOptimizationToolbarState({ railPanel }));
+      renderEditorArea(store);
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Analyze Cockpit optimization opportunities",
+        }),
+      );
+
+      expect(mockOpenPiSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          showCockpit: true,
+          label: "Optimize from Cockpit",
+          sessionName: "Optimize from Cockpit",
+          initialPrompt: expect.stringContaining("Cockpit wrench (General or Friction)"),
+          shellContext: {
+            taskPath: "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon",
+            epicId: "E0005",
+            epicPath: "/ws/epics/E0005-pivan",
+          },
+        }),
+      );
+      const call = mockOpenPiSession.mock.calls[mockOpenPiSession.mock.calls.length - 1]?.[0];
+      expect(call?.initialPrompt).toContain(
+        "Default justified optimization follow-ups to E0001 in the selected workspace",
+      );
+      expect(call?.initialPrompt).not.toContain(
+        "Route Pivan GUI/source implementation findings to E0007",
+      );
+      expect(call?.initialPrompt).toContain("Largest tool results");
+      expect(call?.initialPrompt).toContain(
+        "Raw Pi session file: /Users/example/.pi/sessions/rpc-1.jsonl",
+      );
+      expect(call?.initialPrompt).not.toContain("SECRET_AFTER_BOUNDARY");
+    },
+  );
 
   it.each(["no sessions", "unselected existing session", "missing RPC mapping"])(
     "omits the Cockpit General optimization action with %s",
@@ -1924,7 +1930,7 @@ describe("EditorArea component", () => {
 
       expect(
         screen.queryByRole("button", {
-          name: "Analyze Cockpit General optimization opportunities",
+          name: "Analyze Cockpit optimization opportunities",
           hidden: true,
         }),
       ).toBeNull();
@@ -1936,34 +1942,37 @@ describe("EditorArea component", () => {
     },
   );
 
-  it("updates optimization visibility as selection is cleared, restored, and removed", () => {
-    const store = createTestStore(makeCockpitOptimizationToolbarState());
-    renderEditorArea(store);
-    const optimizationButton = () =>
-      screen.queryByRole("button", {
-        name: "Analyze Cockpit General optimization opportunities",
-        hidden: true,
-      });
+  it.each(["general", "friction"])(
+    "updates optimization visibility on %s as selection is cleared, restored, and removed",
+    (railPanel) => {
+      const store = createTestStore(makeCockpitOptimizationToolbarState({ railPanel }));
+      renderEditorArea(store);
+      const optimizationButton = () =>
+        screen.queryByRole("button", {
+          name: "Analyze Cockpit optimization opportunities",
+          hidden: true,
+        });
 
-    expect(optimizationButton()).not.toBeDisabled();
-    act(() => {
-      store.dispatch(userLiveSessionChanged(null));
-    });
-    expect(optimizationButton()).toBeNull();
-    expect(store.getState().harness.piRpcSessionIds).toEqual([1]);
-    act(() => {
-      store.dispatch(userLiveSessionChanged(1));
-    });
-    expect(optimizationButton()).not.toBeDisabled();
-    act(() => {
-      store.dispatch(piRpcSessionUnregistered(1));
-    });
-    expect(optimizationButton()).toBeNull();
-    expect(mockOpenPiSession).not.toHaveBeenCalled();
-  });
+      expect(optimizationButton()).not.toBeDisabled();
+      act(() => {
+        store.dispatch(userLiveSessionChanged(null));
+      });
+      expect(optimizationButton()).toBeNull();
+      expect(store.getState().harness.piRpcSessionIds).toEqual([1]);
+      act(() => {
+        store.dispatch(userLiveSessionChanged(1));
+      });
+      expect(optimizationButton()).not.toBeDisabled();
+      act(() => {
+        store.dispatch(piRpcSessionUnregistered(1));
+      });
+      expect(optimizationButton()).toBeNull();
+      expect(mockOpenPiSession).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
-    [false, true, "No useful Cockpit General evidence is available yet."],
+    [false, true, "No useful General or recorded Friction evidence is available yet."],
     [true, false, "Pi sessions cannot be opened until a workspace is loaded."],
   ])(
     "retains selected-session disabling with evidence=%s and launch=%s",
@@ -1974,7 +1983,7 @@ describe("EditorArea component", () => {
       });
       renderEditorArea(createTestStore(makeCockpitOptimizationToolbarState({ evidence })));
       const button = screen.getByRole("button", {
-        name: "Analyze Cockpit General optimization opportunities",
+        name: "Analyze Cockpit optimization opportunities",
       });
       expect(button).toBeDisabled();
       expect(button).toHaveAttribute("title", reason);
@@ -1983,13 +1992,59 @@ describe("EditorArea component", () => {
     },
   );
 
-  it("hides the Cockpit General optimization action away from Cockpit General", () => {
+  it.each(["general", "friction"])(
+    "enables %s from recorded friction alone but retains the workspace guard",
+    (railPanel) => {
+      const state = makeCockpitOptimizationToolbarState({ evidence: false, railPanel });
+      state.sessions.byId[1].cockpitFrictionPath = "/exact/source/friction.md";
+      state.sessions.byId[1].cockpitFrictionContent =
+        "### 2026-09-07 12:00 — Friction only\n- Scope: task\n- Finding: avoid repeated reads";
+      renderEditorArea(createTestStore(state));
+      const button = screen.getByRole("button", {
+        name: "Analyze Cockpit optimization opportunities",
+      });
+      expect(button).not.toBeDisabled();
+      fireEvent.click(button);
+      expect(mockOpenPiSession.mock.calls[0][0].initialPrompt).toContain("Friction only");
+      expect(mockOpenPiSession.mock.calls[0][0].initialPrompt).toContain("Turns: 0");
+      cleanup();
+      vi.mocked(usePiSessionShell).mockReturnValue({
+        openPiSession: mockOpenPiSession,
+        canOpenPiSession: false,
+      });
+      renderEditorArea(createTestStore(state));
+      expect(
+        screen.getByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
+      ).toBeDisabled();
+    },
+  );
+
+  it.each(["general", "friction"])("keeps empty evidence disabled on %s", (railPanel) => {
+    renderEditorArea(
+      createTestStore(makeCockpitOptimizationToolbarState({ evidence: false, railPanel })),
+    );
+    expect(
+      screen.getByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
+    ).toBeDisabled();
+  });
+
+  it.each(["session", "checklist", "trace", "plan", "tech-spec", "diff"])(
+    "hides optimization on unrelated %s tab",
+    (railPanel) => {
+      renderEditorArea(createTestStore(makeCockpitOptimizationToolbarState({ railPanel })));
+      expect(
+        screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
+      ).toBeNull();
+    },
+  );
+
+  it("hides the Cockpit optimization action on other surfaces", () => {
     const sessionStore = createTestStore(
       makeCockpitOptimizationToolbarState({ railPanel: "session" }),
     );
     renderEditorArea(sessionStore);
     expect(
-      screen.queryByRole("button", { name: "Analyze Cockpit General optimization opportunities" }),
+      screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
     ).toBeNull();
     cleanup();
 
@@ -2001,7 +2056,7 @@ describe("EditorArea component", () => {
     const fileStore = createTestStore(fileState);
     renderEditorArea(fileStore);
     expect(
-      screen.queryByRole("button", { name: "Analyze Cockpit General optimization opportunities" }),
+      screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
     ).toBeNull();
     cleanup();
 
@@ -2009,7 +2064,7 @@ describe("EditorArea component", () => {
     renderEditorArea(kanbanStore);
     fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
     expect(
-      screen.queryByRole("button", { name: "Analyze Cockpit General optimization opportunities" }),
+      screen.queryByRole("button", { name: "Analyze Cockpit optimization opportunities" }),
     ).toBeNull();
     expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Velocity" })).toBeTruthy();

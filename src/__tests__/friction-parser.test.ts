@@ -1,9 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { countFrictionEntries } from "../parsers/friction-parser";
+import { countFrictionEntries, parseFrictionEntries } from "../parsers/friction-parser";
 
 const heading = "### 2026-09-06 08:10 — Finding";
 
 describe("countFrictionEntries", () => {
+  it("extracts bodies and unfenced scope/routing without promoting examples", () => {
+    const content = [
+      "# Friction",
+      heading,
+      "- Scope: task",
+      "- Finding: multiline",
+      "  continuation",
+      "```md",
+      heading,
+      "- Scope: fake",
+      "- Routed to: fake",
+      "```",
+      "- Routed to: E0005/T877",
+      heading,
+      "- Finding: second",
+    ].join("\r\n");
+    const entries = parseFrictionEntries(content);
+    expect(entries).toHaveLength(countFrictionEntries(content));
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({ heading, scope: "task", routedTo: "E0005/T877" });
+    expect(entries[0].body).toContain("- Finding: multiline\n  continuation");
+    expect(entries[1]).toEqual({ heading, body: "- Finding: second", scope: null, routedTo: null });
+  });
   it.each([null, "", " \n\t", "# Friction\n\n- Finding: body only", "### Ordinary heading"])(
     "returns zero for content without entries: %j",
     (content) => expect(countFrictionEntries(content)).toBe(0),

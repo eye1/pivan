@@ -4,7 +4,11 @@ import { buildCockpitOptimizationSessionPrompt } from "../lib/cockpitOptimizatio
 import { buildTaskPiRpcShellContext } from "../lib/piRpcShellContext";
 import { resolveActiveCockpitTab } from "../lib/taskCockpitShell";
 import { findTaskForPath } from "../parsers";
-import { selectCockpitTaskPath, selectCockpitTechSpec } from "../store/selectors/cockpitSelectors";
+import {
+  selectCockpitFriction,
+  selectCockpitTaskPath,
+  selectCockpitTechSpec,
+} from "../store/selectors/cockpitSelectors";
 import { selectLivePiRpcSessionId } from "../store/selectors/harnessSelectors";
 import {
   selectPiRpcActivityLogForSession,
@@ -15,10 +19,10 @@ import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import type { RootState } from "../store/store";
 import type { PiSessionShellContextValue } from "./usePiSessionShell";
 
-const COCKPIT_OPTIMIZATION_ACTION_LABEL = "Analyze Cockpit General optimization opportunities";
+const COCKPIT_OPTIMIZATION_ACTION_LABEL = "Analyze Cockpit optimization opportunities";
 
 const COCKPIT_OPTIMIZATION_ACTION_TITLE =
-  "Open a dedicated Pi session to analyze bounded Cockpit General evidence.";
+  "Open a dedicated Pi session to analyze bounded General and recorded Friction evidence.";
 
 type CockpitOptimizationToolbarAction = {
   visible: boolean;
@@ -40,6 +44,7 @@ export function useCockpitOptimizationToolbarAction({
   const dispatch = useAppDispatch();
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
   const cockpitTechSpec = useAppSelector(selectCockpitTechSpec);
+  const cockpitFriction = useAppSelector(selectCockpitFriction);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
   const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
@@ -56,7 +61,9 @@ export function useCockpitOptimizationToolbarAction({
   const hasReadableTechSpec = cockpitTechSpec.content !== null;
   const activeCockpitTab = resolveActiveCockpitTab(activeCockpitRailPanel, hasReadableTechSpec);
   const visible =
-    isLiveCockpitSurfaceVisible && activeCockpitTab === "general" && Boolean(livePiRpcSessionId);
+    isLiveCockpitSurfaceVisible &&
+    (activeCockpitTab === "general" || activeCockpitTab === "friction") &&
+    Boolean(livePiRpcSessionId);
   const workspaceRoot = workspace?.root ?? null;
   const task = useMemo(
     () =>
@@ -78,9 +85,11 @@ export function useCockpitOptimizationToolbarAction({
         workspaceRoot,
         taskPath: cockpitTaskPath,
         rawSessionPath: livePiRpcSessionPath,
+        friction: cockpitFriction,
       }),
     [
       aiSessionContext,
+      cockpitFriction,
       cockpitTaskPath,
       livePiRpcSessionPath,
       piRpcActivityLog,
@@ -93,7 +102,7 @@ export function useCockpitOptimizationToolbarAction({
     : !canOpenPiSession
       ? "Pi sessions cannot be opened until a workspace is loaded."
       : !optimizationPromptModel.hasUsefulEvidence
-        ? "No useful Cockpit General evidence is available yet."
+        ? "No useful General or recorded Friction evidence is available yet."
         : null;
   const disabled = disabledReason !== null;
 
@@ -101,8 +110,8 @@ export function useCockpitOptimizationToolbarAction({
     if (!visible || disabled) return;
     const sessionId = openPiSession({
       showCockpit: true,
-      label: "Optimize from Cockpit General",
-      sessionName: "Optimize from Cockpit General",
+      label: "Optimize from Cockpit",
+      sessionName: "Optimize from Cockpit",
       initialPrompt: optimizationPromptModel.prompt,
       shellContext: task ? buildTaskPiRpcShellContext(task) : null,
     });
