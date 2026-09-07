@@ -188,11 +188,10 @@ def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
     assert "harness:final" in script
     assert "full:final" in script
     assert "full:fast" in script
-    assert "Missing required Python module: $1" in script
+    assert "Missing or unusable Python module: $1" in script
     assert "run_isolated_pivan_root_tests()" in script
-    assert "-u PIVAN_WORKSPACE_ROOT" in script
-    assert "-u PIVAN_WORKTREE_ROOT" in script
-    assert "-u PIVAN_REPOSITORIES_ROOT" in script
+    assert "clear_pivan_session_context()" in script
+    assert 'for key in "${!PIVAN_SOURCE_@}"' in script
     assert "python3 -m pip install $1" in script
     assert "Tauri app build (no raw DMG)" in script
     assert 'if [ "${#TAURI_BUILD_ARGS[@]}" -gt 0 ]; then' in build_prod
@@ -212,6 +211,10 @@ def test_local_full_ci_root_isolation_helper_drops_sentinel_pivan_roots(tmp_path
         re.MULTILINE | re.DOTALL,
     )
     assert match, "missing run_isolated_pivan_root_tests function"
+    cleanup = re.search(
+        r"^clear_pivan_session_context\(\) \{\n.*?^\}", script, re.MULTILINE | re.DOTALL,
+    )
+    assert cleanup, "missing clear_pivan_session_context function"
 
     sentinel_workspace = tmp_path / "sentinel-workspace"
     sentinel_repositories = tmp_path / "sentinel-repositories"
@@ -223,6 +226,7 @@ def test_local_full_ci_root_isolation_helper_drops_sentinel_pivan_roots(tmp_path
     probe.write_text(
         f"""#!/bin/bash
 set -e
+{cleanup.group(0)}
 {match.group(0)}
 run_isolated_pivan_root_tests /bin/bash <<'CHILD'
 set -e
@@ -257,6 +261,7 @@ def test_local_ci_applicability_regressions():
         [sys.executable, "-B", "-m", "unittest",
          "scripts.tests.test_local_full_ci_applicability",
          "scripts.tests.test_local_ci_toolchain",
+         "scripts.tests.test_local_ci_environment",
          "scripts.tests.test_local_ci_scratch",
          "scripts.tests.test_ci_path_classifier"],
         cwd=ROOT, text=True, capture_output=True,

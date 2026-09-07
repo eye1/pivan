@@ -6,13 +6,21 @@ set -o pipefail
 
 cd "$(dirname "$0")/.."
 
-# GUI Pi RPC sessions intentionally export reusable Pivan shell context for
-# ordinary Bash tool calls. Local validation must remain checkout-isolated, so
-# scrub those session roots and the Bash hook once the repository root is fixed.
-unset PIVAN_WORKSPACE_ROOT
-unset PIVAN_WORKTREE_ROOT
-unset PIVAN_REPOSITORIES_ROOT
-unset BASH_ENV
+# Resolve checkout identity above before removing inherited Pi routing. A hook
+# may already have run at Bash startup; prevent onward reinjection, not arbitrary
+# pre-entry side effects. Keep PATH, compiler/cache and unrelated build controls.
+clear_pivan_session_context() {
+  unset BASH_ENV PIVAN_WORKSPACE_ROOT PIVAN_WORKTREE_ROOT PIVAN_REPOSITORIES_ROOT
+  unset PIVAN_TASK_PATH PIVAN_EPIC_PATH PIVAN_EPIC_ID PIVAN_REPO_NAME PIVAN_REPO_PATH
+  unset PIVAN_GUI_PATH PIVAN_TASK_CREATED_CHANNEL
+  unset PIVAN_HARNESS_PYTHON PIVAN_HARNESS_RUNTIME_ROOT PIVAN_HARNESS_PACKAGE_ROOT
+  local key
+  # Bash 3.2 prefix expansion covers default, indexed and future source routing.
+  for key in "${!PIVAN_SOURCE_@}"; do
+    unset "$key"
+  done
+}
+clear_pivan_session_context
 
 # Classification and later Python children must not create changed-path inputs.
 export PYTHONDONTWRITEBYTECODE=1
@@ -73,16 +81,16 @@ require_command() {
 }
 
 require_python_module() {
-  if ! python3 - "$1" <<'PY'
-import importlib.util
+  # Exercise the same interpreter/module entry point as the selected suite;
+  # find_spec alone accepts broken imports and unusable pytest installations.
+  if ! python3 -m "$1" --version; then
+    echo "Missing or unusable Python module: $1" >&2
+    printf 'Selected Python: %s\n' "$(command -v python3)" >&2
+    python3 - <<'PY' >&2
 import sys
-
-module = sys.argv[1]
-if importlib.util.find_spec(module) is None:
-    sys.exit(1)
+print(f"Python executable: {sys.executable}")
+print(f"Python version: {sys.version.split()[0]}")
 PY
-  then
-    echo "Missing required Python module: $1" >&2
     echo "Install it in this checkout's Python environment, for example: python3 -m pip install $1" >&2
     echo "Then rerun scripts/local-full-ci.sh." >&2
     exit 1
@@ -90,11 +98,10 @@ PY
 }
 
 run_isolated_pivan_root_tests() {
-  env \
-    -u PIVAN_WORKSPACE_ROOT \
-    -u PIVAN_WORKTREE_ROOT \
-    -u PIVAN_REPOSITORIES_ROOT \
+  (
+    clear_pivan_session_context
     "$@"
+  )
 }
 
 json_value() {
@@ -290,9 +297,6 @@ run_harness_fast_checks() {
 }
 
 run_harness_final_checks() {
-  step "Portable harness prerequisites"
-  require_python_module pytest
-
   step "Portable harness tests"
   run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q
 
@@ -383,6 +387,16 @@ if [ "$applicable" != "true" ]; then
   printf '\n✅ Pivan %s local CI profile not applicable for selected paths\n' "$TIER"
   exit 0
 fi
+
+# Only profiles selecting portable pytest acquire its prerequisite. Fail before
+# npm installation, project checks and even the more expensive nightly probe.
+case "$profile:$TIER" in
+  harness:final|full:final)
+    step "Portable harness prerequisites"
+    require_command python3
+    require_python_module pytest
+    ;;
+esac
 
 # Only selected final stages acquire nightly/udeps requirements. Run these
 # checks before npm ci, frontend/harness suites, or project Rust builds.
