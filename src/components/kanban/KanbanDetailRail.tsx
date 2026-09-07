@@ -5,14 +5,13 @@ import type {
   TaskSummary,
 } from "../../types";
 import type { KanbanCard } from "../../lib/kanbanBoard";
-import type { ResumeDispatcherHandler, StartDispatcherHandler } from "./kanbanBoardUi";
+import type { ResumeDispatcherHandler } from "./kanbanBoardUi";
 import { KanbanTaskDetailContent } from "./KanbanTaskDetailContent";
 
 export function KanbanDetailRail({
   card,
   onClose,
   onOpenArtifact,
-  onStartDispatcher,
   onResumeDispatcher,
   dispatcherSaving,
   dispatcherError,
@@ -26,7 +25,6 @@ export function KanbanDetailRail({
   onClose: () => void;
   onOpenTask: (task: TaskSummary) => void;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
-  onStartDispatcher?: StartDispatcherHandler;
   onResumeDispatcher?: ResumeDispatcherHandler;
   dispatcherSaving: boolean;
   dispatcherError: string | null;
@@ -62,7 +60,6 @@ export function KanbanDetailRail({
       <KanbanTaskDetailContent
         card={card}
         onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
         onResumeDispatcher={onResumeDispatcher}
         dispatcherSaving={dispatcherSaving}
         dispatcherError={dispatcherError}

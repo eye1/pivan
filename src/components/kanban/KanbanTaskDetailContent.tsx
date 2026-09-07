@@ -17,19 +17,13 @@ import {
 } from "../../lib/kanbanScheduler";
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
 import { CardSignalBadges } from "./KanbanCardView";
-import {
-  currentLaneLabel,
-  metadataText,
-  type ResumeDispatcherHandler,
-  type StartDispatcherHandler,
-} from "./kanbanBoardUi";
+import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
 
 type KanbanTaskDetailContentMode = "kanban" | "cockpit";
 
 export type KanbanTaskDetailContentProps = {
   card: KanbanCard;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
-  onStartDispatcher?: StartDispatcherHandler;
   onResumeDispatcher?: ResumeDispatcherHandler;
   dispatcherSaving?: boolean;
   dispatcherError?: string | null;
@@ -147,7 +141,6 @@ function PullRequestEvidenceList({
 export function KanbanTaskDetailContent({
   card,
   onOpenArtifact,
-  onStartDispatcher,
   onResumeDispatcher,
   dispatcherSaving = false,
   dispatcherError = null,
@@ -179,12 +172,6 @@ export function KanbanTaskDetailContent({
   });
   const canResumeTask = Boolean(
     onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
-  );
-  const canStartTask = Boolean(
-    onStartDispatcher &&
-    !dispatcherSaving &&
-    ((!metadata && workflowEligibility.eligible) ||
-      (metadata?.modeType === "Dispatcher-managed" && dispatcherEligibility.eligible)),
   );
   const nextActionText = metadata?.handoffNextAction ?? card.nextAction;
   const evidenceText =
@@ -494,21 +481,8 @@ export function KanbanTaskDetailContent({
         ) : (
           <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
         )}
-        <div className="kanban-detail-actions">
-          <button
-            type="button"
-            className="secondary-button compact-button active-toggle"
-            disabled={!canStartTask}
-            title={
-              canStartTask
-                ? "Start one Pi session that tries to complete this task from canonical task files."
-                : [...workflowEligibility.reasons, ...dispatcherEligibility.reasons].join(" ")
-            }
-            onClick={() => void onStartDispatcher?.(task)}
-          >
-            Start task
-          </button>
-          {canResumeTask ? (
+        {canResumeTask ? (
+          <div className="kanban-detail-actions">
             <button
               type="button"
               className="secondary-button compact-button active-toggle"
@@ -517,8 +491,8 @@ export function KanbanTaskDetailContent({
             >
               Resume task run
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
         {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
       </section>
 

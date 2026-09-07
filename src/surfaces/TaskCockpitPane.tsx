@@ -29,10 +29,7 @@ import {
   selectCockpitFollowLatest,
 } from "../store/selectors/sessionsSelectors";
 import { openFile, openTaskArtifactForTask } from "../store/thunks/tabsThunks";
-import {
-  resumeKanbanSchedulerDispatcher,
-  startKanbanSchedulerDispatcher,
-} from "../store/thunks/kanbanThunks";
+import { resumeKanbanSchedulerDispatcher } from "../store/thunks/kanbanThunks";
 import { revealFileInProjectBrowser } from "../store/thunks/workspaceThunks";
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
 import {
@@ -47,14 +44,12 @@ import { findTaskForPath } from "../parsers";
 import { countSessionFileEdits } from "../lib/cockpit";
 import { formatError } from "../lib/format";
 import { deriveKanbanCards } from "../lib/kanbanBoard";
-import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
 import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
 import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
 import { CockpitGeneralWidgets } from "../components/CockpitGeneralWidgets";
 import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
 import { PiSessionHarnessDock } from "./PiSessionPanel";
-import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTaskDialog";
 import { deriveAiSessionContext } from "../lib/aiSessionContext";
 import type { AiActivityCategory } from "../lib/aiActivityBrowser";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
@@ -68,11 +63,6 @@ import {
   selectDiffNotice,
 } from "../store/selectors/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../store/selectors/ciMonitorSelectors";
-import {
-  selectDefaultKanbanDeployReleaseGate,
-  selectDefaultKanbanQaSmokeGate,
-  selectDefaultKanbanReviewPrGate,
-} from "../store/selectors/uiPrefsSelectors";
 import { piRpcHydrateActivityEntry } from "../services/piRpc";
 import {
   compactHydrationFailed,
@@ -119,9 +109,6 @@ export function TaskCockpitPane() {
   const visibleTabs = useAppSelector(selectVisibleTabs);
   const liveCockpitSessionIds = useAppSelector(selectActivePiRpcCockpitSessionIds);
   const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
-  const defaultQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
-  const defaultReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
-  const defaultDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
   const cockpitEntry = useMemo(
     () =>
       cockpitTaskPath && workspace ? (findTaskForPath(workspace, cockpitTaskPath) ?? null) : null,
@@ -211,14 +198,9 @@ export function TaskCockpitPane() {
 
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const [includeHarnessDiffFiles, setIncludeHarnessDiffFiles] = useState(false);
-  const [startDialogTaskPath, setStartDialogTaskPath] = useState<string | null>(null);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
   const workspaceRoot = workspace?.root ?? null;
-  const detailsStartDialogCard =
-    startDialogTaskPath && cockpitKanbanCard?.task.path === startDialogTaskPath
-      ? cockpitKanbanCard
-      : null;
   const checklistTab = makeTaskArtifactTab(
     "task-cockpit-checklist",
     checklistPath,
@@ -369,25 +351,6 @@ export function TaskCockpitPane() {
     void dispatch(loadDiff({ path: file.path, openTabs: visibleTabs }));
   }
 
-  async function startDetailsDispatcher(
-    nextTask: TaskSummary,
-    hitlGates: KanbanStartHitlGates,
-    sessionOverrides?: KanbanStartSessionOverrides,
-  ) {
-    setDispatcherSaving(true);
-    setDispatcherError(null);
-    try {
-      await dispatch(
-        startKanbanSchedulerDispatcher({ task: nextTask, hitlGates, sessionOverrides }),
-      ).unwrap();
-      setStartDialogTaskPath(null);
-    } catch (error) {
-      setDispatcherError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setDispatcherSaving(false);
-    }
-  }
-
   async function resumeDetailsDispatcher(nextTask: TaskSummary) {
     setDispatcherSaving(true);
     setDispatcherError(null);
@@ -486,10 +449,6 @@ export function TaskCockpitPane() {
           onOpenArtifact={(nextTask, fileName) =>
             dispatch(openTaskArtifactForTask({ task: nextTask, fileName, source: "task-cockpit" }))
           }
-          onStartDispatcher={(nextTask) => {
-            setDispatcherError(null);
-            setStartDialogTaskPath(nextTask.path);
-          }}
           onResumeDispatcher={(nextTask) => resumeDetailsDispatcher(nextTask)}
           dispatcherSaving={dispatcherSaving}
           dispatcherError={dispatcherError}
@@ -614,22 +573,6 @@ export function TaskCockpitPane() {
       <section className={`task-cockpit-tab-panel tab-${activeCockpitTab}`}>
         {renderActiveTab()}
       </section>
-
-      {detailsStartDialogCard ? (
-        <StartTaskConfirmationDialog
-          key={detailsStartDialogCard.task.path}
-          task={detailsStartDialogCard.task}
-          saving={dispatcherSaving}
-          error={dispatcherError}
-          defaultQaSmokeGate={defaultQaSmokeGate}
-          defaultReviewPrGate={defaultReviewPrGate}
-          defaultDeployReleaseGate={defaultDeployReleaseGate}
-          onCancel={() => setStartDialogTaskPath(null)}
-          onStart={(gates, sessionOverrides) =>
-            void startDetailsDispatcher(detailsStartDialogCard.task, gates, sessionOverrides)
-          }
-        />
-      ) : null}
     </div>
   );
 }

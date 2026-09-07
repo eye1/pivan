@@ -80,6 +80,54 @@ describe("kanbanBlockerPresentation", () => {
     ]);
   });
 
+  it("classifies only the three Done explanations as normal while retaining real gates", () => {
+    const doneReasons = [
+      "Task lifecycle status is not dispatchable: ✅ Done.",
+      "Done lane remains operator-only.",
+      "Task is already done; autonomous dispatch is not applicable.",
+    ];
+    const realGates = [
+      "A failed or needs-operator guardrail blocks dispatch.",
+      "Circuit breaker: 3 failed/no-progress dispatcher attempts require operator review.",
+      "Workflow run workflow-1 needs operator review.",
+      "Done lane requires security approval before archival.",
+    ];
+    const presentation = deriveKanbanBlockerPresentation({
+      workflowEligibilityReasons: [],
+      dispatcherEligibilityReasons: [...doneReasons.slice(0, 2), ...realGates],
+      autonomyGates: [doneReasons[2]],
+      metadataWarnings: [doneReasons[0], "Completion evidence warning."],
+    });
+
+    expect(presentation.actionableBlockers).toEqual(realGates);
+    expect(presentation.normalStateReasons).toEqual(doneReasons);
+    expect(presentation.advancedDiagnostics).toEqual([
+      doneReasons[0],
+      "Completion evidence warning.",
+    ]);
+  });
+
+  it("preserves non-Done restrictions, near matches and explanations from other sources", () => {
+    const restrictions = [
+      "Task lifecycle status is not dispatchable: ❌ Cancelled.",
+      "Task lifecycle status is not dispatchable: 🔴 Blocked.",
+      "Integrate lane remains operator-only.",
+      "Task lifecycle status is not dispatchable: ✅ Done — approval required.",
+    ];
+    const presentation = deriveKanbanBlockerPresentation({
+      workflowEligibilityReasons: ["Task is already done; autonomous dispatch is not applicable."],
+      dispatcherEligibilityReasons: restrictions,
+      autonomyGates: [],
+      metadataWarnings: [],
+    });
+
+    expect(presentation.actionableBlockers).toEqual([
+      "Task is already done; autonomous dispatch is not applicable.",
+      ...restrictions,
+    ]);
+    expect(presentation.normalStateReasons).toEqual([]);
+  });
+
   it("treats missing policy as normal Start initialization state", () => {
     const presentation = deriveKanbanBlockerPresentation({
       workflowEligibilityReasons: [],
