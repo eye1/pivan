@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 const PRIMARY_FOOTPRINT_TIMEOUT: Duration = Duration::from_millis(2_500);
 const DIAGNOSTIC_FOOTPRINT_TIMEOUT: Duration = Duration::from_millis(2_500);
 const FOOTPRINT_CACHE_TTL: Duration = Duration::from_secs(30);
+const FOOTPRINT_FAILURE_CACHE_TTL: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug)]
 struct Row {
@@ -230,6 +231,25 @@ struct CachedFootprint {
     pids: Vec<u32>,
     collected_at: Instant,
     data: FootprintData,
+}
+
+impl CachedFootprint {
+    fn sample_at(&self, pids: &[u32], now: Instant) -> Option<FootprintData> {
+        let age = now.saturating_duration_since(self.collected_at);
+        let ttl = if self.data.is_available() {
+            FOOTPRINT_CACHE_TTL
+        } else {
+            FOOTPRINT_FAILURE_CACHE_TTL
+        };
+        if self.pids != pids || age >= ttl {
+            return None;
+        }
+        Some(
+            self.data
+                .clone()
+                .with_age(age.as_millis().min(u128::from(u64::MAX)) as u64),
+        )
+    }
 }
 
 static PRIMARY_FOOTPRINT_CACHE: OnceLock<Mutex<Option<CachedFootprint>>> = OnceLock::new();
@@ -832,14 +852,8 @@ fn collect_footprint_scope(
     let cache = cache.get_or_init(|| Mutex::new(None));
     if let Ok(guard) = cache.lock() {
         if let Some(cached) = guard.as_ref() {
-            if cached.pids == pids && cached.collected_at.elapsed() < FOOTPRINT_CACHE_TTL {
-                return cached.data.clone().with_age(
-                    cached
-                        .collected_at
-                        .elapsed()
-                        .as_millis()
-                        .min(u128::from(u64::MAX)) as u64,
-                );
+            if let Some(sample) = cached.sample_at(&pids, Instant::now()) {
+                return sample;
             }
         }
     }
@@ -903,6 +917,7 @@ fn collect_footprint(rows: &[Row], app_pid: u32) -> CombinedFootprintData {
         PRIMARY_FOOTPRINT_TIMEOUT,
         &PRIMARY_FOOTPRINT_CACHE,
     );
+    let primary_returned_at = Instant::now();
     let diagnostic_pids = diagnostic_footprint_pids(rows, app_pid);
     let diagnostic = if diagnostic_pids.is_empty() {
         FootprintData::unavailable("not_applicable", None)
@@ -914,6 +929,18 @@ fn collect_footprint(rows: &[Row], app_pid: u32) -> CombinedFootprintData {
             DIAGNOSTIC_FOOTPRINT_TIMEOUT,
             &DIAGNOSTIC_FOOTPRINT_CACHE,
         )
+    };
+    // Age belongs to the primary observation, not the end of slower helper work.
+    let primary = match primary.age_ms {
+        Some(age) => primary.with_age(
+            age.saturating_add(
+                primary_returned_at
+                    .elapsed()
+                    .as_millis()
+                    .min(u128::from(u64::MAX)) as u64,
+            ),
+        ),
+        None => primary,
     };
     CombinedFootprintData::from_samples(primary, diagnostic)
 }
@@ -928,6 +955,54 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_footprint_cache_retries_after_five_seconds_not_thirty() {
+        let now = Instant::now();
+        for status in ["timeout", "parse_failed", "unavailable", "failed"] {
+            let cached = CachedFootprint {
+                pids: vec![10, 20],
+                collected_at: now,
+                data: FootprintData::unavailable(status, Some("diagnostic".to_string())),
+            };
+            let reused = cached
+                .sample_at(&[10, 20], now + Duration::from_secs(4))
+                .unwrap();
+            assert_eq!(reused.status, status);
+            assert_eq!(reused.error.as_deref(), Some("diagnostic"));
+            assert_eq!(reused.age_ms, Some(4000));
+            assert!(cached
+                .sample_at(&[10, 20], now + Duration::from_secs(5))
+                .is_none());
+            assert!(cached.sample_at(&[10, 21], now).is_none());
+        }
+    }
+
+    #[test]
+    fn recovered_footprint_keeps_success_cache_and_observation_age() {
+        let now = Instant::now();
+        let rows = parse_ps_rows("10 1 1000 01:00 S target/debug/Pivan\n");
+        let cached = CachedFootprint {
+            pids: vec![10],
+            collected_at: now,
+            data: parse_footprint_output(
+                "Pivan [10]: 64-bit Footprint: 45 MB\n    phys_footprint: 45 MB\n",
+                &rows,
+                10,
+                12,
+            ),
+        };
+        let sample = cached
+            .sample_at(&[10], now + Duration::from_secs(29))
+            .unwrap();
+        assert_eq!(sample.status, "available");
+        assert_eq!(sample.app_kb, Some(45 * 1024));
+        assert_eq!(sample.age_ms, Some(29000));
+        assert_eq!(sample.duration_ms, Some(12));
+        assert!(cached
+            .sample_at(&[10], now + Duration::from_secs(30))
+            .is_none());
+    }
 
     #[test]
     fn test_parse_ps_memory_snapshot_filters_stale_webcontent() {

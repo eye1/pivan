@@ -1,28 +1,21 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryIndicator } from "../components/MemoryIndicator";
+import { selectMemoryDisplay } from "../lib/memoryDisplay";
 import type { MemorySnapshot } from "../services/workspace";
 
-const { mockGetMemorySnapshot } = vi.hoisted(() => ({
-  mockGetMemorySnapshot: vi.fn(),
-}));
-
-vi.mock("../services/workspace", () => ({
-  getMemorySnapshot: mockGetMemorySnapshot,
-}));
-
+const { mockGetMemorySnapshot } = vi.hoisted(() => ({ mockGetMemorySnapshot: vi.fn() }));
+vi.mock("../services/workspace", () => ({ getMemorySnapshot: mockGetMemorySnapshot }));
 const rssBucket = (count: number, totalRssKb: number, largestRssKb = totalRssKb) => ({
   count,
   totalRssKb,
   largestRssKb,
 });
-
 const footprintBucket = (count: number, totalKb: number, largestKb = totalKb) => ({
   count,
   totalKb,
   largestKb,
 });
-
 const snapshot = (overrides: Partial<MemorySnapshot> = {}): MemorySnapshot => ({
   appPid: 1234,
   appRssKb: 64 * 1024,
@@ -62,26 +55,33 @@ const snapshot = (overrides: Partial<MemorySnapshot> = {}): MemorySnapshot => ({
   diagnosticFootprintDurationMs: 90,
   ...overrides,
 });
-
 const fallbackSnapshot = (overrides: Partial<MemorySnapshot> = {}) =>
   snapshot({
     footprintStatus: "timeout",
+    primaryFootprintStatus: "timeout",
     footprintError: "footprint timed out after 2500 ms",
+    primaryFootprintError: "footprint timed out after 2500 ms",
     footprintTotalKb: null,
     appFootprintKb: null,
     webContentFootprint: footprintBucket(0, 0),
-    webKitGpuFootprint: footprintBucket(0, 0),
-    webKitNetworkingFootprint: footprintBucket(0, 0),
     footprintAgeMs: null,
     footprintDurationMs: null,
-    primaryFootprintStatus: "timeout",
-    primaryFootprintError: "footprint timed out after 2500 ms",
     primaryFootprintDurationMs: null,
-    diagnosticFootprintStatus: "timeout",
-    diagnosticFootprintError: "footprint timed out after 2500 ms",
-    diagnosticFootprintDurationMs: null,
     ...overrides,
   });
+
+function indicator() {
+  return document.querySelector(".memory-indicator") as HTMLElement;
+}
+function openDetails() {
+  fireEvent.mouseEnter(indicator());
+  return screen.getByRole("dialog");
+}
+async function poll() {
+  await act(async () => {
+    vi.advanceTimersByTime(5_000);
+  });
+}
 
 describe("MemoryIndicator", () => {
   beforeEach(() => {
@@ -89,247 +89,161 @@ describe("MemoryIndicator", () => {
     vi.setSystemTime(new Date("2026-07-10T12:00:00Z"));
     mockGetMemorySnapshot.mockReset();
   });
-
   afterEach(() => {
     vi.clearAllTimers();
     vi.useRealTimers();
   });
 
-  function openDetails(): HTMLElement {
-    const trigger = document.querySelector(".memory-indicator") as HTMLElement | null;
-    expect(trigger).toBeTruthy();
-    fireEvent.mouseEnter(trigger as HTMLElement);
-    const details = document.querySelector(".status-details-text") as HTMLElement | null;
-    expect(details).toBeTruthy();
-    return details as HTMLElement;
-  }
-
-  it("renders a sparkline plus total with only a styled backend/frontend breakdown", async () => {
-    mockGetMemorySnapshot.mockResolvedValueOnce(snapshot());
-
+  it("shows only the preferred number in the toolbar and the chart/breakdown in the tooltip", async () => {
+    mockGetMemorySnapshot.mockResolvedValue(snapshot());
     render(<MemoryIndicator />);
-
-    expect(screen.getByText("—")).toHaveClass("memory-indicator--loading");
-
+    expect(indicator()).toHaveTextContent("—");
+    expect(indicator()).toHaveClass("memory-indicator--loading");
     await act(async () => {});
-
-    const indicator = screen.getByText("96M");
-    expect(indicator).toHaveClass("memory-indicator--neutral");
-    expect(indicator).toHaveAttribute("data-memory-state", "neutral");
-    expect(indicator).not.toHaveAttribute("title");
+    expect(indicator()).toHaveTextContent(/^96M$/);
+    expect(indicator().querySelector("svg")).toBeNull();
+    expect(document.querySelector(".memory-sparkline")).toBeNull();
     const details = openDetails();
-    expect(details.textContent).toBe("Backend32MFrontend64M");
-    expect(details.querySelectorAll(".memory-metric-value")).toHaveLength(2);
-    expect(details.textContent).not.toMatch(
-      /Primary|Classification|Baseline|Delta|Evidence|RSS|helper|collection|Pi/,
-    );
-    expect(indicator.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(indicator.querySelectorAll("circle")).toHaveLength(1);
-    expect(indicator.querySelector("polyline")).toBeNull();
-    expect(indicator.textContent).not.toMatch(/Mem|footprint|RSS/);
+    expect(details.querySelector(".memory-breakdown")).toHaveTextContent("Backend32MFrontend64M");
+    expect(details).toHaveTextContent("Physical footprint");
+    expect(details.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(details.querySelectorAll("circle")).toHaveLength(1);
+    expect(details.querySelector("polyline")).toBeNull();
   });
 
-  it("uses distinct unknown styling and non-color explanation without trend classification", async () => {
-    mockGetMemorySnapshot.mockResolvedValueOnce(fallbackSnapshot());
+  it.each(["timeout", "parse_failed", "unavailable", "not_macos"])(
+    "uses labelled all-WebContent RSS for %s footprint",
+    async (status) => {
+      mockGetMemorySnapshot.mockResolvedValue(fallbackSnapshot({ primaryFootprintStatus: status }));
+      render(<MemoryIndicator />);
+      await act(async () => {});
+      expect(indicator()).toHaveTextContent(/^192MRSS$/);
+      expect(indicator()).toHaveClass("memory-indicator--rss");
+      expect(indicator()).toHaveAttribute("aria-label", expect.stringContaining("rss fallback"));
+      const details = openDetails();
+      expect(details.querySelector(".memory-breakdown")).toHaveTextContent(
+        "Backend64MFrontend128M",
+      );
+      expect(details).toHaveTextContent("shared pages may be counted more than once");
+      expect(details).toHaveTextContent("No current footprint history");
+      expect(details.querySelector("circle, polyline")).toBeNull();
+    },
+  );
 
+  it("preserves footprint when independent helper diagnostics fail", async () => {
+    mockGetMemorySnapshot.mockResolvedValue(snapshot({ diagnosticFootprintStatus: "timeout" }));
     render(<MemoryIndicator />);
     await act(async () => {});
-
-    const indicator = screen.getByText("?");
-    expect(indicator).toHaveClass("memory-indicator--unknown");
-    expect(indicator).toHaveAttribute("data-memory-state", "unknown");
-    expect(indicator).toHaveAttribute(
-      "aria-label",
-      "Memory unknown, physical footprint unavailable; trend signal disabled.",
+    expect(indicator()).toHaveTextContent(/^96M$/);
+    expect(openDetails().querySelector(".memory-breakdown")).toHaveTextContent(
+      "Backend32MFrontend64M",
     );
-    const details = openDetails();
-    expect(details.textContent).toBe("Backend—Frontend—");
-    expect(indicator.querySelector("circle, polyline")).toBeNull();
-    expect(indicator.textContent).not.toContain("160M");
-    expect(details.textContent).not.toContain("Classification:");
   });
 
-  it("keeps the compact primary number when helper footprint diagnostics time out", async () => {
-    mockGetMemorySnapshot.mockResolvedValueOnce(
-      snapshot({
-        footprintTotalKb: 96 * 1024,
-        webKitGpuFootprint: footprintBucket(0, 0),
-        webKitNetworkingFootprint: footprintBucket(0, 0),
-        diagnosticFootprintStatus: "timeout",
-        diagnosticFootprintError: "footprint timed out after 2500 ms",
-        diagnosticFootprintDurationMs: null,
-      }),
-    );
-
-    render(<MemoryIndicator />);
-    await act(async () => {});
-
-    const indicator = screen.getByText("96M");
-    expect(indicator).toHaveClass("memory-indicator--neutral");
-    expect(indicator).toHaveAttribute(
-      "aria-label",
-      expect.stringContaining("Memory 96M, backend plus frontend physical footprint"),
-    );
-    const details = openDetails();
-    expect(details.textContent).toBe("Backend32MFrontend64M");
-  });
-
-  it("ignores cached polls and exposes amber then red sustained-growth states", async () => {
+  it("deduplicates cached readings and retains amber/red footprint classification", async () => {
     const startedAt = Date.now();
-    const freshValuesMb = [500, 570, 640, 710, 780, 850];
+    const values = [500, 570, 640, 710, 780, 850];
     mockGetMemorySnapshot.mockImplementation(() => {
       const elapsed = Date.now() - startedAt;
-      const freshIndex = Math.min(Math.floor(elapsed / 30_000), freshValuesMb.length - 1);
       return Promise.resolve(
         snapshot({
-          footprintTotalKb: freshValuesMb[freshIndex] * 1024,
-          appFootprintKb: freshValuesMb[freshIndex] * 1024,
+          appFootprintKb: values[Math.min(Math.floor(elapsed / 30_000), 5)] * 1024,
+          webContentCount: 0,
           webContentFootprint: footprintBucket(0, 0),
           footprintAgeMs: elapsed % 30_000,
         }),
       );
     });
-
     render(<MemoryIndicator />);
     await act(async () => {});
-
-    const advancePolls = async (count: number) => {
-      for (let index = 0; index < count; index += 1) {
-        await act(async () => {
-          vi.advanceTimersByTime(5_000);
-        });
-      }
-    };
-
-    await advancePolls(5);
-    expect(document.querySelector(".memory-sparkline circle")).toBeTruthy();
+    openDetails();
+    for (let i = 0; i < 5; i++) await poll();
+    expect(document.querySelectorAll(".memory-sparkline circle")).toHaveLength(1);
     expect(document.querySelector(".memory-sparkline polyline")).toBeNull();
-
-    await advancePolls(13);
-    expect(screen.getByText("710M")).toHaveClass("memory-indicator--amber");
-    expect(screen.getByText("710M")).toHaveAttribute(
-      "aria-label",
-      expect.stringContaining("trend amber"),
-    );
-
-    await advancePolls(12);
-    expect(screen.getByText("850M")).toHaveClass("memory-indicator--red");
-    expect(screen.getByText("850M")).toHaveAttribute(
-      "aria-label",
-      expect.stringContaining("strong sustained growth"),
-    );
+    for (let i = 0; i < 13; i++) await poll();
+    expect(indicator()).toHaveClass("memory-indicator--amber");
+    for (let i = 0; i < 12; i++) await poll();
+    expect(indicator()).toHaveClass("memory-indicator--red");
     expect(
       document.querySelector(".memory-sparkline polyline")?.getAttribute("points")?.split(" "),
     ).toHaveLength(6);
   });
 
-  it("resets trend evidence across an RSS fallback and footprint recovery", async () => {
+  it("resets footprint history through fallback and starts fresh on recovery", async () => {
     mockGetMemorySnapshot
-      .mockResolvedValueOnce(
-        snapshot({
-          footprintTotalKb: 500 * 1024,
-          appFootprintKb: 500 * 1024,
-          webContentFootprint: footprintBucket(0, 0),
-          footprintAgeMs: 0,
-        }),
-      )
+      .mockResolvedValueOnce(snapshot())
       .mockResolvedValueOnce(fallbackSnapshot())
-      .mockResolvedValueOnce(
-        snapshot({
-          footprintTotalKb: 700 * 1024,
-          appFootprintKb: 700 * 1024,
-          webContentFootprint: footprintBucket(0, 0),
-          footprintAgeMs: 0,
-        }),
-      );
-
+      .mockResolvedValueOnce(snapshot({ appFootprintKb: 700 * 1024, footprintAgeMs: 0 }));
     render(<MemoryIndicator />);
     await act(async () => {});
-
-    await act(async () => {
-      vi.advanceTimersByTime(5_000);
-    });
-    expect(screen.getByText("?")).toHaveClass("memory-indicator--unknown");
-
-    await act(async () => {
-      vi.advanceTimersByTime(5_000);
-    });
-    expect(screen.getByText("700M")).toHaveClass("memory-indicator--neutral");
+    openDetails();
+    await poll();
+    expect(indicator()).toHaveTextContent("192MRSS");
+    expect(
+      document.querySelector(".memory-sparkline circle, .memory-sparkline polyline"),
+    ).toBeNull();
+    await poll();
+    expect(indicator()).toHaveClass("memory-indicator--neutral");
     expect(document.querySelector(".memory-sparkline polyline")).toBeNull();
     expect(document.querySelector(".memory-sparkline circle")).toBeTruthy();
   });
 
-  it("shows an unavailable error before any snapshot and recovers on a later poll", async () => {
-    mockGetMemorySnapshot
-      .mockRejectedValueOnce(new Error("bridge unavailable"))
-      .mockResolvedValueOnce(
-        snapshot({
-          footprintTotalKb: 200 * 1024,
-          appFootprintKb: 200 * 1024,
-          webContentFootprint: footprintBucket(0, 0),
-        }),
-      );
-
-    render(<MemoryIndicator />);
-
-    await act(async () => {});
-    expect(screen.getByText("?")).toHaveClass("memory-indicator--unknown");
-    expect(screen.getByText("?")).toHaveAttribute(
-      "aria-label",
-      "Memory unknown; snapshot unavailable",
-    );
-    expect(openDetails().textContent).toBe("Backend—Frontend—");
-
-    await act(async () => {
-      vi.advanceTimersByTime(5_000);
-    });
-
-    expect(screen.getByLabelText(/^Memory 200M/)).toHaveClass("memory-indicator--neutral");
-  });
-
-  it("retains the last successful number, breakdown and graph on request failure", async () => {
+  it("clears stale numbers and history on invoke failure and recovers automatically", async () => {
     mockGetMemorySnapshot
       .mockResolvedValueOnce(snapshot())
-      .mockRejectedValueOnce(new Error("offline"));
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(snapshot());
     render(<MemoryIndicator />);
     await act(async () => {});
-    const before = document.querySelector(".memory-sparkline")?.innerHTML;
-    await act(async () => {
-      vi.advanceTimersByTime(5_000);
-    });
-    expect(screen.getByText("96M")).toHaveClass("memory-indicator--neutral");
-    expect(openDetails().textContent).toBe("Backend32MFrontend64M");
-    expect(document.querySelector(".memory-sparkline")?.innerHTML).toBe(before);
+    openDetails();
+    await poll();
+    expect(indicator()).toHaveTextContent("?");
+    expect(indicator()).toHaveClass("memory-indicator--unknown");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Backend—Frontend—");
+    expect(
+      document.querySelector(".memory-sparkline circle, .memory-sparkline polyline"),
+    ).toBeNull();
+    await poll();
+    expect(indicator()).toHaveTextContent(/^96M$/);
   });
 
-  it("supports focus, copies only the visible metrics, and dismisses with Escape", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    mockGetMemorySnapshot.mockResolvedValueOnce(snapshot());
+  it("recovers from a cold-start rejection", async () => {
+    mockGetMemorySnapshot
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(snapshot());
     render(<MemoryIndicator />);
     await act(async () => {});
-    const trigger = screen.getByLabelText(/^Memory 96M/);
-    expect(trigger).toHaveAttribute("tabindex", "0");
-    fireEvent.focus(trigger);
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Copy values" }));
-    await act(async () => {});
-    expect(writeText).toHaveBeenCalledWith("Backend 32M\nFrontend 64M");
-    fireEvent.keyDown(trigger, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    expect(indicator()).toHaveTextContent("?");
+    await poll();
+    expect(indicator()).toHaveTextContent(/^96M$/);
   });
 
-  it("does not fabricate a missing backend component while preserving the primary total", async () => {
-    mockGetMemorySnapshot.mockResolvedValueOnce(snapshot({ appFootprintKb: null }));
-    render(<MemoryIndicator />);
-    await act(async () => {});
-    expect(screen.getByLabelText(/^Memory 64M/)).toBeTruthy();
-    expect(openDetails().textContent).toBe("Backend—Frontend64M");
-  });
+  it.each([false, true])(
+    "preserves focus, Escape and metric-qualified copy (RSS=%s)",
+    async (rss) => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+      mockGetMemorySnapshot.mockResolvedValue(rss ? fallbackSnapshot() : snapshot());
+      render(<MemoryIndicator />);
+      await act(async () => {});
+      expect(indicator()).toHaveAttribute("tabindex", "0");
+      fireEvent.focus(indicator());
+      expect(indicator()).toHaveAttribute("aria-expanded", "true");
+      fireEvent.click(screen.getByRole("button", { name: "Copy values" }));
+      await act(async () => {});
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining(rss ? "RSS fallback" : "Physical footprint"),
+      );
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining(rss ? "Backend 64M\nFrontend 128M" : "Backend 32M\nFrontend 64M"),
+      );
+      fireEvent.keyDown(indicator(), { key: "Escape" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    },
+  );
 
-  it("ignores a late response after unmount", async () => {
+  it("never overlaps slow requests and ignores completion after unmount", async () => {
     let resolve!: (value: MemorySnapshot) => void;
     mockGetMemorySnapshot.mockReturnValue(
       new Promise<MemorySnapshot>((done) => {
@@ -337,40 +251,66 @@ describe("MemoryIndicator", () => {
       }),
     );
     const { unmount } = render(<MemoryIndicator />);
-    expect(
-      document.querySelector(".memory-sparkline circle, .memory-sparkline polyline"),
-    ).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
     unmount();
     await act(async () => {
       resolve(snapshot());
-      vi.advanceTimersByTime(10_000);
     });
+    await poll();
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("cancels a scheduled poll on unmount", async () => {
+    mockGetMemorySnapshot.mockResolvedValue(snapshot());
+    const { unmount } = render(<MemoryIndicator />);
+    await act(async () => {});
+    unmount();
+    await poll();
     expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps an unknown snapshot through failures, handles invalid RSS, and cancels polling", async () => {
-    mockGetMemorySnapshot
-      .mockResolvedValueOnce(fallbackSnapshot({ totalRssKb: Number.NaN }))
-      .mockRejectedValueOnce(new Error("next poll failed"));
-
-    const clearIntervalSpy = vi.spyOn(window, "clearInterval");
-    const { unmount } = render(<MemoryIndicator />);
-
+  it("shows honest unknown when neither metric is usable", async () => {
+    mockGetMemorySnapshot.mockResolvedValue(fallbackSnapshot({ appRssKb: Number.NaN }));
+    render(<MemoryIndicator />);
     await act(async () => {});
-    expect(screen.getByText("?")).toHaveClass("memory-indicator--unknown");
-    expect(openDetails().textContent).toBe("Backend—Frontend—");
+    expect(indicator()).toHaveTextContent("?");
+    expect(openDetails()).toHaveTextContent("Backend—Frontend—");
+  });
+});
 
-    await act(async () => {
-      vi.advanceTimersByTime(5_000);
-    });
-    expect(screen.getByText("?")).toHaveClass("memory-indicator--unknown");
-
-    unmount();
-    expect(clearIntervalSpy).toHaveBeenCalled();
-
-    await act(async () => {
-      vi.advanceTimersByTime(5_000);
-    });
-    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
+describe("selectMemoryDisplay", () => {
+  it.each([null, Number.NaN, Number.POSITIVE_INFINITY, -1])(
+    "rejects missing/invalid footprint backend %s",
+    (appFootprintKb) => {
+      expect(selectMemoryDisplay(snapshot({ appFootprintKb }))?.metric).toBe("rss");
+    },
+  );
+  it("rejects a partial frontend footprint rather than inventing a complete total", () => {
+    expect(
+      selectMemoryDisplay(snapshot({ webContentFootprint: footprintBucket(1, 12) }))?.metric,
+    ).toBe("rss");
+  });
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+    "rejects invalid relevant RSS %s",
+    (value) => {
+      expect(selectMemoryDisplay(fallbackSnapshot({ appRssKb: value }))).toBeNull();
+      expect(selectMemoryDisplay(fallbackSnapshot({ webContentTotalRssKb: value }))).toBeNull();
+    },
+  );
+  it("allows real zero components but not a zero total; ignores legacy aggregates", () => {
+    expect(selectMemoryDisplay(fallbackSnapshot({ appRssKb: 0 }))?.totalKb).toBe(128 * 1024);
+    expect(
+      selectMemoryDisplay(fallbackSnapshot({ appRssKb: 0, webContentTotalRssKb: 0 })),
+    ).toBeNull();
+    expect(selectMemoryDisplay(fallbackSnapshot({ totalRssKb: Number.NaN }))?.totalKb).toBe(
+      192 * 1024,
+    );
+    expect(selectMemoryDisplay(snapshot({ primaryFootprintStatus: undefined }))?.metric).toBe(
+      "footprint",
+    );
   });
 });
