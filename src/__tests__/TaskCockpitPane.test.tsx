@@ -173,8 +173,7 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
       ...((overrides.selection as object) ?? {}),
     },
     git: {
-      inventory: { statuses: null, phase: "unknown", error: null },
-      allReposGitStatus: null,
+      ...createTestStore().getState().git,
       ...((overrides.git as object) ?? {}),
     },
     uiPrefs: {
