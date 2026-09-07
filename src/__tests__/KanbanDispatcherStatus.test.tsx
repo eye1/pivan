@@ -1,0 +1,219 @@
+import { act, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { KanbanCardView } from "../components/kanban/KanbanCardView";
+import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
+import { deriveKanbanCards } from "../lib/kanbanBoard";
+import { piSessionStatusClass } from "../lib/piSessionShellModel";
+import { selectKanbanDispatcherStatus } from "../store/selectors/kanbanSessionSelectors";
+import {
+  agentIdle,
+  userLiveSessionChanged,
+  piRpcSessionRegistered,
+  piRpcSessionUnregistered,
+} from "../store/slices/harnessSlice";
+import {
+  sessionConnecting,
+  sessionConnected,
+  sessionDisconnected,
+  sessionError,
+  turnRunning,
+  turnIdle,
+} from "../store/slices/piRpcSlice";
+import {
+  createTestStore,
+  makeKanbanMetadata,
+  makePivanWorkspaceWithTasks,
+  makeTaskSummary,
+} from "./factories";
+import { readAppCssWithImports, renderWithProviders } from "./test-utils";
+import type { KanbanMetadata } from "../types";
+
+function setStatus(
+  store: ReturnType<typeof createTestStore>,
+  status: string,
+  sessionId = "recorded",
+) {
+  const actions = {
+    running: turnRunning,
+    idle: turnIdle,
+    connecting: sessionConnecting,
+    connected: sessionConnected,
+    disconnected: sessionDisconnected,
+  };
+  if (status === "error") store.dispatch(sessionError({ sessionId, message: "Fixture error" }));
+  else store.dispatch(actions[status as keyof typeof actions](sessionId));
+}
+
+function registeredStore() {
+  const store = createTestStore();
+  for (const [cockpitSessionId, rpcSessionId] of [
+    [9, "recorded"],
+    [10, "manual"],
+  ] as const) {
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
+    store.dispatch(agentIdle({ sessionId: cockpitSessionId, now: 1 }));
+    store.dispatch(sessionConnecting(rpcSessionId));
+    setStatus(store, "running", rpcSessionId);
+  }
+  store.dispatch(userLiveSessionChanged(10));
+  return store;
+}
+
+function dispatcherCard() {
+  const scheduler: NonNullable<KanbanMetadata["scheduler"]> = {
+    runState: "running",
+    runId: "workflow-test",
+    attempt: 1,
+    piSession: "recorded cockpit:9",
+    piSessionPath: "/fixture/recorded.jsonl",
+    controller: null,
+    taskPath: null,
+    version: null,
+    piSessionName: null,
+    continuationOf: null,
+    executionModel: null,
+    sessionCostUsd: null,
+    started: null,
+    deadline: null,
+    lastHeartbeat: null,
+    pauseRequested: null,
+    stopRequested: null,
+    stopReason: null,
+    lastOutcome: null,
+  };
+  const task = makeTaskSummary({
+    progressPercent: 70,
+    lock: { owner: "fixture", started: "2026-09-07T00:00:00Z" },
+    kanban: makeKanbanMetadata({ scheduler }),
+  });
+  return deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+}
+
+describe("recorded dispatcher identity", () => {
+  it.each(["recorded cockpit:9", "recorded", "  recorded   cockpit:9  "])(
+    "resolves %s independently of selection and harness idle",
+    (link) => {
+      expect(selectKanbanDispatcherStatus(registeredStore().getState(), link)).toBe("running");
+    },
+  );
+
+  it.each([
+    null,
+    "",
+    "none",
+    "cockpit:9",
+    "missing cockpit:9",
+    "recorded cockpit:10",
+    "recorded cockpit:99",
+    "recorded cockpit:bad",
+    "recorded extra cockpit:9",
+  ])("rejects absent, stale or mismatched identity %s", (link) => {
+    expect(selectKanbanDispatcherStatus(registeredStore().getState(), link)).toBeNull();
+  });
+
+  it("requires both active registration and RPC status, not retained history", () => {
+    const store = registeredStore();
+    store.dispatch(piRpcSessionUnregistered(9));
+    expect(store.getState().piRpc.sessions.recorded.status).toBe("running");
+    expect(selectKanbanDispatcherStatus(store.getState(), "recorded cockpit:9")).toBeNull();
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 9, rpcSessionId: "new" }));
+    expect(selectKanbanDispatcherStatus(store.getState(), "recorded cockpit:9")).toBeNull();
+    expect(selectKanbanDispatcherStatus(store.getState(), "new cockpit:9")).toBeNull();
+  });
+
+  it("does not treat a bare mapping without active session status as open", () => {
+    const store = createTestStore();
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 9, rpcSessionId: "recorded" }));
+    store.dispatch(sessionConnecting("recorded"));
+    setStatus(store, "running");
+    expect(selectKanbanDispatcherStatus(store.getState(), "recorded cockpit:9")).toBeNull();
+  });
+});
+
+describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surface) => {
+  it("hides a missing runtime status without falling back to the selected session", () => {
+    const state = registeredStore().getState();
+    const store = createTestStore({
+      ...state,
+      piRpc: {
+        ...state.piRpc,
+        sessions: { manual: state.piRpc.sessions.manual },
+      },
+    });
+    const card = dispatcherCard();
+    renderWithProviders(
+      surface === "card" ? (
+        <KanbanCardView card={card} selected={false} onShowDetails={vi.fn()} />
+      ) : (
+        <KanbanTaskDetailContent card={card} mode={surface} onOpenArtifact={vi.fn()} />
+      ),
+      { store },
+    );
+    expect(screen.queryByRole("img", { name: /Dispatcher session/ })).toBeNull();
+  });
+
+  it("follows background running/idle aliases and closure without reloading task metadata", () => {
+    const store = registeredStore();
+    const card = dispatcherCard();
+    renderWithProviders(
+      surface === "card" ? (
+        <KanbanCardView
+          card={card}
+          selected={false}
+          onShowDetails={vi.fn()}
+          localResumeSessionPath="/fixture/recorded.jsonl"
+        />
+      ) : (
+        <KanbanTaskDetailContent
+          card={card}
+          mode={surface}
+          onOpenArtifact={vi.fn()}
+          localResumeSessionPath="/fixture/recorded.jsonl"
+        />
+      ),
+      { store },
+    );
+    for (const status of ["running", "idle", "running", "connecting", "connected"]) {
+      act(() => {
+        setStatus(store, status);
+      });
+      const label = `Dispatcher session: ${status[0].toUpperCase()}${status.slice(1)}`;
+      const dot = screen.getByRole("img", { name: label });
+      expect(dot).toHaveAttribute("title", label);
+      expect(dot).toHaveClass(piSessionStatusClass(status));
+      expect(dot.querySelector(".pi-session-tab-status-dot")).not.toBeNull();
+      expect(dot).not.toHaveClass("kanban-badge");
+      expect(dot).not.toHaveAttribute("tabindex");
+      expect(screen.getAllByText("70%").length).toBeGreaterThan(0);
+      expect(document.querySelector(".kanban-badge.warning")?.textContent).not.toBe("running");
+    }
+    for (const status of ["disconnected", "error"]) {
+      act(() => {
+        setStatus(store, status);
+      });
+      expect(screen.queryByRole("img", { name: /Dispatcher session/ })).toBeNull();
+    }
+    act(() => {
+      setStatus(store, "running");
+      store.dispatch(piRpcSessionUnregistered(9));
+    });
+    expect(screen.queryByRole("img", { name: /Dispatcher session/ })).toBeNull();
+    expect(screen.getByText("resume available")).toBeDefined();
+    expect(store.getState().harness.liveCockpitSessionId).toBe(10);
+  });
+});
+
+it("retains the shared tab CSS contract for 7px busy/idle/hidden dots", () => {
+  expect(piSessionStatusClass("unknown")).toBe("pi-session-tab-status-unknown");
+  const css = readAppCssWithImports();
+  expect(css).toMatch(/\.pi-session-tab-status-dot\s*\{[^}]*width: 7px;[^}]*height: 7px;/);
+  expect(css).toMatch(
+    /\.pi-session-tab-status-busy \.pi-session-tab-status-dot\s*\{[^}]*background: #3b82f6;[^}]*animation: status-pulse 1.2s/,
+  );
+  expect(css).toMatch(
+    /\.pi-session-tab-status-idle \.pi-session-tab-status-dot\s*\{[^}]*background: #22c55e;/,
+  );
+  expect(css).toMatch(
+    /\.pi-session-tab-status-unknown \.pi-session-tab-status-dot\s*\{[^}]*display: none;/,
+  );
+});
