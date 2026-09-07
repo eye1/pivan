@@ -3,7 +3,6 @@ import {
   selectActivePiRpcCockpitSessionIds,
   selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
-  selectEditingNowPath,
   selectTurns,
 } from "../store/selectors/harnessSelectors";
 import { createTestStore } from "./factories/store";
@@ -29,10 +28,6 @@ describe("harnessSelectors — default state", () => {
 
   it("selectLivePiRpcSessionId returns null", () => {
     expect(selectLivePiRpcSessionId(getState())).toBeNull();
-  });
-
-  it("selectEditingNowPath returns null when no activity", () => {
-    expect(selectEditingNowPath(getState())).toBeNull();
   });
 
   it("selectTurns returns empty array when no activity", () => {
@@ -74,11 +69,6 @@ describe("harnessSelectors — populated state", () => {
     const store = makePopulatedStore();
     const turns = selectTurns(store.getState() as RootState);
     expect(turns.length).toBe(1);
-  });
-
-  it("selectEditingNowPath returns null after agent idle", () => {
-    const store = makePopulatedStore();
-    expect(selectEditingNowPath(store.getState() as RootState)).toBeNull();
   });
 
   it("selectLiveCockpitSessionId and selectLivePiRpcSessionId return live Pi session", () => {
@@ -136,6 +126,5 @@ describe("harnessSelectors — edge cases", () => {
     const store = createTestStore();
     store.dispatch(userLiveSessionChanged(1));
     expect(selectTurns(store.getState() as RootState)).toEqual([]);
-    expect(selectEditingNowPath(store.getState() as RootState)).toBeNull();
   });
 });

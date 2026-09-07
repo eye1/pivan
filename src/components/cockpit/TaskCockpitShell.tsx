@@ -1,22 +1,15 @@
 import { visibleCockpitTabs, type CockpitTabId } from "../../lib/taskCockpitShell";
 import type { EpicSummary, TaskSummary } from "../../types";
-import { workspaceRelativePath } from "../../utils";
 import { TaskStatusCockpitMeta } from "../StructuredChecklistPane";
 
 export function TaskCockpitHeader({
   epic,
   task,
   isPlanning,
-  editingNowPath,
-  workspaceRoot,
-  onRevealEditingPath,
 }: {
   epic: EpicSummary | null;
   task: TaskSummary | null;
   isPlanning: boolean;
-  editingNowPath: string | null;
-  workspaceRoot: string | null;
-  onRevealEditingPath: (path: string) => void;
 }) {
   return (
     <section className="task-cockpit-header">
@@ -33,17 +26,6 @@ export function TaskCockpitHeader({
           ) : null}
           {task ? <TaskStatusCockpitMeta task={task} /> : null}
         </div>
-        {editingNowPath ? (
-          <div className="task-cockpit-live-row">
-            <span className="agent-activity-dot pulsing" />
-            <button
-              className="agent-activity-file-link"
-              onClick={() => onRevealEditingPath(editingNowPath)}
-            >
-              {workspaceRelativePath(editingNowPath, workspaceRoot)}
-            </button>
-          </div>
-        ) : null}
       </div>
     </section>
   );

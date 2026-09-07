@@ -20,6 +20,7 @@ import {
 } from "./factories";
 import type { GitRepoStatus, KanbanMetadata } from "../types";
 import { turnIdle, type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { fileEditing } from "../store/slices/harnessSlice";
 
 // ---------------------------------------------------------------------------
 // Mocks — hoist before imports that consume them
@@ -359,6 +360,71 @@ describe("TaskCockpitPane — smoke", () => {
         .harness.piRpcSessionLabelByCockpitId[1],
     ).toBe("Create task · feature · E0007");
   });
+
+  it.each(["edit", "write"])(
+    "keeps the shared header free of live filenames during %s activity on every tab",
+    (toolName) => {
+      const task = makeTaskSummary({ id: "T876", slug: "header-cleanup" });
+      const path = `/ws/src/long path/${toolName}-active-file.ts`;
+      const { store } = renderCockpit({
+        workspace: { summary: makePivanWorkspaceWithTasks([task]) },
+        harness: {
+          liveCockpitSessionId: 1,
+          piRpcSessionIds: [1],
+          piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+        },
+        sessions: { byId: { 1: { taskPath: task.path, cockpitFollowLatest: true } } },
+        piRpc: {
+          sessions: {
+            "rpc-1": {
+              sessionId: "rpc-1",
+              isConnected: true,
+              isRunning: true,
+              status: "running",
+              currentModel: "openai/gpt-5.5",
+              contextPct: 42,
+              sessionCost: 0.21,
+              activityLog: [
+                { type: "tool-start", toolCallId: "tool-1", toolName, args: { path }, ts: 1000 },
+              ],
+            },
+          },
+        },
+      });
+      act(() => {
+        store.dispatch(fileEditing({ sessionId: 1, path }));
+      });
+      expect(store.getState().harness.sessionActivity[1].editingNowPath).toBe(path);
+
+      for (const tab of Array.from(
+        document.querySelectorAll<HTMLButtonElement>(".task-cockpit-tab"),
+      )) {
+        fireEvent.click(tab);
+        expect(tab.getAttribute("aria-pressed")).toBe("true");
+        const header = document.querySelector<HTMLElement>(".task-cockpit-header")!;
+        expect(within(header).getByText("T876 — header-cleanup")).toBeTruthy();
+        expect(header.querySelector(".task-cockpit-live-row")).toBeNull();
+        expect(header.querySelector(".agent-activity-dot")).toBeNull();
+        expect(within(header).queryByRole("button")).toBeNull();
+        expect(header.textContent).not.toContain(path);
+        expect(header.querySelector(".task-cockpit-title-block")?.children).toHaveLength(1);
+        if (tab.textContent?.includes("General")) {
+          const metrics = screen.getByLabelText("Live Pi session status");
+          expect(metrics.textContent).toContain("openai/gpt-5.5");
+          expect(metrics.textContent).toContain("42%");
+          expect(metrics.textContent).toContain("$0.21");
+        }
+        if (tab.textContent?.includes("Session")) {
+          expect(screen.getByTestId("pi-session-harness-dock")).toBeTruthy();
+        }
+      }
+      act(() => {
+        store.dispatch(fileEditing({ sessionId: 1, path: null }));
+      });
+      expect(store.getState().harness.sessionActivity[1].editingNowPath).toBeNull();
+      expect(document.querySelector(".task-cockpit-live-row")).toBeNull();
+    },
+  );
 
   it("renders the cockpit task tabs", () => {
     renderCockpit();
