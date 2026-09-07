@@ -27,6 +27,8 @@ Usage:
   scripts/dev_bridge.sh dispatch '<redux-action-json>'
   scripts/dev_bridge.sh click-selector '<css-selector>' [index]
   scripts/dev_bridge.sh contextmenu-selector '<css-selector>' [index]
+  scripts/dev_bridge.sh focus-selector '<css-selector>' [index]
+  scripts/dev_bridge.sh press-escape-selector '<css-selector>' [index]
   scripts/dev_bridge.sh set-input-value '<css-selector>' <value> [index]
   scripts/dev_bridge.sh scroll-selector '<css-selector>' <scroll-top> [scroll-left] [index]
   scripts/dev_bridge.sh assert-selector '<css-selector>' [index]
@@ -207,6 +209,17 @@ print(json.dumps(payload))' "${2:-}" | while IFS= read -r json; do post_json "$j
   dispatch)
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi
     python3 -c 'import json,sys; print(json.dumps({"type":"dispatch","action":json.loads(sys.argv[1])}))' "$2" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  focus-selector|press-escape-selector)
+    if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage >&2; exit 2; fi
+    json=$(python3 -c 'import json,re,sys
+command,selector,index=sys.argv[1:]
+if not selector.strip():
+    sys.exit(command + " requires a nonempty selector")
+if not re.fullmatch(r"[0-9]+", index) or int(index) > 9007199254740991:
+    sys.exit(command + " requires a nonnegative integer index")
+print(json.dumps({"type":command,"selector":selector,"index":int(index)}))' "$1" "$2" "${3-0}") || exit 2
+    post_json "$json"
     ;;
   click-selector|contextmenu-selector|assert-selector)
     if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage >&2; exit 2; fi
