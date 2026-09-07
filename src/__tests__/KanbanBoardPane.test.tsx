@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
+import { gitSlice } from "../store/slices/gitSlice";
 import {
   makeEpicSummary,
   makeKanbanGuardrail,
@@ -2014,8 +2015,15 @@ describe("KanbanBoardPane", () => {
         selectedTaskPath={null}
         onOpenTask={onOpenTask}
         onOpenArtifact={onOpenArtifact}
-        allReposGitStatus={[gitStatus]}
       />,
+      {
+        preloadedState: {
+          git: {
+            ...gitSlice.getInitialState(),
+            inventory: { statuses: [gitStatus], phase: "ready", error: null },
+          },
+        },
+      },
     );
 
     const card = screen.getByText("branch-pr").closest("article")!;

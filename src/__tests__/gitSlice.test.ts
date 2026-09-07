@@ -25,6 +25,7 @@ function makeRepoStatus(
 
 function makeState(overrides: Partial<GitState> = {}): GitState {
   return {
+    ...gitSlice.getInitialState(),
     allReposGitStatus: null,
     selectedDiffPath: null,
     diffOriginalContent: null,

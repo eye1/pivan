@@ -6,6 +6,8 @@ import type {
   MultiRepoGitStatus,
 } from "../types";
 
+import type { GitStatusInventory } from "./gitInventory";
+
 type KanbanBranchPrRecord = {
   repoLabel: string;
   baseBranch: string;
@@ -74,43 +76,46 @@ function repositoryRecord(repo: KanbanRepository): KanbanBranchPrRecord {
 }
 
 function repoMatches(status: GitRepoStatus, repo: KanbanRepository) {
-  const repoName = comparable(repo.name).split("/").pop() ?? "";
-  return [status.repoName, status.displayName]
-    .map(comparable)
-    .some((candidate) => candidate === repoName || candidate === comparable(repo.name));
+  // Discovery supplies local identity, not a verified remote owner. Never strip an
+  // owner qualifier or use a worktree display label to override repository facts.
+  const identity = comparable(status.repoName ?? status.displayName);
+  return Boolean(identity) && identity === comparable(repo.name);
 }
 
-function scoreStatus(status: GitRepoStatus, repositories: KanbanRepository[]) {
-  const matches = repositories.filter((repo) => repoMatches(status, repo));
-  if (!matches.length) return -1;
-  let score = 10;
-  if (status.rootKind === "feature-worktree") score += 20;
-  if (status.rootKind === "canonical-clone") score += 10;
-  if (status.rootKind === "harness-control") score += 5;
-  const branch = comparable(status.branch);
-  const worktreeName = comparable(status.worktreeName);
-  const features = matches.map((repo) => comparable(repo.featureBranch)).filter(Boolean);
-  if (features.some((feature) => branch === feature || worktreeName === feature)) score += 50;
-  else if (features.length && branch) score -= 15;
-  return score;
-}
-
-function findBestKanbanGitStatus(
-  metadata: KanbanMetadata | null,
-  allReposGitStatus: MultiRepoGitStatus | null | undefined,
-) {
-  const repositories = metadata?.repositories ?? [];
-  let best: { status: GitRepoStatus; score: number } | null = null;
-  for (const status of allReposGitStatus ?? []) {
-    const score = scoreStatus(status, repositories);
-    if (score < 0) continue;
-    if (!best || score > best.score) best = { status, score };
+function matchTaskRoot(
+  repositories: KanbanRepository[],
+  statuses: MultiRepoGitStatus,
+): { status: GitRepoStatus | null; label: string } {
+  if (!repositories.length || repositories.some((repo) => !normalize(repo.name))) {
+    return { status: null, label: "Repository metadata unavailable" };
   }
-  return best?.status ?? null;
+  if (repositories.length !== 1) {
+    return { status: null, label: "Multiple repositories — no single task-wide working tree" };
+  }
+  const repo = repositories[0];
+  const candidates = statuses.filter(
+    (status) =>
+      repoMatches(status, repo) && (!repo.featureBranch || status.branch === repo.featureBranch),
+  );
+  if (candidates.length > 1)
+    return { status: null, label: "Ambiguous Git roots — status unconfirmed" };
+  if (!candidates.length) {
+    return {
+      status: null,
+      label: repo.name.includes("/")
+        ? "Repository identity unconfirmed"
+        : repo.featureBranch
+          ? "Task worktree unavailable"
+          : "Repository context unavailable",
+    };
+  }
+  return { status: candidates[0], label: "" };
 }
 
 function formatAheadBehind(status: GitRepoStatus | null) {
   if (!status) return null;
+  if (!status.upstream) return "No upstream configured";
+  if (status.aheadBy === null || status.behindBy === null) return "Upstream comparison unavailable";
   const parts: string[] = [];
   if (status.aheadBy && status.aheadBy > 0) parts.push(`ahead ${status.aheadBy}`);
   if (status.behindBy && status.behindBy > 0) parts.push(`behind ${status.behindBy}`);
@@ -119,21 +124,18 @@ function formatAheadBehind(status: GitRepoStatus | null) {
 
 function confidenceLabel(metadata: KanbanMetadata | null, status: GitRepoStatus | null) {
   const repositories = metadata?.repositories ?? [];
-  const repoLabel = repositories.map((repo) => repo.name).join("; ") || "—";
   const matchingRepo = status ? repositories.find((repo) => repoMatches(status, repo)) : null;
   const feature = matchingRepo?.featureBranch ?? null;
   if (!status) {
-    return feature
-      ? `No git root matched ${repoLabel}/${feature}; branch state is manual or clean but unconfirmed.`
-      : `No git root matched ${repoLabel}; branch state is manual or clean but unconfirmed.`;
+    return "Live branch state unconfirmed; recorded repository, branch and PR facts are retained.";
   }
-  if (feature && (status.branch === feature || status.worktreeName === feature)) {
+  if (feature && status.branch === feature) {
     return `Matched recorded feature branch in ${status.rootKindLabel}.`;
   }
   if (feature) {
     return `Matched repo ${status.displayName}, but current branch differs from recorded feature branch ${feature}.`;
   }
-  return `Matched repo ${status.displayName}; no feature branch recorded in kanban.json.`;
+  return `Repository context only: ${status.displayName}; no task feature branch recorded or confirmed.`;
 }
 
 function labeledValues(
@@ -151,20 +153,33 @@ function labeledValues(
 export function buildKanbanBranchPrSnapshot(
   metadata: KanbanMetadata | null,
   allReposGitStatus: MultiRepoGitStatus | null | undefined,
+  scan: Pick<GitStatusInventory, "phase" | "error"> = {
+    phase: allReposGitStatus == null ? "unknown" : "ready",
+    error: null,
+  },
 ): KanbanBranchPrSnapshot {
   const repositories = metadata?.repositories ?? [];
   const repositoryRecords = repositories.map(repositoryRecord);
   const pullRequests = repositories.flatMap((repo) =>
     repo.pullRequests.map((pr) => ({ repo: repo.name, pr })),
   );
-  const status = findBestKanbanGitStatus(metadata, allReposGitStatus);
+  const match = matchTaskRoot(repositories, allReposGitStatus ?? []);
+  const status = scan.phase === "ready" ? match.status : null;
+  const uncertainty =
+    scan.phase === "loading"
+      ? "Checking Git status…"
+      : scan.phase === "failed"
+        ? "Git status unavailable — scan failed"
+        : scan.phase === "unknown"
+          ? "Git status not yet scanned"
+          : match.label;
   const dirtyFileCount = status?.files.length ?? null;
   const dirtyTone = status ? (status.files.length ? "dirty" : "clean") : "unknown";
   const dirtyStateLabel = status
     ? status.files.length
       ? `${status.files.length} dirty ${status.files.length === 1 ? "file" : "files"}`
       : "Working tree clean"
-    : "No git root matched in current scan";
+    : uncertainty;
   const singlePr = pullRequests.length === 1 ? pullRequests[0].pr : null;
 
   return {
@@ -206,7 +221,10 @@ export function buildKanbanBranchPrSnapshot(
     branchLabel: status?.branch ?? null,
     upstreamLabel: status?.upstream ?? null,
     aheadBehindLabel: formatAheadBehind(status),
-    targetConfidenceLabel: confidenceLabel(metadata, status),
+    targetConfidenceLabel:
+      scan.phase === "failed"
+        ? `${scan.error ?? "Scan failed"}. Live branch state unconfirmed; no availability inference made.`
+        : confidenceLabel(metadata, status),
     approvalBoundaryLabel:
       "Read-only: push, merge, deploy, and bypass actions require explicit operator approval.",
   };

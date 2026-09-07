@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   CiMonitorRecord,
   KanbanRemoteCiRequest,
-  MultiRepoGitStatus,
   TaskSummary,
   WorkspaceSummary,
 } from "../types";
@@ -55,7 +54,6 @@ export function KanbanBoardPane({
   onOpenArtifact,
   onStartDispatcher,
   onResumeDispatcher,
-  allReposGitStatus,
   liveCockpitSessionIds = [],
   ciMonitorRecordsByTaskPath = {},
   onRemoteCiRepair,
@@ -67,7 +65,6 @@ export function KanbanBoardPane({
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
   onStartDispatcher?: ConfirmedStartDispatcherHandler;
   onResumeDispatcher?: ResumeDispatcherHandler;
-  allReposGitStatus?: MultiRepoGitStatus | null;
   liveCockpitSessionIds?: number[];
   ciMonitorRecordsByTaskPath?: Record<string, CiMonitorRecord>;
   onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
@@ -494,7 +491,6 @@ export function KanbanBoardPane({
             onResumeDispatcher={onResumeDispatcher ? (task) => resumeDispatcher(task) : undefined}
             dispatcherSaving={dispatcherSaving}
             dispatcherError={dispatcherError}
-            allReposGitStatus={allReposGitStatus}
             liveCockpitSessionIds={liveCockpitSessionIds}
             localResumeSessionPath={localResumeSessionPathForTask(detailCard.task.path)}
             ciMonitorRecord={ciMonitorRecordsByTaskPath[detailCard.task.path]}

@@ -1,5 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { MultiRepoGitStatus } from "../../types";
+import { projectGitChanges, type GitStatusInventory } from "../../lib/gitInventory";
+import { workspaceLoaded, summaryRefreshed } from "./workspaceSlice";
 
 export interface GitSyncDiagnostic {
   source: "pi-start" | "pi-turn-done" | "harness-cleanup";
@@ -12,6 +14,10 @@ export interface GitSyncDiagnostic {
 
 /** @public Redux slice state — public API contract */
 export interface GitState {
+  inventory: GitStatusInventory;
+  workspaceRoot: string | null;
+  workspaceGeneration: number;
+  detailsConsumers: number;
   allReposGitStatus: MultiRepoGitStatus | null;
   selectedDiffPath: string | null;
   diffOriginalContent: string | null;
@@ -27,6 +33,10 @@ export interface GitState {
 }
 
 const initialState: GitState = {
+  inventory: { statuses: null, phase: "unknown", error: null },
+  workspaceRoot: null,
+  workspaceGeneration: 0,
+  detailsConsumers: 0,
   allReposGitStatus: null,
   selectedDiffPath: null,
   diffOriginalContent: null,
@@ -53,6 +63,9 @@ function areRepoStatusesEqual(a: MultiRepoGitStatus | null, b: MultiRepoGitStatu
     if (repoA.repoRoot !== repoB.repoRoot) return false;
     if (repoA.displayName !== repoB.displayName) return false;
     if (repoA.rootKind !== repoB.rootKind) return false;
+    if (repoA.rootKindLabel !== repoB.rootKindLabel) return false;
+    if (repoA.repoName !== repoB.repoName) return false;
+    if (repoA.worktreeName !== repoB.worktreeName) return false;
     if (repoA.branch !== repoB.branch) return false;
     if (repoA.upstream !== repoB.upstream) return false;
     if (repoA.aheadBy !== repoB.aheadBy) return false;
@@ -100,10 +113,28 @@ function selectDiffPath(state: GitState, path: string | null): void {
   state.isLoadingDiff = false;
 }
 
+function receiveInventory(state: GitState, statuses: MultiRepoGitStatus) {
+  if (!areRepoStatusesEqual(state.inventory.statuses, statuses)) {
+    state.inventory.statuses = statuses;
+  }
+  state.inventory.phase = "ready";
+  state.inventory.error = null;
+}
+
 export const gitSlice = createSlice({
   name: "git",
   initialState,
   reducers: {
+    gitDetailsMounted(state) {
+      state.detailsConsumers += 1;
+    },
+    gitDetailsUnmounted(state) {
+      state.detailsConsumers = Math.max(0, state.detailsConsumers - 1);
+    },
+    gitInventoryLoadStarted(state) {
+      state.inventory.phase = "loading";
+      state.inventory.error = null;
+    },
     /** Multi-repo git status load started. */
     allReposGitLoadStarted(state) {
       state.isLoadingAllReposGitStatus = true;
@@ -112,22 +143,28 @@ export const gitSlice = createSlice({
     /** Multi-repo git status loaded with selection fallback across all repos. */
     allReposGitStatusLoaded(state, action: PayloadAction<MultiRepoGitStatus>) {
       state.isLoadingAllReposGitStatus = false;
-      if (areRepoStatusesEqual(state.allReposGitStatus, action.payload)) return;
-      state.allReposGitStatus = action.payload;
-      selectDiffPath(state, nextSelectedDiffPath(state.selectedDiffPath, action.payload));
+      receiveInventory(state, action.payload);
+      const changes = projectGitChanges(action.payload);
+      if (areRepoStatusesEqual(state.allReposGitStatus, changes)) return;
+      state.allReposGitStatus = changes;
+      selectDiffPath(state, nextSelectedDiffPath(state.selectedDiffPath, changes));
     },
 
     /** Background git status refresh — updates data only, never changes user selection. */
     allReposGitStatusRefreshed(state, action: PayloadAction<MultiRepoGitStatus>) {
-      if (areRepoStatusesEqual(state.allReposGitStatus, action.payload)) return;
-      state.allReposGitStatus = action.payload;
+      receiveInventory(state, action.payload);
+      const changes = projectGitChanges(action.payload);
+      if (areRepoStatusesEqual(state.allReposGitStatus, changes)) return;
+      state.allReposGitStatus = changes;
       // Preserve selectedDiffPath: if the selected file still exists, it stays;
       // if it disappeared, leave it as-is (user will see a notice instead of auto-jumping).
     },
 
     /** Multi-repo git status load failed. */
-    allReposGitStatusLoadFailed(state) {
+    allReposGitStatusLoadFailed(state, action: PayloadAction<string | undefined>) {
       state.isLoadingAllReposGitStatus = false;
+      state.inventory.phase = "failed";
+      state.inventory.error = action.payload ?? "Git status scan failed";
     },
 
     /** Diff load started for a path. */
@@ -224,9 +261,24 @@ export const gitSlice = createSlice({
       state.currentGitSyncDiagnostic = null;
     },
   },
+  extraReducers: (builder) => {
+    const resetWorkspace = (state: GitState, action: PayloadAction<{ root: string }>) => {
+      if (state.workspaceRoot === action.payload.root) return;
+      state.workspaceRoot = action.payload.root;
+      state.workspaceGeneration += 1;
+      state.inventory = { statuses: null, phase: "unknown", error: null };
+      state.allReposGitStatus = null;
+      state.isLoadingAllReposGitStatus = false;
+    };
+    builder.addCase(workspaceLoaded, resetWorkspace);
+    builder.addCase(summaryRefreshed, resetWorkspace);
+  },
 });
 
 export const {
+  gitDetailsMounted,
+  gitDetailsUnmounted,
+  gitInventoryLoadStarted,
   allReposGitLoadStarted,
   allReposGitStatusLoaded,
   allReposGitStatusRefreshed,
