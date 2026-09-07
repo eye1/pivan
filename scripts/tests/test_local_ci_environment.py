@@ -1,0 +1,118 @@
+"""Executable local-CI session-boundary and selected pytest preflight contracts."""
+from pathlib import Path
+import re
+import subprocess
+import sys
+import unittest
+
+from scripts.tests import test_local_ci_toolchain as fixtures
+
+
+ROUTING_KEYS = (
+    "PIVAN_WORKSPACE_ROOT", "PIVAN_WORKTREE_ROOT", "PIVAN_REPOSITORIES_ROOT",
+    "PIVAN_TASK_PATH", "PIVAN_EPIC_PATH", "PIVAN_EPIC_ID", "PIVAN_REPO_NAME",
+    "PIVAN_REPO_PATH", "PIVAN_GUI_PATH", "PIVAN_TASK_CREATED_CHANNEL",
+    "PIVAN_HARNESS_PYTHON", "PIVAN_HARNESS_RUNTIME_ROOT", "PIVAN_HARNESS_PACKAGE_ROOT",
+    "PIVAN_SOURCE_REPO", "PIVAN_SOURCE_WORKTREE", "PIVAN_SOURCE_REPO_COUNT",
+    "PIVAN_SOURCE_REPO_1_NAME", "PIVAN_SOURCE_REPO_999_WORKTREE",
+    "PIVAN_SOURCE_FUTURE_ROUTING_KEY", "BASH_ENV",
+)
+
+
+class TestLocalCiEnvironment(unittest.TestCase):
+    setUp = fixtures.TestLocalCiToolchain.setUp
+    executable = fixtures.TestLocalCiToolchain.executable
+    run_ci = fixtures.TestLocalCiToolchain.run_ci
+    commands = fixtures.TestLocalCiToolchain.commands
+    assert_no_heavy_work = fixtures.TestLocalCiToolchain.assert_no_heavy_work
+
+    def test_nested_boundary_clears_routing_preserves_controls_and_parent(self):
+        script = (self.repo / "scripts/local-full-ci.sh").read_text()
+        functions = []
+        for name in ("clear_pivan_session_context", "run_isolated_pivan_root_tests"):
+            match = re.search(r"^" + name + r"\(\) \{\n.*?^\}", script, re.M | re.S)
+            if match:
+                functions.append(match.group(0))
+        hook = self.root / "session hook.sh"
+        hook.write_text("export PIVAN_SOURCE_REPO_999_WORKTREE='reinjected'\n")
+        controls = dict(PATH=self.env["PATH"], TMPDIR=str(self.root),
+                        RUSTC="compiler with spaces", RUSTDOC="docs with spaces",
+                        RUSTC_WRAPPER="cache wrapper", CARGO_TARGET_DIR="target with spaces",
+                        UDEPS_TOOLCHAIN="nightly-custom", PIVAN_BUILD_SENTINEL="keep me",
+                        UNRELATED_SENTINEL="keep this too")
+        env = {**self.env, **dict.fromkeys(ROUTING_KEYS, "stale context"),
+               **controls, "BASH_ENV": str(hook)}
+        probe = self.root / "environment.py"
+        probe.write_text(
+            "import os, subprocess, sys\n"
+            f"keys = {ROUTING_KEYS!r}\ncontrols = {controls!r}\n"
+            "assert not {k: os.environ[k] for k in keys if k in os.environ}\n"
+            "assert all(os.environ[k] == v for k, v in controls.items())\n"
+            "subprocess.run(['/bin/bash', '-c', 'test -z \"${BASH_ENV+x}\" && "
+            "test -z \"${PIVAN_SOURCE_REPO_999_WORKTREE+x}\"'], check=True)\n"
+            "child = dict(os.environ, PIVAN_SOURCE_REPO_999_WORKTREE='test-owned', "
+            "PIVAN_HARNESS_PYTHON=sys.executable)\n"
+            "subprocess.run(['/bin/bash', '-c', 'test \"$PIVAN_SOURCE_REPO_999_WORKTREE\" = test-owned "
+            "&& test -x \"$PIVAN_HARNESS_PYTHON\"'], env=child, check=True)\n"
+        )
+        shell = "\n".join(functions) + '\nrun_isolated_pivan_root_tests "$1" "$2"\n'
+        shell += 'test "$PIVAN_SOURCE_REPO_999_WORKTREE" = reinjected\n'
+        shell += 'test "$PIVAN_HARNESS_PYTHON" = "stale context"\n'
+        result = subprocess.run(["/bin/bash", "-ec", shell, "probe", sys.executable, str(probe)],
+                                env=env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # A genuine child failure must retain its exit status, not become success.
+        failed = subprocess.run(["/bin/bash", "-ec", "\n".join(functions) +
+                                 "\nrun_isolated_pivan_root_tests /bin/bash -c 'exit 37'"], env=env)
+        self.assertEqual(failed.returncode, 37)
+        self.assertEqual(env["PIVAN_SOURCE_REPO_999_WORKTREE"], "stale context")
+
+    def test_missing_or_broken_pytest_fails_before_any_expensive_stage(self):
+        for profile in ("harness", "full"):
+            for scenario in ("missing-pytest", "broken-pytest"):
+                with self.subTest(profile=profile, scenario=scenario):
+                    output = self.run_ci(profile=profile, scenario=scenario, success=False)
+                    self.assertIn("Missing or unusable Python module: pytest", output)
+                    self.assertIn("Selected Python:", output)
+                    self.assertIn("Python version:", output)
+                    self.assertIn("checkout's Python environment", output)
+                    self.assertIn("python3 -m pip install pytest", output)
+                    self.assert_no_heavy_work()
+                    self.assertFalse(any(c["name"] == "rustup" for c in self.commands()))
+                    (self.root / "commands.jsonl").unlink()
+
+    def test_non_pytest_profiles_do_not_acquire_prerequisite(self):
+        for profile in ("frontend", "rust", "harness", "full", "none", "exempt"):
+            for tier in ("fast", "final"):
+                if tier == "final" and profile in ("harness", "full"):
+                    continue
+                with self.subTest(profile=profile, tier=tier):
+                    self.env.update(PROFILE=profile, SCENARIO="missing-pytest")
+                    result = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh", "--" + tier],
+                                            cwd=self.repo, env=self.env, text=True, capture_output=True)
+                    self.assertNotIn("Portable harness prerequisites", result.stdout + result.stderr)
+                    self.assertFalse(any(c["args"][:2] == ["-m", "pytest"] for c in self.commands()))
+                    self.assertTrue(self.commands())
+                    (self.root / "commands.jsonl").unlink()
+
+    def test_healthy_probe_and_failing_suite_use_same_python_without_session_context(self):
+        self.env.update(dict.fromkeys(ROUTING_KEYS, "stale context"))
+        hook = self.root / "runner hook.sh"
+        hook.write_text("export PIVAN_SOURCE_REPO_999_WORKTREE='reinjected'\n")
+        output = self.run_ci(profile="harness", scenario="failing-pytest", success=False,
+                             BASH_ENV=str(hook), PIVAN_BUILD_SENTINEL="preserved")
+        commands = self.commands()
+        probes = [c for c in commands if c["args"][:2] == ["-m", "pytest"]]
+        self.assertEqual([c["args"][2:] for c in probes],
+                         [["--version"], ["tools/pivan-harness/tests", "-q"]])
+        self.assertEqual(probes[0]["python"], probes[1]["python"])
+        for command in commands:
+            self.assertFalse(set(ROUTING_KEYS) & set(command["routing"]))
+            self.assertEqual(command["sentinel"], "preserved")
+        self.assertIn("genuine pytest fixture failure", output)
+        self.assertNotIn("Missing or unusable", output)
+        self.assertNotIn("profile passed", output)
+
+
+if __name__ == "__main__":
+    unittest.main()

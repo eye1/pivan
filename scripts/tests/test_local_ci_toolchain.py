@@ -14,7 +14,9 @@ import json, os, pathlib, subprocess, sys
 name, *args = sys.argv[1:]
 root = pathlib.Path(os.environ["PROBE_ROOT"])
 with (root / "commands.jsonl").open("a") as log:
-    log.write(json.dumps({"name": name, "args": args, "env": {
+    log.write(json.dumps({"name": name, "args": args, "python": sys.executable,
+        "routing": {k: v for k, v in os.environ.items() if k.startswith("PIVAN_") and k != "PIVAN_BUILD_SENTINEL"},
+        "sentinel": os.environ.get("PIVAN_BUILD_SENTINEL"), "env": {
         key: os.environ.get(key) for key in (
             "RUSTC", "RUSTDOC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER",
             "RUSTUP_TOOLCHAIN", "PIVAN_WORKSPACE_ROOT", "PIVAN_REPOSITORIES_ROOT",
@@ -28,6 +30,13 @@ if name == "python3":
             applicable=profile not in ("none", "exempt"), domains=[profile],
             release_notes_changed=False, classification_failed=False, reason="fixture",
             stages=[], files=["fixture"])))
+    elif args[:2] == ["-m", "pytest"]:
+        if args[2:] == ["--version"]:
+            if scenario in ("missing-pytest", "broken-pytest"):
+                sys.exit("pytest unavailable fixture")
+            print("pytest fixture version")
+        elif scenario == "failing-pytest":
+            sys.exit("genuine pytest fixture failure")
     elif args and args[0] == "-":
         os.execv(sys.executable, [sys.executable, *args])
     # Repository guardrails, pytest and release-note checks are recording stubs.
@@ -129,7 +138,8 @@ class TestLocalCiToolchain(unittest.TestCase):
         for command in self.commands():
             self.assertNotIn(command["name"], ("npm", "npx"), command)
             self.assertNotIn(command["args"][0] if command["args"] else "", ("clippy", "build", "test"))
-            self.assertNotEqual(command["args"][:2], ["-m", "pytest"])
+            if command["args"][:2] == ["-m", "pytest"]:
+                self.assertEqual(command["args"], ["-m", "pytest", "--version"])
 
     def test_homebrew_first_and_proxy_layouts_use_matching_children(self):
         for proxy in (False, True):
