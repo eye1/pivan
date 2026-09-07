@@ -7,6 +7,9 @@ import {
   deriveSingleCardDispatcherEligibility,
 } from "../../lib/kanbanScheduler";
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
+import { piSessionStatusClass } from "../../lib/piSessionShellModel";
+import { useAppSelector } from "../../store/hooks";
+import { selectKanbanDispatcherStatus } from "../../store/selectors/kanbanSessionSelectors";
 
 function KanbanBadge({
   children,
@@ -21,6 +24,18 @@ function KanbanBadge({
     <span className={["kanban-badge", tone, className].filter(Boolean).join(" ")}>{children}</span>
   );
 }
+function DispatcherSessionDot({ piSession }: { piSession: string | null | undefined }) {
+  const status = useAppSelector((state) => selectKanbanDispatcherStatus(state, piSession));
+  const statusClass = piSessionStatusClass(status ?? "disconnected");
+  if (statusClass === "pi-session-tab-status-unknown" || !status) return null;
+  const label = `Dispatcher session: ${status[0].toUpperCase()}${status.slice(1)}`;
+  return (
+    <span className={statusClass} role="img" title={label} aria-label={label}>
+      <span className="pi-session-tab-status-dot" aria-hidden="true" />
+    </span>
+  );
+}
+
 export function CardSignalBadges({
   card,
   liveCockpitSessionIds = [],
@@ -42,7 +57,7 @@ export function CardSignalBadges({
       ) : null}
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
-      {card.overlays.running ? <KanbanBadge tone="warning">running</KanbanBadge> : null}
+      <DispatcherSessionDot piSession={card.task.kanban?.scheduler?.piSession} />
       {ciMonitorRecord?.state === "failed" ? (
         <KanbanBadge tone="danger">CI failed</KanbanBadge>
       ) : null}

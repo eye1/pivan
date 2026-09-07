@@ -110,7 +110,7 @@ export type KanbanSessionTraceability = {
   cockpitSessionId: number | null;
 };
 
-function parseKanbanPiSessionLink(value: string | null | undefined): KanbanPiSessionLink {
+export function parseKanbanPiSessionLink(value: string | null | undefined): KanbanPiSessionLink {
   const normalized = normalizeSingleLine(value);
   if (!normalized || normalized === "none") return { rpcSessionId: null, cockpitSessionId: null };
   const cockpitMatch = /(?:^|\s)cockpit:(\d+)(?:\s|$)/.exec(normalized);
