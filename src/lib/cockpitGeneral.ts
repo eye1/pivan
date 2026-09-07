@@ -82,6 +82,7 @@ interface ToolUseSnapshot {
   input: unknown;
   path: string | null;
   ts: number;
+  startedAt?: number;
   inputSummary?: string;
   inputDetail?: string;
 }
@@ -296,6 +297,53 @@ function recordCompactToolUse(
   });
 }
 
+interface CorrelatedToolResult {
+  entry: Extract<PiRpcActivityEntry, { type: "tool-result" | "compact" }>;
+  toolUse: ToolUseSnapshot | null;
+}
+
+// Walk in supplied order: later inputs must never enrich an earlier result.
+// Maps are call-local and results are yielded rather than retained a second time.
+function* correlateToolResults(activityLog: PiRpcActivityEntry[]): Generator<CorrelatedToolResult> {
+  const toolUses = new Map<string, ToolUseSnapshot>();
+  const streamingToolInputs = new Map<string, ToolUseSnapshot>();
+
+  for (const entry of activityLog) {
+    if (entry.type === "tool-use") {
+      toolUses.set(entry.id, {
+        id: entry.id,
+        name: entry.name,
+        input: entry.input,
+        path: toolInputPath(entry.input),
+        ts: entry.ts,
+        // Duration policy uses startedAt; size policies retain the event timestamp.
+        startedAt: entry.startedAt,
+      });
+    } else if (entry.type === "compact" && entry.originalType === "tool-use") {
+      recordCompactToolUse(toolUses, entry);
+    } else if (entry.type === "tool-call-streaming") {
+      const input = recoverStreamingToolInput(entry.partialArgs);
+      streamingToolInputs.set(entry.id, {
+        id: entry.id,
+        name: entry.name,
+        input,
+        path: toolInputPath(input),
+        ts: entry.startedAt ?? entry.ts,
+      });
+    } else if (entry.type === "tool-result") {
+      yield { entry, toolUse: resolveToolUse(toolUses, streamingToolInputs, entry.toolUseId) };
+    } else if (entry.type === "compact" && entry.originalType === "tool-result") {
+      const hydratedToolUseId =
+        entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry.toolUseId : undefined;
+      const toolUseId = entry.toolUseId ?? hydratedToolUseId;
+      yield {
+        entry,
+        toolUse: toolUseId ? resolveToolUse(toolUses, streamingToolInputs, toolUseId) : null,
+      };
+    }
+  }
+}
+
 function fileNameFromPath(path: string): string {
   const parts = path.split(/[\\/]+/).filter(Boolean);
   return parts[parts.length - 1] ?? path;
@@ -382,7 +430,7 @@ function rowFromDurationResult(
   toolUse: ToolUseSnapshot | null,
 ): LongestToolCallDurationRow | null {
   const retainedDurationMs = validDurationMs(entry.durationMs);
-  const startTs = validDurationMs(toolUse?.ts);
+  const startTs = validDurationMs(toolUse?.startedAt ?? toolUse?.ts);
   const computedDurationMs =
     retainedDurationMs === null && startTs !== null && entry.ts >= startTs
       ? entry.ts - startTs
@@ -509,51 +557,16 @@ export function deriveLongestLastingToolCalls(
   activityLog: PiRpcActivityEntry[],
   limit = 10,
 ): LongestToolCallDurationsModel {
-  const toolUses = new Map<string, ToolUseSnapshot>();
-  const streamingToolInputs = new Map<string, ToolUseSnapshot>();
   const rows: LongestToolCallDurationRow[] = [];
 
-  for (const entry of activityLog) {
-    if (entry.type === "tool-use") {
-      toolUses.set(entry.id, {
-        id: entry.id,
-        name: entry.name,
-        input: entry.input,
-        path: toolInputPath(entry.input),
-        ts: entry.startedAt ?? entry.ts,
-      });
-      continue;
-    }
-
-    if (entry.type === "compact" && entry.originalType === "tool-use" && entry.toolUseId) {
-      recordCompactToolUse(toolUses, entry);
-      continue;
-    }
-
-    if (entry.type === "tool-call-streaming") {
-      const input = recoverStreamingToolInput(entry.partialArgs);
-      streamingToolInputs.set(entry.id, {
-        id: entry.id,
-        name: entry.name,
-        input,
-        path: toolInputPath(input),
-        ts: entry.startedAt ?? entry.ts,
-      });
-      continue;
-    }
-
+  for (const { entry, toolUse } of correlateToolResults(activityLog)) {
     if (entry.type === "tool-result") {
-      const toolUse = resolveToolUse(toolUses, streamingToolInputs, entry.toolUseId);
       const row = rowFromDurationResult(entry, toolUse);
       if (row) rows.push(row);
       continue;
     }
 
-    if (entry.type === "compact" && entry.originalType === "tool-result") {
-      const hydratedToolUseId =
-        entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry.toolUseId : undefined;
-      const toolUseId = entry.toolUseId ?? hydratedToolUseId;
-      const toolUse = toolUseId ? resolveToolUse(toolUses, streamingToolInputs, toolUseId) : null;
+    if (entry.type === "compact") {
       const row = rowFromCompactDurationResult(entry, toolUse);
       if (row) rows.push(row);
     }
@@ -577,43 +590,12 @@ export function deriveLargestExactToolResults(
   activityLog: PiRpcActivityEntry[],
   limit = 10,
 ): LargestToolResultsModel {
-  const toolUses = new Map<string, ToolUseSnapshot>();
-  const streamingToolInputs = new Map<string, ToolUseSnapshot>();
   const rows: LargestToolResultRow[] = [];
   let completedResultCount = 0;
   let unavailableResultCount = 0;
 
-  for (const entry of activityLog) {
-    if (entry.type === "tool-use") {
-      toolUses.set(entry.id, {
-        id: entry.id,
-        name: entry.name,
-        input: entry.input,
-        path: toolInputPath(entry.input),
-        ts: entry.ts,
-      });
-      continue;
-    }
-
-    if (entry.type === "compact" && entry.originalType === "tool-use" && entry.toolUseId) {
-      recordCompactToolUse(toolUses, entry);
-      continue;
-    }
-
-    if (entry.type === "tool-call-streaming") {
-      const input = recoverStreamingToolInput(entry.partialArgs);
-      streamingToolInputs.set(entry.id, {
-        id: entry.id,
-        name: entry.name,
-        input,
-        path: toolInputPath(input),
-        ts: entry.startedAt ?? entry.ts,
-      });
-      continue;
-    }
-
+  for (const { entry, toolUse } of correlateToolResults(activityLog)) {
     if (entry.type === "tool-result") {
-      const toolUse = resolveToolUse(toolUses, streamingToolInputs, entry.toolUseId);
       const row = rowFromToolResult(entry, toolUse);
       if (!row && isReadToolResult(entry.toolName ?? toolUse?.name)) continue;
       completedResultCount += 1;
@@ -622,11 +604,7 @@ export function deriveLargestExactToolResults(
       continue;
     }
 
-    if (entry.type === "compact" && entry.originalType === "tool-result") {
-      const hydratedToolUseId =
-        entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry.toolUseId : undefined;
-      const toolUseId = entry.toolUseId ?? hydratedToolUseId;
-      const toolUse = toolUseId ? resolveToolUse(toolUses, streamingToolInputs, toolUseId) : null;
+    if (entry.type === "compact") {
       const compactName =
         entry.hydratedEntry?.type === "tool-result"
           ? (entry.hydratedEntry.toolName ?? toolUse?.name ?? compactToolName(entry))
@@ -678,43 +656,12 @@ export function deriveLargestExactFileReads(
   activityLog: PiRpcActivityEntry[],
   limit = 10,
 ): LargestFileReadsModel {
-  const toolUses = new Map<string, ToolUseSnapshot>();
-  const streamingToolInputs = new Map<string, ToolUseSnapshot>();
   const rowsByPath = new Map<string, LargestFileReadRow>();
   let completedReadCount = 0;
   let unavailableReadCount = 0;
 
-  for (const entry of activityLog) {
-    if (entry.type === "tool-use") {
-      toolUses.set(entry.id, {
-        id: entry.id,
-        name: entry.name,
-        input: entry.input,
-        path: toolInputPath(entry.input),
-        ts: entry.ts,
-      });
-      continue;
-    }
-
-    if (entry.type === "compact" && entry.originalType === "tool-use" && entry.toolUseId) {
-      recordCompactToolUse(toolUses, entry);
-      continue;
-    }
-
-    if (entry.type === "tool-call-streaming") {
-      const input = recoverStreamingToolInput(entry.partialArgs);
-      streamingToolInputs.set(entry.id, {
-        id: entry.id,
-        name: entry.name,
-        input,
-        path: toolInputPath(input),
-        ts: entry.startedAt ?? entry.ts,
-      });
-      continue;
-    }
-
+  for (const { entry, toolUse } of correlateToolResults(activityLog)) {
     if (entry.type === "tool-result") {
-      const toolUse = resolveToolUse(toolUses, streamingToolInputs, entry.toolUseId);
       const name = entry.toolName ?? toolUse?.name ?? null;
       if (!isReadToolResult(name) || entry.isError) continue;
       const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(toolUse?.input) ?? null;
@@ -726,10 +673,8 @@ export function deriveLargestExactFileReads(
       continue;
     }
 
-    if (entry.type === "compact" && entry.originalType === "tool-result") {
+    if (entry.type === "compact") {
       const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
-      const toolUseId = entry.toolUseId ?? hydrated?.toolUseId;
-      const toolUse = toolUseId ? resolveToolUse(toolUses, streamingToolInputs, toolUseId) : null;
       const name = hydrated?.toolName ?? toolUse?.name ?? compactToolName(entry);
       if (!isReadToolResult(name) || (hydrated?.isError ?? Boolean(entry.isError))) continue;
       const filePath =
