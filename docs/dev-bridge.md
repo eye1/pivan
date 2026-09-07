@@ -108,10 +108,10 @@ Examples: `scripts/dev_bridge.sh get-state`, `scripts/dev_bridge.sh capture-self
 
 ```bash
 scripts/dev_bridge.sh focus-selector '.memory-indicator' 0
-scripts/dev_bridge.sh wait-for-selector '[role="tooltip"]' 5000
+scripts/dev_bridge.sh wait-for-selector '.memory-details-surface[role="dialog"]' 5000
 scripts/dev_bridge.sh capture-self tmp/screenshots/tooltip-focus.png
 scripts/dev_bridge.sh press-escape-selector '.memory-indicator' 0
-scripts/dev_bridge.sh wait-for-selector 'body:not(:has([role="tooltip"]))' 5000
+scripts/dev_bridge.sh wait-for-selector 'body:not(:has(.memory-details-surface))' 5000
 ```
 
 Both commands accept a nonempty CSS selector and optional nonnegative safe-integer index (default `0`). Invalid selectors/indexes, missing HTML targets, and failed focus return structured failures and nonzero CLI exits. Focus succeeds only when `document.activeElement` is the addressed light-DOM target; it does not alter tabindex or disabled state. Already-focused targets succeed.
