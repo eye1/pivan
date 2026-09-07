@@ -3,8 +3,8 @@
 # Runtime uses external node to execute the bundled CLI and does not require npm.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 BUNDLE_DIR="$REPO_ROOT/src-tauri/bundled-pi-cli"
 PACKAGE_JSON="$BUNDLE_DIR/package.json"
 PACKAGE_LOCK="$BUNDLE_DIR/package-lock.json"
@@ -34,7 +34,16 @@ fi
 
 if [ "$needs_install" -eq 1 ]; then
   echo "Preparing bundled Pi CLI $EXPECTED_VERSION in $BUNDLE_DIR"
-  npm install --prefix "$BUNDLE_DIR" --omit=dev --no-audit --no-fund
+  (
+    # npm must see one physical package identity, not a logical checkout alias.
+    cd -P "$BUNDLE_DIR"
+    if [ -f "$PACKAGE_LOCK" ]; then
+      # Consume the pinned graph without rewriting tracked inputs.
+      npm ci --prefix "$PWD" --omit=dev --no-audit --no-fund
+    else
+      npm install --prefix "$PWD" --omit=dev --no-audit --no-fund
+    fi
+  )
 else
   echo "Bundled Pi CLI $EXPECTED_VERSION already prepared at $CLI_ENTRY"
 fi

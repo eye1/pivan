@@ -114,6 +114,8 @@ PIVAN_DEV_INSTANCE_ID=t123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
 PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh wait-health 60000
 ```
 
+Bundled Pi preparation resolves the physical package directory even when launched through a task source alias. Cold preparation consumes the committed lock with `npm ci` without rewriting it; missing-lock bootstrap uses `npm install`. A verified warm runtime is reused. No caller-side `cd -P` or lockfile restoration is needed.
+
 Do not launch `src-tauri/target/debug/Pivan` directly; without Vite the webview can be blank. Use [`dev-bridge.md`](dev-bridge.md) and the scripts for exact current bridge/screenshot syntax.
 
 ### Visual changes
