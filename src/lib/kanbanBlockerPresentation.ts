@@ -31,6 +31,19 @@ function isActiveRunState(reason: string) {
   return /(?:task|workflow) run .+ is already active\.?$/i.test(reason.trim());
 }
 
+function isDoneStateReason({ reason, source }: PresentationCandidate) {
+  if (source === "dispatcher-eligibility") {
+    return (
+      reason.trim() === "Task lifecycle status is not dispatchable: ✅ Done." ||
+      reason.trim() === "Done lane remains operator-only."
+    );
+  }
+  return (
+    source === "autonomy-gate" &&
+    reason.trim() === "Task is already done; autonomous dispatch is not applicable."
+  );
+}
+
 function isBranchDiagnostic(reason: string) {
   return (
     /^dirty working tree requires operator review before autonomous resume\.?$/i.test(
@@ -87,7 +100,11 @@ export function deriveKanbanBlockerPresentation(
     const reason = candidate.reason.trim();
     if (!reason) continue;
 
-    if (isActiveRunState(reason) || reason === "No kanban.json autonomy policy recorded.") {
+    if (
+      isActiveRunState(reason) ||
+      reason === "No kanban.json autonomy policy recorded." ||
+      isDoneStateReason(candidate)
+    ) {
       presentation.normalStateReasons.push(reason);
       continue;
     }

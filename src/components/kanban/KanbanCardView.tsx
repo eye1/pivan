@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import type { CiMonitorRecord, TaskSummary } from "../../types";
+import type { CiMonitorRecord } from "../../types";
+import type { StartDispatcherHandler } from "./kanbanBoardUi";
 import type { KanbanCard } from "../../lib/kanbanBoard";
 import {
   deriveKanbanSessionTraceability,
@@ -70,7 +71,7 @@ export function KanbanCardView({
   card: KanbanCard;
   selected: boolean;
   onShowDetails: (card: KanbanCard) => void;
-  onStartDispatcher?: (task: TaskSummary) => void;
+  onStartDispatcher?: StartDispatcherHandler;
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
