@@ -109,6 +109,25 @@ class TestLocalCiEnvironment(unittest.TestCase):
         self.assertEqual(probes[0]["python"], probes[1]["python"])
         self.assertTrue(all(not c["routing"] for c in self.commands()))
 
+    def test_managed_adapter_does_not_reenter_test_owned_bash_env(self):
+        managed = self.root / "managed Python"
+        self.executable(managed, '#!/bin/sh\nexec "$PROBE_PYTHON" "$0.py" python3 "$@"\n')
+        hook = self.root / "test-owned hook.sh"
+        hook.write_text(
+            'export HOOK_DEPTH=$((${HOOK_DEPTH:-0} + 1))\n'
+            'if [ "$HOOK_DEPTH" -gt 1 ]; then echo recursive-python-adapter >&2; exit 72; fi\n'
+            'python3 -c "pass"\n'
+        )
+        Path(str(managed) + ".py").write_text(fixtures.DRIVER + '''
+if args == ["scripts/collect_release_note_fragments.py", "--check"]:
+    # Mirrors Rust shell-context tests: a fixture hook itself invokes Python.
+    child = dict(os.environ, BASH_ENV=os.environ["FIXTURE_HOOK"])
+    sys.exit(subprocess.call(["/bin/bash", "-ec", "true"], env=child))
+''')
+        output = self.run_ci(profile="exempt", PIVAN_HARNESS_PYTHON=str(managed),
+                             FIXTURE_HOOK=str(hook))
+        self.assertNotIn("recursive-python-adapter", output)
+
     def test_missing_managed_path_never_falls_back(self):
         output = self.run_ci(profile="full", success=False,
                              PIVAN_HARNESS_PYTHON=str(self.root / "missing"))

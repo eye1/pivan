@@ -389,8 +389,10 @@ if [ -n "$local_ci_python" ]; then
     exit 1
   fi
   python_adapter_dir="$(mktemp -d "${TMPDIR:-/tmp}/pivan-local-ci-python.XXXXXX")" || exit 1
-  # A wrapper (not an interpreter symlink) preserves a selected venv's sys.prefix.
-  printf '#!/bin/bash\nexec %q "$@"\n' "$local_ci_python" >"$python_adapter_dir/python3"
+  # A wrapper preserves the venv prefix. POSIX sh must not reload fixture-owned
+  # BASH_ENV hooks: those hooks may themselves invoke Python (recursive in Bash).
+  local_ci_python_quoted="$(printf '%s' "$local_ci_python" | sed "s/'/'\\\\''/g")"
+  printf '%s\n' '#!/bin/sh' "exec '$local_ci_python_quoted' \"\$@\"" >"$python_adapter_dir/python3"
   chmod 0755 "$python_adapter_dir/python3"
   export PATH="$python_adapter_dir:$PATH"
   printf 'Selected installer-managed Python: %s\n' "$local_ci_python"

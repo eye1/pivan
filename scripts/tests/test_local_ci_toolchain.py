@@ -107,7 +107,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                         PROBE_PYTHON=sys.executable, TMPDIR=str(self.root),
                         PIVAN_WORKSPACE_ROOT="sentinel", PIVAN_WORKTREE_ROOT="sentinel",
                         PIVAN_REPOSITORIES_ROOT="sentinel")
-        for command in ("dirname", "mktemp", "rm", "env", "tail", "cut", "grep", "head", "chmod"):
+        for command in ("dirname", "mktemp", "rm", "env", "tail", "cut", "grep", "head", "chmod", "sed"):
             (self.bin / command).symlink_to(shutil.which(command))
         for folder, names in ((self.bin, ("python3", "cargo", "rustup", "npm", "npx")),
                               (self.selected, ("cargo", "rustc", "rustdoc"))):
