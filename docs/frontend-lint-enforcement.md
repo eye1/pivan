@@ -1,18 +1,18 @@
 # Frontend lint enforcement
 
 `npm run lint` checks `src/` with the real flat config in `eslint.config.mjs`.
-`npm test -- src/__tests__/eslintArchitectureRules.test.ts` exercises detection,
-valid controls and file routing through ESLint itself; the same tests run in the
+`npm test -- src/__tests__/eslintArchitectureRules.test.ts src/__tests__/eslintArchitectureBoundaries.test.ts`
+exercises detection, valid controls and file routing through ESLint itself; the same tests run in the
 normal Vitest CI shards. A green source baseline alone does not prove rejection.
 
 ## Custom architecture checks
 
-| Rule ID                                               | Routing                                                                                     | Supported enforcement                                                                                                   |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `no-user-action-in-effect/no-user-dispatch-in-effect` | TS/TSX except `src/__tests__/` and store TS                                                 | User-intent dispatch in React effects violates A14/A15.                                                                 |
-| `no-harness-ui-dispatch/no-harness-ui-dispatch`       | `store/thunks/harnessThunks.ts`, `store/harnessListener.ts`, `store/fileWatcherListener.ts` | External events write domain facts, not user-intent actions/thunks.                                                     |
-| `no-app-tsx-prop-relay/no-app-tsx-prop-relay`         | `src/App.tsx` only                                                                          | No React useEffect or literal `handlers={{...}}` relay objects; use lifecycle hooks and direct surface dispatch.        |
-| `no-component-export/no-component-export`             | Component/surface TSX                                                                       | No lowercase runtime named exports of helpers/values. Component exports and explicit TS type-only exports remain valid. |
+| Rule ID                                               | Routing                                                                                                                                                                               | Supported enforcement                                                                                                   |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `no-user-action-in-effect/no-user-dispatch-in-effect` | TS/TSX except `src/__tests__/` and store TS                                                                                                                                           | User-intent dispatch in React effects violates A14/A15.                                                                 |
+| `no-harness-ui-dispatch/no-harness-ui-dispatch`       | `store/thunks/harnessThunks.ts`, `store/harnessListener.ts`, `store/fileWatcherListener.ts`, `hooks/usePiRpcEvents.ts`, `hooks/piRpcEventRouter.ts`, `hooks/piRpcResponseHandlers.ts` | External events write domain facts, not user-intent actions/thunks.                                                     |
+| `no-app-tsx-prop-relay/no-app-tsx-prop-relay`         | `src/App.tsx` only                                                                                                                                                                    | No React useEffect or literal `handlers={{...}}` relay objects; use lifecycle hooks and direct surface dispatch.        |
+| `no-component-export/no-component-export`             | Component/surface TSX                                                                                                                                                                 | No lowercase runtime named exports of helpers/values. Component exports and explicit TS type-only exports remain valid. |
 
 The effect/App checks resolve **lexical imports from React**: named `useEffect`,
 named aliases, default/namespace imports, and static `.useEffect`/`['useEffect']`.
@@ -49,25 +49,51 @@ development entrypoint, not a production import root. The real-config Vitest
 suite executes the module and would fail if its registration/import broke;
 production source dead-code checks remain unchanged.
 
-## Built-in boundaries and deliberately unchanged gaps
+## Pure logic and transport boundaries (T875)
 
-Regression tests verify the current restrictions: imperative React/view-library
-handle imports in store TS; React imports and JSX in lib TS/TSX; direct raw
-`invoke()` calls in components TS/TSX. Services remain the transport owner.
-These checks are narrower than the ownership policy in
-[agent-codebase-guide.md](agent-codebase-guide.md) and
-[state-architecture.md](state-architecture.md):
+`no-restricted-imports` rejects `react` and `react/*` (including automatic JSX
+runtime subpaths and type-only imports) in `src/{lib,harness,parsers}/**/*.{ts,tsx}`.
+`no-restricted-syntax` rejects JSX elements and fragments in the same roots,
+including JSX without explicit React imports. Non-React pure logic remains valid;
+this is not an import-graph or general side-effect purity proof. Existing
+imperative React/view-library handle import restrictions in store TS are retained.
 
-- `src/harness/` and `src/parsers/` pure-logic ownership is not covered by the
-  lib-only React restriction. Synthetic React-import probes pass there.
-- Surfaces/hooks are not covered by the component-only raw-invoke selector;
-  aliased/member invoke calls are not resolved by that selector.
-- Other external-event owners are not covered by the three-file harness rule.
+`no-raw-tauri-invoke/no-raw-tauri-invoke` applies to
+`src/{components,surfaces,hooks}/**/*.{ts,tsx}`. It resolves lexical imports from
+`@tauri-apps/api/core`: named `invoke`, named import aliases, and namespace
+`.invoke` / `['invoke']` calls. Generic, awaited, void and nested calls are covered.
+Each call produces one transport diagnostic. Shadowed parameters/locals,
+unrelated imports, unbound/local functions named `invoke`, and arbitrary
+`client.invoke` are not mistaken for Tauri transport. Services and store transport
+remain permitted; central `src/__tests__` fixtures retain their existing routing.
 
-These are explicit enforcement limitations, not permission to cross ownership
-boundaries. A follow-up should inventory real imports/event entrypoints and
-measure alias-aware routing before broadening restrictions. T873 preserves these
-existing routes rather than silently creating a new architecture policy.
+Local aliases (including immutable alias chains and destructuring), reassignment,
+dynamic member names, CommonJS/dynamic imports, global Tauri bridges and cross-file
+re-exports/call graphs are deliberately not tracked. This bounded lexical rule
+replaces the old name-only component selector; there is no name-only fallback.
+Use typed services rather than exploiting analysis limits.
+
+## External-event ownership (T875)
+
+The original three store routes plus the Pi RPC subscription → event router →
+response handler chain listed above are explicit whole-file event-only owners.
+Deferred event callbacks are covered even when they are outside effect execution.
+Domain facts remain allowed and existing dispatch/action naming semantics remain
+unchanged. Ordinary user-gesture hooks/thunks, async user continuations and mixed
+dev-bridge controls are not blanket-classified as external events. Other event
+owners require evidence-based routing; this is not a whole-app event call graph.
+
+Actual-config tests check every owner and valid control, as well as overlapping
+Pi RPC effect/transport/event restrictions and store import restrictions. Config
+arrays must not overwrite another applicable restriction.
+
+Source measurement on `ca1171ff566800bc674abe8c115882fcda1bfd59` found one required
+local remediation: `useDevBridge.captureSelfScreenshot` now delegates transport
+to `writeSelfScreenshot` in the existing `services/devBridgeEvents.ts` owner.
+DOM capture stays in the hook; command, payload, result, rejection and loading
+behavior are preserved. Contract tests and live `capture-self` smoke cover this
+path. Source lint needs no exceptions or broad refactor deferrals for these
+boundaries. No new tooling module or production dead-code exclusion was added.
 
 ## T873 incremental candidate measurement
 
@@ -88,6 +114,7 @@ No existing thresholds or hotspot overrides were raised.
 
 Zero findings does not establish universal absence of noise. The two enabled
 rules have focused controls, no baseline suppressions and no remediation cost.
-No runtime source changes or app-window screenshot are needed: final smoke uses
-real forbidden/allowed ESLint snippets plus clean source lint. Revert the
-config/tooling/test change to roll back enforcement; no migration is involved.
+T873 itself needed no runtime source changes or app-window screenshot. T875 adds
+real forbidden/allowed ESLint probes plus clean source lint and live screenshot
+transport smoke for its local remediation. Revert the scoped config/tooling/test
+change to roll back enforcement; no migration is involved.

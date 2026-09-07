@@ -6,6 +6,7 @@ import {
   dispatchedUserAction,
   isReactUseEffect,
   noUserDispatchInEffect,
+  noRawTauriInvoke,
 } from "./tooling/eslint/architecture.mjs";
 
 /**
@@ -321,6 +322,9 @@ export default tseslint.config(
       "src/store/thunks/harnessThunks.ts",
       "src/store/harnessListener.ts",
       "src/store/fileWatcherListener.ts",
+      "src/hooks/usePiRpcEvents.ts",
+      "src/hooks/piRpcEventRouter.ts",
+      "src/hooks/piRpcResponseHandlers.ts",
     ],
     plugins: {
       "no-harness-ui-dispatch": {
@@ -331,20 +335,20 @@ export default tseslint.config(
       "no-harness-ui-dispatch/no-harness-ui-dispatch": "error",
     },
   },
-  // A16: lib/ must not contain React or JSX (pure logic only)
+  // A16: pure-logic roots must not contain React or JSX
   // Blocks both explicit React imports AND JSX syntax (which works without
   // import React in React 19 via the automatic JSX transform).
   {
-    files: ["src/lib/**/*.ts", "src/lib/**/*.tsx"],
+    files: ["src/{lib,harness,parsers}/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [
         "error",
         {
-          paths: [
+          patterns: [
             {
-              name: "react",
+              group: ["react", "react/*"],
               message:
-                "lib/ is for pure logic — no React imports allowed. " +
+                "lib/, harness/ and parsers/ are pure logic — no React imports allowed. " +
                 "Move React-dependent code to components/ or hooks/.",
             },
           ],
@@ -355,31 +359,28 @@ export default tseslint.config(
         {
           selector: "JSXElement",
           message:
-            "lib/ is for pure logic — no JSX allowed. " +
+            "lib/, harness/ and parsers/ are pure logic — no JSX allowed. " +
             "Move components to components/ or surfaces/.",
         },
         {
           selector: "JSXFragment",
           message:
-            "lib/ is for pure logic — no JSX allowed. " +
+            "lib/, harness/ and parsers/ are pure logic — no JSX allowed. " +
             "Move components to components/ or surfaces/.",
         },
       ],
     },
   },
-  // A17: components/ must not call invoke() directly (use services/)
+  // A17: UI/lifecycle owners use typed services, not raw Tauri transport.
   {
-    files: ["src/components/**/*.ts", "src/components/**/*.tsx"],
+    files: ["src/{components,surfaces,hooks}/**/*.{ts,tsx}"],
+    plugins: {
+      "no-raw-tauri-invoke": {
+        rules: { "no-raw-tauri-invoke": noRawTauriInvoke },
+      },
+    },
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "CallExpression[callee.name='invoke']",
-          message:
-            "Use services/ for Tauri invoke() calls, not raw in components. " +
-            "Import from src/services/ instead.",
-        },
-      ],
+      "no-raw-tauri-invoke/no-raw-tauri-invoke": "error",
     },
   },
   {

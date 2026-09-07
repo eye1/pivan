@@ -227,10 +227,10 @@ function useProbe() { const dispatch = useAppDispatch(); ${body} }`;
     ["src/lib/probe.ts", "import React from 'react';", "no-restricted-imports", 1],
     ["src/lib/probe.tsx", "const view = <div />;", "no-restricted-syntax", 1],
     ["src/lib/probe.tsx", "const view = <>text</>;", "no-restricted-syntax", 1],
-    ["src/components/Probe.tsx", "invoke('command');", "no-restricted-syntax", 1],
+    ["src/components/Probe.tsx", "invoke('command');", "no-restricted-syntax", 0],
     ["src/services/probe.ts", "invoke('command');", "no-restricted-syntax", 0],
-    ["src/harness/probe.ts", "import React from 'react';", "no-restricted-imports", 0],
-    ["src/parsers/probe.ts", "import React from 'react';", "no-restricted-imports", 0],
+    ["src/harness/probe.ts", "import React from 'react';", "no-restricted-imports", 1],
+    ["src/parsers/probe.ts", "import React from 'react';", "no-restricted-imports", 1],
     ["src/surfaces/Probe.tsx", "invoke('command');", "no-restricted-syntax", 0],
   ])("existing built-in boundary %s: %s", async (file, code, rule, count) => {
     expect(await findings(code, file, rule)).toHaveLength(count);

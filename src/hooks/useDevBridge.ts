@@ -1,11 +1,11 @@
 import { useEffect } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import html2canvas from "html2canvas";
 import {
   onDevBridgeCommand,
   reportDevBridgeResult,
+  writeSelfScreenshot,
   type DevBridgeCommand,
   type DevBridgeResult,
 } from "../services/devBridgeEvents";
@@ -100,7 +100,7 @@ async function captureSelfScreenshot(outputPath: string, selector?: string) {
     windowHeight: window.innerHeight,
   });
   const pngDataUrl = canvas.toDataURL("image/png");
-  return invoke<Record<string, unknown>>("write_self_screenshot", { outputPath, pngDataUrl });
+  return writeSelfScreenshot(outputPath, pngDataUrl);
 }
 
 async function waitUntil(
