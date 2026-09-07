@@ -2,6 +2,11 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import sonarjs from "eslint-plugin-sonarjs";
+import {
+  dispatchedUserAction,
+  isReactUseEffect,
+  noUserDispatchInEffect,
+} from "./tooling/eslint/architecture.mjs";
 
 /**
  * Custom rule: no-harness-ui-dispatch
@@ -26,34 +31,14 @@ const noHarnessUiDispatch = {
     schema: [],
   },
   create(context) {
-    const UI_INTENT_PATTERN = /^user[A-Z]/;
-    const UI_INTENT_THUNKS = new Set(["userToggleCockpit"]);
-
-    function getDispatchedCallName(node) {
-      if (node.type !== "CallExpression") return null;
-      if (node.callee.type === "Identifier") return node.callee.name;
-      return null;
-    }
-
-    function isForbiddenDispatchName(name) {
-      return UI_INTENT_PATTERN.test(name) || UI_INTENT_THUNKS.has(name);
-    }
-
     return {
       CallExpression(node) {
-        if (
-          node.callee.type === "Identifier" &&
-          node.callee.name === "dispatch" &&
-          node.arguments.length > 0
-        ) {
-          const firstArg = node.arguments[0];
-          const dispatchedName = getDispatchedCallName(firstArg);
-          if (dispatchedName && isForbiddenDispatchName(dispatchedName)) {
-            context.report({
-              node,
-              message: `Harness event handler must not dispatch UI intent action/thunk "${dispatchedName}". External events write domain facts only — UI changes must be derived through selectors (A14.2 event contract).`,
-            });
-          }
+        const dispatchedName = dispatchedUserAction(context, node);
+        if (dispatchedName) {
+          context.report({
+            node,
+            message: `Harness event handler must not dispatch UI intent action/thunk "${dispatchedName}". External events write domain facts only — UI changes must be derived through selectors (A14.2 event contract).`,
+          });
         }
       },
     };
@@ -71,18 +56,14 @@ const noAppTsxPropRelay = {
   meta: {
     type: "problem",
     docs: {
-      description:
-        "Forbid useEffect and handler-prop glue in App.tsx to enforce shell composition",
+      description: "Forbid useEffect and handler-prop glue in App.tsx to enforce shell composition",
     },
     schema: [],
   },
   create(context) {
     return {
       CallExpression(node) {
-        if (
-          node.callee.type === "Identifier" &&
-          node.callee.name === "useEffect"
-        ) {
+        if (isReactUseEffect(context, node)) {
           context.report({
             node,
             message:
@@ -136,10 +117,7 @@ export default tseslint.config(
       "@typescript-eslint/ban-ts-comment": "off",
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-unsafe-function-type": "off",
-      "max-lines": [
-        "error",
-        { max: 3000, skipBlankLines: true, skipComments: true },
-      ],
+      "max-lines": ["error", { max: 3000, skipBlankLines: true, skipComments: true }],
     },
   },
   // Baseline maintainability and security guardrails for production frontend code.
@@ -155,10 +133,7 @@ export default tseslint.config(
     },
     rules: {
       complexity: ["error", { max: 55 }],
-      "max-lines": [
-        "error",
-        { max: 900, skipBlankLines: true, skipComments: true },
-      ],
+      "max-lines": ["error", { max: 900, skipBlankLines: true, skipComments: true }],
       "no-new-func": "error",
       "no-script-url": "error",
       "sonarjs/cognitive-complexity": ["error", 80],
@@ -166,6 +141,8 @@ export default tseslint.config(
       "sonarjs/no-empty-collection": "error",
       "sonarjs/no-hardcoded-passwords": "error",
       "sonarjs/no-identical-expressions": "error",
+      "sonarjs/no-inverted-boolean-check": "error",
+      "sonarjs/no-element-overwrite": "error",
       "sonarjs/no-redundant-assignments": "error",
       "sonarjs/no-useless-catch": "error",
       "no-restricted-properties": [
@@ -200,10 +177,7 @@ export default tseslint.config(
     },
   },
   {
-    files: [
-      "src/components/ActivityFeed.tsx",
-      "src/components/PiActivityEntry.tsx",
-    ],
+    files: ["src/components/ActivityFeed.tsx", "src/components/PiActivityEntry.tsx"],
     rules: {
       "sonarjs/cognitive-complexity": ["error", 220],
     },
@@ -225,7 +199,11 @@ export default tseslint.config(
             },
             create(context) {
               const filename = context.filename ?? context.getFilename?.();
-              const base = filename?.split("/").pop()?.replace(/\.tsx$/, "") ?? "";
+              const base =
+                filename
+                  ?.split("/")
+                  .pop()
+                  ?.replace(/\.tsx$/, "") ?? "";
 
               function reportCamelCaseExport(node, name) {
                 if (name && name[0] === name[0].toLowerCase()) {
@@ -250,6 +228,7 @@ export default tseslint.config(
                   }
                 },
                 ExportSpecifier(node) {
+                  if (node.exportKind === "type" || node.parent.exportKind === "type") return;
                   if (node.exported.type === "Identifier") {
                     reportCamelCaseExport(node, node.exported.name);
                   }
@@ -267,76 +246,11 @@ export default tseslint.config(
   // A15: no dispatch(userXxx) inside useEffect — user actions only from user gestures
   {
     files: ["src/**/*.tsx", "src/**/*.ts"],
-    ignores: [
-      "src/__tests__/**",
-      "src/store/**/*.ts",
-    ],
+    ignores: ["src/__tests__/**", "src/store/**/*.ts"],
     plugins: {
       "no-user-action-in-effect": {
         rules: {
-          "no-user-dispatch-in-effect": {
-            meta: {
-              type: "problem",
-              docs: {
-                description:
-                  "Forbid dispatch(userXxx) inside useEffect — user actions only from user gestures (A14, A15)",
-              },
-              schema: [],
-            },
-            create(context) {
-              const UI_INTENT_PATTERN = /^user[A-Z]/;
-
-              function isInsideUseEffect(node) {
-                let current = node.parent;
-                while (current) {
-                  if (
-                    current.type === "CallExpression" &&
-                    current.callee.type === "Identifier" &&
-                    current.callee.name === "useEffect"
-                  ) {
-                    return true;
-                  }
-                  if (
-                    current.type === "FunctionDeclaration" ||
-                    current.type === "FunctionExpression" ||
-                    current.type === "ArrowFunctionExpression"
-                  ) {
-                    if (current !== node.parent?.parent) return false;
-                  }
-                  current = current.parent;
-                }
-                return false;
-              }
-
-              return {
-                CallExpression(node) {
-                  if (
-                    node.callee.type === "Identifier" &&
-                    node.callee.name === "dispatch" &&
-                    node.arguments.length > 0
-                  ) {
-                    const firstArg = node.arguments[0];
-                    if (
-                      firstArg.type === "CallExpression" &&
-                      firstArg.callee.type === "Identifier" &&
-                      UI_INTENT_PATTERN.test(firstArg.callee.name)
-                    ) {
-                      if (isInsideUseEffect(node)) {
-                        context.report({
-                          node,
-                          message:
-                            "Must not dispatch user-action " + firstArg.callee.name +
-                            " inside useEffect. user* actions are UI intent and must only " +
-                            "come from direct user gesture handlers (onClick, onKeyDown) " +
-                            "or user-gesture thunks (A14, A15).",
-                        });
-                      }
-                    }
-                  }
-                },
-              };
-            },
-          },
+          "no-user-dispatch-in-effect": noUserDispatchInEffect,
         },
       },
     },

@@ -1,0 +1,238 @@
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+
+const eslint = new ESLint();
+const effectRule = "no-user-action-in-effect/no-user-dispatch-in-effect";
+const harnessRule = "no-harness-ui-dispatch/no-harness-ui-dispatch";
+const appRule = "no-app-tsx-prop-relay/no-app-tsx-prop-relay";
+const exportRule = "no-component-export/no-component-export";
+const imports = `
+import React, { useEffect } from "react";
+import { useAppDispatch } from "../store/hooks";
+import { userCockpitShown, sessionUpdated } from "../store/actions";
+`;
+
+async function findings(code: string, filePath: string, ruleId: string) {
+  const [result] = await eslint.lintText(code, { filePath });
+  expect(result.messages.filter((message) => message.fatal)).toEqual([]);
+  return result.messages.filter((message) => message.ruleId === ruleId);
+}
+
+describe("frontend architecture flat config", () => {
+  it.each([
+    ["sonarjs/no-inverted-boolean-check", "const result = !(left === right);", 1],
+    ["sonarjs/no-inverted-boolean-check", "const result = left !== right;", 0],
+    ["sonarjs/no-element-overwrite", "const a = []; a[0] = 1; a[0] = 2;", 1],
+    ["sonarjs/no-element-overwrite", "const a = []; a[0] = 1; a[1] = 2;", 0],
+  ])("incremental check %s: %s", async (rule, code, count) => {
+    expect(await findings(code, "src/lib/probe.ts", rule)).toHaveLength(count);
+    expect(await findings(code, "src/__tests__/probe.test.ts", rule)).toHaveLength(0);
+  });
+  it("rejects direct user intent inside an effect with realistic bindings", async () => {
+    const code = `${imports}
+function useProbe() {
+  const dispatch = useAppDispatch();
+  useEffect(() => { dispatch(userCockpitShown()); }, [dispatch]);
+}`;
+    expect(await findings(code, "src/hooks/useProbe.ts", effectRule)).toHaveLength(1);
+  });
+
+  it.each([
+    ["expression body", "useEffect(() => dispatch(userCockpitShown()), []);", 1],
+    [
+      "nested control flow",
+      "useEffect(() => { if (ready) dispatch(userCockpitShown()); }, []);",
+      1,
+    ],
+    ["namespace", "React.useEffect(() => { dispatch(userCockpitShown()); }, []);", 1],
+    ["computed namespace", "React['useEffect'](() => dispatch(userCockpitShown()), []);", 1],
+    ["import alias", "effect(() => dispatch(userCockpitShown()), []);", 1],
+    ["namespace import alias", "R.useEffect(() => dispatch(userCockpitShown()), []);", 1],
+    ["action alias", "useEffect(() => dispatch(show()), []);", 1],
+    [
+      "member dispatch/action",
+      "useEffect(() => store.dispatch(actions.userCockpitShown()), []);",
+      1,
+    ],
+    ["IIFE", "useEffect(() => { (() => dispatch(userCockpitShown()))(); }, []);", 1],
+    [
+      "function IIFE",
+      "useEffect(() => { (function () { dispatch(userCockpitShown()); })(); }, []);",
+      1,
+    ],
+    ["cleanup", "useEffect(() => { return () => dispatch(userCockpitShown()); }, []);", 1],
+    ["expression cleanup", "useEffect(() => () => dispatch(userCockpitShown()), []);", 1],
+    [
+      "referenced const",
+      "const sync = () => dispatch(userCockpitShown()); useEffect(sync, []);",
+      1,
+    ],
+    [
+      "referenced declaration",
+      "useEffect(sync, []); function sync() { dispatch(userCockpitShown()); }",
+      1,
+    ],
+    ["domain fact", "useEffect(() => dispatch(sessionUpdated()), []);", 0],
+    ["gesture", "const onClick = () => dispatch(userCockpitShown());", 0],
+    [
+      "deferred gesture",
+      "useEffect(() => { const click = () => dispatch(userCockpitShown()); target.addEventListener('click', click); }, []);",
+      0,
+    ],
+    [
+      "nested declaration",
+      "useEffect(() => { function click() { dispatch(userCockpitShown()); } }, []);",
+      0,
+    ],
+    [
+      "shadowed hook",
+      "function nested(useEffect) { useEffect(() => dispatch(userCockpitShown()), []); }",
+      0,
+    ],
+    [
+      "shadowed namespace",
+      "function nested(React) { React.useEffect(() => dispatch(userCockpitShown()), []); }",
+      0,
+    ],
+    [
+      "shadowed alias",
+      "function nested(effect) { effect(() => dispatch(userCockpitShown()), []); }",
+      0,
+    ],
+    ["non-hook member", "other.useEffect(() => dispatch(userCockpitShown()), []);", 0],
+    [
+      "mutable callback limitation",
+      "let sync = () => dispatch(userCockpitShown()); useEffect(sync, []);",
+      0,
+    ],
+    [
+      "indirect call limitation",
+      "const sync = () => dispatch(userCockpitShown()); useEffect(() => sync(), []);",
+      0,
+    ],
+    [
+      "dispatch alias limitation",
+      "const send = dispatch; useEffect(() => send(userCockpitShown()), []);",
+      0,
+    ],
+    [
+      "deferred factory result",
+      "useEffect(() => { const handler = (() => () => dispatch(userCockpitShown()))(); }, []);",
+      0,
+    ],
+  ])("effect: %s", async (_label, body, count) => {
+    const code = `${imports}
+import { useEffect as effect } from 'react';
+import * as R from 'react';
+import { userCockpitShown as show } from '../store/actions';
+function useProbe() { const dispatch = useAppDispatch(); ${body} }`;
+    expect(await findings(code, "src/hooks/useProbe.ts", effectRule)).toHaveLength(count);
+  });
+
+  it("does not recognize an unrelated imported hook name", async () => {
+    expect(
+      await findings(
+        `import { useEffect } from 'other'; useEffect(() => dispatch(userCockpitShown()), []);`,
+        "src/hooks/probe.ts",
+        effectRule,
+      ),
+    ).toHaveLength(0);
+  });
+
+  it.each([
+    ["dispatch(userCockpitShown());", 1],
+    ["api.dispatch(actions.userToggleCockpit());", 1],
+    ["api['dispatch'](actions['userCockpitShown']());", 1],
+    ["import { userCockpitShown as show } from './actions'; dispatch(show());", 1],
+    ["dispatch(sessionUpdated());", 0],
+    ["dispatch(userland());", 0],
+    ["other(userCockpitShown());", 0],
+    ["dispatch();", 0],
+    ["dispatch(userCockpitShown);", 0],
+  ])("harness dispatch: %s", async (code, count) => {
+    expect(await findings(code, "src/store/harnessListener.ts", harnessRule)).toHaveLength(count);
+  });
+
+  it.each([
+    ["import { useEffect } from 'react'; useEffect(() => {}, []);", 1],
+    ["import { useEffect as effect } from 'react'; effect(() => {}, []);", 1],
+    ["import * as R from 'react'; R.useEffect(() => {}, []);", 1],
+    ["const view = <Surface handlers={{ onClick }} />;", 1],
+    ["const view = <Surface onClick={onClick} />; useAppLifecycle();", 0],
+    ["function useEffect() {} useEffect();", 0],
+    ["import React from 'react'; function probe(React) { React.useEffect(); }", 0],
+  ])("App shell: %s", async (code, count) => {
+    expect(await findings(code, "src/App.tsx", appRule)).toHaveLength(count);
+  });
+
+  it.each([
+    ["export function helper() {}", 1],
+    ["export const helper = () => 1;", 1],
+    ["const helper = 1; export { helper };", 1],
+    ["export { helper } from './logic';", 1],
+    ["export function Component() { return <div />; }", 0],
+    ["export default function Component() { return <div />; }", 0],
+    ["export type helper = string;", 0],
+    ["type helper = string; export type { helper };", 0],
+    ["type helper = string; export { type helper };", 0],
+    ["export type { helper } from './types';", 0],
+  ])("component exports: %s", async (code, count) => {
+    expect(await findings(code, "src/components/Probe.tsx", exportRule)).toHaveLength(count);
+  });
+
+  it.each([
+    ["src/App.tsx", effectRule, 1],
+    ["src/components/Probe.tsx", effectRule, 1],
+    ["src/surfaces/Probe.tsx", effectRule, 1],
+    ["src/hooks/useProbe.ts", effectRule, 1],
+    ["src/store/probe.ts", effectRule, 0],
+    ["src/__tests__/probe.test.ts", effectRule, 0],
+    ["src/store/harnessListener.ts", harnessRule, 1],
+    ["src/store/fileWatcherListener.ts", harnessRule, 1],
+    ["src/store/thunks/harnessThunks.ts", harnessRule, 1],
+    ["src/store/ordinary.ts", harnessRule, 0],
+    ["src/hooks/useProbe.ts", harnessRule, 0],
+    ["src/components/Probe.tsx", exportRule, 1],
+    ["src/surfaces/Probe.tsx", exportRule, 1],
+    ["src/lib/probe.ts", exportRule, 0],
+    ["src/__tests__/probe.test.tsx", exportRule, 0],
+    ["src/App.tsx", appRule, 1],
+    ["src/components/Probe.tsx", appRule, 0],
+  ])("routes %s / %s", async (file, rule, count) => {
+    const probes: Record<string, string> = {
+      [effectRule]: `${imports} useEffect(() => dispatch(userCockpitShown()), []);`,
+      [harnessRule]: "dispatch(userCockpitShown());",
+      [exportRule]: "export function helper() {}",
+      [appRule]: "import { useEffect } from 'react'; useEffect(() => {}, []);",
+    };
+    expect(await findings(probes[rule], file, rule)).toHaveLength(count);
+  });
+
+  it.each([
+    ["src/store/probe.ts", "import { useRef } from 'react';", "no-restricted-imports", 1],
+    [
+      "src/store/probe.ts",
+      "import type { TreeApi } from 'react-arborist';",
+      "no-restricted-imports",
+      1,
+    ],
+    [
+      "src/store/probe.ts",
+      "import type { editor } from 'monaco-editor';",
+      "no-restricted-imports",
+      1,
+    ],
+    ["src/store/probe.ts", "import { Terminal } from '@xterm/xterm';", "no-restricted-imports", 1],
+    ["src/hooks/probe.ts", "import { useRef } from 'react';", "no-restricted-imports", 0],
+    ["src/lib/probe.ts", "import React from 'react';", "no-restricted-imports", 1],
+    ["src/lib/probe.tsx", "const view = <div />;", "no-restricted-syntax", 1],
+    ["src/lib/probe.tsx", "const view = <>text</>;", "no-restricted-syntax", 1],
+    ["src/components/Probe.tsx", "invoke('command');", "no-restricted-syntax", 1],
+    ["src/services/probe.ts", "invoke('command');", "no-restricted-syntax", 0],
+    ["src/harness/probe.ts", "import React from 'react';", "no-restricted-imports", 0],
+    ["src/parsers/probe.ts", "import React from 'react';", "no-restricted-imports", 0],
+    ["src/surfaces/Probe.tsx", "invoke('command');", "no-restricted-syntax", 0],
+  ])("existing built-in boundary %s: %s", async (file, code, rule, count) => {
+    expect(await findings(code, file, rule)).toHaveLength(count);
+  });
+});

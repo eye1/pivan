@@ -38,6 +38,10 @@ This is the canonical agent-facing guide for Pivan Redux/state work. Read the qu
 
 ## Architecture rules A10-A15
 
+See [frontend lint enforcement](frontend-lint-enforcement.md) for tested ESLint
+coverage, exact file routing, supported syntax/bindings and deliberate analysis
+limitations. Ownership policy is broader than mechanical detection.
+
 ### A10 — Single-cell rule
 
 Every state value has exactly one home. If a value is in a slice, no component keeps a parallel `useState`; if it is local state, no slice shadows it. Drift is a bug.
