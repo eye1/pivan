@@ -491,7 +491,6 @@ export function KanbanBoardPane({
             onClose={() => setDetailTaskPath(null)}
             onOpenTask={onOpenTask}
             onOpenArtifact={onOpenArtifact}
-            onStartDispatcher={onStartDispatcher ? (task) => openStartDialog(task) : undefined}
             onResumeDispatcher={onResumeDispatcher ? (task) => resumeDispatcher(task) : undefined}
             dispatcherSaving={dispatcherSaving}
             dispatcherError={dispatcherError}

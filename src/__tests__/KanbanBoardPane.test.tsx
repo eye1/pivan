@@ -1290,7 +1290,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("QA failed")).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
-    expect(within(detail).getByRole("button", { name: "Start task" })).toBeEnabled();
+    expect(within(detail).queryByRole("button", { name: "Start task" })).toBeNull();
     expect(within(detail).queryByText("Advanced policy and scheduler metadata")).toBeNull();
     expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
     expect(within(detail).getByText(/kanban-dispatcher-workflow-1 cockpit:7/)).toBeDefined();
@@ -1335,7 +1335,7 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).getByText("$1.21")).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Start task" })).toBeEnabled();
+    expect(within(detail).queryByRole("button", { name: "Start task" })).toBeNull();
   });
 
   it("does not force-open the detail rail after starting from a closed board path", async () => {
@@ -1530,9 +1530,9 @@ describe("KanbanBoardPane", () => {
     expect(within(card).queryByRole("button", { name: "Run Pi" })).toBeNull();
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByRole("button", { name: "Start task" })).toBeEnabled();
+    expect(within(detail).queryByRole("button", { name: "Start task" })).toBeNull();
 
-    fireEvent.click(within(detail).getByRole("button", { name: "Start task" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
     const dialog = screen.getByLabelText("Kanban start task confirmation");
     fireEvent.click(within(dialog).getByLabelText(/QA manual smoke confirmation/));
     fireEvent.click(within(dialog).getByLabelText(/Review\/PR approval before merge/));
@@ -1955,7 +1955,7 @@ describe("KanbanBoardPane", () => {
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).getByText("kanban-dispatcher-workflow-1 cockpit:7")).toBeDefined();
     expect(within(detail).getByText("workflow-1")).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Start task" })).toBeDisabled();
+    expect(within(detail).queryByRole("button", { name: "Start task" })).toBeNull();
     expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
     expect(within(detail).queryByText("Workflow run workflow-1 is already active.")).toBeNull();
     expect(
