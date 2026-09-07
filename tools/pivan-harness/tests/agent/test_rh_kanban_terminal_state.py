@@ -182,6 +182,146 @@ class TestKanbanTerminalState(unittest.TestCase):
             code = mod.main(argv)
         return code, stdout.getvalue(), stderr.getvalue()
 
+    def test_bounded_failure_assertion_matrix(self):
+        benign = [
+            "No failed checks", "no known failed checks", "NO FAILED CHECKS.",
+            "No failed checks in handoff", "- No known failed checks;",
+            "offline failure smoke passed", "healthy/failure smoke passed",
+            "Failure-scenario smoke passed", "OFFLINE FAILURE SMOKE PASSED.",
+            "Expected rejection smoke passed", "Negative smoke passed",
+        ]
+        failures = [
+            ("CI failed", False, True), ("checks are failing", False, True),
+            ("CI is red", False, True), ("checks conclusion: failure", False, True),
+            ("validation failed", True, False), ("smoke failed", True, False),
+            ("No failed checks; validation failed", True, False),
+            ("No failed checks, but smoke failed", True, False),
+            ("Negative smoke passed; final smoke failed", True, False),
+            ("Failure-scenario smoke failed", True, False),
+            ("offline failure smoke not passed", True, False),
+            ("offline failure smoke passed?", True, False),
+            ("offline failure smoke passed but failed", True, False),
+            ("smoke failed then passed", True, False),
+            ("No proof that checks did not fail", False, True),
+            ("Not true: no failed checks", False, True),
+            ("No failed checks were confirmed", False, True),
+            ("No failed checks; CI failed", False, True),
+        ]
+        for phrase in benign:
+            with self.subTest(phrase=phrase):
+                self.assertFalse(mod.contains_validation_failure(phrase))
+                self.assertFalse(mod.contains_ci_failure(phrase))
+        for phrase, validation, ci in failures:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(mod.contains_validation_failure(phrase), validation)
+                self.assertEqual(mod.contains_ci_failure(phrase), ci)
+
+    def test_recorded_phrases_are_close_eligible_with_complete_evidence(self):
+        for phrase in ["No failed checks", "no known failed checks",
+                       "offline failure smoke passed", "healthy/failure smoke passed"]:
+            for field in ["evidence", "last_outcome", "stop_reason"]:
+                with self.subTest(phrase=phrase, field=field):
+                    kwargs = dict(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                  evidence="Local CI/build validation passed; final smoke passed; Release notes: fragment added.")
+                    kwargs[field] = kwargs.get(field, "") + "; " + phrase
+                    result = self.verify_task(**kwargs)
+                    self.assertEqual(result.outcome, "close-eligible")
+                    self.assertEqual(result.findings, [])
+
+    def test_benign_assertions_never_mask_neighboring_or_other_field_failures(self):
+        for separator in ["; ", ", but ", "\n", ". ", " and "]:
+            for benign in ["No failed checks", "offline failure smoke passed", "healthy/failure smoke passed"]:
+                for failure in ["CI failed", "checks are failing", "validation failed", "final smoke failed"]:
+                    for text in [benign + separator + failure, failure + separator + benign]:
+                        with self.subTest(text=text):
+                            result = self.verify_task(lane="Review/PR", substate="Done evidence pending",
+                                                      run_state="succeeded", evidence=text)
+                            self.assertEqual(result.outcome, "failed")
+        for field in ["last_outcome", "stop_reason", "substate"]:
+            with self.subTest(field=field):
+                kwargs = dict(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                              evidence="No failed checks; offline failure smoke passed; local validation passed.")
+                kwargs[field] = "Validation failed"
+                self.assertEqual(self.verify_task(**kwargs).outcome, "failed")
+        self.assertEqual(self.verify_task(lane="Review/PR", run_state="failed",
+                                         evidence="No failed checks; offline failure smoke passed.").outcome, "failed")
+
+    def test_negation_is_not_positive_smoke_or_validation_evidence(self):
+        for text in ["No failed checks", "smoke not run", "smoke not passed",
+                     "no evidence that smoke passed", "smoke failed then passed",
+                     "offline failure smoke not passed", "smoke passed?", "if smoke passed"]:
+            with self.subTest(text=text):
+                self.assertFalse(mod.contains_smoke_pass(text))
+                result = self.verify_task(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                          evidence=text, whats_left="- Required final smoke evidence.")
+                self.assertEqual(result.outcome, "failed")
+        for text in ["offline failure smoke passed", "healthy/failure smoke passed",
+                     "Expected rejection smoke passed", "smoke not run; final smoke passed"]:
+            with self.subTest(text=text):
+                self.assertTrue(mod.contains_smoke_pass(text))
+        self.assertFalse(mod.local_ci_sufficient_close_evidence(
+            {}, "No failed checks; offline failure smoke passed; Release notes: fragment added.", ""))
+
+    def test_repository_ci_negation_does_not_hide_structured_pr_failures(self):
+        for ci_text, failed in [("No failed checks", False), ("no known failed checks", False),
+                                ("failed", True), ("No failed checks; CI failed", True)]:
+            with self.subTest(ci=ci_text), tempfile.TemporaryDirectory() as tmp:
+                task = make_task(Path(tmp), lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                 evidence="No failed checks; local validation passed; offline failure smoke passed.",
+                                 repositories=[{"name": "fixture", "pullRequests": [{
+                                     "number": 12, "state": "merged", "ci": ci_text}]}])
+                result = mod.verify(task / "kanban.json", task / "checklist.md")
+                self.assertEqual(result.outcome, "failed" if failed else "close-eligible")
+                pr = mod.parse_pr_item({"number": 12, "state": "MERGED", "merged": True,
+                                        "statusCheckRollup": [{"name": "guardrail", "conclusion": "FAILURE"}]})
+                self.assertEqual(mod.verify(task / "kanban.json", task / "checklist.md", [pr]).outcome, "failed")
+
+    def test_benign_assertions_preserve_remote_history_and_request_failures(self):
+        for remote_ci in [t727_remote_ci([run_history(conclusion="failure")]),
+                          {"activeRequests": [{"state": "failed"}], "runHistory": []}]:
+            with self.subTest(remote_ci=remote_ci), tempfile.TemporaryDirectory() as tmp:
+                task = make_task(Path(tmp) / "epics" / "E0007-repohub-gui", lane="Review/PR",
+                                 substate="Done evidence pending", run_state="succeeded",
+                                 evidence="No failed checks; local CI/build validation passed; offline failure smoke passed; Release notes: fragment added.",
+                                 remote_ci=remote_ci,
+                                 repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "pullRequests": []}])
+                result = mod.verify(task / "kanban.json", task / "checklist.md", [stale_t727_pr()])
+                self.assertEqual(result.outcome, "failed")
+                self.assertTrue(any("remote CI" in finding.message for finding in result.findings))
+                if remote_ci.get("activeRequests"):
+                    # Even absent a PR snapshot, a structured failed request is not prose.
+                    self.assertEqual(mod.verify(task / "kanban.json", task / "checklist.md").outcome, "failed")
+
+    def test_benign_assertions_preserve_open_draft_and_pending_pr_gates(self):
+        for pr in [mod.PrState(number="12", merged=False, state="OPEN"),
+                   mod.PrState(number="12", merged=True, draft=True),
+                   mod.PrState(number="12", merged=True, checks_pending=["unregistered check"])]:
+            with self.subTest(pr=pr), tempfile.TemporaryDirectory() as tmp:
+                task = make_task(Path(tmp), lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                 evidence="No failed checks; local CI/build validation passed; offline failure smoke passed; Release notes: fragment added.")
+                self.assertEqual(mod.verify(task / "kanban.json", task / "checklist.md", [pr]).outcome, "needs-operator")
+
+    def test_bounded_assertions_keep_strict_and_soft_exit_contracts(self):
+        for phrase, outcome, strict_code in [
+            ("No failed checks; offline failure smoke passed", "close-eligible", 0),
+            ("healthy/failure smoke passed", "close-eligible", 0),
+            ("No failed checks; final smoke failed", "failed", 3),
+            ("Failure-scenario smoke failed", "failed", 3),
+        ]:
+            with self.subTest(phrase=phrase), tempfile.TemporaryDirectory() as tmp:
+                task = make_task(Path(tmp), lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                 evidence="Local CI/build validation passed; Release notes: fragment added; " + phrase)
+                for flags, expected_code in [([], strict_code), (["--soft-exit"], 0)]:
+                    code, stdout, stderr = self.run_main([*flags, str(task)])
+                    self.assertEqual(code, expected_code)
+                    self.assertIn("RESULT: " + outcome, stdout)
+                    self.assertEqual(stderr, "")
+
+    def test_long_evidence_keeps_a_distant_failure(self):
+        text = ("No failed checks; offline failure smoke passed.\n" * 1000) + "final smoke failed"
+        self.assertTrue(mod.contains_validation_failure(text))
+        self.assertFalse(mod.contains_ci_failure(text))
+
     def test_running_coding_is_safe_to_continue(self):
         result = self.verify_task()
         self.assertEqual(result.outcome, "safe-to-continue")
