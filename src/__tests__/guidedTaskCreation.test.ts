@@ -14,6 +14,7 @@ import {
   buildGuidedCreateTaskPrompt,
   buildWorkspaceGuidedCreateTaskPrompt,
 } from "../promptTemplates/guidedCreateTaskPromptBuilder";
+import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import type { WorkspaceSummary } from "../types";
 
 vi.mock("../services/promptTemplates", () => ({
@@ -381,16 +382,12 @@ describe("guided task creation prompt", () => {
       "summarize the actual scan as a concise ranked findings/recommendations list",
     );
     expect(prompt).toContain("likely time/cost waste");
-    expect(prompt).toContain(
-      "Create the highest-value actionable candidate that addresses a scan finding",
-    );
+    expect(prompt).toContain("Prefer 1–2 coherent follow-up tasks");
     expect(prompt).toContain("Do not default to scanner/tooling improvements");
     expect(prompt).toContain(
       "only when the scan evidence shows the scanner/tooling gap is the primary blocker",
     );
-    expect(prompt).toContain(
-      "discarded ranked findings briefly in the final post-creation summary",
-    );
+    expect(prompt).toContain("Retain every substantive finding");
     expect(prompt).toContain("harness/process findings must follow the E0001 proposal guidance");
     expect(prompt).toContain(".agents/skills/rh-task/task-state.md");
     expect(prompt).toContain(".agents/skills/rh-task/e0001-proposals.md");
@@ -407,6 +404,109 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("T221-guided-create-task-ux");
     expect(prompt).not.toContain("unrelated-epic");
     expect(prompt).not.toContain("T999-unrelated-task-noise");
+  });
+
+  it.each([5, 10, 20])(
+    "preserves grouping and lossless dispositions in both complete rendered prompts (lookback %i)",
+    async (frictionLookbackSessions) => {
+      const input = {
+        workspace,
+        intake: {
+          idea: "Find actionable friction without losing remaining findings.",
+          category: "friction-scan" as const,
+          frictionLookbackSessions,
+          target: { mode: "existing" as const, epicId: "E0007" },
+        },
+      };
+      // Exercise the real scaffold composition, not only the shortened template mock.
+      vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+        id: "guided-create-task",
+        relativePath: ".agents/prompts/guided-create-task.md",
+        path: "/workspace/.agents/prompts/guided-create-task.md",
+        content: guidedCreatePromptSeed,
+      });
+      const prompts = [
+        buildGuidedCreateTaskPrompt(input),
+        await buildWorkspaceGuidedCreateTaskPrompt(input),
+      ];
+      for (const prompt of prompts) {
+        const requiredInstructions = [
+          `Inspect at most ${frictionLookbackSessions} recent Pi sessions`,
+          "Prefer 1–2 coherent follow-up tasks",
+          "shared outcome and compatible ownership/approval boundaries",
+          "soft target, not a hard cap or a one-finding-one-ticket quota",
+          "Related findings may share one task only with bounded, testable outcomes",
+          "two coherent groups should have two independently complete tasks",
+          "Allow more than two tasks with a concise reason",
+          "unrelated outcomes, ownership, or safety/approval gates prevent safe grouping",
+          "never hide those boundaries in an umbrella task",
+          "singular references to a task/ticket in the common contract apply independently to each new task",
+          "not to the scan's total task count",
+          "Each task must satisfy the complete ready-to-create contract",
+          "bounded duplicate/overlap lookup, applicable technical-spec requirements",
+          "canonical creation/verification/sync workflow through a separate helper invocation",
+          "never bypasses clarification or E0001 routing/proposal approval gates",
+          "do not request extra approval for already complete normal existing-epic contracts",
+          "link findings already covered to their existing owning task instead of creating duplicates",
+          "Retain every substantive finding in one canonical disposition table in a created task's plan.md",
+          "| Finding / evidence | Disposition | Owning task or reason / next action |",
+          "created, existing owner, deferred, needs clarification, needs approval, excluded",
+          "actual task paths after helper creation; never invent IDs",
+          "explicit deferral, clarification, approval, or exclusion reason and next action where applicable",
+          "pending work stays visibly pending",
+          "sibling plans and the final summary link to that table rather than duplicating it",
+          "including findings not selected for a new task",
+          "publication or verification is blocked partway through",
+          "actual created versus uncreated items and the exact blocker/next action",
+          "never imply atomic batch success",
+          "list every created task ID/link and created task count",
+          "identify existing ownership",
+          "report remaining findings/count with explicit reasons and next actions",
+          "Task count and finding count are distinct",
+          "do not call deferred or gated work resolved",
+          "no actionable evidence or no task can safely be created",
+          "report the bounded findings/blockers and next actions in the session output",
+          "Do not fabricate a quota-driven or table-only ticket",
+          "durable table requirement applies when a task is created",
+        ];
+        for (const instruction of requiredInstructions) expect(prompt).toContain(instruction);
+        for (const obsolete of [
+          "Create the highest-value actionable candidate",
+          "Prefer one clearly scoped candidate task",
+          "discarded ranked findings briefly",
+        ]) {
+          expect(prompt).not.toContain(obsolete);
+        }
+        expect(prompt).toContain("concise ranked findings/recommendations list");
+        expect(prompt).toContain("Do not default to scanner/tooling improvements");
+        expect(prompt).toContain("Pivan questionnaire protocol block");
+        expect(prompt).toContain("friction-scan-surfaced harness findings route to 🔵 Proposed");
+        expectTechnicalSpecGuidance(prompt);
+        expectPostCreationArtifactLinks(prompt);
+      }
+    },
+  );
+
+  it.each([
+    "general",
+    "increase-test-coverage",
+    "improve-code-abstraction-refactoring",
+    "improve-documentation",
+  ] as const)("keeps friction multi-ticket instructions out of %s", (category) => {
+    const prompt = buildGuidedCreateTaskPrompt({
+      workspace,
+      intake: {
+        idea: "A bounded follow-up task.",
+        category,
+        target: { mode: "existing", epicId: "E0007" },
+      },
+    });
+    expect(prompt).not.toContain("Prefer 1–2 coherent follow-up tasks");
+    expect(prompt).not.toContain("canonical disposition table");
+    expect(prompt).not.toContain("singular references to a task/ticket");
+    expect(prompt).not.toContain("remaining findings/count");
+    expect(prompt).toContain("Do not ask for a separate final approval");
+    expectPostCreationArtifactLinks(prompt);
   });
 
   it("renders auto-create-after-complete-contract rules for every existing-epic template", () => {
