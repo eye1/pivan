@@ -543,8 +543,11 @@ where
 }
 
 #[tauri::command]
-async fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
-    run_git_job("list_all_git_changes", git_ops::list_all_git_changes).await
+async fn list_all_git_changes(include_clean: Option<bool>) -> Result<Vec<GitRepoStatus>, String> {
+    run_git_job("list_all_git_changes", move || {
+        git_ops::list_all_git_changes(include_clean.unwrap_or(false))
+    })
+    .await
 }
 
 #[tauri::command]

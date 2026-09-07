@@ -90,7 +90,7 @@ describe("service invoke wrappers", () => {
     await expect(syncWorkspaceOnPiTurnDone(["/repo/README.md"])).resolves.toBe("synced");
     await expect(syncWorkspaceHarnessChanges()).resolves.toBe("cleaned");
 
-    expect(mockInvoke).toHaveBeenNthCalledWith(1, "list_all_git_changes");
+    expect(mockInvoke).toHaveBeenNthCalledWith(1, "list_all_git_changes", { includeClean: false });
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "read_git_head_file", { path: "/repo/file.ts" });
     expect(mockInvoke).toHaveBeenNthCalledWith(3, "resolve_git_hub_url", { path: "/repo/file.ts" });
     expect(mockInvoke).toHaveBeenNthCalledWith(4, "commit_and_push_all", {
@@ -107,6 +107,12 @@ describe("service invoke wrappers", () => {
       pendingPaths: ["/repo/README.md"],
     });
     expect(mockInvoke).toHaveBeenNthCalledWith(8, "sync_workspace_harness_changes");
+  });
+
+  it("explicitly requests complete Git inventory when clean roots are needed", async () => {
+    mockInvoke.mockResolvedValueOnce([]);
+    await expect(listAllGitChanges(true)).resolves.toEqual([]);
+    expect(mockInvoke).toHaveBeenCalledWith("list_all_git_changes", { includeClean: true });
   });
 
   it("calls workspace commands with the expected payloads", async () => {

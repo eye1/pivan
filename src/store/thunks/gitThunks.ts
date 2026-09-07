@@ -13,6 +13,7 @@ import type { OpenTab } from "../../types";
 import type { AppDispatch, RootState } from "../store";
 import type { GitSyncDiagnostic } from "../slices/gitSlice";
 import {
+  gitInventoryLoadStarted,
   allReposGitLoadStarted,
   allReposGitStatusLoaded,
   allReposGitStatusRefreshed,
@@ -138,7 +139,7 @@ function setGitSyncDiagnostic(
 export const loadAllGitStatus = createAsyncThunk<
   void,
   { background?: boolean; throttle?: boolean } | undefined
->("git/loadAllStatus", async (arg, { dispatch }) => {
+>("git/loadAllStatus", async (arg, { dispatch, getState }) => {
   const initialBackground = Boolean(arg?.background);
   const shouldThrottle = Boolean(arg?.throttle);
   if (!shouldThrottle && scheduledGitStatusScan !== null) {
@@ -178,6 +179,7 @@ export const loadAllGitStatus = createAsyncThunk<
 
   gitStatusScanInFlight = true;
   let scanCount = 0;
+  let scanGeneration = (getState() as RootState).git.workspaceGeneration;
   try {
     do {
       gitStatusScanRerunRequested = false;
@@ -189,7 +191,13 @@ export const loadAllGitStatus = createAsyncThunk<
         background: scanBackground,
         throttled: shouldThrottle,
       });
-      const nextStatus = await listAllGitChanges();
+      scanGeneration = (getState() as RootState).git.workspaceGeneration;
+      dispatch(gitInventoryLoadStarted());
+      const nextStatus = await listAllGitChanges(true);
+      if (scanGeneration !== (getState() as RootState).git.workspaceGeneration) {
+        gitStatusScanRerunRequested = true;
+        continue;
+      }
       tracePerformance("gitStatusEnd", {
         background: scanBackground,
         durationMs: Math.round(performance.now() - startedAt),
@@ -205,11 +213,15 @@ export const loadAllGitStatus = createAsyncThunk<
     } while (gitStatusScanRerunRequested);
   } catch (error) {
     const msg = formatError(error, "load all git status");
-    dispatch(allReposGitStatusLoadFailed());
-    dispatch(workspaceErrorSet(msg));
+    if (scanGeneration === (getState() as RootState).git.workspaceGeneration) {
+      dispatch(allReposGitStatusLoadFailed(msg));
+      dispatch(workspaceErrorSet(msg));
+    }
   } finally {
     gitStatusScanInFlight = false;
+    const rerun = gitStatusScanRerunRequested;
     gitStatusScanRerunRequested = false;
+    if (rerun) void dispatch(loadAllGitStatus({ background: true }));
   }
 });
 

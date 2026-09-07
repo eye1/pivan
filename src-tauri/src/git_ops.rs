@@ -93,9 +93,9 @@ impl GeneratedConflictResolution {
     }
 }
 
-pub(crate) fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
+pub(crate) fn list_all_git_changes(include_clean: bool) -> Result<Vec<GitRepoStatus>, String> {
     let workspace_root = current_workspace_root()?;
-    list_all_git_changes_from_root(&workspace_root)
+    scan_git_status_from_root(&workspace_root, include_clean)
 }
 
 pub(crate) fn read_git_head_file(path: String) -> Result<Option<String>, String> {
@@ -2014,7 +2014,15 @@ fn git_scan_pool() -> Result<&'static rayon::ThreadPool, String> {
     .map_err(Clone::clone)
 }
 
+#[cfg(test)]
 fn list_all_git_changes_from_root(workspace_root: &Path) -> Result<Vec<GitRepoStatus>, String> {
+    scan_git_status_from_root(workspace_root, false)
+}
+
+fn scan_git_status_from_root(
+    workspace_root: &Path,
+    include_clean: bool,
+) -> Result<Vec<GitRepoStatus>, String> {
     let canonical_workspace_root = workspace_root
         .canonicalize()
         .unwrap_or_else(|_| workspace_root.to_path_buf());
@@ -2025,9 +2033,24 @@ fn list_all_git_changes_from_root(workspace_root: &Path) -> Result<Vec<GitRepoSt
     let mut statuses: Vec<GitRepoStatus> = git_scan_pool()?.install(|| {
         candidates
             .par_iter()
-            .filter_map(|candidate| collect_non_empty_repo_status(candidate).ok()?)
-            .collect()
-    });
+            .filter_map(|candidate| {
+                if include_clean {
+                    // A failed root must not turn a partial inventory into evidence of absence.
+                    Some(build_repo_status(candidate).map_err(|error| {
+                        format!(
+                            "Git status unavailable for {}: {error}",
+                            candidate.repo_root.display()
+                        )
+                    }))
+                } else {
+                    collect_non_empty_repo_status(candidate)
+                        .ok()
+                        .flatten()
+                        .map(Ok)
+                }
+            })
+            .collect::<Result<Vec<_>, String>>()
+    })?;
 
     statuses.sort_by_key(repo_sort_key);
     Ok(statuses)
@@ -3869,6 +3892,38 @@ print(f"synced {epic} {task}")
         let statuses = list_all_git_changes_from_root(workspace.path()).unwrap();
 
         assert!(statuses.is_empty());
+        let inventory = scan_git_status_from_root(workspace.path(), true).unwrap();
+        assert_eq!(inventory.len(), 1);
+        assert!(inventory[0].files.is_empty());
+        assert_eq!(inventory[0].repo_root, canonical_display(workspace.path()));
+    }
+
+    #[test]
+    fn test_complete_scan_retains_clean_external_roots() {
+        let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        let workspace = init_workspace(true);
+        let repo = init_nested_repo(workspace.path(), "clean-repo");
+        let inventory = scan_git_status_from_root(workspace.path(), true).unwrap();
+        let status = inventory
+            .iter()
+            .find(|status| status.repo_root == canonical_display(&repo))
+            .unwrap();
+        assert!(status.files.is_empty());
+        assert_eq!(status.repo_name.as_deref(), Some("clean-repo"));
+        assert!(list_all_git_changes_from_root(workspace.path())
+            .unwrap()
+            .is_empty());
+        fs::write(repo.join("src/main.ts"), "dirty\n").unwrap();
+        let changes = list_all_git_changes_from_root(workspace.path()).unwrap();
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].files.len(), 1);
+        fs::write(repo.join(".git/index"), "invalid index").unwrap();
+        assert!(scan_git_status_from_root(workspace.path(), true).is_err());
+        assert!(list_all_git_changes_from_root(workspace.path())
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -3936,6 +3991,16 @@ print(f"synced {epic} {task}")
         let _home = crate::test_support::HomeGuard::set(home.path());
         let workspace = init_workspace(true);
         let worktree_path = init_feature_worktree_repo(workspace.path(), "repohub-gui", "t152");
+        let inventory = scan_git_status_from_root(workspace.path(), true).unwrap();
+        let clean = inventory
+            .iter()
+            .find(|status| status.repo_root == canonical_display(&worktree_path))
+            .unwrap();
+        assert!(clean.files.is_empty());
+        assert_eq!(clean.root_kind, "feature-worktree");
+        assert!(list_all_git_changes_from_root(workspace.path())
+            .unwrap()
+            .is_empty());
         fs::write(
             worktree_path.join("src/App.tsx"),
             "export const dirty = true;\n",

@@ -692,7 +692,6 @@ export function EditorArea() {
             selectedTaskPath={highlightedTaskPath}
             onOpenTask={openKanbanTask}
             onOpenArtifact={openKanbanArtifact}
-            allReposGitStatus={allReposGitStatus}
             onStartDispatcher={startKanbanDispatcherForTask}
             onResumeDispatcher={resumeKanbanDispatcherForTask}
             liveCockpitSessionIds={liveCockpitSessionIds}

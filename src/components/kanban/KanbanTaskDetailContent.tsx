@@ -1,11 +1,7 @@
 import type { ReactNode } from "react";
-import type {
-  CiMonitorRecord,
-  KanbanRemoteCiRequest,
-  MultiRepoGitStatus,
-  TaskSummary,
-} from "../../types";
+import type { CiMonitorRecord, KanbanRemoteCiRequest, TaskSummary } from "../../types";
 import type { KanbanCard } from "../../lib/kanbanBoard";
+import { useTaskGitInventory } from "../../hooks/useTaskGitInventory";
 import { buildKanbanAutonomyPolicy } from "../../lib/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../../lib/kanbanBranchPr";
 import { deriveKanbanBlockerPresentation } from "../../lib/kanbanBlockerPresentation";
@@ -27,7 +23,6 @@ export type KanbanTaskDetailContentProps = {
   onResumeDispatcher?: ResumeDispatcherHandler;
   dispatcherSaving?: boolean;
   dispatcherError?: string | null;
-  allReposGitStatus?: MultiRepoGitStatus | null;
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
@@ -144,7 +139,6 @@ export function KanbanTaskDetailContent({
   onResumeDispatcher,
   dispatcherSaving = false,
   dispatcherError = null,
-  allReposGitStatus,
   liveCockpitSessionIds,
   localResumeSessionPath = null,
   ciMonitorRecord,
@@ -154,7 +148,11 @@ export function KanbanTaskDetailContent({
 }: KanbanTaskDetailContentProps) {
   const task = card.task;
   const metadata = card.metadata;
-  const branchPr = buildKanbanBranchPrSnapshot(metadata, allReposGitStatus);
+  const { inventory, refresh } = useTaskGitInventory(
+    task.path,
+    JSON.stringify(metadata?.repositories ?? []),
+  );
+  const branchPr = buildKanbanBranchPrSnapshot(metadata, inventory.statuses, inventory);
   const hasRecordedPullRequests = branchPr.repositoryRecords.some(
     (repo) => repo.pullRequests.length > 0,
   );
@@ -498,6 +496,15 @@ export function KanbanTaskDetailContent({
 
       <section className="kanban-detail-section" aria-label="Workspace context">
         <h3>Workspace context</h3>
+        <button
+          type="button"
+          className="secondary-button compact-button"
+          onClick={refresh}
+          disabled={inventory.phase === "loading"}
+          aria-label="Refresh workspace Git context"
+        >
+          Refresh Git context
+        </button>
         <dl
           className="kanban-detail-grid kanban-detail-metadata-grid"
           aria-label="Workspace context indicators"

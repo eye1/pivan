@@ -37,6 +37,84 @@ const repository = {
 };
 
 describe("kanban branch/PR snapshots", () => {
+  const metadata = makeKanbanMetadata({ repositories: [repository] });
+
+  it("confirms observed clean roots without inventing upstream evidence", () => {
+    const snapshot = buildKanbanBranchPrSnapshot(metadata, [
+      gitStatus({ files: [], upstream: null }),
+    ]);
+    expect(snapshot.dirtyStateLabel).toBe("Working tree clean");
+    expect(snapshot.dirtyFileCount).toBe(0);
+    expect(snapshot.aheadBehindLabel).toBe("No upstream configured");
+  });
+
+  it.each(["main", "E0007-T145", null])(
+    "never substitutes contradictory actual branch %s",
+    (branch) => {
+      const snapshot = buildKanbanBranchPrSnapshot(metadata, [gitStatus({ branch, files: [] })]);
+      expect(snapshot.dirtyStateLabel).toBe("Task worktree unavailable");
+      expect(snapshot.matchedRootLabel).toBeNull();
+      expect(snapshot.featureBranch).toBe(repository.featureBranch);
+      expect(snapshot.prHref).toBe(repository.pullRequests[0].url);
+    },
+  );
+
+  it("rejects ambiguous roots and similarly named repositories", () => {
+    expect(
+      buildKanbanBranchPrSnapshot(metadata, [gitStatus(), gitStatus({ repoRoot: "/other" })])
+        .dirtyStateLabel,
+    ).toContain("Ambiguous");
+    expect(
+      buildKanbanBranchPrSnapshot(metadata, [gitStatus({ repoName: "not-repohub-gui" })])
+        .matchedRootLabel,
+    ).toBeNull();
+  });
+
+  it("does not strip owner identity or aggregate multi-repo cleanliness", () => {
+    const qualified = makeKanbanMetadata({
+      repositories: [{ ...repository, name: "owner/repohub-gui" }],
+    });
+    expect(buildKanbanBranchPrSnapshot(qualified, [gitStatus()]).dirtyStateLabel).toBe(
+      "Repository identity unconfirmed",
+    );
+    const multi = makeKanbanMetadata({
+      repositories: [repository, { ...repository, name: "other" }],
+    });
+    expect(buildKanbanBranchPrSnapshot(multi, [gitStatus({ files: [] })]).dirtyTone).toBe(
+      "unknown",
+    );
+    expect(buildKanbanBranchPrSnapshot(multi, [gitStatus()]).repositoryRecords).toHaveLength(2);
+  });
+
+  it("labels unambiguous no-feature matches as repository context only", () => {
+    const noFeature = makeKanbanMetadata({
+      repositories: [{ ...repository, featureBranch: null }],
+    });
+    expect(buildKanbanBranchPrSnapshot(noFeature, [gitStatus()]).targetConfidenceLabel).toContain(
+      "Repository context only",
+    );
+    expect(
+      buildKanbanBranchPrSnapshot(noFeature, [gitStatus(), gitStatus({ branch: "main" })])
+        .dirtyTone,
+    ).toBe("unknown");
+    expect(buildKanbanBranchPrSnapshot(null, []).dirtyStateLabel).toBe(
+      "Repository metadata unavailable",
+    );
+  });
+
+  it.each(["unknown", "loading", "failed"] as const)(
+    "does not infer clean or absent roots from %s scans",
+    (phase) => {
+      const snapshot = buildKanbanBranchPrSnapshot(metadata, [gitStatus({ files: [] })], {
+        phase,
+        error: "Permission denied",
+      });
+      expect(snapshot.dirtyTone).toBe("unknown");
+      expect(snapshot.matchedRootLabel).toBeNull();
+      expect(snapshot.dirtyStateLabel).not.toBe("Task worktree unavailable");
+      if (phase === "failed") expect(snapshot.targetConfidenceLabel).toContain("Permission denied");
+    },
+  );
   it("prefers the matching feature worktree over the canonical clone", () => {
     const canonical = gitStatus({
       repoRoot: "/ws/repos/repohub-gui",
@@ -174,9 +252,9 @@ describe("kanban branch/PR snapshots", () => {
     );
 
     expect(snapshot.dirtyTone).toBe("unknown");
-    expect(snapshot.dirtyStateLabel).toBe("No git root matched in current scan");
+    expect(snapshot.dirtyStateLabel).toBe("Task worktree unavailable");
     expect(snapshot.prStateLabel).toBe("No PR recorded");
     expect(snapshot.prNumberLabel).toBe("—");
-    expect(snapshot.targetConfidenceLabel).toContain("manual or clean but unconfirmed");
+    expect(snapshot.targetConfidenceLabel).toContain("Live branch state unconfirmed");
   });
 });

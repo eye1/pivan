@@ -452,7 +452,6 @@ export function TaskCockpitPane() {
           onResumeDispatcher={(nextTask) => resumeDetailsDispatcher(nextTask)}
           dispatcherSaving={dispatcherSaving}
           dispatcherError={dispatcherError}
-          allReposGitStatus={allReposGitStatus}
           liveCockpitSessionIds={liveCockpitSessionIds}
           ciMonitorRecord={ciMonitorRecordsByTaskPath[cockpitKanbanCard.task.path]}
         />
