@@ -28,11 +28,16 @@ import { diffRecordsSlice } from "../store/slices/diffRecordsSlice";
 import { makeProjectFileTab } from "./factories";
 import { findTaskForPath } from "../parsers";
 
+const shell = await vi.hoisted(async () => {
+  const { createPiSessionShellMock } = await import("./factories/piSessionShellMocks");
+  return createPiSessionShellMock({ openPiSession: () => "pi-session-test" });
+});
+const { openPiSession: mockOpenPiSession } = shell.value;
+
 const {
   mockRequestHarnessGitCleanup,
   mockKanbanFilterToggle,
   mockCiIndicatorOpenUrl,
-  mockOpenPiSession,
   mockTauriInvoke,
   mockTauriEventHandlers,
   mockReadWorkspacePromptTemplate,
@@ -51,7 +56,6 @@ const {
     mockRequestHarnessGitCleanup: vi.fn(),
     mockKanbanFilterToggle: vi.fn(),
     mockCiIndicatorOpenUrl: vi.fn(() => Promise.resolve()),
-    mockOpenPiSession: vi.fn(() => "pi-session-test"),
     mockTauriInvoke: vi.fn(),
     mockTauriEventHandlers: {} as Record<string, (event: { payload: unknown }) => void>,
     mockReadWorkspacePromptTemplate: vi.fn(async (id: string) => ({
@@ -146,10 +150,7 @@ vi.mock("../surfaces/TaskCockpitPane", () => ({
 }));
 
 vi.mock("../hooks/usePiSessionShell", () => ({
-  usePiSessionShell: vi.fn(() => ({
-    openPiSession: mockOpenPiSession,
-    canOpenPiSession: true,
-  })),
+  usePiSessionShell: vi.fn(() => shell.value),
 }));
 
 vi.mock("../components/KanbanBoardPane", async () => {
@@ -444,10 +445,8 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
 describe("EditorArea component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(usePiSessionShell).mockReturnValue({
-      openPiSession: mockOpenPiSession,
-      canOpenPiSession: true,
-    });
+    shell.reset();
+    vi.mocked(usePiSessionShell).mockReturnValue(shell.value);
     vi.mocked(findTaskForPath).mockReturnValue(null);
     Object.keys(mockTauriEventHandlers).forEach((key) => delete mockTauriEventHandlers[key]);
     mockTauriInvoke.mockImplementation((command: string, args?: Record<string, unknown>) => {

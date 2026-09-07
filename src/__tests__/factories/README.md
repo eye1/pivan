@@ -115,7 +115,76 @@ Use scenario helpers for high-volume workspace/task/Kanban setup. Override only 
 | `installClipboardMock()`            | Reusable `navigator.clipboard.writeText` stub for copy actions |
 | `installResizeObserverMock()`       | Reusable ResizeObserver stub plus async `triggerResize` helper |
 
-### `mocks.ts`
+### Workspace-service and Pi-session-shell mocks
+
+Import `createWorkspaceMocks` from `./factories/workspaceMocks` and
+`createPiSessionShellMock` from `./factories/piSessionShellMocks` directly (not the
+legacy registration-helper barrel). Imports create no module registrations.
+
+Workspace mocks cover file/asset/directory reads, file writes, and opening paths.
+Unlike data builders, their unconfigured operations **reject** with the operation
+name: no implicit successful reads/writes or IPC. Supply ordinary typed
+implementations for the operations your scenario needs. Return fresh arrays/objects
+from implementations; caller-owned closure state and external spies are not cloned
+or reset by these factories.
+
+The shell defaults to empty tabs, null IDs/active tab, focus counter zero, and opening
+enabled. Its action spies are no-ops, opening returns `null`, and closing resolves
+`void`. Override only scenario-specific state/actions. State overrides are cloned at
+creation and reset; explicit `false`/`null` values are preserved.
+
+Keep Vitest registration explicit and hoisting-safe. A normal top-level import is
+not initialized inside `vi.hoisted`; dynamically import the direct factory module in
+an **awaited async** hoisted callback instead:
+
+```ts
+const workspace = await vi.hoisted(async () => {
+  const { createWorkspaceMocks } = await import("./factories/workspaceMocks");
+  return createWorkspaceMocks({ readWorkspaceFile: async (path) => `disk:${path}` });
+});
+const shell = await vi.hoisted(async () => {
+  const { createPiSessionShellMock } = await import("./factories/piSessionShellMocks");
+  return createPiSessionShellMock({ openPiSession: () => "pi-test" });
+});
+vi.mock("../services/workspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/workspace")>()),
+  readWorkspaceFile: workspace.mocks.readWorkspaceFile,
+}));
+vi.mock("../hooks/usePiSessionShell", () => ({
+  usePiSessionShell: () => shell.value,
+}));
+beforeEach(() => {
+  workspace.reset();
+  shell.reset();
+});
+
+// Keep assertion-specific content, failures and session options at the call site.
+workspace.mocks.readWorkspaceFile.mockRejectedValueOnce(new Error("read failed"));
+expect(shell.value.openPiSession).toHaveBeenCalledWith({ showCockpit: true });
+```
+
+`reset()` clears call histories, unused once-results/rejections, and runtime
+implementation changes, restoring creation-time implementations via Vitest's
+`vi.fn(initialImplementation).mockReset()`. Shell reset also restores its cloned
+state. Registered module functions and the shell `value` object retain identity;
+nested shell state is replaced. Keep assertions on the factory-owned spies, rather
+than passing a shared spy as an implementation. `vi.clearAllMocks()` alone does not
+restore behavior or discard once queues.
+
+Register only the exports the consumer previously mocked. Asset-only suites should
+return `{ readWorkspaceAssetDataUrl: workspace.mocks.readWorkspaceAssetDataUrl }`,
+not spread the entire subset. Keep existing `importOriginal` merges when other real
+exports are intentional. Exact/malformed shapes, content loaders, pending reads,
+and unrelated parser/component/store/event mocks stay local. The six migrated
+Cockpit/Editor/structured-pane suites demonstrate these registration patterns.
+
+### `mocks.ts` (legacy registration helpers)
+
+These older helpers register broader modules and retain their existing behavior.
+`mockTauriServices` includes legacy workspace names, not the current service API;
+do not use it as a template for new workspace mocks or change unrelated consumers
+as part of a factory migration. Prefer the isolated factories above for the two
+supported dependency families.
 
 | Function                 | Purpose                                                          |
 | ------------------------ | ---------------------------------------------------------------- |

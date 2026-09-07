@@ -11,25 +11,21 @@ import {
 import { userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { refreshCockpitContentForTouchedFiles } from "../store/thunks/harnessThunks";
 
-const readWorkspaceFileMock = vi.hoisted(() => vi.fn(async () => ""));
+const workspace = await vi.hoisted(async () => {
+  const { createWorkspaceMocks } = await import("./factories/workspaceMocks");
+  return createWorkspaceMocks({ readWorkspaceFile: async () => "" });
+});
+const shell = await vi.hoisted(async () => {
+  const { createPiSessionShellMock } = await import("./factories/piSessionShellMocks");
+  return createPiSessionShellMock();
+});
+const { readWorkspaceFile: readWorkspaceFileMock } = workspace.mocks;
 vi.mock("../services/workspace", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/workspace")>()),
-  readWorkspaceFile: readWorkspaceFileMock,
+  readWorkspaceFile: workspace.mocks.readWorkspaceFile,
 }));
 vi.mock("../hooks/usePiSessionShell", () => ({
-  usePiSessionShell: () => ({
-    tabs: [],
-    activePiSessionId: null,
-    effectiveActivePiSessionId: null,
-    activeTab: null,
-    focusCounter: 0,
-    canOpenPiSession: true,
-    openPiSession: vi.fn(),
-    selectPiSession: vi.fn(),
-    renamePiSession: vi.fn(),
-    closePiSession: vi.fn(),
-    registerHarnessHost: vi.fn(),
-  }),
+  usePiSessionShell: () => shell.value,
 }));
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
 
@@ -81,7 +77,10 @@ function setup() {
   return { store, load, refresh };
 }
 
-beforeEach(() => readWorkspaceFileMock.mockReset());
+beforeEach(() => {
+  workspace.reset();
+  shell.reset();
+});
 
 describe("Cockpit Checklist progress integration", () => {
   it.each([

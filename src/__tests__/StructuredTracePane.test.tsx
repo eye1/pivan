@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { TracePreviewPane } from "../components/StructuredTracePane";
 import type { ParsedTraceDocument, ParsedTraceEntry } from "../types";
@@ -8,9 +8,16 @@ import { makeTaskArtifactTab } from "./factories";
 // Mocks
 // ---------------------------------------------------------------------------
 
+const workspace = await vi.hoisted(async () => {
+  const { createWorkspaceMocks } = await import("./factories/workspaceMocks");
+  return createWorkspaceMocks({
+    readWorkspaceAssetDataUrl: async () => "data:image/png;base64,abc",
+  });
+});
 vi.mock("../services/workspace", () => ({
-  readWorkspaceAssetDataUrl: vi.fn(() => Promise.resolve("data:image/png;base64,abc")),
+  readWorkspaceAssetDataUrl: workspace.mocks.readWorkspaceAssetDataUrl,
 }));
+beforeEach(() => workspace.reset());
 
 // ---------------------------------------------------------------------------
 // Helpers
