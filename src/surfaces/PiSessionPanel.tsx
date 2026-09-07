@@ -25,7 +25,6 @@ import {
   piRpcSendRaw,
   piRpcSendInput,
   piRpcSendRawAndWaitForResponse,
-  piRpcSendRawAndWaitForResponsePayload,
 } from "../services/piRpc";
 import type { PiRpcShellContext } from "../services/piRpc";
 import { applyDefaultPiModelPreference } from "../lib/defaultPiModel";
@@ -46,7 +45,7 @@ import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridge
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { formatError } from "../lib/format";
 import type { PiResumeSessionSummary } from "../types/piRpc";
-import { assertSuccessfulPiNameResponse } from "../lib/piSessionName";
+import { renameOperatorSession } from "../store/piSessionNaming";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 import { PiSessionShellContext, type PiSessionShellContextValue } from "../hooks/usePiSessionShell";
 import {
@@ -298,13 +297,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     async (sessionId: string, newName: string) => {
       const trimmedName = newName.trim();
       if (!trimmedName) return;
-      const response = await piRpcSendRawAndWaitForResponsePayload(
-        sessionId,
-        JSON.stringify({ type: "set_session_name", name: trimmedName }),
-        ["set_session_name"],
+      await renameOperatorSession(sessionId, trimmedName, (name) =>
+        renamePiSession(sessionId, name),
       );
-      assertSuccessfulPiNameResponse(response, "set_session_name");
-      renamePiSession(sessionId, trimmedName);
     },
     [renamePiSession],
   );

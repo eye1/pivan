@@ -1,0 +1,155 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createdTaskSessionName } from "../lib/piSessionName";
+import {
+  rememberAutomaticSessionName,
+  renameCreatedTaskSession,
+  renameOperatorSession,
+} from "../store/piSessionNaming";
+import { invalidatePiSessionMutation, serializeSessionMutation } from "../services/piRpcMutations";
+
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("../services/piRpc", () => ({ piRpcSendRawAndWaitForResponsePayload: rpc }));
+let name: string;
+let file: string;
+let sid: string;
+const project = vi.fn();
+const initial = "Create task · Feature · E0005";
+const target = createdTaskSessionName("E0005", "T871", "task-created-event-session-naming");
+beforeEach(() => {
+  vi.clearAllMocks();
+  sid = crypto.randomUUID();
+  name = initial;
+  file = "/sessions/origin.jsonl";
+  rpc.mockImplementation(async (_sid: string, json: string) => {
+    const command = JSON.parse(json);
+    if (command.type === "set_session_name") name = command.name;
+    return { success: true, data: { sessionName: name, sessionFile: file } };
+  });
+});
+const rename = (current = () => true) => renameCreatedTaskSession(sid, target, current, project);
+function writes() {
+  return rpc.mock.calls
+    .map((call) => JSON.parse(call[1]))
+    .filter((command) => command.type === "set_session_name");
+}
+
+describe("created-task naming transaction", () => {
+  it("formats canonical long/unicode slugs without slicing ticket identity", () => {
+    const slug = "é🧭".repeat(100);
+    expect(createdTaskSessionName("E0005", "T999", slug)).toBe(
+      `Create task · E0005/T999 · ${slug}`,
+    );
+  });
+  it("persists, confirms and projects; identical target is write-idempotent and later publication replaces it", async () => {
+    await rememberAutomaticSessionName(sid, initial);
+    await rename();
+    expect(name).toBe(target);
+    expect(project).toHaveBeenLastCalledWith(target);
+    await rename();
+    expect(writes()).toHaveLength(1);
+    const later = createdTaskSessionName("E0005", "T872", "later");
+    await renameCreatedTaskSession(sid, later, () => true, project);
+    expect(name).toBe(later);
+    expect(writes()).toHaveLength(2);
+    expect(rpc.mock.calls.every((call) => JSON.parse(call[1]).id.startsWith("pivan-name-"))).toBe(
+      true,
+    );
+  });
+  it("preserves unknown/resumed ownership and a custom name resembling the default", async () => {
+    await rename();
+    expect(rpc).not.toHaveBeenCalled();
+    await rememberAutomaticSessionName(sid, initial);
+    name = "Create task · My custom title";
+    await rename();
+    expect(writes()).toHaveLength(0);
+    expect(project).not.toHaveBeenCalled();
+    await renameOperatorSession(sid, initial, project);
+    await rename();
+    expect(name).toBe(initial);
+    expect(writes()).toHaveLength(1);
+  });
+  it.each(["mapping", "workspace", "task", "event"])(
+    "rejects a changed %s guard during the read",
+    async () => {
+      await rememberAutomaticSessionName(sid, initial);
+      let current = true;
+      rpc.mockImplementationOnce(async () => {
+        current = false;
+        return { success: true, data: { sessionName: name, sessionFile: file } };
+      });
+      await rename(() => current);
+      expect(writes()).toHaveLength(0);
+      expect(project).not.toHaveBeenCalled();
+    },
+  );
+  it("rejects an underlying session file change", async () => {
+    await rememberAutomaticSessionName(sid, initial);
+    file = "/sessions/other.jsonl";
+    await rename();
+    expect(writes()).toHaveLength(0);
+  });
+  it("operator intent during get_state cancels automatic persistence", async () => {
+    await rememberAutomaticSessionName(sid, initial);
+    let release!: (value: unknown) => void;
+    rpc.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const automatic = rename();
+    await vi.waitFor(() => expect(release).toBeDefined());
+    const manual = renameOperatorSession(sid, "Custom", project);
+    release({ success: true, data: { sessionName: initial, sessionFile: file } });
+    await Promise.all([automatic, manual]);
+    expect(writes().map((command) => command.name)).toEqual(["Custom"]);
+    expect(project.mock.calls).toEqual([["Custom"]]);
+  });
+  it("operator write follows an already-issued automatic write and owns the final projection", async () => {
+    await rememberAutomaticSessionName(sid, initial);
+    const normal = rpc.getMockImplementation()!;
+    let release!: () => void;
+    rpc.mockImplementation(async (...args) => {
+      if (JSON.parse(args[1]).type === "set_session_name" && JSON.parse(args[1]).name === target) {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return normal(...args);
+    });
+    const automatic = rename();
+    await vi.waitFor(() => expect(release).toBeDefined());
+    const manual = renameOperatorSession(sid, "Custom", project);
+    release();
+    await Promise.all([automatic, manual]);
+    expect(name).toBe("Custom");
+    expect(project.mock.calls).toEqual([["Custom"]]);
+  });
+  it("queues identity mutation after issued naming, invalidating stale completion immediately", async () => {
+    await rememberAutomaticSessionName(sid, initial);
+    let release!: (value: unknown) => void;
+    rpc.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const automatic = rename();
+    await vi.waitFor(() => expect(release).toBeDefined());
+    invalidatePiSessionMutation(sid);
+    const switchSession = serializeSessionMutation(sid, async () => {
+      file = "/new.jsonl";
+    });
+    release({ success: true, data: { sessionName: initial, sessionFile: file } });
+    await Promise.all([automatic, switchSession]);
+    expect(writes()).toHaveLength(0);
+    expect(project).not.toHaveBeenCalled();
+  });
+  it("does not project rejected persistence or failed confirmation", async () => {
+    await rememberAutomaticSessionName(sid, initial);
+    rpc.mockResolvedValueOnce({ success: true, data: { sessionName: initial, sessionFile: file } });
+    rpc.mockResolvedValueOnce({ success: false, data: { error: "no" } });
+    await expect(rename()).rejects.toThrow("rejected set_session_name");
+    expect(project).not.toHaveBeenCalled();
+  });
+});

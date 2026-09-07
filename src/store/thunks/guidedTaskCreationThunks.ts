@@ -33,6 +33,7 @@ import {
   workspaceErrorSet,
 } from "../slices/uiPrefsSlice";
 import type { RootState } from "../store";
+import { rememberAutomaticSessionName } from "../piSessionNaming";
 
 function sessionNameFor(intake: GuidedCreateTaskIntake) {
   const target =
@@ -65,6 +66,9 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         JSON.stringify({ type: "set_session_name", name: sessionName }),
         ["set_session_name"],
       );
+
+      // Failure to establish provenance preserves the name rather than blocking creation.
+      await rememberAutomaticSessionName(rpcSessionId, sessionName).catch(() => {});
 
       // Apply explicit per-session overrides before the initial prompt. When no
       // explicit override is selected, fall back to the saved App Settings

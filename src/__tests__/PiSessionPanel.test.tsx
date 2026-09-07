@@ -1127,7 +1127,7 @@ describe("PiSessionPanel", () => {
     await waitFor(() => expect(screen.getByText("SmokeBridge")).toBeDefined());
     expect(mockPiRpcSendRawAndWaitForResponsePayload).toHaveBeenCalledWith(
       expect.any(String),
-      JSON.stringify({ type: "set_session_name", name: "SmokeBridge" }),
+      expect.stringContaining('"type":"set_session_name","name":"SmokeBridge"'),
       ["set_session_name"],
     );
     expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[7]).toBe("SmokeBridge");
@@ -1193,7 +1193,7 @@ describe("PiSessionPanel", () => {
     expect(promptSpy).not.toHaveBeenCalled();
     expect(mockPiRpcSendRawAndWaitForResponsePayload).toHaveBeenCalledWith(
       "kanban-task-workflow-20260607-120004",
-      JSON.stringify({ type: "set_session_name", name: "Operator label" }),
+      expect.stringContaining('"type":"set_session_name","name":"Operator label"'),
       ["set_session_name"],
     );
     expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[11]).toBe(
