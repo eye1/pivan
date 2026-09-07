@@ -55,6 +55,7 @@ export function TaskCockpitTabs({
   diffBadgeCount,
   gitBadgeCount,
   frictionBadgeCount,
+  checklistProgress,
   onSelectTab,
 }: {
   activeTab: CockpitTabId;
@@ -62,6 +63,7 @@ export function TaskCockpitTabs({
   diffBadgeCount: number;
   gitBadgeCount: number;
   frictionBadgeCount: number;
+  checklistProgress: { total: number; checked: number } | null;
   onSelectTab: (tabId: CockpitTabId) => void;
 }) {
   return (
@@ -74,7 +76,9 @@ export function TaskCockpitTabs({
               ? String(gitBadgeCount)
               : tab.id === "friction" && frictionBadgeCount > 0
                 ? String(frictionBadgeCount)
-                : null;
+                : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
+                  ? `${checklistProgress.checked}/${checklistProgress.total}`
+                  : null;
         return (
           <button
             key={tab.id}

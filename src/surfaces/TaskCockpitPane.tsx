@@ -91,6 +91,7 @@ import { TaskCockpitDiffTab } from "../components/cockpit/TaskCockpitDiffTab";
 import { TaskCockpitGitStateTab } from "../components/cockpit/TaskCockpitGitStateTab";
 import { TaskCockpitHeader, TaskCockpitTabs } from "../components/cockpit/TaskCockpitShell";
 import { countFrictionEntries } from "../parsers/friction-parser";
+import { parseChecklistDocument, summarizeChecklistItems } from "../parsers/checklist-parser";
 import {
   makeTaskArtifactTab,
   resolveActiveCockpitTab,
@@ -141,6 +142,13 @@ export function TaskCockpitPane() {
   const cockpitChecklist = useAppSelector(selectCockpitChecklist);
   const checklistPath = cockpitChecklist.path;
   const checklistContent = cockpitChecklist.content;
+  const checklistProgress = useMemo(
+    () =>
+      checklistContent === null
+        ? null
+        : summarizeChecklistItems(parseChecklistDocument(checklistContent).phases),
+    [checklistContent],
+  );
 
   const cockpitTrace = useAppSelector(selectCockpitTrace);
   const tracePath = cockpitTrace.path;
@@ -606,6 +614,7 @@ export function TaskCockpitPane() {
         activeTab={activeCockpitTab}
         hasReadableTechSpec={hasReadableTechSpec}
         frictionBadgeCount={frictionEntryCount}
+        checklistProgress={checklistProgress}
         diffBadgeCount={diffEditCount}
         gitBadgeCount={taskGitStateView.changedFileCount}
         onSelectTab={(tabId) => dispatch(cockpitRailPanelSet(tabId))}
