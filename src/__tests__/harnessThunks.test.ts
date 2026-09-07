@@ -65,7 +65,8 @@ vi.mock("../services/piRpc", () => ({
 import { taskCreationDeliveryRecorded } from "../store/slices/sessionsSlice";
 import { taskCreatedSnapshot, type TaskCreatedReceipt } from "../services/taskCreated";
 import receiptFixture from "../../tools/pivan-harness/tests/fixtures/task-created-v1.json";
-import { rememberAutomaticSessionName, forgetAutomaticSessionName } from "../store/piSessionNaming";
+import { rememberAutomaticSessionName } from "../store/piSessionNaming";
+import { invalidatePiSessionMutation } from "../services/piRpcMutations";
 
 const TASK_PATH = "/ws/epics/E0001-test-epic/T001-test-task";
 const OTHER_TASK_PATH = "/ws/epics/E0001-test-epic/T002-other-task";
@@ -123,7 +124,7 @@ function processTaskCreatedReceipt(payload: {
 describe("explicit task-created delivery", () => {
   function setup() {
     const store = createHarnessStore();
-    forgetAutomaticSessionName("guided-create-task-current");
+    invalidatePiSessionMutation("guided-create-task-current");
     store.dispatch({
       type: "harness/piRpcSessionRegistered",
       payload: {

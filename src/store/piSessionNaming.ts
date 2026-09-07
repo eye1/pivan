@@ -10,7 +10,7 @@ import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../lib/p
 // Unknown/reopened sessions deliberately have no automatic-name authority.
 const owners = new WeakMap<object, { name: string; sessionFile: string }>();
 
-export function forgetAutomaticSessionName(sessionId: string) {
+function forgetAutomaticSessionName(sessionId: string) {
   owners.delete(piSessionMutationToken(sessionId));
   invalidatePiSessionMutation(sessionId);
 }
