@@ -23,7 +23,6 @@ import {
   selectActivePiRpcCockpitSessionIds,
   selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
-  selectEditingNowPath,
 } from "../store/selectors/harnessSelectors";
 import {
   selectCockpitDiffSelection,
@@ -193,7 +192,6 @@ export function TaskCockpitPane() {
 
   const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
-  const editingNowPath = useAppSelector(selectEditingNowPath);
   const defaultCockpitSessionFiles = useAppSelector(selectCockpitSessionFiles);
   const cockpitSessionFilesIncludingHarness = useAppSelector(
     selectCockpitSessionFilesIncludingHarness,
@@ -601,14 +599,7 @@ export function TaskCockpitPane() {
 
   return (
     <div className="task-cockpit-surface task-cockpit-pane">
-      <TaskCockpitHeader
-        epic={epic}
-        task={task}
-        isPlanning={cockpitIsPlanning}
-        editingNowPath={editingNowPath}
-        workspaceRoot={workspaceRoot}
-        onRevealEditingPath={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
-      />
+      <TaskCockpitHeader epic={epic} task={task} isPlanning={cockpitIsPlanning} />
 
       <TaskCockpitTabs
         activeTab={activeCockpitTab}

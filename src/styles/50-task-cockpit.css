@@ -290,22 +290,6 @@
   line-height: 14px;
 }
 
-.task-cockpit-live-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin-top: 3px;
-}
-
-.agent-activity-dot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #4ade80;
-}
-
 @keyframes agent-dot-pulse {
   0%,
   100% {
@@ -314,30 +298,6 @@
   50% {
     opacity: 0.3;
   }
-}
-
-.agent-activity-dot.pulsing {
-  animation: agent-dot-pulse 1.2s ease-in-out infinite;
-}
-
-.agent-activity-file-link {
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--text-secondary, #a0a4ad);
-  font-family: monospace;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: left;
-  min-width: 0;
-}
-
-.agent-activity-file-link:hover {
-  color: var(--text-heading);
-  text-decoration: underline;
 }
 
 .cockpit-session-widget {

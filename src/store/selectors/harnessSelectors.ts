@@ -25,9 +25,6 @@ const selectCurrentSessionActivity = (s: RootState): SessionActivity | null => {
   return s.harness.sessionActivity[sid] ?? null;
 };
 
-export const selectEditingNowPath = (s: RootState): string | null =>
-  selectCurrentSessionActivity(s)?.editingNowPath ?? null;
-
 const EMPTY_TURNS: CockpitTurn[] = [];
 const EMPTY_DIFF_RECORDS: RootState["diffRecords"]["byId"] = {};
 
