@@ -18,7 +18,7 @@ import {
 } from "../store/slices/piRpcSlice";
 
 const prefix =
-  "Created E0005/T857 — Prevent Python bytecode from widening local CI profiles\n\nScope: keep validation focused.\nChecks: no bytecode follow";
+  "Created E0005/T0857 — Prevent Python bytecode from widening local CI profiles\n\nScope: keep validation focused.\nChecks: no bytecode follow";
 const full = `${prefix}-on widening; preserve the intended frontend profile.\n\nNext: implementation.`;
 function fixture() {
   let state = piRpcSlice.reducer(undefined, sessionConnecting("s1"));
@@ -88,7 +88,7 @@ describe("assistant message finalization boundaries", () => {
       { delta: "reason rest", complete: true },
     ]);
   });
-  it("reconciles the T857 partial/status/suffix sequence to one complete response", () => {
+  it("reconciles the T0857 partial/status/suffix sequence to one complete response", () => {
     const f = fixture();
     f.send(textReceived({ sessionId: "s1", delta: prefix }));
     f.send(statusReceived({ sessionId: "s1", status: "Queue updated", running: true }));
@@ -170,7 +170,7 @@ describe("assistant message finalization boundaries", () => {
     expect(f.log()).toHaveLength(206);
   });
 
-  it("keeps durable raw messages separate and preserves T790 compact identity overlap", () => {
+  it("keeps durable raw messages separate and preserves T0790 compact identity overlap", () => {
     const f = fixture();
     f.send(
       activityLoaded({

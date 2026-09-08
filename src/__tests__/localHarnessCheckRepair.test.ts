@@ -60,14 +60,14 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
         error: [
           "Harness validation exited with 1: ✅ INDEX.md audit clean",
           "✅ README.md audit clean",
-          "ERROR: epics/E0005-pivan/T123/checklist.md: Expecting ',' delimiter at line 14",
+          "ERROR: epics/E0005-pivan/T0123/checklist.md: Expecting ',' delimiter at line 14",
         ].join("\n"),
       }),
     });
 
     const excerptIndex = prompt.indexOf("Failure-focused diagnostic excerpt:");
     const failureIndex = prompt.indexOf(
-      "ERROR: epics/E0005-pivan/T123/checklist.md: Expecting ',' delimiter at line 14",
+      "ERROR: epics/E0005-pivan/T0123/checklist.md: Expecting ',' delimiter at line 14",
     );
     const rawIndex = prompt.indexOf("Bounded error/output snapshot:");
     expect(excerptIndex).toBeGreaterThan(-1);
@@ -93,7 +93,7 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
       workspaceRoot: "/ws",
       record: record({
         error:
-          "ERROR: /ws/epics/E0007/T001/tmp/smoke-workspace/epics/E0007/T999/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
+          "ERROR: /ws/epics/E0007/T0001/tmp/smoke-workspace/epics/E0007/T0999/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
       }),
     });
 

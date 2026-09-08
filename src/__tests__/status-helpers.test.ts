@@ -12,7 +12,7 @@ import { makeTaskSummary } from "./factories";
 import type { EpicSummary, TaskSummary } from "../types";
 
 // ═══════════════════════════════════════════════════════════════════
-// isDoneTask / isActiveTask — regression for T024 false-positive
+// isDoneTask / isActiveTask — regression for T0024 false-positive
 // ═══════════════════════════════════════════════════════════════════
 
 describe("isDoneTask", () => {
@@ -28,7 +28,7 @@ describe("isDoneTask", () => {
     expect(isDoneTask(makeTaskSummary({ statusText: "Task cancelled" }))).toBe(true);
   });
 
-  it("🟡 with 'done' in description body is NOT done (T005 regression)", () => {
+  it("🟡 with 'done' in description body is NOT done (T0005 regression)", () => {
     expect(
       isDoneTask(
         makeTaskSummary({ statusText: "🟡 In progress — import/export done; awaiting review" }),

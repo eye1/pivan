@@ -26,14 +26,14 @@ Before the first implementation or refactoring edit to source, tests, scripts, s
 
 ## Task selection and activation
 
-**Known task path fast path:** if a dispatcher prompt, operator message, or current session state provides an exact canonical task folder path (`epics/E000N-<epic>/TNNN-slug/`), use that path directly for locking and reading task files. Do not read the full epic `INDEX.md` just to rediscover the same task. Read `INDEX.md` only when listing tasks, creating tasks, resolving an ambiguous selector, or running generated progress sync/verification that requires INDEX state.
+**Known task path fast path:** if a dispatcher prompt, operator message, or current session state provides an exact canonical task folder path (`epics/E000N-<epic>/TNNNN-slug/`), use that path directly for locking and reading task files. Do not read the full epic `INDEX.md` just to rediscover the same task. Read `INDEX.md` only when listing tasks, creating tasks, resolving an ambiguous selector, or running generated progress sync/verification that requires INDEX state.
 
-**Argument resolution:** bare number → zero-pad + `T` prefix. Full `TNNN` is used as-is. Cross-epic forms like `E000N/TNNN` or `TNNN in epic N` first resolve the epic through the epic workflow.
+**Argument resolution:** bare number → zero-pad + `T` prefix. Full `TNNNN` is used as-is. Cross-epic forms like `E000N/TNNNN` or `TNNNN in epic N` first resolve the epic through the epic workflow.
 
 Activation steps:
 
 1. Resolve any explicit previous active task for this session. Before switching away, run the task-state sweep for that task and then delete that task's `.lock`. Do not infer the previous active task from same-owner locks alone.
-2. Find `TNNN-*/` within the active epic, unless the exact task path is already known.
+2. Find `TNNNN-*/` within the active epic, unless the exact task path is already known.
 3. Lock the task with `pivan-harness lock <task>/.lock`. Do not skip this even if the lock appears to be yours; the script refreshes timestamp state.
 4. Read root task state. For repo-changing implementation tasks with an applicable `tech-spec.md`, read `checklist.md` plus `tech-spec.md` as the primary coder execution packet; on resume also read the latest relevant `trace.md` delta. Open `plan.md` and broader repo docs on demand when the packet references them or a decision requires omitted rationale/constraints. If no technical specification exists because the task is exempt or predates the procedure, read the existing `checklist.md`/`plan.md`/`trace.md` path.
 5. If `epics/E000N-<epic>/repos.md` exists, read it in full. It is the per-epic repo router.
@@ -151,7 +151,7 @@ Stage only reviewed deliverables for the feature branch/PR. Do not manually comm
 
 ## Lock management
 
-Lock path: `epics/E000N-<epic>/TNNN-slug/.lock`
+Lock path: `epics/E000N-<epic>/TNNNN-slug/.lock`
 
 Use:
 

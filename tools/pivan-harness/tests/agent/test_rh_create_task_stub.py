@@ -16,6 +16,7 @@ HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
     "rh-create-task-stub.py",
     "rh-reserve-task-id.py",
+    "task_ids.py",
     "rh-checklist.py",
     "rh-sync-progress.py",
 ]
@@ -70,7 +71,7 @@ def init_repo_with_remote(tmp: Path) -> tuple[Path, Path]:
     return ws, remote
 
 
-def create_remote_task_one_script(remote: Path, marker: Path, task_id: str = "T001") -> str:
+def create_remote_task_one_script(remote: Path, marker: Path, task_id: str = "T0001") -> str:
     other = marker.parent / "other"
     task_dir = f"{task_id}-other-task"
     return textwrap.dedent(
@@ -150,7 +151,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 receipt = json.loads(receipts[0].read_text())
                 contract = json.loads((HARNESS_ROOT / "tests/fixtures/task-created-v1.json").read_text())
                 self.assertEqual(set(receipt), set(contract))
-                self.assertEqual(receipt["taskId"], "T001")
+                self.assertEqual(receipt["taskId"], "T0001")
                 self.assertEqual(receipt["sequence"], 1)
                 self.assertEqual(receipt["commit"], git(ws, "rev-parse", "HEAD").stdout.strip())
                 self.assertIn("task-created: retained", result.stderr)
@@ -169,7 +170,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 self.assertEqual(process.returncode, 0, stderr)
             receipts = [json.loads(path.read_text()) for path in sorted(channel.glob("receipt-*.json"))]
             self.assertEqual([r["sequence"] for r in receipts], [1, 2])
-            self.assertEqual([r["taskId"] for r in receipts], ["T001", "T002"])
+            self.assertEqual([r["taskId"] for r in receipts], ["T0001", "T0002"])
             self.assertEqual(git(ws, "merge-base", "--is-ancestor", receipts[0]["commit"], receipts[1]["commit"]).returncode, 0)
 
     def test_notification_failure_preserves_publication_success(self):
@@ -214,10 +215,10 @@ class TestCreateTaskStub(unittest.TestCase):
 
             self.assertEqual(result.returncode, 0, result.stderr)
             payload = json.loads(result.stdout)
-            self.assertEqual(payload["task_id"], "T001")
+            self.assertEqual(payload["task_id"], "T0001")
             self.assertEqual(payload["push_status"], "pushed")
-            checklist = ws / "epics/E9999-test-epic/T001-new-task/checklist.md"
-            plan = ws / "epics/E9999-test-epic/T001-new-task/plan.md"
+            checklist = ws / "epics/E9999-test-epic/T0001-new-task/checklist.md"
+            plan = ws / "epics/E9999-test-epic/T0001-new-task/plan.md"
             self.assertTrue(checklist.is_file())
             checklist_text = checklist.read_text()
             self.assertIn("**Created by:** Test User", checklist_text)
@@ -236,7 +237,7 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertIn("**Task creation state:** finalized", plan.read_text())
             remote_head = git(ws, "rev-parse", "origin/main").stdout.strip()
             self.assertEqual(payload["commit"], remote_head)
-            self.assertIn("T001-new-task", git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout)
+            self.assertIn("T0001-new-task", git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout)
 
     def test_nested_checklist_and_sync_helpers_use_current_interpreter_not_bare_python3(self):
         with tempfile.TemporaryDirectory() as tmp_name:
@@ -273,7 +274,7 @@ class TestCreateTaskStub(unittest.TestCase):
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse(log.exists(), log.read_text() if log.exists() else "")
-            self.assertTrue((ws / "epics/E9999-test-epic/T001-new-task/checklist.md").is_file())
+            self.assertTrue((ws / "epics/E9999-test-epic/T0001-new-task/checklist.md").is_file())
 
     def test_fails_without_git_user_name_instead_of_guessing_identity(self):
         with tempfile.TemporaryDirectory() as tmp_name:
@@ -304,7 +305,7 @@ class TestCreateTaskStub(unittest.TestCase):
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("git config user.name", result.stderr)
-            self.assertFalse((ws / "epics/E9999-test-epic/T001-new-task").exists())
+            self.assertFalse((ws / "epics/E9999-test-epic/T0001-new-task").exists())
 
     def test_main_sync_uses_explicit_origin_main_fast_forward_not_pull(self):
         with tempfile.TemporaryDirectory() as tmp_name:
@@ -393,7 +394,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 cwd=ws,
             )
             self.assertEqual(first.returncode, 0, first.stderr)
-            trace = ws / "epics/E9999-test-epic/T001-existing-task/trace.md"
+            trace = ws / "epics/E9999-test-epic/T0001-existing-task/trace.md"
             trace.write_text(trace.read_text() + "\nlocal trace noise\n")
 
             result = run(
@@ -413,9 +414,9 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertIn("leaving unrelated tracked paths unstaged", result.stderr)
             self.assertEqual(trace.read_text().splitlines()[-1], "local trace noise")
             payload = json.loads(result.stdout)
-            self.assertEqual(payload["task_id"], "T002")
+            self.assertEqual(payload["task_id"], "T0002")
             commit_paths = git(ws, "show", "--format=", "--name-only", "HEAD").stdout.splitlines()
-            self.assertNotIn("epics/E9999-test-epic/T001-existing-task/trace.md", commit_paths)
+            self.assertNotIn("epics/E9999-test-epic/T0001-existing-task/trace.md", commit_paths)
 
     def test_allows_dirty_generated_summary_paths_after_deterministic_sync(self):
         with tempfile.TemporaryDirectory() as tmp_name:
@@ -433,13 +434,13 @@ class TestCreateTaskStub(unittest.TestCase):
                 cwd=ws,
             )
             self.assertEqual(first.returncode, 0, first.stderr)
-            checklist = ws / "epics/E9999-test-epic/T001-existing-task/checklist.md"
+            checklist = ws / "epics/E9999-test-epic/T0001-existing-task/checklist.md"
             checklist.write_text(
                 checklist.read_text()
                 .replace("## Status: 🟡 Not started", "## Status: 🟡 In progress")
                 .replace("**Progress:** ░░░░░░░░░░  0%", "**Progress:** █░░░░░░░░░  10%")
             )
-            sync = run(["python3", "scripts/agent/rh-sync-progress.py", "E9999-test-epic", "T001"], cwd=ws)
+            sync = run(["python3", "scripts/agent/rh-sync-progress.py", "E9999-test-epic", "T0001"], cwd=ws)
             self.assertEqual(sync.returncode, 0, sync.stderr)
             dirty_before = git(ws, "status", "--porcelain=v1").stdout
             self.assertIn("M README.md", dirty_before)
@@ -462,13 +463,13 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertIn("reconciling deterministic generated summary paths", result.stderr)
             self.assertIn("leaving unrelated tracked paths unstaged", result.stderr)
             payload = json.loads(result.stdout)
-            self.assertEqual(payload["task_id"], "T002")
-            self.assertTrue((ws / "epics/E9999-test-epic/T002-new-task/checklist.md").is_file())
+            self.assertEqual(payload["task_id"], "T0002")
+            self.assertTrue((ws / "epics/E9999-test-epic/T0002-new-task/checklist.md").is_file())
             self.assertIn("## Status: 🟡 In progress", checklist.read_text())
             commit_paths = git(ws, "show", "--format=", "--name-only", "HEAD").stdout.splitlines()
             self.assertIn("README.md", commit_paths)
             self.assertIn("epics/E9999-test-epic/INDEX.md", commit_paths)
-            self.assertNotIn("epics/E9999-test-epic/T001-existing-task/checklist.md", commit_paths)
+            self.assertNotIn("epics/E9999-test-epic/T0001-existing-task/checklist.md", commit_paths)
 
     def test_blocks_nondeterministic_dirty_generated_summary_path(self):
         with tempfile.TemporaryDirectory() as tmp_name:
@@ -492,7 +493,7 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("working tree has changes", result.stderr)
             self.assertIn("README.md", result.stderr)
-            self.assertFalse((ws / "epics/E9999-test-epic/T001-new-task").exists())
+            self.assertFalse((ws / "epics/E9999-test-epic/T0001-new-task").exists())
 
     def test_blocks_dirty_target_epic_index_path(self):
         with tempfile.TemporaryDirectory() as tmp_name:
@@ -516,12 +517,12 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("working tree has changes", result.stderr)
             self.assertIn("epics/E9999-test-epic/INDEX.md", result.stderr)
-            self.assertFalse((ws / "epics/E9999-test-epic/T001-new-task").exists())
+            self.assertFalse((ws / "epics/E9999-test-epic/T0001-new-task").exists())
 
     def test_blocks_untracked_task_path_conflict(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             ws, _remote = init_repo_with_remote(Path(tmp_name))
-            conflict = ws / "epics" / "E9999-test-epic" / "T001-new-task"
+            conflict = ws / "epics" / "E9999-test-epic" / "T0001-new-task"
             conflict.write_text("local conflicting task path\n")
 
             result = run(
@@ -539,7 +540,7 @@ class TestCreateTaskStub(unittest.TestCase):
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("working tree has changes", result.stderr)
-            self.assertIn("epics/E9999-test-epic/T001-new-task", result.stderr)
+            self.assertIn("epics/E9999-test-epic/T0001-new-task", result.stderr)
             self.assertEqual(conflict.read_text(), "local conflicting task path\n")
 
     def test_allows_unrelated_untracked_task_state_under_existing_task_same_epic(self):
@@ -560,7 +561,7 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertEqual(first.returncode, 0, first.stderr)
             # Untracked task-state file (e.g. a kanban.json written by another live
             # session) under an existing, committed, unrelated task folder.
-            kanban = ws / "epics" / "E9999-test-epic" / "T001-existing-task" / "kanban.json"
+            kanban = ws / "epics" / "E9999-test-epic" / "T0001-existing-task" / "kanban.json"
             kanban.write_text("# Kanban — local untracked task-state noise\n")
 
             result = run(
@@ -578,20 +579,20 @@ class TestCreateTaskStub(unittest.TestCase):
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("leaving unrelated untracked paths", result.stderr)
-            self.assertIn("epics/E9999-test-epic/T001-existing-task/kanban.json", result.stderr)
+            self.assertIn("epics/E9999-test-epic/T0001-existing-task/kanban.json", result.stderr)
             self.assertTrue(kanban.is_file())
             self.assertEqual(kanban.read_text(), "# Kanban — local untracked task-state noise\n")
             payload = json.loads(result.stdout)
-            self.assertEqual(payload["task_id"], "T002")
+            self.assertEqual(payload["task_id"], "T0002")
             commit_paths = git(ws, "show", "--format=", "--name-only", "HEAD").stdout.splitlines()
-            self.assertNotIn("epics/E9999-test-epic/T001-existing-task/kanban.json", commit_paths)
+            self.assertNotIn("epics/E9999-test-epic/T0001-existing-task/kanban.json", commit_paths)
 
     def test_allows_unrelated_untracked_task_state_under_existing_task_other_epic(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             ws, _remote = init_repo_with_remote(Path(tmp_name))
-            # Reproduces the observed T112-creation blocker: an untracked
+            # Reproduces the observed T0112-creation blocker: an untracked
             # kanban.json under an existing task folder in a DIFFERENT epic.
-            other_task = ws / "epics" / "E8888-other-epic" / "T331-rust-hotspot"
+            other_task = ws / "epics" / "E8888-other-epic" / "T0331-rust-hotspot"
             other_task.mkdir(parents=True)
             (other_task / "kanban.json").write_text("# Kanban — other epic untracked state\n")
 
@@ -610,19 +611,19 @@ class TestCreateTaskStub(unittest.TestCase):
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("leaving unrelated untracked paths", result.stderr)
-            self.assertIn("epics/E8888-other-epic/T331-rust-hotspot/kanban.json", result.stderr)
+            self.assertIn("epics/E8888-other-epic/T0331-rust-hotspot/kanban.json", result.stderr)
             self.assertTrue((other_task / "kanban.json").is_file())
             payload = json.loads(result.stdout)
-            self.assertEqual(payload["task_id"], "T001")
+            self.assertEqual(payload["task_id"], "T0001")
             commit_paths = git(ws, "show", "--format=", "--name-only", "HEAD").stdout.splitlines()
-            self.assertNotIn("epics/E8888-other-epic/T331-rust-hotspot/kanban.json", commit_paths)
+            self.assertNotIn("epics/E8888-other-epic/T0331-rust-hotspot/kanban.json", commit_paths)
 
     def test_blocks_untracked_target_task_subpath(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             ws, _remote = init_repo_with_remote(Path(tmp_name))
             # Untracked file nested under the would-be target task path must stay
             # a hard blocker (commit hygiene + retry-cleanup rmtree safety).
-            subpath = ws / "epics" / "E9999-test-epic" / "T001-new-task"
+            subpath = ws / "epics" / "E9999-test-epic" / "T0001-new-task"
             subpath.mkdir(parents=True)
             (subpath / "plan.md").write_text("local conflicting target task content\n")
 
@@ -641,7 +642,7 @@ class TestCreateTaskStub(unittest.TestCase):
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("working tree has changes", result.stderr)
-            self.assertIn("epics/E9999-test-epic/T001-new-task/plan.md", result.stderr)
+            self.assertIn("epics/E9999-test-epic/T0001-new-task/plan.md", result.stderr)
             self.assertEqual((subpath / "plan.md").read_text(), "local conflicting target task content\n")
 
     def test_retries_with_fresh_id_when_push_fails_after_remote_collision(self):
@@ -676,14 +677,14 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             receipts = [json.loads(p.read_text()) for p in channel.glob("receipt-*.json")]
             self.assertEqual(len(receipts), 1)
-            self.assertEqual(receipts[0]["taskId"], "T002")
+            self.assertEqual(receipts[0]["taskId"], "T0002")
             self.assertEqual(receipts[0]["sequence"], 1)
             payload = json.loads(result.stdout)
-            self.assertEqual(payload["task_id"], "T002")
-            self.assertEqual([attempt["task_id"] for attempt in payload["attempts"]], ["T001", "T002"])
+            self.assertEqual(payload["task_id"], "T0002")
+            self.assertEqual([attempt["task_id"] for attempt in payload["attempts"]], ["T0001", "T0002"])
             remote_paths = git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout
-            self.assertIn("epics/E9999-test-epic/T001-other-task/checklist.md", remote_paths)
-            self.assertIn("epics/E9999-test-epic/T002-new-task/checklist.md", remote_paths)
+            self.assertIn("epics/E9999-test-epic/T0001-other-task/checklist.md", remote_paths)
+            self.assertIn("epics/E9999-test-epic/T0002-new-task/checklist.md", remote_paths)
 
     def test_remote_collision_retry_preserves_unrelated_tracked_task_state(self):
         with tempfile.TemporaryDirectory() as tmp_name:
@@ -702,11 +703,11 @@ class TestCreateTaskStub(unittest.TestCase):
                 cwd=ws,
             )
             self.assertEqual(first.returncode, 0, first.stderr)
-            trace = ws / "epics/E9999-test-epic/T001-existing-task/trace.md"
+            trace = ws / "epics/E9999-test-epic/T0001-existing-task/trace.md"
             trace.write_text(trace.read_text() + "\nlocal trace noise before retry\n")
             marker = tmp / "first-push-seen"
             hook = ws / ".git" / "hooks" / "pre-push"
-            hook.write_text(create_remote_task_one_script(remote, marker, task_id="T002"))
+            hook.write_text(create_remote_task_one_script(remote, marker, task_id="T0002"))
             hook.chmod(0o755)
 
             result = run(
@@ -727,10 +728,10 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(trace.read_text().splitlines()[-1], "local trace noise before retry")
             payload = json.loads(result.stdout)
-            self.assertEqual(payload["task_id"], "T003")
-            self.assertEqual([attempt["task_id"] for attempt in payload["attempts"]], ["T002", "T003"])
+            self.assertEqual(payload["task_id"], "T0003")
+            self.assertEqual([attempt["task_id"] for attempt in payload["attempts"]], ["T0002", "T0003"])
             commit_paths = git(ws, "show", "--format=", "--name-only", "HEAD").stdout.splitlines()
-            self.assertNotIn("epics/E9999-test-epic/T001-existing-task/trace.md", commit_paths)
+            self.assertNotIn("epics/E9999-test-epic/T0001-existing-task/trace.md", commit_paths)
 
 
 if __name__ == "__main__":

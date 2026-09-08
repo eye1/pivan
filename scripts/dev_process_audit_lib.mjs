@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 
@@ -83,9 +83,7 @@ function worktreeRoots(options = {}) {
     defaultWorktreeRoot(),
     "repos/_worktrees/pivan",
     "repos/_worktrees/repohub-gui",
-  ].filter(
-    (value, index, values) => value && values.indexOf(value) === index,
-  );
+  ].filter((value, index, values) => value && values.indexOf(value) === index);
 }
 
 export function extractWorktreeSlug(process, options = {}) {
@@ -98,15 +96,15 @@ export function extractWorktreeSlug(process, options = {}) {
       if (slug) return slug;
     }
   }
-  const eMatch = text.match(/\b(e0007-t\d{3}[^\s/]*)/i);
+  const eMatch = text.match(/\b(e[0-9]{4}-t[0-9]{3,4}[^\s/]*)/i);
   if (eMatch) return eMatch[1];
-  const tMatch = text.match(/\b(T\d{3}[^\s/]*)/);
+  const tMatch = text.match(/\b(T[0-9]{3,4}[^\s/]*)/);
   if (tMatch) return tMatch[1];
   return "";
 }
 
 export function extractTaskId(slug) {
-  const match = slug.match(/(?:^|-)t(\d{3})(?:-|$)/i) || slug.match(/\bT(\d{3})(?:-|$)/);
+  const match = slug.match(/(?:^|-)t([0-9]{3,4})(?:-|$)/i) || slug.match(/\bT([0-9]{3,4})(?:-|$)/);
   return match ? `T${match[1]}` : "";
 }
 
@@ -132,11 +130,37 @@ function readChecklistStatus(checklistPath) {
 
 export function lookupTaskState(taskId, harnessRoot) {
   if (!taskId || !harnessRoot) return { taskId, status: "unknown", hasLock: false, taskPath: "" };
-  const epicRoot = resolve(harnessRoot, "epics/E0007-repohub-gui");
   try {
-    const taskDirName = readdirSync(epicRoot).find((name) => name.startsWith(`${taskId}-`));
-    if (!taskDirName) return { taskId, status: "unknown", hasLock: false, taskPath: "" };
-    const taskPath = resolve(epicRoot, taskDirName);
+    const candidates = [];
+    const epicsRoot = resolve(harnessRoot, "epics");
+    if (/^T(?!0000)[0-9]{4}$/.test(taskId)) {
+      for (const epic of readdirSync(epicsRoot, { withFileTypes: true })) {
+        if (!epic.isDirectory() || !/^E[0-9]{4}-/.test(epic.name)) continue;
+        for (const task of readdirSync(resolve(epicsRoot, epic.name), { withFileTypes: true })) {
+          if (task.isDirectory() && task.name.startsWith(`${taskId}-`))
+            candidates.push(resolve(epicsRoot, epic.name, task.name));
+        }
+      }
+    } else {
+      const file = resolve(harnessRoot, ".pivan/task-id-associations.json");
+      if (realpathSync(file) !== file || statSync(file).size > 2 * 1024 * 1024)
+        throw new Error("Unsafe association file");
+      const aliases = JSON.parse(readFileSync(file, "utf8"));
+      if (aliases.schemaVersion !== 1) throw new Error("Unsupported association schema");
+      for (const [oldPath, newPath] of Object.entries(aliases.paths ?? {})) {
+        const match = /^epics\/(E[0-9]{4}-[a-z0-9-]+)\/(T[0-9]{3})-([a-z0-9-]+)$/.exec(oldPath);
+        if (
+          !match ||
+          match[2] !== taskId ||
+          newPath !== `epics/${match[1]}/T0${taskId.slice(1)}-${match[3]}`
+        )
+          continue;
+        const taskPath = resolve(harnessRoot, newPath);
+        if (realpathSync(taskPath) === taskPath) candidates.push(taskPath);
+      }
+    }
+    if (candidates.length !== 1) return { taskId, status: "unknown", hasLock: false, taskPath: "" };
+    const taskPath = candidates[0];
     const versions = readdirSync(taskPath)
       .map((name) => /^v(\d+)$/.exec(name))
       .filter(Boolean)
@@ -144,7 +168,11 @@ export function lookupTaskState(taskId, harnessRoot) {
     const versionName = versions[0]?.[0] || "v1";
     return {
       taskId,
-      status: readChecklistStatus(resolve(taskPath, versionName, "checklist.md")),
+      status: readChecklistStatus(
+        existsSync(resolve(taskPath, "checklist.md"))
+          ? resolve(taskPath, "checklist.md")
+          : resolve(taskPath, versionName, "checklist.md"),
+      ),
       hasLock: existsSync(resolve(taskPath, ".lock")),
       taskPath,
     };

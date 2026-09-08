@@ -4,7 +4,7 @@ import { ciMonitorSlice, ciMonitorSnapshotReceived } from "../store/slices/ciMon
 import type { CiMonitorRecord, CiMonitorSnapshot, WorkspaceSummary } from "../types";
 import { makeKanbanMetadata } from "./factories";
 
-const taskPath = "/ws/epics/E0007/T312-ci-failure-monitoring";
+const taskPath = "/ws/epics/E0007/T0312-ci-failure-monitoring";
 
 function record(overrides: Partial<CiMonitorRecord>): CiMonitorRecord {
   return {
@@ -70,7 +70,7 @@ function workspace(): WorkspaceSummary {
         statusText: null,
         tasks: [
           {
-            id: "T312",
+            id: "T0312",
             slug: "ci-failure-monitoring",
             path: taskPath,
             hasChecklist: true,
@@ -100,9 +100,9 @@ function workspace(): WorkspaceSummary {
             }),
           },
           {
-            id: "T001",
+            id: "T0001",
             slug: "done-task",
-            path: "/ws/epics/E0007/T001-done-task",
+            path: "/ws/epics/E0007/T0001-done-task",
             hasChecklist: true,
             statusText: "✅ Done",
             progressText: "100%",

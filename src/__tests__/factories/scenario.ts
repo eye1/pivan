@@ -50,7 +50,7 @@ export function makeTaskInEpic(
   overrides: Partial<TaskSummary> = {},
   options: TaskInEpicOptions = {},
 ): TaskSummary {
-  const id = overrides.id ?? "T001";
+  const id = overrides.id ?? "T0001";
   const slug = overrides.slug ?? "test-task";
   return makeTaskSummary({
     id,

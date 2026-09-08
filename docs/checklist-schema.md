@@ -9,18 +9,18 @@ The installed `pivan-harness checklist` API writes and validates this format. Th
 
 Every checklist must contain sections in this exact order. Sections marked **(optional)** may be omitted; all others are required.
 
-| # | Heading | Required | Content |
-|---|---|---|---|
-| 1 | `# Task TNNN — Short Title` | ✅ | H1 — task ID + slug |
-| 2 | *(breadcrumb links)* | ❌ | `← [epic](../INDEX.md)` + root artifact links |
-| 3 | `## Status:` … | ✅ | Single emoji status + text |
-| 4 | `**Epic:**` / optional creator metadata / `**Progress:**` | ✅ | Key-value metadata block; new task stubs in `creating` state must include `**Created by:**` and canonical `**Created at:**` metadata |
-| 5 | `## 👉 What's left` | ✅ | Prioritized `- [ ]` / `- [x]` list |
-| 6 | `## Goal` | ✅ | One paragraph |
-| 7 | `## Phases` | ✅ | `### Phase N — Title` sub-headings with `- [ ]` items |
-| 8 | `## Dependencies` | ❌ | `- [ ]` list (e.g. `npm install …`) |
-| 9 | `## Outputs` | ❌ | `- [ ]` list of file paths created/modified |
-| 10 | `## Notes` | ❌ | Free-form markdown. Preserved verbatim, never parsed structurally. |
+| #   | Heading                                                   | Required | Content                                                                                                                              |
+| --- | --------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | `# Task TNNNN — Short Title`                              | ✅       | H1 — task ID + slug                                                                                                                  |
+| 2   | _(breadcrumb links)_                                      | ❌       | `← [epic](../INDEX.md)` + root artifact links                                                                                        |
+| 3   | `## Status:` …                                            | ✅       | Single emoji status + text                                                                                                           |
+| 4   | `**Epic:**` / optional creator metadata / `**Progress:**` | ✅       | Key-value metadata block; new task stubs in `creating` state must include `**Created by:**` and canonical `**Created at:**` metadata |
+| 5   | `## 👉 What's left`                                       | ✅       | Prioritized `- [ ]` / `- [x]` list                                                                                                   |
+| 6   | `## Goal`                                                 | ✅       | One paragraph                                                                                                                        |
+| 7   | `## Phases`                                               | ✅       | `### Phase N — Title` sub-headings with `- [ ]` items                                                                                |
+| 8   | `## Dependencies`                                         | ❌       | `- [ ]` list (e.g. `npm install …`)                                                                                                  |
+| 9   | `## Outputs`                                              | ❌       | `- [ ]` list of file paths created/modified                                                                                          |
+| 10  | `## Notes`                                                | ❌       | Free-form markdown. Preserved verbatim, never parsed structurally.                                                                   |
 
 ---
 
@@ -36,6 +36,7 @@ Every checklist must contain sections in this exact order. Sections marked **(op
 ```
 
 **Rules:**
+
 - `## Status:` is its own `##` heading line — exactly one emoji followed by text (e.g. `🟡 In progress`, `✅ Done`, `🔴 Blocked`)
 - `**Epic:**` and `**Progress:**` are required bold-label metadata lines immediately after Status
 - `**Created by:** <git config user.name>` records task creator identity from workspace Git config when present; it is required and nonblank for task stubs whose `**Task creation state:**` is `creating`
@@ -58,6 +59,7 @@ Valid status emojis: `🟡` (Not started / In progress), `✅` (Done), `🔴` (B
 ```
 
 **Rules:**
+
 - Must start with `## 👉 What's left` (exact heading, including emoji)
 - Contains `- [ ]` / `- [x]` checklist items only
 - Incomplete items first, completed items last (prioritized)
@@ -83,17 +85,20 @@ One paragraph of plain markdown. No checklist items.
 ## Phases
 
 ### Phase 1 — Short title
+
 - [x] Step one description
 - [x] Step two description
   - [x] Sub-step (nested)
   - [ ] Sub-step pending
 
 ### Phase 2 — Short title
+
 - [ ] Step one
 - [ ] Step two
 ```
 
 **Rules:**
+
 - Must start with `## Phases`
 - Each phase is `### Phase N — Title` (N is a number or label like `V3.1`, `1`, `A`)
 - Phase body contains `- [ ]` / `- [x]` checklist items with optional nesting
@@ -134,11 +139,12 @@ Any markdown content here. Tables, 2D grids, extra commentary, **bold**,
 The script API preserves it verbatim.
 
 | Col A | Col B |
-|---|---|
+| ----- | ----- |
 | val 1 | val 2 |
 ```
 
 **Rules:**
+
 - Must be the **last** section in the file. Everything below `## Notes` is free-form.
 - Never parsed for checklist items or phases.
 - The script API's `update-notes` subcommand replaces the entire Notes section.
@@ -147,18 +153,18 @@ The script API preserves it verbatim.
 
 ## Validation rules (enforced by `rh-checklist.py validate`)
 
-| Rule | Check |
-|---|---|
-| R1 | H1 matches `# Task TNNN — …` |
-| R2 | `## Status:` is the first `##` heading after breadcrumbs |
-| R3 | Status emoji is valid |
-| R4 | `**Epic:**` and `**Progress:**` lines present after Status |
-| R5 | Progress bar is 10 chars of `█░` + ` <pct>%` |
-| R6 | `## 👉 What's left` exists and contains only `- [ ]`/`- [x]` items |
-| R7 | `## Goal` exists and contains at least one non-empty text line |
-| R8 | `## Phases` exists |
-| R9 | Each phase under `## Phases` starts with `### Phase ` |
-| R10 | `## Dependencies` (if present) contains only checklist items |
-| R11 | `## Outputs` (if present) contains only checklist items |
-| R12 | `## Notes` is the last section (if present) |
-| R13 | No unknown `##` headings before Notes |
+| Rule | Check                                                              |
+| ---- | ------------------------------------------------------------------ |
+| R1   | H1 matches `# Task TNNNN — …`                                      |
+| R2   | `## Status:` is the first `##` heading after breadcrumbs           |
+| R3   | Status emoji is valid                                              |
+| R4   | `**Epic:**` and `**Progress:**` lines present after Status         |
+| R5   | Progress bar is 10 chars of `█░` + ` <pct>%`                       |
+| R6   | `## 👉 What's left` exists and contains only `- [ ]`/`- [x]` items |
+| R7   | `## Goal` exists and contains at least one non-empty text line     |
+| R8   | `## Phases` exists                                                 |
+| R9   | Each phase under `## Phases` starts with `### Phase `              |
+| R10  | `## Dependencies` (if present) contains only checklist items       |
+| R11  | `## Outputs` (if present) contains only checklist items            |
+| R12  | `## Notes` is the last section (if present)                        |
+| R13  | No unknown `##` headings before Notes                              |

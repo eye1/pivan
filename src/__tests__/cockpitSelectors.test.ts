@@ -67,9 +67,9 @@ describe("selectCockpitTaskPath", () => {
         context: {
           runId: "workflow-1",
           epicId: "E0007",
-          taskId: "T190",
+          taskId: "T0190",
           taskSlug: "kanban-cockpit-status-context",
-          taskPath: "/ws/epics/E0007-repohub-gui/T190-kanban-cockpit-status-context",
+          taskPath: "/ws/epics/E0007-repohub-gui/T0190-kanban-cockpit-status-context",
         },
       }),
     );
@@ -81,11 +81,11 @@ describe("selectCockpitTaskPath", () => {
     );
     store.dispatch({
       type: "sessions/taskRemembered",
-      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T999-wrong" },
+      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T0999-wrong" },
     });
 
     expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
-      "/ws/epics/E0007-repohub-gui/T999-wrong",
+      "/ws/epics/E0007-repohub-gui/T0999-wrong",
     );
   });
 
@@ -98,15 +98,15 @@ describe("selectCockpitTaskPath", () => {
         context: {
           runId: "workflow-1",
           epicId: "E0007",
-          taskId: "T190",
+          taskId: "T0190",
           taskSlug: "kanban-cockpit-status-context",
-          taskPath: "/ws/epics/E0007-repohub-gui/T190-kanban-cockpit-status-context",
+          taskPath: "/ws/epics/E0007-repohub-gui/T0190-kanban-cockpit-status-context",
         },
       }),
     );
 
     expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
-      "/ws/epics/E0007-repohub-gui/T190-kanban-cockpit-status-context",
+      "/ws/epics/E0007-repohub-gui/T0190-kanban-cockpit-status-context",
     );
   });
 
@@ -114,11 +114,11 @@ describe("selectCockpitTaskPath", () => {
     const store = createStore();
     store.dispatch({
       type: "sessions/taskRemembered",
-      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T001-manual" },
+      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T0001-manual" },
     });
 
     expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
-      "/ws/epics/E0007-repohub-gui/T001-manual",
+      "/ws/epics/E0007-repohub-gui/T0001-manual",
     );
   });
 
@@ -135,7 +135,7 @@ describe("selectCockpitTaskPath", () => {
 
     store.dispatch({
       type: "sessions/taskRemembered",
-      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T553-guided" },
+      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T0553-guided" },
     });
     expect(selectCockpitIsPlanning(store.getState() as RootState)).toBe(true);
 
@@ -143,12 +143,12 @@ describe("selectCockpitTaskPath", () => {
       piRpcSessionRegistered({
         cockpitSessionId: 2,
         rpcSessionId: "manual-session",
-        label: "T553 ordinary execution",
+        label: "T0553 ordinary execution",
       }),
     );
     store.dispatch({
       type: "sessions/taskRemembered",
-      payload: { sessionId: 2, taskPath: "/ws/epics/E0007-repohub-gui/T553-guided" },
+      payload: { sessionId: 2, taskPath: "/ws/epics/E0007-repohub-gui/T0553-guided" },
     });
     store.dispatch(userLiveSessionChanged(2));
     expect(selectCockpitIsPlanning(store.getState() as RootState)).toBe(false);
@@ -160,21 +160,21 @@ describe("selectCockpitTaskPath", () => {
     store.dispatch(piRpcSessionRegistered(2));
     store.dispatch({
       type: "sessions/taskRemembered",
-      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T001-first" },
+      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T0001-first" },
     });
     store.dispatch({
       type: "sessions/taskRemembered",
-      payload: { sessionId: 2, taskPath: "/ws/epics/E0007-repohub-gui/T002-second" },
+      payload: { sessionId: 2, taskPath: "/ws/epics/E0007-repohub-gui/T0002-second" },
     });
 
     store.dispatch(userLiveSessionChanged(1));
     expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
-      "/ws/epics/E0007-repohub-gui/T001-first",
+      "/ws/epics/E0007-repohub-gui/T0001-first",
     );
 
     store.dispatch(userLiveSessionChanged(2));
     expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
-      "/ws/epics/E0007-repohub-gui/T002-second",
+      "/ws/epics/E0007-repohub-gui/T0002-second",
     );
   });
 });
@@ -222,14 +222,14 @@ describe("selectCockpitSessionFiles", () => {
 
   it("filters root harness/task-state edits by default while retaining repos/** paths", () => {
     const store = seedTurns(createStore(), [
-      { path: "/ws/epics/E0007/T001-test/checklist.md", editCount: 2 },
-      { path: "/ws/repos/pivan-workspace/epics/E0007/T001-test/checklist.md", editCount: 3 },
+      { path: "/ws/epics/E0007/T0001-test/checklist.md", editCount: 2 },
+      { path: "/ws/repos/pivan-workspace/epics/E0007/T0001-test/checklist.md", editCount: 3 },
       { path: "/ws/repos/repohub-gui/src/App.tsx", editCount: 1 },
     ]);
 
     const files = selectCockpitSessionFiles(store.getState() as RootState);
     expect(files.map((file) => file.path)).toEqual([
-      "/ws/repos/pivan-workspace/epics/E0007/T001-test/checklist.md",
+      "/ws/repos/pivan-workspace/epics/E0007/T0001-test/checklist.md",
       "/ws/repos/repohub-gui/src/App.tsx",
     ]);
     expect(files.reduce((total, file) => total + file.editCount, 0)).toBe(4);
@@ -237,15 +237,15 @@ describe("selectCockpitSessionFiles", () => {
 
   it("can opt in to root harness/task-state edits for Cockpit Diff", () => {
     const store = seedTurns(createStore(), [
-      { path: "/ws/epics/E0007/T001-test/checklist.md", editCount: 2 },
-      { path: "/ws/repos/pivan-workspace/epics/E0007/T001-test/checklist.md", editCount: 3 },
+      { path: "/ws/epics/E0007/T0001-test/checklist.md", editCount: 2 },
+      { path: "/ws/repos/pivan-workspace/epics/E0007/T0001-test/checklist.md", editCount: 3 },
       { path: "/ws/repos/repohub-gui/src/App.tsx", editCount: 1 },
     ]);
 
     const files = selectCockpitSessionFilesIncludingHarness(store.getState() as RootState);
     expect(files.map((file) => file.path)).toEqual([
-      "/ws/repos/pivan-workspace/epics/E0007/T001-test/checklist.md",
-      "/ws/epics/E0007/T001-test/checklist.md",
+      "/ws/repos/pivan-workspace/epics/E0007/T0001-test/checklist.md",
+      "/ws/epics/E0007/T0001-test/checklist.md",
       "/ws/repos/repohub-gui/src/App.tsx",
     ]);
     expect(files.reduce((total, file) => total + file.editCount, 0)).toBe(6);
@@ -259,7 +259,7 @@ describe("selectCockpitSessionFiles", () => {
     seedTurns(store, [
       { path: "/app/repositories/pivan/README.md", editCount: 1 },
       { path: "/app/repositories/pivan/epics/example/checklist.md", editCount: 1 },
-      { path: "/ws/epics/E0007/T001-test/plan.md", editCount: 2 },
+      { path: "/ws/epics/E0007/T0001-test/plan.md", editCount: 2 },
     ]);
 
     const defaultPaths = selectCockpitSessionFiles(store.getState() as RootState).map(
@@ -273,7 +273,7 @@ describe("selectCockpitSessionFiles", () => {
     const includingHarnessPaths = selectCockpitSessionFilesIncludingHarness(
       store.getState() as RootState,
     ).map((file) => file.path);
-    expect(includingHarnessPaths).toContain("/ws/epics/E0007/T001-test/plan.md");
+    expect(includingHarnessPaths).toContain("/ws/epics/E0007/T0001-test/plan.md");
   });
 
   it("retains app-owned task worktree source paths with harness-like names", () => {
@@ -282,8 +282,8 @@ describe("selectCockpitSessionFiles", () => {
       workspaceLoaded(makeWorkspaceSummary({ root: "/ws", repositoriesRoot: "/app/repositories" })),
     );
     seedTurns(store, [
-      { path: "/app/worktrees/pivan/t827-cockpit-diff/epics/example/plan.md", editCount: 1 },
-      { path: "/app/worktrees/pivan/t827-cockpit-diff/trace.md", editCount: 1 },
+      { path: "/app/worktrees/pivan/t0827-cockpit-diff/epics/example/plan.md", editCount: 1 },
+      { path: "/app/worktrees/pivan/t0827-cockpit-diff/trace.md", editCount: 1 },
       { path: "/ws/README.md", editCount: 1 },
     ]);
 
@@ -291,8 +291,8 @@ describe("selectCockpitSessionFiles", () => {
       (file) => file.path,
     );
     expect(defaultPaths).toEqual([
-      "/app/worktrees/pivan/t827-cockpit-diff/epics/example/plan.md",
-      "/app/worktrees/pivan/t827-cockpit-diff/trace.md",
+      "/app/worktrees/pivan/t0827-cockpit-diff/epics/example/plan.md",
+      "/app/worktrees/pivan/t0827-cockpit-diff/trace.md",
     ]);
 
     const hiddenCount =

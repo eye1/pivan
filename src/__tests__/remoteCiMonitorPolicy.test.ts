@@ -17,9 +17,9 @@ function workspaceWithActiveRequests(activeRequests: unknown[]): WorkspaceSummar
         statusText: "🟡 In progress",
         tasks: [
           {
-            id: "T692",
+            id: "T0692",
             slug: "remote-ci-indicator-cadence-tooltip",
-            path: "/workspace/epics/E0007-repohub-gui/T692-remote-ci-indicator-cadence-tooltip",
+            path: "/workspace/epics/E0007-repohub-gui/T0692-remote-ci-indicator-cadence-tooltip",
             hasChecklist: true,
             statusText: "🟡 In progress",
             progressText: "40%",
@@ -68,14 +68,14 @@ const activeRequest = {
   requestId: "req-1",
   epicId: "E0007",
   epicPath: "/workspace/epics/E0007-repohub-gui",
-  taskId: "T692",
-  taskPath: "/workspace/epics/E0007-repohub-gui/T692-remote-ci-indicator-cadence-tooltip",
+  taskId: "T0692",
+  taskPath: "/workspace/epics/E0007-repohub-gui/T0692-remote-ci-indicator-cadence-tooltip",
   repository: { label: "repohub-gui", owner: "example-org", name: "repohub-gui" },
   kind: "feature",
   workflow: { name: "CI", path: ".github/workflows/ci.yaml", id: "ci" },
   requiredChecks: [],
   targetBranch: "main",
-  targetRef: "e0007-t692-remote-ci-indicator-cadence-tooltip",
+  targetRef: "e0007-t0692-remote-ci-indicator-cadence-tooltip",
   requiredSha: "abc123",
   pullRequest: null,
   registeredAt: "2026-07-23T11:00:00Z",
@@ -92,7 +92,7 @@ describe("remote CI monitor policy", () => {
     const workspace = workspaceWithActiveRequests([activeRequest]);
 
     expect(remoteCiActiveRequestKey(workspace).length).toBeGreaterThan(0);
-    expect(remoteCiActiveRequestKey(workspace)).toContain("req-1:T692:example-org:repohub-gui");
+    expect(remoteCiActiveRequestKey(workspace)).toContain("req-1:T0692:example-org:repohub-gui");
   });
 
   it("idles when workspace metadata has no active remote CI requests", () => {

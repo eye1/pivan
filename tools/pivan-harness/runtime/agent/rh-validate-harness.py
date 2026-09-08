@@ -24,6 +24,8 @@ import re
 import sys
 from pathlib import Path, PurePosixPath
 
+from task_ids import validate_workspace_ids
+
 ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = ROOT / "README.md"
 EPICS = ROOT / "epics"
@@ -319,6 +321,10 @@ def readme_epic_rows() -> dict[str, tuple[str, list[str]]]:
 
 def validate() -> list[str]:
     violations: list[str] = validate_core_harness_files(ROOT)
+    try:
+        validate_workspace_ids(ROOT)
+    except ValueError as exc:
+        return [*violations, str(exc)]
 
     if not EPICS.is_dir():
         violations.append("epics/: missing")
@@ -350,7 +356,7 @@ def validate() -> list[str]:
         elif index_status is not None:
             violations.append(f"{index_md}: duplicate epic **Status:** line; canonical status belongs in epic.md")
 
-        task_dirs = sorted(path for path in epic_dir.iterdir() if path.is_dir() and re.match(r"^T\d{3,4}-", path.name))
+        task_dirs = sorted(path for path in epic_dir.iterdir() if path.is_dir() and re.match(r"^T(?!0000)[0-9]{4}-", path.name))
         categories: list[str] = []
         for task_dir in task_dirs:
             checklist = task_checklist(task_dir)

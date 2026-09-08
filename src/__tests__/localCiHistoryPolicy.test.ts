@@ -41,8 +41,8 @@ describe("local CI history policy", () => {
   });
 
   it.each([
-    "ERROR: missing vN/checklist for E0007/T123",
-    "ERROR: missing v2/checklist for E0007/T123",
+    "ERROR: missing vN/checklist for E0007/T0123",
+    "ERROR: missing v2/checklist for E0007/T0123",
     "ERROR: could not find vN directory for task",
     "ERROR: target must be a v3 directory",
   ])("classifies root-layout runtime skew signature %s as actionable", (error) => {
@@ -73,7 +73,7 @@ describe("local CI history policy", () => {
   it("classifies bounded active Kanban warning-only metadata as recoverable", () => {
     const classification = classifyLocalHarnessCheck(
       localHarnessRecord(
-        "WARN: /workspace/epics/E0007/T588/kanban.json: local-check active repositories[0].pullRequests[0].ci contains warning-only structured CI metadata; terminal validation remains strict",
+        "WARN: /workspace/epics/E0007/T0588/kanban.json: local-check active repositories[0].pullRequests[0].ci contains warning-only structured CI metadata; terminal validation remains strict",
       ),
     );
 
@@ -88,7 +88,7 @@ describe("local CI history policy", () => {
   it("keeps unrelated schema drift actionable", () => {
     const classification = classifyLocalHarnessCheck(
       localHarnessRecord(
-        "ERROR: /workspace/epics/E0007/T588/kanban.json: repositories[0] schema drift: missing=[], extra=['arbitraryStateBlob']",
+        "ERROR: /workspace/epics/E0007/T0588/kanban.json: repositories[0] schema drift: missing=[], extra=['arbitraryStateBlob']",
       ),
     );
 

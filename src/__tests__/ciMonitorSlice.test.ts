@@ -7,7 +7,7 @@ import {
 } from "../store/slices/ciMonitorSlice";
 import type { CiMonitorRecord, CiMonitorSnapshot, WorkspaceCiMonitorRecord } from "../types";
 
-const taskPath = "/ws/epics/E0007/T312-ci";
+const taskPath = "/ws/epics/E0007/T0312-ci";
 
 function baseRecord(overrides: Partial<CiMonitorRecord> = {}): CiMonitorRecord {
   return {

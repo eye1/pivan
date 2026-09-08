@@ -21,7 +21,7 @@ describe("selectionThunks — openTaskByPath", () => {
   it("returns early when workspace summary is missing", async () => {
     const store = createStore();
 
-    await store.dispatch(openTaskByPath({ taskPath: "/ws/epics/E0007/T112" }));
+    await store.dispatch(openTaskByPath({ taskPath: "/ws/epics/E0007/T0112" }));
 
     const state = store.getState() as RootState;
     expect(state.selection).toEqual({ epicId: null, taskPath: null, browsedPath: null });
@@ -34,7 +34,7 @@ describe("selectionThunks — openTaskByPath", () => {
         makePivanWorkspaceWithTasks(
           [
             makePivanTask({
-              id: "T112",
+              id: "T0112",
               slug: "coverage-expansion-tests",
               statusText: "In progress",
               progressText: "35%",
@@ -47,14 +47,14 @@ describe("selectionThunks — openTaskByPath", () => {
     );
 
     await store.dispatch(
-      openTaskByPath({ taskPath: "/ws/epics/E0007-repohub-gui/T112-coverage-expansion-tests" }),
+      openTaskByPath({ taskPath: "/ws/epics/E0007-repohub-gui/T0112-coverage-expansion-tests" }),
     );
 
     const state = store.getState() as RootState;
     expect(state.selection).toEqual({
       epicId: "E0007",
-      taskPath: "/ws/epics/E0007-repohub-gui/T112-coverage-expansion-tests",
-      browsedPath: "/ws/epics/E0007-repohub-gui/T112-coverage-expansion-tests",
+      taskPath: "/ws/epics/E0007-repohub-gui/T0112-coverage-expansion-tests",
+      browsedPath: "/ws/epics/E0007-repohub-gui/T0112-coverage-expansion-tests",
     });
   });
 

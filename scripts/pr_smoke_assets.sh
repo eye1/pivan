@@ -14,7 +14,7 @@ LABELS=()
 usage() {
   cat <<'USAGE'
 Usage:
-  scripts/pr_smoke_assets.sh --task T256 --label "General icon" --screenshot tmp/screenshots/icon.png [options]
+  scripts/pr_smoke_assets.sh --task T0256 --label "General icon" --screenshot tmp/screenshots/icon.png [options]
 
 Copies one or more reviewed smoke screenshots into:
   .github/pr-assets/<task-id>/<NN>-<safe-label>.<ext>
@@ -28,7 +28,7 @@ link is printed separately for pre-merge review convenience; raw.githubuserconte
 links are intentionally not emitted for private-repo evidence.
 
 Options:
-  --task <TNNN>         Pivan task ID used as the asset folder (required)
+  --task <TNNNN>        Pivan task ID used as the asset folder (required)
   --screenshot <path>   Screenshot file to copy; repeat for multiple images
   --label <text>        Label for the next --screenshot (optional; repeat before each image)
   --head <branch-or-sha> Source-branch file-link ref (default: current git branch)
@@ -138,8 +138,9 @@ done
 
 [ -n "$TASK_ID" ] || fail "--task is required"
 case "$TASK_ID" in
-  T[0-9][0-9][0-9]|T[0-9][0-9][0-9][0-9]) ;;
-  *) fail "--task must look like T099" ;;
+  T0000) fail "--task must be in T0001–T9999" ;;
+  T[0-9][0-9][0-9][0-9]) ;;
+  *) fail "--task requires a canonical four-digit ID, T0001–T9999" ;;
 esac
 [ ${#SCREENSHOTS[@]} -gt 0 ] || fail "at least one --screenshot is required"
 [ -z "$NEXT_LABEL" ] || fail "--label must be followed by --screenshot"

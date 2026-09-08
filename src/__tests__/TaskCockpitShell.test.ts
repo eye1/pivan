@@ -24,10 +24,10 @@ describe("Task Cockpit shell helpers", () => {
 
   it("preserves the artifact OpenTab shape used by cockpit markdown panes", () => {
     expect(
-      makeTaskArtifactTab("task-cockpit-plan", "/ws/T001/plan.md", "# Plan", "plan.md"),
+      makeTaskArtifactTab("task-cockpit-plan", "/ws/T0001/plan.md", "# Plan", "plan.md"),
     ).toMatchObject({
-      id: "task-cockpit-plan:/ws/T001/plan.md",
-      path: "/ws/T001/plan.md",
+      id: "task-cockpit-plan:/ws/T0001/plan.md",
+      path: "/ws/T0001/plan.md",
       name: "plan.md",
       content: "# Plan",
       savedContent: "# Plan",

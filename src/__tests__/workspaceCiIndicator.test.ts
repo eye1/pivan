@@ -95,7 +95,7 @@ describe("describeWorkspaceCiIndicator", () => {
           },
         ],
         error:
-          "ERROR: /workspace/epics/E0007/T001/tmp/smoke-workspace/epics/E0007/T999/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
+          "ERROR: /workspace/epics/E0007/T0001/tmp/smoke-workspace/epics/E0007/T0999/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
       }),
     );
 
@@ -122,7 +122,7 @@ describe("describeWorkspaceCiIndicator", () => {
           },
         ],
         error:
-          "WARN: /workspace/epics/E0007/T583/kanban.json: active-task-lock-warning: E0007/T583 owner=tester status=🟡 In progress lane=Implementation substate=Running runState=running",
+          "WARN: /workspace/epics/E0007/T0583/kanban.json: active-task-lock-warning: E0007/T0583 owner=tester status=🟡 In progress lane=Implementation substate=Running runState=running",
       }),
     );
 
@@ -236,7 +236,7 @@ describe("describeWorkspaceCiIndicator", () => {
         error: [
           "Harness validation exited with 1: ✅ INDEX.md audit clean",
           "✅ checklist audit clean",
-          "ERROR: epics/E0005-pivan/T123/checklist.md: Expecting ',' delimiter at line 14",
+          "ERROR: epics/E0005-pivan/T0123/checklist.md: Expecting ',' delimiter at line 14",
           "failed validation detail: task-state schema mismatch",
         ].join("\n"),
       }),
@@ -244,14 +244,14 @@ describe("describeWorkspaceCiIndicator", () => {
 
     expect(view.visible).toBe(true);
     expect(view.tooltip).toContain(
-      "Diagnostic: ERROR: epics/E0005-pivan/T123/checklist.md: Expecting ',' delimiter at line 14",
+      "Diagnostic: ERROR: epics/E0005-pivan/T0123/checklist.md: Expecting ',' delimiter at line 14",
     );
     expect(view.tooltip).toContain("Diagnostic detail: failed validation detail");
     expect(view.tooltip).not.toContain("Diagnostic: Harness validation exited with 1: ✅");
   });
 
   it("caps failure-first tooltip diagnostics and omits lower-ranked routine lines", () => {
-    const longFailure = `ERROR: epics/E0005-pivan/T123/kanban.json: ${"schema drift ".repeat(30)}missing repository metadata`;
+    const longFailure = `ERROR: epics/E0005-pivan/T0123/kanban.json: ${"schema drift ".repeat(30)}missing repository metadata`;
     const view = describeWorkspaceCiIndicator(
       record({
         state: "failed",
@@ -259,9 +259,9 @@ describe("describeWorkspaceCiIndicator", () => {
         error: [
           "✅ INDEX.md audit clean",
           longFailure,
-          "ERROR: epics/E0005-pivan/T123/checklist.md: progress mismatch",
-          "ERROR: epics/E0005-pivan/T123/trace.md: missing trace entry",
-          "ERROR: epics/E0005-pivan/T123/plan.md: invalid plan",
+          "ERROR: epics/E0005-pivan/T0123/checklist.md: progress mismatch",
+          "ERROR: epics/E0005-pivan/T0123/trace.md: missing trace entry",
+          "ERROR: epics/E0005-pivan/T0123/plan.md: invalid plan",
         ].join("\n"),
       }),
     );

@@ -578,7 +578,7 @@ def normalize_check_conclusion(value: Any) -> str:
 
 def task_identity_from_path(path: Path) -> tuple[str | None, str | None]:
     task_dir = path.parent if path.name == "kanban.json" else path
-    task_match = re.match(r"^(T\d{3,4})-", task_dir.name)
+    task_match = re.match(r"^(T(?!0000)[0-9]{4})-", task_dir.name)
     epic_match = re.match(r"^(E\d{4})-", task_dir.parent.name)
     return (epic_match.group(1) if epic_match else None, task_match.group(1) if task_match else None)
 
@@ -1260,7 +1260,7 @@ def resolve_scan_scope(root: Path, scope_values: list[str] | None) -> list[ScanS
         if not rel.parts or not re.match(r"^E\d{4}-", rel.parts[0]):
             raise ValueError(f"--scope path must name an epic/task under epics/: {resolved}")
         epic_dir = epics_dir / rel.parts[0]
-        task_id = rel.parts[1].split("-", 1)[0] if len(rel.parts) >= 2 and re.match(r"^T\d{3,4}-", rel.parts[1]) else None
+        task_id = rel.parts[1].split("-", 1)[0] if len(rel.parts) >= 2 and re.match(r"^T(?!0000)[0-9]{4}-", rel.parts[1]) else None
         if task_id is None:
             scoped[epic_dir] = None
             continue

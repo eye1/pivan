@@ -28,7 +28,7 @@ describe("resolveTabMarkdownMode", () => {
     expect(resolveTabMarkdownMode(tab("any"), {})).toBe("preview");
   });
 
-  it("returns DIFFERENT modes for two tabs with different entries — the property the T042-v2 bug violated", () => {
+  it("returns DIFFERENT modes for two tabs with different entries — the property the T0042-v2 bug violated", () => {
     // Regression-pin: the bug was using the active tab's mode for every tab in the render loop.
     // With this helper, each tab gets its own mode independent of the active tab.
     const modes: Record<string, MarkdownMode> = {
@@ -56,7 +56,7 @@ describe("pane render decisions", () => {
   });
 
   it("regression-pin: rendering decisions are PURE functions of mode — using a different mode for two tabs MUST produce different render plans", () => {
-    // This is the property the T042-v2 bug violated: with a shared markdownMode
+    // This is the property the T0042-v2 bug violated: with a shared markdownMode
     // value, every markdown tab would unmount its Editor when switching to a
     // tab in preview mode, because the GLOBAL flag flipped.
     //

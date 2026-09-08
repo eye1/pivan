@@ -5,14 +5,14 @@ import { makeKanbanMetadata } from "./factories";
 
 function gitStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {
-    repoRoot: "/ws/repos/_worktrees/repohub-gui/e0007-t145",
-    displayName: "repohub-gui / e0007-t145",
+    repoRoot: "/ws/repos/_worktrees/repohub-gui/e0007-t0145",
+    displayName: "repohub-gui / e0007-t0145",
     rootKind: "feature-worktree",
     rootKindLabel: "Feature worktree",
     repoName: "repohub-gui",
-    worktreeName: "e0007-t145",
-    branch: "e0007-t145",
-    upstream: "origin/e0007-t145",
+    worktreeName: "e0007-t0145",
+    branch: "e0007-t0145",
+    upstream: "origin/e0007-t0145",
     aheadBy: 1,
     behindBy: 0,
     files: [{ path: "/ws/file.ts", repoRelativePath: "file.ts", status: "M" }],
@@ -23,7 +23,7 @@ function gitStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
 const repository = {
   name: "repohub-gui",
   baseBranch: "main",
-  featureBranch: "e0007-t145",
+  featureBranch: "e0007-t0145",
   deployTarget: null,
   pullRequests: [
     {
@@ -31,7 +31,7 @@ const repository = {
       url: "https://github.com/example-org/repohub-gui/pull/5",
       state: "clean",
       ci: "green",
-      taskLink: "epics/E0007/T145-branch-pr/checklist.md",
+      taskLink: "epics/E0007/T0145-branch-pr/checklist.md",
     },
   ],
 };
@@ -48,7 +48,7 @@ describe("kanban branch/PR snapshots", () => {
     expect(snapshot.aheadBehindLabel).toBe("No upstream configured");
   });
 
-  it.each(["main", "E0007-T145", null])(
+  it.each(["main", "E0007-T0145", null])(
     "never substitutes contradictory actual branch %s",
     (branch) => {
       const snapshot = buildKanbanBranchPrSnapshot(metadata, [gitStatus({ branch, files: [] })]);
@@ -161,7 +161,7 @@ describe("kanban branch/PR snapshots", () => {
       stateLabel: "clean",
       ciLabel: "green",
     });
-    expect(snapshot.prTaskLinkLabel).toBe("epics/E0007/T145-branch-pr/checklist.md");
+    expect(snapshot.prTaskLinkLabel).toBe("epics/E0007/T0145-branch-pr/checklist.md");
     expect(snapshot.dirtyStateLabel).toBe("2 dirty files");
     expect(snapshot.targetConfidenceLabel).toContain("Matched recorded feature branch");
   });
@@ -174,7 +174,7 @@ describe("kanban branch/PR snapshots", () => {
           {
             name: "pivan-workspace",
             baseBranch: "main",
-            featureBranch: "task/t145",
+            featureBranch: "task/t0145",
             deployTarget: null,
             pullRequests: [
               {
@@ -182,7 +182,7 @@ describe("kanban branch/PR snapshots", () => {
                 url: "https://github.com/example-org/pivan-workspace/pull/120",
                 state: "open",
                 ci: "pending",
-                taskLink: "epics/E0007/T145/checklist.md",
+                taskLink: "epics/E0007/T0145/checklist.md",
               },
               {
                 number: 121,
@@ -199,7 +199,7 @@ describe("kanban branch/PR snapshots", () => {
     );
 
     expect(snapshot.repositoryRecords).toHaveLength(2);
-    expect(snapshot.repositoryRecords[1].featureBranch).toBe("task/t145");
+    expect(snapshot.repositoryRecords[1].featureBranch).toBe("task/t0145");
     expect(snapshot.repositoryRecords[1].pullRequests.map((pr) => pr.numberLabel)).toEqual([
       "#120",
       "#121",

@@ -27,13 +27,13 @@ function velocityWorkspace() {
         slug: "repohub-gui",
         tasks: [
           makeTaskSummary({
-            id: "T001",
+            id: "T0001",
             statusText: "✅ Done",
             createdDate: "2026-07-19T10:00:00Z",
             completedAt: "2026-07-20T10:00:00Z",
           }),
           makeTaskSummary({
-            id: "T002",
+            id: "T0002",
             statusText: "✅ Done",
             createdDate: "2026-07-20T09:00:00Z",
             completedAt: "2026-07-21T09:00:00Z",
@@ -45,7 +45,7 @@ function velocityWorkspace() {
         slug: "harness-improvements",
         tasks: [
           makeTaskSummary({
-            id: "T003",
+            id: "T0003",
             statusText: "✅ Done",
             createdDate: "2026-07-20T22:00:00Z",
             completedAt: "2026-07-21T10:00:00Z",

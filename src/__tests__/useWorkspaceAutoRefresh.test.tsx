@@ -82,7 +82,7 @@ describe("useWorkspaceAutoRefresh", () => {
 
     act(() => {
       store.dispatch(
-        selectionSlice.actions.taskOpened({ epicId: "E0007", taskPath: "/ws/epics/E0007/T417" }),
+        selectionSlice.actions.taskOpened({ epicId: "E0007", taskPath: "/ws/epics/E0007/T0417" }),
       );
       store.dispatch(
         workspaceSlice.actions.directoryExpandedStateSynced({

@@ -36,8 +36,8 @@ describe("getSessionFiles cockpit projection", () => {
     const harnessTurn = makeCockpitTurn({
       turnId: "turn-harness",
       files: {
-        "/workspace/epics/E0007-repohub-gui/T038-remaining-known-fixes-batch/checklist.md": {
-          path: "/workspace/epics/E0007-repohub-gui/T038-remaining-known-fixes-batch/checklist.md",
+        "/workspace/epics/E0007-repohub-gui/T0038-remaining-known-fixes-batch/checklist.md": {
+          path: "/workspace/epics/E0007-repohub-gui/T0038-remaining-known-fixes-batch/checklist.md",
           firstEditTs: 1000,
           lastEditTs: 1001,
           edits: [{ ts: 1001, before: "a", after: "b" }],
@@ -65,8 +65,8 @@ describe("getSessionFiles cockpit projection", () => {
     const sourceAliasTurn = makeCockpitTurn({
       turnId: "turn-source-alias",
       files: {
-        "/workspace/epics/E0005-pivan/T827/tmp/source-worktrees/pivan/epics/example/trace.md": {
-          path: "/workspace/epics/E0005-pivan/T827/tmp/source-worktrees/pivan/epics/example/trace.md",
+        "/workspace/epics/E0005-pivan/T0827/tmp/source-worktrees/pivan/epics/example/trace.md": {
+          path: "/workspace/epics/E0005-pivan/T0827/tmp/source-worktrees/pivan/epics/example/trace.md",
           firstEditTs: 1000,
           lastEditTs: 1001,
           edits: [{ ts: 1001, before: "a", after: "b" }],
@@ -75,7 +75,7 @@ describe("getSessionFiles cockpit projection", () => {
     });
 
     expect(getSessionFiles([sourceAliasTurn]).map((file) => file.path)).toEqual([
-      "/workspace/epics/E0005-pivan/T827/tmp/source-worktrees/pivan/epics/example/trace.md",
+      "/workspace/epics/E0005-pivan/T0827/tmp/source-worktrees/pivan/epics/example/trace.md",
     ]);
   });
 

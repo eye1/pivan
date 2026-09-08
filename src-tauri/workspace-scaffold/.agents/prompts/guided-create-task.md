@@ -17,7 +17,7 @@ Operator's rough idea:
 3. Read .agents/skills/rh-task/task-lifecycle.md for task creation workflow details before creating task files.
 4. For an existing target epic, read the selected epic epic.md (required). Do not read the full epic INDEX.md into context; the compact epic metadata above plus a bounded duplicate/overlap lookup is sufficient. Do not rely on this prompt as the full task catalog.
 5. Search/read relevant repo docs/code/task artifacts implied by the idea before proposing scope.
-6. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
+6. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
 7. If a new epic is requested, inspect README.md and run bounded grep/scans of existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
 8. If a new epic is requested, before drafting its goal, scope, responsibility, or workstream boundaries, explicitly read both .agents/skills/clean-code/SKILL.md and .agents/skills/delivery-engineering/SKILL.md with the read tool. Creating a task in an existing epic does not itself trigger either new-epic read.
 

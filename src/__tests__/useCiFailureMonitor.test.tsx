@@ -36,9 +36,9 @@ function workspaceWithTrackedPr(): WorkspaceSummary {
   return makePivanWorkspaceWithTasks(
     [
       makeKanbanTaskScenario({
-        id: "T312",
+        id: "T0312",
         slug: "ci-failure-monitoring",
-        path: "/ws/epics/E0007-repohub-gui/T312-ci",
+        path: "/ws/epics/E0007-repohub-gui/T0312-ci",
         progressText: "70%",
         progressPercent: 70,
         kanban: {
@@ -125,7 +125,7 @@ describe("useCiFailureMonitor", () => {
       workspaceRoot: "/ws",
       trackedPrTasks: [
         {
-          taskPath: "/ws/epics/E0007-repohub-gui/T312-ci",
+          taskPath: "/ws/epics/E0007-repohub-gui/T0312-ci",
           prRef: "https://github.com/acme/repo/pull/7",
           repoPath: "/ws/repos/repohub-gui",
         },
@@ -156,7 +156,7 @@ describe("useCiFailureMonitor", () => {
       workspaceRoot: "/ws",
       trackedPrTasks: [
         {
-          taskPath: "/ws/epics/E0007-repohub-gui/T312-ci",
+          taskPath: "/ws/epics/E0007-repohub-gui/T0312-ci",
           prRef: "https://github.com/acme/repo/pull/7",
           repoPath: "/ws/repos/repohub-gui",
         },

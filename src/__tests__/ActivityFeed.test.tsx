@@ -359,7 +359,7 @@ describe("ActivityFeed", () => {
   });
 
   it("keeps a recent session initial prompt expanded by default", () => {
-    const prompt = "You are the single Pivan Kanban task-run session.\n\nTask: T175";
+    const prompt = "You are the single Pivan Kanban task-run session.\n\nTask: T0175";
     const log: PiRpcActivityEntry[] = [
       {
         type: "initial-prompt",
@@ -380,11 +380,11 @@ describe("ActivityFeed", () => {
     expect(entry?.hasAttribute("open")).toBe(true);
     expect(container.textContent).toContain("Copy prompt");
     expect(container.textContent).toContain("Pivan Kanban task-run session");
-    expect(container.textContent).toContain("Task: T175");
+    expect(container.textContent).toContain("Task: T0175");
   });
 
   it("collapses the session initial prompt after later activity pushes it into backlog", () => {
-    const prompt = "You are the single Pivan Kanban task-run session.\n\nTask: T175";
+    const prompt = "You are the single Pivan Kanban task-run session.\n\nTask: T0175";
     const log: PiRpcActivityEntry[] = [
       {
         type: "initial-prompt",
@@ -418,7 +418,7 @@ describe("ActivityFeed", () => {
     fireEvent.click(entry!.querySelector("summary")!);
 
     expect(container.textContent).toContain("Copy prompt");
-    expect(container.textContent).toContain("Task: T175");
+    expect(container.textContent).toContain("Task: T0175");
   });
 
   it("keeps recent completed assistant messages open as markdown", () => {

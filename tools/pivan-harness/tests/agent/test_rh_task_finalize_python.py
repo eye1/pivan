@@ -92,7 +92,7 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
                           evidence="PR #12 merged; local CI/build validation passed; final smoke passed; Release notes: fragment added.")
     # Package/source runtime routing must not rely on legacy workspace scripts.
     shutil.rmtree(root / "scripts")
-    dependent = add_dependent_task(root, blockers=["E9999/T999 — prerequisite"])
+    dependent = add_dependent_task(root, blockers=["E9999/T0999 — prerequisite"])
     (dependent / ".lock").write_text('{"owner": "another-worker"}\n')
     pr = tmp_path / "merged pr.json"
     pr.write_text(json.dumps({
@@ -146,7 +146,7 @@ def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, fa
     if failure == "checklist":
         (task / "checklist.md").write_text("# invalid checklist\n")
     if failure == "dependent-sync":
-        add_dependent_task(root, blockers=["E9999/T999 — prerequisite"], malformed_index=True)
+        add_dependent_task(root, blockers=["E9999/T0999 — prerequisite"], malformed_index=True)
     before_lock = (task / ".lock").read_bytes()
     before_checklist = (task / "checklist.md").read_bytes()
     args = [] if failure == "authorization" else ["--close-authorized"]

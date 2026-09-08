@@ -51,7 +51,7 @@ def task_identity(kanban_path: Path) -> tuple[str, str, str, str]:
     epic_dir = task_dir.parent
     task_id = task_dir.name.split("-", 1)[0]
     epic_id = epic_dir.name.split("-", 1)[0]
-    if not task_id.startswith("T") or not epic_id.startswith("E"):
+    if not re.fullmatch(r"T(?!0000)[0-9]{4}", task_id) or not re.fullmatch(r"E[0-9]{4}", epic_id):
         raise SystemExit(f"could not derive epic/task identity from {kanban_path}")
     return epic_id, str(epic_dir), task_id, str(task_dir)
 

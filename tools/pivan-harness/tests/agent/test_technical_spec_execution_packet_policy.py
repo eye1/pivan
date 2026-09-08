@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression checks for T636 technical-spec execution-packet policy."""
+"""Regression checks for T0636 technical-spec execution-packet policy."""
 
 from pathlib import Path
 import unittest

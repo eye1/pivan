@@ -194,10 +194,10 @@ class TestDeriveTaskPath(unittest.TestCase):
     def test_derives_task_from_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             ws = os.path.join(tmp, "ws")
-            os.makedirs(os.path.join(ws, "epics", "E0007", "T001"))
+            os.makedirs(os.path.join(ws, "epics", "E0007", "T0001"))
             with open(os.path.join(ws, "AGENTS.md"), "w") as f:
                 f.write("# test")
-            lock_path = os.path.join(ws, "epics", "E0007", "T001", ".lock")
+            lock_path = os.path.join(ws, "epics", "E0007", "T0001", ".lock")
             _run(lock_path)
             self.assertTrue(os.path.exists(lock_path))
 
@@ -251,7 +251,7 @@ class TestFindWorkspaceRoot(unittest.TestCase):
             os.makedirs(os.path.join(ws, "epics"))
             with open(os.path.join(ws, "AGENTS.md"), "w") as f:
                 f.write("# test")
-            lock = os.path.join(ws, "epics", "E0001", "T001", ".lock")
+            lock = os.path.join(ws, "epics", "E0001", "T0001", ".lock")
             os.makedirs(os.path.dirname(lock))
             result = _find_workspace_root(lock)
             self.assertEqual(result, ws)
@@ -262,7 +262,7 @@ class TestFindWorkspaceRoot(unittest.TestCase):
             os.makedirs(os.path.join(ws, "epics"))
             with open(os.path.join(ws, "CLAUDE.md"), "w") as f:
                 f.write("# legacy")
-            lock = os.path.join(ws, "epics", "E0001", "T001", ".lock")
+            lock = os.path.join(ws, "epics", "E0001", "T0001", ".lock")
             os.makedirs(os.path.dirname(lock))
             result = _find_workspace_root(lock)
             self.assertIsNone(result)
@@ -270,7 +270,7 @@ class TestFindWorkspaceRoot(unittest.TestCase):
     def test_no_context_file_returns_none(self):
         with tempfile.TemporaryDirectory() as tmp:
             os.makedirs(os.path.join(tmp, "epics"))
-            lock = os.path.join(tmp, "epics", "E0001", "T001", ".lock")
+            lock = os.path.join(tmp, "epics", "E0001", "T0001", ".lock")
             os.makedirs(os.path.dirname(lock))
             result = _find_workspace_root(lock)
             self.assertIsNone(result)
@@ -287,8 +287,8 @@ class TestFindWorkspaceRoot(unittest.TestCase):
 
 class TestDeriveTaskPathInternal(unittest.TestCase):
     def test_from_lock(self):
-        result = _derive_task_path("/ws/epics/E0007/T024/.lock", "/ws")
-        self.assertEqual(result, "/ws/epics/E0007/T024")
+        result = _derive_task_path("/ws/epics/E0007/T0024/.lock", "/ws")
+        self.assertEqual(result, "/ws/epics/E0007/T0024")
 
     def test_too_shallow_returns_none(self):
         result = _derive_task_path("/ws/epics/E0007/.lock", "/ws")

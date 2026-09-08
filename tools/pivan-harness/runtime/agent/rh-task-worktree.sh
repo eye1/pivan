@@ -27,7 +27,7 @@ REPOSITORY_PATH_RESOLVER="$RUNTIME_ROOT/repository_paths.py"
 usage() {
   cat <<'USAGE'
 Usage:
-  pivan-harness task-worktree --repo <name> --task T228-some-task [options]
+  pivan-harness task-worktree --repo <name> --task T0228-some-task [options]
   pivan-harness task-worktree --repo-path /path/to/repo --branch feature/name [options]
   pivan-harness task-worktree --repo <name> --list-leftovers [options]
   pivan-harness task-worktree --repo <name> --delete-leftovers [options]
@@ -387,6 +387,11 @@ fi
 
 if [ -z "$BRANCH" ]; then
   [ -n "$TASK_INPUT" ] || fail "provide --task or --branch"
+  case "${TASK_INPUT##*/}" in
+    T0000|T0000-*) fail "task ID migration required: use T0001-T9999" ;;
+    T[0-9][0-9][0-9][0-9]|T[0-9][0-9][0-9][0-9]-*) ;;
+    T*|t[0-9]*) fail "task ID migration required: use T0001-T9999; preserved branch names belong in --branch" ;;
+  esac
   BRANCH=$(derive_branch "$TASK_INPUT")
 fi
 [ -n "$BRANCH" ] || fail "branch resolved to an empty value"

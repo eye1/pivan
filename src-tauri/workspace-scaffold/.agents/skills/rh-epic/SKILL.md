@@ -88,7 +88,7 @@ Use this when the user asks for at-a-glance status across active work.
    ```
 
    - `Epic` — `E000N short-name` (keep E-number, drop dash-slug prefix)
-   - `Task` — `TNNN slug`
+   - `Task` — `TNNNN slug`
    - `Progress` — progress bar from INDEX as-is
    - `Status` — status cell from INDEX as-is
 
@@ -97,7 +97,7 @@ Use this when the user asks for at-a-glance status across active work.
 
    ```text
    Locks held:
-     <owner> → E0002 / T007-workspace-commands (since 2026-04-15T16:41Z)
+     <owner> → E0002 / T0007-workspace-commands (since 2026-04-15T16:41Z)
    ```
 
 ## Epic status values

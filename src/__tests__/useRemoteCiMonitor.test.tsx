@@ -27,14 +27,14 @@ const activeRequest = {
   requestId: "req-1",
   epicId: "E0007",
   epicPath: "/ws/epics/E0007-repohub-gui",
-  taskId: "T777",
-  taskPath: "/ws/epics/E0007-repohub-gui/T777-remote-ci-monitor-hook-coverage",
+  taskId: "T0777",
+  taskPath: "/ws/epics/E0007-repohub-gui/T0777-remote-ci-monitor-hook-coverage",
   repository: { label: "repohub-gui", owner: "example-org", name: "repohub-gui" },
   kind: "feature",
   workflow: { name: "CI", path: ".github/workflows/ci.yaml", id: "ci" },
   requiredChecks: [],
   targetBranch: "main",
-  targetRef: "t777-remote-ci-monitor-hook-coverage",
+  targetRef: "t0777-remote-ci-monitor-hook-coverage",
   requiredSha: "abc123",
   pullRequest: { number: 777, url: "https://github.com/example-org/repohub-gui/pull/777" },
   registeredAt: "2026-08-13T13:00:00Z",
@@ -47,9 +47,9 @@ function workspaceWithActiveRequests(
 ): WorkspaceSummary {
   return makePivanWorkspaceWithTasks([
     makeKanbanTaskScenario({
-      id: "T777",
+      id: "T0777",
       slug: "remote-ci-monitor-hook-coverage",
-      path: "/ws/epics/E0007-repohub-gui/T777-remote-ci-monitor-hook-coverage",
+      path: "/ws/epics/E0007-repohub-gui/T0777-remote-ci-monitor-hook-coverage",
       kanban: {
         remoteCi: {
           activeRequests: requests,

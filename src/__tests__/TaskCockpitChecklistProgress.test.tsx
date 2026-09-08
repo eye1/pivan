@@ -29,7 +29,7 @@ vi.mock("../hooks/usePiSessionShell", () => ({
 }));
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
 
-const taskPath = "/ws/epics/E0007/T001-test";
+const taskPath = "/ws/epics/E0007/T0001-test";
 const phases = (checked: number, total = 12) =>
   `# Checklist\n## Phases\n### Phase 1 — Work\n${Array.from({ length: total }, (_, index) => `- [${index < checked ? "x" : " "}] Work ${index + 1}`).join("\n")}`;
 const badge = () =>
@@ -169,7 +169,7 @@ describe("Cockpit Checklist progress integration", () => {
     const { store, load } = setup();
     act(() => {
       load(1, taskPath, phases(7));
-      load(2, "/ws/T002", phases(0, 3));
+      load(2, "/ws/T0002", phases(0, 3));
     });
     expect(badge()?.textContent).toBe("7/12");
     act(() => {
@@ -182,9 +182,9 @@ describe("Cockpit Checklist progress integration", () => {
       store.dispatch(sessionCleared(2));
     });
     expect(badge()).toBeNull();
-    act(() => load(2, "/ws/T003", null));
+    act(() => load(2, "/ws/T0003", null));
     expect(badge()).toBeNull();
-    act(() => load(2, "/ws/T003", phases(1, 1)));
+    act(() => load(2, "/ws/T0003", phases(1, 1)));
     expect(badge()?.textContent).toBe("1/1");
     act(() => {
       store.dispatch(userLiveSessionChanged(1));

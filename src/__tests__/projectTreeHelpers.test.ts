@@ -91,7 +91,7 @@ describe("findTaskForPath", () => {
     const summary = makePivanWorkspaceWithTasks(
       [
         makePivanTask({
-          id: "T112",
+          id: "T0112",
           slug: "coverage-expansion-tests",
           statusText: "In progress",
           progressText: "5%",
@@ -102,7 +102,7 @@ describe("findTaskForPath", () => {
     );
 
     expect(
-      findTaskForPath(summary, "/ws/epics/E0007-repohub-gui/T112-coverage-expansion-tests"),
+      findTaskForPath(summary, "/ws/epics/E0007-repohub-gui/T0112-coverage-expansion-tests"),
     ).toEqual({
       epic: summary.epics[0],
       task: summary.epics[0]?.tasks[0],

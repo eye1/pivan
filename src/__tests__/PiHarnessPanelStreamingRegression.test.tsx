@@ -129,7 +129,7 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     );
     await flushPiEventSetup();
     const prefix =
-      "Created E0005/T857 — Prevent Python bytecode from widening local CI profiles. Checks: no bytecode follow";
+      "Created E0005/T0857 — Prevent Python bytecode from widening local CI profiles. Checks: no bytecode follow";
     const full = `${prefix}-on widening. Next: implementation.`;
     act(() => {
       handlers.text?.({ sessionId: "s1", delta: prefix });
@@ -234,8 +234,8 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
           sessions: [
             {
               id: "resume-1",
-              path: "/tmp/t554-resume.jsonl",
-              label: "T554 controlled resume",
+              path: "/tmp/t0554-resume.jsonl",
+              label: "T0554 controlled resume",
               timestamp: "2026-07-13T16:00:00Z",
             },
           ],
@@ -254,20 +254,20 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     expect(text?.delta).toBe("This repo is stable.");
     expect(initialRename).not.toHaveBeenCalled();
     expect(activeRename).toHaveBeenCalledWith("Fresh parent callback");
-    expect(screen.getByText("T554 controlled resume")).toBeInTheDocument();
+    expect(screen.getByText("T0554 controlled resume")).toBeInTheDocument();
 
     vi.mocked(piRpcLoadSessionActivity).mockResolvedValue({
-      sessionPath: "/tmp/t554-resume.jsonl",
+      sessionPath: "/tmp/t0554-resume.jsonl",
       entries: [],
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole("option", { name: /T554 controlled resume/ }));
+      fireEvent.click(screen.getByRole("option", { name: /T0554 controlled resume/ }));
     });
     expect(piRpcSendRaw).toHaveBeenCalledWith(
       "s1",
       JSON.stringify({
         type: "resume_session",
-        sessionPath: "/tmp/t554-resume.jsonl",
+        sessionPath: "/tmp/t0554-resume.jsonl",
       }),
     );
   });
@@ -291,7 +291,7 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     const questionnaire = `~~~json\n${JSON.stringify({
       type: "pivan-questionnaire",
       style: "confirmation",
-      title: "T554 stream integrity",
+      title: "T0554 stream integrity",
       confirmLabel: "Confirm stream integrity",
       confirmMessage: "Questionnaire answers: stream integrity confirmed",
       questions: [

@@ -29,7 +29,7 @@ vi.mock("../hooks/usePiSessionShell", () => ({
 }));
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
 
-const taskPath = "/ws/epics/E0007/T001-test";
+const taskPath = "/ws/epics/E0007/T0001-test";
 const finding = "### 2026-09-06 08:10 — Routed finding\n- Routed to: epic task";
 const badge = () =>
   screen.getByRole("button", { name: /Friction/ }).querySelector(".task-cockpit-tab-badge");
@@ -118,7 +118,7 @@ describe("Cockpit Friction counter integration", () => {
     const { store, load } = setup();
     act(() => {
       load(1, taskPath, finding);
-      load(2, "/ws/T002", `${finding}\n${finding}`);
+      load(2, "/ws/T0002", `${finding}\n${finding}`);
     });
     expect(badge()?.textContent).toBe("1");
     act(() => {
@@ -131,7 +131,7 @@ describe("Cockpit Friction counter integration", () => {
     expect(badge()?.textContent).toBe("2");
     act(() => {
       store.dispatch(sessionCleared(2));
-      load(2, "/ws/T003", null);
+      load(2, "/ws/T0003", null);
     });
     expect(badge()).toBeNull();
     act(() => {

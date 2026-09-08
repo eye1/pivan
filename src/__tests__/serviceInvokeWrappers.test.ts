@@ -312,7 +312,7 @@ describe("service invoke wrappers", () => {
 
     await expect(piRpcStartSession("sid-1", "hello")).resolves.toBe(3);
     await expect(
-      piRpcBuildKanbanSessionPath("/ws/epics/E0007-demo/T001-demo", "workflow-1", 2),
+      piRpcBuildKanbanSessionPath("/ws/epics/E0007-demo/T0001-demo", "workflow-1", 2),
     ).resolves.toBe("/sessions/kanban.jsonl");
     await expect(piRpcGetAvailableModelsSnapshot()).resolves.toEqual({
       models: [{ provider: "openai", id: "gpt-5" }],
@@ -351,7 +351,7 @@ describe("service invoke wrappers", () => {
       sessionContext: null,
     });
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "pi_rpc_build_kanban_session_path", {
-      taskPath: "/ws/epics/E0007-demo/T001-demo",
+      taskPath: "/ws/epics/E0007-demo/T0001-demo",
       runId: "workflow-1",
       attempt: 2,
     });
@@ -388,7 +388,7 @@ describe("service invoke wrappers", () => {
 
     await expect(
       piRpcUpdateSessionShellContext("sid-1", {
-        taskPath: "/ws/epics/E0007-demo/T001-demo",
+        taskPath: "/ws/epics/E0007-demo/T0001-demo",
         epicId: "E0007",
       }),
     ).resolves.toBeUndefined();
@@ -396,7 +396,7 @@ describe("service invoke wrappers", () => {
     expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_update_session_shell_context", {
       sessionId: "sid-1",
       sessionContext: {
-        taskPath: "/ws/epics/E0007-demo/T001-demo",
+        taskPath: "/ws/epics/E0007-demo/T0001-demo",
         epicId: "E0007",
       },
     });

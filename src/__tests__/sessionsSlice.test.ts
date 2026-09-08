@@ -22,7 +22,7 @@ function reduce(
 
 // Helper to seed a session with diff selection + task path
 function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
-  let s = reduce(state, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T001" }));
+  let s = reduce(state, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T0001" }));
   s = reduce(s, cockpitDiffSelected({ sessionId: sid, selection: { path: "/a.ts" } }));
   return s;
 }
@@ -31,8 +31,8 @@ function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
 
 describe("sessionsSlice — task remembered", () => {
   it("sets task path", () => {
-    const s = reduce(emptyState, taskRemembered({ sessionId: 1, taskPath: "/epics/E0001/T001" }));
-    expect(s.byId[1].taskPath).toBe("/epics/E0001/T001");
+    const s = reduce(emptyState, taskRemembered({ sessionId: 1, taskPath: "/epics/E0001/T0001" }));
+    expect(s.byId[1].taskPath).toBe("/epics/E0001/T0001");
   });
 
   it("clears task path", () => {
@@ -80,7 +80,7 @@ describe("sessionsSlice — session cleared", () => {
       cockpitTechSpecPath: null,
       cockpitTechSpecContent: null,
     });
-    expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
+    expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T0001");
   });
 });
 
@@ -116,7 +116,7 @@ describe("sessionsSlice — session removed", () => {
     s = reduce(s, sessionRemoved(1));
 
     expect(s.byId[1]).toBeUndefined();
-    expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
+    expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T0001");
   });
 });
 
@@ -161,7 +161,7 @@ describe("sessionsSlice — multi-session isolation", () => {
     s = reduce(s, taskRemembered({ sessionId: 1, taskPath: null }));
 
     expect(s.byId[1].taskPath).toBeNull();
-    expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
+    expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T0001");
     expect(s.byId[2].cockpitDiffSelection).toEqual({ path: "/a.ts" });
   });
 });

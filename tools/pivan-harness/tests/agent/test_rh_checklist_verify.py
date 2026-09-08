@@ -21,7 +21,7 @@ def _verify(content: str) -> tuple[int, str, str]:
         return result.returncode, result.stdout, result.stderr
 
 
-VALID = """# Task T001 — Test Task
+VALID = """# Task T0001 — Test Task
 ← [E0007-repohub-gui](../INDEX.md)
 → [plan](plan.md) · [trace](trace.md)
 
@@ -116,7 +116,7 @@ def test_done_task_accepts_100_progress():
 
 
 def test_missing_h1():
-    content = VALID.replace("# Task T001 — Test Task", "# Wrong Title")
+    content = VALID.replace("# Task T0001 — Test Task", "# Wrong Title")
     exit_code, stdout, stderr = _verify(content)
     assert exit_code == 1
     assert "R1" in stderr
@@ -310,7 +310,7 @@ def test_non_checkbox_in_phase():
 def test_accepts_task_level_blocked_by_line_under_status():
     content = VALID.replace(
         "## Status: 🟡 In progress\n",
-        "## Status: 🔴 Blocked\nBlocked by: E0012/T001 — waiting for source archive access\n",
+        "## Status: 🔴 Blocked\nBlocked by: E0012/T0001 — waiting for source archive access\n",
     )
     exit_code, stdout, stderr = _verify(content)
     assert exit_code == 0, f"stderr: {stderr}"
@@ -319,7 +319,7 @@ def test_accepts_task_level_blocked_by_line_under_status():
 def test_accepts_phase_level_blocked_by_line_before_checkboxes():
     content = VALID.replace(
         "### Phase 2 — Build\n- [ ] Write code",
-        "### Phase 2 — Build\nBlocked by: E0012/T001 — waiting for source archive access\n- [ ] Write code",
+        "### Phase 2 — Build\nBlocked by: E0012/T0001 — waiting for source archive access\n- [ ] Write code",
     )
     exit_code, stdout, stderr = _verify(content)
     assert exit_code == 0, f"stderr: {stderr}"
@@ -328,7 +328,7 @@ def test_accepts_phase_level_blocked_by_line_before_checkboxes():
 def test_rejects_phase_level_blocked_by_line_after_checkboxes():
     content = VALID.replace(
         "- [ ] Write code\n- [ ] Add tests",
-        "- [ ] Write code\nBlocked by: E0012/T001 — waiting for source archive access\n- [ ] Add tests",
+        "- [ ] Write code\nBlocked by: E0012/T0001 — waiting for source archive access\n- [ ] Add tests",
     )
     exit_code, stdout, stderr = _verify(content)
     assert exit_code == 1

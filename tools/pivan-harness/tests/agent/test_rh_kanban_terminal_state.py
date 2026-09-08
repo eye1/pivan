@@ -34,7 +34,7 @@ KANBAN_TEMPLATE = """{{
 }}
 """
 
-CHECKLIST_TEMPLATE = """# Task T999 — Fixture
+CHECKLIST_TEMPLATE = """# Task T0999 — Fixture
 
 ## Status: {status}
 
@@ -68,7 +68,7 @@ def make_task(
     remote_ci=None,
     transitions=None,
 ) -> Path:
-    v1 = root / "T999-fixture"
+    v1 = root / "T0999-fixture"
     v1.mkdir(parents=True)
     (v1 / "kanban.json").write_text(
         json.dumps(
@@ -141,7 +141,7 @@ def stale_t727_pr(*, state="MERGED", run_id=31367651782, branch="feature", head_
 def run_history(
     *,
     run_id=31367651782,
-    task_id="T999",
+    task_id="T0999",
     epic_id="E0007",
     owner="example-org",
     repo="repohub-gui",
@@ -165,7 +165,7 @@ def run_history(
     return item
 
 
-def t727_remote_ci(history):
+def t0727_remote_ci(history):
     return {"activeRequests": [], "runHistory": history}
 
 
@@ -277,7 +277,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 self.assertEqual(mod.verify(task / "kanban.json", task / "checklist.md", [pr]).outcome, "failed")
 
     def test_benign_assertions_preserve_remote_history_and_request_failures(self):
-        for remote_ci in [t727_remote_ci([run_history(conclusion="failure")]),
+        for remote_ci in [t0727_remote_ci([run_history(conclusion="failure")]),
                           {"activeRequests": [{"state": "failed"}], "runHistory": []}]:
             with self.subTest(remote_ci=remote_ci), tempfile.TemporaryDirectory() as tmp:
                 task = make_task(Path(tmp) / "epics" / "E0007-repohub-gui", lane="Review/PR",
@@ -359,7 +359,7 @@ class TestKanbanTerminalState(unittest.TestCase):
             lane="Review/PR",
             substate="Done evidence pending",
             run_state="succeeded",
-            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
             last_outcome="All LLM-owned lifecycle evidence is recorded; close through pivan-harness task-finalize.",
         )
         self.assertEqual(result.outcome, "close-eligible")
@@ -456,11 +456,11 @@ class TestKanbanTerminalState(unittest.TestCase):
             }],
             remote_ci={
                 "activeRequests": [{
-                    "requestId": "E0007-T999-repohub-gui-feature-abc123",
+                    "requestId": "E0007-T0999-repohub-gui-feature-abc123",
                     "epicId": "E0007",
                     "epicPath": "epics/E0007-repohub-gui",
-                    "taskId": "T999",
-                    "taskPath": "epics/E0007-repohub-gui/T999-fixture",
+                    "taskId": "T0999",
+                    "taskPath": "epics/E0007-repohub-gui/T0999-fixture",
                     "repository": {"label": "repohub-gui", "owner": "example-org", "name": "repohub-gui"},
                     "kind": "feature",
                     "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
@@ -540,7 +540,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     merged=True,
                     body="""## Smoke evidence
 
-- Screenshot captured: `/tmp/screenshots/T999-smoke.png`
+- Screenshot captured: `/tmp/screenshots/T0999-smoke.png`
 - Screenshot upload/link skipped: no upload target is available from this environment.
 """,
                 )
@@ -566,8 +566,8 @@ class TestKanbanTerminalState(unittest.TestCase):
                     merged=True,
                     body="""## Smoke evidence
 
-![Smoke screenshot](https://raw.githubusercontent.com/OWNER/repohub-gui/e0007-t999/.github/pr-assets/T999/01-smoke.png)
-- Local capture: `/tmp/screenshots/T999-smoke.png`
+![Smoke screenshot](https://raw.githubusercontent.com/OWNER/repohub-gui/e0007-t0999/.github/pr-assets/T0999/01-smoke.png)
+- Local capture: `/tmp/screenshots/T0999-smoke.png`
 """,
                 )
             ]
@@ -592,7 +592,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     merged=True,
                     body="""## Smoke evidence
 
-- Screenshot: `/tmp/screenshots/T999-smoke.png`
+- Screenshot: `/tmp/screenshots/T0999-smoke.png`
 - Fallback: `scripts/pr_smoke_assets.sh` helper failed with `screenshot not found`; artifact path retained for operator inspection.
 """,
                 )
@@ -626,15 +626,15 @@ class TestKanbanTerminalState(unittest.TestCase):
                 lane="Review/PR",
                 substate="Done evidence pending",
                 run_state="succeeded",
-                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added; remote CI pending as registered asynchronous hygiene.",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added; remote CI pending as registered asynchronous hygiene.",
                 last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
                 remote_ci={
                     "activeRequests": [{
-                        "requestId": "E0007-T999-repohub-gui-feature-abc123",
+                        "requestId": "E0007-T0999-repohub-gui-feature-abc123",
                         "epicId": "E0007",
                         "epicPath": "epics/E0007-repohub-gui",
-                        "taskId": "T999",
-                        "taskPath": "epics/E0007-repohub-gui/T999-fixture",
+                        "taskId": "T0999",
+                        "taskPath": "epics/E0007-repohub-gui/T0999-fixture",
                         "repository": {"label": "repohub-gui", "owner": "example-org", "name": "repohub-gui"},
                         "kind": "feature",
                         "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
@@ -664,7 +664,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 lane="Review/PR",
                 substate="Done evidence pending",
                 run_state="succeeded",
-                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
                 last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
                 repositories=[{
                     "name": "repohub-gui",
@@ -684,7 +684,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     "at": "2026-08-11T13:39:07+02:00",
                     "fromLane": "Coding",
                     "toLane": "Review/PR",
-                    "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E0007-T999-example-org-repohub-gui-feature-abc123.",
+                    "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E0007-T0999-example-org-repohub-gui-feature-abc123.",
                 }],
             )
             pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["Rust Tests"], head_ref_name="feature", url="https://github.com/example-org/repohub-gui/pull/12")]
@@ -706,7 +706,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 repositories=[{
                     "name": "pivan",
                     "baseBranch": "main",
-                    "featureBranch": "t816-pi-rpc-default-error-propagation",
+                    "featureBranch": "t0816-pi-rpc-default-error-propagation",
                     "deployTarget": None,
                     "pullRequests": [{
                         "number": 13,
@@ -729,7 +729,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 state="CLOSED",
                 merged=True,
                 checks_pending=["Lint / Format / TS Build", "Rust Build"],
-                head_ref_name="t816-pi-rpc-default-error-propagation",
+                head_ref_name="t0816-pi-rpc-default-error-propagation",
                 url="https://github.com/eye1/pivan/pull/13",
             )]
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
@@ -750,14 +750,14 @@ class TestKanbanTerminalState(unittest.TestCase):
                 repositories=[{
                     "name": "not-another-bible-app",
                     "baseBranch": "main",
-                    "featureBranch": "t035-show-reader-note-source-names",
+                    "featureBranch": "t0035-show-reader-note-source-names",
                     "deployTarget": "none",
                     "pullRequests": [{
                         "number": 15,
                         "url": "https://github.com/eye1/not-another-bible-app/pull/15",
                         "state": "merged",
                         "ci": "pending",
-                        "taskLink": "T999",
+                        "taskLink": "T0999",
                     }],
                 }],
                 remote_ci={"activeRequests": [], "runHistory": []},
@@ -765,7 +765,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     "at": "2026-08-20T16:03:12+02:00",
                     "fromLane": "Coding",
                     "toLane": "Review/PR",
-                    "reason": "Private PR #15 opened at https://github.com/eye1/not-another-bible-app/pull/15; head b8b140f; npm run validate passed locally; feature remote CI request E0008-T999-eye1-not-another-bible-app-feature-07aeb3ce3872fcac registered.",
+                    "reason": "Private PR #15 opened at https://github.com/eye1/not-another-bible-app/pull/15; head b8b140f; npm run validate passed locally; feature remote CI request E0008-T0999-eye1-not-another-bible-app-feature-07aeb3ce3872fcac registered.",
                 }],
             )
             pr = [mod.PrState(
@@ -774,7 +774,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 merged=True,
                 checks_pending=["validate"],
                 pending_check_runs=[mod.CheckRunRef(name="validate", run_id="32377808675")],
-                head_ref_name="t035-show-reader-note-source-names",
+                head_ref_name="t0035-show-reader-note-source-names",
                 head_ref_oid="b8b140f2c90a419f2d703b665beaace7cc7ad6db",
                 url="https://github.com/eye1/not-another-bible-app/pull/15",
             )]
@@ -796,7 +796,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 repositories=[{
                     "name": "pivan",
                     "baseBranch": "main",
-                    "featureBranch": "t816-pi-rpc-default-error-propagation",
+                    "featureBranch": "t0816-pi-rpc-default-error-propagation",
                     "deployTarget": None,
                     "pullRequests": [{
                         "number": 13,
@@ -819,7 +819,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 state="CLOSED",
                 merged=True,
                 checks_pending=["Rust Build"],
-                head_ref_name="t816-pi-rpc-default-error-propagation",
+                head_ref_name="t0816-pi-rpc-default-error-propagation",
                 url="https://github.com/eye1/pivan/pull/13",
             )]
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
@@ -835,7 +835,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 lane="Review/PR",
                 substate="Done evidence pending",
                 run_state="succeeded",
-                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
                 last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
                 repositories=[{
                     "name": "repohub-gui",
@@ -849,7 +849,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     "at": "2026-08-11T13:39:07+02:00",
                     "fromLane": "Coding",
                     "toLane": "Review/PR",
-                    "reason": "PR #12 opened for branch other-feature; task-pr registered feature remote CI request E0007-T998-example-org-repohub-gui-feature-abc123.",
+                    "reason": "PR #12 opened for branch other-feature; task-pr registered feature remote CI request E0007-T0998-example-org-repohub-gui-feature-abc123.",
                 }],
             )
             pr = [mod.PrState(number="12", state="CLOSED", merged=True, checks_pending=["Rust Tests"], head_ref_name="feature", url="https://github.com/example-org/repohub-gui/pull/12")]
@@ -866,10 +866,10 @@ class TestKanbanTerminalState(unittest.TestCase):
                 lane="Review/PR",
                 substate="Done evidence pending",
                 run_state="succeeded",
-                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
                 last_outcome="Local ci:local-full passed; release-note decision recorded; remote CI active request observed as pending.",
                 repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
-                remote_ci=t727_remote_ci([run_history(status="in_progress", conclusion="")]),
+                remote_ci=t0727_remote_ci([run_history(status="in_progress", conclusion="")]),
             )
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr()])
         self.assertEqual(result.outcome, "close-eligible")
@@ -878,7 +878,7 @@ class TestKanbanTerminalState(unittest.TestCase):
     def test_local_ci_sufficient_repository_pr_async_metadata_is_terminal_provenance(self):
         with tempfile.TemporaryDirectory() as tmp:
             task_root = Path(tmp) / "epics" / "E0007-repohub-gui"
-            task_link = str(task_root / "T999-fixture" / "checklist.md")
+            task_link = str(task_root / "T0999-fixture" / "checklist.md")
             v1 = make_task(
                 task_root,
                 checklist_status="🟡 In progress",
@@ -890,7 +890,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 repositories=[{
                     "name": "repohub-gui",
                     "baseBranch": "main",
-                    "featureBranch": "t757-harden-rust-workspace-root-test-isolation",
+                    "featureBranch": "t0757-harden-rust-workspace-root-test-isolation",
                     "deployTarget": None,
                     "pullRequests": [{
                         "number": 641,
@@ -907,7 +907,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 state="CLOSED",
                 merged=True,
                 checks_pending=["Rust Clippy", "Rust Build", "Rust Tests"],
-                head_ref_name="t757-harden-rust-workspace-root-test-isolation",
+                head_ref_name="t0757-harden-rust-workspace-root-test-isolation",
                 url="https://github.com/example-org/repohub-gui/pull/641",
             )]
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
@@ -928,7 +928,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 repositories=[{
                     "name": "repohub-gui",
                     "baseBranch": "main",
-                    "featureBranch": "t757-harden-rust-workspace-root-test-isolation",
+                    "featureBranch": "t0757-harden-rust-workspace-root-test-isolation",
                     "deployTarget": None,
                     "pullRequests": [{
                         "number": 641,
@@ -945,7 +945,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 state="CLOSED",
                 merged=True,
                 checks_pending=["Rust Tests"],
-                head_ref_name="t757-harden-rust-workspace-root-test-isolation",
+                head_ref_name="t0757-harden-rust-workspace-root-test-isolation",
                 url="https://github.com/example-org/repohub-gui/pull/641",
             )]
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
@@ -966,7 +966,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 repositories=[{
                     "name": "repohub-gui",
                     "baseBranch": "main",
-                    "featureBranch": "t757-harden-rust-workspace-root-test-isolation",
+                    "featureBranch": "t0757-harden-rust-workspace-root-test-isolation",
                     "deployTarget": None,
                     "pullRequests": [{
                         "number": 641,
@@ -983,7 +983,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 state="CLOSED",
                 merged=True,
                 checks_pending=["Rust Tests"],
-                head_ref_name="t757-harden-rust-workspace-root-test-isolation",
+                head_ref_name="t0757-harden-rust-workspace-root-test-isolation",
                 url="https://github.com/example-org/repohub-gui/pull/641",
             )]
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
@@ -1161,7 +1161,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 lane="Review/PR",
                 substate="Done evidence pending",
                 run_state="succeeded",
-                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+                evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
                 last_outcome="Local ci:local-full passed; release-note decision recorded; remote CI active request completed successfully.",
                 repositories=[{
                     "name": "repohub-gui",
@@ -1176,7 +1176,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                         "taskLink": "present",
                     }],
                 }],
-                remote_ci=t727_remote_ci([run_history()]),
+                remote_ci=t0727_remote_ci([run_history()]),
             )
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr()])
         self.assertEqual(result.outcome, "close-eligible")
@@ -1194,7 +1194,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
                 last_outcome="Local ci:local-full passed; release-note decision recorded.",
                 repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
-                remote_ci=t727_remote_ci([run_history(run_id=999999)]),
+                remote_ci=t0727_remote_ci([run_history(run_id=999999)]),
             )
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr()])
         self.assertEqual(result.outcome, "needs-operator")
@@ -1202,7 +1202,7 @@ class TestKanbanTerminalState(unittest.TestCase):
 
     def test_successful_remote_history_requires_task_branch_and_repository_provenance(self):
         cases = [
-            run_history(task_id="T998"),
+            run_history(task_id="T0998"),
             run_history(branch="other-feature"),
             run_history(repo="other-repo"),
         ]
@@ -1219,7 +1219,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                         evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
                         last_outcome="Local ci:local-full passed; release-note decision recorded.",
                         repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
-                        remote_ci=t727_remote_ci([history]),
+                        remote_ci=t0727_remote_ci([history]),
                     )
                     result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr()])
                 self.assertEqual(result.outcome, "needs-operator")
@@ -1237,7 +1237,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
                 last_outcome="Local ci:local-full passed; release-note decision recorded.",
                 repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
-                remote_ci=t727_remote_ci([run_history(run_id=31367651782)]),
+                remote_ci=t0727_remote_ci([run_history(run_id=31367651782)]),
             )
             pr = stale_t727_pr()
             pr.pending_check_runs[1] = mod.CheckRunRef(name=pr.pending_check_runs[1].name, run_id="31367651783")
@@ -1257,7 +1257,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
                 last_outcome="Local ci:local-full passed; release-note decision recorded.",
                 repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
-                remote_ci=t727_remote_ci([run_history(conclusion="failure")]),
+                remote_ci=t0727_remote_ci([run_history(conclusion="failure")]),
             )
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr()])
         self.assertEqual(result.outcome, "failed")
@@ -1275,7 +1275,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
                 last_outcome="Local ci:local-full passed; release-note decision recorded.",
                 repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
-                remote_ci=t727_remote_ci([run_history()]),
+                remote_ci=t0727_remote_ci([run_history()]),
             )
             kanban = json.loads((v1 / "kanban.json").read_text())
             kanban["stopConditions"] = ["hosted-ci"]
@@ -1296,7 +1296,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 evidence="PR #12 open; local CI/build validation passed; final canonical smoke passed; Release notes: fragment added.",
                 last_outcome="Local ci:local-full passed; release-note decision recorded.",
                 repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}],
-                remote_ci=t727_remote_ci([run_history()]),
+                remote_ci=t0727_remote_ci([run_history()]),
             )
             result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [stale_t727_pr(state="OPEN")])
         self.assertEqual(result.outcome, "needs-operator")
@@ -1442,7 +1442,7 @@ class TestKanbanTerminalState(unittest.TestCase):
     def test_scan_open_tasks_skips_closed_legacy_failures(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            open_v1 = root / "epics" / "E0001-fixture" / "T001-open"
+            open_v1 = root / "epics" / "E0001-fixture" / "T0001-open"
             open_v1.mkdir(parents=True)
             (open_v1 / "kanban.json").write_text(
                 KANBAN_TEMPLATE.format(
@@ -1462,7 +1462,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                     whats_left="- Continue.",
                 )
             )
-            done_v1 = root / "epics" / "E0001-fixture" / "T002-done-legacy"
+            done_v1 = root / "epics" / "E0001-fixture" / "T0002-done-legacy"
             done_v1.mkdir(parents=True)
             (done_v1 / "kanban.json").write_text(
                 KANBAN_TEMPLATE.format(
@@ -1490,7 +1490,7 @@ class TestKanbanTerminalState(unittest.TestCase):
     def test_scan_open_tasks_fails_done_lane_with_open_checklist(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            v1 = root / "epics" / "E0001-fixture" / "T001-open-done-lane"
+            v1 = root / "epics" / "E0001-fixture" / "T0001-open-done-lane"
             v1.mkdir(parents=True)
             (v1 / "kanban.json").write_text(
                 KANBAN_TEMPLATE.format(
@@ -1522,7 +1522,7 @@ class TestKanbanTerminalState(unittest.TestCase):
     def test_scan_open_tasks_fails_open_inconsistent_task(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            v1 = root / "epics" / "E0001-fixture" / "T001-open"
+            v1 = root / "epics" / "E0001-fixture" / "T0001-open"
             v1.mkdir(parents=True)
             (v1 / "kanban.json").write_text(
                 KANBAN_TEMPLATE.format(
@@ -1554,7 +1554,7 @@ class TestKanbanTerminalState(unittest.TestCase):
     def test_scan_open_tasks_allows_truthful_needs_operator(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            v1 = root / "epics" / "E0001-fixture" / "T001-open"
+            v1 = root / "epics" / "E0001-fixture" / "T0001-open"
             v1.mkdir(parents=True)
             (v1 / "kanban.json").write_text(
                 KANBAN_TEMPLATE.format(
@@ -1582,8 +1582,8 @@ class TestKanbanTerminalState(unittest.TestCase):
     def test_scan_open_tasks_scope_ignores_unrelated_inconsistent_task(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            good_v1 = root / "epics" / "E0001-fixture" / "T001-good"
-            bad_v1 = root / "epics" / "E0012-unrelated" / "T004-bad"
+            good_v1 = root / "epics" / "E0001-fixture" / "T0001-good"
+            bad_v1 = root / "epics" / "E0012-unrelated" / "T0004-bad"
             for v1, lane, substate, run_state, evidence, last_outcome in [
                 (good_v1, "Coding", "Running", "running", "Working.", "Working."),
                 (bad_v1, "Coding", "PR open", "needs-operator", "PR #12 is open.", "PR #12 open."),

@@ -223,7 +223,7 @@ def release_notes_index(root: pathlib.Path, current_app_version: str) -> str:
             "Use the most specific heading that applies (`Added`, `Changed`, `Fixed`, `Removed`, `Security`, or `Internal`). Keep each bullet concise and operator-facing first:",
             "",
             "```markdown",
-            "- T123 / PR #45 — Operator-facing summary.",
+            "- T0123 / PR #45 — Operator-facing summary.",
             "  - Technical: implementation detail useful to maintainers, if relevant.",
             "  - Risk/Migration: required operator action, compatibility concern, or rollback note, if relevant.",
             "```",
@@ -317,6 +317,8 @@ Prerequisite setup logs to `/var/log/pivan-prerequisites.log`. GitHub auth, SSH 
 
 
 def command_cut(args: argparse.Namespace) -> int:
+    if not re.fullmatch(r"T(?!0000)[0-9]{4}", args.task):
+        raise ReleaseError("release --task requires a canonical ID, T0001-T9999")
     root = repo_root()
     run([sys.executable, "scripts/collect_release_note_fragments.py", "--check"], cwd=root)
     fragments = read_fragments(root)
@@ -693,7 +695,7 @@ def command_self_test(_: argparse.Namespace) -> int:
         (frag_dir / "T999-example.md").write_text(
             "---\ntask: T999\npr: pending\ncategory: Fixed\nrelease_note_required: true\n---\n- T999 — Fixed an example.\n"
         )
-        consumed = promote_release_notes(root, "0.1.1", "T998", "2026-01-02")
+        consumed = promote_release_notes(root, "0.1.1", "T0998", "2026-01-02")
         assert consumed == 1
         text = (root / "RELEASE_NOTES.md").read_text()
         assert "**Current app version:** 0.1.1" in text
@@ -702,7 +704,7 @@ def command_self_test(_: argparse.Namespace) -> int:
         archive = release_file_path(root, "0.1.1").read_text()
         assert "## 0.1.1 — 2026-01-02" in archive
         assert "T999 — Fixed an example" in archive
-        assert "T998 — Cut Pivan `0.1.1`" in archive
+        assert "T0998 — Cut Pivan `0.1.1`" in archive
         assert not list(frag_dir.glob("*.md"))
         body = release_body(root, "0.1.1", "Install.Pivan_0.1.1_aarch64.pkg", "abc123", "- App signed.\n- Installer signed.\n- Not notarized.")
         assert "sha256: abc123" in body
@@ -740,7 +742,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     cut = sub.add_parser("cut", help="Apply version metadata and release-note promotion")
     cut.add_argument("--version", required=True)
-    cut.add_argument("--task", required=True, help="Release task ID, e.g. T366")
+    cut.add_argument("--task", required=True, help="Release task ID, e.g. T0366")
     cut.add_argument("--date", default=date.today().isoformat())
     cut.add_argument("--execute", action="store_true", help="Actually modify files")
     cut.set_defaults(func=command_cut)

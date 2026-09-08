@@ -155,7 +155,7 @@ describe("Sidebar", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 42,
         rpcSessionId: "kanban-task-workflow-20260620-224042",
-        label: "T353 sidebar-pi-sessions-open-cockpit-session",
+        label: "T0353 sidebar-pi-sessions-open-cockpit-session",
       }),
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(42));

@@ -12,7 +12,7 @@ function renderStartDialog(opts?: {
 }) {
   const onCancel = vi.fn();
   const onStart = vi.fn();
-  const task = makeTaskSummary({ id: "T001", slug: "test-task" });
+  const task = makeTaskSummary({ id: "T0001", slug: "test-task" });
   const renderResult = renderWithProviders(
     <StartTaskConfirmationDialog
       task={task}
@@ -145,7 +145,7 @@ describe("KanbanStartTaskDialog — submitted gate values", () => {
   });
 
   it("submit button is disabled while saving", () => {
-    const task = makeTaskSummary({ id: "T001", slug: "test-task" });
+    const task = makeTaskSummary({ id: "T0001", slug: "test-task" });
     renderWithProviders(
       <StartTaskConfirmationDialog
         task={task}

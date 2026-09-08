@@ -39,7 +39,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_exempt_only_is_not_applicable(self):
         result = self.assert_decision(
-            ["docs/agent-task-workflow.md", "release-notes/unreleased/T719-example.md", ".github/pr-assets/T719/smoke.png"],
+            ["docs/agent-task-workflow.md", "release-notes/unreleased/T0719-example.md", ".github/pr-assets/T0719/smoke.png"],
             profile="exempt",
             required=False,
         )
@@ -81,7 +81,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
             ("git", "diff", "--name-only", "origin/main...HEAD"): "src/App.tsx\n",
             ("git", "diff", "--name-only", "--cached"): "src-tauri/src/lib.rs\n",
             ("git", "diff", "--name-only"): "tools/pivan-harness/cli.py\n",
-            ("git", "ls-files", "--others", "--exclude-standard"): "release-notes/unreleased/T719.md\n",
+            ("git", "ls-files", "--others", "--exclude-standard"): "release-notes/unreleased/T0719.md\n",
         }
 
         def fake_run(command, **_kwargs):
@@ -94,7 +94,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         self.assertEqual(
             paths,
             [
-                "release-notes/unreleased/T719.md",
+                "release-notes/unreleased/T0719.md",
                 "src-tauri/src/lib.rs",
                 "src/App.tsx",
                 "tools/pivan-harness/cli.py",

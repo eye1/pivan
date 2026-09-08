@@ -26,7 +26,7 @@ VALID_STATUSES = {
     "🔵 Proposed",
 }
 
-BLOCKED_BY_RE = re.compile(r"^Blocked by:\s+E\d{4}/T\d{3,4}\s+[—–-]\s+.+")
+BLOCKED_BY_RE = re.compile(r"^Blocked by:\s+E\d{4}/T(?!0000)[0-9]{4}\s+[—–-]\s+.+")
 OPEN_PHASE_CONSISTENCY_STATUSES = {
     "🟡 Not started",
     "🟡 In progress",
@@ -72,14 +72,14 @@ def verify(path: Path) -> list[str]:
     content = path.read_text()
     lines = content.splitlines()
 
-    # R1: H1 — must have "# Task TNNN" or "# Checklist" heading
+    # R1: H1 — must have "# Task TNNNN" or "# Checklist" heading
     h1_found = False
     for line in lines:
-        if re.match(r'^#\s+(Task\s+T?\d{3,4}|Checklist)\s', line):
+        if re.match(r'^#\s+(Task\s+T(?!0000)[0-9]{4}|Checklist)\s', line):
             h1_found = True
             break
     if not h1_found:
-        violations.append("R1: Missing or invalid H1 (expected '# Task TNNN — Title')")
+        violations.append("R1: Missing or invalid H1 (expected '# Task TNNNN — Title')")
 
     # R2+R3: Status section exists with exact canonical status
     status_line = None

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression checks for T147's E0001-owned merge-triggered CI/CD boundary."""
+"""Regression checks for T0147's E0001-owned merge-triggered CI/CD boundary."""
 
 from pathlib import Path
 import unittest

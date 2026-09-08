@@ -4,9 +4,9 @@ import type { EpicSummary, TaskSummary } from "../types";
 
 function task(overrides: Partial<TaskSummary> = {}): TaskSummary {
   return {
-    id: "T001",
+    id: "T0001",
     slug: "task",
-    path: "/ws/epics/E0001-alpha/T001-task",
+    path: "/ws/epics/E0001-alpha/T0001-task",
     hasChecklist: true,
     statusText: "🟡 In progress",
     progressText: "50%",
@@ -59,8 +59,8 @@ describe("sidebar task groups", () => {
           statusText: "🔵 Active",
           path: "/ws/done-ongoing",
           tasks: [
-            task({ id: "T001", statusText: "✅ Done" }),
-            task({ id: "T002", statusText: "❌ Cancelled" }),
+            task({ id: "T0001", statusText: "✅ Done" }),
+            task({ id: "T0002", statusText: "❌ Cancelled" }),
           ],
         }),
         epic({
@@ -69,8 +69,8 @@ describe("sidebar task groups", () => {
           statusText: "🔵 Active",
           path: "/ws/mixed-ongoing",
           tasks: [
-            task({ id: "T003", statusText: "✅ Done" }),
-            task({ id: "T004", statusText: "🟡 In progress" }),
+            task({ id: "T0003", statusText: "✅ Done" }),
+            task({ id: "T0004", statusText: "🟡 In progress" }),
           ],
         }),
         epic({
@@ -95,14 +95,14 @@ describe("sidebar task groups", () => {
           slug: "done-ongoing",
           statusText: "🔵 Active",
           path: "/ws/done-ongoing",
-          tasks: [task({ id: "T001", statusText: "✅ Done" })],
+          tasks: [task({ id: "T0001", statusText: "✅ Done" })],
         }),
         epic({
           id: "E0003",
           slug: "cancelled-ongoing",
           statusText: "🔵 Active",
           path: "/ws/cancelled-ongoing",
-          tasks: [task({ id: "T002", statusText: "❌ Cancelled" })],
+          tasks: [task({ id: "T0002", statusText: "❌ Cancelled" })],
         }),
       ],
       false,
@@ -120,14 +120,14 @@ describe("sidebar task groups", () => {
           slug: "active-with-done-tasks",
           statusText: "🟡 In progress",
           path: "/ws/active-with-done-tasks",
-          tasks: [task({ id: "T001", statusText: "✅ Done" })],
+          tasks: [task({ id: "T0001", statusText: "✅ Done" })],
         }),
         epic({
           id: "E0003",
           slug: "completed",
           statusText: "✅ Done",
           path: "/ws/completed",
-          tasks: [task({ id: "T002", statusText: "✅ Done" })],
+          tasks: [task({ id: "T0002", statusText: "✅ Done" })],
         }),
       ],
       true,

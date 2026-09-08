@@ -70,12 +70,12 @@ function worktreeCleanupFixture(prefix: string) {
   const harnessRoot = tempHarness(prefix);
   const primaryRepo = resolve(harnessRoot, "repos/pivan");
   const worktreeRoot = resolve(harnessRoot, "repos/_worktrees/pivan");
-  const registered = resolve(worktreeRoot, "e0007-t001-active-worktree");
-  const stale = resolve(worktreeRoot, "e0007-t002-stale-leftover");
-  const preservedGit = resolve(worktreeRoot, "e0007-t003-preserve-git-dir");
+  const registered = resolve(worktreeRoot, "e0007-t0001-active-worktree");
+  const stale = resolve(worktreeRoot, "e0007-t0002-stale-leftover");
+  const preservedGit = resolve(worktreeRoot, "e0007-t0003-preserve-git-dir");
   initGitRepo(primaryRepo);
   mkdirSync(worktreeRoot, { recursive: true });
-  execFileSync("git", ["worktree", "add", "-b", "e0007-t001-active-worktree", registered], {
+  execFileSync("git", ["worktree", "add", "-b", "e0007-t0001-active-worktree", registered], {
     cwd: primaryRepo,
   });
   mkdirSync(resolve(stale, ".vite"), { recursive: true });
@@ -85,6 +85,17 @@ function worktreeCleanupFixture(prefix: string) {
 }
 
 describe("Pivan task helper scripts", () => {
+  it.each(["T001", "T0000", "T10000", "t0001", "T０００１", "T0001\n"])(
+    "rejects noncanonical PR asset task ID %s before staging assets",
+    (id) => {
+      const result = spawnSync("/bin/bash", [smokeAssetsScript, "--task", id], {
+        cwd: repoRoot,
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("--task");
+    },
+  );
   it("dry-runs an absolute app-support worktree outside the primary source repo", () => {
     const harnessRoot = tempHarness("pivan-task-worktree-");
     const homeRoot = tempHarness("pivan-task-home With Spaces-");
@@ -98,7 +109,7 @@ describe("Pivan task helper scripts", () => {
         worktreeScript,
         "--dry-run",
         "--task",
-        "T228-pivan-worktree-pr-helpers",
+        "T0228-pivan-worktree-pr-helpers",
         "--harness-root",
         harnessRoot,
         "--repo-path",
@@ -110,12 +121,12 @@ describe("Pivan task helper scripts", () => {
     );
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("Feature branch: e0007-t228-pivan-worktree-pr-helpers");
-    expect(result.stdout).toContain(`${appWorktreeRoot}/e0007-t228-pivan-worktree-pr-helpers`);
+    expect(result.stdout).toContain("Feature branch: e0007-t0228-pivan-worktree-pr-helpers");
+    expect(result.stdout).toContain(`${appWorktreeRoot}/e0007-t0228-pivan-worktree-pr-helpers`);
     expect(result.stdout).toContain("Would ensure Spotlight marker:");
     expect(result.stdout).toContain(".metadata_never_index");
     expect(result.stdout).toContain("git -C");
-    expect(result.stdout).toContain("worktree add -b e0007-t228-pivan-worktree-pr-helpers");
+    expect(result.stdout).toContain("worktree add -b e0007-t0228-pivan-worktree-pr-helpers");
     expect(result.stdout).not.toContain("repos/pivan/repos/_worktrees");
   });
 
@@ -130,7 +141,7 @@ describe("Pivan task helper scripts", () => {
       [
         worktreeScript,
         "--task",
-        "T531-spotlight-safe-app-support-worktrees",
+        "T0531-spotlight-safe-app-support-worktrees",
         "--harness-root",
         harnessRoot,
         "--repo-path",
@@ -149,7 +160,7 @@ describe("Pivan task helper scripts", () => {
     expect(result.status).toBe(0);
     expect(existsSync(resolve(appRoot, ".metadata_never_index"))).toBe(true);
     expect(existsSync(resolve(repoRoot, ".metadata_never_index"))).toBe(true);
-    expect(result.stdout).toContain(`${repoRoot}/e0007-t531-spotlight-safe-app-support-worktrees`);
+    expect(result.stdout).toContain(`${repoRoot}/e0007-t0531-spotlight-safe-app-support-worktrees`);
   });
 
   it("honors an explicit fixture-owned worktree root override", () => {
@@ -165,7 +176,7 @@ describe("Pivan task helper scripts", () => {
         worktreeScript,
         "--dry-run",
         "--task",
-        "T690-fixture-root-override",
+        "T0690-fixture-root-override",
         "--harness-root",
         harnessRoot,
         "--repo-path",
@@ -183,7 +194,7 @@ describe("Pivan task helper scripts", () => {
     );
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain(`${envWorktreeRoot}/pivan/e0007-t690-fixture-root-override`);
+    expect(result.stdout).toContain(`${envWorktreeRoot}/pivan/e0007-t0690-fixture-root-override`);
     expect(result.stdout).not.toContain(
       `${homeRoot}/Library/Application Support/com.pivan.app/worktrees`,
     );
@@ -203,7 +214,7 @@ describe("Pivan task helper scripts", () => {
       "--repo",
       "km-payment",
       "--branch",
-      "task/T001-path",
+      "task/T0001-path",
       "--repo-path",
       primaryRepo,
       "--harness-root",
@@ -219,7 +230,7 @@ describe("Pivan task helper scripts", () => {
     const repoParent = resolve(appRoot, "km-payment");
     const children = readdirSync(repoParent).filter((name) => name !== ".metadata_never_index");
     expect(children).toHaveLength(1);
-    expect(children[0]).toMatch(/^task-t001-path-[a-f0-9]{8}$/);
+    expect(children[0]).toMatch(/^task-t0001-path-[a-f0-9]{8}$/);
     const worktreePath = resolve(repoParent, children[0]);
     expect(existsSync(resolve(appRoot, ".metadata_never_index"))).toBe(true);
     expect(existsSync(resolve(repoParent, ".metadata_never_index"))).toBe(true);
@@ -286,7 +297,7 @@ describe("Pivan task helper scripts", () => {
         worktreeScript,
         "--check",
         "--task",
-        "T001-dirty",
+        "T0001-dirty",
         "--harness-root",
         harnessRoot,
         "--repo-path",
@@ -319,9 +330,9 @@ describe("Pivan task helper scripts", () => {
     );
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("PRESERVE registered: e0007-t001-active-worktree");
-    expect(result.stdout).toContain("LEFTOVER no-git: e0007-t002-stale-leftover");
-    expect(result.stdout).toContain("PRESERVE has-git: e0007-t003-preserve-git-dir");
+    expect(result.stdout).toContain("PRESERVE registered: e0007-t0001-active-worktree");
+    expect(result.stdout).toContain("LEFTOVER no-git: e0007-t0002-stale-leftover");
+    expect(result.stdout).toContain("PRESERVE has-git: e0007-t0003-preserve-git-dir");
     expect(result.stdout).toContain("SUMMARY preserved=2 leftovers=1 deleted=0 skipped=0");
     expect(existsSync(registered)).toBe(true);
     expect(existsSync(stale)).toBe(true);
@@ -348,7 +359,7 @@ describe("Pivan task helper scripts", () => {
     );
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("DELETE leftover: e0007-t002-stale-leftover");
+    expect(result.stdout).toContain("DELETE leftover: e0007-t0002-stale-leftover");
     expect(result.stdout).toContain("SUMMARY preserved=2 leftovers=1 deleted=1 skipped=0");
     expect(existsSync(registered)).toBe(true);
     expect(existsSync(stale)).toBe(false);
@@ -361,7 +372,7 @@ describe("Pivan task helper scripts", () => {
     );
     const outsideTarget = resolve(harnessRoot, "outside-target");
     mkdirSync(outsideTarget, { recursive: true });
-    symlinkSync(outsideTarget, resolve(worktreeRoot, "e0007-t004-ambiguous-symlink"));
+    symlinkSync(outsideTarget, resolve(worktreeRoot, "e0007-t0004-ambiguous-symlink"));
 
     const result = spawnSync(
       "bash",
@@ -379,7 +390,7 @@ describe("Pivan task helper scripts", () => {
     );
 
     expect(result.status).not.toBe(0);
-    expect(result.stdout).toContain("SKIP ambiguous-symlink: e0007-t004-ambiguous-symlink");
+    expect(result.stdout).toContain("SKIP ambiguous-symlink: e0007-t0004-ambiguous-symlink");
     expect(result.stderr).toContain(
       "ambiguous worktree-root children were found; refusing deletion",
     );
@@ -391,13 +402,13 @@ describe("Pivan task helper scripts", () => {
     initGitRepo(repoPath);
     commitFixtureFile(
       repoPath,
-      ".github/pr-assets/T100/01-old.png",
+      ".github/pr-assets/T0100/01-old.png",
       "old asset\n",
       "2026-07-01T00:00:00Z",
     );
     commitFixtureFile(
       repoPath,
-      ".github/pr-assets/T101/01-new.png",
+      ".github/pr-assets/T0101/01-new.png",
       "new asset\n",
       "2026-08-01T00:00:00Z",
     );
@@ -412,10 +423,10 @@ describe("Pivan task helper scripts", () => {
     expect(result.stdout).toContain("Mode: dry-run");
     expect(result.stdout).toContain("Tracked assets considered: 2");
     expect(result.stdout).toContain("Expired assets: 1");
-    expect(result.stdout).toContain(".github/pr-assets/T100/01-old.png");
-    expect(result.stdout).not.toContain(".github/pr-assets/T101/01-new.png");
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T100/01-old.png"))).toBe(true);
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T101/01-new.png"))).toBe(true);
+    expect(result.stdout).toContain(".github/pr-assets/T0100/01-old.png");
+    expect(result.stdout).not.toContain(".github/pr-assets/T0101/01-new.png");
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0100/01-old.png"))).toBe(true);
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0101/01-new.png"))).toBe(true);
   });
 
   it("executes PR asset retention while preserving newer and unrelated files", () => {
@@ -423,19 +434,19 @@ describe("Pivan task helper scripts", () => {
     initGitRepo(repoPath);
     commitFixtureFile(
       repoPath,
-      ".github/pr-assets/T100/01-old.png",
+      ".github/pr-assets/T0100/01-old.png",
       "old asset\n",
       "2026-07-01T00:00:00Z",
     );
     commitFixtureFile(
       repoPath,
-      ".github/pr-assets/T101/01-new.png",
+      ".github/pr-assets/T0101/01-new.png",
       "new asset\n",
       "2026-08-01T00:00:00Z",
     );
     commitFixtureFile(
       repoPath,
-      ".github/pr-assets/T102/01-old-with-local-note.png",
+      ".github/pr-assets/T0102/01-old-with-local-note.png",
       "old asset with local note\n",
       "2026-07-01T00:00:00Z",
     );
@@ -445,7 +456,7 @@ describe("Pivan task helper scripts", () => {
       "not a PR asset\n",
       "2026-07-01T00:00:00Z",
     );
-    writeFileSync(resolve(repoPath, ".github/pr-assets/T102/local-note.txt"), "untracked note\n");
+    writeFileSync(resolve(repoPath, ".github/pr-assets/T0102/local-note.txt"), "untracked note\n");
     const subdir = resolve(repoPath, "docs");
     mkdirSync(subdir, { recursive: true });
 
@@ -459,17 +470,17 @@ describe("Pivan task helper scripts", () => {
     expect(result.stdout).toContain("Mode: execute");
     expect(result.stdout).toContain("Expired assets: 2");
     expect(result.stdout).toContain("Removed assets: 2");
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T100/01-old.png"))).toBe(false);
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T100"))).toBe(false);
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T101/01-new.png"))).toBe(true);
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T102/01-old-with-local-note.png"))).toBe(
-      false,
-    );
-    expect(existsSync(resolve(repoPath, ".github/pr-assets/T102/local-note.txt"))).toBe(true);
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0100/01-old.png"))).toBe(false);
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0100"))).toBe(false);
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0101/01-new.png"))).toBe(true);
+    expect(
+      existsSync(resolve(repoPath, ".github/pr-assets/T0102/01-old-with-local-note.png")),
+    ).toBe(false);
+    expect(existsSync(resolve(repoPath, ".github/pr-assets/T0102/local-note.txt"))).toBe(true);
     expect(existsSync(resolve(repoPath, "tmp/screenshots/old-local-smoke.png"))).toBe(true);
     const status = execFileSync("git", ["status", "--short"], { cwd: repoPath, encoding: "utf8" });
-    expect(status).toContain("D  .github/pr-assets/T100/01-old.png");
-    expect(status).toContain("D  .github/pr-assets/T102/01-old-with-local-note.png");
+    expect(status).toContain("D  .github/pr-assets/T0100/01-old.png");
+    expect(status).toContain("D  .github/pr-assets/T0102/01-old-with-local-note.png");
     expect(status).not.toContain("tmp/screenshots/old-local-smoke.png");
   });
 
@@ -478,13 +489,13 @@ describe("Pivan task helper scripts", () => {
     initGitRepo(repoPath);
     commitFixtureFile(
       repoPath,
-      ".github/pr-assets/T100/01-before-cutoff.png",
+      ".github/pr-assets/T0100/01-before-cutoff.png",
       "before cutoff\n",
       "2026-07-10T23:59:59Z",
     );
     commitFixtureFile(
       repoPath,
-      ".github/pr-assets/T100/02-at-cutoff.png",
+      ".github/pr-assets/T0100/02-at-cutoff.png",
       "at cutoff\n",
       "2026-07-11T00:00:00Z",
     );
@@ -501,8 +512,8 @@ describe("Pivan task helper scripts", () => {
 
     expect(dryRun.status).toBe(0);
     expect(dryRun.stdout).toContain("Expired assets: 1");
-    expect(dryRun.stdout).toContain(".github/pr-assets/T100/01-before-cutoff.png");
-    expect(dryRun.stdout).not.toContain(".github/pr-assets/T100/02-at-cutoff.png");
+    expect(dryRun.stdout).toContain(".github/pr-assets/T0100/01-before-cutoff.png");
+    expect(dryRun.stdout).not.toContain(".github/pr-assets/T0100/02-at-cutoff.png");
     expect(invalid.status).not.toBe(0);
     expect(invalid.stderr).toContain("--days must be greater than zero");
   });
@@ -519,11 +530,11 @@ describe("Pivan task helper scripts", () => {
       [
         smokeAssetsScript,
         "--task",
-        "T256",
+        "T0256",
         "--repo",
         "eye1/pivan",
         "--head",
-        "e0007-t256-cockpit-general-tab-icon-polish",
+        "e0007-t0256-cockpit-general-tab-icon-polish",
         "--label",
         "General icon smoke",
         "--screenshot",
@@ -533,14 +544,14 @@ describe("Pivan task helper scripts", () => {
     );
 
     expect(result.status).toBe(0);
-    const assetPath = resolve(repoPath, ".github/pr-assets/T256/01-general-icon-smoke.png");
+    const assetPath = resolve(repoPath, ".github/pr-assets/T0256/01-general-icon-smoke.png");
     expect(existsSync(assetPath)).toBe(true);
-    expect(result.stdout).toContain(".github/pr-assets/T256/01-general-icon-smoke.png");
+    expect(result.stdout).toContain(".github/pr-assets/T0256/01-general-icon-smoke.png");
     expect(result.stdout).toContain(
-      "Durable Markdown: [General icon smoke](https://github.com/eye1/pivan/blob/main/.github/pr-assets/T256/01-general-icon-smoke.png)",
+      "Durable Markdown: [General icon smoke](https://github.com/eye1/pivan/blob/main/.github/pr-assets/T0256/01-general-icon-smoke.png)",
     );
     expect(result.stdout).toContain(
-      "Source-branch preview: [General icon smoke preview](https://github.com/eye1/pivan/blob/e0007-t256-cockpit-general-tab-icon-polish/.github/pr-assets/T256/01-general-icon-smoke.png)",
+      "Source-branch preview: [General icon smoke preview](https://github.com/eye1/pivan/blob/e0007-t0256-cockpit-general-tab-icon-polish/.github/pr-assets/T0256/01-general-icon-smoke.png)",
     );
     expect(result.stdout).not.toContain("raw.githubusercontent.com");
   });

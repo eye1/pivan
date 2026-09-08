@@ -93,7 +93,7 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendRawAndWaitForResponsePayload: vi.fn(async () => ({
     sessionId: "kanban-task-workflow-1",
     command: "get_state",
-    data: { sessionName: "T207 preserved operator name" },
+    data: { sessionName: "T0207 preserved operator name" },
   })),
   piRpcSendInput: vi.fn(async () => undefined),
   piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
@@ -123,10 +123,10 @@ function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
       runId: "workflow-1",
       attempt: 1,
       controller: "gui-kanban-one-click",
-      taskPath: "/ws/epics/E0007/T207",
+      taskPath: "/ws/epics/E0007/T0207",
       version: null,
       piSession: "kanban-task-workflow-1 cockpit:7",
-      piSessionName: "T207 workflow-1 kanban-cockpit-open-resume-fixes",
+      piSessionName: "T0207 workflow-1 kanban-cockpit-open-resume-fixes",
       piSessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
       continuationOf: null,
       executionModel: "openai/gpt-5 (App Settings default)",
@@ -145,9 +145,9 @@ function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
 
 function task(overrides: Partial<TaskSummary> = {}) {
   return makeTaskSummary({
-    id: "T207",
+    id: "T0207",
     slug: "kanban-cockpit-open-resume-fixes",
-    path: "/ws/epics/E0007-repohub-gui/T207-kanban-cockpit-open-resume-fixes",
+    path: "/ws/epics/E0007-repohub-gui/T0207-kanban-cockpit-open-resume-fixes",
     statusText: "🟡 In progress",
     kanban: metadata(),
     ...overrides,
@@ -190,7 +190,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValue({
       sessionId: "kanban-task-workflow-1",
       command: "get_state",
-      data: { sessionName: "T207 preserved operator name" },
+      data: { sessionName: "T0207 preserved operator name" },
     });
     vi.mocked(piRpcResolveSessionPath).mockResolvedValue(
       "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
@@ -223,9 +223,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
             rpcSessionId: "kanban-task-workflow-1",
             runId: "workflow-1",
             epicId: "E0007",
-            taskId: "T207",
+            taskId: "T0207",
             taskSlug: "kanban-cockpit-open-resume-fixes",
-            taskPath: "/ws/epics/E0007-repohub-gui/T207-kanban-cockpit-open-resume-fixes",
+            taskPath: "/ws/epics/E0007-repohub-gui/T0207-kanban-cockpit-open-resume-fixes",
             version: null,
           },
         },
@@ -272,7 +272,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       type: "sessions/taskRemembered",
       payload: {
         sessionId: 8,
-        taskPath: "/ws/epics/E0007-repohub-gui/T781-guided-create-planning-cost-tracking",
+        taskPath: "/ws/epics/E0007-repohub-gui/T0781-guided-create-planning-cost-tracking",
       },
     });
 
@@ -298,7 +298,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       if (path.endsWith("trace.md")) return "# Trace\n";
       throw new Error(`missing ${path}`);
     });
-    const taskPath = "/ws/epics/E0007-repohub-gui/T781-guided-create-planning-cost-tracking";
+    const taskPath = "/ws/epics/E0007-repohub-gui/T0781-guided-create-planning-cost-tracking";
     const store = createTestStore({
       harness: {
         sessionStatuses: {},
@@ -348,7 +348,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
   });
 
   it("rejects guided Create planning cost for manual sessions, mismatched RPC sessions, and mismatched task paths", async () => {
-    const taskPath = "/ws/epics/E0007-repohub-gui/T781-guided-create-planning-cost-tracking";
+    const taskPath = "/ws/epics/E0007-repohub-gui/T0781-guided-create-planning-cost-tracking";
     const store = createTestStore({
       harness: {
         sessionStatuses: {},
@@ -392,7 +392,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       persistGuidedCreatePlanningSessionCost({
         cockpitSessionId: 8,
         rpcSessionId: "guided-create-task-20260813-150000Z",
-        taskPath: "/ws/epics/E0007-repohub-gui/T999-wrong-task",
+        taskPath: "/ws/epics/E0007-repohub-gui/T0999-wrong-task",
         cost: 1,
       }),
     );
@@ -438,7 +438,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     });
 
     expect(piRpcBuildKanbanSessionPath).toHaveBeenCalledWith(
-      "/ws/epics/E0007-repohub-gui/T207-kanban-cockpit-open-resume-fixes",
+      "/ws/epics/E0007-repohub-gui/T0207-kanban-cockpit-open-resume-fixes",
       expect.stringMatching(/^workflow-/),
       1,
     );
@@ -448,7 +448,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       {
         sessionPath: "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
         sessionContext: {
-          taskPath: "/ws/epics/E0007-repohub-gui/T207-kanban-cockpit-open-resume-fixes",
+          taskPath: "/ws/epics/E0007-repohub-gui/T0207-kanban-cockpit-open-resume-fixes",
           epicId: "E0007",
           epicPath: "/ws/epics/E0007-repohub-gui",
         },
@@ -721,7 +721,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
     const state = store.getState();
     expect(state.harness.liveCockpitSessionId).toBe(12);
-    expect(state.harness.piRpcSessionLabelByCockpitId[12]).toBe("T207 preserved operator name");
+    expect(state.harness.piRpcSessionLabelByCockpitId[12]).toBe("T0207 preserved operator name");
     expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
     expect(state.uiPrefs.cockpitVisible).toBe(true);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
@@ -761,7 +761,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(context).toMatchObject({
       rpcSessionId: "kanban-task-workflow-1-resume-2",
       runId: "workflow-1",
-      taskId: "T207",
+      taskId: "T0207",
       taskSlug: "kanban-cockpit-open-resume-fixes",
       taskPath: resumedTask.path,
     });

@@ -114,7 +114,8 @@ def test_copied_package_discovers_validation_only_kanban_command(tmp_path: Path)
     assert help_result.returncode == 0, help_result.stderr
     assert "kanban-json-validate" in help_result.stdout
     assert "task-source-setup" in help_result.stdout
-    assert "-migrate" not in help_result.stdout
+    assert "kanban-json-migrate" not in help_result.stdout
+    assert "migrate-task-ids" in help_result.stdout
 
 
 def test_trace_help_is_discoverable_from_source_dispatcher(tmp_path: Path):
@@ -142,7 +143,7 @@ def test_copied_package_dispatches_trace_append_without_source_checkout(tmp_path
     copied = tmp_path / "installed" / "pivan-harness"
     shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
     ws = workspace(tmp_path / "workspace")
-    trace = ws / "epics" / "E0001-test" / "T001-test" / "trace.md"
+    trace = ws / "epics" / "E0001-test" / "T0001-test" / "trace.md"
     trace.parent.mkdir(parents=True)
     trace.write_text("# Trace\n", encoding="utf-8")
 
@@ -185,7 +186,7 @@ def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
         "--repo",
         "km-payment",
         "--task",
-        "T001-generic-create",
+        "T0001-generic-create",
         "--harness-root",
         str(ws),
         "--repositories-root",
@@ -197,7 +198,7 @@ def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
     )
 
     assert result.returncode == 0, result.stderr
-    expected = home / "Library/Application Support/com.pivan.app/worktrees/km-payment/t001-generic-create"
+    expected = home / "Library/Application Support/com.pivan.app/worktrees/km-payment/t0001-generic-create"
     assert str(expected) in result.stdout
     assert "repos/_worktrees" not in result.stdout
     assert "Would ensure Spotlight marker" in result.stdout

@@ -18,6 +18,7 @@ SCRIPT_NAMES = [
     "rh-create-epic.py",
     "rh-create-task-stub.py",
     "rh-reserve-task-id.py",
+    "task_ids.py",
     "rh-checklist.py",
     "rh-sync-progress.py",
 ]
@@ -228,9 +229,9 @@ class TestCreateEpic(unittest.TestCase):
 
             self.assertEqual(second.returncode, 0, second.stderr)
             task_payload = json.loads(second.stdout)
-            self.assertEqual(task_payload["task_id"], "T001")
+            self.assertEqual(task_payload["task_id"], "T0001")
             index_text = (ws / "epics" / "E0001-new-epic" / "INDEX.md").read_text(encoding="utf-8")
-            self.assertIn("| T001 | [first-task]", index_text)
+            self.assertIn("| T0001 | [first-task]", index_text)
 
     def test_fails_without_git_user_name_before_mutation(self):
         with tempfile.TemporaryDirectory() as tmp_name:

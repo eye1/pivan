@@ -31,7 +31,7 @@ Options:
   --harness-root <path>   Harness/control workspace root (default: inferred)
   --repo-root <path>      Primary Pivan source clone
   --worktree-root <path>  Pivan task worktree root (default: app-owned Application Support root; legacy roots are still recognized)
-  --current-task <TNNN>   Current task to preserve (default: T276)
+  --current-task <TNNNN>  Current task to preserve (default: T0276)
   --json                 Print JSON inventory
   --execute              In cleanup mode, send TERM to classified stale PIDs
   --help                 Show this help
@@ -40,7 +40,7 @@ Options:
 
 function parseArgs(argv) {
   const args = [...argv];
-  const options = { mode: "inventory", currentTaskId: "T276", json: false, execute: false };
+  const options = { mode: "inventory", currentTaskId: "T0276", json: false, execute: false };
   if (args[0] === "inventory" || args[0] === "cleanup") options.mode = args.shift();
   while (args.length) {
     const arg = args.shift();
@@ -52,6 +52,13 @@ function parseArgs(argv) {
     else if (arg === "--worktree-root") options.worktreeRoot = args.shift();
     else if (arg === "--current-task") options.currentTaskId = args.shift();
     else throw new Error(`unknown argument: ${arg}`);
+  }
+  if (
+    !options.help &&
+    (options.currentTaskId?.length !== 5 ||
+      !/^T(?!0000)[0-9]{4}$/.test(options.currentTaskId ?? ""))
+  ) {
+    throw new Error("--current-task requires a canonical ID, T0001–T9999");
   }
   return options;
 }

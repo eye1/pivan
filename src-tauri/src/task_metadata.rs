@@ -316,6 +316,12 @@ impl KanbanRemoteCi {
             require_non_empty(&request.epic_id, &format!("{path}.epicId"))?;
             require_non_empty(&request.epic_path, &format!("{path}.epicPath"))?;
             require_non_empty(&request.task_id, &format!("{path}.taskId"))?;
+            if !crate::task_identity::valid_task_id(&request.task_id) {
+                return Err(format!(
+                    "{path}.taskId: {}",
+                    crate::task_identity::MIGRATION_GUIDANCE
+                ));
+            }
             require_non_empty(&request.task_path, &format!("{path}.taskPath"))?;
             validate_remote_ci_repository(&request.repository, &format!("{path}.repository"))?;
             if !matches!(request.kind.as_str(), "feature" | "base") {
@@ -359,6 +365,12 @@ impl KanbanRemoteCi {
             }
             require_non_empty(&history.epic_id, &format!("{path}.epicId"))?;
             require_non_empty(&history.task_id, &format!("{path}.taskId"))?;
+            if !crate::task_identity::valid_task_id(&history.task_id) {
+                return Err(format!(
+                    "{path}.taskId: {}",
+                    crate::task_identity::MIGRATION_GUIDANCE
+                ));
+            }
             validate_remote_ci_checks(&history.checks, &format!("{path}.checks"))?;
         }
         Ok(())
@@ -787,20 +799,20 @@ mod tests {
             {
                 "name": "pivan-workspace",
                 "baseBranch": "main",
-                "featureBranch": "task/t542",
+                "featureBranch": "task/t0542",
                 "deployTarget": null,
                 "pullRequests": [{
                     "number": 120,
                     "url": "https://github.com/example-org/pivan-workspace/pull/120",
                     "state": "open",
                     "ci": "pending",
-                    "taskLink": "epics/E0007/T542/checklist.md"
+                    "taskLink": "epics/E0007/T0542/checklist.md"
                 }]
             },
             {
                 "name": "repohub-gui",
                 "baseBranch": "main",
-                "featureBranch": "e0007-t542",
+                "featureBranch": "e0007-t0542",
                 "deployTarget": null,
                 "pullRequests": [
                     {
@@ -808,7 +820,7 @@ mod tests {
                         "url": "https://github.com/example-org/repohub-gui/pull/410",
                         "state": "open",
                         "ci": "passed",
-                        "taskLink": "epics/E0007/T542/checklist.md"
+                        "taskLink": "epics/E0007/T0542/checklist.md"
                     },
                     {
                         "number": 411,
@@ -862,9 +874,9 @@ mod tests {
                 "status": "completed",
                 "conclusion": "success",
                 "observedAt": "2026-07-22T13:09:16Z",
-                "requestIds": ["E0007-T684-example-org-repohub-gui-base-bb17f70a7ac4b53a"],
+                "requestIds": ["E0007-T0684-example-org-repohub-gui-base-bb17f70a7ac4b53a"],
                 "epicId": "E0007",
-                "taskId": "T684",
+                "taskId": "T0684",
                 "checks": [{
                     "name": "Classify changed paths",
                     "status": "completed",
@@ -880,7 +892,7 @@ mod tests {
         let remote_ci = metadata.remote_ci.as_ref().unwrap();
         assert!(remote_ci.active_requests.is_empty());
         assert_eq!(remote_ci.run_history.len(), 1);
-        assert_eq!(remote_ci.run_history[0].task_id, "T684");
+        assert_eq!(remote_ci.run_history[0].task_id, "T0684");
     }
 
     #[test]
@@ -889,17 +901,17 @@ mod tests {
             serde_json::from_str(&canonical_kanban(serde_json::json!([]))).unwrap();
         value["remoteCi"] = serde_json::json!({
             "activeRequests": [{
-                "requestId": "E0007-T687-example-org-repohub-gui-feature-abc123",
+                "requestId": "E0007-T0687-example-org-repohub-gui-feature-abc123",
                 "epicId": "E0007",
                 "epicPath": "epics/E0007-repohub-gui",
-                "taskId": "T687",
-                "taskPath": "epics/E0007-repohub-gui/T687-accept-remote-ci-backend-kanban-metadata",
+                "taskId": "T0687",
+                "taskPath": "epics/E0007-repohub-gui/T0687-accept-remote-ci-backend-kanban-metadata",
                 "repository": {"label": null, "owner": "example-org", "name": "repohub-gui"},
                 "kind": "feature",
                 "workflow": {"name": "CI", "path": null, "id": null},
                 "requiredChecks": ["Rust Tests"],
                 "targetBranch": "main",
-                "targetRef": "refs/heads/t687-accept-remote-ci-backend-kanban-metadata",
+                "targetRef": "refs/heads/t0687-accept-remote-ci-backend-kanban-metadata",
                 "requiredSha": "533bd63c5e1b7d3a9f8c0b2a4d6e8f0011223344",
                 "pullRequest": {"number": 567, "url": "https://github.com/example-org/repohub-gui/pull/567"},
                 "registeredAt": "2026-07-22T15:50:00Z",
@@ -907,7 +919,7 @@ mod tests {
                 "lastObservation": {
                     "runId": null,
                     "runUrl": null,
-                    "branch": "t687-accept-remote-ci-backend-kanban-metadata",
+                    "branch": "t0687-accept-remote-ci-backend-kanban-metadata",
                     "headSha": "533bd63c5e1b7d3a9f8c0b2a4d6e8f0011223344",
                     "status": null,
                     "conclusion": null,
@@ -951,7 +963,7 @@ mod tests {
                 "observedAt": "2026-07-22 13:09",
                 "requestIds": [],
                 "epicId": "E0007",
-                "taskId": "T684",
+                "taskId": "T0684",
                 "checks": []
             }]
         });
@@ -971,27 +983,27 @@ mod tests {
             {
                 "name": "repohub-gui",
                 "baseBranch": "main",
-                "featureBranch": "t643-scaffold-first-workspace-sync-flow",
+                "featureBranch": "t0643-scaffold-first-workspace-sync-flow",
                 "deployTarget": null,
                 "pullRequests": [{
                     "number": 521,
                     "url": "https://github.com/example-org/repohub-gui/pull/521",
                     "state": "MERGED",
                     "ci": "passed",
-                    "taskLink": "epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md"
+                    "taskLink": "epics/E0007/T0643-scaffold-first-workspace-sync-flow/checklist.md"
                 }]
             },
             {
                 "name": "km-repo-tasks",
                 "baseBranch": "main",
-                "featureBranch": "T643-scaffold-first-workspace-sync-flow",
+                "featureBranch": "T0643-scaffold-first-workspace-sync-flow",
                 "deployTarget": null,
                 "pullRequests": [{
                     "number": 157,
                     "url": "https://github.com/example-org/km-repo-tasks/pull/157",
                     "state": "MERGED",
                     "ci": "none",
-                    "taskLink": "epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md"
+                    "taskLink": "epics/E0007/T0643-scaffold-first-workspace-sync-flow/checklist.md"
                 }]
             }
         ]))).unwrap();
@@ -1091,7 +1103,7 @@ mod tests {
             canonical_kanban(serde_json::json!([{
                 "name": "repohub-gui",
                 "baseBranch": "main",
-                "featureBranch": "e0007-t542",
+                "featureBranch": "e0007-t0542",
                 "deployTarget": null,
                 "pullRequests": []
             }])),
@@ -1225,7 +1237,7 @@ mod tests {
         let checklist = dir.path().join("checklist.md");
         fs::write(
             &checklist,
-            "# T001\n\n**Status:** 🟡 In progress\n**Progress:** 60%\n\n## What's left\n",
+            "# T0001\n\n**Status:** 🟡 In progress\n**Progress:** 60%\n\n## What's left\n",
         )
         .unwrap();
 

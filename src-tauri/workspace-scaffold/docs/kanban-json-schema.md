@@ -6,8 +6,8 @@ Validate a workspace, task subtree, or individual file with the stable read-only
 
 ```bash
 pivan-harness kanban-json-validate .
-pivan-harness kanban-json-validate epics/E000N-your-epic/TNNN-your-task
-pivan-harness kanban-json-validate epics/E000N-your-epic/TNNN-your-task/kanban.json
+pivan-harness kanban-json-validate epics/E000N-your-epic/TNNNN-your-task
+pivan-harness kanban-json-validate epics/E000N-your-epic/TNNNN-your-task/kanban.json
 ```
 
 Replace the placeholder epic and task path with an existing task in the workspace you are validating.

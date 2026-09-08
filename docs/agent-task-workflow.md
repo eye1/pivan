@@ -6,7 +6,7 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
 
 1. **Create the task source alias with installed Pivan tooling** and record the printed facts before edits:
    ```bash
-   pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T123-task-slug
+   pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0123-task-slug
    git -C "$PIVAN_TASK_PATH/tmp/source-worktree" status --short --branch
    ```
    The helper creates or reuses the canonical app-owned worktree through `task-worktree`, updates task/Kanban source metadata, and creates task-local aliases. Later Pi RPC Bash calls receive `PIVAN_SOURCE_WORKTREE` for one-repo tasks; multi-repo tasks receive indexed `PIVAN_SOURCE_REPO_<N>_WORKTREE` variables and no ambiguous default.
@@ -113,7 +113,7 @@ Every real post-push content change requires another feature CI run. Bounded exc
 For repeatable dev smoke, launch an isolated instance from the task worktree and wait for bridge health:
 
 ```bash
-PIVAN_DEV_INSTANCE_ID=t123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
+PIVAN_DEV_INSTANCE_ID=t0123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
   PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh wait-health 60000
 ```
@@ -130,7 +130,7 @@ Do not launch `src-tauri/target/debug/Pivan` directly; without Vite the webview 
 - Record the exact path in task state.
 - If automatic visual smoke produced screenshots, run:
   ```bash
-  scripts/pr_smoke_assets.sh --task T123 --label "Scenario label" --screenshot "$SCREENSHOT"
+  scripts/pr_smoke_assets.sh --task T0123 --label "Scenario label" --screenshot "$SCREENSHOT"
   ```
   Commit the generated `.github/pr-assets/<task-id>/` files and include the printed durable GitHub links in the PR body/comment. These tracked assets are retained for current review rather than permanent archival; `scripts/pr_smoke_assets_retention.py` lists/removes tracked assets older than 30 days by each file's last Git commit date.
 
@@ -147,7 +147,7 @@ Before close, read [`release-notes.md`](release-notes.md) and decide whether the
 If yes, add a task-prefixed fragment under `release-notes/unreleased/` using the format in [`../release-notes/README.md`](../release-notes/README.md):
 
 ```text
-release-notes/unreleased/T123-short-slug.md
+release-notes/unreleased/T0123-short-slug.md
 ```
 
 If no release note is required, record the reason in task state, for example `Release notes: not required — test-only refactor with no operator-facing behavior change.`
@@ -169,7 +169,7 @@ git fetch origin main && git merge origin/main --no-edit
 Then use the shared helper from the harness checkout with the explicit source worktree:
 
 ```bash
-pivan-harness task-pr --repo "$HOME/Library/Application Support/com.pivan.app/worktrees/pivan/e0007-t123-task-slug" --task /path/to/pivan-workspace/epics/E0007-repohub-gui/T123-short-task-title --title "T123 — Short task title" --body-file /tmp/pr-body.md
+pivan-harness task-pr --repo "$HOME/Library/Application Support/com.pivan.app/worktrees/pivan/e0007-t0123-task-slug" --task /path/to/pivan-workspace/epics/E0007-repohub-gui/T0123-short-task-title --title "T0123 — Short task title" --body-file /tmp/pr-body.md
 ```
 
 The PR body should include:

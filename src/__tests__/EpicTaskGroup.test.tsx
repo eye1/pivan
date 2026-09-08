@@ -23,22 +23,22 @@ function makeEpic(overrides: Partial<EpicSummary> = {}): EpicSummary {
     statusText: "In progress",
     tasks: [
       makeTaskSummary({
-        id: "T001",
+        id: "T0001",
         slug: "todo-task",
         statusText: "🔵 Proposed",
-        path: "/ws/epics/E0001/T001",
+        path: "/ws/epics/E0001/T0001",
       }),
       makeTaskSummary({
-        id: "T002",
+        id: "T0002",
         slug: "active-task",
         statusText: "🟡 In progress",
-        path: "/ws/epics/E0001/T002",
+        path: "/ws/epics/E0001/T0002",
       }),
       makeTaskSummary({
-        id: "T003",
+        id: "T0003",
         slug: "done-task",
         statusText: "✅ Done",
-        path: "/ws/epics/E0001/T003",
+        path: "/ws/epics/E0001/T0003",
       }),
     ],
     ...overrides,
@@ -109,7 +109,7 @@ describe("EpicTaskGroup", () => {
     expect(screen.queryByText("Active")).toBeNull();
     expect(screen.queryByText("Todo")).toBeNull();
     expect(screen.queryByText("Done")).toBeNull();
-    expect(screen.queryByText(/T001/)).toBeNull();
+    expect(screen.queryByText(/T0001/)).toBeNull();
     expect(screen.queryByText(/Checklist/)).toBeNull();
     expect(screen.queryByText(/Trace/)).toBeNull();
   });
@@ -133,7 +133,9 @@ describe("EpicTaskGroup", () => {
     const doneEpic = makeEpic({
       id: "E0002",
       statusText: "✅ Done",
-      tasks: [makeTaskSummary({ id: "T001", statusText: "✅ Done", path: "/ws/epics/E0002/T001" })],
+      tasks: [
+        makeTaskSummary({ id: "T0001", statusText: "✅ Done", path: "/ws/epics/E0002/T0001" }),
+      ],
     });
     renderGroup({ selectedEpicId: "E0002", epics: [doneEpic] });
     expect(screen.getByTestId("mock-progress-bar")).toBeDefined();

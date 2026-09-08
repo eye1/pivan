@@ -58,14 +58,14 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
   it("enables friction-only evidence and retains exact known references and provenance limits", () => {
     const path = `/exact/Pi tasks/[source];'literal'/${"long-path/".repeat(40)}friction.md`;
     const { prompt, hasUsefulEvidence } = frictionModel(
-      `${findingHeading}\n- Scope: harness\n- Finding: repeated reads\n- Routed to: E0001/T123`,
+      `${findingHeading}\n- Scope: harness\n- Finding: repeated reads\n- Routed to: E0001/T0123`,
       path,
     );
     expect(hasUsefulEvidence).toBe(true);
     expect(prompt).toContain(`Friction file: ${path}\n`);
     expect(prompt).toContain("1 recorded findings; 1 shown in file order; 0 omitted");
     expect(prompt).toContain("Recorded scope: harness");
-    expect(prompt).toContain("Recorded routing: E0001/T123");
+    expect(prompt).toContain("Recorded routing: E0001/T0123");
     expect(prompt).toContain("not session-exclusive history or proof of current disk readability");
     expect(prompt).toContain("correlate findings with the source session");
     expect(prompt).toContain("create duplicate follow-ups for already routed work");
@@ -185,7 +185,7 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
       aiSessionContext,
       statusSnapshot,
       workspaceRoot: "/ws",
-      taskPath: "/ws/epics/E0007-repohub-gui/T800-cockpit-general-optimization-session-button",
+      taskPath: "/ws/epics/E0007-repohub-gui/T0800-cockpit-general-optimization-session-button",
       rawSessionPath: "/Users/example/.pi/sessions/session-123.jsonl",
     });
 
@@ -217,9 +217,9 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
   });
 
   it.each([
-    "/ws/epics/E0001-harness-improvements/T166-routing",
-    "/ws/epics/E0005-pivan/T864-rust-ci",
-    "/ws/epics/E0007-repohub-gui/T800-optimization",
+    "/ws/epics/E0001-harness-improvements/T0166-routing",
+    "/ws/epics/E0005-pivan/T0864-rust-ci",
+    "/ws/epics/E0007-repohub-gui/T0800-optimization",
     null,
   ])("keeps default routing independent of source task %s", (taskPath) => {
     const { prompt } = buildCockpitOptimizationSessionPrompt({

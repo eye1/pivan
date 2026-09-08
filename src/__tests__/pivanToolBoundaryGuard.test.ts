@@ -52,7 +52,7 @@ describe("pivanToolBoundaryGuard", () => {
   it("allows concrete canonical repository and task-worktree child paths under Application Support", () => {
     expect(
       decideBashCommand(
-        'git -C "/Users/eyeone/Library/Application Support/com.pivan.app/worktrees/pivan/e0007-t680-bound-pi-tool-access" status --short',
+        'git -C "/Users/eyeone/Library/Application Support/com.pivan.app/worktrees/pivan/e0007-t0680-bound-pi-tool-access" status --short',
         roots,
       ),
     ).toEqual({ action: "allow" });
@@ -145,14 +145,14 @@ describe("pivanToolBoundaryGuard", () => {
   it("allows helper commands with exact Pivan paths embedded in quoted evidence", () => {
     expect(
       decideBashCommand(
-        'python3 "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/pivan/scripts/kanban_session_transition.py" "/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui/T697-ai-trace-tool-result-scroller" --phase implementation --next-action "Continue" --evidence "Task worktree ready at /Users/eyeone/Library/Application Support/com.pivan.app/worktrees/pivan/t697-ai-trace-tool-result-scroller and primary repo /Users/eyeone/Library/Application Support/com.pivan.app/repositories/pivan"',
+        'python3 "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/pivan/scripts/kanban_session_transition.py" "/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui/T0697-ai-trace-tool-result-scroller" --phase implementation --next-action "Continue" --evidence "Task worktree ready at /Users/eyeone/Library/Application Support/com.pivan.app/worktrees/pivan/t0697-ai-trace-tool-result-scroller and primary repo /Users/eyeone/Library/Application Support/com.pivan.app/repositories/pivan"',
         roots,
       ),
     ).toEqual({ action: "allow" });
 
     expect(
       decideBashCommand(
-        'pivan-harness trace append "/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui/T693-isolate-create-epic-tests-from-real-workspace/trace.md" --bullet "Worktree: /Users/eyeone/Library/Application Support/com.pivan.app/worktrees/pivan/t693-isolate-create-epic-tests-from-real-workspace"',
+        'pivan-harness trace append "/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui/T0693-isolate-create-epic-tests-from-real-workspace/trace.md" --bullet "Worktree: /Users/eyeone/Library/Application Support/com.pivan.app/worktrees/pivan/t0693-isolate-create-epic-tests-from-real-workspace"',
         roots,
       ),
     ).toEqual({ action: "allow" });
@@ -160,7 +160,7 @@ describe("pivanToolBoundaryGuard", () => {
 
   it("blocks helper commands that mention broad or non-Pivan Application Support paths", () => {
     for (const command of [
-      'pivan-harness trace append "/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui/T693-isolate-create-epic-tests-from-real-workspace/trace.md" --bullet "Root: /Users/eyeone/Library/Application Support"',
+      'pivan-harness trace append "/Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui/T0693-isolate-create-epic-tests-from-real-workspace/trace.md" --bullet "Root: /Users/eyeone/Library/Application Support"',
       'python3 "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/pivan/scripts/kanban_session_transition.py" task --evidence "Repository parent: /Users/eyeone/Library/Application Support/com.pivan.app/repositories"',
       'python3 "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/pivan/scripts/kanban_session_transition.py" task --evidence "Worktree repo parent: /Users/eyeone/Library/Application Support/com.pivan.app/worktrees/pivan"',
       'pivan-harness trace append task/trace.md --bullet "Other app data: /Users/eyeone/Library/Application Support/com.apple.Safari/Cache.db"',

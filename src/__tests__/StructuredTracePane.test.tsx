@@ -34,7 +34,7 @@ function makeEntry(overrides: Partial<ParsedTraceEntry> = {}): ParsedTraceEntry 
 
 function makeDocument(entries: ParsedTraceEntry[]): ParsedTraceDocument {
   return {
-    intro: "## Trace\n\nSession log for T048.",
+    intro: "## Trace\n\nSession log for T0048.",
     entries,
     hasStructuredSurface: true,
   };

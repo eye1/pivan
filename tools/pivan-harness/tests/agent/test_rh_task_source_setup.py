@@ -11,12 +11,12 @@ CLI = ROOT / "tools" / "pivan-harness" / "cli.py"
 
 
 def workspace(root: Path, *, repos_md: str) -> tuple[Path, Path]:
-    (root / "epics" / "E0005-pivan" / "T825-model-proof-task-source-setup").mkdir(parents=True)
+    (root / "epics" / "E0005-pivan" / "T0825-model-proof-task-source-setup").mkdir(parents=True)
     (root / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
     (root / "README.md").write_text("# tasks\n", encoding="utf-8")
     epic = root / "epics" / "E0005-pivan"
     epic.joinpath("repos.md").write_text(repos_md, encoding="utf-8")
-    task = epic / "T825-model-proof-task-source-setup"
+    task = epic / "T0825-model-proof-task-source-setup"
     task.joinpath("checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n", encoding="utf-8")
     task.joinpath("trace.md").write_text("# Trace\n", encoding="utf-8")
     return root, task
@@ -127,15 +127,15 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     assert (task / "tmp" / "source-worktrees" / "ai-garmin-connect-trainer").resolve(strict=True) == worktree.resolve(strict=True)
     assert args_path.read_text(encoding="utf-8").strip() == (
         "repo=ai-garmin-connect-trainer "
-        "task=T825-model-proof-task-source-setup "
-        "branch=t825-model-proof-task-source-setup base=origin/main"
+        "task=T0825-model-proof-task-source-setup "
+        "branch=t0825-model-proof-task-source-setup base=origin/main"
     )
     kanban = json.loads(task.joinpath("kanban.json").read_text(encoding="utf-8"))
     assert kanban["repositories"] == [
         {
             "name": "ai-garmin-connect-trainer",
             "baseBranch": "origin/main",
-            "featureBranch": "t825-model-proof-task-source-setup",
+            "featureBranch": "t0825-model-proof-task-source-setup",
             "deployTarget": None,
             "pullRequests": [],
         }

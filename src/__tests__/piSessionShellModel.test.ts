@@ -14,8 +14,8 @@ const registeredTabs: RegisteredPiSessionTab[] = [
   {
     sessionId: "kanban-task-workflow-1",
     cockpitSessionId: 11,
-    label: "  T626 refactor  ",
-    context: { taskPath: "/workspace/epics/E0007/T626" },
+    label: "  T0626 refactor  ",
+    context: { taskPath: "/workspace/epics/E0007/T0626" },
   },
   {
     sessionId: "guided-create-task-2",
@@ -33,7 +33,7 @@ const localTabs: PiSessionTabInfo[] = [
 describe("piSessionShellModel", () => {
   it("projects mixed registered and local tabs without changing ordering or registration identity", () => {
     expect(mergePiSessionTabs(registeredTabs, localTabs)).toEqual([
-      { sessionId: "kanban-task-workflow-1", cockpitSessionId: 11, label: "T626 refactor" },
+      { sessionId: "kanban-task-workflow-1", cockpitSessionId: 11, label: "T0626 refactor" },
       { sessionId: "guided-create-task-2", cockpitSessionId: 12, label: "Pi 12" },
       { sessionId: "pi-session-manual", cockpitSessionId: null, label: "Pi manual" },
     ]);

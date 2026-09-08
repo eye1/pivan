@@ -810,28 +810,28 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 11,
         rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T183 kanban-pi-session-tab-task-naming",
+        label: "T0183 kanban-pi-session-tab-task-naming",
       }),
     );
     store.dispatch(
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 12,
         rpcSessionId: "kanban-task-workflow-20260607-120005",
-        label: "T184 another-kanban-task",
+        label: "T0184 another-kanban-task",
       }),
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(11));
 
     await waitFor(() =>
       expect(
-        screen.getByRole("tab", { name: /T183 kanban-pi-session-tab-task-naming/ }),
+        screen.getByRole("tab", { name: /T0183 kanban-pi-session-tab-task-naming/ }),
       ).toBeDefined(),
     );
-    expect(screen.getByRole("tab", { name: /T184 another-kanban-task/ })).toBeDefined();
+    expect(screen.getByRole("tab", { name: /T0184 another-kanban-task/ })).toBeDefined();
     expect(screen.queryByText("No Pi session open")).toBeNull();
     expect(
       screen
-        .getByRole("tab", { name: /T183 kanban-pi-session-tab-task-naming/ })
+        .getByRole("tab", { name: /T0183 kanban-pi-session-tab-task-naming/ })
         .getAttribute("aria-selected"),
     ).toBe("true");
     expect(mockPiRpcStartSession).not.toHaveBeenCalled();
@@ -845,7 +845,7 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 11,
         rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T183 kanban-pi-session-tab-task-naming",
+        label: "T0183 kanban-pi-session-tab-task-naming",
       }),
     );
     store.dispatch(
@@ -867,7 +867,7 @@ describe("PiSessionPanel", () => {
     const tabs = screen.getAllByRole("tab");
     const titles = tabs.map((tab) => tab.getAttribute("title"));
     expect(titles.slice(0, 2)).toEqual([
-      "Pi Harness · T183 kanban-pi-session-tab-task-naming",
+      "Pi Harness · T0183 kanban-pi-session-tab-task-naming",
       "Pi Harness · Create task · sidebar-pi-sessions-open-cockpit-session · E0007",
     ]);
     expect(titles[2]).toMatch(/^Pi Harness · Pi \d+$/);
@@ -882,7 +882,7 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 11,
         rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T183 kanban-pi-session-tab-task-naming",
+        label: "T0183 kanban-pi-session-tab-task-naming",
       }),
     );
     store.dispatch(
@@ -930,7 +930,7 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 11,
         rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T183 kanban-pi-session-tab-task-naming",
+        label: "T0183 kanban-pi-session-tab-task-naming",
       }),
     );
     store.dispatch(
@@ -951,7 +951,7 @@ describe("PiSessionPanel", () => {
     const state = store.getState() as any;
     expect(state.harness.liveCockpitSessionId).toBe(12);
     expect(state.uiPrefs.cockpitVisible).toBe(true);
-    // T397 — the operator-selected Trace rail is preserved across the switch.
+    // T0397 — the operator-selected Trace rail is preserved across the switch.
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("trace");
     expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
@@ -963,13 +963,13 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 11,
         rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T183 kanban-pi-session-tab-task-naming",
+        label: "T0183 kanban-pi-session-tab-task-naming",
       }),
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(11));
 
     const existingTab = await screen.findByRole("tab", {
-      name: /T183 kanban-pi-session-tab-task-naming/,
+      name: /T0183 kanban-pi-session-tab-task-naming/,
     });
     fireEvent.click(existingTab);
     expect(existingTab.getAttribute("aria-selected")).toBe("true");
@@ -1000,13 +1000,13 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 11,
         rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T183 kanban-pi-session-tab-task-naming",
+        label: "T0183 kanban-pi-session-tab-task-naming",
       }),
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(11));
 
     const existingTab = await screen.findByRole("tab", {
-      name: /T183 kanban-pi-session-tab-task-naming/,
+      name: /T0183 kanban-pi-session-tab-task-naming/,
     });
     fireEvent.click(existingTab);
     expect(existingTab.getAttribute("aria-selected")).toBe("true");
@@ -1015,13 +1015,13 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 12,
         rpcSessionId: "kanban-task-workflow-20260616-090605",
-        label: "T249 kanban-start-pi-tab-focus",
+        label: "T0249 kanban-start-pi-tab-focus",
         context: {
           runId: "workflow-20260616-090605",
           epicId: "E0007",
-          taskId: "T249",
+          taskId: "T0249",
           taskSlug: "kanban-start-pi-tab-focus",
-          taskPath: "/ws/epics/E0007-repohub-gui/T249-kanban-start-pi-tab-focus",
+          taskPath: "/ws/epics/E0007-repohub-gui/T0249-kanban-start-pi-tab-focus",
         },
       }),
     );
@@ -1030,7 +1030,7 @@ describe("PiSessionPanel", () => {
     await waitFor(() =>
       expect(
         screen
-          .getByRole("tab", { name: /T249 kanban-start-pi-tab-focus/ })
+          .getByRole("tab", { name: /T0249 kanban-start-pi-tab-focus/ })
           .getAttribute("aria-selected"),
       ).toBe("true"),
     );
@@ -1044,13 +1044,13 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 11,
         rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T183 kanban-pi-session-tab-task-naming",
+        label: "T0183 kanban-pi-session-tab-task-naming",
       }),
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(11));
 
     const existingTab = await screen.findByRole("tab", {
-      name: /T183 kanban-pi-session-tab-task-naming/,
+      name: /T0183 kanban-pi-session-tab-task-naming/,
     });
     fireEvent.click(existingTab);
 
@@ -1058,25 +1058,25 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 12,
         rpcSessionId: "kanban-task-workflow-20260616-090605-resume-2",
-        label: "T249 kanban-start-pi-tab-focus",
+        label: "T0249 kanban-start-pi-tab-focus",
         context: {
           runId: "workflow-20260616-090605",
           epicId: "E0007",
-          taskId: "T249",
+          taskId: "T0249",
           taskSlug: "kanban-start-pi-tab-focus",
-          taskPath: "/ws/epics/E0007-repohub-gui/T249-kanban-start-pi-tab-focus",
+          taskPath: "/ws/epics/E0007-repohub-gui/T0249-kanban-start-pi-tab-focus",
         },
       }),
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(12));
 
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: /T249 kanban-start-pi-tab-focus/ })).toBeDefined(),
+      expect(screen.getByRole("tab", { name: /T0249 kanban-start-pi-tab-focus/ })).toBeDefined(),
     );
     expect(existingTab.getAttribute("aria-selected")).toBe("true");
     expect(
       screen
-        .getByRole("tab", { name: /T249 kanban-start-pi-tab-focus/ })
+        .getByRole("tab", { name: /T0249 kanban-start-pi-tab-focus/ })
         .getAttribute("aria-selected"),
     ).toBe("false");
   });
@@ -1088,13 +1088,13 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 11,
         rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T183 kanban-pi-session-tab-task-naming",
+        label: "T0183 kanban-pi-session-tab-task-naming",
       }),
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(11));
 
     const existingTab = await screen.findByRole("tab", {
-      name: /T183 kanban-pi-session-tab-task-naming/,
+      name: /T0183 kanban-pi-session-tab-task-naming/,
     });
     fireEvent.click(existingTab);
 
@@ -1102,17 +1102,17 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 12,
         rpcSessionId: "kanban-task-workflow-20260607-120005",
-        label: "T184 another-kanban-task",
+        label: "T0184 another-kanban-task",
       }),
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(12));
 
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: /T184 another-kanban-task/ })).toBeDefined(),
+      expect(screen.getByRole("tab", { name: /T0184 another-kanban-task/ })).toBeDefined(),
     );
     expect(existingTab.getAttribute("aria-selected")).toBe("true");
     expect(
-      screen.getByRole("tab", { name: /T184 another-kanban-task/ }).getAttribute("aria-selected"),
+      screen.getByRole("tab", { name: /T0184 another-kanban-task/ }).getAttribute("aria-selected"),
     ).toBe("false");
   });
 
@@ -1174,14 +1174,14 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 11,
         rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T183 kanban-pi-session-tab-task-naming",
+        label: "T0183 kanban-pi-session-tab-task-naming",
       }),
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(11));
 
     await waitFor(() =>
       expect(
-        screen.getByRole("tab", { name: /T183 kanban-pi-session-tab-task-naming/ }),
+        screen.getByRole("tab", { name: /T0183 kanban-pi-session-tab-task-naming/ }),
       ).toBeDefined(),
     );
 
@@ -1204,7 +1204,7 @@ describe("PiSessionPanel", () => {
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 11,
         rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T183 kanban-pi-session-tab-task-naming",
+        label: "T0183 kanban-pi-session-tab-task-naming",
       }),
     );
     expect(screen.getByText("Operator label")).toBeDefined();

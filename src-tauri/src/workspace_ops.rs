@@ -651,6 +651,7 @@ fn scan_workspace_from_roots(
         epics,
         repos,
         current_user,
+        historical_task_paths: crate::task_identity::read_historical_paths(&root_path)?,
     })
 }
 
@@ -1938,11 +1939,18 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
 
     for entry in read_sorted_dirs(epic_path)? {
         let file_name = entry.file_name().to_string_lossy().to_string();
-        if !file_name.starts_with('T') {
+        if !crate::task_identity::task_directory_candidate(&file_name) {
             continue;
         }
 
         let task_path = entry.path();
+        if crate::task_identity::task_parts(&file_name).is_none() || task_path.is_symlink() {
+            return Err(format!(
+                "Invalid task directory {}. {}",
+                task_path.display(),
+                crate::task_identity::MIGRATION_GUIDANCE
+            ));
+        }
         let (id, slug) = split_prefixed_name(&file_name, '-');
         let checklist_path = task_path.join("checklist.md");
         let has_checklist = checklist_path.exists();
@@ -2093,8 +2101,8 @@ mod tests {
             ("E0007".to_string(), "repohub-gui".to_string())
         );
         assert_eq!(
-            split_prefixed_name("T001-mvp-spec", '-'),
-            ("T001".to_string(), "mvp-spec".to_string())
+            split_prefixed_name("T0001-mvp-spec", '-'),
+            ("T0001".to_string(), "mvp-spec".to_string())
         );
         assert_eq!(
             split_prefixed_name("nodelimiter", '-'),
@@ -2247,7 +2255,7 @@ mod tests {
         let workspace = tempfile::tempdir().unwrap();
         let external = tempfile::tempdir().unwrap();
         let worktrees_root = external.path().join("worktrees with spaces");
-        let worktree_file = worktrees_root.join("repohub-gui/t755/src/App.tsx");
+        let worktree_file = worktrees_root.join("repohub-gui/t0755/src/App.tsx");
         fs::create_dir_all(worktree_file.parent().unwrap()).unwrap();
         fs::write(&worktree_file, "export const value = 1;\n").unwrap();
         let unrelated = external.path().join("unrelated/secret.txt");
@@ -2280,7 +2288,7 @@ mod tests {
         let workspace = tempfile::tempdir().unwrap();
         let external = tempfile::tempdir().unwrap();
         let worktrees_root = external.path().join("worktrees");
-        let worktree_dir = worktrees_root.join("repohub-gui/t755");
+        let worktree_dir = worktrees_root.join("repohub-gui/t0755");
         fs::create_dir_all(&worktree_dir).unwrap();
         let outside = external.path().join("outside");
         fs::create_dir_all(&outside).unwrap();
@@ -2305,7 +2313,7 @@ mod tests {
         let workspace = tempfile::tempdir().unwrap();
         let external = tempfile::tempdir().unwrap();
         let worktrees_root = external.path().join("worktrees");
-        let worktree_file = worktrees_root.join("repohub-gui/t755/src/App.tsx");
+        let worktree_file = worktrees_root.join("repohub-gui/t0755/src/App.tsx");
         fs::create_dir_all(worktree_file.parent().unwrap()).unwrap();
         fs::write(&worktree_file, "export const value = 1;\n").unwrap();
         create_current_harness_root(workspace.path());
@@ -2677,7 +2685,7 @@ mod tests {
         fs::write(epic_dir.join("epic.md"), "**Status:** 🟡 In progress\n").unwrap();
 
         // Create a task with checklist
-        let task_dir = epic_dir.join("T001-mvp-spec");
+        let task_dir = epic_dir.join("T0001-mvp-spec");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(
             task_dir.join("checklist.md"),
@@ -2694,7 +2702,7 @@ mod tests {
             Some("🟡 In progress".to_string())
         );
         assert_eq!(summary.epics[0].tasks.len(), 1);
-        assert_eq!(summary.epics[0].tasks[0].id, "T001");
+        assert_eq!(summary.epics[0].tasks[0].id, "T0001");
         assert_eq!(
             summary.epics[0].tasks[0].status_text,
             Some("✅ Done".to_string())
@@ -2710,7 +2718,9 @@ mod tests {
         fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
 
-        let task_dir = dir.path().join("epics/E0007-repohub-gui/T001-created-task");
+        let task_dir = dir
+            .path()
+            .join("epics/E0007-repohub-gui/T0001-created-task");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(
             task_dir.join("checklist.md"),
@@ -2737,7 +2747,7 @@ mod tests {
         fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
 
-        let task_dir = dir.path().join("epics/E0007-repohub-gui/T001-done-task");
+        let task_dir = dir.path().join("epics/E0007-repohub-gui/T0001-done-task");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(
             task_dir.join("checklist.md"),
@@ -2769,7 +2779,7 @@ mod tests {
         fs::write(dir.path().join("README.md"), "").unwrap();
 
         let epic_dir = dir.path().join("epics/E0007-repohub-gui");
-        let task_dir = epic_dir.join("T001-mvp-spec");
+        let task_dir = epic_dir.join("T0001-mvp-spec");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(task_dir.join("checklist.md"), "## Status: 🟡 In progress\n").unwrap();
         fs::write(
@@ -2867,7 +2877,7 @@ mod tests {
         fs::write(dir.path().join("README.md"), "").unwrap();
 
         let epic_dir = dir.path().join("epics/E0007-repohub-gui");
-        let task_dir = epic_dir.join("T001-mvp-spec");
+        let task_dir = epic_dir.join("T0001-mvp-spec");
         fs::create_dir_all(&task_dir).unwrap();
         // No checklist.md
 
@@ -2990,9 +3000,10 @@ mod tests {
         let scaffold_index = fs::read_to_string(&scaffold_index_path).unwrap();
         assert!(scaffold_index.contains("| # | Slug | Progress | Status |"));
         assert!(scaffold_index.contains(
-            "| T001 | [example-completed](T001-example-completed/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"
+            "| T0001 | [example-completed](T0001-example-completed/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"
         ));
-        let seed_task_path = target.join("epics/E0001-harness-improvements/T001-example-completed");
+        let seed_task_path =
+            target.join("epics/E0001-harness-improvements/T0001-example-completed");
         assert!(seed_task_path.join("checklist.md").is_file());
         assert!(seed_task_path.join("plan.md").is_file());
         assert!(seed_task_path.join("trace.md").is_file());
@@ -3002,7 +3013,7 @@ mod tests {
         assert!(seed_checklist.contains("**Created at:** 2026-06-30T00:00:00Z"));
         assert!(!seed_task_path.join("v1").exists());
         assert!(!target
-            .join("epics/E0001-harness-improvements/T001-fake-completed")
+            .join("epics/E0001-harness-improvements/T0001-fake-completed")
             .exists());
         assert!(target.join(".git").is_dir());
         assert!(validate_workspace_candidate(&target).valid);
@@ -3030,10 +3041,11 @@ mod tests {
         let index_text = std::str::from_utf8(index.bytes).unwrap();
         assert!(index_text.contains("| # | Slug | Progress | Status |"));
         assert!(index_text.contains(
-            "| T001 | [example-completed](T001-example-completed/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"
+            "| T0001 | [example-completed](T0001-example-completed/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |"
         ));
 
-        let checklist_path = "epics/E0001-harness-improvements/T001-example-completed/checklist.md";
+        let checklist_path =
+            "epics/E0001-harness-improvements/T0001-example-completed/checklist.md";
         let checklist = WORKSPACE_SCAFFOLD_FILES
             .iter()
             .find(|file| file.path == checklist_path)
@@ -3044,11 +3056,11 @@ mod tests {
 
         for path in [
             checklist_path,
-            "epics/E0001-harness-improvements/T001-example-completed/plan.md",
-            "epics/E0001-harness-improvements/T001-example-completed/trace.md",
-            "epics/E0001-harness-improvements/T001-example-completed/tech-spec.md",
-            "epics/E0001-harness-improvements/T001-example-completed/content/.gitkeep",
-            "epics/E0001-harness-improvements/T001-example-completed/tmp/.gitkeep",
+            "epics/E0001-harness-improvements/T0001-example-completed/plan.md",
+            "epics/E0001-harness-improvements/T0001-example-completed/trace.md",
+            "epics/E0001-harness-improvements/T0001-example-completed/tech-spec.md",
+            "epics/E0001-harness-improvements/T0001-example-completed/content/.gitkeep",
+            "epics/E0001-harness-improvements/T0001-example-completed/tmp/.gitkeep",
         ] {
             assert!(
                 WORKSPACE_SCAFFOLD_FILES
@@ -3065,7 +3077,7 @@ mod tests {
                 file.path
             );
             assert!(
-                !file.path.contains("T001-example-completed/v1/"),
+                !file.path.contains("T0001-example-completed/v1/"),
                 "seed task artifact should be root-level: {}",
                 file.path
             );
@@ -3295,7 +3307,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
-    // Workspace selection persistence (T304)
+    // Workspace selection persistence (T0304)
     // -----------------------------------------------------------------------
 
     #[test]

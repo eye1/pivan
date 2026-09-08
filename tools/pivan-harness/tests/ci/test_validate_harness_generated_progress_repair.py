@@ -134,6 +134,7 @@ def write_workspace(ws: Path) -> None:
     shutil.copy2(HARNESS_ROOT / "runtime" / "ci" / "validate-harness.sh", ws / "scripts" / "ci" / "validate-harness.sh")
     for name in [
         "rh-index-audit.py",
+        "task_ids.py",
         "rh-validate-harness.py",
         "rh-checklist.py",
         "rh-kanban-json-validate.py",
@@ -179,16 +180,16 @@ def prepare_workspace(tmp_path: Path) -> Path:
     ws.mkdir()
     write_workspace(ws)
     epic = ws / "epics" / "E9999-test-epic"
-    write_checklist(epic, "T001-one", "E9999-test-epic", f"{YELLOW} In progress", bar(10))
+    write_checklist(epic, "T0001-one", "E9999-test-epic", f"{YELLOW} In progress", bar(10))
     write_index(
         epic,
-        [f"| T001 | [one](T001-one/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
+        [f"| T0001 | [one](T0001-one/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
     )
     other = ws / "epics" / "E9998-other-epic"
-    write_checklist(other, "T001-other", "E9998-other-epic", f"{YELLOW} In progress", bar(10))
+    write_checklist(other, "T0001-other", "E9998-other-epic", f"{YELLOW} In progress", bar(10))
     write_index(
         other,
-        [f"| T001 | [other](T001-other/checklist.md) | {bar(0)} | {YELLOW} Not started |"],
+        [f"| T0001 | [other](T0001-other/checklist.md) | {bar(0)} | {YELLOW} Not started |"],
     )
     init_git(ws)
     return ws
@@ -206,8 +207,8 @@ def test_clean_validation_is_noop(tmp_path):
 
 def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path):
     ws = prepare_workspace(tmp_path)
-    selected = ws / "epics" / "E9999-test-epic" / "T001-one"
-    stale = ws / "epics" / "E9998-other-epic" / "T001-other"
+    selected = ws / "epics" / "E9999-test-epic" / "T0001-one"
+    stale = ws / "epics" / "E9998-other-epic" / "T0001-other"
     write_kanban(selected)
     write_kanban(stale)
     stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
@@ -215,17 +216,17 @@ def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path):
     result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"], cwd=ws)
 
     assert result.returncode == 0, result.stderr
-    assert "out-of-scope task lock ignored: E9998/T001" in result.stdout
+    assert "out-of-scope task lock ignored: E9998/T0001" in result.stdout
     assert "scoped validation is not blocked" in result.stdout
     assert "failures: 0" in result.stdout
 
 
 def test_unscoped_validation_preserves_task_lock_strictness(tmp_path):
     ws = prepare_workspace(tmp_path)
-    stale = ws / "epics" / "E9998-other-epic" / "T001-other"
+    stale = ws / "epics" / "E9998-other-epic" / "T0001-other"
     write_index(
         stale.parent,
-        [f"| T001 | [other](T001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
+        [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
     )
     write_kanban(stale)
     stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
@@ -238,7 +239,7 @@ def test_unscoped_validation_preserves_task_lock_strictness(tmp_path):
 
 def test_active_progress_drift_warns_without_failing_or_rewriting(tmp_path):
     ws = prepare_workspace(tmp_path)
-    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "checklist.md"
+    checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
     checklist.write_text(checklist.read_text().replace(bar(10), bar(20)))
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"], cwd=ws)
@@ -251,7 +252,7 @@ def test_active_progress_drift_warns_without_failing_or_rewriting(tmp_path):
 
 def test_repair_generated_progress_fixes_scoped_drift_locally(tmp_path):
     ws = prepare_workspace(tmp_path)
-    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "checklist.md"
+    checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
     checklist.write_text(checklist.read_text().replace(bar(10), bar(20)))
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws)
@@ -263,7 +264,7 @@ def test_repair_generated_progress_fixes_scoped_drift_locally(tmp_path):
 
 def test_repair_scope_does_not_touch_unselected_epic(tmp_path):
     ws = prepare_workspace(tmp_path)
-    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "checklist.md"
+    checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
     checklist.write_text(checklist.read_text().replace(bar(10), bar(30)))
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws)
@@ -276,7 +277,7 @@ def test_repair_scope_does_not_touch_unselected_epic(tmp_path):
 
 def test_unwritable_ci_repairs_then_fails_with_fallback(tmp_path):
     ws = prepare_workspace(tmp_path)
-    checklist = ws / "epics" / "E9999-test-epic" / "T001-one" / "checklist.md"
+    checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
     checklist.write_text(checklist.read_text().replace(bar(10), bar(40)))
     env = {"GITHUB_ACTIONS": "true", "PATH": "/usr/bin:/bin:/usr/local/bin"}
 

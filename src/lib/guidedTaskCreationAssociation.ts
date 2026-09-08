@@ -1,10 +1,10 @@
 import type { TaskSummary, WorkspaceSummary } from "../types";
+import { isCanonicalTaskId } from "./taskIdentity";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 const MAX_COMMAND_CHARS = 20_000;
 const MAX_RESULT_CHARS = 200_000;
 const MAX_ACTIVITY_ENTRIES = 2_000;
-const TASK_ID_PATTERN = /^T\d{3,}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EPIC_PATH_PATTERN = /^epics\/(E\d{4}-[a-z0-9][a-z0-9-]*)$/;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/i;
@@ -521,7 +521,7 @@ export function validateGuidedTaskCreationEvidence({
   if (!invocation || !result) return null;
   if (
     result.push_status !== "pushed" ||
-    !TASK_ID_PATTERN.test(result.task_id) ||
+    !isCanonicalTaskId(result.task_id) ||
     !COMMIT_PATTERN.test(result.commit)
   ) {
     return null;

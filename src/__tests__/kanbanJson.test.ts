@@ -10,7 +10,7 @@ const repositories = [
   {
     name: "repohub-gui",
     baseBranch: "main",
-    featureBranch: "e0007-t542",
+    featureBranch: "e0007-t0542",
     deployTarget: null,
     pullRequests: [
       {
@@ -18,7 +18,7 @@ const repositories = [
         url: "https://github.com/example-org/repohub-gui/pull/410",
         state: "open",
         ci: "pending",
-        taskLink: "epics/E0007/T542/checklist.md",
+        taskLink: "epics/E0007/T0542/checklist.md",
       },
       {
         number: 411,
@@ -32,7 +32,7 @@ const repositories = [
   {
     name: "pivan-workspace",
     baseBranch: "main",
-    featureBranch: "task/t542",
+    featureBranch: "task/t0542",
     deployTarget: null,
     pullRequests: [],
   },
@@ -76,17 +76,17 @@ describe("kanban JSON schema v1", () => {
       remoteCi: {
         activeRequests: [
           {
-            requestId: "E0007-T679-repohub-gui-feature-abc123",
+            requestId: "E0007-T0679-repohub-gui-feature-abc123",
             epicId: "E0007",
             epicPath: "epics/E0007-repohub-gui",
-            taskId: "T679",
-            taskPath: "epics/E0007-repohub-gui/T679-async-task-linked-remote-ci-hygiene",
+            taskId: "T0679",
+            taskPath: "epics/E0007-repohub-gui/T0679-async-task-linked-remote-ci-hygiene",
             repository: { label: "repohub-gui", owner: "example-org", name: "repohub-gui" },
             kind: "feature",
             workflow: { name: "CI", path: ".github/workflows/ci.yaml", id: null },
             requiredChecks: ["Lint / Format / TS Build"],
-            targetBranch: "t679-async-task-linked-remote-ci-hygiene",
-            targetRef: "refs/heads/t679-async-task-linked-remote-ci-hygiene",
+            targetBranch: "t0679-async-task-linked-remote-ci-hygiene",
+            targetRef: "refs/heads/t0679-async-task-linked-remote-ci-hygiene",
             requiredSha: "abc123",
             pullRequest: {
               number: 679,
@@ -109,9 +109,9 @@ describe("kanban JSON schema v1", () => {
             status: "completed",
             conclusion: "success",
             observedAt: "2026-07-22T11:05:00Z",
-            requestIds: ["E0007-T679-repohub-gui-feature-abc123"],
+            requestIds: ["E0007-T0679-repohub-gui-feature-abc123"],
             epicId: "E0007",
-            taskId: "T679",
+            taskId: "T0679",
             checks: [
               {
                 name: "Lint / Format / TS Build",
@@ -127,7 +127,7 @@ describe("kanban JSON schema v1", () => {
 
     const rendered = stringifyKanbanMetadata(metadata);
     const parsedRequest = parseKanbanJsonContent(rendered)?.remoteCi?.activeRequests[0];
-    expect(parsedRequest?.requestId).toBe("E0007-T679-repohub-gui-feature-abc123");
+    expect(parsedRequest?.requestId).toBe("E0007-T0679-repohub-gui-feature-abc123");
     expect(parsedRequest?.state).toBe("merge-pending");
   });
 

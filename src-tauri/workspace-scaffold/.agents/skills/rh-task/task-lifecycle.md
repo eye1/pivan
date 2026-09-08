@@ -36,7 +36,7 @@ Operator-driven task creation uses the remote-visible stub helper. E0001 auto-ge
 
 ## Start a new iteration
 
-1. Find `TNNN-*/` within the active epic.
+1. Find `TNNNN-*/` within the active epic.
 2. Read current checklist and root task state to understand what was done.
 3. Determine whether the next iteration is new scope within the same root task state or should be a new task.
 4. Claim the lock with `pivan-harness lock <task>/.lock`.

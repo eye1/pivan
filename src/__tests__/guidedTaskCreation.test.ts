@@ -146,9 +146,9 @@ const workspace: WorkspaceSummary = {
       statusText: "🟡 In progress",
       tasks: [
         {
-          id: "T221",
+          id: "T0221",
           slug: "guided-create-task-ux",
-          path: "/workspace/epics/E0007-repohub-gui/T221-guided-create-task-ux",
+          path: "/workspace/epics/E0007-repohub-gui/T0221-guided-create-task-ux",
           hasChecklist: true,
           statusText: "🟡 In progress",
           progressText: "10%",
@@ -166,9 +166,9 @@ const workspace: WorkspaceSummary = {
       statusText: "🟡 Not started",
       tasks: [
         {
-          id: "T999",
+          id: "T0999",
           slug: "unrelated-task-noise",
-          path: "/workspace/epics/E9998-unrelated-epic/T999-unrelated-task-noise",
+          path: "/workspace/epics/E9998-unrelated-epic/T0999-unrelated-task-noise",
           hasChecklist: true,
           statusText: "🟡 Not started",
           progressText: "0%",
@@ -401,9 +401,9 @@ describe("guided task creation prompt", () => {
     );
     expect(prompt).toContain("After creation, provide a post-creation summary");
     expectPostCreationArtifactLinks(prompt);
-    expect(prompt).not.toContain("T221-guided-create-task-ux");
+    expect(prompt).not.toContain("T0221-guided-create-task-ux");
     expect(prompt).not.toContain("unrelated-epic");
-    expect(prompt).not.toContain("T999-unrelated-task-noise");
+    expect(prompt).not.toContain("T0999-unrelated-task-noise");
   });
 
   it.each([5, 10, 20])(

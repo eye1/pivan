@@ -127,11 +127,11 @@ class ValidationTests(unittest.TestCase):
             remoteCi={
                 "activeRequests": [
                     {
-                        "requestId": "E0007-T679-repohub-gui-feature-abc123",
+                        "requestId": "E0007-T0679-repohub-gui-feature-abc123",
                         "epicId": "E0007",
                         "epicPath": "epics/E0007-repohub-gui",
-                        "taskId": "T679",
-                        "taskPath": "epics/E0007-repohub-gui/T679-async-task-linked-remote-ci-hygiene",
+                        "taskId": "T0679",
+                        "taskPath": "epics/E0007-repohub-gui/T0679-async-task-linked-remote-ci-hygiene",
                         "repository": {"label": "repohub-gui", "owner": "example-org", "name": "repohub-gui"},
                         "kind": "feature",
                         "workflow": {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
@@ -343,8 +343,8 @@ class ValidationTests(unittest.TestCase):
     def test_paths_for_workspace_and_task_subtree_are_bounded(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            first = root / "epics/E0001-fixture/T001-one/kanban.json"
-            second = root / "epics/E0001-fixture/T002-two/kanban.json"
+            first = root / "epics/E0001-fixture/T0001-one/kanban.json"
+            second = root / "epics/E0001-fixture/T0002-two/kanban.json"
             ignored = root / "tmp/kanban.json"
             for path in (first, second, ignored):
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -355,8 +355,8 @@ class ValidationTests(unittest.TestCase):
     def test_task_local_scratch_kanban_files_are_excluded_from_canonical_scan(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            canonical_path = root / "epics/E0007-gui/T001-task/kanban.json"
-            scratch_path = root / "epics/E0007-gui/T001-task/tmp/smoke-workspace/epics/E0007-gui/T999-smoke/kanban.json"
+            canonical_path = root / "epics/E0007-gui/T0001-task/kanban.json"
+            scratch_path = root / "epics/E0007-gui/T0001-task/tmp/smoke-workspace/epics/E0007-gui/T0999-smoke/kanban.json"
             canonical_path.parent.mkdir(parents=True, exist_ok=True)
             scratch_path.parent.mkdir(parents=True, exist_ok=True)
             canonical_path.write_text(json.dumps(canonical()) + "\n")
@@ -377,7 +377,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_done_task_lock_is_warning_not_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
-            v1 = Path(tmp) / "epics/E0001-fixture/T001-done"
+            v1 = Path(tmp) / "epics/E0001-fixture/T0001-done"
             v1.mkdir(parents=True)
             value = canonical(currentLane="Done", substate="Complete", repositories=[])
             value["scheduler"]["runState"] = "succeeded"
@@ -389,12 +389,12 @@ class ValidationTests(unittest.TestCase):
 
             self.assertEqual(len(result.warnings), 1)
             self.assertIn("stale task lock", result.warnings[0])
-            self.assertIn("E0001/T001", result.warnings[0])
-            self.assertIn("T001-done/.lock", result.warnings[0])
+            self.assertIn("E0001/T0001", result.warnings[0])
+            self.assertIn("T0001-done/.lock", result.warnings[0])
 
     def test_done_evidence_pending_close_eligible_lock_is_warning_not_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
-            v1 = Path(tmp) / "epics/E0001-fixture/T002-close-ready"
+            v1 = Path(tmp) / "epics/E0001-fixture/T0002-close-ready"
             v1.mkdir(parents=True)
             value = canonical(currentLane="Review/PR", substate="Done evidence pending", repositories=[])
             value["scheduler"]["runState"] = "succeeded"
@@ -411,7 +411,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_done_lane_open_checklist_lock_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
-            v1 = Path(tmp) / "epics/E0001-fixture/T002-done-lane-open-checklist"
+            v1 = Path(tmp) / "epics/E0001-fixture/T0002-done-lane-open-checklist"
             v1.mkdir(parents=True)
             value = canonical(currentLane="Done", substate="Done evidence pending", repositories=[])
             value["scheduler"]["runState"] = "succeeded"
@@ -427,7 +427,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_active_task_lock_still_fails_closed_without_local_check_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
-            v1 = Path(tmp) / "epics/E0001-fixture/T003-active"
+            v1 = Path(tmp) / "epics/E0001-fixture/T0003-active"
             v1.mkdir(parents=True)
             (v1 / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
             (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
@@ -439,8 +439,8 @@ class ValidationTests(unittest.TestCase):
     def test_scoped_run_demotes_out_of_scope_active_task_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            selected = root / "epics/E0001-fixture/T001-selected"
-            stale = root / "epics/E0001-fixture/T002-stale"
+            selected = root / "epics/E0001-fixture/T0001-selected"
+            stale = root / "epics/E0001-fixture/T0002-stale"
             for task in (selected, stale):
                 task.mkdir(parents=True)
                 (task / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
@@ -448,7 +448,7 @@ class ValidationTests(unittest.TestCase):
             (stale / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
             result = subprocess.run(
-                [sys.executable, str(VALIDATOR), str(root), "--scope", "epics/E0001-fixture/T001-selected"],
+                [sys.executable, str(VALIDATOR), str(root), "--scope", "epics/E0001-fixture/T0001-selected"],
                 text=True,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -457,7 +457,7 @@ class ValidationTests(unittest.TestCase):
 
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("warnings: 1", result.stdout)
-            self.assertIn("out-of-scope task lock ignored: E0001/T002", result.stdout)
+            self.assertIn("out-of-scope task lock ignored: E0001/T0002", result.stdout)
             self.assertIn("scoped validation is not blocked", result.stdout)
             self.assertIn("unscoped validation remains strict", result.stdout)
             self.assertIn("failures: 0", result.stdout)
@@ -465,14 +465,14 @@ class ValidationTests(unittest.TestCase):
     def test_scoped_run_preserves_in_scope_active_task_lock_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            task = root / "epics/E0001-fixture/T003-active"
+            task = root / "epics/E0001-fixture/T0003-active"
             task.mkdir(parents=True)
             (task / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
             (task / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
             (task / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
             result = subprocess.run(
-                [sys.executable, str(VALIDATOR), str(root), "--scope", "epics/E0001-fixture/T003-active"],
+                [sys.executable, str(VALIDATOR), str(root), "--scope", "epics/E0001-fixture/T0003-active"],
                 text=True,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -485,7 +485,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_local_check_policy_warns_for_normal_active_task_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
-            v1 = Path(tmp) / "epics/E0001-fixture/T003-active"
+            v1 = Path(tmp) / "epics/E0001-fixture/T0003-active"
             v1.mkdir(parents=True)
             (v1 / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
             (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
@@ -495,12 +495,12 @@ class ValidationTests(unittest.TestCase):
 
             self.assertEqual(len(result.warnings), 1)
             self.assertIn("active-task-lock-warning", result.warnings[0])
-            self.assertIn("E0001/T003", result.warnings[0])
+            self.assertIn("E0001/T0003", result.warnings[0])
             self.assertIn("terminal validation remains strict", result.warnings[0])
 
     def test_local_check_policy_does_not_warn_for_unsafe_active_task_lock_state(self):
         with tempfile.TemporaryDirectory() as tmp:
-            v1 = Path(tmp) / "epics/E0001-fixture/T003-active"
+            v1 = Path(tmp) / "epics/E0001-fixture/T0003-active"
             v1.mkdir(parents=True)
             value = canonical(currentLane="Review/PR", substate="PR open")
             value["scheduler"]["runState"] = "needs-operator"

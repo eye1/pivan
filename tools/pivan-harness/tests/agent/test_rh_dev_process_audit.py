@@ -33,7 +33,7 @@ class DevProcessAuditTest(unittest.TestCase):
         mod.LEGACY_WORKTREES_ROOT = self.old_legacy_worktrees_root
         self.tmp.cleanup()
 
-    def write_task(self, task_id="T123", status="✅ Done", locked=False):
+    def write_task(self, task_id="T0123", status="✅ Done", locked=False):
         task_dir = self.workspace / "epics" / "E0001-test" / f"{task_id}-sample"
         version = task_dir
         version.mkdir(parents=True)
@@ -74,7 +74,7 @@ class DevProcessAuditTest(unittest.TestCase):
         self.assertNotIn(202, listeners)
 
     def test_groups_wrapper_and_child_processes_by_pgid(self):
-        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T123-sample"
+        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T0123-sample"
         cwd.mkdir(parents=True)
         processes = [
             self.process(pid=100, ppid=1, pgid=100, command="npm run dev", cwd=cwd),
@@ -85,8 +85,8 @@ class DevProcessAuditTest(unittest.TestCase):
         self.assertEqual(groups[0].pids, [100, 101])
 
     def test_terminal_unlocked_worktree_process_can_be_safe(self):
-        self.write_task("T123", "✅ Done", locked=False)
-        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T123-sample"
+        self.write_task("T0123", "✅ Done", locked=False)
+        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T0123-sample"
         cwd.mkdir(parents=True)
         group = mod.classify_group(123, [self.process(pgid=123, cwd=cwd, command=f"npm run dev {cwd}")])
         self.assertEqual(group.bucket, "safe-stale-task-process")
@@ -94,24 +94,24 @@ class DevProcessAuditTest(unittest.TestCase):
         self.assertIn("PPID=1", "; ".join(group.reasons))
 
     def test_terminal_unlocked_app_owned_worktree_process_can_be_safe(self):
-        self.write_task("T123", "✅ Done", locked=False)
-        cwd = mod.APP_WORKTREES_ROOT / "app" / "T123-sample"
+        self.write_task("T0123", "✅ Done", locked=False)
+        cwd = mod.APP_WORKTREES_ROOT / "app" / "T0123-sample"
         cwd.mkdir(parents=True, exist_ok=True)
         group = mod.classify_group(123, [self.process(pgid=123, cwd=cwd, command=f"npm run dev {cwd}")])
         self.assertEqual(group.bucket, "safe-stale-task-process")
         self.assertTrue(group.commands[0].startswith("kill -TERM -123"))
 
     def test_active_or_locked_task_process_is_kept(self):
-        self.write_task("T123", "🟡 In progress", locked=True)
-        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T123-sample"
+        self.write_task("T0123", "🟡 In progress", locked=True)
+        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T0123-sample"
         cwd.mkdir(parents=True)
         group = mod.classify_group(123, [self.process(pgid=123, cwd=cwd, command=f"npm run dev {cwd}")])
         self.assertEqual(group.bucket, "keep-active-task-pr")
         self.assertEqual(group.commands, [])
 
     def test_dirty_git_root_routes_to_review_not_cleanup(self):
-        self.write_task("T123", "✅ Done", locked=False)
-        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T123-sample"
+        self.write_task("T0123", "✅ Done", locked=False)
+        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T0123-sample"
         cwd.mkdir(parents=True)
         with mock.patch.object(mod, "git_root_for", return_value=cwd), mock.patch.object(mod, "git_dirty", return_value=True):
             group = mod.classify_group(123, [self.process(pgid=123, cwd=cwd, command=f"npm run dev {cwd}")])
@@ -119,8 +119,8 @@ class DevProcessAuditTest(unittest.TestCase):
         self.assertEqual(group.commands, [])
 
     def test_repo_config_can_force_review(self):
-        self.write_task("T123", "✅ Done", locked=False)
-        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T123-sample"
+        self.write_task("T0123", "✅ Done", locked=False)
+        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T0123-sample"
         cwd.mkdir(parents=True)
         (cwd / ".rh-dev-process-audit.json").write_text('{"always_review_command_patterns":["npm run dev"]}')
         with mock.patch.object(mod, "git_root_for", return_value=cwd):
@@ -129,12 +129,12 @@ class DevProcessAuditTest(unittest.TestCase):
         self.assertEqual(group.commands, [])
 
     def test_lowercase_task_id_path_is_normalized(self):
-        self.write_task("T123", "✅ Done", locked=False)
-        cwd = self.workspace / "repos" / "_worktrees" / "app" / "e0007-t123-sample"
+        self.write_task("T0123", "✅ Done", locked=False)
+        cwd = self.workspace / "repos" / "_worktrees" / "app" / "e0007-t0123-sample"
         cwd.mkdir(parents=True)
         group = mod.classify_group(123, [self.process(pgid=123, cwd=cwd, command=f"npm run dev {cwd}")])
         self.assertEqual(group.bucket, "safe-stale-task-process")
-        self.assertEqual(group.task_refs[0].task_id, "T123")
+        self.assertEqual(group.task_refs[0].task_id, "T0123")
 
     def test_no_task_reference_routes_to_review(self):
         cwd = self.workspace / "repos" / "_worktrees" / "app" / "feature-branch"
@@ -144,31 +144,31 @@ class DevProcessAuditTest(unittest.TestCase):
         self.assertEqual(group.commands, [])
 
     def test_scan_errors_route_to_scan_unavailable(self):
-        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T123-sample"
+        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T0123-sample"
         cwd.mkdir(parents=True)
         group = mod.classify_group(123, [self.process(pgid=123, cwd=cwd)], ["lsof not available"])
         self.assertEqual(group.bucket, "scan-unavailable")
         self.assertEqual(group.commands, [])
 
     def test_terminal_worktree_without_orphan_signal_routes_to_review(self):
-        self.write_task("T123", "✅ Done", locked=False)
-        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T123-sample"
+        self.write_task("T0123", "✅ Done", locked=False)
+        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T0123-sample"
         cwd.mkdir(parents=True)
         group = mod.classify_group(123, [self.process(pid=101, ppid=100, pgid=123, cwd=cwd, command=f"npm run dev {cwd}")])
         self.assertEqual(group.bucket, "review-ambiguous")
         self.assertEqual(group.commands, [])
 
     def test_outside_workspace_process_is_kept(self):
-        self.write_task("T123", "✅ Done", locked=False)
-        outside = Path(self.tmp.name).parent / "outside-workspace" / "T123-sample"
+        self.write_task("T0123", "✅ Done", locked=False)
+        outside = Path(self.tmp.name).parent / "outside-workspace" / "T0123-sample"
         outside.mkdir(parents=True, exist_ok=True)
         group = mod.classify_group(123, [self.process(pgid=123, cwd=outside, command=f"npm run dev {outside}")])
         self.assertEqual(group.bucket, "keep-production-user-owned")
         self.assertEqual(group.commands, [])
 
     def test_repo_config_keep_pattern_prevents_cleanup(self):
-        self.write_task("T123", "✅ Done", locked=False)
-        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T123-sample"
+        self.write_task("T0123", "✅ Done", locked=False)
+        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T0123-sample"
         cwd.mkdir(parents=True)
         (cwd / ".rh-dev-process-audit.json").write_text('{"keep_command_patterns":["npm run dev"]}')
         with mock.patch.object(mod, "git_root_for", return_value=cwd):
@@ -177,8 +177,8 @@ class DevProcessAuditTest(unittest.TestCase):
         self.assertEqual(group.commands, [])
 
     def test_apply_safe_only_signals_only_safe_groups(self):
-        self.write_task("T123", "✅ Done", locked=False)
-        safe_cwd = self.workspace / "repos" / "_worktrees" / "app" / "T123-safe"
+        self.write_task("T0123", "✅ Done", locked=False)
+        safe_cwd = self.workspace / "repos" / "_worktrees" / "app" / "T0123-safe"
         review_cwd = self.workspace / "repos" / "_worktrees" / "app" / "feature-branch"
         safe_cwd.mkdir(parents=True)
         review_cwd.mkdir(parents=True)
@@ -199,8 +199,8 @@ class DevProcessAuditTest(unittest.TestCase):
         self.assertEqual(result.skipped_groups[0].bucket, "review-ambiguous")
 
     def test_apply_safe_only_uses_kill_fallback_when_group_remains(self):
-        self.write_task("T123", "✅ Done", locked=False)
-        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T123-safe"
+        self.write_task("T0123", "✅ Done", locked=False)
+        cwd = self.workspace / "repos" / "_worktrees" / "app" / "T0123-safe"
         cwd.mkdir(parents=True)
         safe = mod.classify_group(123, [self.process(pgid=123, cwd=cwd, command=f"npm run dev {cwd}")])
         sent = []

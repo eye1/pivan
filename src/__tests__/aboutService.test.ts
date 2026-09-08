@@ -28,7 +28,7 @@ describe("about service", () => {
       buildMode: "dev",
       commitSha: "abc1234",
       workspaceRoot: "/workspace",
-      devInstanceId: "t676",
+      devInstanceId: "t0676",
       devPort: "15123",
       devBridgePort: "18123",
       os: "macos",

@@ -62,16 +62,16 @@ class TestKanbanSessionTransition(unittest.TestCase):
         (root / "AGENTS.md").write_text("# Fixture policy\n")
         (root / "README.md").write_text("# Fixture workspace\n")
         epic = root / "epics" / "E9999-fixture"
-        task = epic / "T999-fixture"
+        task = epic / "T0999-fixture"
         task.mkdir(parents=True)
         (epic / "INDEX.md").write_text(
             "# Fixture\n\n"
             "| # | Slug | Checklist | Progress | Status |\n"
             "|---|---|---|---|---|\n"
-            "| T999 | [fixture](T999-fixture/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |\n"
+            "| T0999 | [fixture](T0999-fixture/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |\n"
         )
         (task / "checklist.md").write_text(
-            "# Task T999 — Fixture\n\n## Status: ✅ Done\n**Progress:** ██████████ 100%\n"
+            "# Task T0999 — Fixture\n\n## Status: ✅ Done\n**Progress:** ██████████ 100%\n"
         )
         (task / "kanban.json").write_text(json.dumps(canonical_kanban(), indent=2) + "\n")
         return task
@@ -173,7 +173,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             repo = json.dumps({
                 "name": "repohub-gui",
                 "baseBranch": "main",
-                "featureBranch": "e0007-t542",
+                "featureBranch": "e0007-t0542",
                 "deployTarget": None,
                 "pullRequests": [],
             })
@@ -206,7 +206,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             kanban = json.loads((v1 / "kanban.json").read_text())
             repository = kanban["repositories"][0]
-            self.assertEqual(repository["featureBranch"], "e0007-t542")
+            self.assertEqual(repository["featureBranch"], "e0007-t0542")
             self.assertEqual([pr["number"] for pr in repository["pullRequests"]], [410, 411])
 
     def test_done_transition_syncs_index_row_and_is_idempotent(self):
@@ -216,7 +216,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             index = root / "epics" / "E9999-fixture" / "INDEX.md"
             first = self.run_transition(v1, "done")
             self.assertEqual(first.returncode, 0, first.stderr)
-            self.assertIn("task: T999", first.stdout)
+            self.assertIn("task: T0999", first.stdout)
             self.assertIn("INDEX.md ✅", first.stdout)
             first_index = index.read_text()
             self.assertIn("■■■■■■■■■■ 100% | ✅ Done", first_index)

@@ -26,7 +26,7 @@ def workspace(root: Path) -> Path:
 
 
 def trace_file(root: Path, content: bytes = b"") -> Path:
-    path = root / "epics" / "E0001-test" / "T001-test" / "trace.md"
+    path = root / "epics" / "E0001-test" / "T0001-test" / "trace.md"
     path.parent.mkdir(parents=True)
     path.write_bytes(content)
     return path
