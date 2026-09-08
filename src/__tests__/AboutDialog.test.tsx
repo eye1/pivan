@@ -75,7 +75,7 @@ const ABOUT_INFO: AboutInfo = {
   buildMode: "development",
   commitSha: null,
   workspaceRoot: "/ws",
-  devInstanceId: "t196",
+  devInstanceId: "t0196",
   devPort: "15196",
   devBridgePort: "18196",
   os: "macos",

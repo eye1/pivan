@@ -28,8 +28,10 @@ type CandidateBucket = {
   taskPaths: Set<string>;
 };
 
-const TASK_DIR_PATTERN = /\b(t\d{3,}(?:-[a-z0-9][a-z0-9._-]*)?)\b/g;
-const EPIC_TASK_REF_PATTERN = /\b(E\d{4,})\s*\/\s*(T\d{3,})\b/gi;
+// This module reads immutable session evidence, not explicit task selectors.
+// Legacy tokens resolve only through native-validated historicalTaskPaths.
+const TASK_DIR_PATTERN = /\b(t[0-9]{3,4}(?:-[a-z0-9][a-z0-9._-]*)?)\b/g;
+const EPIC_TASK_REF_PATTERN = /\b(E[0-9]{4})\s*\/\s*(T[0-9]{3,4})\b/gi;
 const MAX_TEXT_CHARS = 200_000;
 
 function normalizeText(value: string): string {
@@ -51,8 +53,16 @@ function listTasks(workspace: WorkspaceSummary): TaskSummary[] {
 }
 
 function findTaskByPath(workspace: WorkspaceSummary, taskPath: string | null | undefined) {
-  const normalized = taskPath ? normalizePathish(taskPath) : "";
+  let normalized = taskPath ? normalizePathish(taskPath) : "";
   if (!normalized) return null;
+  if (normalized.startsWith("epics/"))
+    normalized = `${normalizePathish(workspace.root)}/${normalized}`;
+  for (const [oldPath, newPath] of Object.entries(workspace.historicalTaskPaths ?? {})) {
+    if (normalized === normalizePathish(`${workspace.root}/${oldPath}`)) {
+      normalized = normalizePathish(`${workspace.root}/${newPath}`);
+      break;
+    }
+  }
   return listTasks(workspace).find((task) => normalizePathish(task.path) === normalized) ?? null;
 }
 
@@ -84,6 +94,17 @@ function buildTaskLookup(workspace: WorkspaceSummary) {
     }
   }
 
+  for (const [oldPath, newPath] of Object.entries(workspace.historicalTaskPaths ?? {})) {
+    const task = findTaskByPath(workspace, newPath);
+    if (!task) continue;
+    const parts = oldPath.toLowerCase().split("/");
+    const dir = parts[2];
+    if (parts.length !== 3 || !dir) continue;
+    const id = dir.split("-")[0];
+    byTaskId.set(id, [...(byTaskId.get(id) ?? []), task]);
+    byEpicTaskRef.set(`${parts[1].slice(0, 5)}/${id}`, task);
+    byTaskDir.set(dir, [...(byTaskDir.get(dir) ?? []), task]);
+  }
   return { tasks, byTaskId, byEpicTaskRef, byTaskDir };
 }
 
@@ -97,6 +118,14 @@ function addExactTaskPathCandidates(
   workspace: WorkspaceSummary,
 ): void {
   const normalized = normalizeText(text);
+  for (const [oldPath, newPath] of Object.entries(workspace.historicalTaskPaths ?? {})) {
+    if (
+      boundaryIncludes(normalized, normalizePathish(`${workspace.root}/${oldPath}`)) ||
+      boundaryIncludes(normalized, normalizePathish(oldPath))
+    ) {
+      addCandidate(bucket, findTaskByPath(workspace, newPath));
+    }
+  }
   for (const task of listTasks(workspace)) {
     const absolute = normalizePathish(task.path);
     const relative = taskRelativePath(workspace, task);

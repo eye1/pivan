@@ -62,8 +62,8 @@ describe("getSessionFiles", () => {
   it("keeps repos tree files even when their paths look like harness files", () => {
     const files = getSessionFiles([
       makeTurn("turn", {
-        "/ws/epics/E0007-repohub-gui/T465/checklist.md": {
-          path: "/ws/epics/E0007-repohub-gui/T465/checklist.md",
+        "/ws/epics/E0007-repohub-gui/T0465/checklist.md": {
+          path: "/ws/epics/E0007-repohub-gui/T0465/checklist.md",
           firstEditTs: 1000,
           lastEditTs: 1000,
           edits: [edit(1000)],
@@ -74,8 +74,8 @@ describe("getSessionFiles", () => {
           lastEditTs: 2000,
           edits: [edit(2000, "old readme", "new readme")],
         },
-        "/ws/repos/_worktrees/repohub-gui/e0007-t465/epics/demo/trace.md": {
-          path: "/ws/repos/_worktrees/repohub-gui/e0007-t465/epics/demo/trace.md",
+        "/ws/repos/_worktrees/repohub-gui/e0007-t0465/epics/demo/trace.md": {
+          path: "/ws/repos/_worktrees/repohub-gui/e0007-t0465/epics/demo/trace.md",
           firstEditTs: 3000,
           lastEditTs: 3000,
           edits: [edit(3000, "old trace", "new trace")],
@@ -84,7 +84,7 @@ describe("getSessionFiles", () => {
     ]);
 
     expect(files.map((file) => file.path)).toEqual([
-      "/ws/repos/_worktrees/repohub-gui/e0007-t465/epics/demo/trace.md",
+      "/ws/repos/_worktrees/repohub-gui/e0007-t0465/epics/demo/trace.md",
       "/ws/repos/km-payment/README.md",
     ]);
   });

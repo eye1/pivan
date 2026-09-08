@@ -275,8 +275,8 @@ def test_local_full_ci_applicability_rule():
 
     exempt = module.evaluate([
         "docs/agent-task-workflow.md",
-        "release-notes/unreleased/T608-example.md",
-        ".github/pr-assets/T608/smoke.png",
+        "release-notes/unreleased/T0608-example.md",
+        ".github/pr-assets/T0608/smoke.png",
     ])
     assert exempt.required is False
     assert exempt.profile == "exempt"

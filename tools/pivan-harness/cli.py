@@ -24,6 +24,7 @@ COMMANDS = {
     "kanban-remote-ci": "agent/rh-kanban-remote-ci.py",
     "kanban-terminal-state": "agent/rh-kanban-terminal-state.py",
     "lock": "agent/rh-lock.py",
+    "migrate-task-ids": "agent/rh-migrate-task-ids.py",
     "pi-session-friction-scan": "agent/rh-pi-session-friction-scan.py",
     "plan-checklist-lint": "agent/rh-plan-checklist-lint.py",
     "reserve-task-id": "agent/rh-reserve-task-id.py",
@@ -160,6 +161,8 @@ def diagnostics(workspace: Path | None) -> dict[str, object]:
         "packageRoot": str(PACKAGE_ROOT),
         "runtimeRoot": str(RUNTIME_ROOT),
         "runtimeAvailable": RUNTIME_ROOT.is_dir(),
+        "taskIdDigits": 4,
+        "taskIdProtocolAvailable": (RUNTIME_ROOT / "task-identity-protocol.json").is_file(),
         "workspace": str(workspace) if workspace else None,
         "workspaceValid": bool(workspace and is_workspace(workspace)),
         "python": sys.executable,
@@ -209,6 +212,28 @@ def main(argv: list[str] | None = None) -> int:
 
     workspace = resolve_workspace(explicit_workspace)
     path = runtime_path(relative)
+    # Task operations must not silently process a subset of an unmigrated workspace.
+    # Diagnostics and migration remain available so an old workspace is recoverable.
+    identity_independent = {
+        "agent/rh-calc-proposal-cost.py",
+        "agent/rh-pi-session-friction-scan.py", "agent/rh-migrate-task-ids.py",
+        "agent/rh-task-worktree.sh",
+    }
+    identity_sensitive = relative.startswith("agent/") or relative in {
+        "ci/validate-harness.sh", "ci/scan-open-kanban.sh",
+    }
+    if identity_sensitive and relative not in identity_independent:
+        sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
+        from task_ids import require_task_id, validate_task_path_argument, validate_workspace_ids
+        try:
+            validate_workspace_ids(workspace)
+            for index, value in enumerate(args):
+                validate_task_path_argument(value, workspace)
+                if index and args[index - 1] == "--task-id":
+                    require_task_id(value)
+        except ValueError as exc:
+            print(f"{CLI_NAME}: {exc}", file=sys.stderr)
+            return 1
     env = os.environ.copy()
     env.update(
         {

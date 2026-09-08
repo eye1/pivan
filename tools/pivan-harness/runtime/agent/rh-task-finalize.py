@@ -24,7 +24,7 @@ DONE_STATUS = "✅ Done"
 DONE_PROGRESS = "██████████ 100%"
 BLOCKED_STATUS = "🔴 Blocked"
 NOT_STARTED_STATUS = "🟡 Not started"
-BLOCKED_BY_LINE_RE = re.compile(r"^Blocked by:\s+(E\d{4})/(T\d{3,4})\s+[—–-]\s+.+$")
+BLOCKED_BY_LINE_RE = re.compile(r"^Blocked by:\s+(E\d{4})/(T(?!0000)[0-9]{4})\s+[—–-]\s+.+$")
 
 
 @dataclass
@@ -95,7 +95,7 @@ def resolve_context(input_path: Path) -> FinalizeContext:
     else:
         raise FinalizeError(f"could not find root checklist.md or kanban.json under {path}")
 
-    if not re.match(r"^T\d{3,4}-", task_dir.name):
+    if not re.match(r"^T(?!0000)[0-9]{4}-", task_dir.name):
         raise FinalizeError(f"could not derive task directory from {task_dir}")
     epic_dir = task_dir.parent
     if not re.match(r"^E\d{4}-", epic_dir.name):
@@ -419,7 +419,7 @@ def dependent_checklists(ctx: FinalizeContext) -> list[Path]:
             continue
         if not re.match(r"^E\d{4}-", checklist_path.parent.parent.name):
             continue
-        if not re.match(r"^T\d{3,4}-", checklist_path.parent.name):
+        if not re.match(r"^T(?!0000)[0-9]{4}-", checklist_path.parent.name):
             continue
         checklists.append(checklist_path)
     return checklists

@@ -1,125 +1,139 @@
-"""Unit tests for scripts/agent/rh-reserve-task-id.py."""
+"""Black-box allocation contract, including contention and refusal purity."""
 
 import json
 import os
 import subprocess
-import tempfile
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[4]
-HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
-SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-reserve-task-id.py"
+SCRIPT = ROOT / "tools/pivan-harness/runtime/agent/rh-reserve-task-id.py"
 
 
-def make_epic(tmp: str) -> Path:
-    epic = Path(tmp) / "E9999-test-epic"
-    epic.mkdir(parents=True)
+def make_epic(tmp: Path) -> Path:
+    epic = tmp / "E9999-test-epic"
+    epic.mkdir()
     (epic / "INDEX.md").write_text("| # | Task | Progress | Status |\n|---|---|---|---|\n")
     return epic
 
 
-def run_reserve(epic: Path, slug: str) -> subprocess.CompletedProcess:
+def run_reserve(epic: Path, slug: str = "new-task") -> subprocess.CompletedProcess:
     env = os.environ.copy()
     env["PIVAN_WORKSPACE_ROOT"] = str(epic.parent)
     return subprocess.run(
         ["python3", str(SCRIPT), str(epic), slug, "--json"],
-        env=env,
-        text=True,
-        capture_output=True,
-        check=False,
+        env=env, text=True, capture_output=True, check=False,
     )
 
 
-class TestReserveTaskId(unittest.TestCase):
-    def test_reserves_first_id_and_creates_task_folder(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            epic = make_epic(tmp)
-
-            result = run_reserve(epic, "new-task")
-
-            self.assertEqual(result.returncode, 0, result.stderr)
-            payload = json.loads(result.stdout)
-            self.assertEqual(payload["task_id"], "T001")
-            self.assertEqual(payload["version"], None)
-            self.assertTrue((epic / "T001-new-task" ).is_dir())
-
-    def test_existing_folder_and_index_ids_are_skipped(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            epic = make_epic(tmp)
-            (epic / "T001-existing" ).mkdir(parents=True)
-            (epic / "INDEX.md").write_text(
-                "| # | Task | Progress | Status |\n"
-                "|---|---|---|---|\n"
-                "| T002 | [indexed](T002-indexed) | 0% | 🟡 Not started |\n"
-            )
-
-            result = run_reserve(epic, "next-task")
-
-            self.assertEqual(result.returncode, 0, result.stderr)
-            payload = json.loads(result.stdout)
-            self.assertEqual(payload["task_id"], "T003")
-            self.assertTrue((epic / "T003-next-task" ).is_dir())
-
-    def test_duplicate_existing_folder_ids_fail_before_allocation(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            epic = make_epic(tmp)
-            (epic / "T005-one").mkdir()
-            (epic / "T005-two").mkdir()
-
-            result = run_reserve(epic, "new-task")
-
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("Duplicate task IDs found", result.stderr)
-            self.assertIn("filesystem folders: T005", result.stderr)
-            self.assertFalse((epic / "T006-new-task").exists())
-
-    def test_duplicate_existing_index_ids_fail_before_allocation(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            epic = make_epic(tmp)
-            (epic / "INDEX.md").write_text(
-                "| # | Task | Progress | Status |\n"
-                "|---|---|---|---|\n"
-                "| T007 | [one](T007-one) | 0% | 🟡 Not started |\n"
-                "| T007 | [two](T007-two) | 0% | 🟡 Not started |\n"
-            )
-
-            result = run_reserve(epic, "new-task")
-
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("INDEX.md rows: T007", result.stderr)
-            self.assertFalse((epic / "T008-new-task").exists())
-
-    def test_invalid_inputs_fail_clearly(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            epic = make_epic(tmp)
-
-            bad_slug = run_reserve(epic, "Bad_Slug")
-            bad_epic = run_reserve(Path(tmp) / "not-an-epic", "good-slug")
-
-            self.assertEqual(bad_slug.returncode, 1)
-            self.assertIn("Invalid slug", bad_slug.stderr)
-            self.assertEqual(bad_epic.returncode, 1)
-            self.assertIn("Invalid epic path", bad_epic.stderr)
-
-    def test_concurrent_reservations_get_unique_ids(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            epic = make_epic(tmp)
-
-            def reserve_one(_: int) -> subprocess.CompletedProcess:
-                return run_reserve(epic, "parallel-task")
-
-            with ThreadPoolExecutor(max_workers=8) as executor:
-                results = list(executor.map(reserve_one, range(8)))
-
-            for result in results:
-                self.assertEqual(result.returncode, 0, result.stderr)
-            ids = sorted(json.loads(result.stdout)["task_id"] for result in results)
-            self.assertEqual(ids, [f"T{n:03d}" for n in range(1, 9)])
-            for n in range(1, 9):
-                self.assertTrue((epic / f"T{n:03d}-parallel-task" ).is_dir())
+def test_first_id(tmp_path):
+    epic = make_epic(tmp_path)
+    result = run_reserve(epic)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["task_id"] == "T0001"
+    assert payload["version"] is None
+    assert (epic / "T0001-new-task").is_dir()
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize("existing,expected", [
+    ("T0001", "T0002"), ("T0099", "T0100"), ("T0100", "T0101"),
+    ("T0999", "T1000"), ("T1000", "T1001"), ("T9998", "T9999"),
+])
+def test_boundary_allocation(tmp_path, existing, expected):
+    epic = make_epic(tmp_path)
+    (epic / f"{existing}-existing").mkdir()
+    result = run_reserve(epic)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["task_id"] == expected
+
+
+def test_folder_and_index_numbers_reserve_gaps(tmp_path):
+    epic = make_epic(tmp_path)
+    (epic / "T0001-existing").mkdir()
+    (epic / "INDEX.md").write_text("| T0007 | indexed | 0% | Not started |\n")
+    result = run_reserve(epic)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["task_id"] == "T0008"
+
+
+@pytest.mark.parametrize("existing", ["T001", "T0000", "T10000", "T٠٠٠١", "T0001junk"])
+@pytest.mark.parametrize("domain", ["folder", "index"])
+def test_invalid_workspace_refused_without_task_mutation(tmp_path, existing, domain):
+    epic = make_epic(tmp_path)
+    if domain == "folder":
+        (epic / f"{existing}-old").mkdir()
+    else:
+        (epic / "INDEX.md").write_text(f"| {existing} | old | 0% | Not started |\n")
+    before = sorted(epic.iterdir())
+    result = run_reserve(epic)
+    assert result.returncode == 1
+    assert "migration required" in result.stderr
+    assert not result.stdout
+    assert sorted(epic.iterdir()) == before
+
+
+def test_mixed_width_alias_is_refused(tmp_path):
+    epic = make_epic(tmp_path)
+    (epic / "T001-old").mkdir()
+    (epic / "T0001-canonical").mkdir()
+    result = run_reserve(epic)
+    assert result.returncode == 1
+    assert "migration required" in result.stderr
+    assert not (epic / "T0002-new-task").exists()
+
+
+@pytest.mark.parametrize("domain", ["folder", "index"])
+def test_duplicate_ids_fail(tmp_path, domain):
+    epic = make_epic(tmp_path)
+    if domain == "folder":
+        (epic / "T0005-one").mkdir()
+        (epic / "T0005-two").mkdir()
+    else:
+        (epic / "INDEX.md").write_text("| T0005 | one |\n| T0005 | two |\n")
+    result = run_reserve(epic)
+    assert result.returncode == 1
+    assert "Duplicate task IDs found" in result.stderr
+    assert not (epic / "T0006-new-task").exists()
+
+
+def test_exhaustion_and_concurrent_last_reservation(tmp_path):
+    epic = make_epic(tmp_path)
+    (epic / "T9998-existing").mkdir()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda _: run_reserve(epic), range(8)))
+    assert sum(result.returncode == 0 for result in results) == 1
+    for result in results:
+        if result.returncode:
+            assert "namespace exhausted" in result.stderr
+            assert not result.stdout
+    assert (epic / "T9999-new-task").is_dir()
+    assert not (epic / "T10000-new-task").exists()
+
+
+def test_concurrent_reservations_are_unique(tmp_path):
+    epic = make_epic(tmp_path)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda _: run_reserve(epic), range(8)))
+    assert all(result.returncode == 0 for result in results)
+    assert sorted(json.loads(result.stdout)["task_id"] for result in results) == [
+        f"T{n:04d}" for n in range(1, 9)
+    ]
+
+
+def test_invalid_slug_and_epic(tmp_path):
+    epic = make_epic(tmp_path)
+    assert "Invalid slug" in run_reserve(epic, "Bad_Slug").stderr
+    assert "Invalid epic path" in run_reserve(tmp_path / "not-an-epic").stderr
+
+
+def test_symlink_task_refused(tmp_path):
+    epic = make_epic(tmp_path)
+    target = tmp_path / "outside"
+    target.mkdir()
+    (epic / "T0001-linked").symlink_to(target, target_is_directory=True)
+    result = run_reserve(epic)
+    assert result.returncode == 1
+    assert not (epic / "T0002-new-task").exists()

@@ -4,8 +4,8 @@
   "eventId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "origin": "origin-test",
   "workspaceRoot": "/ws",
-  "taskPath": "epics/E0001-test-epic/T002-other-task",
-  "taskId": "T002",
+  "taskPath": "epics/E0001-test-epic/T0002-other-task",
+  "taskId": "T0002",
   "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "sequence": 1,
   "publishedAt": 1

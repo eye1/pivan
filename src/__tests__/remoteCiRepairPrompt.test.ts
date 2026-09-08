@@ -16,13 +16,13 @@ describe("remote CI repair prompt", () => {
   it("includes task-linked request/run provenance and safety boundaries", async () => {
     const prompt = await buildRemoteCiRepairPrompt({
       workspaceRoot: "/ws",
-      task: makeTaskSummary({ id: "T679", slug: "async-task-linked-remote-ci-hygiene" }),
+      task: makeTaskSummary({ id: "T0679", slug: "async-task-linked-remote-ci-hygiene" }),
       request: {
         requestId: "req-1",
         epicId: "E0007",
         epicPath: "epics/E0007-repohub-gui",
-        taskId: "T679",
-        taskPath: "epics/E0007-repohub-gui/T679-async-task-linked-remote-ci-hygiene",
+        taskId: "T0679",
+        taskPath: "epics/E0007-repohub-gui/T0679-async-task-linked-remote-ci-hygiene",
         repository: { label: "repohub-gui", owner: "example-org", name: "repohub-gui" },
         kind: "base",
         workflow: { name: "CI", path: ".github/workflows/ci.yaml", id: null },
@@ -47,7 +47,7 @@ describe("remote CI repair prompt", () => {
       },
     });
 
-    expect(prompt).toContain("T679");
+    expect(prompt).toContain("T0679");
     expect(prompt).toContain("example-org/repohub-gui");
     expect(prompt).toContain("refs/heads/main");
     expect(prompt).toContain("Rust Tests failed");

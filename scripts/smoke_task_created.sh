@@ -35,23 +35,23 @@ finalize() {
 bridge get-about-info
 bridge wait-for-text E9999 15000
 new_guided
-bridge wait-for-text 'T001 — smoke-created' 15000 '.task-cockpit-title'
-finalize T001
+bridge wait-for-text 'T0001 — smoke-created' 15000 '.task-cockpit-title'
+finalize T0001
 new_guided
-bridge wait-for-text 'T002 — smoke-created' 15000 '.task-cockpit-title'
-finalize T002
+bridge wait-for-text 'T0002 — smoke-created' 15000 '.task-cockpit-title'
+finalize T0002
 bridge click-selector '[title="Pi Sessions (⌘4)"]'
 bridge click-selector '.pi-session-tab-button' 0
-bridge wait-for-text 'T001 — smoke-created' 15000 '.task-cockpit-title'
+bridge wait-for-text 'T0001 — smoke-created' 15000 '.task-cockpit-title'
 bridge click-selector '.task-cockpit-tab' 2
-bridge wait-for-text 'Finalized T001 via receipt smoke' 15000
+bridge wait-for-text 'Finalized T0001 via receipt smoke' 15000
 python3 "$DRIVER" --verify "$ROOT"
 # Replay the same retained receipt; no publication or task fact is synthesized.
 bridge click-selector '.task-cockpit-tab' 0
 bridge send-pi-input replay
-bridge assert-text 'T001 — smoke-created' '.task-cockpit-title'
+bridge assert-text 'T0001 — smoke-created' '.task-cockpit-title'
 # Close the originating actor, then use the real preselected Resume UI.
-SESSION_PATH="$(python3 "$DRIVER" --session-path "$ROOT" T001)"
+SESSION_PATH="$(python3 "$DRIVER" --session-path "$ROOT" T0001)"
 bridge close-pi-session
 bridge click-selector '[aria-label="New Pi Session"]'
 bridge click-selector 'input[value="resume"]'
@@ -59,9 +59,9 @@ bridge wait-for-selector '#new-pi-session-resume-filter:not(:disabled)' 10000
 bridge set-input-value '#new-pi-session-resume-filter' "$SESSION_PATH"
 bridge click-selector '.new-pi-session-resume-option input'
 bridge click-selector '.new-pi-session-mode-dialog .primary-button'
-bridge wait-for-text 'T001 — smoke-created' 15000 '.task-cockpit-title'
+bridge wait-for-text 'T0001 — smoke-created' 15000 '.task-cockpit-title'
 bridge click-selector '.task-cockpit-tab' 2
-bridge wait-for-text 'Finalized T001 via receipt smoke' 15000
+bridge wait-for-text 'Finalized T0001 via receipt smoke' 15000
 python3 "$DRIVER" --verify "$ROOT"
 capture() {
   PIVAN_CAPTURE_BRIDGE_PORT="${PIVAN_DEV_BRIDGE_PORT:?}" "$REPO/scripts/capture_app_window.sh" "$ROOT/screenshots/resumed-assignment.png"

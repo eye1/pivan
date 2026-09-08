@@ -72,10 +72,10 @@ function remoteCiTaskLabelFromPath(pathValue: unknown): string {
   if (!path) return "unknown task";
 
   const taskDir = path.endsWith("/kanban.json") ? path.slice(0, -"/kanban.json".length) : path;
-  const epicTaskMatch = taskDir.match(/\/(E\d{4})-[^/]+\/(T\d{3,4})-([^/]+)$/);
+  const epicTaskMatch = taskDir.match(/\/(E\d{4})-[^/]+\/(T(?!0000)[0-9]{4})-([^/]+)$/);
   if (epicTaskMatch) return `${epicTaskMatch[1]}/${epicTaskMatch[2]} ${epicTaskMatch[3]}`;
 
-  const taskMatch = taskDir.match(/\/(T\d{3,4})-([^/]+)$/);
+  const taskMatch = taskDir.match(/\/(T(?!0000)[0-9]{4})-([^/]+)$/);
   if (taskMatch) return `${taskMatch[1]} ${taskMatch[2]}`;
 
   const segments = taskDir.split("/").filter(Boolean);

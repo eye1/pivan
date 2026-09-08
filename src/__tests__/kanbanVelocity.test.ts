@@ -18,13 +18,13 @@ describe("deriveKanbanVelocity", () => {
           slug: "repohub-gui",
           tasks: [
             makeTaskSummary({
-              id: "T001",
+              id: "T0001",
               statusText: "✅ Done",
               createdDate: "2026-07-19T10:00:00Z",
               completedAt: "2026-07-20T10:00:00Z",
             }),
             makeTaskSummary({
-              id: "T002",
+              id: "T0002",
               statusText: "✅ Done",
               createdDate: "2026-07-20T00:00:00Z",
               completedAt: "2026-07-20T12:00:00Z",
@@ -36,7 +36,7 @@ describe("deriveKanbanVelocity", () => {
           slug: "harness-improvements",
           tasks: [
             makeTaskSummary({
-              id: "T003",
+              id: "T0003",
               statusText: "✅ Done",
               createdDate: "2026-07-20T09:30:00Z",
               completedAt: "2026-07-21T09:30:00Z",
@@ -90,17 +90,17 @@ describe("deriveKanbanVelocity", () => {
           id: "E0007",
           tasks: [
             makeTaskSummary({
-              id: "T001",
+              id: "T0001",
               statusText: "✅ Done",
               completedAt: "2025-12-29T00:00:00",
             }),
             makeTaskSummary({
-              id: "T002",
+              id: "T0002",
               statusText: "✅ Done",
               completedAt: "2026-01-04T23:59:00",
             }),
             makeTaskSummary({
-              id: "T003",
+              id: "T0003",
               statusText: "✅ Done",
               completedAt: "2026-01-05T10:00:00",
             }),
@@ -165,28 +165,28 @@ describe("deriveKanbanVelocity", () => {
           id: "E0007",
           tasks: [
             makeTaskSummary({
-              id: "T001",
+              id: "T0001",
               statusText: "✅ Done",
               completedAt: "2026-07-21T10:00:00",
             }),
             makeTaskSummary({
-              id: "T002",
+              id: "T0002",
               statusText: "❌ Cancelled",
               completedAt: "2026-07-21T09:00:00",
             }),
             makeTaskSummary({
-              id: "T003",
+              id: "T0003",
               statusText: "🟡 In progress",
               completedAt: "2026-07-21T09:00:00",
             }),
-            makeTaskSummary({ id: "T004", statusText: "✅ Done", completedAt: "not-a-date" }),
+            makeTaskSummary({ id: "T0004", statusText: "✅ Done", completedAt: "not-a-date" }),
             makeTaskSummary({
-              id: "T005",
+              id: "T0005",
               statusText: "✅ Done",
               completedAt: "2026-07-21T18:00:00",
             }),
             makeTaskSummary({
-              id: "T006",
+              id: "T0006",
               statusText: "✅ Done",
               completedAt: "2026-05-01T10:00:00",
             }),
@@ -212,13 +212,13 @@ describe("deriveKanbanVelocity", () => {
           id: "E0007",
           tasks: [
             makeTaskSummary({
-              id: "T001",
+              id: "T0001",
               statusText: "✅ Done",
               createdDate: "2026-07-20T00:00:00Z",
               completedAt: "2026-07-21T00:00:00Z",
             }),
             makeTaskSummary({
-              id: "T002",
+              id: "T0002",
               statusText: "✅ Done",
               createdDate: "2026-07-20T00:00:00Z",
               completedAt: "2026-07-21T12:00:00Z",
@@ -229,13 +229,13 @@ describe("deriveKanbanVelocity", () => {
           id: "E0001",
           tasks: [
             makeTaskSummary({
-              id: "T003",
+              id: "T0003",
               statusText: "✅ Done",
               createdDate: "2026-07-20T00:00:00Z",
               completedAt: "2026-07-21T06:00:00Z",
             }),
             makeTaskSummary({
-              id: "T004",
+              id: "T0004",
               statusText: "✅ Done",
               createdDate: "2026-07-21",
               completedAt: "2026-07-21T07:00:00Z",
@@ -298,25 +298,25 @@ describe("deriveKanbanVelocity", () => {
         makeEpicSummary({
           tasks: [
             makeTaskSummary({
-              id: "T001",
+              id: "T0001",
               statusText: "✅ Done",
               createdDate: null,
               completedAt: "2026-07-21T09:00:00Z",
             }),
             makeTaskSummary({
-              id: "T002",
+              id: "T0002",
               statusText: "✅ Done",
               createdDate: "not-a-date",
               completedAt: "2026-07-21T10:00:00Z",
             }),
             makeTaskSummary({
-              id: "T003",
+              id: "T0003",
               statusText: "✅ Done",
               createdDate: "2026-07-21",
               completedAt: "2026-07-21T11:00:00Z",
             }),
             makeTaskSummary({
-              id: "T004",
+              id: "T0004",
               statusText: "✅ Done",
               createdDate: "2026-07-22T00:00:00Z",
               completedAt: "2026-07-21T12:00:00Z",

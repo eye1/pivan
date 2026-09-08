@@ -10,15 +10,15 @@ import {
 } from "./factories";
 
 const task356 = makePivanTask({
-  id: "T356",
+  id: "T0356",
   slug: "pi-resume-task-cockpit-selection",
 });
 const task170 = makePivanTask({
-  id: "T170",
+  id: "T0170",
   slug: "kanban-pi-session-traceability-resume",
 });
 const task375 = makePivanTask({
-  id: "T375",
+  id: "T0375",
   slug: "reduce-guided-task-plan-checklist-duplication",
 });
 
@@ -31,7 +31,7 @@ describe("inferTaskForResumedPiSession", () => {
     const entries: PiRpcActivityEntry[] = [
       {
         type: "initial-prompt",
-        text: "Task prompt also mentions T170-kanban-pi-session-traceability-resume as context.",
+        text: "Task prompt also mentions T0170-kanban-pi-session-traceability-resume as context.",
         ts: 1,
         source: "kanban-dispatcher",
         taskPath: task356.path,
@@ -51,7 +51,7 @@ describe("inferTaskForResumedPiSession", () => {
     const result = inferTaskForResumedPiSession({
       workspace: workspace(),
       session: {
-        label: "T356 workflow-20260622-085738 pi-resume-task-cockpit-selection",
+        label: "T0356 workflow-20260622-085738 pi-resume-task-cockpit-selection",
         path: "/Users/example/.pi/agent/sessions/ws/session.jsonl",
       },
       entries: [],
@@ -67,7 +67,7 @@ describe("inferTaskForResumedPiSession", () => {
       entries: [
         {
           type: "user-input",
-          text: `Please continue from /ws/epics/E0007-repohub-gui/T356-pi-resume-task-cockpit-selection/checklist.md`,
+          text: `Please continue from /ws/epics/E0007-repohub-gui/T0356-pi-resume-task-cockpit-selection/checklist.md`,
           ts: 1,
         },
       ],
@@ -78,9 +78,9 @@ describe("inferTaskForResumedPiSession", () => {
 
   it("rejects ambiguous bare task IDs instead of guessing", () => {
     const otherT356 = makeTaskSummary({
-      id: "T356",
+      id: "T0356",
       slug: "same-number-other-epic",
-      path: "/ws/epics/E0008-other/T356-same-number-other-epic",
+      path: "/ws/epics/E0008-other/T0356-same-number-other-epic",
     });
     const summary = makeWorkspaceSummary({
       root: "/ws",
@@ -99,7 +99,7 @@ describe("inferTaskForResumedPiSession", () => {
     expect(
       inferTaskForResumedPiSession({
         workspace: summary,
-        session: { label: "T356 old run" },
+        session: { label: "T0356 old run" },
         entries: [],
       }),
     ).toBeNull();
@@ -127,7 +127,7 @@ describe("inferTaskForResumedPiSession", () => {
         entries: [
           {
             type: "initial-prompt",
-            text: "Duplicate scan found T375-reduce-guided-task-plan-checklist-duplication as context only.",
+            text: "Duplicate scan found T0375-reduce-guided-task-plan-checklist-duplication as context only.",
             ts: 1,
             source: "manual",
           },
@@ -135,7 +135,7 @@ describe("inferTaskForResumedPiSession", () => {
             type: "tool-result",
             toolUseId: "read-1",
             content:
-              "/ws/epics/E0007-repohub-gui/T375-reduce-guided-task-plan-checklist-duplication/checklist.md",
+              "/ws/epics/E0007-repohub-gui/T0375-reduce-guided-task-plan-checklist-duplication/checklist.md",
             isError: false,
             ts: 2,
           },
@@ -160,7 +160,7 @@ describe("inferTaskForResumedPiSession", () => {
           toolUseId: "stub-1",
           content: [
             "warning: leaving unrelated untracked paths uncommitted while publishing task stub:",
-            "?? epics/E0007-repohub-gui/T554-unrelated/tmp/",
+            "?? epics/E0007-repohub-gui/T0554-unrelated/tmp/",
             JSON.stringify({
               task_id: task375.id,
               task_dir: task375.path,
@@ -192,7 +192,7 @@ describe("inferTaskForResumedPiSession", () => {
       entries: [
         {
           type: "initial-prompt",
-          text: "Prompt body mentions T375-reduce-guided-task-plan-checklist-duplication as background.",
+          text: "Prompt body mentions T0375-reduce-guided-task-plan-checklist-duplication as background.",
           ts: 1,
           source: "manual",
           taskPath: task356.path,

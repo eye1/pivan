@@ -115,7 +115,7 @@ describe("kanban_session_transition.py", () => {
       "--base-branch",
       "origin/main",
       "--feature-branch",
-      "t204-kanban-session-flow-transitions",
+      "t0204-kanban-session-flow-transitions",
       "--timestamp",
       "2026-06-08 19:12",
     ]);
@@ -129,7 +129,7 @@ describe("kanban_session_transition.py", () => {
       {
         name: "repohub-gui",
         baseBranch: "origin/main",
-        featureBranch: "t204-kanban-session-flow-transitions",
+        featureBranch: "t0204-kanban-session-flow-transitions",
         deployTarget: null,
         pullRequests: [],
       },
@@ -145,7 +145,7 @@ describe("kanban_session_transition.py", () => {
   it("maps done to Review/PR evidence-pending until the finalizer normalizes Complete", () => {
     const root = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-done-"));
     const workspace = join(root, "workspace");
-    const dir = join(workspace, "epics", "E9999-fixture", "T999-fixture", "v1");
+    const dir = join(workspace, "epics", "E9999-fixture", "T0999-fixture", "v1");
     mkdirSync(dir, { recursive: true });
     mkdirSync(join(workspace, ".agents", "skills"), { recursive: true });
     writeFileSync(join(workspace, "AGENTS.md"), "# rules\n");

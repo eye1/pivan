@@ -14,7 +14,7 @@ import {
 const options = {
   repoRoot: "/repo/repos/repohub-gui",
   worktreeRoot: "/repo/repos/_worktrees/pivan",
-  currentTaskId: "T276",
+  currentTaskId: "T0276",
 };
 
 function proc(overrides: Partial<any>) {
@@ -26,7 +26,7 @@ function proc(overrides: Partial<any>) {
     etime: "01:00:00",
     stat: "S",
     command: "npm run dev",
-    cwd: "/repo/repos/_worktrees/pivan/e0007-t226-old-task",
+    cwd: "/repo/repos/_worktrees/pivan/e0007-t0226-old-task",
     ports: [],
     ...overrides,
   };
@@ -43,11 +43,13 @@ describe("dev process audit helper", () => {
 
   it("parses ps and lsof output without truncating commands", () => {
     const processes = parsePsOutput(
-      " 123 1 99 2048 02:03:04 S node /repo/repos/_worktrees/pivan/e0007-t226-old-task/node_modules/.bin/vite --host 127.0.0.1\n",
+      " 123 1 99 2048 02:03:04 S node /repo/repos/_worktrees/pivan/e0007-t0226-old-task/node_modules/.bin/vite --host 127.0.0.1\n",
     );
 
     expect(processes).toHaveLength(1);
-    expect(processes[0].command).toContain("node /repo/repos/_worktrees/pivan/e0007-t226-old-task");
+    expect(processes[0].command).toContain(
+      "node /repo/repos/_worktrees/pivan/e0007-t0226-old-task",
+    );
     expect(parseLsofCwd("p123\nn/repo/repos/repohub-gui\n")).toBe("/repo/repos/repohub-gui");
     expect(parseLsofListeningPorts("p123\nn*:15123 (LISTEN)\nn127.0.0.1:18123 (LISTEN)\n")).toEqual(
       [15123, 18123],
@@ -62,7 +64,7 @@ describe("dev process audit helper", () => {
           pid: 202,
           ppid: 201,
           pgid: 200,
-          command: "node /repo/repos/_worktrees/pivan/e0007-t226-old-task/node_modules/.bin/vite",
+          command: "node /repo/repos/_worktrees/pivan/e0007-t0226-old-task/node_modules/.bin/vite",
           ports: [15226],
         }),
         proc({
@@ -70,19 +72,19 @@ describe("dev process audit helper", () => {
           ppid: 202,
           pgid: 200,
           command:
-            "/repo/repos/_worktrees/pivan/e0007-t226-old-task/node_modules/@esbuild/darwin-arm64/bin/esbuild --service=0.27.7 --ping",
+            "/repo/repos/_worktrees/pivan/e0007-t0226-old-task/node_modules/@esbuild/darwin-arm64/bin/esbuild --service=0.27.7 --ping",
         }),
       ],
       options,
     );
     const classified = classifyGroups(groups, {
       ...options,
-      taskStates: new Map([["T226", { status: "✅ Done", hasLock: false }]]),
+      taskStates: new Map([["T0226", { status: "✅ Done", hasLock: false }]]),
     });
 
     expect(classified).toHaveLength(1);
     expect(classified[0].classification).toBe("stale");
-    expect(classified[0].taskIds).toEqual(["T226"]);
+    expect(classified[0].taskIds).toEqual(["T0226"]);
     expect(cleanupPlan(classified).map((item) => item.pid)).toEqual([203, 202, 201]);
   });
 
@@ -91,16 +93,16 @@ describe("dev process audit helper", () => {
     const groups = groupProcesses(
       [
         proc({
-          cwd: `${appRoot}/e0007-t531-spotlight-safe-app-support-worktrees`,
-          command: `node ${appRoot}/e0007-t531-spotlight-safe-app-support-worktrees/node_modules/.bin/vite`,
+          cwd: `${appRoot}/e0007-t0531-spotlight-safe-app-support-worktrees`,
+          command: `node ${appRoot}/e0007-t0531-spotlight-safe-app-support-worktrees/node_modules/.bin/vite`,
         }),
       ],
       { ...options, worktreeRoot: appRoot },
     );
 
     expect(groups).toHaveLength(1);
-    expect(groups[0].worktrees).toEqual(["e0007-t531-spotlight-safe-app-support-worktrees"]);
-    expect(groups[0].taskIds).toEqual(["T531"]);
+    expect(groups[0].worktrees).toEqual(["e0007-t0531-spotlight-safe-app-support-worktrees"]);
+    expect(groups[0].taskIds).toEqual(["T0531"]);
   });
 
   it("preserves the current task and locked task worktrees", () => {
@@ -109,12 +111,12 @@ describe("dev process audit helper", () => {
         proc({
           pid: 301,
           pgid: 300,
-          cwd: "/repo/repos/_worktrees/pivan/e0007-t276-smoke-dev-process-cleanup",
+          cwd: "/repo/repos/_worktrees/pivan/e0007-t0276-smoke-dev-process-cleanup",
         }),
         proc({
           pid: 401,
           pgid: 400,
-          cwd: "/repo/repos/_worktrees/pivan/e0007-t277-active-task",
+          cwd: "/repo/repos/_worktrees/pivan/e0007-t0277-active-task",
         }),
       ],
       options,
@@ -122,8 +124,8 @@ describe("dev process audit helper", () => {
     const classified = classifyGroups(groups, {
       ...options,
       taskStates: new Map([
-        ["T276", { status: "🟡 In progress", hasLock: true }],
-        ["T277", { status: "🟡 In progress", hasLock: true }],
+        ["T0276", { status: "🟡 In progress", hasLock: true }],
+        ["T0277", { status: "🟡 In progress", hasLock: true }],
       ]),
     });
 
@@ -176,15 +178,15 @@ describe("dev process audit helper", () => {
           pid: 701,
           ppid: 42,
           pgid: 700,
-          cwd: "/repo/repos/_worktrees/pivan/e0007-t226-old-task",
-          command: "node /repo/repos/_worktrees/pivan/e0007-t226-old-task/node_modules/.bin/vite",
+          cwd: "/repo/repos/_worktrees/pivan/e0007-t0226-old-task",
+          command: "node /repo/repos/_worktrees/pivan/e0007-t0226-old-task/node_modules/.bin/vite",
         }),
       ],
       options,
     );
     const classified = classifyGroups(groups, {
       ...options,
-      taskStates: new Map([["T226", { status: "✅ Done", hasLock: false }]]),
+      taskStates: new Map([["T0226", { status: "✅ Done", hasLock: false }]]),
     });
 
     expect(classified[0].classification).toBe("ambiguous");

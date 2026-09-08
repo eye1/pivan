@@ -6,7 +6,7 @@ import { makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories";
 describe("TaskCockpitHeader", () => {
   it.each([false, true])("preserves task metadata with planning=%s", (isPlanning) => {
     const task = makeTaskSummary({
-      id: "T876",
+      id: "T0876",
       slug: "cockpit-remove-live-file-status-row",
       statusText: "In progress",
       progressPercent: 70,
@@ -17,7 +17,7 @@ describe("TaskCockpitHeader", () => {
     );
 
     expect(screen.getByText(epic.id)).toBeTruthy();
-    expect(screen.getByText("T876 — cockpit-remove-live-file-status-row")).toBeTruthy();
+    expect(screen.getByText("T0876 — cockpit-remove-live-file-status-row")).toBeTruthy();
     expect(screen.getByText("In progress")).toBeTruthy();
     expect(screen.getByText("70%")).toBeTruthy();
     expect(Boolean(screen.queryByLabelText("Guided task planning session"))).toBe(isPlanning);

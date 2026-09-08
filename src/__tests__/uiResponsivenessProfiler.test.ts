@@ -148,7 +148,7 @@ describe("uiResponsivenessProfiler", () => {
         diffText: "diff --git secret",
         userInput: "operator input",
         paths: [
-          "/Users/example/work/pivan-workspace/epics/E0005-pivan/T847-task/checklist.md",
+          "/Users/example/work/pivan-workspace/epics/E0005-pivan/T0847-task/checklist.md",
           "/Users/example/Library/Application Support/com.pivan.app/repositories/pivan/src/App.tsx",
         ],
       },

@@ -5,9 +5,9 @@ import type { TaskSummary } from "../../types";
  */
 export function makeTaskSummary(overrides: Partial<TaskSummary> = {}): TaskSummary {
   return {
-    id: "T001",
+    id: "T0001",
     slug: "test-task",
-    path: "/ws/epics/E0001-test/T001-test",
+    path: "/ws/epics/E0001-test/T0001-test",
     hasChecklist: true,
     hasTechSpec: false,
     statusText: "🟡 In progress",

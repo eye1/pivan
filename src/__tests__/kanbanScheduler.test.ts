@@ -44,7 +44,7 @@ function scheduler(
     runId: "workflow-1",
     attempt: 1,
     controller: "gui-kanban-dispatcher",
-    taskPath: "/ws/epics/E0007/T148",
+    taskPath: "/ws/epics/E0007/T0148",
     version: null,
     piSession: "rpc-1",
     piSessionName: null,
@@ -65,7 +65,7 @@ function scheduler(
 
 function task(overrides: Partial<TaskSummary> = {}) {
   return makeTaskSummary({
-    id: "T148",
+    id: "T0148",
     slug: "pi-rpc-scheduler-poc",
     statusText: "🟡 In progress",
     kanban: metadata(),
@@ -318,12 +318,12 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Run contract:");
     expect(prompt).toContain("HITL gate selection:");
     expect(prompt).toContain(
-      "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0001-test/T001-test --title",
+      "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0001-test/T0001-test --title",
     );
-    expect(prompt).toContain("## Pivan task\n\n- Task: T148 — pi-rpc-scheduler-poc");
+    expect(prompt).toContain("## Pivan task\n\n- Task: T0148 — pi-rpc-scheduler-poc");
     expect(
       buildKanbanRunningResumePrompt({
-        taskId: "T148",
+        taskId: "T0148",
         cockpitSessionId: 7,
         rpcSessionId: "kanban-task-workflow-1",
         runId: "workflow-1",
@@ -437,7 +437,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Do not invent a separate Kanban workflow");
     expect(prompt).toContain("execute the existing checklist/plan end-to-end");
     expect(prompt).toContain("Session model: one Pi RPC session for this task");
-    expect(prompt).toContain("Task-state path: /ws/epics/E0001-test/T001-test");
+    expect(prompt).toContain("Task-state path: /ws/epics/E0001-test/T0001-test");
     expect(prompt).toContain("Policy summary:");
     expect(prompt).toContain(
       "Safety gates: ordinary checked merge-triggered CI/CD follows selected HITL gates",
@@ -465,7 +465,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).not.toContain("Forbidden actions: merge, deploy");
     expect(prompt).toContain("Read first — prompt-specific task-execution prereads:");
     expect(prompt).toContain("1. AGENTS.md");
-    expect(prompt).toContain("/ws/epics/E0001-test/T001-test/checklist.md");
+    expect(prompt).toContain("/ws/epics/E0001-test/T0001-test/checklist.md");
     expect(prompt).toContain(".agents/skills/rh-task/SKILL.md");
     expect(prompt).toContain(".agents/skills/rh-task/task-state.md");
     expect(prompt).toContain("Read helper refs such as .agents/skills/rh-task/task-lifecycle.md");
@@ -499,7 +499,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("rerun final validation only if branch content changes afterward");
     expect(prompt).toContain("80 lines and 220 columns");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
-    expect(prompt).toContain("pivan-harness task-source-setup /ws/epics/E0001-test/T001-test");
+    expect(prompt).toContain("pivan-harness task-source-setup /ws/epics/E0001-test/T0001-test");
     expect(prompt).toContain("creates task-local source aliases");
     expect(prompt).toContain(
       "Use --repo <name> when the epic has multiple or ambiguous repositories",
@@ -507,10 +507,10 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("${PIVAN_SOURCE_WORKTREE}");
     expect(prompt).toContain("PIVAN_SOURCE_REPO_<N>_WORKTREE");
     expect(prompt).not.toContain(
-      "pivan-harness task-worktree --repo pivan --task T148-pi-rpc-scheduler-poc",
+      "pivan-harness task-worktree --repo pivan --task T0148-pi-rpc-scheduler-poc",
     );
     expect(prompt).toContain(
-      "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0001-test/T001-test --title",
+      "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0001-test/T0001-test --title",
     );
     expect(prompt).toContain("without gh pr create --json");
     expect(prompt).toContain("gh pr view --json");
@@ -519,7 +519,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("repeated screenshot failures are not completion evidence");
     expect(prompt).toContain("When automatic visual smoke captured screenshots");
     expect(prompt).toContain(
-      'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>',
+      'scripts/pr_smoke_assets.sh --task <TNNNN> --label "<scenario>" --screenshot <path>',
     );
     expect(prompt).toContain("Commit the generated .github/pr-assets/<task-id>/ files");
     expect(prompt).toContain("printed durable GitHub file-link Markdown");
@@ -544,7 +544,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Use QA when validation/smoke is the durable current state");
     expect(prompt).toContain("Do not add artificial QA churn for instantaneous local validation");
     expect(prompt).toContain("## Pivan task");
-    expect(prompt).toContain("- Task: T148 — pi-rpc-scheduler-poc");
+    expect(prompt).toContain("- Task: T0148 — pi-rpc-scheduler-poc");
     expect(prompt).toContain("Final operator-facing response:");
     expect(prompt).toContain("End the session with a `Terminal handoff` section");
     expect(prompt).toContain("must be `PR: <url>` when a PR exists");
@@ -889,7 +889,7 @@ describe("kanbanScheduler", () => {
 
   it("persists task path, version, and continuation fields for resumed runs", () => {
     const built = buildKanbanSchedulerFiles({
-      task: task({ path: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc" }),
+      task: task({ path: "/ws/epics/E0007/T0148-pi-rpc-scheduler-poc" }),
       existingKanbanContent: JSON.stringify(metadata()),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 12:00",
@@ -910,7 +910,7 @@ describe("kanbanScheduler", () => {
     });
 
     expect((JSON.parse(built.kanbanContent) as KanbanMetadata).scheduler).toMatchObject({
-      taskPath: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc",
+      taskPath: "/ws/epics/E0007/T0148-pi-rpc-scheduler-poc",
       version: null,
       piSessionPath: "/Users/test/.pi/agent/sessions/ws/run.jsonl",
       continuationOf: "kanban-task-workflow-20260605-120000 cockpit:7",
@@ -941,7 +941,7 @@ describe("kanbanScheduler", () => {
 
   it("derives resume availability for closed operator-gate runs without hiding review context", () => {
     const reviewTask = task({
-      id: "T005",
+      id: "T0005",
       slug: "ceo-local-memory-session-architecture",
       statusText: "🟡 In progress",
       kanban: metadata({
@@ -951,7 +951,7 @@ describe("kanbanScheduler", () => {
           {
             name: "staffera-v2",
             baseBranch: "main",
-            featureBranch: "feature/t005",
+            featureBranch: "feature/t0005",
             deployTarget: null,
             pullRequests: [
               {
@@ -993,7 +993,7 @@ describe("kanbanScheduler", () => {
 
   it("derives resume availability for blocked lifecycle and blocked scheduler runs when closed and local", () => {
     const blockedTask = task({
-      id: "T124",
+      id: "T0124",
       slug: "harden-synthetic-form-cleanup",
       statusText: "🔴 Blocked",
       kanban: metadata({
@@ -1001,21 +1001,21 @@ describe("kanbanScheduler", () => {
         substate: "Blocked",
         handoffNextAction: "Decide next recovery path for failed Deploy PROD/fleet reprovision.",
         handoffResumePrompt:
-          "Resume T124 by opening cockpit session 17 / Pi RPC session kanban-task-workflow-20260720-110645.",
+          "Resume T0124 by opening cockpit session 17 / Pi RPC session kanban-task-workflow-20260720-110645.",
         handoffEvidence: "Durable deploy state still 0/101 succeeded and 101/101 remaining.",
         scheduler: scheduler({
           runState: "blocked",
           runId: "workflow-20260720-110645",
           piSession: "kanban-task-workflow-20260720-110645 cockpit:17",
-          piSessionName: "T124 harden-synthetic-form-cleanup",
-          piSessionPath: "/Users/test/.pi/agent/sessions/t124.jsonl",
+          piSessionName: "T0124 harden-synthetic-form-cleanup",
+          piSessionPath: "/Users/test/.pi/agent/sessions/t0124.jsonl",
           lastOutcome: "Durable deploy state still 0/101 succeeded and 101/101 remaining.",
         }),
       }),
     });
 
     const closed = deriveKanbanSessionTraceability(blockedTask, [], {
-      localSessionPath: "/Users/test/.pi/agent/sessions/t124.jsonl",
+      localSessionPath: "/Users/test/.pi/agent/sessions/t0124.jsonl",
     });
 
     expect(closed.resumeAvailable).toBe(true);
@@ -1035,7 +1035,7 @@ describe("kanbanScheduler", () => {
       deriveKanbanSessionTraceability(
         task({ statusText: "✅ Done", kanban: blockedTask.kanban }),
         [],
-        { localSessionPath: "/Users/test/.pi/agent/sessions/t124.jsonl" },
+        { localSessionPath: "/Users/test/.pi/agent/sessions/t0124.jsonl" },
       ).resumeAvailable,
     ).toBe(false);
     expect(
@@ -1050,7 +1050,7 @@ describe("kanbanScheduler", () => {
           }),
         }),
         [],
-        { localSessionPath: "/Users/test/.pi/agent/sessions/t124.jsonl" },
+        { localSessionPath: "/Users/test/.pi/agent/sessions/t0124.jsonl" },
       ).resumeAvailable,
     ).toBe(false);
   });

@@ -222,7 +222,11 @@ impl Channel {
         }))
     }
 
-    fn validate(&self, receipt: &Receipt, selected_workspace: &Path) -> Result<(), &'static str> {
+    fn validate(
+        &self,
+        receipt: &Receipt,
+        selected_workspace: &Path,
+    ) -> Result<Receipt, &'static str> {
         if receipt.schema_version != 1 || receipt.kind != "task-created" {
             return Err("invalid-schema");
         }
@@ -240,21 +244,30 @@ impl Channel {
         {
             return Err("stale-receipt");
         }
+        let canonical_task_path = if crate::task_identity::valid_task_id(&receipt.task_id) {
+            receipt.task_path.clone()
+        } else {
+            crate::task_identity::read_historical_paths(selected_workspace)
+                .map_err(|_| "invalid-task-associations")?
+                .get(&receipt.task_path)
+                .cloned()
+                .ok_or("task-id-migration-required")?
+        };
+        let canonical_parts: Vec<_> = canonical_task_path.split('/').collect();
         let parts: Vec<_> = receipt.task_path.split('/').collect();
         if parts.len() != 3
             || parts[0] != "epics"
             || !parts[1].starts_with('E')
             || !parts[2].starts_with(&format!("{}-", receipt.task_id))
-            || !receipt.task_id.starts_with('T')
-            || receipt.task_id.len() < 4
-            || !receipt.task_id[1..].bytes().all(|b| b.is_ascii_digit())
+            || canonical_parts.len() != 3
+            || crate::task_identity::task_parts(canonical_parts[2]).is_none()
             || parts
                 .iter()
                 .any(|p| p.is_empty() || *p == "." || *p == ".." || p.contains('\\'))
         {
             return Err("invalid-task-path");
         }
-        let task = self.context.workspace_root.join(&receipt.task_path);
+        let task = self.context.workspace_root.join(&canonical_task_path);
         let canonical = task.canonicalize().map_err(|_| "pending-task-visibility")?;
         if canonical != task || !canonical.starts_with(&self.context.workspace_root) {
             return Err("outside-workspace");
@@ -284,7 +297,16 @@ impl Channel {
         if !result.status.success() {
             return Err("publication-unavailable");
         }
-        Ok(())
+        // Keep receipt bytes and their original Git publication path immutable;
+        // only project the reviewed association into current GUI task facts.
+        let mut projected = receipt.clone();
+        projected.task_id = canonical_parts[2]
+            .split_once('-')
+            .ok_or("invalid-task-path")?
+            .0
+            .to_owned();
+        projected.task_path = canonical_task_path;
+        Ok(projected)
     }
 
     pub(crate) fn reconcile(
@@ -406,8 +428,7 @@ impl Channel {
                 }
                 let receipt: Receipt =
                     serde_json::from_slice(&raw).map_err(|_| "invalid-schema")?;
-                self.validate(&receipt, workspace)?;
-                Ok(receipt)
+                self.validate(&receipt, workspace)
             })();
             match result {
                 Ok(receipt) => {
@@ -449,6 +470,92 @@ pub(crate) fn unsupported() -> Snapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retained_receipt_projects_identity_without_rewriting_publication() {
+        let temporary = tempfile::tempdir().unwrap();
+        let workspace = temporary.path().join("workspace");
+        fs::create_dir_all(&workspace).unwrap();
+        let workspace = workspace.canonicalize().unwrap();
+        let git = |args: &[&str]| {
+            let output = Command::new("git")
+                .arg("-C")
+                .arg(&workspace)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        };
+        git(&["init"]);
+        git(&["config", "user.name", "Fixture"]);
+        git(&["config", "user.email", "fixture@example.test"]);
+        let old = "epics/E0001-example/T001-example";
+        let new = "epics/E0001-example/T0001-example";
+        fs::create_dir_all(workspace.join(old)).unwrap();
+        fs::write(
+            workspace.join(old).join("checklist.md"),
+            "# Task T001 — Fixture\n",
+        )
+        .unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-m", "historical publication"]);
+        let commit = git(&["rev-parse", "HEAD"]);
+        let channel = Channel::provision(
+            &temporary.path().join("receipts"),
+            &temporary.path().join("sessions"),
+            &workspace,
+            "guided-create-task-migration",
+            None,
+        )
+        .unwrap()
+        .unwrap();
+        let receipt = Receipt {
+            schema_version: 1,
+            kind: "task-created".into(),
+            event_id: commit.clone(),
+            origin: channel.context.origin.clone(),
+            workspace_root: workspace.clone(),
+            task_path: old.into(),
+            task_id: "T001".into(),
+            commit,
+            sequence: 1,
+            published_at: now(),
+        };
+        assert_eq!(
+            channel.validate(&receipt, &workspace).err(),
+            Some("task-id-migration-required")
+        );
+        fs::rename(workspace.join(old), workspace.join(new)).unwrap();
+        fs::create_dir_all(workspace.join(".pivan")).unwrap();
+        fs::write(
+            workspace.join(crate::task_identity::ASSOCIATIONS_FILE),
+            serde_json::json!({"schemaVersion": 1, "paths": {old: new}}).to_string(),
+        )
+        .unwrap();
+        let projected = channel.validate(&receipt, &workspace).unwrap();
+        assert_eq!(projected.task_id, "T0001");
+        assert_eq!(projected.task_path, new);
+        assert_eq!(projected.commit, receipt.commit);
+        assert_eq!(receipt.task_id, "T001");
+        assert_eq!(receipt.task_path, old);
+        // The new path is deliberately absent from the immutable publication commit.
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(&workspace)
+            .args([
+                "cat-file",
+                "-e",
+                &format!("{}:{new}/checklist.md", receipt.commit),
+            ])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+    }
     #[test]
     fn channel_is_guided_scoped_and_resumes_only_exact_registered_path() {
         let temp = tempfile::tempdir().unwrap();
@@ -585,7 +692,7 @@ mod tests {
             "../../tools/pivan-harness/tests/fixtures/task-created-v1.json"
         ))
         .unwrap();
-        assert_eq!(receipt.task_id, "T002");
+        assert_eq!(receipt.task_id, "T0002");
         assert_eq!(receipt.kind, "task-created");
     }
 
@@ -638,7 +745,7 @@ mod tests {
         );
         assert_eq!(snapshot.receipts.len(), 1);
         let receipt = &snapshot.receipts[0];
-        assert_eq!(receipt.task_id, "T001");
+        assert_eq!(receipt.task_id, "T0001");
         assert_eq!(
             channel.snapshot(&workspace).receipts[0].event_id,
             receipt.event_id
@@ -646,13 +753,13 @@ mod tests {
         let mut foreign = receipt.clone();
         foreign.origin = "foreign".into();
         assert_eq!(
-            channel.validate(&foreign, &workspace),
+            channel.validate(&foreign, &workspace).map(|_| ()),
             Err("invalid-origin")
         );
         let mut traversal = receipt.clone();
-        traversal.task_path = "epics/../T001-created".into();
+        traversal.task_path = "epics/../T0001-created".into();
         assert_eq!(
-            channel.validate(&traversal, &workspace),
+            channel.validate(&traversal, &workspace).map(|_| ()),
             Err("invalid-task-path")
         );
         assert!(channel.acknowledge("unknown-event").is_err());
@@ -696,7 +803,7 @@ mod tests {
         );
         let snapshot = channel.snapshot(&workspace);
         assert_eq!(snapshot.receipts.len(), 2);
-        assert_eq!(snapshot.receipts[1].task_id, "T002");
+        assert_eq!(snapshot.receipts[1].task_id, "T0002");
         channel.acknowledge(&snapshot.receipts[1].event_id).unwrap();
         assert_eq!(channel.snapshot(&workspace).receipts.len(), 1);
         assert_eq!(channel.acknowledged_sequence, 2);
@@ -706,14 +813,14 @@ mod tests {
             fs::create_dir(&outside).unwrap();
             std::os::unix::fs::symlink(
                 &outside,
-                workspace.join("epics/E9999-test-epic/T999-symlink"),
+                workspace.join("epics/E9999-test-epic/T0999-symlink"),
             )
             .unwrap();
             let mut escaped = receipt.clone();
-            escaped.task_id = "T999".into();
-            escaped.task_path = "epics/E9999-test-epic/T999-symlink".into();
+            escaped.task_id = "T0999".into();
+            escaped.task_path = "epics/E9999-test-epic/T0999-symlink".into();
             assert_eq!(
-                channel.validate(&escaped, &workspace),
+                channel.validate(&escaped, &workspace).map(|_| ()),
                 Err("outside-workspace")
             );
         }

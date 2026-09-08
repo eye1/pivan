@@ -101,7 +101,7 @@ describe("useAppLifecycle shortcuts", () => {
     expect(store.getState().uiPrefs.sidebarView).toBe("project");
   });
 
-  // T374 — Sidebar shortcut expand/collapse toggle semantics.
+  // T0374 — Sidebar shortcut expand/collapse toggle semantics.
   it("reveals the Sidebar and selects the requested tab when collapsed", () => {
     const store = renderLifecycle({
       uiPrefs: {

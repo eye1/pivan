@@ -84,7 +84,7 @@ exit 99`,
     TEST_SKIP_CLI: "",
     PIVAN_WORKSPACE_ROOT: root,
     PIVAN_PRIMARY_REPO_PATH: root,
-    PIVAN_DEV_INSTANCE_ID: "t865",
+    PIVAN_DEV_INSTANCE_ID: "t0865",
     PIVAN_DEV_PORT: "15865",
     PIVAN_DEV_HMR_PORT: "15866",
     PIVAN_DEV_BRIDGE_PORT: "18865",
@@ -115,8 +115,8 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     expect(result.stdout).toContain("Bundled Pi CLI ready:");
     await vi.waitFor(() => expect(existsSync(resolve(root, "launched"))).toBe(true));
     expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
-    const config = JSON.parse(readFileSync(resolve(root, "pivan-tauri-dev-t865.json"), "utf8"));
-    expect(config.identifier).toBe("com.pivan.app.dev.t865");
+    const config = JSON.parse(readFileSync(resolve(root, "pivan-tauri-dev-t0865.json"), "utf8"));
+    expect(config.identifier).toBe("com.pivan.app.dev.t0865");
     expect(config.build).toEqual({
       beforeDevCommand: "PIVAN_DEV_PORT=15865 PIVAN_DEV_HMR_PORT=15866 npm run dev",
       devUrl: "http://pivan.localhost:15865",

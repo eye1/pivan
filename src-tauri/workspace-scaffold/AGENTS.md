@@ -50,10 +50,10 @@ The task-state sweep is not optional at natural breakpoints — it is **mandator
 
 ### Task folder structure
 
-Each task lives in `epics/E000N-<epic-name>/TNNN-slug/` and follows this layout:
+Each task lives in `epics/E000N-<epic-name>/TNNNN-slug/` and follows this layout:
 
 ```
-TNNN-slug/
+TNNNN-slug/
 ├── content/            ← git-tracked input material: prompts, specs, source docs
 ├── tmp/                ← local scratch: downloads, converted files, WIP not meant to persist
 ├── checklist.md        ← current task state, updated after every action
@@ -84,7 +84,7 @@ For Pivan-authored prompts, skills, commands, and workspace-process guidance, th
 When a task or phase cannot proceed because it depends on another task completing, declare the dependency with a structured line in `checklist.md`:
 
 ```
-Blocked by: E000N/TNNN — <reason>
+Blocked by: E000N/TNNNN — <reason>
 ```
 
 **Placement:**
@@ -97,7 +97,7 @@ Blocked by: E000N/TNNN — <reason>
 **INDEX.md:** When a task has a `Blocked by:` line, its INDEX.md Status cell must include the blocker reference so status summaries can surface it without reading checklist files:
 
 ```
-🟡 Phase 4 blocked — ⛔ E0006/T008
+🟡 Phase 4 blocked — ⛔ E0006/T0008
 ```
 
 ---
@@ -142,7 +142,7 @@ Use the `rh-epic` skill workflow to enter a scope, then the `rh-task` skill work
 - Update `checklist.md` and `trace.md` immediately after **each action** — never batch updates to the end of a session.
 - `checklist.md` reflects only current state — no version narratives or history. That goes in `trace.md`.
 - Run the task-state sweep at natural breakpoints to persist session state before closing.
-- Stay focused on the active task. Say `rh-task TNNN` to switch context. Do not surface other tasks' state unprompted.
+- Stay focused on the active task. Say `rh-task TNNNN` to switch context. Do not surface other tasks' state unprompted.
 
 ### Git commits
 

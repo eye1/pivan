@@ -46,11 +46,11 @@ python3 scripts/release_full.py status \
   --summary-json tmp/release-status-0.1.7.json
 
 # From a task-scoped release worktree after choosing the version.
-python3 scripts/release_full.py cut --version 0.1.7 --task T123 --execute
+python3 scripts/release_full.py cut --version 0.1.7 --task T0123 --execute
 
 # Optional preview/dry-run forms; these do not modify or publish.
 # release-body reads the selected release-notes/releases/<version>.md file.
-python3 scripts/release_full.py cut --version 0.1.7 --task T123
+python3 scripts/release_full.py cut --version 0.1.7 --task T0123
 python3 scripts/release_full.py release-body \
   --version 0.1.7 \
   --asset Install.Pivan_0.1.7_aarch64.pkg \
@@ -190,7 +190,7 @@ If any gate is not performed, leave the exact handoff state in the task checklis
 Release note required:
 
 ```markdown
-- T200 / PR #52 — Added a Kanban review lane indicator so operators can see why an autonomous run stopped.
+- T0200 / PR #52 — Added a Kanban review lane indicator so operators can see why an autonomous run stopped.
   - Technical: derives the indicator from `kanban.json` scheduler state.
   - Risk/Migration: none.
 ```

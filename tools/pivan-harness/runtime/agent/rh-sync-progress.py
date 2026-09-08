@@ -18,6 +18,8 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from task_ids import normalize_selector, validate_epic_ids
+
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = WORKSPACE / "README.md"
 
@@ -34,8 +36,8 @@ TASK_TABLE_HEADER_RE = re.compile(
     r"^\|\s*#\s*\|\s*Slug\s*\|\s*(?:(?:Checklist|Versions)\s*\|\s*)?Progress\s*\|\s*Status\s*\|\s*$"
 )
 TASK_TABLE_SEPARATOR_RE = re.compile(r"^\|\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*){3,4}\|\s*$")
-TASK_ROW_RE = re.compile(r"^\|\s*(T\d{3,})\s*\|")
-BLOCKED_BY_LINE_RE = re.compile(r"^Blocked by:\s+(E\d{4})/(T\d{3,4})\s+[—–-]\s+.+$")
+TASK_ROW_RE = re.compile(r"^\|\s*(T(?!0000)[0-9]{4})\s*\|")
+BLOCKED_BY_LINE_RE = re.compile(r"^Blocked by:\s+(E\d{4})/(T(?!0000)[0-9]{4})\s+[—–-]\s+.+$")
 
 
 class DuplicateTaskIdError(ValueError):
@@ -64,22 +66,22 @@ def repair_index_table(lines: list[str]) -> tuple[list[str], bool]:
 
 
 def find_duplicate_task_dirs(epic_dir: Path) -> dict[str, list[Path]]:
-    """Return duplicate TNNN task folder IDs under an epic directory."""
+    """Return duplicate TNNNN task folder IDs under an epic directory."""
     task_dirs: dict[str, list[Path]] = {}
     for path in sorted(epic_dir.iterdir() if epic_dir.is_dir() else []):
         if not path.is_dir():
             continue
-        match = re.match(r"^(T\d{3,})-", path.name)
+        match = re.match(r"^(T(?!0000)[0-9]{4})-", path.name)
         if match:
             task_dirs.setdefault(match.group(1), []).append(path)
     return {task_id: paths for task_id, paths in task_dirs.items() if len(paths) > 1}
 
 
 def find_duplicate_index_rows(index_lines: list[str]) -> dict[str, list[int]]:
-    """Return duplicate TNNN task IDs from the first column of INDEX.md rows."""
+    """Return duplicate TNNNN task IDs from the first column of INDEX.md rows."""
     row_numbers: dict[str, list[int]] = {}
     for line_no, line in enumerate(index_lines, 1):
-        match = re.match(r"^\|\s*(T\d{3,})\s*\|", line.strip())
+        match = TASK_ROW_RE.match(line.strip())
         if match:
             row_numbers.setdefault(match.group(1), []).append(line_no)
     return {task_id: rows for task_id, rows in row_numbers.items() if len(rows) > 1}
@@ -105,7 +107,8 @@ def format_duplicate_task_id_error(
 
 
 def validate_unique_task_ids(epic_dir: Path, index_path: Path) -> None:
-    """Fail before writes when filesystem folders or INDEX.md rows reuse a TNNN."""
+    """Fail before writes when filesystem folders or INDEX.md rows reuse a TNNNN."""
+    validate_epic_ids(epic_dir)
     folder_duplicates = find_duplicate_task_dirs(epic_dir)
     index_duplicates = {}
     if index_path.is_file():
@@ -117,6 +120,7 @@ def validate_unique_task_ids(epic_dir: Path, index_path: Path) -> None:
 
 
 def find_task_dir(epic_dir: Path, task_id: str) -> Path:
+    task_id = normalize_selector(task_id)
     matches = sorted(epic_dir.glob(f"{task_id}-*/"))
     if not matches:
         raise FileNotFoundError(f"No folder matching {task_id}-* in {epic_dir}")
@@ -268,7 +272,7 @@ def split_table_cells(line: str) -> list[str]:
 def normalize_task_index_row_shape(line: str) -> tuple[str, bool]:
     """Return a four-column task row, dropping legacy Checklist/Versions cells."""
     cells = split_table_cells(line)
-    if len(cells) == 5 and re.fullmatch(r"T\d{3,}", cells[0]):
+    if len(cells) == 5 and re.fullmatch(r"T(?!0000)[0-9]{4}", cells[0]):
         return f"| {cells[0]} | {cells[1]} | {cells[3]} | {cells[4]} |", True
     return line, False
 
@@ -502,9 +506,10 @@ def main() -> None:
     # --- Guard uniqueness before any sync writes ---
     index_path = epic_dir / "INDEX.md"
     try:
+        task_id = normalize_selector(task_id)
         validate_unique_task_ids(epic_dir, index_path)
         task_dir = find_task_dir(epic_dir, task_id)
-    except (DuplicateTaskIdError, FileNotFoundError) as e:
+    except (ValueError, FileNotFoundError) as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 

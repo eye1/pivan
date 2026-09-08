@@ -121,13 +121,13 @@ describe("describeRemoteCiIndicator", () => {
         raw: {
           items: [
             {
-              path: "/workspace/epics/E0007-repohub-gui/T692-remote-ci-indicator-cadence-tooltip/kanban.json",
+              path: "/workspace/epics/E0007-repohub-gui/T0692-remote-ci-indicator-cadence-tooltip/kanban.json",
               active: 1,
               failed: 0,
               unavailable: 0,
             },
             {
-              path: "/workspace/epics/E0007-repohub-gui/T679-async-task-linked-remote-ci-hygiene/kanban.json",
+              path: "/workspace/epics/E0007-repohub-gui/T0679-async-task-linked-remote-ci-hygiene/kanban.json",
               active: 0,
               failed: 1,
               unavailable: 1,
@@ -141,9 +141,9 @@ describe("describeRemoteCiIndicator", () => {
 
     expect(view.visible).toBe(true);
     expect(view.tooltip).toContain("Pending remote CI tasks:");
-    expect(view.tooltip).toContain("- E0007/T692 remote-ci-indicator-cadence-tooltip");
+    expect(view.tooltip).toContain("- E0007/T0692 remote-ci-indicator-cadence-tooltip");
     expect(view.tooltip).toContain("Failed remote CI tasks:");
-    expect(view.tooltip).toContain("- E0007/T679 async-task-linked-remote-ci-hygiene");
+    expect(view.tooltip).toContain("- E0007/T0679 async-task-linked-remote-ci-hygiene");
     expect(view.tooltip).toContain("Unavailable remote CI tasks:");
   });
 

@@ -15,11 +15,11 @@ def test_default_root_and_repository_layout(monkeypatch, tmp_path: Path):
     monkeypatch.setenv("HOME", str(tmp_path / "home with spaces"))
     monkeypatch.delenv("PIVAN_WORKTREE_ROOT", raising=False)
 
-    resolved = MODULE.worktree_path("km-payment", "T560-generic")
+    resolved = MODULE.worktree_path("km-payment", "T0560-generic")
 
     assert resolved == (
         tmp_path
-        / "home with spaces/Library/Application Support/com.pivan.app/worktrees/km-payment/t560-generic"
+        / "home with spaces/Library/Application Support/com.pivan.app/worktrees/km-payment/t0560-generic"
     ).resolve()
 
 

@@ -480,7 +480,7 @@ mod tests {
         assert!(!is_ignored(Path::new("/ws/.git/logs/HEAD")));
         assert!(!is_ignored(Path::new("/app/repositories/foo/.git/index")));
         assert!(!is_ignored(Path::new(
-            "/app/worktrees/foo/t152/.git/worktrees/t152/HEAD"
+            "/app/worktrees/foo/t0152/.git/worktrees/t0152/HEAD"
         )));
     }
 
@@ -513,11 +513,11 @@ mod tests {
             !scope.is_legacy_workspace_repo_path(Path::new("/app/repositories/foo/src/main.rs"))
         );
         assert!(scope.contains(Path::new("/app/repositories/foo/src/main.rs")));
-        assert!(scope.contains(Path::new("/app/worktrees/foo/t571/src/main.rs")));
+        assert!(scope.contains(Path::new("/app/worktrees/foo/t0571/src/main.rs")));
         assert!(!scope.contains(Path::new("/outside/foo/src/main.rs")));
         assert!(scope.rejects_external_source_path(Path::new("/app/repositories/foo/src/main.rs")));
         assert!(
-            scope.rejects_external_source_path(Path::new("/app/worktrees/foo/t571/src/main.rs"))
+            scope.rejects_external_source_path(Path::new("/app/worktrees/foo/t0571/src/main.rs"))
         );
         assert!(!scope.rejects_external_source_path(Path::new("/app/repositories/foo/.git/HEAD")));
         assert!(!scope.rejects_external_source_path(Path::new("/app/repositories/foo")));
@@ -529,7 +529,7 @@ mod tests {
         assert!(is_ignored(Path::new("/ws/repos/foo/.git/config")));
         assert!(is_ignored(Path::new("/ws/repos/foo/.git/hooks/pre-commit")));
         assert!(is_ignored(Path::new(
-            "/ws/repos/foo/.git/worktrees/t152/gitdir"
+            "/ws/repos/foo/.git/worktrees/t0152/gitdir"
         )));
         assert!(is_ignored(Path::new("/ws/.git")));
     }
@@ -581,7 +581,7 @@ mod tests {
     fn non_ignored_paths() {
         assert!(!is_ignored(Path::new("/ws/src/main.rs")));
         assert!(!is_ignored(Path::new(
-            "/ws/epics/E0001-foo/T001-bar/checklist.md"
+            "/ws/epics/E0001-foo/T0001-bar/checklist.md"
         )));
         assert!(!is_ignored(Path::new("/ws/repos/my-repo/src/App.tsx")));
         assert!(!is_ignored(Path::new("/ws/README.md")));

@@ -98,7 +98,7 @@ If `gh pr merge --delete-branch` was already run and returned the worktree colli
 When an automatic visual smoke run captures screenshots, make the PR carry that evidence before terminalization. `gh pr edit --body-file` and `gh pr comment --body-file` accept Markdown bodies, but GitHub CLI/REST PR body/comment APIs do not expose the web UI's binary user-attachment upload. Prefer a URL-addressable image and Markdown image link.
 
 Recommended automated path:
-1. Copy reviewed smoke screenshots into the feature branch, for example `.github/pr-assets/<task-id>/smoke-<name>.png`. For Pivan tasks, use `scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>` from the source worktree when available.
+1. Copy reviewed smoke screenshots into the feature branch, for example `.github/pr-assets/<task-id>/smoke-<name>.png`. For Pivan tasks, use `scripts/pr_smoke_assets.sh --task <TNNNN> --label "<scenario>" --screenshot <path>` from the source worktree when available.
 2. Commit those assets with the source changes when the screenshots are intended review evidence.
 3. After pushing, add a PR body/comment section with raw GitHub image URLs, for example `![Smoke screenshot](https://raw.githubusercontent.com/<owner>/<repo>/<head-sha-or-branch>/.github/pr-assets/<task-id>/smoke.png)`.
 4. If screenshots cannot be uploaded, committed, or URL-addressed, the PR body/comment must state the explicit skip/fallback reason plus local artifact paths and alternate smoke evidence. Generic "local-only" or "no upload target" text is not enough when a source branch exists and the helper can run.

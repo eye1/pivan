@@ -85,7 +85,7 @@ class TaskPrTest(unittest.TestCase):
         body = self.root / "body file.md"
         body.write_text("body\n")
         result = self.run_helper(
-            "--repo", str(self.repo), "--dry-run", "--title", "T150 — Shared helper",
+            "--repo", str(self.repo), "--dry-run", "--title", "T0150 — Shared helper",
             "--body-file", str(body), "--draft",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -98,7 +98,7 @@ class TaskPrTest(unittest.TestCase):
 
     def test_create_runs_in_selected_repo_then_queries_structured_metadata(self):
         result = self.run_helper(
-            "--repo", str(self.repo), "--title", "T150 helper", "--body", "body",
+            "--repo", str(self.repo), "--title", "T0150 helper", "--body", "body",
             env={**self.env, "GH_EXISTING": "0"},
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -115,7 +115,7 @@ class TaskPrTest(unittest.TestCase):
         body = caller / "PR body (final)!.md"
         body.write_text("caller-relative body\n")
         result = self.run_helper(
-            "--repo", str(self.repo), "--title", "T152 caller-relative helper",
+            "--repo", str(self.repo), "--title", "T0152 caller-relative helper",
             "--body-file", body.name,
             env={**self.env, "GH_EXISTING": "0"},
             cwd=caller,
@@ -137,10 +137,10 @@ class TaskPrTest(unittest.TestCase):
 
     def test_existing_pr_non_kanban_registration_warns_successfully_after_metadata(self):
         caller = self.root / "workspace caller"
-        task = caller / "epics" / "E0007-repohub-gui" / "T807-task-pr-remote-ci-scaffold-sync"
+        task = caller / "epics" / "E0007-repohub-gui" / "T0807-task-pr-remote-ci-scaffold-sync"
         task.mkdir(parents=True)
         result = self.run_helper(
-            "--repo", str(self.repo), "--task", "epics/E0007-repohub-gui/T807-task-pr-remote-ci-scaffold-sync",
+            "--repo", str(self.repo), "--task", "epics/E0007-repohub-gui/T0807-task-pr-remote-ci-scaffold-sync",
             "--title", "ignored",
             env={**self.env, "GH_EXISTING": "1"},
             cwd=caller,
@@ -157,7 +157,7 @@ class TaskPrTest(unittest.TestCase):
         task = self.root / "non-kanban task"
         task.mkdir()
         result = self.run_helper(
-            "--repo", str(self.repo), "--task", str(task), "--title", "T807 helper", "--body", "body",
+            "--repo", str(self.repo), "--task", str(task), "--title", "T0807 helper", "--body", "body",
             env={**self.env, "GH_EXISTING": "0"},
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -167,7 +167,7 @@ class TaskPrTest(unittest.TestCase):
         self.assertEqual([call["args"][:2] for call in self.calls()], [["pr", "view"], ["pr", "create"], ["pr", "view"]])
 
     def test_registration_skipped_for_kanban_task_remains_hard_failure(self):
-        task = self.root / "epics" / "E0007-repohub-gui" / "T807-task-pr-remote-ci-scaffold-sync"
+        task = self.root / "epics" / "E0007-repohub-gui" / "T0807-task-pr-remote-ci-scaffold-sync"
         task.mkdir(parents=True)
         (task / "kanban.json").write_text("{}\n")
         result = self.run_helper(

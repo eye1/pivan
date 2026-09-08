@@ -1,4 +1,4 @@
-# Task T001 — Example completed scaffold task
+# Task T0001 — Example completed scaffold task
 ← [E0001-harness-improvements](../INDEX.md)
 → [plan](plan.md) · [trace](trace.md) · [tech spec](tech-spec.md)
 

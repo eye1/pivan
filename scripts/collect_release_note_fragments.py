@@ -52,8 +52,10 @@ def parse_fragment(path: Path) -> dict[str, object]:
         raise FragmentError(f"{path}: missing required field(s): {', '.join(missing)}")
 
     task = meta["task"]
-    if not re.fullmatch(r"T\d{3,}", task):
-        raise FragmentError(f"{path}: task must look like T123, got {task!r}")
+    # Existing fragment labels are historical provenance, not live selectors.
+    # New release writers require four digits; retained three-digit labels stay.
+    if not re.fullmatch(r"T[0-9]{3,4}", task) or int(task[1:]) == 0:
+        raise FragmentError(f"{path}: expected a four-digit task ID or retained historical label, got {task!r}")
 
     required = parse_bool(meta["release_note_required"])
     category = meta["category"]

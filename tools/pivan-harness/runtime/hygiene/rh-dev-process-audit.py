@@ -24,6 +24,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
+from task_ids import canonical_evidence_ids
+
 SCRIPT_WORKSPACE = Path(__file__).resolve().parents[2]
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", str(SCRIPT_WORKSPACE))).resolve()
 APP_WORKTREES_ROOT = Path(
@@ -33,7 +36,7 @@ APP_WORKTREES_ROOT = Path(
     )
 ).expanduser()
 LEGACY_WORKTREES_ROOT = WORKSPACE / "repos" / "_worktrees"
-TASK_ID_RE = re.compile(r"\bT\d{3}\b", re.IGNORECASE)
+TASK_ID_RE = re.compile(r"\bT[0-9]{3,4}\b", re.IGNORECASE)
 ACTIVE_STATUSES = ("🟡 In progress", "🟡 Not started", "🔵 Proposed", "🔴 Blocked")
 TERMINAL_STATUSES = ("✅ Done", "❌ Cancelled")
 CONFIG_NAMES = (
@@ -308,7 +311,7 @@ def task_references(task_ids: set[str]) -> list[TaskReference]:
     epic_root = WORKSPACE / "epics"
     if not epic_root.exists():
         return refs
-    for task_id in sorted(task_ids):
+    for task_id in sorted(canonical_evidence_ids(WORKSPACE, task_ids)):
         for task_dir in sorted(epic_root.glob(f"E*-*/{task_id}-*/")):
             checklist = task_dir / "checklist.md"
             status = parse_status(checklist) if checklist.is_file() else "unknown"

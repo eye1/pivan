@@ -41,7 +41,7 @@ Required shape:
 
 Required shape:
 
-- H1-first checklist nav: `# Task TNNN — <title>`, then `← [E000N-<epic>](../../INDEX.md)` and `→ [plan](plan.md) · [trace](trace.md)`
+- H1-first checklist nav: `# Task TNNNN — <title>`, then `← [E000N-<epic>](../../INDEX.md)` and `→ [plan](plan.md) · [trace](trace.md)`
 - `## Status: 🔵 Proposed`
 - `**Epic:** harness-improvements`
 - `**Created by:** <git config user.name>`

@@ -118,15 +118,15 @@ describe("DiffRepoGroup", () => {
   it("renders feature worktree classification", () => {
     render(
       <DiffRepoGroup
-        label="repohub-gui / t152"
+        label="repohub-gui / t0152"
         repoStatus={{
           ...repoStatus,
-          repoRoot: "/ws/repos/_worktrees/repohub-gui/t152",
-          displayName: "repohub-gui / t152",
+          repoRoot: "/ws/repos/_worktrees/repohub-gui/t0152",
+          displayName: "repohub-gui / t0152",
           rootKind: "feature-worktree",
           rootKindLabel: "Feature worktree",
           repoName: "repohub-gui",
-          worktreeName: "t152",
+          worktreeName: "t0152",
         }}
         selectedDiffPath={null}
         isExpanded={true}

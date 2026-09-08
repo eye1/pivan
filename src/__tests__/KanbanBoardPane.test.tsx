@@ -133,22 +133,22 @@ function schedulerMetadata(
   };
 }
 
-function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board") {
+function renderBoard(selectedTaskPath = "/ws/epics/E0007/T0140-projection-board") {
   const workspace = makePivanWorkspaceWithTasks(
     [
       makeTaskSummary({
-        id: "T140",
+        id: "T0140",
         slug: "projection-board",
-        path: "/ws/epics/E0007/T140-projection-board",
+        path: "/ws/epics/E0007/T0140-projection-board",
         statusText: "🟡 In progress",
         progressPercent: 50,
         progressText: "50%",
         goalText: "Make the projection board easy to understand at a glance.",
       }),
       makeTaskSummary({
-        id: "T141",
+        id: "T0141",
         slug: "metadata-parser",
-        path: "/ws/epics/E0007/T141-metadata-parser",
+        path: "/ws/epics/E0007/T0141-metadata-parser",
         statusText: "🟡 Not started",
         progressPercent: 0,
         progressText: "0%",
@@ -162,9 +162,9 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board")
           path: "/ws/epics/E0008-other-epic",
           tasks: [
             makeTaskSummary({
-              id: "T200",
+              id: "T0200",
               slug: "qa-task",
-              path: "/ws/epics/E0008/T200-qa-task",
+              path: "/ws/epics/E0008/T0200-qa-task",
               statusText: "🟡 In progress",
               progressPercent: 75,
               progressText: "75%",
@@ -268,30 +268,30 @@ describe("KanbanBoardPane", () => {
 
   it("renders approved card-state badges without state-colored card classes", () => {
     const normalTask = makeTaskSummary({
-      id: "T010",
+      id: "T0010",
       slug: "normal-card",
-      path: "/ws/epics/E0007/T010-normal-card",
+      path: "/ws/epics/E0007/T0010-normal-card",
       progressPercent: null,
       progressText: null,
       kanban: makeKanbanMetadata({ substate: "Ready" }),
     });
     const blockedTask = makeTaskSummary({
-      id: "T011",
+      id: "T0011",
       slug: "blocked-card",
-      path: "/ws/epics/E0007/T011-blocked-card",
+      path: "/ws/epics/E0007/T0011-blocked-card",
       statusText: "🔴 Blocked",
       kanban: makeKanbanMetadata({ substate: "Blocked" }),
     });
     const qaFailedTask = makeTaskSummary({
-      id: "T012",
+      id: "T0012",
       slug: "qa-failed-card",
-      path: "/ws/epics/E0007/T012-qa-failed-card",
+      path: "/ws/epics/E0007/T0012-qa-failed-card",
       kanban: makeKanbanMetadata({ substate: "QA failed" }),
     });
     const highRiskTask = makeTaskSummary({
-      id: "T013",
+      id: "T0013",
       slug: "high-risk-card",
-      path: "/ws/epics/E0007/T013-high-risk-card",
+      path: "/ws/epics/E0007/T0013-high-risk-card",
       kanban: makeKanbanMetadata({
         substate: "Ready",
         repositories: [
@@ -306,15 +306,15 @@ describe("KanbanBoardPane", () => {
       }),
     });
     const runningTask = makeTaskSummary({
-      id: "T014",
+      id: "T0014",
       slug: "running-card",
-      path: "/ws/epics/E0007/T014-running-card",
+      path: "/ws/epics/E0007/T0014-running-card",
       kanban: makeKanbanMetadata({ substate: "Ready", scheduler: schedulerMetadata() }),
     });
     const overlappingTask = makeTaskSummary({
-      id: "T015",
+      id: "T0015",
       slug: "overlapping-card",
-      path: "/ws/epics/E0007/T015-overlapping-card",
+      path: "/ws/epics/E0007/T0015-overlapping-card",
       statusText: "🔴 Blocked",
       kanban: makeKanbanMetadata({ substate: "QA failed", scheduler: schedulerMetadata() }),
     });
@@ -390,30 +390,30 @@ describe("KanbanBoardPane", () => {
   it("shows canonical completion percentages in card signal rows and hides unavailable progress", () => {
     const tasks = [
       makeTaskSummary({
-        id: "T010",
+        id: "T0010",
         slug: "zero-progress",
-        path: "/ws/epics/E0007/T010-zero-progress",
+        path: "/ws/epics/E0007/T0010-zero-progress",
         progressPercent: 0,
         progressText: "0%",
       }),
       makeTaskSummary({
-        id: "T011",
+        id: "T0011",
         slug: "partial-progress",
-        path: "/ws/epics/E0007/T011-partial-progress",
+        path: "/ws/epics/E0007/T0011-partial-progress",
         progressPercent: 50,
         progressText: "50%",
       }),
       makeTaskSummary({
-        id: "T012",
+        id: "T0012",
         slug: "complete-progress",
-        path: "/ws/epics/E0007/T012-complete-progress",
+        path: "/ws/epics/E0007/T0012-complete-progress",
         progressPercent: 100,
         progressText: "100%",
       }),
       makeTaskSummary({
-        id: "T013",
+        id: "T0013",
         slug: "unknown-progress",
-        path: "/ws/epics/E0007/T013-unknown-progress",
+        path: "/ws/epics/E0007/T0013-unknown-progress",
         progressPercent: null,
         progressText: null,
       }),
@@ -448,9 +448,9 @@ describe("KanbanBoardPane", () => {
 
   it("does not render a board-level harness/control CI banner while preserving task PR CI badges", () => {
     const task = makeTaskSummary({
-      id: "T140",
+      id: "T0140",
       slug: "projection-board",
-      path: "/ws/epics/E0007/T140-projection-board",
+      path: "/ws/epics/E0007/T0140-projection-board",
       statusText: "🟡 In progress",
       progressPercent: 50,
       progressText: "50%",
@@ -592,8 +592,8 @@ describe("KanbanBoardPane", () => {
       }),
     );
     const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({ id: "T001", slug: "closed-task", statusText: "✅ Done" }),
-      makeTaskSummary({ id: "T002", slug: "active-task", statusText: "🟡 In progress" }),
+      makeTaskSummary({ id: "T0001", slug: "closed-task", statusText: "✅ Done" }),
+      makeTaskSummary({ id: "T0002", slug: "active-task", statusText: "🟡 In progress" }),
     ]);
 
     renderBoardWithEditorToolbar({
@@ -614,12 +614,12 @@ describe("KanbanBoardPane", () => {
 
   it("renders each lane newest-first by Created at with stable undated fallback", () => {
     const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({ id: "T001", slug: "older-task", createdDate: "2099-01-01" }),
-      makeTaskSummary({ id: "T002", slug: "undated-task", createdDate: null }),
-      makeTaskSummary({ id: "T003", slug: "newest-task", createdDate: "2099-03-01" }),
-      makeTaskSummary({ id: "T004", slug: "same-date-a", createdDate: "2099-02-01" }),
-      makeTaskSummary({ id: "T005", slug: "same-date-b", createdDate: "2099-02-01" }),
-      makeTaskSummary({ id: "T006", slug: "invalid-date-task", createdDate: "not-a-date" }),
+      makeTaskSummary({ id: "T0001", slug: "older-task", createdDate: "2099-01-01" }),
+      makeTaskSummary({ id: "T0002", slug: "undated-task", createdDate: null }),
+      makeTaskSummary({ id: "T0003", slug: "newest-task", createdDate: "2099-03-01" }),
+      makeTaskSummary({ id: "T0004", slug: "same-date-a", createdDate: "2099-02-01" }),
+      makeTaskSummary({ id: "T0005", slug: "same-date-b", createdDate: "2099-02-01" }),
+      makeTaskSummary({ id: "T0006", slug: "invalid-date-task", createdDate: "not-a-date" }),
     ]);
 
     renderBoardWithEditorToolbar({
@@ -648,9 +648,9 @@ describe("KanbanBoardPane", () => {
 
   it("defaults the task age filter to recent tasks and lets Show all reveal older or undated cards", async () => {
     const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({ id: "T001", slug: "recent-task", createdDate: "2099-01-01" }),
-      makeTaskSummary({ id: "T002", slug: "old-task", createdDate: "2000-01-01" }),
-      makeTaskSummary({ id: "T003", slug: "undated-task", createdDate: null }),
+      makeTaskSummary({ id: "T0001", slug: "recent-task", createdDate: "2099-01-01" }),
+      makeTaskSummary({ id: "T0002", slug: "old-task", createdDate: "2000-01-01" }),
+      makeTaskSummary({ id: "T0003", slug: "undated-task", createdDate: null }),
     ]);
 
     renderBoardWithEditorToolbar({
@@ -688,7 +688,7 @@ describe("KanbanBoardPane", () => {
       JSON.stringify({ filtersCollapsed: false, taskAgeFilter: "2d" }),
     );
     const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({ id: "T001", slug: "short-range-task", createdDate: "2099-01-01" }),
+      makeTaskSummary({ id: "T0001", slug: "short-range-task", createdDate: "2099-01-01" }),
     ]);
 
     renderBoardWithEditorToolbar({
@@ -710,7 +710,7 @@ describe("KanbanBoardPane", () => {
 
   it("explains when the age filter hides every matching card", () => {
     const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({ id: "T001", slug: "old-task", createdDate: "2000-01-01" }),
+      makeTaskSummary({ id: "T0001", slug: "old-task", createdDate: "2000-01-01" }),
     ]);
 
     renderBoardWithEditorToolbar({
@@ -728,9 +728,9 @@ describe("KanbanBoardPane", () => {
   it("renders explicit kanban metadata and detail rail sections", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
-        id: "T141",
+        id: "T0141",
         slug: "metadata-parser",
-        path: "/ws/epics/E0007/T141-metadata-parser",
+        path: "/ws/epics/E0007/T0141-metadata-parser",
         statusText: "🟡 In progress",
         progressPercent: 20,
         goalText: "Make metadata easy to review from the detail rail.",
@@ -746,7 +746,7 @@ describe("KanbanBoardPane", () => {
             runId: "workflow-1",
             attempt: 1,
             controller: "gui-kanban-one-click",
-            taskPath: "/ws/epics/E0007/T141-metadata-parser",
+            taskPath: "/ws/epics/E0007/T0141-metadata-parser",
             version: null,
             piSession: "kanban-task-workflow-1 cockpit:7",
             piSessionName: null,
@@ -888,9 +888,9 @@ describe("KanbanBoardPane", () => {
   it("renders Tech Spec button in Task files when task has tech-spec.md", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
-        id: "T653",
+        id: "T0653",
         slug: "task-card-tech-spec-file-button",
-        path: "/ws/epics/E0007/T653-task-card-tech-spec-file-button",
+        path: "/ws/epics/E0007/T0653-task-card-tech-spec-file-button",
         hasTechSpec: true,
         statusText: "🟡 In progress",
         progressText: "50%",
@@ -920,9 +920,9 @@ describe("KanbanBoardPane", () => {
     const freshOnOpenArtifact = vi.fn();
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
-        id: "T653",
+        id: "T0653",
         slug: "task-card-tech-spec-file-button",
-        path: "/ws/epics/E0007/T653-task-card-tech-spec-file-button",
+        path: "/ws/epics/E0007/T0653-task-card-tech-spec-file-button",
         hasTechSpec: true,
         statusText: "🟡 In progress",
         progressText: "50%",
@@ -944,16 +944,16 @@ describe("KanbanBoardPane", () => {
     const detail = screen.getByLabelText("Kanban task detail");
     fireEvent.click(within(detail).getByRole("button", { name: "Tech Spec" }));
     expect(freshOnOpenArtifact).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "/ws/epics/E0007/T653-task-card-tech-spec-file-button" }),
+      expect.objectContaining({ path: "/ws/epics/E0007/T0653-task-card-tech-spec-file-button" }),
       "tech-spec.md",
     );
   });
 
   it("surfaces completed multi-repo PR and CI evidence in a dedicated Details section", () => {
     const task = makeTaskSummary({
-      id: "T643",
+      id: "T0643",
       slug: "scaffold-first-workspace-sync-flow",
-      path: "/ws/epics/E0007/T643-scaffold-first-workspace-sync-flow",
+      path: "/ws/epics/E0007/T0643-scaffold-first-workspace-sync-flow",
       statusText: "✅ Done",
       progressText: "100%",
       progressPercent: 100,
@@ -969,7 +969,7 @@ describe("KanbanBoardPane", () => {
           {
             name: "repohub-gui",
             baseBranch: "main",
-            featureBranch: "t643-scaffold-first-workspace-sync-flow",
+            featureBranch: "t0643-scaffold-first-workspace-sync-flow",
             deployTarget: null,
             pullRequests: [
               {
@@ -977,14 +977,14 @@ describe("KanbanBoardPane", () => {
                 url: "https://github.com/example-org/repohub-gui/pull/521",
                 state: "MERGED",
                 ci: "passed",
-                taskLink: "/ws/epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md",
+                taskLink: "/ws/epics/E0007/T0643-scaffold-first-workspace-sync-flow/checklist.md",
               },
             ],
           },
           {
             name: "km-repo-tasks",
             baseBranch: "main",
-            featureBranch: "T643-scaffold-first-workspace-sync-flow",
+            featureBranch: "T0643-scaffold-first-workspace-sync-flow",
             deployTarget: null,
             pullRequests: [
               {
@@ -992,7 +992,7 @@ describe("KanbanBoardPane", () => {
                 url: "https://github.com/example-org/km-repo-tasks/pull/157",
                 state: "MERGED",
                 ci: "none",
-                taskLink: "/ws/epics/E0007/T643-scaffold-first-workspace-sync-flow/checklist.md",
+                taskLink: "/ws/epics/E0007/T0643-scaffold-first-workspace-sync-flow/checklist.md",
               },
             ],
           },
@@ -1046,9 +1046,9 @@ describe("KanbanBoardPane", () => {
   it("renders a placeholder execution model for legacy scheduler metadata", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
-        id: "T142",
+        id: "T0142",
         slug: "legacy-model-metadata",
-        path: "/ws/epics/E0007/T142-legacy-model-metadata",
+        path: "/ws/epics/E0007/T0142-legacy-model-metadata",
         statusText: "🟡 In progress",
         kanban: kanbanMetadata({
           scheduler: schedulerMetadata({
@@ -1056,7 +1056,7 @@ describe("KanbanBoardPane", () => {
             runId: "workflow-legacy",
             attempt: 1,
             controller: "gui-kanban-one-click",
-            taskPath: "/ws/epics/E0007/T142-legacy-model-metadata",
+            taskPath: "/ws/epics/E0007/T0142-legacy-model-metadata",
             version: null,
             piSession: "kanban-task-workflow-legacy cockpit:7",
             piSessionName: null,
@@ -1095,9 +1095,9 @@ describe("KanbanBoardPane", () => {
 
   it("starts one task session for an existing eligible card", () => {
     const workflowTask = makeTaskSummary({
-      id: "T157",
+      id: "T0157",
       slug: "start-workflow",
-      path: "/ws/epics/E0007/T157-start-workflow",
+      path: "/ws/epics/E0007/T0157-start-workflow",
       statusText: "🟡 Not started",
       progressPercent: 0,
     });
@@ -1119,7 +1119,7 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
 
     const dialog = screen.getByLabelText("Kanban start task confirmation");
-    expect(within(dialog).getByText("Start T157")).toBeDefined();
+    expect(within(dialog).getByText("Start T0157")).toBeDefined();
     expect(within(dialog).getByLabelText(/QA manual smoke confirmation/)).not.toBeChecked();
     expect(within(dialog).getByLabelText(/Review\/PR approval before merge/)).not.toBeChecked();
     expect(onStartDispatcher).not.toHaveBeenCalled();
@@ -1133,9 +1133,9 @@ describe("KanbanBoardPane", () => {
 
   it("loads optional Start dialog model/thinking choices and submits selected overrides", async () => {
     const dispatchableTask = makeTaskSummary({
-      id: "T292",
+      id: "T0292",
       slug: "model-thinking-overrides",
-      path: "/ws/epics/E0007/T292-model-thinking-overrides",
+      path: "/ws/epics/E0007/T0292-model-thinking-overrides",
       statusText: "🟡 In progress",
       progressPercent: 20,
       kanban: kanbanMetadata({
@@ -1185,9 +1185,9 @@ describe("KanbanBoardPane", () => {
     vi.mocked(piRpcGetAvailableModelsSnapshot).mockRejectedValueOnce(new Error("pi unavailable"));
     vi.mocked(piRpcGetSettingsSnapshot).mockRejectedValueOnce(new Error("settings missing"));
     const dispatchableTask = makeTaskSummary({
-      id: "T293",
+      id: "T0293",
       slug: "choice-fallback",
-      path: "/ws/epics/E0007/T293-choice-fallback",
+      path: "/ws/epics/E0007/T0293-choice-fallback",
       statusText: "🟡 In progress",
       progressPercent: 20,
       kanban: kanbanMetadata({
@@ -1232,9 +1232,9 @@ describe("KanbanBoardPane", () => {
 
   it("shows a clear initialized-workflow next action without false failure state", () => {
     const initializedTask = makeTaskSummary({
-      id: "T161",
+      id: "T0161",
       slug: "ci-cargo-udeps-stabilization",
-      path: "/ws/epics/E0007/T161-ci-cargo-udeps-stabilization",
+      path: "/ws/epics/E0007/T0161-ci-cargo-udeps-stabilization",
       statusText: "🟡 Not started",
       progressPercent: 0,
       kanban: kanbanMetadata({
@@ -1243,7 +1243,7 @@ describe("KanbanBoardPane", () => {
         currentLane: "Intake",
         substate: "Ready",
         handoffNextAction:
-          "Start T161 by reading checklist.md, plan.md, trace.md, and kanban.json.",
+          "Start T0161 by reading checklist.md, plan.md, trace.md, and kanban.json.",
         forbiddenActions:
           "create new task records; hidden board state; merge; deploy; protected branch changes; bypass failed guardrails".split(
             "; ",
@@ -1301,9 +1301,9 @@ describe("KanbanBoardPane", () => {
 
   it("shows Start task for guided Create planning-cost-only Intake metadata", () => {
     const planningCostTask = makeTaskSummary({
-      id: "T121",
+      id: "T0121",
       slug: "guided-create-planning-cost-startable",
-      path: "/ws/epics/E0007/T121-guided-create-planning-cost-startable",
+      path: "/ws/epics/E0007/T0121-guided-create-planning-cost-startable",
       statusText: "🟡 Not started",
       progressPercent: 0,
       taskCreationState: "finalized",
@@ -1343,9 +1343,9 @@ describe("KanbanBoardPane", () => {
 
   it("does not force-open the detail rail after starting from a closed board path", async () => {
     const dispatchableTask = makeTaskSummary({
-      id: "T258",
+      id: "T0258",
       slug: "no-detail-auto-open",
-      path: "/ws/epics/E0007/T258-no-detail-auto-open",
+      path: "/ws/epics/E0007/T0258-no-detail-auto-open",
       statusText: "🟡 In progress",
       progressPercent: 50,
       kanban: kanbanMetadata({
@@ -1387,16 +1387,16 @@ describe("KanbanBoardPane", () => {
 
   it("preserves an already-open detail rail instead of retargeting it after starting another card", async () => {
     const openDetailTask = makeTaskSummary({
-      id: "T250",
+      id: "T0250",
       slug: "open-detail-task",
-      path: "/ws/epics/E0007/T250-open-detail-task",
+      path: "/ws/epics/E0007/T0250-open-detail-task",
       statusText: "🟡 In progress",
       progressPercent: 50,
     });
     const dispatchableTask = makeTaskSummary({
-      id: "T258",
+      id: "T0258",
       slug: "no-detail-auto-open",
-      path: "/ws/epics/E0007/T258-no-detail-auto-open",
+      path: "/ws/epics/E0007/T0258-no-detail-auto-open",
       statusText: "🟡 In progress",
       progressPercent: 50,
       kanban: kanbanMetadata({
@@ -1448,9 +1448,9 @@ describe("KanbanBoardPane", () => {
         }),
     );
     const interruptedTask = makeTaskSummary({
-      id: "T170",
+      id: "T0170",
       slug: "kanban-pi-session-traceability-resume",
-      path: "/ws/epics/E0007/T170-kanban-pi-session-traceability-resume",
+      path: "/ws/epics/E0007/T0170-kanban-pi-session-traceability-resume",
       statusText: "🟡 In progress",
       progressPercent: 60,
       kanban: kanbanMetadata({
@@ -1506,9 +1506,9 @@ describe("KanbanBoardPane", () => {
 
   it("starts a single-card dispatcher run for an eligible card", () => {
     const dispatchableTask = makeTaskSummary({
-      id: "T148",
+      id: "T0148",
       slug: "pi-rpc-scheduler-poc",
-      path: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc",
+      path: "/ws/epics/E0007/T0148-pi-rpc-scheduler-poc",
       statusText: "🟡 In progress",
       progressPercent: 50,
       kanban: kanbanMetadata({
@@ -1550,9 +1550,9 @@ describe("KanbanBoardPane", () => {
 
   it("shows resume action for a recorded running session that is no longer live and local", async () => {
     const interruptedTask = makeTaskSummary({
-      id: "T170",
+      id: "T0170",
       slug: "kanban-pi-session-traceability-resume",
-      path: "/ws/epics/E0007/T170-kanban-pi-session-traceability-resume",
+      path: "/ws/epics/E0007/T0170-kanban-pi-session-traceability-resume",
       statusText: "🟡 In progress",
       progressPercent: 60,
       kanban: kanbanMetadata({
@@ -1604,9 +1604,9 @@ describe("KanbanBoardPane", () => {
 
   it("shows resume action for a closed Review/PR operator-gate session when the session file is local", async () => {
     const reviewTask = makeTaskSummary({
-      id: "T005",
+      id: "T0005",
       slug: "ceo-local-memory-session-architecture",
-      path: "/ws/epics/E0012/T005-ceo-local-memory-session-architecture",
+      path: "/ws/epics/E0012/T0005-ceo-local-memory-session-architecture",
       statusText: "🟡 In progress",
       progressPercent: 99,
       kanban: kanbanMetadata({
@@ -1617,7 +1617,7 @@ describe("KanbanBoardPane", () => {
           {
             name: "staffera-v2",
             baseBranch: "main",
-            featureBranch: "feature/T005-ceo-local-memory-session-architecture",
+            featureBranch: "feature/T0005-ceo-local-memory-session-architecture",
             deployTarget: null,
             pullRequests: [
               {
@@ -1625,14 +1625,14 @@ describe("KanbanBoardPane", () => {
                 url: "https://github.com/OWNER/staffera-v2/pull/353",
                 state: "open",
                 ci: "green",
-                taskLink: "PR body links Pivan T005",
+                taskLink: "PR body links Pivan T0005",
               },
             ],
           },
         ],
         handoffNextAction: "PR #353 is green and open; wait for operator review/merge decision.",
         handoffResumePrompt:
-          "Resume T005 by opening cockpit session 13 / Pi RPC session kanban-task-workflow-20260624-104134.",
+          "Resume T0005 by opening cockpit session 13 / Pi RPC session kanban-task-workflow-20260624-104134.",
         handoffEvidence:
           "terminal verifier RESULT: needs-operator only because PR is open/unmerged.",
         scheduler: schedulerMetadata({
@@ -1683,12 +1683,12 @@ describe("KanbanBoardPane", () => {
 
   it("shows resume action for a blocked closed session while preserving blocker context", async () => {
     vi.mocked(piRpcResolveSessionPath).mockResolvedValue(
-      "/Users/test/.pi/agent/sessions/t124.jsonl",
+      "/Users/test/.pi/agent/sessions/t0124.jsonl",
     );
     const blockedTask = makeTaskSummary({
-      id: "T124",
+      id: "T0124",
       slug: "harden-synthetic-form-cleanup",
-      path: "/ws/epics/E0012/T124-harden-synthetic-form-cleanup",
+      path: "/ws/epics/E0012/T0124-harden-synthetic-form-cleanup",
       statusText: "🔴 Blocked",
       progressPercent: 80,
       kanban: kanbanMetadata({
@@ -1700,7 +1700,7 @@ describe("KanbanBoardPane", () => {
           {
             name: "staffera-v2",
             baseBranch: "main",
-            featureBranch: "t124-harden-synthetic-form-cleanup",
+            featureBranch: "t0124-harden-synthetic-form-cleanup",
             deployTarget: "production",
             pullRequests: [
               {
@@ -1708,7 +1708,7 @@ describe("KanbanBoardPane", () => {
                 url: "https://github.com/example-org/staffera-v2/pull/1007",
                 state: "MERGED",
                 ci: "success",
-                taskLink: "/ws/epics/E0012/T124-harden-synthetic-form-cleanup/checklist.md",
+                taskLink: "/ws/epics/E0012/T0124-harden-synthetic-form-cleanup/checklist.md",
               },
             ],
           },
@@ -1716,7 +1716,7 @@ describe("KanbanBoardPane", () => {
         handoffNextAction:
           "Decide next recovery path for failed Deploy PROD/fleet reprovision; no reprovision/profile sync triggered.",
         handoffResumePrompt:
-          "Resume T124 by opening cockpit session 17 / Pi RPC session kanban-task-workflow-20260720-110645.",
+          "Resume T0124 by opening cockpit session 17 / Pi RPC session kanban-task-workflow-20260720-110645.",
         handoffEvidence: "Durable deploy state still 0/101 succeeded and 101/101 remaining.",
         scheduler: schedulerMetadata({
           runState: "blocked",
@@ -1724,8 +1724,8 @@ describe("KanbanBoardPane", () => {
           attempt: 1,
           controller: "gui-kanban-one-click",
           piSession: "kanban-task-workflow-20260720-110645 cockpit:17",
-          piSessionName: "T124 harden-synthetic-form-cleanup",
-          piSessionPath: "/Users/test/.pi/agent/sessions/t124.jsonl",
+          piSessionName: "T0124 harden-synthetic-form-cleanup",
+          piSessionPath: "/Users/test/.pi/agent/sessions/t0124.jsonl",
           started: "2026-07-20T11:06:00Z",
           deadline: "2026-07-20T11:36:00Z",
           lastHeartbeat: "2026-07-20T13:05:33+02:00",
@@ -1749,7 +1749,7 @@ describe("KanbanBoardPane", () => {
     const card = screen.getByText("harden-synthetic-form-cleanup").closest("article")!;
     await waitFor(() =>
       expect(piRpcResolveSessionPath).toHaveBeenCalledWith(
-        "/Users/test/.pi/agent/sessions/t124.jsonl",
+        "/Users/test/.pi/agent/sessions/t0124.jsonl",
       ),
     );
     await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
@@ -1771,9 +1771,9 @@ describe("KanbanBoardPane", () => {
 
   it("hides resume action when no preserved session path is recorded", async () => {
     const interruptedTask = makeTaskSummary({
-      id: "T170",
+      id: "T0170",
       slug: "kanban-pi-session-traceability-resume",
-      path: "/ws/epics/E0007/T170-kanban-pi-session-traceability-resume",
+      path: "/ws/epics/E0007/T0170-kanban-pi-session-traceability-resume",
       statusText: "🟡 In progress",
       progressPercent: 60,
       kanban: kanbanMetadata({
@@ -1786,7 +1786,7 @@ describe("KanbanBoardPane", () => {
           attempt: 1,
           controller: "gui-kanban-one-click",
           piSession: "kanban-task-workflow-1 cockpit:7",
-          piSessionName: "T170 workflow-1 kanban-pi-session-traceability-resume",
+          piSessionName: "T0170 workflow-1 kanban-pi-session-traceability-resume",
           started: "2026-06-05 10:15",
           deadline: "2026-06-05 10:45",
           lastHeartbeat: "2026-06-05 10:20",
@@ -1821,9 +1821,9 @@ describe("KanbanBoardPane", () => {
   it("hides resume action when the preserved session file is not local", async () => {
     vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
     const interruptedTask = makeTaskSummary({
-      id: "T170",
+      id: "T0170",
       slug: "kanban-pi-session-traceability-resume",
-      path: "/ws/epics/E0007/T170-kanban-pi-session-traceability-resume",
+      path: "/ws/epics/E0007/T0170-kanban-pi-session-traceability-resume",
       statusText: "🟡 In progress",
       progressPercent: 60,
       kanban: kanbanMetadata({
@@ -1870,9 +1870,9 @@ describe("KanbanBoardPane", () => {
 
   it("hides resume action when a recorded Review/PR session is still live", () => {
     const reviewTask = makeTaskSummary({
-      id: "T005",
+      id: "T0005",
       slug: "ceo-local-memory-session-architecture",
-      path: "/ws/epics/E0012/T005-ceo-local-memory-session-architecture",
+      path: "/ws/epics/E0012/T0005-ceo-local-memory-session-architecture",
       statusText: "🟡 In progress",
       progressPercent: 99,
       kanban: kanbanMetadata({
@@ -1917,9 +1917,9 @@ describe("KanbanBoardPane", () => {
 
   it("shows active run details without manual dispatcher outcome controls", () => {
     const dispatchableTask = makeTaskSummary({
-      id: "T148",
+      id: "T0148",
       slug: "pi-rpc-scheduler-poc",
-      path: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc",
+      path: "/ws/epics/E0007/T0148-pi-rpc-scheduler-poc",
       statusText: "🟡 In progress",
       progressPercent: 50,
       kanban: kanbanMetadata({
@@ -1971,9 +1971,9 @@ describe("KanbanBoardPane", () => {
   it("renders read-only branch and PR status from git root metadata", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
-        id: "T145",
+        id: "T0145",
         slug: "branch-pr",
-        path: "/ws/epics/E0007/T145-branch-pr",
+        path: "/ws/epics/E0007/T0145-branch-pr",
         statusText: "🟡 In progress",
         progressPercent: 85,
         kanban: kanbanMetadata({
@@ -1981,7 +1981,7 @@ describe("KanbanBoardPane", () => {
             {
               name: "repohub-gui",
               baseBranch: "main",
-              featureBranch: "e0007-t145",
+              featureBranch: "e0007-t0145",
               deployTarget: null,
               pullRequests: [
                 {
@@ -1989,7 +1989,7 @@ describe("KanbanBoardPane", () => {
                   url: "https://github.com/OWNER/repohub-gui/pull/5",
                   state: "clean",
                   ci: "green",
-                  taskLink: "epics/E0007/T145-branch-pr/checklist.md",
+                  taskLink: "epics/E0007/T0145-branch-pr/checklist.md",
                 },
               ],
             },
@@ -1998,14 +1998,14 @@ describe("KanbanBoardPane", () => {
       }),
     ]);
     const gitStatus: GitRepoStatus = {
-      repoRoot: "/ws/repos/_worktrees/repohub-gui/e0007-t145",
-      displayName: "repohub-gui / e0007-t145",
+      repoRoot: "/ws/repos/_worktrees/repohub-gui/e0007-t0145",
+      displayName: "repohub-gui / e0007-t0145",
       rootKind: "feature-worktree",
       rootKindLabel: "Feature worktree",
       repoName: "repohub-gui",
-      worktreeName: "e0007-t145",
-      branch: "e0007-t145",
-      upstream: "origin/e0007-t145",
+      worktreeName: "e0007-t0145",
+      branch: "e0007-t0145",
+      upstream: "origin/e0007-t0145",
       aheadBy: 1,
       behindBy: 0,
       files: [{ path: "/ws/src/file.ts", repoRelativePath: "src/file.ts", status: "M" }],
@@ -2051,15 +2051,15 @@ describe("KanbanBoardPane", () => {
       "repohub-gui · #5: clean",
     );
     expect(
-      within(detail).getAllByText(/epics\/E0007\/T145-branch-pr\/checklist.md/).length,
+      within(detail).getAllByText(/epics\/E0007\/T0145-branch-pr\/checklist.md/).length,
     ).toBeGreaterThan(0);
     expect(within(detail).getByLabelText("Repository branch context")).toBeDefined();
     expect(within(detail).getAllByText("repohub-gui").length).toBeGreaterThan(0);
-    expect(within(detail).getByText(/base main · feature e0007-t145/)).toBeDefined();
+    expect(within(detail).getByText(/base main · feature e0007-t0145/)).toBeDefined();
     expect(within(detail).queryByText("Dirty state")).toBeNull();
     expect(within(detail).queryByText("Advanced branch diagnostics")).toBeNull();
     expect(within(detail).queryByText("Matched root")).toBeNull();
-    expect(within(detail).queryByText("origin/e0007-t145")).toBeNull();
+    expect(within(detail).queryByText("origin/e0007-t0145")).toBeNull();
     expect(within(detail).queryByText("ahead 1")).toBeNull();
     expect(within(detail).queryByText(/Read-only: push, merge, deploy/)).toBeNull();
     const blockers = within(detail).getByLabelText("Current blockers and gates");
@@ -2074,12 +2074,12 @@ describe("KanbanBoardPane", () => {
     expect(within(workspaceContext).getByText("1 dirty file")).toBeDefined();
     expect(within(workspaceContext).getByText("Git root")).toBeDefined();
     expect(
-      within(workspaceContext).getByText(/repohub-gui \/ e0007-t145 · Feature worktree/),
+      within(workspaceContext).getByText(/repohub-gui \/ e0007-t0145 · Feature worktree/),
     ).toBeDefined();
     expect(within(workspaceContext).getByText("Branch confidence")).toBeDefined();
     expect(
       within(workspaceContext).getByText(
-        /e0007-t145 · Matched recorded feature branch in feature worktree\./i,
+        /e0007-t0145 · Matched recorded feature branch in feature worktree\./i,
       ),
     ).toBeDefined();
     const rawDisclosure = within(detail)
@@ -2095,9 +2095,9 @@ describe("KanbanBoardPane", () => {
   it("hides guardrail entry UI while preserving card guardrail overlays", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
-        id: "T144",
+        id: "T0144",
         slug: "guardrails",
-        path: "/ws/epics/E0007/T144-guardrails",
+        path: "/ws/epics/E0007/T0144-guardrails",
         statusText: "🟡 In progress",
         progressPercent: 75,
         kanban: kanbanMetadata({
@@ -2143,9 +2143,9 @@ describe("KanbanBoardPane", () => {
   it("omits the Attempt field and manual transition form while retaining raw history", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
-        id: "T141",
+        id: "T0141",
         slug: "metadata-parser",
-        path: "/ws/epics/E0007/T141-metadata-parser",
+        path: "/ws/epics/E0007/T0141-metadata-parser",
         statusText: "🟡 In progress",
         progressPercent: 75,
         kanban: kanbanMetadata({
@@ -2203,7 +2203,7 @@ describe("KanbanBoardPane", () => {
 
     fireEvent.click(within(detail).getByText("Checklist"));
     expect(onOpenArtifact).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "T140" }),
+      expect.objectContaining({ id: "T0140" }),
       "checklist.md",
     );
   });
@@ -2212,27 +2212,27 @@ describe("KanbanBoardPane", () => {
     const workspace = makePivanWorkspaceWithTasks(
       [
         makeTaskSummary({
-          id: "T470",
+          id: "T0470",
           slug: "locked-task",
-          path: "/ws/epics/E0007/T470-locked-task",
+          path: "/ws/epics/E0007/T0470-locked-task",
           statusText: "🟡 In progress",
           progressPercent: 50,
           lock: { owner: "Kanban Agent", started: "2026-07-02T10:57:00Z" },
           createdBy: "Other Agent",
         }),
         makeTaskSummary({
-          id: "T471",
+          id: "T0471",
           slug: "created-task",
-          path: "/ws/epics/E0007/T471-created-task",
+          path: "/ws/epics/E0007/T0471-created-task",
           statusText: "🟡 In progress",
           progressPercent: 50,
           lock: null,
           createdBy: "kanban agent",
         }),
         makeTaskSummary({
-          id: "T472",
+          id: "T0472",
           slug: "other-task",
-          path: "/ws/epics/E0007/T472-other-task",
+          path: "/ws/epics/E0007/T0472-other-task",
           statusText: "🟡 In progress",
           progressPercent: 50,
           lock: { owner: "Other Agent", started: "2026-07-02T10:58:00Z" },
@@ -2267,17 +2267,17 @@ describe("KanbanBoardPane", () => {
     const workspace = makePivanWorkspaceWithTasks(
       [
         makeTaskSummary({
-          id: "T470",
+          id: "T0470",
           slug: "owned-task",
-          path: "/ws/epics/E0007/T470-owned-task",
+          path: "/ws/epics/E0007/T0470-owned-task",
           statusText: "🟡 In progress",
           progressPercent: 50,
           lock: { owner: "Kanban Agent", started: "2026-07-02T10:57:00Z" },
         }),
         makeTaskSummary({
-          id: "T471",
+          id: "T0471",
           slug: "other-task",
-          path: "/ws/epics/E0007/T471-other-task",
+          path: "/ws/epics/E0007/T0471-other-task",
           statusText: "🟡 In progress",
           progressPercent: 50,
           lock: { owner: "Other Agent", started: "2026-07-02T10:58:00Z" },

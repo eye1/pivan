@@ -225,10 +225,10 @@ describe("Pi RPC event router", () => {
         'pivan-harness create-task-stub epics/E0005-pivan cockpit-metadata-retention --title "Cockpit metadata retention" --json',
     };
     const resultContent = JSON.stringify({
-      task_id: "T842",
-      task_dir: "/workspace/epics/E0005-pivan/T842-cockpit-task-git-state-tab",
+      task_id: "T0842",
+      task_dir: "/workspace/epics/E0005-pivan/T0842-cockpit-task-git-state-tab",
       version: null,
-      version_dir: "/workspace/epics/E0005-pivan/T842-cockpit-task-git-state-tab",
+      version_dir: "/workspace/epics/E0005-pivan/T0842-cockpit-task-git-state-tab",
       commit: "a".repeat(40),
       push_status: "pushed",
     });
@@ -300,13 +300,13 @@ describe("Pi RPC event router", () => {
       cockpitSessionId: 9,
       toolUseId: "tool-write",
       name: "write",
-      filePath: "/workspace/tmp/T814-live-write-smoke.txt",
+      filePath: "/workspace/tmp/T0814-live-write-smoke.txt",
       diffPayload,
     });
 
     expect(processPiRpcFileEdited).toHaveBeenCalledWith({
       sessionId: 9,
-      filePath: "/workspace/tmp/T814-live-write-smoke.txt",
+      filePath: "/workspace/tmp/T0814-live-write-smoke.txt",
       diffPayload,
       rpcSessionId: "sid-1",
       toolCallId: "tool-write",
@@ -316,7 +316,7 @@ describe("Pi RPC event router", () => {
       type: "harness/processPiRpcFileEdited/mock",
       payload: {
         sessionId: 9,
-        filePath: "/workspace/tmp/T814-live-write-smoke.txt",
+        filePath: "/workspace/tmp/T0814-live-write-smoke.txt",
         diffPayload,
         rpcSessionId: "sid-1",
         toolCallId: "tool-write",

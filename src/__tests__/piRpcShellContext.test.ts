@@ -5,18 +5,18 @@ describe("piRpcShellContext", () => {
   it("derives task and epic facts without guessing repo facts", () => {
     expect(
       buildTaskPiRpcShellContext({
-        path: "/ws/epics/E0007-repohub-gui/T749-pi-rpc-session-shell-context",
+        path: "/ws/epics/E0007-repohub-gui/T0749-pi-rpc-session-shell-context",
       }),
     ).toEqual({
-      taskPath: "/ws/epics/E0007-repohub-gui/T749-pi-rpc-session-shell-context",
+      taskPath: "/ws/epics/E0007-repohub-gui/T0749-pi-rpc-session-shell-context",
       epicId: "E0007",
       epicPath: "/ws/epics/E0007-repohub-gui",
     });
   });
 
-  it("keeps ambiguous task paths partial instead of inventing epic facts", () => {
-    expect(buildTaskPiRpcShellContext({ path: "/ws/not-a-task" })).toEqual({
-      taskPath: "/ws/not-a-task",
+  it("keeps canonical task paths partial instead of inventing unknown epic facts", () => {
+    expect(buildTaskPiRpcShellContext({ path: "/ws/T0001-unresolved" })).toEqual({
+      taskPath: "/ws/T0001-unresolved",
       epicId: null,
       epicPath: null,
     });

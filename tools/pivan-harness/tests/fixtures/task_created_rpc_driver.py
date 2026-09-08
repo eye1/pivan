@@ -50,7 +50,7 @@ def verify(root):
         if len(found) == 2 and all((directory / "acknowledged").exists() for _, _, directory in found):
             break
         time.sleep(0.1)
-    assert {receipt["taskId"] for _, receipt, _ in found} == {"T001", "T002"}, found
+    assert {receipt["taskId"] for _, receipt, _ in found} == {"T0001", "T0002"}, found
     assert len({receipt["origin"] for _, receipt, _ in found}) == 2
     for _, receipt, directory in found:
         assert int((directory / "acknowledged").read_text()) == receipt["sequence"] == 1

@@ -5,19 +5,19 @@ import { makeKanbanMetadata } from "./factories";
 
 function repoStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {
-    repoRoot: "/worktrees/pivan/e0005-t842-cockpit-task-git-state-tab",
-    displayName: "pivan / e0005-t842-cockpit-task-git-state-tab",
+    repoRoot: "/worktrees/pivan/e0005-t0842-cockpit-task-git-state-tab",
+    displayName: "pivan / e0005-t0842-cockpit-task-git-state-tab",
     rootKind: "feature-worktree",
     rootKindLabel: "Feature worktree",
     repoName: "pivan",
-    worktreeName: "e0005-t842-cockpit-task-git-state-tab",
-    branch: "e0005-t842-cockpit-task-git-state-tab",
+    worktreeName: "e0005-t0842-cockpit-task-git-state-tab",
+    branch: "e0005-t0842-cockpit-task-git-state-tab",
     upstream: "origin/main",
     aheadBy: 0,
     behindBy: 0,
     files: [
       {
-        path: "/worktrees/pivan/e0005-t842-cockpit-task-git-state-tab/src/App.tsx",
+        path: "/worktrees/pivan/e0005-t0842-cockpit-task-git-state-tab/src/App.tsx",
         repoRelativePath: "src/App.tsx",
         status: "M",
       },
@@ -32,7 +32,7 @@ function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
       {
         name: "pivan",
         baseBranch: "main",
-        featureBranch: "e0005-t842-cockpit-task-git-state-tab",
+        featureBranch: "e0005-t0842-cockpit-task-git-state-tab",
         deployTarget: null,
         pullRequests: [],
       },
@@ -114,14 +114,14 @@ describe("task git-state matching", () => {
           {
             name: "pivan",
             baseBranch: "main",
-            featureBranch: "e0005-t842-cockpit-task-git-state-tab",
+            featureBranch: "e0005-t0842-cockpit-task-git-state-tab",
             deployTarget: null,
             pullRequests: [],
           },
           {
             name: "docs-site",
             baseBranch: "main",
-            featureBranch: "t842-docs-site",
+            featureBranch: "t0842-docs-site",
             deployTarget: null,
             pullRequests: [],
           },
@@ -130,19 +130,19 @@ describe("task git-state matching", () => {
       [
         repoStatus(),
         repoStatus({
-          repoRoot: "/worktrees/docs-site/t842-docs-site",
-          displayName: "docs-site / t842-docs-site",
+          repoRoot: "/worktrees/docs-site/t0842-docs-site",
+          displayName: "docs-site / t0842-docs-site",
           repoName: "docs-site",
-          worktreeName: "t842-docs-site",
-          branch: "t842-docs-site",
+          worktreeName: "t0842-docs-site",
+          branch: "t0842-docs-site",
           files: [
             {
-              path: "/worktrees/docs-site/t842-docs-site/a.md",
+              path: "/worktrees/docs-site/t0842-docs-site/a.md",
               repoRelativePath: "a.md",
               status: "??",
             },
             {
-              path: "/worktrees/docs-site/t842-docs-site/b.md",
+              path: "/worktrees/docs-site/t0842-docs-site/b.md",
               repoRelativePath: "b.md",
               status: "M",
             },

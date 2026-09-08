@@ -131,7 +131,7 @@ class TestThinkingSignals(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "s.jsonl"
             rows = [
-                make_message("user", [{"type": "text", "text": "Task: T116 foo"}]),
+                make_message("user", [{"type": "text", "text": "Task: T0116 foo"}]),
                 make_message("assistant", [
                     {"type": "thinking", "thinking": "Need to search docs and verify checklist workflow."},
                     {"type": "toolCall", "id": "tc-1", "name": "read", "arguments": {"path": "/ws/x"}},
@@ -183,7 +183,7 @@ class TestCorrections(unittest.TestCase):
 
     def test_boilerplate_not_correction(self):
         self.assertFalse(mod.is_correction_message(
-            "You are the single Pivan Kanban task-run session for T332 blah " * 5, False))
+            "You are the single Pivan Kanban task-run session for T0332 blah " * 5, False))
         self.assertFalse(mod.is_correction_message("Questionnaire answers: foo bar", False))
 
     def test_long_message_not_correction(self):
@@ -233,14 +233,14 @@ class TestRedaction(unittest.TestCase):
 
 class TestDetectTaskRef(unittest.TestCase):
     def test_detects_task_and_epic_from_path(self):
-        ref = mod.detect_task_ref("T112 session", "Task path: epics/E0001-harness-improvements/T112-foo")
-        self.assertEqual(ref["task_id"], "T112")
+        ref = mod.detect_task_ref("T0112 session", "Task path: epics/E0001-harness-improvements/T0112-foo")
+        self.assertEqual(ref["task_id"], "T0112")
         self.assertEqual(ref["epic"], "E0001")
         self.assertEqual(ref["slug"], "foo")
 
     def test_detects_task_only(self):
-        ref = mod.detect_task_ref("", "Task: T331 rust refactor")
-        self.assertEqual(ref["task_id"], "T331")
+        ref = mod.detect_task_ref("", "Task: T0331 rust refactor")
+        self.assertEqual(ref["task_id"], "T0331")
         self.assertEqual(ref["epic"], "")
 
     def test_no_match(self):
@@ -254,8 +254,8 @@ class TestParseSession(unittest.TestCase):
             p = Path(tmp) / "session.jsonl"
             rows = [
                 {"type": "session", "cwd": "/ws"},
-                {"type": "session_info", "name": "T112 foo for epics/E0006-bar"},
-                make_message("user", [{"type": "text", "text": "Task: T112 foo"}]),
+                {"type": "session_info", "name": "T0112 foo for epics/E0006-bar"},
+                make_message("user", [{"type": "text", "text": "Task: T0112 foo"}]),
                 make_message("assistant", [
                     {"type": "toolCall", "id": "tc-1", "name": "read", "arguments": {"path": "/ws/INDEX.md"}},
                 ]),
@@ -268,7 +268,7 @@ class TestParseSession(unittest.TestCase):
             ]
             write_jsonl(p, rows)
             summary = mod.parse_session(p, mod.load_rows(p))
-            self.assertEqual(summary.task_id, "T112")
+            self.assertEqual(summary.task_id, "T0112")
             self.assertEqual(summary.epic, "E0006")
             self.assertEqual(summary.tool_count, 2)
             self.assertEqual(summary.read_count, 1)
@@ -293,14 +293,14 @@ class TestSummarizeAndRouting(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             ws = Path("/ws")
-            s1 = mod.SessionSummary(file="a.jsonl", name="T112 a epics/E0006-x", cwd="/ws",
-                                     task_id="T112", slug="a", epic="E0006", first_user="",
+            s1 = mod.SessionSummary(file="a.jsonl", name="T0112 a epics/E0006-x", cwd="/ws",
+                                     task_id="T0112", slug="a", epic="E0006", first_user="",
                                      tool_count=10, calls_by_tool={"read": 10}, read_count=10,
                                      unique_reads=5, top_reads=[("/ws/INDEX.md", 3)],
                                      bash_count=0, failure_count=4, failures_by_category={"bash_failure": 4},
                                      failure_samples=[], correction_count=0, correction_samples=[])
-            s2 = mod.SessionSummary(file="b.jsonl", name="T331 b epics/E0007-y", cwd="/ws",
-                                     task_id="T331", slug="b", epic="E0007", first_user="",
+            s2 = mod.SessionSummary(file="b.jsonl", name="T0331 b epics/E0007-y", cwd="/ws",
+                                     task_id="T0331", slug="b", epic="E0007", first_user="",
                                      tool_count=2, calls_by_tool={"read": 2}, read_count=2,
                                      unique_reads=2, top_reads=[("/ws/README.md", 2)],
                                      bash_count=0, failure_count=0, failures_by_category={},
@@ -317,7 +317,7 @@ class TestSummarizeAndRouting(unittest.TestCase):
             # s1 is a harness candidate (failure_count >= 3)
             cand = [h for h in agg.routing_hints if h["kind"] == "harness_candidates"][0]
             self.assertEqual(cand["count"], 1)
-            self.assertEqual(cand["items"][0]["task_id"], "T112")
+            self.assertEqual(cand["items"][0]["task_id"], "T0112")
 
     def test_min_tools_skip(self):
         # The CLI applies min_tools by setting skipped=True; verify summarize respects it.
@@ -333,7 +333,7 @@ class TestSummarizeAndRouting(unittest.TestCase):
 
 class TestRenderers(unittest.TestCase):
     def setUp(self):
-        self.s = mod.SessionSummary(file="a.jsonl", name="n", cwd="/ws", task_id="T112", slug="a",
+        self.s = mod.SessionSummary(file="a.jsonl", name="n", cwd="/ws", task_id="T0112", slug="a",
                                      epic="E0006", first_user="", tool_count=3, calls_by_tool={"read": 3},
                                      read_count=3, unique_reads=1, top_reads=[("/ws/INDEX.md", 3)],
                                      bash_count=0, failure_count=1, failures_by_category={"bash_failure": 1},
@@ -344,7 +344,7 @@ class TestRenderers(unittest.TestCase):
     def test_render_json_is_valid(self):
         data = json.loads(mod.render_json(self.agg))
         self.assertEqual(data["scanned"], 1)
-        self.assertEqual(data["sessions"][0]["task_id"], "T112")
+        self.assertEqual(data["sessions"][0]["task_id"], "T0112")
 
     def test_render_text_has_sections(self):
         out = mod.render_text(self.agg)
@@ -365,7 +365,7 @@ class TestRenderers(unittest.TestCase):
         self.assertNotIn("thinking_signals", data["sessions"][0])
 
     def test_renderers_include_thinking_when_opted_in(self):
-        s = mod.SessionSummary(file="t.jsonl", name="n", cwd="/ws", task_id="T116", slug="a",
+        s = mod.SessionSummary(file="t.jsonl", name="n", cwd="/ws", task_id="T0116", slug="a",
                                epic="E0006", first_user="", tool_count=1, calls_by_tool={"read": 1},
                                read_count=1, unique_reads=1, top_reads=[], bash_count=0,
                                failure_count=0, failures_by_category={}, failure_samples=[],
@@ -396,8 +396,8 @@ class TestOutputStability(unittest.TestCase):
             p = Path(tmp) / "s.jsonl"
             rows = [
                 {"type": "session", "cwd": "/ws"},
-                {"type": "session_info", "name": "T112 foo epics/E0006-bar"},
-                make_message("user", [{"type": "text", "text": "Task: T112 foo"}]),
+                {"type": "session_info", "name": "T0112 foo epics/E0006-bar"},
+                make_message("user", [{"type": "text", "text": "Task: T0112 foo"}]),
                 make_message("assistant", [{"type": "toolCall", "id": "tc-1", "name": "read", "arguments": {"path": "/ws/x"}}]),
                 make_message("toolResult", [{"type": "text", "text": "ok"}], tool_name="read", is_error=False, tool_call_id="tc-1"),
             ]
@@ -421,11 +421,11 @@ class TestFrictionFiles(unittest.TestCase):
     def test_parse_friction_file_extracts_entries_and_redacts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            f = root / "epics" / "E0001-harness-improvements" / "T121-friction-file-and-scan-only-helper" / "friction.md"
+            f = root / "epics" / "E0001-harness-improvements" / "T0121-friction-file-and-scan-only-helper" / "friction.md"
             f.parent.mkdir(parents=True)
             f.write_text("""← [checklist](checklist.md)
 
-# Friction — Task T121 (v1)
+# Friction — Task T0121 (v1)
 
 ### 2026-06-23 12:00 — retry
 
@@ -436,7 +436,7 @@ class TestFrictionFiles(unittest.TestCase):
 - Routed to: inline
 """)
             summary = mod.parse_friction_file(f, root)
-            self.assertEqual(summary.task_id, "T121")
+            self.assertEqual(summary.task_id, "T0121")
             self.assertEqual(summary.epic, "E0001")
             self.assertEqual(summary.version, "")
             self.assertEqual(summary.entry_count, 1)
@@ -449,8 +449,8 @@ class TestFrictionFiles(unittest.TestCase):
     def test_discover_friction_files_is_deterministic(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            b = root / "epics" / "E0001-x" / "T002-b" / "friction.md"
-            a = root / "epics" / "E0001-x" / "T001-a" / "friction.md"
+            b = root / "epics" / "E0001-x" / "T0002-b" / "friction.md"
+            a = root / "epics" / "E0001-x" / "T0001-a" / "friction.md"
             for f in (b, a):
                 f.parent.mkdir(parents=True)
                 f.write_text("# friction\n")
@@ -461,7 +461,7 @@ class TestFrictionFiles(unittest.TestCase):
     def test_summarize_and_render_include_friction_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            f = root / "epics" / "E0001-harness-improvements" / "T121-friction-file-and-scan-only-helper" / "friction.md"
+            f = root / "epics" / "E0001-harness-improvements" / "T0121-friction-file-and-scan-only-helper" / "friction.md"
             f.parent.mkdir(parents=True)
             f.write_text("""# Friction
 
@@ -518,8 +518,8 @@ class TestCLI(unittest.TestCase):
             p = sdir / "s.jsonl"
             rows = [
                 {"type": "session", "cwd": str(ws)},
-                {"type": "session_info", "name": "T112 foo epics/E0006-bar"},
-                make_message("user", [{"type": "text", "text": "Task: T112 foo"}]),
+                {"type": "session_info", "name": "T0112 foo epics/E0006-bar"},
+                make_message("user", [{"type": "text", "text": "Task: T0112 foo"}]),
                 make_message("assistant", [
                     {"type": "thinking", "thinkingSignature": json.dumps({"summary": "Maybe read docs for workflow gap."})},
                     {"type": "toolCall", "id": "tc-1", "name": "read", "arguments": {"path": str(ws) + "/INDEX.md"}},
@@ -536,7 +536,7 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             data = json.loads(proc.stdout)
             self.assertEqual(data["scanned"], 1)
-            self.assertEqual(data["sessions"][0]["task_id"], "T112")
+            self.assertEqual(data["sessions"][0]["task_id"], "T0112")
             self.assertNotIn("thinking_signals", data)
 
             proc = subprocess.run(

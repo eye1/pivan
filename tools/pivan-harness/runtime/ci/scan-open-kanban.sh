@@ -25,7 +25,7 @@ add_scope_value() {
         epic="${value%%/*}"
         rest="${value#*/}"
         case "$rest" in
-          T[0-9][0-9][0-9]*)
+          T[0-9][0-9][0-9][0-9]-*)
             value="$epic/${rest%%/*}"
             ;;
           *)
@@ -41,7 +41,7 @@ add_scope_value() {
         epic="${value%%/*}"
         rest="${value#*/}"
         case "$rest" in
-          T[0-9][0-9][0-9]*)
+          T[0-9][0-9][0-9][0-9]-*)
             value="$epic/${rest%%/*}"
             ;;
           *)
@@ -167,7 +167,7 @@ def changed_files() -> list[str]:
 
 
 def scope_for(path: str):
-    match = re.match(r"^(epics/(E\d{4}-[^/]+))(?:/(T\d{3,4}-[^/]+))?", path)
+    match = re.match(r"^(epics/(E\d{4}-[^/]+))(?:/(T(?!0000)[0-9]{4}-[^/]+))?", path)
     if not match:
         return None
     epic = match.group(1)

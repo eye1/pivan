@@ -11,31 +11,31 @@ describe("gitSync path classification", () => {
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/repos.md`, ROOT).className).toBe(
       "harness",
     );
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/checklist.md`, ROOT).className).toBe(
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T0114/checklist.md`, ROOT).className).toBe(
       "harness",
     );
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/trace.md`, ROOT).className).toBe(
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T0114/trace.md`, ROOT).className).toBe(
       "harness",
     );
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/kanban.json`, ROOT).className).toBe(
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T0114/kanban.json`, ROOT).className).toBe(
       "harness",
     );
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/.lock`, ROOT).className).toBe("harness");
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T0114/.lock`, ROOT).className).toBe("harness");
     expect(
       classifyGitSyncPath(
-        `${ROOT}/epics/E0007-repohub-gui/T150-main-state-sync-for-feature-branches/checklist.md`,
+        `${ROOT}/epics/E0007-repohub-gui/T0150-main-state-sync-for-feature-branches/checklist.md`,
         ROOT,
       ).className,
     ).toBe("harness");
     expect(
       classifyGitSyncPath(
-        `${ROOT}/epics/E0007-repohub-gui/T150-main-state-sync-for-feature-branches/trace.md`,
+        `${ROOT}/epics/E0007-repohub-gui/T0150-main-state-sync-for-feature-branches/trace.md`,
         ROOT,
       ).className,
     ).toBe("harness");
     expect(
       classifyGitSyncPath(
-        `${ROOT}/epics/E0007-repohub-gui/T650-tech-spec-harness-autocommit/tech-spec.md`,
+        `${ROOT}/epics/E0007-repohub-gui/T0650-tech-spec-harness-autocommit/tech-spec.md`,
         ROOT,
       ).className,
     ).toBe("harness");
@@ -45,8 +45,10 @@ describe("gitSync path classification", () => {
     expect(classifyGitSyncPath(`${ROOT}/.agents/commands/rh-task.md`, ROOT).className).toBe(
       "workspace",
     );
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/plan.md`, ROOT).className).toBe("harness");
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/content/spec.md`, ROOT).className).toBe(
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T0114/plan.md`, ROOT).className).toBe(
+      "harness",
+    );
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T0114/content/spec.md`, ROOT).className).toBe(
       "workspace",
     );
     expect(classifyGitSyncPath(`${ROOT}/repohub-gui/src/App.tsx`, ROOT).className).toBe(
@@ -80,10 +82,10 @@ describe("gitSync path classification", () => {
   it("rejects non-epic-root repos.md paths from harness classification", () => {
     expect(classifyGitSyncPath(`${ROOT}/repos.md`, ROOT).className).toBe("workspace");
     expect(
-      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T837-task/repos.md`, ROOT).className,
+      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T0837-task/repos.md`, ROOT).className,
     ).toBe("workspace");
     expect(
-      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T837-task/content/repos.md`, ROOT)
+      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T0837-task/content/repos.md`, ROOT)
         .className,
     ).toBe("workspace");
     expect(
@@ -108,13 +110,13 @@ describe("gitSync path classification", () => {
 
     // content/ subdirectory is reviewed deliverable, not operational state
     expect(
-      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T650-task/content/tech-spec.md`, ROOT)
+      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T0650-task/content/tech-spec.md`, ROOT)
         .className,
     ).toBe("workspace");
 
     // differently named spec files are not operational state
     expect(
-      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T650-task/tech-spec-draft.md`, ROOT)
+      classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T0650-task/tech-spec-draft.md`, ROOT)
         .className,
     ).toBe("workspace");
 

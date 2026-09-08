@@ -9,10 +9,10 @@ Feature branches add one release-note fragment per task/change under [`unrelease
 Use a stable task-prefixed filename:
 
 ```text
-release-notes/unreleased/T208-release-note-fragments-conflict-avoidance.md
+release-notes/unreleased/T0208-release-note-fragments-conflict-avoidance.md
 ```
 
-Use the task ID plus a short kebab-case slug. If one task has multiple unrelated shippable changes, prefer separate fragments with suffixes such as `T208-fragment-workflow.md` and `T208-release-cut-helper.md`.
+Use the task ID plus a short kebab-case slug. If one task has multiple unrelated shippable changes, prefer separate fragments with suffixes such as `T0208-fragment-workflow.md` and `T0208-release-cut-helper.md`.
 
 ## Required format
 
@@ -20,19 +20,20 @@ Each fragment is Markdown with small front matter followed by the exact bullet(s
 
 ```markdown
 ---
-task: T123
+task: T0123
 pr: pending
 category: Changed
 release_note_required: true
 ---
-- T123 — Operator-facing summary.
+
+- T0123 — Operator-facing summary.
   - Technical: Maintainer detail if useful.
   - Risk/Migration: none.
 ```
 
 Allowed categories: `Added`, `Changed`, `Fixed`, `Removed`, `Security`, `Internal`.
 
-Keep the body operator-facing first. Add the PR number in the body once known when it materially helps traceability, for example `T123 / PR #45`.
+Keep the body operator-facing first. Add the PR number in the body once known when it materially helps traceability, for example `T0123 / PR #45`.
 
 ## No release note required
 
@@ -40,7 +41,7 @@ Most tasks with operator/user/repo-operation impact should add a required fragme
 
 ```markdown
 ---
-task: T124
+task: T0124
 pr: none
 category: Internal
 release_note_required: false

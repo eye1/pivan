@@ -807,9 +807,9 @@ describe("PiHarnessPanel — input behavior", () => {
 
 describe("PiHarnessPanel — manual /resume task association", () => {
   const task = makeTaskSummary({
-    id: "T356",
+    id: "T0356",
     slug: "pi-resume-task-cockpit-selection",
-    path: "/ws/epics/E0007-repohub-gui/T356-pi-resume-task-cockpit-selection",
+    path: "/ws/epics/E0007-repohub-gui/T0356-pi-resume-task-cockpit-selection",
   });
   const workspace = makeWorkspaceSummary({
     root: "/ws",
@@ -841,14 +841,14 @@ describe("PiHarnessPanel — manual /resume task association", () => {
         {
           id: "session-1",
           path: "/tmp/session.jsonl",
-          label: "T356 workflow-20260622 pi-resume-task-cockpit-selection",
+          label: "T0356 workflow-20260622 pi-resume-task-cockpit-selection",
           timestamp: "2026-06-22T08:57:00Z",
         },
       ]);
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /T356 workflow/ }));
+      fireEvent.click(screen.getByRole("button", { name: /T0356 workflow/ }));
     });
 
     expect(mockSendRaw).toHaveBeenCalledWith(
@@ -935,9 +935,9 @@ describe("PiHarnessPanel — manual /resume task association", () => {
           statusText: "🟡 In progress",
           tasks: [
             makeTaskSummary({
-              id: "T356",
+              id: "T0356",
               slug: "other-task",
-              path: "/ws/epics/E0008-other/T356-other-task",
+              path: "/ws/epics/E0008-other/T0356-other-task",
             }),
           ],
         },
@@ -958,14 +958,14 @@ describe("PiHarnessPanel — manual /resume task association", () => {
         {
           id: "ambiguous",
           path: "/tmp/ambiguous.jsonl",
-          label: "T356 old run",
+          label: "T0356 old run",
           timestamp: "2026-06-22T08:57:00Z",
         },
       ]);
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "T356 old run" }));
+      fireEvent.click(screen.getByRole("button", { name: "T0356 old run" }));
     });
 
     expect(onRename).not.toHaveBeenCalled();

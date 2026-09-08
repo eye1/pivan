@@ -68,7 +68,7 @@ class EnvGuard:
 
 class RemoteCiRegistrationTests(unittest.TestCase):
     def make_task(self, root: Path) -> Path:
-        task = root / "epics" / "E0007-repohub-gui" / "T679-async-task-linked-remote-ci-hygiene"
+        task = root / "epics" / "E0007-repohub-gui" / "T0679-async-task-linked-remote-ci-hygiene"
         task.mkdir(parents=True)
         (task / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
         (task / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
@@ -313,7 +313,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             valid_task = self.make_task(root)
-            malformed_task = root / "epics" / "E0001-harness-improvements" / "T165-terminal-verifier-ci-override-gate"
+            malformed_task = root / "epics" / "E0001-harness-improvements" / "T0165-terminal-verifier-ci-override-gate"
             malformed_task.mkdir(parents=True)
             malformed_text = '{"schemaVersion":1,"remoteCi":{"runHistory":[{"observedAt":"2026-08-24T11:18:47Z" "requestIds":[]}]}}\n'
             malformed_path = malformed_task / "kanban.json"
@@ -364,7 +364,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                             "url": "https://github.com/example-org/repohub-gui/pull/42",
                             "state": "merged",
                             "ci": "remote unavailable; main later passed",
-                            "taskLink": "T679",
+                            "taskLink": "T0679",
                         }
                     ],
                 }
@@ -411,7 +411,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                         "observedAt": "2026-07-22T12:05:00Z",
                         "requestIds": ["base-request"],
                         "epicId": "E0007",
-                        "taskId": "T679",
+                        "taskId": "T0679",
                         "checks": [],
                     }
                 ],

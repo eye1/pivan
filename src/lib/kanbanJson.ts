@@ -1,3 +1,4 @@
+import { isCanonicalTaskId } from "./taskIdentity";
 import type {
   KanbanGuardrail,
   KanbanGuardrailStatus,
@@ -194,6 +195,8 @@ function nullableString(value: unknown, path: string): string | null {
 function typedString(value: unknown, path: string): string {
   if (typeof value !== "string" || !value.trim())
     throw new Error(`${path} must be a non-empty string.`);
+  if (path.endsWith(".taskId") && !isCanonicalTaskId(value))
+    throw new Error(`${path}: task ID migration required; use T0001–T9999.`);
   return value;
 }
 

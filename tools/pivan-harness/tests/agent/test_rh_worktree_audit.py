@@ -35,11 +35,11 @@ def test_unregistered_empty_directory_never_inherits_parent_git_state(tmp_path: 
     workspace = tmp_path / "workspace"
     init_workspace(workspace)
     legacy_repo = workspace / "repos/_worktrees/pivan-workspace"
-    registered = legacy_repo / "t123-active"
+    registered = legacy_repo / "t0123-active"
     residual = legacy_repo / "task"
     legacy_repo.mkdir(parents=True)
-    git(workspace, "worktree", "add", "-b", "task/t123-active", str(registered), "main")
-    task_dir = workspace / "epics/E0001-test/T123-active/v1"
+    git(workspace, "worktree", "add", "-b", "task/t0123-active", str(registered), "main")
+    task_dir = workspace / "epics/E0001-test/T0123-active/v1"
     task_dir.mkdir(parents=True)
     (task_dir / "checklist.md").write_text("## Status: 🟡 In progress\n")
     (task_dir.parent / ".lock").write_text('{"owner":"Pivan Test"}\n')
@@ -62,9 +62,9 @@ def test_unregistered_empty_directory_never_inherits_parent_git_state(tmp_path: 
 
     assert result.returncode == 0, result.stderr
     items = {Path(item["path"]).name: item for item in json.loads(result.stdout)}
-    assert items["t123-active"]["registered"] is True
-    assert items["t123-active"]["branch"] == "task/t123-active"
-    assert items["t123-active"]["bucket"] == "keep-active-task"
+    assert items["t0123-active"]["registered"] is True
+    assert items["t0123-active"]["branch"] == "task/t0123-active"
+    assert items["t0123-active"]["bucket"] == "keep-active-task"
     assert items["task"]["registered"] is False
     assert items["task"]["branch"] is None
     assert items["task"]["untracked"] == []
@@ -88,10 +88,10 @@ def test_external_canonical_repository_is_registered_and_cleanup_is_qualified(tm
     git(primary, "commit", "-m", "fixture")
 
     canonical_root = tmp_path / "Application Support/worktrees override"
-    linked = canonical_root / "staffera/t570-external-audit"
+    linked = canonical_root / "staffera/t0570-external-audit"
     linked.parent.mkdir(parents=True)
-    git(primary, "worktree", "add", "-b", "task/T570-external-audit", str(linked), "main")
-    task_dir = workspace / "epics/E0012-test/T570-external-audit/v1"
+    git(primary, "worktree", "add", "-b", "task/T0570-external-audit", str(linked), "main")
+    task_dir = workspace / "epics/E0012-test/T0570-external-audit/v1"
     task_dir.mkdir(parents=True)
     (task_dir / "checklist.md").write_text("## Status: ✅ Done\n")
 
@@ -117,7 +117,7 @@ def test_external_canonical_repository_is_registered_and_cleanup_is_qualified(tm
     assert item["path"] == str(linked)
     assert item["base_repo"] == str(primary)
     assert item["registered"] is True
-    assert item["branch"] == "task/T570-external-audit"
+    assert item["branch"] == "task/T0570-external-audit"
     assert item["clean"] is True
     assert item["bucket"] == "safe-to-remove"
     assert item["commands"][0] == (

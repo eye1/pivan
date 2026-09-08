@@ -26,7 +26,7 @@ sys.modules[validate_spec.name] = validate_mod
 validate_spec.loader.exec_module(validate_mod)
 
 
-CHECKLIST = """# Task T999 — Fixture
+CHECKLIST = """# Task T0999 — Fixture
 
 ## Status: {status}
 **Epic:** E9999-fixture
@@ -107,7 +107,7 @@ def make_workspace(
         "| [E9999-fixture](epics/E9999-fixture/INDEX.md) | □□□□□□□□□□   0% | 🟡 In progress | 1 active |\n"
     )
     epic = root / "epics" / "E9999-fixture"
-    task = epic / "T999-fixture"
+    task = epic / "T0999-fixture"
     v1 = task
     v1.mkdir(parents=True)
     (epic / "epic.md").write_text("# Epic — Fixture\n\n**Status:** 🟡 In progress\n")
@@ -118,7 +118,7 @@ def make_workspace(
             "# Epic — Task Index\n\n"
             "| # | Slug | Progress | Status |\n"
             "|---|---|---|---|\n"
-            "| T999 | [fixture](T999-fixture/checklist.md) | ■■■■■■■■■□  90% | 🟡 In progress |\n"
+            "| T0999 | [fixture](T0999-fixture/checklist.md) | ■■■■■■■■■□  90% | 🟡 In progress |\n"
         )
     (v1 / "checklist.md").write_text(
         CHECKLIST.format(status=status, progress=progress, phase_box=phase_box)
@@ -188,7 +188,7 @@ def add_dependent_task(
     root: Path,
     *,
     epic_slug: str = "E9998-dependent",
-    task_dir_name: str = "T123-dependent",
+    task_dir_name: str = "T0123-dependent",
     status: str = "🔴 Blocked",
     progress: str = "□□□□□□□□□□   0%",
     blockers: list[str] | None = None,
@@ -249,7 +249,7 @@ class TestTaskFinalize(unittest.TestCase):
                 {"at", "fromLane", "toLane", "reason"},
             )
             self.assertEqual(kanban["transitions"][-1]["toLane"], "Done")
-            self.assertIn("| T999 |", (root / "epics" / "E9999-fixture" / "INDEX.md").read_text())
+            self.assertIn("| T0999 |", (root / "epics" / "E9999-fixture" / "INDEX.md").read_text())
             self.assertIn("✅ Done", (root / "epics" / "E9999-fixture" / "INDEX.md").read_text())
         finally:
             tmp.cleanup()
@@ -286,14 +286,14 @@ class TestTaskFinalize(unittest.TestCase):
                 "branch": "feature",
                 "status": "completed",
                 "conclusion": "success",
-                "requestIds": ["E9999-T999-example-org-repohub-gui-feature-abc123"],
+                "requestIds": ["E9999-T0999-example-org-repohub-gui-feature-abc123"],
                 "epicId": "E9999",
-                "taskId": "T999",
+                "taskId": "T0999",
             }],
         }
         v1 = make_workspace(
             root,
-            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
             last_outcome="Local ci:local-full passed; release-note decision recorded; remote CI active request completed successfully.",
             repositories=[{
                 "name": "repohub-gui",
@@ -341,7 +341,7 @@ class TestTaskFinalize(unittest.TestCase):
         root = Path(tmp.name)
         v1 = make_workspace(
             root,
-            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added. Operator explicitly approved ignoring hosted GitHub Validate CI failure.",
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added. Operator explicitly approved ignoring hosted GitHub Validate CI failure.",
             last_outcome="Ordinary PR merge completed without protected-branch bypass; operator-approved hosted-CI override recorded.",
         )
         pr_json = v1 / "tmp" / "pr-12-failed-hosted.json"
@@ -377,7 +377,7 @@ class TestTaskFinalize(unittest.TestCase):
         root = Path(tmp.name)
         v1 = make_workspace(
             root,
-            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
             last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
             repositories=[{
                 "name": "repohub-gui",
@@ -425,7 +425,7 @@ class TestTaskFinalize(unittest.TestCase):
         root = Path(tmp.name)
         v1 = make_workspace(
             root,
-            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
             last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
             repositories=[{
                 "name": "repohub-gui",
@@ -445,7 +445,7 @@ class TestTaskFinalize(unittest.TestCase):
                 "at": "2026-08-11T13:39:07+02:00",
                 "fromLane": "Coding",
                 "toLane": "Review/PR",
-                "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E9999-T999-example-org-repohub-gui-feature-abc123.",
+                "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E9999-T0999-example-org-repohub-gui-feature-abc123.",
             }],
         )
         pr_json = v1 / "tmp" / "pr-12-pending.json"
@@ -479,7 +479,7 @@ class TestTaskFinalize(unittest.TestCase):
         root = Path(tmp.name)
         v1 = make_workspace(
             root,
-            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T999.md added.",
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
             last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
             repositories=[{
                 "name": "repohub-gui",
@@ -600,7 +600,7 @@ class TestTaskFinalize(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
         v1 = make_workspace(root)
-        (v1 / "checklist.md").write_text("# Task T999 — Fixture\n")
+        (v1 / "checklist.md").write_text("# Task T0999 — Fixture\n")
         try:
             ctx = mod.resolve_context(v1)
             result = mod.finalize(ctx, close_authorized=True)
@@ -721,17 +721,17 @@ class TestTaskFinalize(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
         v1 = make_workspace(root, kanban=False)
-        dependent = add_dependent_task(root, blockers=["E9999/T999 — Waiting for fixture close"])
+        dependent = add_dependent_task(root, blockers=["E9999/T0999 — Waiting for fixture close"])
         try:
             result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
             self.assertEqual(result.outcome, "finalized")
             self.assertFalse((v1 / ".lock").exists())
             content = (dependent / "checklist.md").read_text()
             self.assertIn("## Status: 🟡 Not started", content)
-            self.assertNotIn("Blocked by: E9999/T999", content)
-            self.assertIn("unblocked E9998/T123 from E9999/T999", "\n".join(result.changed))
+            self.assertNotIn("Blocked by: E9999/T0999", content)
+            self.assertIn("unblocked E9998/T0123 from E9999/T0999", "\n".join(result.changed))
             index = (root / "epics" / "E9998-dependent" / "INDEX.md").read_text()
-            self.assertIn("| T123 |", index)
+            self.assertIn("| T0123 |", index)
             self.assertIn("🟡 Not started", index)
         finally:
             tmp.cleanup()
@@ -740,7 +740,7 @@ class TestTaskFinalize(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
         v1 = make_workspace(root, kanban=True)
-        dependent = add_dependent_task(root, blockers=["E9999/T999 — Waiting for Kanban close"])
+        dependent = add_dependent_task(root, blockers=["E9999/T0999 — Waiting for Kanban close"])
         try:
             result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
             self.assertEqual(result.outcome, "finalized")
@@ -756,17 +756,17 @@ class TestTaskFinalize(unittest.TestCase):
         v1 = make_workspace(root, kanban=False)
         dependent = add_dependent_task(
             root,
-            blockers=["E9999/T999 — First blocker", "E0001/T001 — Other blocker"],
+            blockers=["E9999/T0999 — First blocker", "E0001/T0001 — Other blocker"],
         )
         try:
             result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
             self.assertEqual(result.outcome, "finalized")
             content = (dependent / "checklist.md").read_text()
             self.assertIn("## Status: 🔴 Blocked", content)
-            self.assertNotIn("Blocked by: E9999/T999", content)
-            self.assertIn("Blocked by: E0001/T001 — Other blocker", content)
+            self.assertNotIn("Blocked by: E9999/T0999", content)
+            self.assertIn("Blocked by: E0001/T0001 — Other blocker", content)
             index = (root / "epics" / "E9998-dependent" / "INDEX.md").read_text()
-            self.assertIn("🔴 Blocked — ⛔ E0001/T001", index)
+            self.assertIn("🔴 Blocked — ⛔ E0001/T0001", index)
         finally:
             tmp.cleanup()
 
@@ -776,26 +776,26 @@ class TestTaskFinalize(unittest.TestCase):
         v1 = make_workspace(root, kanban=False)
         dependent = add_dependent_task(
             root,
-            blockers=["E0001/T001 — Other blocker"],
-            notes="Prose mentions Blocked by: E9999/T999 — not canonical because it is not a whole line.",
+            blockers=["E0001/T0001 — Other blocker"],
+            notes="Prose mentions Blocked by: E9999/T0999 — not canonical because it is not a whole line.",
         )
         checklist_path = dependent / "checklist.md"
         checklist_path.write_text(
             checklist_path.read_text().replace(
-                "Blocked by: E0001/T001 — Other blocker\n",
-                "Blocked by: E9999/T999 — Matching blocker\n"
-                "Blocked by: E0001/T001 — Other blocker\n"
-                "- Blocked by: E9999/T999 — list prose should stay\n",
+                "Blocked by: E0001/T0001 — Other blocker\n",
+                "Blocked by: E9999/T0999 — Matching blocker\n"
+                "Blocked by: E0001/T0001 — Other blocker\n"
+                "- Blocked by: E9999/T0999 — list prose should stay\n",
             )
         )
         try:
             result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
             self.assertEqual(result.outcome, "finalized")
             content = checklist_path.read_text()
-            self.assertNotIn("Blocked by: E9999/T999 — Matching blocker", content)
-            self.assertIn("Blocked by: E0001/T001 — Other blocker", content)
-            self.assertIn("- Blocked by: E9999/T999 — list prose should stay", content)
-            self.assertIn("Prose mentions Blocked by: E9999/T999", content)
+            self.assertNotIn("Blocked by: E9999/T0999 — Matching blocker", content)
+            self.assertIn("Blocked by: E0001/T0001 — Other blocker", content)
+            self.assertIn("- Blocked by: E9999/T0999 — list prose should stay", content)
+            self.assertIn("Prose mentions Blocked by: E9999/T0999", content)
         finally:
             tmp.cleanup()
 
@@ -807,14 +807,14 @@ class TestTaskFinalize(unittest.TestCase):
             root,
             status="✅ Done",
             progress="■■■■■■■■■■ 100%",
-            blockers=["E9999/T999 — Stale blocker"],
+            blockers=["E9999/T0999 — Stale blocker"],
         )
         try:
             result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
             self.assertEqual(result.outcome, "finalized")
             content = (dependent / "checklist.md").read_text()
             self.assertIn("## Status: ✅ Done", content)
-            self.assertNotIn("Blocked by: E9999/T999", content)
+            self.assertNotIn("Blocked by: E9999/T0999", content)
         finally:
             tmp.cleanup()
 
@@ -822,11 +822,11 @@ class TestTaskFinalize(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
         v1 = make_workspace(root, kanban=False)
-        dependent = add_dependent_task(root, blockers=["E9999/T999 — Waiting"])
+        dependent = add_dependent_task(root, blockers=["E9999/T0999 — Waiting"])
         (dependent / "checklist.md").write_text(
-            "# Task T123 — Dependent\n\n"
+            "# Task T0123 — Dependent\n\n"
             "## Status: 🔴 Blocked\n"
-            "Blocked by: E9999/T999 — Waiting\n"
+            "Blocked by: E9999/T0999 — Waiting\n"
             "**Epic:** E9998-dependent\n"
             "**Progress:** □□□□□□□□□□   0%\n"
         )
@@ -842,7 +842,7 @@ class TestTaskFinalize(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
         v1 = make_workspace(root, kanban=False)
-        add_dependent_task(root, blockers=["E9999/T999 — Waiting"], malformed_index=True)
+        add_dependent_task(root, blockers=["E9999/T0999 — Waiting"], malformed_index=True)
         try:
             result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
             self.assertEqual(result.outcome, "failed")
@@ -855,7 +855,7 @@ class TestTaskFinalize(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
         v1 = make_workspace(root, kanban=False)
-        dependent = add_dependent_task(root, blockers=["E9999/T999 — Waiting"])
+        dependent = add_dependent_task(root, blockers=["E9999/T0999 — Waiting"])
         try:
             first = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
             self.assertEqual(first.outcome, "finalized")
@@ -863,7 +863,7 @@ class TestTaskFinalize(unittest.TestCase):
             second = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
             self.assertEqual(second.outcome, "finalized")
             self.assertEqual((dependent / "checklist.md").read_text(), dependent_content)
-            self.assertFalse(any(item.startswith("unblocked E9998/T123") for item in second.changed))
+            self.assertFalse(any(item.startswith("unblocked E9998/T0123") for item in second.changed))
         finally:
             tmp.cleanup()
 

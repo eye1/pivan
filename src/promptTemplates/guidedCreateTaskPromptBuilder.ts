@@ -46,7 +46,7 @@ function existingEpicTargetSummary(epic: EpicSummary | null, epicId: string): st
     `Epic path: ${epic.path}`,
     `Epic status: ${epic.statusText ?? "unknown"}`,
     `Current task count: ${epic.tasks.length}`,
-    `Duplicate/overlap lookup: run a bounded grep/scan of ${epic.path}/INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNN|<slug-fragment>|<title-keyword>' ${epic.path}/INDEX.md); do not read the full index into context.`,
+    `Duplicate/overlap lookup: run a bounded grep/scan of ${epic.path}/INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNNN|<slug-fragment>|<title-keyword>' ${epic.path}/INDEX.md); do not read the full index into context.`,
   ].join("\n");
 }
 

@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // editorAreaInvariants — fitness-function tests pinning EditorArea + CSS
-// architectural rules. Post-T118: TabEditorPane remains extracted, but only the
+// architectural rules. Post-T0118: TabEditorPane remains extracted, but only the
 // active heavyweight editor/diff body mounts; inactive tabs live as metadata.
 // ---------------------------------------------------------------------------
 
@@ -21,10 +21,10 @@ const tabEditorPaneSource = fs.readFileSync(
 const appCssSource = readAppCssWithImports();
 
 // ---------------------------------------------------------------------------
-// T069: TabEditorPane extraction
+// T0069: TabEditorPane extraction
 // ---------------------------------------------------------------------------
 
-describe("TabEditorPane extraction (T069)", () => {
+describe("TabEditorPane extraction (T0069)", () => {
   it("TabEditorPane owns localContent, isWhatsLeftExpanded, and autosave", () => {
     expect(tabEditorPaneSource).toContain("scheduleAutosave");
     expect(tabEditorPaneSource).toContain("isWhatsLeftExpanded");
@@ -58,7 +58,7 @@ describe("TabEditorPane extraction (T069)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Markdown pane rendering (in TabEditorPane post-T069)
+// Markdown pane rendering (in TabEditorPane post-T0069)
 // Source and preview modes remain; preview scroll restore per tab is preserved
 // via markdownPreviewScrollTop/Left view-state fields.
 // ---------------------------------------------------------------------------

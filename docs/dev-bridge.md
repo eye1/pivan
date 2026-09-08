@@ -27,7 +27,7 @@ The bridge is local and opt-in:
    ```
 2. **Launch the app** with an explicit task instance when repeatability matters:
    ```bash
-   PIVAN_DEV_INSTANCE_ID=t123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
+   PIVAN_DEV_INSTANCE_ID=t0123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
      PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
    ```
 3. **Wait for both bridge layers** before driving the app:
@@ -138,7 +138,7 @@ If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrap
 Use Pivan's in-app self-snapshot bridge for normal task screenshots. It renders the app DOM to a PNG from inside the frontend and asks the Rust backend to write the file, avoiding macOS Screen Recording/TCC, window IDs, and desktop visibility issues.
 
 ```bash
-SCREENSHOT="tmp/screenshots/T123-window-smoke-$(date +%Y%m%d-%H%M%S).png"
+SCREENSHOT="tmp/screenshots/T0123-window-smoke-$(date +%Y%m%d-%H%M%S).png"
 PIVAN_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh "$SCREENSHOT"
 ```
 
@@ -161,7 +161,7 @@ Every E0007 task needs a final smoke phase before close.
 - **Visual UI behavior:** launch the app, exercise the changed behavior end to end and adjacent surfaces likely to regress, save a targeted screenshot under `tmp/screenshots/`, and record the exact path.
 - **Non-visual or docs-only behavior:** screenshots can be omitted only when they would not prove the change better than textual evidence. Record `Screenshot: not applicable — <reason>` and alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, memory output, or command logs.
 - **Capture failures:** repeated screenshot failure is not completion evidence by itself. Record a valid PNG path or an explicit operator-accepted blocker/fallback with `capture_app_window.sh` and `prod_app_identity.sh` diagnostics.
-- **PR assets:** when automatic visual smoke captured screenshots and a source branch exists, run `scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>`, commit the generated `.github/pr-assets/<task-id>/` files, and include the durable GitHub file links in the PR body/comment. Treat those committed files as 30-day retention-limited review evidence, not permanent archives; `python3 scripts/pr_smoke_assets_retention.py --days 30` dry-runs cleanup by Git last-commit date, and `--execute` performs the tracked-file deletion only for scoped retention tasks.
+- **PR assets:** when automatic visual smoke captured screenshots and a source branch exists, run `scripts/pr_smoke_assets.sh --task <TNNNN> --label "<scenario>" --screenshot <path>`, commit the generated `.github/pr-assets/<task-id>/` files, and include the durable GitHub file links in the PR body/comment. Treat those committed files as 30-day retention-limited review evidence, not permanent archives; `python3 scripts/pr_smoke_assets_retention.py --days 30` dry-runs cleanup by Git last-commit date, and `--execute` performs the tracked-file deletion only for scoped retention tasks.
 
 ## Smoke helpers
 
@@ -170,10 +170,10 @@ Every E0007 task needs a final smoke phase before close.
 `smoke_pi_bridge.sh` drives the bridge selected by `scripts/dev_bridge.sh`, then captures via the selected app's self-snapshot endpoint. It waits for health, opens the cockpit, opens a Pi session, sends a prompt, and captures the app DOM.
 
 ```bash
-SCREENSHOT="tmp/screenshots/T123-pi-bridge-smoke-$(date +%Y%m%d-%H%M%S).png"
+SCREENSHOT="tmp/screenshots/T0123-pi-bridge-smoke-$(date +%Y%m%d-%H%M%S).png"
 PIVAN_DEV_BRIDGE_PORT=18123 \
 PIVAN_CAPTURE_BRIDGE_PORT=17654 \
-PIVAN_SMOKE_WINDOW_OWNER="Pivan Dev t123" \
+PIVAN_SMOKE_WINDOW_OWNER="Pivan Dev t0123" \
   scripts/smoke_pi_bridge.sh "$SCREENSHOT" \
   "Smoke test: reply with exactly 'pivan smoke ok' and do not edit files."
 ```
@@ -195,8 +195,8 @@ Expected state: cockpit is open, a Pi tab exists, and the active tab label is `S
 To smoke first-run setup without mutating a real workspace or Pi global config, launch an isolated dev app with a missing workspace root and run:
 
 ```bash
-PIVAN_DEV_INSTANCE_ID=t270 PIVAN_DEV_PORT=15270 PIVAN_DEV_BRIDGE_PORT=18270 \
-  PIVAN_WORKSPACE_ROOT=/tmp/pivan-missing-t270 ./launch-dev.sh
+PIVAN_DEV_INSTANCE_ID=t0270 PIVAN_DEV_PORT=15270 PIVAN_DEV_BRIDGE_PORT=18270 \
+  PIVAN_WORKSPACE_ROOT=/tmp/pivan-missing-t0270 ./launch-dev.sh
 PIVAN_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
 ```
 
@@ -258,7 +258,7 @@ Run it against an isolated dev app:
 # From a task worktree.
 scripts/prepare_dev_checkout.sh
 
-PIVAN_DEV_INSTANCE_ID=t471 PIVAN_DEV_PORT=15371 PIVAN_DEV_BRIDGE_PORT=18371 \
+PIVAN_DEV_INSTANCE_ID=t0471 PIVAN_DEV_PORT=15371 PIVAN_DEV_BRIDGE_PORT=18371 \
   PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 
 PIVAN_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh wait-health 60000
@@ -298,7 +298,7 @@ Use `scripts/session_lifecycle_memory_profile.mjs` when the question is whether 
 Run it against an isolated dev app and keep the JSON under `tmp/` unless a task explicitly asks for a durable artifact:
 
 ```bash
-PIVAN_DEV_INSTANCE_ID=t535 PIVAN_DEV_PORT=15535 PIVAN_DEV_BRIDGE_PORT=18535 \
+PIVAN_DEV_INSTANCE_ID=t0535 PIVAN_DEV_PORT=15535 PIVAN_DEV_BRIDGE_PORT=18535 \
   VITE_PIVAN_STATE_LOG_DEFAULT=off PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 PIVAN_DEV_BRIDGE_PORT=18535 scripts/dev_bridge.sh wait-health 60000
 PIVAN_DEV_BRIDGE_PORT=18535 npm run session-lifecycle:profile -- \

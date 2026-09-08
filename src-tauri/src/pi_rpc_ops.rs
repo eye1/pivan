@@ -1388,11 +1388,13 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     let resource_dir = pi_runtime::resource_dir_for_app(&app_handle);
     let pi_command = pi_runtime::resolve_pi_command(resource_dir.as_deref())?;
 
-    let guard_path = materialize_pivan_tool_boundary_guard()?;
-
     let harness_runtime_root = std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(INSTALLED_HARNESS_RUNTIME));
+    if !crate::task_identity::runtime_supports_ids(&harness_runtime_root) {
+        return Err("Incompatible Pivan harness: install/rebuild the app and four-digit task-ID runtime together before starting a writer. For contributor verification select the matching PIVAN_HARNESS_RUNTIME_ROOT.".into());
+    }
+    let guard_path = materialize_pivan_tool_boundary_guard()?;
     let task_created_channel = if session_file_path.is_some()
         || crate::task_created::producer_supports_receipts(&harness_runtime_root)
     {
@@ -1602,6 +1604,27 @@ fn write_pi_rpc_shell_context_file(
     worktree_root: &Path,
     context: &Option<PiRpcShellContextInput>,
 ) -> Result<(), String> {
+    if let Some(task) = context
+        .as_ref()
+        .and_then(|value| value.task_path.as_deref())
+        .filter(|value| !value.trim().is_empty())
+    {
+        let task = Path::new(task);
+        let relative = task
+            .strip_prefix(workspace_root)
+            .map_err(|_| "Task context is outside the selected workspace".to_string())?;
+        let parts: Vec<_> = relative.components().collect();
+        let name = task
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or("");
+        if parts.len() != 3
+            || parts[0].as_os_str() != "epics"
+            || crate::task_identity::task_parts(name).is_none()
+        {
+            return Err(crate::task_identity::MIGRATION_GUIDANCE.into());
+        }
+    }
     let content = render_pi_rpc_shell_context(
         workspace_root,
         repositories_root,
@@ -3795,13 +3818,39 @@ mod tests {
     }
 
     #[test]
+    fn pi_rpc_shell_context_rejects_legacy_paths_before_writing() {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path();
+        let output = root.join("context.sh");
+        for name in [
+            "T001-old",
+            "T0000-zero",
+            "T10000-overflow",
+            "T０００１-unicode",
+        ] {
+            let context = Some(PiRpcShellContextInput {
+                task_path: Some(
+                    root.join("epics/E0001-example")
+                        .join(name)
+                        .to_string_lossy()
+                        .into_owned(),
+                ),
+                ..Default::default()
+            });
+            let result = write_pi_rpc_shell_context_file(&output, root, root, root, &context);
+            assert!(result.unwrap_err().contains("migration required"));
+            assert!(!output.exists());
+        }
+    }
+
+    #[test]
     fn pi_rpc_shell_context_exports_roots_and_known_task_facts_only() {
         let content = render_pi_rpc_shell_context(
             Path::new("/workspace root"),
             Path::new("/repos root"),
             Path::new("/worktrees root"),
             Some(&PiRpcShellContextInput {
-                task_path: Some("/workspace root/epics/E0007-demo/T001-task".to_string()),
+                task_path: Some("/workspace root/epics/E0007-demo/T0001-task".to_string()),
                 epic_id: Some("E0007".to_string()),
                 epic_path: Some("/workspace root/epics/E0007-demo".to_string()),
                 repo_name: Some("repo's-name".to_string()),
@@ -3811,9 +3860,8 @@ mod tests {
 
         assert!(content.contains("export PIVAN_WORKSPACE_ROOT='/workspace root'"));
         assert!(content.contains("export PIVAN_HARNESS_PYTHON='/Library/Pivan/python/bin/python3'"));
-        assert!(
-            content.contains("export PIVAN_TASK_PATH='/workspace root/epics/E0007-demo/T001-task'")
-        );
+        assert!(content
+            .contains("export PIVAN_TASK_PATH='/workspace root/epics/E0007-demo/T0001-task'"));
         assert!(content.contains("export PIVAN_EPIC_ID='E0007'"));
         assert!(content.contains("export PIVAN_REPO_NAME='repo'\\''s-name'"));
         assert!(content.contains("unset PIVAN_REPO_PATH"));
@@ -3910,7 +3958,7 @@ mod tests {
         write_kanban(
             &task,
             serde_json::json!([{
-                "name": "pivan", "baseBranch": "main", "featureBranch": "t868", "pullRequests": []
+                "name": "pivan", "baseBranch": "main", "featureBranch": "t0868", "pullRequests": []
             }]),
         );
         assert_eq!(inspect(), "0|unset|unset");
@@ -3932,7 +3980,7 @@ mod tests {
                 {
                     "name": "pivan",
                     "baseBranch": "origin/main",
-                    "featureBranch": "t826-source-context",
+                    "featureBranch": "t0826-source-context",
                     "pullRequests": []
                 }
             ]),
@@ -3965,13 +4013,13 @@ mod tests {
                 {
                     "name": "pivan",
                     "baseBranch": "origin/main",
-                    "featureBranch": "t826-pivan",
+                    "featureBranch": "t0826-pivan",
                     "pullRequests": []
                 },
                 {
                     "name": "pivan-workspace",
                     "baseBranch": "origin/main",
-                    "featureBranch": "t826-workspace",
+                    "featureBranch": "t0826-workspace",
                     "pullRequests": []
                 }
             ]),
@@ -4011,7 +4059,7 @@ mod tests {
                 {
                     "name": "pivan-workspace",
                     "baseBranch": "origin/main",
-                    "featureBranch": "t826-workspace",
+                    "featureBranch": "t0826-workspace",
                     "pullRequests": []
                 }
             ]),
@@ -5490,7 +5538,8 @@ mod tests {
 
         let workspace = dir.path().join("workspace");
         fs::create_dir_all(
-            workspace.join("epics/E0007-repohub-gui/T496-kanban-resume-deterministic-session-file"),
+            workspace
+                .join("epics/E0007-repohub-gui/T0496-kanban-resume-deterministic-session-file"),
         )
         .unwrap();
         fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
@@ -5500,7 +5549,7 @@ mod tests {
 
         let path = build_kanban_session_path(
             workspace
-                .join("epics/E0007-repohub-gui/T496-kanban-resume-deterministic-session-file")
+                .join("epics/E0007-repohub-gui/T0496-kanban-resume-deterministic-session-file")
                 .to_str()
                 .unwrap(),
             "workflow-20260703-133800",
@@ -5514,7 +5563,7 @@ mod tests {
         assert!(path.contains("attempt-2"));
         assert!(path.contains("E0007-repohub-gui"));
         assert!(path.contains("epic.md"));
-        assert!(path.contains("T496-kanban-resume-deterministic-session-file"));
+        assert!(path.contains("T0496-kanban-resume-deterministic-session-file"));
     }
 
     #[test]
@@ -5671,7 +5720,7 @@ mod tests {
         fs::create_dir_all(&sessions_dir).unwrap();
         fs::write(
             sessions_dir.join("workflow-1.jsonl"),
-            r#"{"type":"message","timestamp":"2026-05-23T06:00:00Z","message":{"role":"user","content":"T469 workflow-1"}}
+            r#"{"type":"message","timestamp":"2026-05-23T06:00:00Z","message":{"role":"user","content":"T0469 workflow-1"}}
 "#,
         )
         .unwrap();

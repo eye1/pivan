@@ -23,7 +23,7 @@ export function makeWorkspaceCiMonitorRecord(
 
 export function makeCiMonitorRecord(overrides: Partial<CiMonitorRecord> = {}): CiMonitorRecord {
   return {
-    taskPath: "/ws/epics/E0007-repohub-gui/T312-ci",
+    taskPath: "/ws/epics/E0007-repohub-gui/T0312-ci",
     prRef: "https://github.com/acme/repo/pull/7",
     prUrl: "https://github.com/acme/repo/pull/7",
     prNumber: 7,

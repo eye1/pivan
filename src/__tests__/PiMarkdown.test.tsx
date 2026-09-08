@@ -52,14 +52,14 @@ describe("PiMarkdown", () => {
         renderMarkdown
         onOpenMarkdownLink={onOpen}
         resolveFileReference={createPiMarkdownFileReferenceResolver([
-          "/workspace/epics/E0007/T742/checklist.md",
+          "/workspace/epics/E0007/T0742/checklist.md",
         ])}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "checklist.md" }));
 
-    expect(onOpen).toHaveBeenCalledWith("/workspace/epics/E0007/T742/checklist.md");
+    expect(onOpen).toHaveBeenCalledWith("/workspace/epics/E0007/T0742/checklist.md");
     expect(screen.queryByRole("button", { name: "src/components/pi/PiMarkdown.tsx" })).toBeNull();
     expect(screen.queryByRole("button", { name: "plan.md" })).toBeNull();
     expect(screen.queryByRole("button", { name: "trace.md" })).toBeNull();

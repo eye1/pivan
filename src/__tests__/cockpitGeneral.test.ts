@@ -736,14 +736,14 @@ describe("deriveLargestExactFileReads", () => {
         type: "tool-use",
         id: "pivan-plan",
         name: "read",
-        input: { path: "/ws/epics/E0007-repohub-gui/T744-context/plan.md" },
+        input: { path: "/ws/epics/E0007-repohub-gui/T0744-context/plan.md" },
         ts: 2.5,
       },
       {
         type: "tool-result",
         toolUseId: "pivan-plan",
         toolName: "read",
-        filePath: "/ws/epics/E0007-repohub-gui/T744-context/plan.md",
+        filePath: "/ws/epics/E0007-repohub-gui/T0744-context/plan.md",
         content: "",
         isError: false,
         readSize: { lines: 3, chars: 30, bytes: 8192, label: "3 lines · 30 chars · 8 KB" },
@@ -854,7 +854,7 @@ describe("deriveLargestExactFileReads", () => {
         toolUseId: "task-kanban",
         toolName: "read",
         filePath:
-          "/ws/epics/E0013-ai-garmin-connect-trainer/T090-document-developer-process-guardrails/kanban.json",
+          "/ws/epics/E0013-ai-garmin-connect-trainer/T0090-document-developer-process-guardrails/kanban.json",
         content: "",
         isError: false,
         readSize: { lines: 10, chars: 80, bytes: 8_000, label: "10 lines" },
@@ -864,7 +864,7 @@ describe("deriveLargestExactFileReads", () => {
         type: "tool-result",
         toolUseId: "content-kanban",
         toolName: "read",
-        filePath: "/ws/epics/E0007-repohub-gui/T771-context/content/kanban.json",
+        filePath: "/ws/epics/E0007-repohub-gui/T0771-context/content/kanban.json",
         content: "",
         isError: false,
         readSize: { lines: 10, chars: 70, bytes: 7_000, label: "10 lines" },
@@ -888,7 +888,7 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.exactReadCount).toBe(2);
     expect(result.totalExactBytes).toBe(13_000);
     expect(result.rows.map((row) => row.filePath)).toEqual([
-      "/ws/epics/E0007-repohub-gui/T771-context/content/kanban.json",
+      "/ws/epics/E0007-repohub-gui/T0771-context/content/kanban.json",
       "/ws/src/skills/example/task-state.md",
     ]);
   });

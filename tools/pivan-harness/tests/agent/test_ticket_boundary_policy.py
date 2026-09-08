@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression checks for T149's repository-change-first ticket boundary."""
+"""Regression checks for T0149's repository-change-first ticket boundary."""
 
 from pathlib import Path
 import unittest

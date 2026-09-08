@@ -121,8 +121,8 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
   });
 
   it("snapshots cursor/scroll on recents switch and restores them when switching back", async () => {
-    const tabA = makeTab("/tmp/t118-cmd-e-a.ts", "t118-cmd-e-a.ts", "content A\n");
-    const tabB = makeTab("/tmp/t118-cmd-e-b.ts", "t118-cmd-e-b.ts", "content B\n");
+    const tabA = makeTab("/tmp/t0118-cmd-e-a.ts", "t0118-cmd-e-a.ts", "content A\n");
+    const tabB = makeTab("/tmp/t0118-cmd-e-b.ts", "t0118-cmd-e-b.ts", "content B\n");
     const store = createTestStore();
     store.dispatch(tabOpened(tabA));
     store.dispatch(tabOpened(tabB));
@@ -146,8 +146,8 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
     act(() => {
       store.dispatch(userRecentsPickerShown());
     });
-    await screen.findByText("t118-cmd-e-b.ts");
-    fireEvent.click(screen.getByText("t118-cmd-e-b.ts"));
+    await screen.findByText("t0118-cmd-e-b.ts");
+    fireEvent.click(screen.getByText("t0118-cmd-e-b.ts"));
 
     await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabB.id));
     expect(store.getState().tabs.editorViewStateByTabId[tabA.id]).toEqual({
@@ -169,8 +169,8 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
     act(() => {
       store.dispatch(userRecentsPickerShown());
     });
-    await screen.findByText("t118-cmd-e-a.ts");
-    fireEvent.click(screen.getByText("t118-cmd-e-a.ts"));
+    await screen.findByText("t0118-cmd-e-a.ts");
+    fireEvent.click(screen.getByText("t0118-cmd-e-a.ts"));
 
     await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabA.id));
     const remountedA = await waitFor(() => {
@@ -194,8 +194,8 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
   });
 
   it("preserves the selected markdown source/preview mode across recents switches", async () => {
-    const tabA = makeTab("/tmp/t118-cmd-e-a.md", "t118-cmd-e-a.md", "# Markdown A\n", true);
-    const tabB = makeTab("/tmp/t118-cmd-e-b.ts", "t118-cmd-e-b.ts", "content B\n");
+    const tabA = makeTab("/tmp/t0118-cmd-e-a.md", "t0118-cmd-e-a.md", "# Markdown A\n", true);
+    const tabB = makeTab("/tmp/t0118-cmd-e-b.ts", "t0118-cmd-e-b.ts", "content B\n");
     const store = createTestStore();
     store.dispatch(tabOpened(tabA));
     store.dispatch(tabOpened(tabB));
@@ -218,15 +218,15 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
     act(() => {
       store.dispatch(userRecentsPickerShown());
     });
-    await screen.findByText("t118-cmd-e-b.ts");
-    fireEvent.click(screen.getByText("t118-cmd-e-b.ts"));
+    await screen.findByText("t0118-cmd-e-b.ts");
+    fireEvent.click(screen.getByText("t0118-cmd-e-b.ts"));
     await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabB.id));
 
     act(() => {
       store.dispatch(userRecentsPickerShown());
     });
-    await screen.findByText("t118-cmd-e-a.md");
-    fireEvent.click(screen.getByText("t118-cmd-e-a.md"));
+    await screen.findByText("t0118-cmd-e-a.md");
+    fireEvent.click(screen.getByText("t0118-cmd-e-a.md"));
     await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabA.id));
 
     expect(store.getState().tabs.markdownModeByTabId[tabA.id]).toBe("preview");

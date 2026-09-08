@@ -41,7 +41,7 @@ def write_checklist(
     path.parent.mkdir(parents=True, exist_ok=True)
     created_at_line = "" if created_at is None else f"**Created at:** {created_at}\n"
     path.write_text(
-        "# Task T001 — Example\n"
+        "# Task T0001 — Example\n"
         "\n"
         f"## Status: {status}\n"
         "**Epic:** E9999-test\n"
@@ -82,14 +82,14 @@ def write_kanban(path: Path, *, lane: str = "Done") -> None:
 class TestLatestTaskCreatedAt(unittest.TestCase):
     def test_accepts_latest_non_cancelled_with_created_at(self):
         with tempfile.TemporaryDirectory() as tmp:
-            task = Path(tmp) / "T001-example"
+            task = Path(tmp) / "T0001-example"
             write_checklist(task / "checklist.md", status="🟡 In progress")
 
             self.assertEqual(mod.validate_latest_task_created_at(task), [])
 
     def test_rejects_latest_non_cancelled_without_created_at(self):
         with tempfile.TemporaryDirectory() as tmp:
-            task = Path(tmp) / "T001-example"
+            task = Path(tmp) / "T0001-example"
             checklist = task / "checklist.md"
             write_checklist(checklist, status="✅ Done", created_at=None)
 
@@ -102,14 +102,14 @@ class TestLatestTaskCreatedAt(unittest.TestCase):
 
     def test_allows_cancelled_task_without_created_at(self):
         with tempfile.TemporaryDirectory() as tmp:
-            task = Path(tmp) / "T001-example"
+            task = Path(tmp) / "T0001-example"
             write_checklist(task / "checklist.md", status="❌ Cancelled", created_at=None)
 
             self.assertEqual(mod.validate_latest_task_created_at(task), [])
 
     def test_checks_root_checklist_only(self):
         with tempfile.TemporaryDirectory() as tmp:
-            task = Path(tmp) / "T001-example"
+            task = Path(tmp) / "T0001-example"
             write_checklist(task / "checklist.md", status="✅ Done", created_at=None)
             write_checklist(task / "archived" / "checklist.md", status="✅ Done")
 
@@ -121,7 +121,7 @@ class TestLatestTaskCreatedAt(unittest.TestCase):
 class TestTerminalKanbanDoneConsistency(unittest.TestCase):
     def test_rejects_done_lane_with_open_zero_percent_checklist(self):
         with tempfile.TemporaryDirectory() as tmp:
-            task = Path(tmp) / "T706-fixture-gap"
+            task = Path(tmp) / "T0706-fixture-gap"
             checklist = task / "checklist.md"
             write_checklist(checklist, status="🟡 In progress")
             write_kanban(task / "kanban.json", lane="Done")
@@ -138,7 +138,7 @@ class TestTerminalKanbanDoneConsistency(unittest.TestCase):
 
     def test_accepts_finalized_done_lane_with_done_100_checklist(self):
         with tempfile.TemporaryDirectory() as tmp:
-            task = Path(tmp) / "T999-finalized"
+            task = Path(tmp) / "T0999-finalized"
             checklist = task / "checklist.md"
             write_checklist(checklist, status="✅ Done", progress="██████████ 100%")
             write_kanban(task / "kanban.json", lane="Done")
@@ -163,7 +163,7 @@ class TestPluginRegistry(unittest.TestCase):
                 encoding="utf-8",
             )
             (skills / "plugins.json").write_text(
-                '{"schemaVersion":1,"plugins":[{"name":"pivan-local-rh-task-output-budget","path":"pivan-local-rh-task-output-budget/SKILL.md","extends":["rh-task"],"enabled":true,"origin":"E0001/T999"}]}',
+                '{"schemaVersion":1,"plugins":[{"name":"pivan-local-rh-task-output-budget","path":"pivan-local-rh-task-output-budget/SKILL.md","extends":["rh-task"],"enabled":true,"origin":"E0001/T0999"}]}',
                 encoding="utf-8",
             )
 

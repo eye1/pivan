@@ -74,20 +74,20 @@ class TestMakeProgressBar(unittest.TestCase):
 class TestRepairIndexTable(unittest.TestCase):
     def test_removes_blank_between_rows(self):
         lines = [
-            "| T001 | link | 100% | ✅  Done |",
+            "| T0001 | link | 100% | ✅  Done |",
             "",
-            "| T002 | link | 50% | 🟡 In progress |",
+            "| T0002 | link | 50% | 🟡 In progress |",
         ]
         fixed, repaired = repair_index_table(lines)
         self.assertTrue(repaired)
         self.assertEqual(len(fixed), 2)
-        self.assertTrue(fixed[0].startswith("| T001"))
-        self.assertTrue(fixed[1].startswith("| T002"))
+        self.assertTrue(fixed[0].startswith("| T0001"))
+        self.assertTrue(fixed[1].startswith("| T0002"))
 
     def test_preserves_blank_before_heading(self):
         lines = [
-            "| T001 | link | 100% | ✅  Done |",
-            "| T002 | link | 50% | 🟡 In progress |",
+            "| T0001 | link | 100% | ✅  Done |",
+            "| T0002 | link | 50% | 🟡 In progress |",
             "",
             "## Notes",
         ]
@@ -98,8 +98,8 @@ class TestRepairIndexTable(unittest.TestCase):
 
     def test_clean_table_noop(self):
         lines = [
-            "| T001 | link | 100% | ✅  Done |",
-            "| T002 | link | 50% | 🟡 In progress |",
+            "| T0001 | link | 100% | ✅  Done |",
+            "| T0002 | link | 50% | 🟡 In progress |",
         ]
         fixed, repaired = repair_index_table(lines)
         self.assertFalse(repaired)
@@ -107,22 +107,22 @@ class TestRepairIndexTable(unittest.TestCase):
 
     def test_multiple_breaks(self):
         lines = [
-            "| T001 | link | 100% | ✅  Done |",
+            "| T0001 | link | 100% | ✅  Done |",
             "",
-            "| T002 | link | 50% | 🟡 In progress |",
+            "| T0002 | link | 50% | 🟡 In progress |",
             "",
-            "| T003 | link | 0% | 🔵 Proposed |",
+            "| T0003 | link | 0% | 🔵 Proposed |",
         ]
         fixed, repaired = repair_index_table(lines)
         self.assertTrue(repaired)
         self.assertEqual(len(fixed), 3)
-        self.assertTrue(fixed[0].startswith("| T001"))
-        self.assertTrue(fixed[1].startswith("| T002"))
-        self.assertTrue(fixed[2].startswith("| T003"))
+        self.assertTrue(fixed[0].startswith("| T0001"))
+        self.assertTrue(fixed[1].startswith("| T0002"))
+        self.assertTrue(fixed[2].startswith("| T0003"))
 
     def test_blank_after_single_row_not_removed(self):
         lines = [
-            "| T001 | link | 100% | ✅  Done |",
+            "| T0001 | link | 100% | ✅  Done |",
             "",
             "some non-table text",
         ]
@@ -135,14 +135,14 @@ class TestRepairIndexTable(unittest.TestCase):
             "| # | Slug | Progress | Status |",
             "",
             "|---|---|---|---|",
-            "| T001 | link | 100% | ✅  Done |",
+            "| T0001 | link | 100% | ✅  Done |",
         ]
         fixed, repaired = repair_index_table(lines)
         self.assertTrue(repaired)
         self.assertEqual(len(fixed), 3)
 
     def test_empty_lines_at_top_untouched(self):
-        lines = ["", "", "| T001 | link | 100% | ✅ Done |"]
+        lines = ["", "", "| T0001 | link | 100% | ✅ Done |"]
         fixed, repaired = repair_index_table(lines)
         self.assertFalse(repaired)
         self.assertEqual(fixed, lines)
@@ -156,37 +156,37 @@ class TestDuplicateTaskIdGuards(unittest.TestCase):
     def test_find_duplicate_task_dirs_reports_duplicate_folder_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
             epic = Path(tmp) / "E9999-test"
-            (epic / "T123-one").mkdir(parents=True)
-            (epic / "T123-two").mkdir()
-            (epic / "T124-three").mkdir()
+            (epic / "T0123-one").mkdir(parents=True)
+            (epic / "T0123-two").mkdir()
+            (epic / "T0124-three").mkdir()
 
             dupes = find_duplicate_task_dirs(epic)
 
-            self.assertEqual(list(dupes), ["T123"])
-            self.assertEqual([path.name for path in dupes["T123"]], ["T123-one", "T123-two"])
+            self.assertEqual(list(dupes), ["T0123"])
+            self.assertEqual([path.name for path in dupes["T0123"]], ["T0123-one", "T0123-two"])
 
     def test_find_duplicate_index_rows_reports_duplicate_first_column_ids(self):
         lines = [
             "| # | Slug | Progress | Status |",
             "|---|---|---|---|",
-            "| T123 | [one](T123-one) | 0% | 🟡 Not started |",
-            "| T124 | [two](T124-two) | 0% | 🟡 Not started |",
-            "| T123 | [three](T123-three) | 0% | 🟡 Not started |",
+            "| T0123 | [one](T0123-one) | 0% | 🟡 Not started |",
+            "| T0124 | [two](T0124-two) | 0% | 🟡 Not started |",
+            "| T0123 | [three](T0123-three) | 0% | 🟡 Not started |",
         ]
 
-        self.assertEqual(find_duplicate_index_rows(lines), {"T123": [3, 5]})
+        self.assertEqual(find_duplicate_index_rows(lines), {"T0123": [3, 5]})
 
     def test_validate_unique_task_ids_fails_before_sync_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
             epic = Path(tmp) / "E9999-test"
-            (epic / "T123-one").mkdir(parents=True)
-            (epic / "T123-two").mkdir()
+            (epic / "T0123-one").mkdir(parents=True)
+            (epic / "T0123-two").mkdir()
             index = epic / "INDEX.md"
             index.write_text(
                 "| # | Slug | Progress | Status |\n"
                 "|---|---|---|---|\n"
-                "| T124 | [one](T124-one) | 0% | 🟡 Not started |\n"
-                "| T124 | [two](T124-two) | 0% | 🟡 Not started |\n"
+                "| T0124 | [one](T0124-one) | 0% | 🟡 Not started |\n"
+                "| T0124 | [two](T0124-two) | 0% | 🟡 Not started |\n"
             )
 
             with self.assertRaises(DuplicateTaskIdError) as ctx:
@@ -194,37 +194,37 @@ class TestDuplicateTaskIdGuards(unittest.TestCase):
 
             message = str(ctx.exception)
             self.assertIn(f"Duplicate task IDs found in {epic}", message)
-            self.assertIn("filesystem folders: T123", message)
-            self.assertIn("T123-one", message)
-            self.assertIn("T123-two", message)
-            self.assertIn("INDEX.md rows: T124: INDEX.md lines 3, 4", message)
+            self.assertIn("filesystem folders: T0123", message)
+            self.assertIn("T0123-one", message)
+            self.assertIn("T0123-two", message)
+            self.assertIn("INDEX.md rows: T0124: INDEX.md lines 3, 4", message)
 
     def test_find_task_dir_refuses_multiple_matches_for_requested_id(self):
         with tempfile.TemporaryDirectory() as tmp:
             epic = Path(tmp) / "E9999-test"
-            (epic / "T123-one").mkdir(parents=True)
-            (epic / "T123-two").mkdir()
+            (epic / "T0123-one").mkdir(parents=True)
+            (epic / "T0123-two").mkdir()
 
             with self.assertRaises(DuplicateTaskIdError) as ctx:
-                find_task_dir(epic, "T123")
+                find_task_dir(epic, "T0123")
 
-            self.assertIn("T123-one", str(ctx.exception))
-            self.assertIn("T123-two", str(ctx.exception))
+            self.assertIn("T0123-one", str(ctx.exception))
+            self.assertIn("T0123-two", str(ctx.exception))
 
     def test_valid_single_folder_single_index_row_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             epic = Path(tmp) / "E9999-test"
-            task = epic / "T123-one"
+            task = epic / "T0123-one"
             task.mkdir(parents=True)
             index = epic / "INDEX.md"
             index.write_text(
                 "| # | Slug | Progress | Status |\n"
                 "|---|---|---|---|\n"
-                "| T123 | [one](T123-one) | 0% | 🟡 Not started |\n"
+                "| T0123 | [one](T0123-one) | 0% | 🟡 Not started |\n"
             )
 
             validate_unique_task_ids(epic, index)
-            self.assertEqual(find_task_dir(epic, "T123"), task)
+            self.assertEqual(find_task_dir(epic, "T0123"), task)
 
 
 # ============================================================================
@@ -307,20 +307,20 @@ class TestParseChecklist(unittest.TestCase):
 
     def test_blocked_by_refs_decorate_status_for_index_visibility(self):
         content = """## Status: 🔴 Blocked
-Blocked by: E0007/T733 — Waiting for close
-Blocked by: E0001/T001 — Other dependency
-Blocked by: E0007/T733 — Duplicate mention
+Blocked by: E0007/T0733 — Waiting for close
+Blocked by: E0001/T0001 — Other dependency
+Blocked by: E0007/T0733 — Duplicate mention
 **Progress:** □□□□□□□□□□   0%
 """
         with tempfile.NamedTemporaryFile(mode="w", suffix=".md") as f:
             f.write(content)
             f.flush()
             status, _, _ = parse_checklist(Path(f.name))
-        self.assertEqual(status, "🔴 Blocked — ⛔ E0007/T733, E0001/T001")
+        self.assertEqual(status, "🔴 Blocked — ⛔ E0007/T0733, E0001/T0001")
 
     def test_noncanonical_blocker_like_text_does_not_decorate_status(self):
         content = """## Status: 🟡 In progress
-- Blocked by: E0007/T733 — prose list item
+- Blocked by: E0007/T0733 — prose list item
 **Progress:** ■□□□□□□□□□  10%
 """
         with tempfile.NamedTemporaryFile(mode="w", suffix=".md") as f:
@@ -432,29 +432,29 @@ class TestStatusEmoji(unittest.TestCase):
 class TestUpdateRow(unittest.TestCase):
     def test_updates_single_column(self):
         lines = [
-            "| T001 | [slug](link) | □□□□ 0% | 🔵 Proposed |",
-            "| T002 | [slug2](link2) | ■■■■ 100% | ✅ Done |",
+            "| T0001 | [slug](link) | □□□□ 0% | 🔵 Proposed |",
+            "| T0002 | [slug2](link2) | ■■■■ 100% | ✅ Done |",
         ]
-        result, changed = update_row(lines, "| T001 |", {3: "■■■■■□□□  50%", 4: "🟡 In progress"})
+        result, changed = update_row(lines, "| T0001 |", {3: "■■■■■□□□  50%", 4: "🟡 In progress"})
         self.assertTrue(changed)
         self.assertIn("■■■■■□□□  50%", result[0])
         self.assertIn("🟡 In progress", result[0])
-        self.assertEqual(result[1], lines[1])  # T002 untouched
+        self.assertEqual(result[1], lines[1])  # T0002 untouched
 
     def test_row_key_not_found(self):
-        lines = ["| T001 | ... |"]
-        result, changed = update_row(lines, "| T999 |", {3: "x"})
+        lines = ["| T0001 | ... |"]
+        result, changed = update_row(lines, "| T0999 |", {3: "x"})
         self.assertFalse(changed)
         self.assertEqual(result, lines)
 
     def test_non_table_line_with_key_not_updated(self):
-        lines = ["Some text with | T001 | inside but not a table row"]
-        result, changed = update_row(lines, "| T001 |", {3: "x"})
+        lines = ["Some text with | T0001 | inside but not a table row"]
+        result, changed = update_row(lines, "| T0001 |", {3: "x"})
         self.assertFalse(changed)
 
     def test_multiple_columns_at_once(self):
-        lines = ["| T001 | link | col3 | col4 | col5 |"]
-        result, changed = update_row(lines, "| T001 |", {3: "NEW3", 5: "NEW5"})
+        lines = ["| T0001 | link | col3 | col4 | col5 |"]
+        result, changed = update_row(lines, "| T0001 |", {3: "NEW3", 5: "NEW5"})
         self.assertTrue(changed)
         self.assertIn(" NEW3 ", result[0])
         self.assertIn(" NEW5 ", result[0])
@@ -464,8 +464,8 @@ class TestUpdateRow(unittest.TestCase):
     def test_column_index_beyond_length_ignored(self):
         """Row key matched, but no column was in range. Function reports changed
         because the row was found (even if text is identical)."""
-        lines = ["| T001 | link | col3 |"]
-        result, changed = update_row(lines, "| T001 |", {99: "x"})
+        lines = ["| T0001 | link | col3 |"]
+        result, changed = update_row(lines, "| T0001 |", {99: "x"})
         self.assertTrue(changed)  # row matched, though no columns updated
         self.assertEqual(result[0], lines[0])  # text unchanged
 
@@ -477,15 +477,15 @@ class TestUpdateRow(unittest.TestCase):
 class TestTaskIndexRowInsertion(unittest.TestCase):
     def test_format_task_index_row_links_root_checklist(self):
         with tempfile.TemporaryDirectory() as tmp:
-            task_dir = Path(tmp) / "T123-my-new-task"
+            task_dir = Path(tmp) / "T0123-my-new-task"
             task_dir.mkdir(parents=True)
             (task_dir / "checklist.md").write_text("## Status: 🟡 In progress\n")
 
-            row = format_task_index_row(task_dir, "T123", "■■■■■□□□□□  50%", "🟡 In progress")
+            row = format_task_index_row(task_dir, "T0123", "■■■■■□□□□□  50%", "🟡 In progress")
 
         self.assertEqual(
             row,
-            "| T123 | [my-new-task](T123-my-new-task/checklist.md) | "
+            "| T0123 | [my-new-task](T0123-my-new-task/checklist.md) | "
             "■■■■■□□□□□  50% | 🟡 In progress |",
         )
 
@@ -495,14 +495,14 @@ class TestTaskIndexRowInsertion(unittest.TestCase):
             "",
             "| # | Slug | Progress | Status |",
             "|---|---|---|---|",
-            "| T122 | [old](T122-old/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |",
-            "| T124 | [newer](T124-newer/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+            "| T0122 | [old](T0122-old/checklist.md) | ■■■■■■■■■■ 100% | ✅ Done |",
+            "| T0124 | [newer](T0124-newer/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
             "",
             "## Notes",
         ]
-        row = "| T123 | [middle](T123-middle/checklist.md) | ■□□□□□□□□□  10% | 🟡 In progress |"
+        row = "| T0123 | [middle](T0123-middle/checklist.md) | ■□□□□□□□□□  10% | 🟡 In progress |"
 
-        result, inserted = insert_task_row(lines, "T123", row)
+        result, inserted = insert_task_row(lines, "T0123", row)
 
         self.assertTrue(inserted)
         self.assertEqual(result[5], row)
@@ -513,11 +513,11 @@ class TestTaskIndexRowInsertion(unittest.TestCase):
         lines = [
             "| # | Slug | Progress | Status |",
             "|---|---|---|---|",
-            "| T001 | [one](T001-one/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+            "| T0001 | [one](T0001-one/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
         ]
-        row = "| T002 | [two](T002-two/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |"
+        row = "| T0002 | [two](T0002-two/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |"
 
-        result, inserted = insert_task_row(lines, "T002", row)
+        result, inserted = insert_task_row(lines, "T0002", row)
 
         self.assertTrue(inserted)
         self.assertEqual(result[-1], row)
@@ -526,10 +526,10 @@ class TestTaskIndexRowInsertion(unittest.TestCase):
         lines = [
             "| # | Slug | Progress | Status |",
             "|---|---|---|---|",
-            "| T001 | [one](T001-one/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+            "| T0001 | [one](T0001-one/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
         ]
 
-        result, inserted = insert_task_row(lines, "T001", "| T001 | different |")
+        result, inserted = insert_task_row(lines, "T0001", "| T0001 | different |")
 
         self.assertFalse(inserted)
         self.assertEqual(result, lines)
@@ -665,12 +665,12 @@ class TestSyncStatusLine(unittest.TestCase):
 class TestCountTasksByStatus(unittest.TestCase):
     def test_mixed(self):
         tasks = [
-            ("T001", "v1", "✅", 100),
-            ("T002", "v1", "✅", 100),
-            ("T003", "v1", "🟡", 50),
-            ("T004", "v1", "🔴", 0),
-            ("T005", "v1", "🔵 Proposed", 0),
-            ("T006", "v1", "⛔", 0),
+            ("T0001", "v1", "✅", 100),
+            ("T0002", "v1", "✅", 100),
+            ("T0003", "v1", "🟡", 50),
+            ("T0004", "v1", "🔴", 0),
+            ("T0005", "v1", "🔵 Proposed", 0),
+            ("T0006", "v1", "⛔", 0),
         ]
         done, active, new, proposed = count_tasks_by_status(tasks)
         self.assertEqual(done, 2)
@@ -678,7 +678,7 @@ class TestCountTasksByStatus(unittest.TestCase):
         self.assertEqual(proposed, 1)
 
     def test_all_done(self):
-        tasks = [("T001", "v1", "✅", 100), ("T002", "v1", "✅", 100)]
+        tasks = [("T0001", "v1", "✅", 100), ("T0002", "v1", "✅", 100)]
         done, active, new, proposed = count_tasks_by_status(tasks)
         self.assertEqual((done, active, new, proposed), (2, 0, 0, 0))
 
@@ -687,7 +687,7 @@ class TestCountTasksByStatus(unittest.TestCase):
         self.assertEqual((done, active, new, proposed), (0, 0, 0, 0))
 
     def test_unknown_emoji_ignored(self):
-        tasks = [("T001", "v1", "🤔", 50)]
+        tasks = [("T0001", "v1", "🤔", 50)]
         done, active, new, proposed = count_tasks_by_status(tasks)
         self.assertEqual((done, active, new, proposed), (0, 0, 0, 0))
 

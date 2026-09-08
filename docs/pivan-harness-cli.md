@@ -2,6 +2,8 @@
 
 Pivan owns and distributes the operational harness implementation. Workspaces own task/epic state, `.agents/`, root policy, and repo catalogs; they do not carry a `scripts/` implementation tree.
 
+Task IDs use the strict **T0001–T9999** contract. See [four-digit identity and offline migration](task-id-migration.md) for compatibility, historical evidence, `migrate-task-ids`, recovery and coordinated cutover.
+
 ## Installed command
 
 `pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/Library/Pivan/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths.
@@ -9,16 +11,16 @@ Pivan owns and distributes the operational harness implementation. Workspaces ow
 Examples:
 
 ```bash
-pivan-harness --workspace /path/to/pivan-workspace lock epics/E0007-task/T001-task/.lock
-pivan-harness checklist verify epics/E0007-task/T001-task/checklist.md
-pivan-harness trace append epics/E0007-task/T001-task/trace.md --bullet "Recorded validation."
+pivan-harness --workspace /path/to/pivan-workspace lock epics/E0007-task/T0001-task/.lock
+pivan-harness checklist verify epics/E0007-task/T0001-task/checklist.md
+pivan-harness trace append epics/E0007-task/T0001-task/trace.md --bullet "Recorded validation."
 pivan-harness create-epic ai-training --title "AI Training" --kind initiative --goal-file /tmp/goal.md --why-file /tmp/why.md --scope-file /tmp/scope.md --json
-pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T001-task
-pivan-harness task-worktree --repo km-payment --branch task/T001-change
+pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-task
+pivan-harness task-worktree --repo km-payment --branch task/T0001-change
 pivan-harness worktree-audit --migration-plan
 pivan-harness validate-harness --scope E0007-task
-pivan-harness task-pr --repo /path/to/source-worktree --title "T001 — Change" --body-file /tmp/pr.md
-pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T001-task/checklist.md
+pivan-harness task-pr --repo /path/to/source-worktree --title "T0001 — Change" --body-file /tmp/pr.md
+pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T0001-task/checklist.md
 ```
 
 The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.

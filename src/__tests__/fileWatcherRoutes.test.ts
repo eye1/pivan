@@ -72,6 +72,28 @@ function diffState(overrides: Partial<FileWatchRouterState> = {}): FileWatchRout
   return state({ ...overrides, uiPrefs: { sidebarView: "diff" } });
 }
 
+describe("migration identity watcher ownership", () => {
+  it.each(["modified", "deleted"])("refreshes historical associations on %s", (subKind) => {
+    const routes = computeFileWatchRoutes(
+      fileEvent(`${ROOT}/.pivan/task-id-associations.json`, subKind),
+      state(),
+    );
+    expect(routes.refreshWorkspaceSummary).toBe(true);
+    expect(routes.requestLocalHarnessCheck).toBe(subKind !== "deleted");
+  });
+  it.each(["T0001-example", "T001-example", "T10000-example", "t0001-example"])(
+    "scans %s instead of hiding invalid candidates",
+    (name) => {
+      const routes = computeFileWatchRoutes(
+        dirEvent(`${ROOT}/epics/E0001-example/${name}`),
+        state(),
+      );
+      expect(routes.refreshWorkspaceSummary).toBe(true);
+      expect(routes.requestLocalHarnessCheck).toBe(true);
+    },
+  );
+});
+
 function fileEvent(path: string, subKind = "modified"): FileWatchEvent {
   return { kind: "file-changed", path, subKind };
 }
@@ -118,7 +140,7 @@ describe("computeFileWatchRoutes", () => {
     });
 
     it("still sets refreshTabs and refreshWorkspaceSummary for deleted files", () => {
-      const checkPath = `${ROOT}/epics/E0001-sample/T001-task/checklist.md`;
+      const checkPath = `${ROOT}/epics/E0001-sample/T0001-task/checklist.md`;
       const routes = computeFileWatchRoutes(
         fileEvent(checkPath, "deleted"),
         state({
@@ -138,7 +160,7 @@ describe("computeFileWatchRoutes", () => {
     });
 
     it("sets refreshTabs to the matched path when a task-artifact tab matches", () => {
-      const checkPath = `${ROOT}/epics/E0001-sample/T001-task/checklist.md`;
+      const checkPath = `${ROOT}/epics/E0001-sample/T0001-task/checklist.md`;
       const s = state({
         tabs: { byId: { "tab-1": artifactTab(checkPath) } },
       });
@@ -156,27 +178,27 @@ describe("computeFileWatchRoutes", () => {
     it("sets refreshWorkspaceSummary only for summary-relevant task artifacts", () => {
       expect(
         computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/checklist.md`),
+          fileEvent(`${ROOT}/epics/E0001-sample/T0001-task/checklist.md`),
           state(),
         ).refreshWorkspaceSummary,
       ).toBe(true);
       expect(
         computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/kanban.json`),
+          fileEvent(`${ROOT}/epics/E0001-sample/T0001-task/kanban.json`),
           state(),
         ).refreshWorkspaceSummary,
       ).toBe(true);
       expect(
-        computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0002-sample/T005-task/plan.md`), state())
+        computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0002-sample/T0005-task/plan.md`), state())
           .refreshWorkspaceSummary,
       ).toBe(false);
       expect(
-        computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0001-sample/T001-task/trace.md`), state())
+        computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0001-sample/T0001-task/trace.md`), state())
           .refreshWorkspaceSummary,
       ).toBe(false);
       expect(
         computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/friction.md`),
+          fileEvent(`${ROOT}/epics/E0001-sample/T0001-task/friction.md`),
           state(),
         ).refreshWorkspaceSummary,
       ).toBe(false);
@@ -188,7 +210,7 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(true);
       expect(
         computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/checklist.md`),
+          fileEvent(`${ROOT}/epics/E0001-sample/T0001-task/checklist.md`),
           state(),
         ).requestLocalHarnessCheck,
       ).toBe(true);
@@ -205,7 +227,7 @@ describe("computeFileWatchRoutes", () => {
     it("does not request local harness checks for deleted files during non-atomic edits", () => {
       expect(
         computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/checklist.md`, "deleted"),
+          fileEvent(`${ROOT}/epics/E0001-sample/T0001-task/checklist.md`, "deleted"),
           state(),
         ).requestLocalHarnessCheck,
       ).toBe(false);
@@ -332,11 +354,11 @@ describe("computeFileWatchRoutes", () => {
           .refreshWorkspaceSummary,
       ).toBe(true);
       expect(
-        computeFileWatchRoutes(dirEvent(`${ROOT}/epics/E0001-sample/T001-task`), state())
+        computeFileWatchRoutes(dirEvent(`${ROOT}/epics/E0001-sample/T0001-task`), state())
           .refreshWorkspaceSummary,
       ).toBe(true);
       expect(
-        computeFileWatchRoutes(dirEvent(`${ROOT}/epics/E0001-sample/T001-task/v1`), state())
+        computeFileWatchRoutes(dirEvent(`${ROOT}/epics/E0001-sample/T0001-task/v1`), state())
           .refreshWorkspaceSummary,
       ).toBe(false);
     });

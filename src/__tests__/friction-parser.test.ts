@@ -16,14 +16,14 @@ describe("countFrictionEntries", () => {
       "- Scope: fake",
       "- Routed to: fake",
       "```",
-      "- Routed to: E0005/T877",
+      "- Routed to: E0005/T0877",
       heading,
       "- Finding: second",
     ].join("\r\n");
     const entries = parseFrictionEntries(content);
     expect(entries).toHaveLength(countFrictionEntries(content));
     expect(entries).toHaveLength(2);
-    expect(entries[0]).toMatchObject({ heading, scope: "task", routedTo: "E0005/T877" });
+    expect(entries[0]).toMatchObject({ heading, scope: "task", routedTo: "E0005/T0877" });
     expect(entries[0].body).toContain("- Finding: multiline\n  continuation");
     expect(entries[1]).toEqual({ heading, body: "- Finding: second", scope: null, routedTo: null });
   });

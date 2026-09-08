@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 CLI = "pivan-harness task-source-setup"
-TASK_RE = re.compile(r"^T\d{3,4}-")
+TASK_RE = re.compile(r"^T(?!0000)[0-9]{4}-")
 EPIC_RE = re.compile(r"^E\d{4}-")
 REPO_ROW_RE = re.compile(r"\|\s*\*\*Repo\*\*\s*\|\s*`([^`]+)`")
 OUTPUT_FIELD_RE = re.compile(r"^\s*(Branch|Base|Worktree|HEAD):\s+(.+?)\s*$")
@@ -48,7 +48,7 @@ def resolve_task_path(raw: str, workspace: Path) -> Path:
     if not task_path.is_dir():
         fail(f"task path is not a directory: {raw}")
     if not TASK_RE.match(task_path.name):
-        fail(f"task path must be a TNNN task directory: {task_path}")
+        fail(f"task path must be a TNNNN task directory: {task_path}")
     if not EPIC_RE.match(task_path.parent.name):
         fail(f"task parent must be an E000N epic directory: {task_path.parent}")
     if not (task_path / "checklist.md").is_file():
@@ -306,11 +306,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         workspace = workspace_root()
         task_path = resolve_task_path(args.task_path, workspace)
         repo = resolve_repo(task_path, args.repo)
+        branch_override = args.branch
+        associations_file = workspace / ".pivan/task-id-associations.json"
+        if not branch_override and associations_file.is_file():
+            from task_ids import read_historical_paths
+            if task_path.relative_to(workspace).as_posix() in read_historical_paths(workspace).values():
+                kanban_path = task_path / "kanban.json"
+                metadata = json.loads(kanban_path.read_text()) if kanban_path.is_file() else {}
+                matches = [record.get("featureBranch") for record in metadata.get("repositories", []) if record.get("name") == repo]
+                if len(matches) == 1 and isinstance(matches[0], str) and matches[0].strip():
+                    branch_override = matches[0]
         fields = run_task_worktree(
             task_path=task_path,
             workspace=workspace,
             repo=repo,
-            branch=args.branch,
+            branch=branch_override,
             base=args.base,
         )
         branch = fields["branch"]

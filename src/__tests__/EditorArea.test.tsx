@@ -185,9 +185,9 @@ vi.mock("../components/KanbanBoardPane", async () => {
             onClick={() =>
               onRemoteCiRepair?.(
                 {
-                  id: "T713",
+                  id: "T0713",
                   slug: "editor-area-pi-session-launch-boundary-refactor",
-                  path: "/ws/epics/E0007-repohub-gui/T713-editor-area-pi-session-launch-boundary-refactor",
+                  path: "/ws/epics/E0007-repohub-gui/T0713-editor-area-pi-session-launch-boundary-refactor",
                   statusText: "🟡 In progress",
                   kanban: {
                     remoteCi: {
@@ -210,7 +210,7 @@ vi.mock("../components/KanbanBoardPane", async () => {
                           observedAt: "2026-07-24T09:00:00Z",
                           requestIds: ["other-request"],
                           epicId: "E0007",
-                          taskId: "T713",
+                          taskId: "T0713",
                           checks: [],
                         },
                         {
@@ -223,14 +223,14 @@ vi.mock("../components/KanbanBoardPane", async () => {
                             name: "repohub-gui",
                           },
                           workflow: { id: "ci", name: "CI", path: ".github/workflows/ci.yaml" },
-                          branch: "feature/t713",
+                          branch: "feature/t0713",
                           headSha: "selected-sha",
                           status: "completed",
                           conclusion: "failure",
                           observedAt: "2026-07-24T10:00:00Z",
                           requestIds: ["selected-request"],
                           epicId: "E0007",
-                          taskId: "T713",
+                          taskId: "T0713",
                           checks: [
                             {
                               name: "Lint / Format / TS Build",
@@ -248,9 +248,9 @@ vi.mock("../components/KanbanBoardPane", async () => {
                   requestId: "selected-request",
                   epicId: "E0007",
                   epicPath: "/ws/epics/E0007-repohub-gui",
-                  taskId: "T713",
+                  taskId: "T0713",
                   taskPath:
-                    "/ws/epics/E0007-repohub-gui/T713-editor-area-pi-session-launch-boundary-refactor",
+                    "/ws/epics/E0007-repohub-gui/T0713-editor-area-pi-session-launch-boundary-refactor",
                   repository: { label: "repohub-gui", owner: "example-org", name: "repohub-gui" },
                   kind: "feature",
                   workflow: { id: "ci", name: "CI", path: ".github/workflows/ci.yaml" },
@@ -264,7 +264,7 @@ vi.mock("../components/KanbanBoardPane", async () => {
                   lastObservation: {
                     runId: 101,
                     runUrl: "https://github.example/runs/selected",
-                    branch: "feature/t713",
+                    branch: "feature/t0713",
                     headSha: "selected-sha",
                     status: "completed",
                     conclusion: "failure",
@@ -1746,8 +1746,8 @@ describe("EditorArea component", () => {
     expect(mockOpenPiSession).toHaveBeenCalledWith(
       expect.objectContaining({
         showCockpit: true,
-        label: "Remote CI repair · T713",
-        sessionName: "Remote CI repair · T713",
+        label: "Remote CI repair · T0713",
+        sessionName: "Remote CI repair · T0713",
       }),
     );
     const prompt = mockOpenPiSession.mock.calls[0][0].initialPrompt;
@@ -1792,9 +1792,9 @@ describe("EditorArea component", () => {
       state.harness.piRpcSessionIdByCockpitId = { 1: "rpc-1" };
       state.sessions.byId = {
         1: {
-          taskPath: "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon",
+          taskPath: "/ws/epics/E0005-pivan/T0817-cockpit-general-optimization-toolbar-icon",
           cockpitTechSpecPath:
-            "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon/tech-spec.md",
+            "/ws/epics/E0005-pivan/T0817-cockpit-general-optimization-toolbar-icon/tech-spec.md",
           cockpitTechSpecContent: "# Tech spec",
         },
       };
@@ -1876,9 +1876,9 @@ describe("EditorArea component", () => {
       vi.mocked(findTaskForPath).mockReturnValue({
         epic: { id: "E0005", path: "/ws/epics/E0005-pivan" },
         task: {
-          id: "T817",
+          id: "T0817",
           slug: "cockpit-general-optimization-toolbar-icon",
-          path: "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon",
+          path: "/ws/epics/E0005-pivan/T0817-cockpit-general-optimization-toolbar-icon",
         },
       } as any);
       const store = createTestStore(makeCockpitOptimizationToolbarState({ railPanel }));
@@ -1897,7 +1897,7 @@ describe("EditorArea component", () => {
           sessionName: "Optimize from Cockpit",
           initialPrompt: expect.stringContaining("Cockpit wrench (General or Friction)"),
           shellContext: {
-            taskPath: "/ws/epics/E0005-pivan/T817-cockpit-general-optimization-toolbar-icon",
+            taskPath: "/ws/epics/E0005-pivan/T0817-cockpit-general-optimization-toolbar-icon",
             epicId: "E0005",
             epicPath: "/ws/epics/E0005-pivan",
           },

@@ -45,9 +45,9 @@ describe("harnessSelectors — populated state", () => {
         context: {
           runId: "workflow-1",
           epicId: "E0007",
-          taskId: "T190",
+          taskId: "T0190",
           taskSlug: "kanban-cockpit-status-context",
-          taskPath: "/ws/epics/E0007-repohub-gui/T190-kanban-cockpit-status-context",
+          taskPath: "/ws/epics/E0007-repohub-gui/T0190-kanban-cockpit-status-context",
         },
       }),
     );

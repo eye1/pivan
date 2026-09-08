@@ -32,7 +32,7 @@ describe("ciMonitor service wrappers", () => {
 
     const trackedPrTasks = [
       {
-        taskPath: "/ws/epics/E0007/T312-ci",
+        taskPath: "/ws/epics/E0007/T0312-ci",
         prRef: "https://github.com/acme/repo/pull/7",
         repoPath: "/ws/repos/repohub-gui",
       },

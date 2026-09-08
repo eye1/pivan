@@ -68,8 +68,8 @@ import receiptFixture from "../../tools/pivan-harness/tests/fixtures/task-create
 import { rememberAutomaticSessionName } from "../store/piSessionNaming";
 import { invalidatePiSessionMutation } from "../services/piRpcMutations";
 
-const TASK_PATH = "/ws/epics/E0001-test-epic/T001-test-task";
-const OTHER_TASK_PATH = "/ws/epics/E0001-test-epic/T002-other-task";
+const TASK_PATH = "/ws/epics/E0001-test-epic/T0001-test-task";
+const OTHER_TASK_PATH = "/ws/epics/E0001-test-epic/T0002-other-task";
 const WS = makeWorkspaceSummary({
   root: "/ws",
   epics: [
@@ -80,7 +80,7 @@ const WS = makeWorkspaceSummary({
       statusText: "In progress",
       tasks: [
         {
-          id: "T001",
+          id: "T0001",
           slug: "test-task",
           path: TASK_PATH,
           hasChecklist: true,
@@ -90,7 +90,7 @@ const WS = makeWorkspaceSummary({
           lock: null,
         },
         {
-          id: "T002",
+          id: "T0002",
           slug: "other-task",
           path: OTHER_TASK_PATH,
           hasChecklist: true,
@@ -161,7 +161,7 @@ describe("explicit task-created delivery", () => {
     const { store, savedName } = await namingSetup();
     const ui = store.getState().uiPrefs;
     await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
-    expect(savedName()).toBe("Create task · E0001/T002 · other-task");
+    expect(savedName()).toBe("Create task · E0001/T0002 · other-task");
     expect(store.getState().harness.piRpcSessionLabelByCockpitId[2]).toBe(savedName());
     expect(store.getState().harness.liveCockpitSessionId).toBeNull();
     expect(store.getState().uiPrefs).toEqual(ui);
@@ -252,8 +252,8 @@ describe("explicit task-created delivery", () => {
             sequence: 2,
             eventId: "b".repeat(40),
             commit: "b".repeat(40),
-            taskId: "T001",
-            taskPath: "epics/E0001-test-epic/T001-test-task",
+            taskId: "T0001",
+            taskPath: "epics/E0001-test-epic/T0001-test-task",
           },
         }),
       )
@@ -429,9 +429,9 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
             'cd "/ws" && pivan-harness create-task-stub "epics/E0001-test-epic" other-task --title "Other task" --json',
         }),
         resultContent: JSON.stringify({
-          attempts: [{ attempt: 1, commit: "a".repeat(40), result: "pushed", task_id: "T002" }],
+          attempts: [{ attempt: 1, commit: "a".repeat(40), result: "pushed", task_id: "T0002" }],
           base_sha: "b".repeat(40),
-          task_id: "T002",
+          task_id: "T0002",
           task_dir: OTHER_TASK_PATH,
           version: null,
           version_dir: OTHER_TASK_PATH,
@@ -481,7 +481,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
             'cd "/ws" && pivan-harness create-task-stub "epics/E0001-test-epic" other-task --title "Other task" --json',
         }),
         resultContent: JSON.stringify({
-          task_id: "T002",
+          task_id: "T0002",
           task_dir: OTHER_TASK_PATH,
           version: null,
           version_dir: OTHER_TASK_PATH,
@@ -510,9 +510,9 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     );
   });
 
-  it("loads the T615 created task artifacts from deterministic safe-prelude stub evidence", async () => {
-    const t615Path = "/ws/epics/E0007-repohub-gui/T615-current-webcontent-memory-bucket-rca-fix";
-    const t615Workspace = makeWorkspaceSummary({
+  it("loads the T0615 created task artifacts from deterministic safe-prelude stub evidence", async () => {
+    const t0615Path = "/ws/epics/E0007-repohub-gui/T0615-current-webcontent-memory-bucket-rca-fix";
+    const t0615Workspace = makeWorkspaceSummary({
       root: "/ws",
       epics: [
         {
@@ -522,9 +522,9 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
           statusText: "In progress",
           tasks: [
             {
-              id: "T615",
+              id: "T0615",
               slug: "current-webcontent-memory-bucket-rca-fix",
-              path: t615Path,
+              path: t0615Path,
               hasChecklist: true,
               statusText: "Not started",
               progressText: "0%",
@@ -536,10 +536,10 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       ],
     });
     const store = createTestStore();
-    store.dispatch(workspaceLoaded(t615Workspace));
-    mockScan.mockResolvedValue(t615Workspace);
+    store.dispatch(workspaceLoaded(t0615Workspace));
+    mockScan.mockResolvedValue(t0615Workspace);
     mockReadFile.mockImplementation((path: string) =>
-      Promise.resolve(`# T615 ${path.split("/").pop()}`),
+      Promise.resolve(`# T0615 ${path.split("/").pop()}`),
     );
     store.dispatch({ type: "sessions/sessionCreated", payload: 3 });
     store.dispatch({
@@ -562,16 +562,16 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         },
         resultContent: [
           "warning: leaving unrelated tracked paths unstaged while publishing task stub:",
-          " M epics/E0007-repohub-gui/T613-new-ai-session-dialog-epic-under-task-type/plan.md",
+          " M epics/E0007-repohub-gui/T0613-new-ai-session-dialog-epic-under-task-type/plan.md",
           JSON.stringify({
-            attempts: [{ attempt: 1, commit: "c".repeat(40), result: "pushed", task_id: "T615" }],
+            attempts: [{ attempt: 1, commit: "c".repeat(40), result: "pushed", task_id: "T0615" }],
             base_sha: "d".repeat(40),
             commit: "c".repeat(40),
             push_status: "pushed",
-            task_dir: t615Path,
-            task_id: "T615",
+            task_dir: t0615Path,
+            task_id: "T0615",
             version: null,
-            version_dir: t615Path,
+            version_dir: t0615Path,
           }),
         ].join("\n"),
         isError: false,
@@ -579,12 +579,12 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     );
 
     const state = store.getState() as RootState;
-    expect(state.sessions.byId[3]?.taskPath).toBe(t615Path);
-    expect(state.sessions.byId[3]?.cockpitChecklistContent).toBe("# T615 checklist.md");
-    expect(state.sessions.byId[3]?.cockpitTraceContent).toBe("# T615 trace.md");
-    expect(state.sessions.byId[3]?.cockpitFrictionContent).toBe("# T615 friction.md");
-    expect(state.sessions.byId[3]?.cockpitPlanContent).toBe("# T615 plan.md");
-    expect(state.sessions.byId[3]?.cockpitTechSpecContent).toBe("# T615 tech-spec.md");
+    expect(state.sessions.byId[3]?.taskPath).toBe(t0615Path);
+    expect(state.sessions.byId[3]?.cockpitChecklistContent).toBe("# T0615 checklist.md");
+    expect(state.sessions.byId[3]?.cockpitTraceContent).toBe("# T0615 trace.md");
+    expect(state.sessions.byId[3]?.cockpitFrictionContent).toBe("# T0615 friction.md");
+    expect(state.sessions.byId[3]?.cockpitPlanContent).toBe("# T0615 plan.md");
+    expect(state.sessions.byId[3]?.cockpitTechSpecContent).toBe("# T0615 tech-spec.md");
     expect(state.harness.sessionActivity[3]).toBeUndefined();
   });
 
@@ -633,7 +633,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
             'pivan-harness create-task-stub epics/E0001-test-epic other-task --title "Other task" --json',
         },
         resultContent: JSON.stringify({
-          task_id: "T002",
+          task_id: "T0002",
           task_dir: OTHER_TASK_PATH,
           version: null,
           version_dir: OTHER_TASK_PATH,
@@ -701,7 +701,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         rpcSessionId: "guided-create-task-20260710-150000Z",
         toolName: "bash",
         toolInput: { command: "printf task-shaped-output" },
-        resultContent: JSON.stringify({ task_id: "T002", task_dir: OTHER_TASK_PATH }),
+        resultContent: JSON.stringify({ task_id: "T0002", task_dir: OTHER_TASK_PATH }),
         isError: false,
       }),
     );
@@ -722,7 +722,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         context: {
           runId: "workflow-1",
           epicId: "E0001",
-          taskId: "T001",
+          taskId: "T0001",
           taskSlug: "test-task",
           taskPath: TASK_PATH,
         },
@@ -749,7 +749,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         context: {
           runId: "workflow-1",
           epicId: "E0001",
-          taskId: "T001",
+          taskId: "T0001",
           taskSlug: "test-task",
           taskPath: TASK_PATH,
         },

@@ -79,13 +79,13 @@ describe("kanbanBoard derivation", () => {
         path: "/ws/epics/E0007-repohub-gui",
         statusText: "🟡 In progress",
         tasks: [
-          makeTaskSummary({ id: "T001", slug: "creating-stub", taskCreationState: "creating" }),
-          makeTaskSummary({ id: "T002", slug: "ready-task", taskCreationState: "finalized" }),
+          makeTaskSummary({ id: "T0001", slug: "creating-stub", taskCreationState: "creating" }),
+          makeTaskSummary({ id: "T0002", slug: "ready-task", taskCreationState: "finalized" }),
         ],
       },
     ]);
 
-    expect(cards.map((card) => card.task.id)).toEqual(["T002"]);
+    expect(cards.map((card) => card.task.id)).toEqual(["T0002"]);
   });
 
   it("maps done and cancelled tasks to Done", () => {
@@ -191,7 +191,7 @@ describe("kanbanBoard derivation", () => {
                 runId: "workflow-1",
                 attempt: 1,
                 controller: "gui-kanban-one-click",
-                taskPath: "/ws/epics/E0007/T001",
+                taskPath: "/ws/epics/E0007/T0001",
                 version: null,
                 piSession: "kanban-task-workflow-1 cockpit:7",
                 piSessionName: null,
@@ -221,9 +221,9 @@ describe("kanbanBoard derivation", () => {
   it("derives cards with epic context and overlays", () => {
     const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
-        id: "T140",
+        id: "T0140",
         slug: "projection-board",
-        path: "/ws/epics/E0007/T140",
+        path: "/ws/epics/E0007/T0140",
         statusText: "🟡 In progress — blocked by test",
         progressPercent: 70,
         lock: { owner: "agent", started: "2026-06-03T00:00:00Z" },
@@ -387,17 +387,17 @@ describe("kanbanBoard derivation", () => {
       makeEpicSummary({
         tasks: [
           makeTaskSummary({
-            id: "T470",
+            id: "T0470",
             lock: { owner: "Kanban Agent", started: "2026-07-02T10:57:00Z" },
             createdBy: "Other Agent",
           }),
           makeTaskSummary({
-            id: "T471",
+            id: "T0471",
             lock: null,
             createdBy: "  kanban agent  ",
           }),
           makeTaskSummary({
-            id: "T472",
+            id: "T0472",
             lock: { owner: "Other Agent", started: "2026-07-02T10:58:00Z" },
             createdBy: "Another Agent",
           }),
@@ -415,10 +415,10 @@ describe("kanbanBoard derivation", () => {
     const [oneDayCard, recentCard, oldCard, undatedCard] = deriveKanbanCards([
       makeEpicSummary({
         tasks: [
-          makeTaskSummary({ id: "T000", createdDate: "2026-07-15T12:00:00Z" }),
-          makeTaskSummary({ id: "T001", createdDate: "2026-07-14" }),
-          makeTaskSummary({ id: "T002", createdDate: "2026-07-01" }),
-          makeTaskSummary({ id: "T003", createdDate: null }),
+          makeTaskSummary({ id: "T0000", createdDate: "2026-07-15T12:00:00Z" }),
+          makeTaskSummary({ id: "T0001", createdDate: "2026-07-14" }),
+          makeTaskSummary({ id: "T0002", createdDate: "2026-07-01" }),
+          makeTaskSummary({ id: "T0003", createdDate: null }),
         ],
       }),
     ]);
@@ -437,21 +437,21 @@ describe("kanbanBoard derivation", () => {
     const cards = deriveKanbanCards([
       makeEpicSummary({
         tasks: [
-          makeTaskSummary({ id: "T001", createdDate: "2026-07-14T12:00:00Z" }),
-          makeTaskSummary({ id: "T002", createdDate: null }),
-          makeTaskSummary({ id: "T003", createdDate: "2026-07-16" }),
-          makeTaskSummary({ id: "T004", createdDate: "not-a-date" }),
-          makeTaskSummary({ id: "T005", createdDate: "2026-07-16T00:00:00Z" }),
+          makeTaskSummary({ id: "T0001", createdDate: "2026-07-14T12:00:00Z" }),
+          makeTaskSummary({ id: "T0002", createdDate: null }),
+          makeTaskSummary({ id: "T0003", createdDate: "2026-07-16" }),
+          makeTaskSummary({ id: "T0004", createdDate: "not-a-date" }),
+          makeTaskSummary({ id: "T0005", createdDate: "2026-07-16T00:00:00Z" }),
         ],
       }),
     ]);
 
     expect(groupKanbanCardsByLane(cards).coding.map((card) => card.task.id)).toEqual([
-      "T003",
-      "T005",
-      "T001",
-      "T002",
-      "T004",
+      "T0003",
+      "T0005",
+      "T0001",
+      "T0002",
+      "T0004",
     ]);
   });
 
@@ -463,16 +463,16 @@ describe("kanbanBoard derivation", () => {
         path: "/ws/epics/E0007-repohub-gui",
         statusText: "🟡 In progress",
         tasks: [
-          makeTaskSummary({ id: "T001", progressPercent: 50, createdDate: "2026-07-14" }),
-          makeTaskSummary({ id: "T002", progressPercent: 70, createdDate: "2026-07-13" }),
-          makeTaskSummary({ id: "T003", progressPercent: 50, createdDate: "2026-07-16" }),
-          makeTaskSummary({ id: "T004", progressPercent: 70, createdDate: "2026-07-15" }),
+          makeTaskSummary({ id: "T0001", progressPercent: 50, createdDate: "2026-07-14" }),
+          makeTaskSummary({ id: "T0002", progressPercent: 70, createdDate: "2026-07-13" }),
+          makeTaskSummary({ id: "T0003", progressPercent: 50, createdDate: "2026-07-16" }),
+          makeTaskSummary({ id: "T0004", progressPercent: 70, createdDate: "2026-07-15" }),
         ],
       },
     ]);
     const grouped = groupKanbanCardsByLane(cards);
-    expect(grouped.coding.map((card) => card.task.id)).toEqual(["T003", "T001"]);
-    expect(grouped.qa.map((card) => card.task.id)).toEqual(["T004", "T002"]);
+    expect(grouped.coding.map((card) => card.task.id)).toEqual(["T0003", "T0001"]);
+    expect(grouped.qa.map((card) => card.task.id)).toEqual(["T0004", "T0002"]);
     expect(grouped.intake).toHaveLength(0);
     expect(grouped.done).toHaveLength(0);
   });

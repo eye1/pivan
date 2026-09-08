@@ -12,6 +12,8 @@ export type WorkspaceSummary = {
   epics: EpicSummary[];
   repos: RepoSummary[];
   currentUser?: WorkspaceCurrentUser | null;
+  /** Explicit migration evidence aliases; never canonical task selectors. */
+  historicalTaskPaths?: Record<string, string>;
 };
 
 type WorkspaceMarkerStatus = {

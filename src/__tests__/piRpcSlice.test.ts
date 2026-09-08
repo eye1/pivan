@@ -774,7 +774,7 @@ describe("piRpcSlice — user input and activity clear", () => {
 
   it("initialPromptSent captures the exact Kanban dispatcher prompt in activity", () => {
     let state = withSession({ s1: emptySession() });
-    const text = "You are the single Pivan Kanban task-run session.\n\nTask: T175";
+    const text = "You are the single Pivan Kanban task-run session.\n\nTask: T0175";
     state = reduce(
       state,
       initialPromptSent({
@@ -884,7 +884,7 @@ describe("piRpcSlice — user input and activity clear", () => {
       activityLoaded({
         sessionId: "s1",
         entries: [
-          { type: "user-input", text: "summarize T784", ts: 900 },
+          { type: "user-input", text: "summarize T0784", ts: 900 },
           {
             type: "compact",
             id: "text:1000",
@@ -895,7 +895,7 @@ describe("piRpcSlice — user input and activity clear", () => {
             hydrateRef: {
               sessionPath: "/tmp/pi-session.jsonl",
               lineNumber: 42,
-              messageId: "msg-t784-handoff",
+              messageId: "msg-t0784-handoff",
               blockIndex: 0,
             },
           },
@@ -909,7 +909,7 @@ describe("piRpcSlice — user input and activity clear", () => {
         sessionId: "s1",
         text: terminalHandoff,
         appendIfMissing: true,
-        messageId: "msg-t784-handoff",
+        messageId: "msg-t0784-handoff",
       }),
     );
 

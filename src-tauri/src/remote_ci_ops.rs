@@ -475,14 +475,14 @@ mod tests {
     }
 
     fn transient_error() -> String {
-        "Error: refusing to overwrite concurrently changed kanban.json: /workspace/epics/E0007-repohub-gui/T784-default-installer-signing-identity/kanban.json".to_string()
+        "Error: refusing to overwrite concurrently changed kanban.json: /workspace/epics/E0007-repohub-gui/T0784-default-installer-signing-identity/kanban.json".to_string()
     }
 
     #[test]
     fn exact_concurrent_kanban_overwrite_classifier_is_narrow() {
         for accepted in [
-            "refusing to overwrite concurrently changed kanban.json: /workspace/epics/E0007-repohub-gui/T784-default-installer-signing-identity/kanban.json",
-            "Error: refusing to overwrite concurrently changed kanban.json: /workspace/epics/E0007-repohub-gui/T784-default-installer-signing-identity/kanban.json",
+            "refusing to overwrite concurrently changed kanban.json: /workspace/epics/E0007-repohub-gui/T0784-default-installer-signing-identity/kanban.json",
+            "Error: refusing to overwrite concurrently changed kanban.json: /workspace/epics/E0007-repohub-gui/T0784-default-installer-signing-identity/kanban.json",
             "refusing to overwrite concurrently changed kanban.json: kanban.json",
         ] {
             assert!(

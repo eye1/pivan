@@ -24,7 +24,7 @@ class TestCiPathClassifier(unittest.TestCase):
 
     def test_release_notes_only_runs_fragment_validation_without_heavy_jobs(self):
         self.assert_jobs(
-            ["release-notes/unreleased/T612-no-cost-ci-speed-alternatives.md"],
+            ["release-notes/unreleased/T0612-no-cost-ci-speed-alternatives.md"],
             full=False,
             docs=True,
             release_notes=True,
@@ -85,7 +85,7 @@ class TestCiPathClassifier(unittest.TestCase):
         )
 
     def test_explicit_fail_closed_preserves_release_note_flag(self):
-        result = fail_closed(["release-notes/unreleased/T612.md"], "Diff failed; fail closed.")
+        result = fail_closed(["release-notes/unreleased/T0612.md"], "Diff failed; fail closed.")
         self.assertTrue(result.full_ci)
         self.assertTrue(result.node_ci)
         self.assertTrue(result.rust_ci)

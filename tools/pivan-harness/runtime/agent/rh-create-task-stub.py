@@ -97,7 +97,7 @@ def is_reservation_lock_path(path: str) -> bool:
 def is_target_task_path(path: str, epic_rel: str, slug: str) -> bool:
     """Return whether an untracked path is the new target task path or under it.
 
-    The target task folder is ``epics/<epic>/TNNN-<slug>``; ``NNN`` is reserved by
+    The target task folder is ``epics/<epic>/TNNNN-<slug>``; ``NNN`` is reserved by
     ``rh-reserve-task-id.py``. Untracked files there would be staged by the stub
     commit (``git add rel(task_dir)``) and removed by retry cleanup
     (``cleanup_helper_changes`` rmtree's ``task_dir``), so they must stay hard
@@ -107,7 +107,7 @@ def is_target_task_path(path: str, epic_rel: str, slug: str) -> bool:
     if not path.startswith(prefix):
         return False
     rest = path[len(prefix):]
-    return bool(re.match(rf"^T\d{{3,}}-{re.escape(slug)}(?:/.*)?$", rest))
+    return bool(re.match(rf"^T(?!0000)[0-9]{{4}}-{re.escape(slug)}(?:/.*)?$", rest))
 
 
 def status_paths(line: str) -> list[str]:
@@ -566,7 +566,7 @@ def notify_task_created(result: dict[str, Any]) -> None:
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create and publish a minimal Pivan task stub to origin/main")
     parser.add_argument("epic_path", help="Path to an E000N-* epic directory under epics/")
-    parser.add_argument("slug", help="Task slug to append after the reserved TNNN")
+    parser.add_argument("slug", help="Task slug to append after the reserved TNNNN")
     parser.add_argument("--title", required=True, help="Human-readable task title")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
     parser.add_argument("--max-retries", type=int, default=3, help="Maximum publish attempts after remote movement")

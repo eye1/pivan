@@ -107,6 +107,8 @@ def validate(
     def non_empty_string(value: Any, path: str) -> None:
         if not isinstance(value, str) or not value.strip():
             raise ValidationError(f"{path} must be a non-empty string")
+        if path.endswith(".taskId") and not re.fullmatch(r"T(?!0000)[0-9]{4}", value):
+            raise ValidationError(f"{path}: task ID migration required; use T0001–T9999")
 
     def nullable_non_negative_int(value: Any, path: str) -> None:
         if value is not None and (
@@ -465,7 +467,7 @@ def is_scratch_kanban_path(path: Path) -> bool:
     for index, part in enumerate(parts):
         if part not in {"tmp", "smoke-workspace"}:
             continue
-        if any(re.fullmatch(r"T\d{3,4}(?:-.+)?", ancestor) for ancestor in parts[:index]):
+        if any(re.fullmatch(r"T(?!0000)[0-9]{4}(?:-.+)?", ancestor) for ancestor in parts[:index]):
             return True
     return False
 
@@ -508,7 +510,7 @@ def task_dir_for_kanban(path: Path) -> Path | None:
     if path.name != "kanban.json":
         return None
     task_dir = path.parent
-    if not re.match(r"^T\d{3,4}-", task_dir.name):
+    if not re.match(r"^T(?!0000)[0-9]{4}-", task_dir.name):
         return None
     if not re.match(r"^E\d{4}-", task_dir.parent.name):
         return None

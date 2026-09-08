@@ -27,7 +27,7 @@ export function makeProjectFileTab(overrides: Partial<OpenTab> = {}): OpenTab {
 export function makeTaskArtifactTab(overrides: Partial<OpenTab> = {}): OpenTab {
   return {
     id: "task-artifact:checklist",
-    path: "/ws/epics/E0007/T048/checklist.md",
+    path: "/ws/epics/E0007/T0048/checklist.md",
     name: "checklist.md",
     content: "",
     savedContent: "",

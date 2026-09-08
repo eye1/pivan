@@ -5,7 +5,7 @@ Usage:
     pivan-harness reserve-task-id <epic-path> <slug> [--json]
 
 The script validates existing task IDs, takes an epic-scoped file lock, selects the
-next TNNN from filesystem folders and INDEX.md rows, and creates the task folder
+next TNNNN from filesystem folders and INDEX.md rows, and creates the task folder
 before returning. Later plan/checklist/trace writes at the task root remain the
 responsibility of the caller.
 """
@@ -22,10 +22,11 @@ import shutil
 import sys
 from pathlib import Path
 
+from task_ids import TASK_DIR_RE, validate_epic_ids
+
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 LOCK_ROOT = WORKSPACE / "tmp" / "task-id-reservation-locks"
-TASK_DIR_RE = re.compile(r"^(T\d{3,})-(.+)$")
-INDEX_ROW_RE = re.compile(r"^\|\s*(T\d{3,})\s*\|")
+INDEX_ROW_RE = re.compile(r"^\|\s*(T(?!0000)[0-9]{4})\s*\|")
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 
 
@@ -107,6 +108,10 @@ def format_duplicate_error(
 
 
 def validate_unique_task_ids(epic_dir: Path) -> None:
+    try:
+        validate_epic_ids(epic_dir)
+    except ValueError as exc:
+        raise ReservationError(str(exc)) from exc
     folder_duplicates, index_duplicates = duplicate_task_ids(epic_dir)
     if folder_duplicates or index_duplicates:
         raise ReservationError(format_duplicate_error(epic_dir, folder_duplicates, index_duplicates))
@@ -119,11 +124,12 @@ def existing_task_ids(epic_dir: Path) -> set[str]:
 
 
 def next_task_id(epic_dir: Path) -> str:
+    validate_unique_task_ids(epic_dir)
     ids = existing_task_ids(epic_dir)
-    if not ids:
-        return "T001"
-    next_number = max(_task_number(task_id) for task_id in ids) + 1
-    return f"T{next_number:03d}"
+    next_number = max((_task_number(task_id) for task_id in ids), default=0) + 1
+    if next_number > 9999:
+        raise ReservationError("Task ID namespace exhausted: T9999 is the final ID; no task was created")
+    return f"T{next_number:04d}"
 
 
 def lock_path_for(epic_dir: Path) -> Path:
@@ -162,7 +168,7 @@ def reserve(epic_path: Path, slug: str) -> dict[str, str]:
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Atomically reserve the next Pivan task ID")
     parser.add_argument("epic_path", help="Path to an E000N-* epic directory")
-    parser.add_argument("slug", help="Task slug to append after the reserved TNNN")
+    parser.add_argument("slug", help="Task slug to append after the reserved TNNNN")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
     return parser.parse_args(argv)
 

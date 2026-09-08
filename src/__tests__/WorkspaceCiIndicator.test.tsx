@@ -241,7 +241,7 @@ describe("WorkspaceCiIndicator", () => {
         record={localRecord({
           error: [
             "Harness validation exited with 1: ✅ INDEX.md audit clean",
-            "ERROR: epics/E0005-pivan/T123/kanban.json: Expecting ',' delimiter",
+            "ERROR: epics/E0005-pivan/T0123/kanban.json: Expecting ',' delimiter",
           ].join("\n"),
         })}
         onRequestRepairSession={vi.fn()}
@@ -256,7 +256,7 @@ describe("WorkspaceCiIndicator", () => {
     fireEvent.mouseEnter(button);
     const diagnosticDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(diagnosticDetails?.textContent).toContain(
-      "Diagnostic: ERROR: epics/E0005-pivan/T123/kanban.json: Expecting ',' delimiter",
+      "Diagnostic: ERROR: epics/E0005-pivan/T0123/kanban.json: Expecting ',' delimiter",
     );
     expect(diagnosticDetails?.textContent).not.toContain("Diagnostic: Harness validation exited");
   });
@@ -266,7 +266,7 @@ describe("WorkspaceCiIndicator", () => {
       <WorkspaceCiIndicator
         record={localRecord({
           error:
-            "WARN: /workspace/epics/E0007/T583/kanban.json: active-task-lock-warning: owner=tester lane=Implementation substate=Running",
+            "WARN: /workspace/epics/E0007/T0583/kanban.json: active-task-lock-warning: owner=tester lane=Implementation substate=Running",
         })}
         onRequestRepairSession={vi.fn()}
       />,

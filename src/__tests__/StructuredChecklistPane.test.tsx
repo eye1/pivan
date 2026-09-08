@@ -36,7 +36,7 @@ function makeItem(
 
 function makeDocument(overrides: Partial<ParsedChecklistDocument> = {}): ParsedChecklistDocument {
   return {
-    intro: "## T048\n\nTest coverage task.",
+    intro: "## T0048\n\nTest coverage task.",
     sections: [],
     whatsLeft: [],
     phases: [],

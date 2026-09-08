@@ -113,7 +113,7 @@ describe("parseChecklistDocument", () => {
 
 ### Phase 1 — investigation + seam confirmation
 
-- [x] Read both T001 artifacts fully before editing anything
+- [x] Read both T0001 artifacts fully before editing anything
 - [x] Inspect existing flag/mode usage in every target repo
 - [ ] Verify the km-user TOTP secret dependency/risk early
 
@@ -125,7 +125,7 @@ describe("parseChecklistDocument", () => {
 
 ### Phase 7 — operator review + follow-up fixes
 
-- [ ] Present the implementation summary and deviations from T001
+- [ ] Present the implementation summary and deviations from T0001
 - [ ] Collect operator feedback
 - [ ] Apply final fixes if needed
 `);

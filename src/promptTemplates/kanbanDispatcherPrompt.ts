@@ -36,7 +36,7 @@ function buildDispatcherPromptContext({
   const sourceSetupCommand = `pivan-harness task-source-setup ${task.path}`;
   const prHelperCommand = `pivan-harness task-pr --repo <source-worktree> --task ${task.path} --title "<task title>" --body-file <pr-body.md>`;
   const smokeAssetHelperCommand =
-    'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>';
+    'scripts/pr_smoke_assets.sh --task <TNNNN> --label "<scenario>" --screenshot <path>';
   const terminalVerifierCommand =
     "pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <file>]";
   const executionNotesBlock = [
@@ -107,7 +107,7 @@ export function renderSingleCardDispatcherPrompt({
   const sourceSetupCommand = `pivan-harness task-source-setup ${task.path}`;
   const prHelperCommand = `pivan-harness task-pr --repo <source-worktree> --task ${task.path} --title "<task title>" --body-file <pr-body.md>`;
   const smokeAssetHelperCommand =
-    'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>';
+    'scripts/pr_smoke_assets.sh --task <TNNNN> --label "<scenario>" --screenshot <path>';
   const terminalVerifierCommand =
     "pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <file>]";
 

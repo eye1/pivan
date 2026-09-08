@@ -20,6 +20,7 @@ mod session_id_ops;
 pub mod single_instance;
 mod state_log;
 mod task_created;
+mod task_identity;
 mod task_metadata;
 mod webview_origin;
 mod workspace_ops;
@@ -141,6 +142,7 @@ struct WorkspaceSummary {
     epics: Vec<EpicSummary>,
     repos: Vec<RepoSummary>,
     current_user: WorkspaceCurrentUser,
+    historical_task_paths: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -1738,6 +1740,10 @@ mod tests {
     #[test]
     fn pi_rpc_start_session_registers_rpc_session_and_sends_initial_prompt() {
         let _env = env_guard();
+        let _runtime = EnvVarGuard::set(
+            "PIVAN_HARNESS_RUNTIME_ROOT",
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/runtime"),
+        );
         let dir = tempfile::tempdir().unwrap();
         let _home = HomeGuard::set(dir.path());
         let bin_dir = dir.path().join("bin");
@@ -1831,6 +1837,10 @@ mod tests {
     #[test]
     fn pi_rpc_start_session_surfaces_initial_prompt_send_failure() {
         let _env = env_guard();
+        let _runtime = EnvVarGuard::set(
+            "PIVAN_HARNESS_RUNTIME_ROOT",
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/runtime"),
+        );
         let dir = tempfile::tempdir().unwrap();
         let _home = HomeGuard::set(dir.path());
         let bin_dir = dir.path().join("bin");

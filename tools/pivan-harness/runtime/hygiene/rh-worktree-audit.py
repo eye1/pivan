@@ -21,6 +21,8 @@ from typing import Any
 
 RUNTIME_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RUNTIME_ROOT))
+sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
+from task_ids import canonical_evidence_ids
 from repository_paths import repository_path  # noqa: E402
 from worktree_paths import canonical_root, worktree_path  # noqa: E402
 
@@ -28,7 +30,7 @@ SCRIPT_WORKSPACE = Path(__file__).resolve().parents[2]
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", str(SCRIPT_WORKSPACE))).resolve()
 APP_WORKTREES_ROOT = canonical_root()
 LEGACY_WORKTREES_ROOT = WORKSPACE / "repos" / "_worktrees"
-TASK_ID_RE = re.compile(r"\bT\d{3}\b", re.IGNORECASE)
+TASK_ID_RE = re.compile(r"\bT[0-9]{3,4}\b", re.IGNORECASE)
 ACTIVE_STATUSES = ("🟡 In progress", "🟡 Not started", "🔵 Proposed", "🔴 Blocked")
 TERMINAL_STATUSES = ("✅ Done", "❌ Cancelled")
 
@@ -314,7 +316,7 @@ def task_references(path: Path, branch: str | None) -> list[TaskReference]:
     epic_root = WORKSPACE / "epics"
     if not epic_root.exists():
         return refs
-    for task_id in sorted(ids):
+    for task_id in sorted(canonical_evidence_ids(WORKSPACE, ids)):
         for task_dir in epic_root.glob(f"E*-*/{task_id}-*/"):
             checklists = sorted(task_dir.glob("v*/checklist.md"))
             checklist = checklists[-1] if checklists else None

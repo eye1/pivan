@@ -128,10 +128,11 @@ SECRET_PATTERNS = [
 ]
 REDACT_REPLACEMENT = "[redacted]"
 
-TASK_RE = re.compile(r"\bT\d{3}\b", re.IGNORECASE)
-# Prefer the "Task: TNNN <slug>" prompt form, then hyphenated "TNNN-slug".
-TASK_PROMPT_RE = re.compile(r"\bTask:\s*(T\d{3})\s+([a-z0-9][a-z0-9-]+)", re.IGNORECASE)
-TASK_HYPHEN_RE = re.compile(r"\b(T\d{3})-([a-z0-9][a-z0-9-]+)", re.IGNORECASE)
+# Immutable transcript diagnostics may retain historical identifiers.
+TASK_RE = re.compile(r"\bT[0-9]{3,4}\b", re.IGNORECASE)
+# Prefer the "Task: TNNNN <slug>" prompt form, then hyphenated "TNNNN-slug".
+TASK_PROMPT_RE = re.compile(r"\bTask:\s*(T[0-9]{3,4})\s+([a-z0-9][a-z0-9-]+)", re.IGNORECASE)
+TASK_HYPHEN_RE = re.compile(r"\b(T[0-9]{3,4})-([a-z0-9][a-z0-9-]+)", re.IGNORECASE)
 EPIC_RE = re.compile(r"\bE\d{4}\b", re.IGNORECASE)
 EPIC_PATH_RE = re.compile(r"epics/(E\d{4})-[a-z0-9-]+", re.IGNORECASE)
 
@@ -454,7 +455,7 @@ class FrictionFileSummary:
 FRICTION_HEADING_RE = re.compile(r"^###\s+(.+?)(?:\s+[—-]\s+(.+))?\s*$")
 FRICTION_FIELD_RE = re.compile(r"^-\s*(Scope|Category|Finding|Evidence|Routed to):\s*(.*)\s*$", re.IGNORECASE)
 FRICTION_PATH_RE = re.compile(
-    r"epics/(?P<epic>E\d{4})-[^/]+/(?P<task>T\d{3})-(?P<slug>[^/]+)/friction\.md$",
+    r"epics/(?P<epic>E\d{4})-[^/]+/(?P<task>T(?!0000)[0-9]{4})-(?P<slug>[^/]+)/friction\.md$",
     re.IGNORECASE,
 )
 

@@ -84,7 +84,7 @@ function setup() {
     }),
   );
   function loadFriction(cockpitSessionId: number, label: string) {
-    const taskPath = `/ws/epics/E0005-pivan/T877-${label}`;
+    const taskPath = `/ws/epics/E0005-pivan/T0877-${label}`;
     store.dispatch(taskRemembered({ sessionId: cockpitSessionId, taskPath }));
     store.dispatch(
       cockpitContentLoaded({
@@ -144,7 +144,7 @@ describe("Cockpit optimization source reference handoff", () => {
       expect(prompt).not.toContain("source-old");
       expect(prompt).not.toContain("other finding");
       expect(prompt).not.toContain("destination finding");
-      expect(prompt).not.toContain("T877-destination");
+      expect(prompt).not.toContain("T0877-destination");
       expect(prompt).toContain(`Raw Pi session file: ${sourcePath}`);
       expect(prompt).toContain("Turns: 81");
       expect(prompt).toContain("Activity entries considered: 3");

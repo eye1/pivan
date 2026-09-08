@@ -16,6 +16,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from task_ids import validate_epic_ids
+
 ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 EPICS = ROOT / "epics"
 
@@ -25,8 +27,8 @@ TASK_TABLE_HEADER_RE = re.compile(
     r"^\|\s*#\s*\|\s*(?:Slug|Task)\s*\|\s*(?:(?:Checklist|Versions)\s*\|\s*)?Progress\s*\|\s*Status\s*\|\s*$"
 )
 TASK_TABLE_SEPARATOR_RE = re.compile(r"^\|\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*){3,4}\|\s*$")
-TASK_DIR_RE = re.compile(r"^(T\d{3,4})-")
-TASK_ROW_RE = re.compile(r"^\|\s*(T\d{3,4})\s*\|")
+TASK_DIR_RE = re.compile(r"^(T(?!0000)[0-9]{4})-")
+TASK_ROW_RE = re.compile(r"^\|\s*(T(?!0000)[0-9]{4})\s*\|")
 STATUS_EMOJIS = "✅🟡🔴🔵⛔❌📋❓"
 
 
@@ -167,6 +169,10 @@ def split_table_cells(line: str) -> list[str]:
 
 
 def parse_index_rows(index_path: Path) -> tuple[list[str], int, int, dict[str, IndexRow], list[Issue]]:
+    try:
+        validate_epic_ids(index_path.parent)
+    except ValueError as exc:
+        raise AuditError(str(exc)) from exc
     lines = index_path.read_text().splitlines()
     header_idx, table_end = find_task_table_bounds(lines, index_path)
     rows: dict[str, IndexRow] = {}

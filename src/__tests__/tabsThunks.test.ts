@@ -79,7 +79,7 @@ describe("tabsThunks — openFile", () => {
     const store = createStore();
     store.dispatch(workspaceLoaded(WS));
     const path =
-      "/Users/example/Library/Application Support/com.pivan.app/worktrees/repohub-gui/t755/src/App.tsx";
+      "/Users/example/Library/Application Support/com.pivan.app/worktrees/repohub-gui/t0755/src/App.tsx";
 
     await store.dispatch(openFile({ path, source: "task-cockpit" }));
 

@@ -1,4 +1,5 @@
 import type { OpenTab } from "../types";
+import { isTaskDirectoryCandidate } from "../lib/taskIdentity";
 
 export type FileWatchEventKind = "file-changed" | "directory-changed";
 
@@ -49,7 +50,7 @@ function isTaskArtifact(relative: string, filenames: Set<string>): boolean {
     parts.length === 4 &&
     parts[0] === "epics" &&
     /^E\d{4}-/.test(parts[1]) &&
-    /^T\d{3}-/.test(parts[2]) &&
+    isTaskDirectoryCandidate(parts[2]) &&
     filenames.has(parts[3])
   );
 }
@@ -60,7 +61,7 @@ const LOCAL_HARNESS_CHECK_TASK_FILES = new Set(["checklist.md"]);
 function isWorkspaceSummaryPath(path: string, root: string | null | undefined): boolean {
   const relative = relativeWorkspacePath(path, root);
   if (!relative) return false;
-  if (relative === "README.md") return true;
+  if (relative === "README.md" || relative === ".pivan/task-id-associations.json") return true;
   if (/^epics\/E\d{4}-[^/]+\/(INDEX\.md|epic\.md)$/.test(relative)) return true;
   return isTaskArtifact(relative, SUMMARY_RELEVANT_TASK_FILES);
 }
@@ -96,7 +97,7 @@ function isSummaryRelevantEpicDirectory(path: string, root: string | null | unde
     parts.length === 3 &&
     parts[0] === "epics" &&
     /^E\d{4}-/.test(parts[1]) &&
-    /^T\d{3}-/.test(parts[2])
+    isTaskDirectoryCandidate(parts[2])
   ) {
     return true;
   }
@@ -106,7 +107,16 @@ function isSummaryRelevantEpicDirectory(path: string, root: string | null | unde
 function isLocalHarnessCheckPath(path: string, root: string | null | undefined): boolean {
   const relative = relativeWorkspacePath(path, root);
   if (!relative || relative.startsWith("repos/") || relative.startsWith("tmp/")) return false;
-  if (["AGENTS.md", "CLAUDE.md", "README.md", "SETUP.md"].includes(relative)) return true;
+  if (
+    [
+      "AGENTS.md",
+      "CLAUDE.md",
+      "README.md",
+      "SETUP.md",
+      ".pivan/task-id-associations.json",
+    ].includes(relative)
+  )
+    return true;
   if (/^epics\/E\d{4}-[^/]+\/(INDEX\.md|epic\.md)$/.test(relative)) return true;
   if (isTaskArtifact(relative, LOCAL_HARNESS_CHECK_TASK_FILES)) return true;
   return relative.startsWith(".agents/") || relative.startsWith(".github/workflows/");

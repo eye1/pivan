@@ -36,7 +36,7 @@ function makeSessionFile(path: string, editCount: number): CockpitSessionFile {
 
 function renderDiffTab(overrides: Partial<Parameters<typeof TaskCockpitDiffTab>[0]> = {}) {
   const defaultFiles = [makeSessionFile("/ws/repos/pivan/src/App.tsx", 2)];
-  const harnessFile = makeSessionFile("/ws/epics/E0005/T818/checklist.md", 2);
+  const harnessFile = makeSessionFile("/ws/epics/E0005/T0818/checklist.md", 2);
 
   const props: Parameters<typeof TaskCockpitDiffTab>[0] = {
     files: defaultFiles,
