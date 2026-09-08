@@ -2,7 +2,7 @@
 
 Pivan owns and distributes the operational harness implementation. Workspaces own task/epic state, `.agents/`, root policy, and repo catalogs; they do not carry a `scripts/` implementation tree.
 
-Task IDs use the strict **T0001–T9999** contract. See [four-digit identity and offline migration](task-id-migration.md) for compatibility, historical evidence, `migrate-task-ids`, recovery and coordinated cutover.
+Task IDs use the strict **T0001–T9999** contract. See [four-digit identity](task-id-migration.md) for compatibility and retained evidence. The existing workspace conversion is a task-owned one-time operation, not a packaged CLI command.
 
 ## Installed command
 
