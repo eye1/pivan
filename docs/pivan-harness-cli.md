@@ -4,7 +4,7 @@ Pivan owns and distributes the operational harness implementation. Workspaces ow
 
 ## Installed command
 
-`pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/usr/local/share/pivan-harness/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths.
+`pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/Library/Pivan/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths.
 
 Examples:
 
@@ -48,7 +48,7 @@ no pip cache. Network access to PyPI is required only when repair is needed.
 No packages are installed into system Python, Homebrew's base or the user site.
 
 The stable Python wrapper selects a unique generation under
-`/usr/local/share/pivan-harness/python/environments/`. Repair verifies Python,
+`/Library/Pivan/python/environments/`. Repair verifies Python,
 venv isolation, pinned distributions and actual `-m pytest --version` before an
 atomic wrapper replacement. Generations are never relocated. Failed staging
 preserves the previous entrypoint; interrupted orphan generations are never
@@ -75,11 +75,42 @@ through a later released installer upgrade/repair, not an app-only rebuild.
 - `tools/pivan-harness/cli.py` — standard-library dispatcher and diagnostics.
 - `tools/pivan-harness/runtime/` — installed Python/Bash implementation, including canonical `worktree_paths.py` root/segment resolution.
 - `tools/pivan-harness/tests/` — portable pytest suite and fixtures.
-- `/usr/local/share/pivan-harness/` — installer-owned runtime copy.
-- `/usr/local/share/pivan-harness/python/bin/python3` — Pivan-managed harness Python 3.12 entrypoint written by installer prerequisite repair.
+- `/Library/Pivan/harness/` — installer-owned CLI/runtime copy.
+- `/Library/Pivan/python/bin/python3` — Pivan-managed harness Python 3.12 entrypoint written by installer prerequisite repair.
+- `/Library/Pivan/prerequisites/` — packaged setup helper, path guard and pinned requirements.
 - `/usr/local/bin/pivan-harness` — collision-checked Pivan-managed launcher.
 
-The unified installer refuses to replace a non-Pivan launcher. Upgrade replaces only a launcher carrying the Pivan ownership marker. Rollback is performed by reinstalling a compatible earlier Pivan PKG; `doctor` exposes the installed app/runtime version pairing.
+The unified installer refuses to replace a non-Pivan launcher. Upgrade replaces only a launcher carrying the Pivan ownership marker. The `/usr/local/bin` launcher is a user convenience, not a trusted privileged installer input; hooks execute only their own package-archive helpers.
+
+### Migration from 0.1.33 and earlier
+
+The new layout does not depend on `/usr/local/share` ownership or permissions.
+Both PKGs validate the new root and existing payload destinations **before payload
+extraction**, rejecting symlinks, unexpected owners, writable contents and allow
+ACLs on ancestors instead of recursively chowning/chmodding existing trees. The
+privileged ancestor chain must be root-owned and non-writable by other users.
+A rejected destination names its exact path/reason and needs explicit administrator
+review; do not change shared Homebrew directories to satisfy this check.
+
+Migration provisions a fresh venv at its final `/Library/Pivan` generation path.
+Legacy `/usr/local/share/pivan-harness` and `pivan-prerequisites` contents are never
+executed, copied, moved, or deleted by the new hooks, including broken links and
+Python-only shims. They remain unreferenced for explicit later administrator
+cleanup. No compatibility shim is installed through the unsafe shared ancestor.
+
+Upgrade app, launcher and runtime together with a **new unified installer**.
+The support prerequisite PKG repairs only the new runtime: it does not retrofit
+older apps or launchers that still select the legacy path. App-only rebuilds do
+not deliver this migration. Downgrading to an old PKG restores its old path
+contract and can reproduce the original shared-directory failure; it is not a
+supported repair. `doctor` reports the installed version/path pairing.
+
+Retrying a failed new-layout provisioning attempt preserves a previously healthy
+new-layout entrypoint and builds a fresh generation; healthy repeats download
+nothing. This is not a globally atomic app-plus-Python transaction: a failed PKG
+postinstall may already have installed the new app/payload. Retry the compatible
+installer after resolving the reported dependency/path failure. Alternate-volume
+PKG installs are rejected rather than accidentally provisioning the startup host.
 
 ## Create epic
 

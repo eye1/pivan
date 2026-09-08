@@ -10,10 +10,13 @@ MODE="verify"
 LOG_PATH=""
 FAILED_ACTIONS=0
 DEFERRED_ACTIONS=0
-HARNESS_PYTHON_PATH="${PIVAN_MANAGED_HARNESS_PYTHON:-/usr/local/share/pivan-harness/python/bin/python3}"
+HARNESS_PYTHON_PATH="${PIVAN_MANAGED_HARNESS_PYTHON:-/Library/Pivan/python/bin/python3}"
 HARNESS_PYTHON_FORMULA="${PIVAN_HARNESS_PYTHON_FORMULA:-python@3.12}"
 HARNESS_PYTHON_BIN="${PIVAN_HARNESS_PYTHON_BIN:-python3.12}"
-PYTHON_REQUIREMENTS="$(cd "$(dirname "$0")" && pwd)/pivan-python-requirements.txt"
+SETUP_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+PYTHON_REQUIREMENTS="$SETUP_DIR/pivan-python-requirements.txt"
+# Installed invocations come from the validated PKG script archive/payload.
+source "$SETUP_DIR/pivan_managed_layout.sh"
 
 usage() {
   cat <<'USAGE'
@@ -217,7 +220,7 @@ Pivan prerequisite setup action matrix:
   Git       detect `git --version`; if missing, launch Apple Command Line Tools via `xcode-select --install`.
   gh        detect `gh --version`; if missing and Homebrew exists, run `brew install gh`; auth stays manual (`gh auth login`).
   Node/npm  detect `node --version` and `npm --version`; if missing and Homebrew exists, run `brew install node`.
-  Python    install/verify isolated Pivan-managed Python 3.12 plus pinned pytest at /usr/local/share/pivan-harness/python/bin/python3; repair stages a private venv from Homebrew python@3.12 before switching the package-owned wrapper. Never installs into system, Homebrew base or user site packages.
+  Python    install/verify isolated Pivan-managed Python 3.12 plus pinned pytest at /Library/Pivan/python/bin/python3; repair stages a private venv from Homebrew python@3.12 before switching the package-owned wrapper. Never installs into system, Homebrew base or user site packages.
   Pi        GUI RPC uses Pivan's bundled pinned Pi CLI by default; detect `pi --version` only for optional Terminal/system override convenience. System Pi is never installed by this setup; operators who need terminal Pi for development can install it manually.
   Secrets   never written; SSH keys, GitHub auth, Pi login/model/provider settings remain operator-owned.
 MATRIX
@@ -269,8 +272,21 @@ for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
   "$path" -I -B -m pytest --version >/dev/null 2>&1
 }
 
+managed_python_paths_safe() {
+  local root
+  root="$(dirname "$(dirname "$HARNESS_PYTHON_PATH")")"
+  pivan_directory_chain "$root/bin" || return 1
+  pivan_check_tree "$root" python || return 1
+  if [ -e "$HARNESS_PYTHON_PATH" ] || [ -L "$HARNESS_PYTHON_PATH" ]; then
+    pivan_check_node "$HARNESS_PYTHON_PATH" || return 1
+    [ -f "$HARNESS_PYTHON_PATH" ] || { pivan_layout_error "$HARNESS_PYTHON_PATH" 'not a regular entrypoint'; return 1; }
+  fi
+}
+
 managed_harness_python_summary() {
   local version
+  # Do not execute an unsafe installed entrypoint even for a version probe.
+  managed_python_paths_safe || return 1
   if harness_python_healthy "$HARNESS_PYTHON_PATH"; then
     version="$("$HARNESS_PYTHON_PATH" -I -B --version 2>/dev/null | head -n 1 || echo version unavailable)"
     log "FOUND: Pivan-managed harness Python at $HARNESS_PYTHON_PATH ($version; required 3.12; isolated pinned pytest verified)"
@@ -292,6 +308,9 @@ provision_harness_python() (
   local source="$1" root candidate="" wrapper="" ready_candidate=""
   root="$(dirname "$(dirname "$HARNESS_PYTHON_PATH")")"
   cleanup_python_candidate() {
+    # Recheck before deletion too; a substituted destination is left untouched.
+    pivan_directory_chain "$root/environments" >/dev/null 2>&1 || return 0
+    pivan_directory_chain "$root/bin" >/dev/null 2>&1 || return 0
     [ -z "$wrapper" ] || rm -f -- "$wrapper"
     [ -z "$candidate" ] || rm -rf -- "$candidate"
   }
@@ -300,47 +319,28 @@ provision_harness_python() (
   trap 'exit 130' INT
   trap 'exit 143' TERM
   [ -f "$PYTHON_REQUIREMENTS" ] || exit 1
-  # Refuse shared writable/symlink directories rather than blessing unsafe code.
-  # Existing ancestors must be safe too; freshly created directories are private.
-  "$source" -I -B -c '
-import os, pathlib, stat, sys
-root = pathlib.Path(sys.argv[1]).resolve()
-for path in reversed((root, *root.parents)):
-    if not path.exists():
-        path.mkdir(mode=0o755)
-    info = path.lstat()
-    sticky_root = info.st_uid == 0 and info.st_mode & stat.S_ISVTX
-    if info.st_mode & 0o022 and not sticky_root:
-        raise SystemExit("Unsafe managed Python directory: " + str(path))
-    if info.st_uid not in (0, os.geteuid()):
-        raise SystemExit("Unexpected managed Python directory owner: " + str(path))
-' "$(dirname "$root")" || exit 1
-  "$source" -I -B -c '
-import os, pathlib, stat, sys
-for value in sys.argv[1:]:
-    path = pathlib.Path(value)
-    if not path.exists() and not path.is_symlink():
-        path.mkdir(mode=0o755)
-    info = path.lstat()
-    assert stat.S_ISDIR(info.st_mode) and not info.st_mode & 0o022, value
-    assert info.st_uid == os.geteuid(), value
-' "$root" "$root/bin" "$root/environments" || exit 1
+  pivan_directory_chain "$root/bin" yes || exit 1
+  pivan_directory_chain "$root/environments" yes || exit 1
+  managed_python_paths_safe || exit 1
   candidate="$(mktemp -d "$root/environments/env.XXXXXX")" || exit 1
   log "Provisioning isolated Python 3.12 and pinned pytest (previous runtime remains active)."
   "$source" -I -B -m venv "$candidate" >"$candidate/provision.log" 2>&1 || {
     log "FAILED: isolated Python venv creation; check the Python 3.12 base and available disk space."
     exit 1
   }
+  managed_python_paths_safe || exit 1
   "$candidate/bin/python3" -I -B -m pip --isolated --disable-pip-version-check --no-cache-dir install \
     --only-binary=:all: --no-deps -r "$PYTHON_REQUIREMENTS" >>"$candidate/provision.log" 2>&1 || {
     log "FAILED: pinned pytest wheel installation; check network access to PyPI and the packaged requirements."
     exit 1
   }
+  managed_python_paths_safe || exit 1
   harness_python_healthy "$candidate/bin/python3" || {
     log "FAILED: staged isolated Python/pytest verification; previous runtime remains active."
     exit 1
   }
   rm -f "$candidate/provision.log"
+  managed_python_paths_safe || exit 1
   # Read/execute for other users, never group/world write. Do not follow base symlinks.
   chmod -R u+rwX,go+rX,go-w "$candidate" || exit 1
   chmod 0755 "$root" "$root/bin" "$root/environments" || exit 1
@@ -348,7 +348,7 @@ for value in sys.argv[1:]:
   printf '#!/bin/sh\nexec %s "$@"\n' "$(shell_quote "$candidate/bin/python3")" >"$wrapper" || exit 1
   chmod 0755 "$wrapper" || exit 1
   harness_python_healthy "$wrapper" || exit 1
-  [ ! -d "$HARNESS_PYTHON_PATH" ] || exit 1
+  managed_python_paths_safe || exit 1
   # Never relocate a venv: its scripts contain absolute paths. Retain old generations
   # for in-flight callers; interrupted orphan generations are never reused.
   # Disarm generation deletion before publication so a signal immediately after
@@ -471,7 +471,7 @@ ensure_python3() {
     source="$(find_harness_python_source | head -n 1)"
   fi
   if [ -z "$source" ]; then
-    mark_deferred "Pivan-managed harness Python requires $HARNESS_PYTHON_FORMULA from Homebrew or an equivalent package-owned runtime source; reinstall or repair Install Pivan.pkg, then rerun checks."
+    mark_failed "Pivan-managed harness Python requires $HARNESS_PYTHON_FORMULA from Homebrew or an equivalent package-owned runtime source; reinstall or repair Install Pivan.pkg, then rerun checks."
     return 0
   fi
   if ! python3_version_ok "$source"; then

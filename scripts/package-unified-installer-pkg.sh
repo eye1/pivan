@@ -16,8 +16,8 @@ IDENTIFIER="com.pivan.installer"
 PKG_PATH=""
 APP_INSTALL_DIR="/Applications"
 HARNESS_SOURCE="tools/pivan-harness"
-HARNESS_INSTALL_DIR="/usr/local/share/pivan-harness"
-HARNESS_PYTHON="/usr/local/share/pivan-harness/python/bin/python3"
+HARNESS_INSTALL_DIR="/Library/Pivan/harness"
+HARNESS_PYTHON="/Library/Pivan/python/bin/python3"
 HARNESS_LAUNCHER="/usr/local/bin/pivan-harness"
 APP_SIGN_IDENTITY="${PIVAN_CODESIGN_IDENTITY:-}"
 INSTALLER_SIGN_IDENTITY="${PIVAN_INSTALLER_SIGN_IDENTITY:-}"
@@ -365,7 +365,7 @@ if [ ! -d "$STAGED_APP" ]; then
 fi
 
 PAYLOAD_ROOT="$TMP_ROOT/payload"
-INSTALL_DIR="$PAYLOAD_ROOT/usr/local/share/pivan-prerequisites"
+INSTALL_DIR="$PAYLOAD_ROOT/Library/Pivan/prerequisites"
 APP_PAYLOAD_DIR="$PAYLOAD_ROOT${APP_INSTALL_DIR%/}"
 HARNESS_PAYLOAD_DIR="$PAYLOAD_ROOT$HARNESS_INSTALL_DIR"
 HARNESS_LAUNCHER_PAYLOAD="$PAYLOAD_ROOT$HARNESS_LAUNCHER"
@@ -380,6 +380,9 @@ if command -v ditto >/dev/null 2>&1; then
 else
   cp -R "$STAGED_APP" "$APP_PAYLOAD_DIR/$APP_NAME"
 fi
+cp scripts/pivan_managed_layout.sh "$INSTALL_DIR/pivan_managed_layout.sh"
+cp scripts/pivan_prereq_setup.sh scripts/pivan_managed_layout.sh scripts/pivan-python-requirements.txt "$SCRIPTS_DIR/"
+chmod 0755 "$SCRIPTS_DIR/pivan_prereq_setup.sh"
 cp scripts/pivan_prereq_setup.sh "$INSTALL_DIR/pivan_prereq_setup.sh"
 cp scripts/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"
 chmod 0644 "$INSTALL_DIR/pivan-python-requirements.txt"
@@ -402,8 +405,8 @@ cat >"$HARNESS_LAUNCHER_PAYLOAD" <<'LAUNCHER'
 set -u
 
 pivan_harness_required_python="3.12"
-pivan_harness_python="/usr/local/share/pivan-harness/python/bin/python3"
-pivan_harness_cli="/usr/local/share/pivan-harness/cli.py"
+pivan_harness_python="/Library/Pivan/python/bin/python3"
+pivan_harness_cli="/Library/Pivan/harness/cli.py"
 
 pivan_harness_python_supported() {
   [ -x "$pivan_harness_python" ] || return 1
@@ -426,7 +429,10 @@ chmod 0755 "$COLLISION_CHECK"
 cat >"$PREINSTALL" <<'PREINSTALL'
 #!/bin/bash
 set -e
+[ "${3:-/}" = / ] || { echo 'Pivan requires installation on the startup volume.' >&2; exit 1; }
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd -P)
+source "$SCRIPT_DIR/pivan_managed_layout.sh"
+pivan_prepare_install_layout /Library/Pivan
 "$SCRIPT_DIR/check-launcher-collision.sh" /usr/local/bin/pivan-harness
 PREINSTALL
 chmod 0755 "$PREINSTALL"
@@ -434,8 +440,13 @@ chmod 0755 "$PREINSTALL"
 cat >"$POSTINSTALL" <<'POSTINSTALL'
 #!/bin/bash
 set -e
+[ "${3:-/}" = / ] || { echo 'Pivan requires installation on the startup volume.' >&2; exit 1; }
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd -P)
+source "$SCRIPT_DIR/pivan_managed_layout.sh"
+pivan_prepare_install_layout /Library/Pivan
 LOG_PATH="/var/log/pivan-prerequisites.log"
-SETUP_SCRIPT="/usr/local/share/pivan-prerequisites/pivan_prereq_setup.sh"
+# Execute trusted package-archive inputs, never legacy installed helpers.
+SETUP_SCRIPT="$SCRIPT_DIR/pivan_prereq_setup.sh"
 if [ ! -x "$SETUP_SCRIPT" ]; then
   echo "Pivan prerequisite setup script missing: $SETUP_SCRIPT" >&2
   exit 1
@@ -452,6 +463,7 @@ PKGBUILD_ARGS=(
   --identifier "$IDENTIFIER"
   --version "$EFFECTIVE_VERSION"
   --install-location "/"
+  --ownership recommended
 )
 if [ "$NO_SIGN" -eq 1 ] || [ -z "$INSTALLER_SIGN_IDENTITY" ]; then
   echo "📦 Building unsigned unified Pivan installer PKG..."
@@ -480,7 +492,7 @@ operator_name: Install Pivan.pkg
 version:  $EFFECTIVE_VERSION
 sha256:   $SHA256
 app:      $PAYLOAD_APP_PATH
-setup_helper: /usr/local/share/pivan-prerequisites/pivan_prereq_setup.sh
+setup_helper: /Library/Pivan/prerequisites/pivan_prereq_setup.sh
 harness_cli: $HARNESS_LAUNCHER
 harness_runtime: $HARNESS_INSTALL_DIR
 harness_python: $HARNESS_PYTHON

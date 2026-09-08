@@ -19,7 +19,7 @@ use crate::workspace_ops::current_workspace_root;
 const MAX_RESUME_SESSIONS: usize = 30;
 const MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES: usize = 50 * 1024 * 1024;
 static TEMP_IMAGE_ATTACHMENT_COUNTER: AtomicU64 = AtomicU64::new(1);
-use crate::harness_runtime::INSTALLED_HARNESS_PYTHON;
+use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, INSTALLED_HARNESS_RUNTIME};
 const PIVAN_TOOL_BOUNDARY_GUARD_SOURCE: &str =
     include_str!("../../src/piExtensions/pivanToolBoundaryGuard.ts");
 
@@ -1392,7 +1392,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
 
     let harness_runtime_root = std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/usr/local/share/pivan-harness/runtime"));
+        .unwrap_or_else(|| PathBuf::from(INSTALLED_HARNESS_RUNTIME));
     let task_created_channel = if session_file_path.is_some()
         || crate::task_created::producer_supports_receipts(&harness_runtime_root)
     {
@@ -3810,9 +3810,7 @@ mod tests {
         );
 
         assert!(content.contains("export PIVAN_WORKSPACE_ROOT='/workspace root'"));
-        assert!(content.contains(
-            "export PIVAN_HARNESS_PYTHON='/usr/local/share/pivan-harness/python/bin/python3'"
-        ));
+        assert!(content.contains("export PIVAN_HARNESS_PYTHON='/Library/Pivan/python/bin/python3'"));
         assert!(
             content.contains("export PIVAN_TASK_PATH='/workspace root/epics/E0007-demo/T001-task'")
         );

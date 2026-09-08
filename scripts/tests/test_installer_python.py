@@ -42,6 +42,10 @@ elif args[:2] == ["-m", "pip"]:
         os.kill(os.getppid(), 15)
         sys.exit(35)
     marker.write_bytes(requirements.read_bytes())
+    if scenario == "substitute":
+        environments = pathlib.Path(path).parents[2]
+        environments.rename(environments.with_name("retained-environments"))
+        environments.symlink_to(root / "outside")
 elif args[:2] == ["-m", "pytest"]:
     sys.exit(0 if marker.exists() and scenario != "pytest" else 33)
 else:
@@ -56,6 +60,7 @@ class TestInstallerPython(unittest.TestCase):
         self.root = Path(temporary.name).resolve()
         self.runtime = self.root / "managed/python"
         self.entry = self.runtime / "bin/python3"
+        shutil.copy2(ROOT / "scripts/pivan_managed_layout.sh", self.root)
         self.manifest = self.root / "pivan-python-requirements.txt"
         shutil.copy2(ROOT / "scripts/pivan-python-requirements.txt", self.manifest)
         source = (ROOT / "scripts/pivan_prereq_setup.sh").read_text()
@@ -154,6 +159,115 @@ esac
         (self.runtime / "bin").symlink_to(outside)
         self.run_setup(failure=True)
         self.assertEqual(list(outside.iterdir()), [])
+
+    def test_shared_legacy_parent_is_neither_executed_nor_modified(self):
+        legacy = self.root / "usr/local/share"
+        old = legacy / "pivan-harness/python/bin/python3"
+        old.parent.mkdir(parents=True)
+        legacy.chmod(0o775)
+        sentinel = legacy / "unrelated"
+        sentinel.write_text("keep")
+        old.write_text('#!/bin/sh\ntouch ' + shlex.quote(str(self.root / "legacy-executed")) + '\nexit 0\n')
+        old.chmod(0o755)
+        before = (legacy.stat(), sentinel.read_bytes(), old.read_bytes())
+        # Reproduce rejection when the destination still uses the shared parent.
+        output = self.run_setup(failure=True, PIVAN_MANAGED_HARNESS_PYTHON=str(old))
+        self.assertIn(str(legacy), output)
+        self.run_setup()
+        self.run_setup()
+        after = (legacy.stat(), sentinel.read_bytes(), old.read_bytes())
+        self.assertEqual(before, after)
+        self.assertFalse((self.root / "legacy-executed").exists())
+
+    def test_unsafe_entrypoint_never_executes_even_in_inspection_modes(self):
+        self.entry.parent.mkdir(parents=True)
+        sentinel = self.root / "executed"
+        self.entry.write_text('#!/bin/sh\ntouch ' + shlex.quote(str(sentinel)) + '\n')
+        self.entry.chmod(0o777)
+        for mode in ("install", "verify", "dry-run"):
+            self.run_setup(mode, failure=mode != "dry-run")
+        self.assertFalse(sentinel.exists())
+        self.assertEqual(self.entry.stat().st_mode & 0o777, 0o777)
+
+    def test_ancestor_symlink_and_dangling_entry_are_rejected(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        self.runtime.parent.symlink_to(outside)
+        self.run_setup(failure=True)
+        self.assertEqual(list(outside.iterdir()), [])
+        self.runtime.parent.unlink()
+        self.entry.parent.mkdir(parents=True)
+        self.entry.symlink_to(outside / "missing")
+        self.run_setup(failure=True)
+        self.assertTrue(self.entry.is_symlink())
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_substituted_staging_parent_is_not_executed_or_cleaned(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        sentinel = outside / "keep"
+        sentinel.write_text("unchanged")
+        output = self.run_setup(failure=True, FAIL_STAGE="substitute")
+        self.assertIn("symlink", output)
+        self.assertEqual(list(outside.iterdir()), [sentinel])
+        self.assertEqual(sentinel.read_text(), "unchanged")
+        self.assertFalse(self.entry.exists())
+
+    def test_package_layout_rejects_payload_links_without_repair(self):
+        managed = self.root / "Library/Pivan"
+        payload = managed / "harness/runtime"
+        payload.mkdir(parents=True)
+        outside = self.root / "outside"
+        outside.mkdir()
+        (payload / "agent").symlink_to(outside)
+        result = subprocess.run(["/bin/bash", "-c", 'source "$1"; pivan_prepare_install_layout "$2"',
+                                 "guard", str(self.root / "pivan_managed_layout.sh"), str(managed)],
+                                env=self.env, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(str(payload / "agent"), result.stderr)
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_privileged_owner_and_sticky_rejection_with_simulated_metadata(self):
+        # Only metadata/EUID are simulated; no root execution or host mutation.
+        guard = (self.root / "pivan_managed_layout.sh").read_text().replace('$EUID', '${FIXTURE_UID}')
+        script = self.root / "root-guard.sh"
+        script.write_text(guard + '\npivan_path_metadata() { printf "%s\\n" "$FIXTURE_METADATA"; }\npivan_check_node "$1"\n')
+        for metadata, success in (("501 775", False), ("501 755", False), ("0 1777", False), ("0 755", True)):
+            result = subprocess.run(["/bin/bash", str(script), str(self.root)],
+                                    env={**self.env, "FIXTURE_UID": "0", "FIXTURE_METADATA": metadata},
+                                    text=True, capture_output=True)
+            self.assertEqual(result.returncode == 0, success, result.stderr)
+
+    @unittest.skipUnless(os.environ.get("PIVAN_INSTALLER_SMOKE_PYTHON"), "opt-in real Python 3.12 / PyPI smoke")
+    def test_native_python_pytest_install_upgrade_repair(self):
+        self.env["FIXTURE_SOURCE"] = os.environ["PIVAN_INSTALLER_SMOKE_PYTHON"]
+        legacy = self.root / "usr/local/share"
+        legacy.mkdir(parents=True)
+        legacy.chmod(0o775)
+        (legacy / "unrelated").write_text("retained")
+        before = legacy.stat()
+        self.run_setup()
+        wrapper = self.entry.read_bytes()
+        self.assertIn("SKIP:", self.run_setup())
+        self.assertEqual(self.entry.read_bytes(), wrapper)
+        self.run_setup("verify")
+        self.run_setup("dry-run")
+        passing = self.root / "test_pass.py"
+        passing.write_text("def test_pass(): assert True\n")
+        failing = self.root / "test_fail.py"
+        failing.write_text("def test_fail(): assert False\n")
+        for file, expected in ((passing, 0), (failing, 1)):
+            result = subprocess.run([str(self.entry), "-I", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", str(file)],
+                                    env=self.env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        generation = next(self.runtime.glob("environments/env.*"))
+        config = generation / "pyvenv.cfg"
+        config.write_text(config.read_text().replace("include-system-site-packages = false", "include-system-site-packages = true"))
+        self.run_setup()
+        self.assertNotEqual(self.entry.read_bytes(), wrapper)
+        self.run_setup("verify")
+        self.assertEqual(legacy.stat(), before)
+        self.assertEqual((legacy / "unrelated").read_text(), "retained")
 
     def test_missing_manifest_and_nonmutating_unhealthy_modes(self):
         self.manifest.unlink()

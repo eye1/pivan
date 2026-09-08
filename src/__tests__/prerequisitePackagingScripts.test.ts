@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -59,6 +60,10 @@ function unifiedInstallerFixture() {
     '[[package]]\nname = "pivan"\nversion = "1.2.3"\n',
   );
   writeExecutable(resolve(root, "scripts/pivan_prereq_setup.sh"), "#!/bin/sh\nexit 0\n");
+  copyFileSync(
+    resolve(repoRoot, "scripts/pivan_managed_layout.sh"),
+    resolve(root, "scripts/pivan_managed_layout.sh"),
+  );
   copyFileSync(
     resolve(repoRoot, "scripts/pivan-python-requirements.txt"),
     resolve(root, "scripts/pivan-python-requirements.txt"),
@@ -201,9 +206,13 @@ describe("Pivan prerequisite packaging scripts", () => {
     const runtime = readFileSync(resolve(repoRoot, "src-tauri/src/harness_runtime.rs"), "utf8");
     const readiness = readFileSync(resolve(repoRoot, "src-tauri/src/prerequisite_ops.rs"), "utf8");
     const rpc = readFileSync(resolve(repoRoot, "src-tauri/src/pi_rpc_ops.rs"), "utf8");
-    expect(runtime).toContain("/usr/local/share/pivan-harness/python/bin/python3");
+    expect(runtime).toContain("/Library/Pivan/python/bin/python3");
+    expect(runtime).toContain("/Library/Pivan/harness/runtime");
+    expect(rpc).toContain("PathBuf::from(INSTALLED_HARNESS_RUNTIME)");
     expect(runtime).toContain("(3, 12)");
-    expect(rpc).toContain("use crate::harness_runtime::INSTALLED_HARNESS_PYTHON");
+    expect(rpc).toContain(
+      "use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, INSTALLED_HARNESS_RUNTIME}",
+    );
     expect(readiness).toContain("check_managed_python(INSTALLED_HARNESS_PYTHON");
     const probe = readiness.slice(
       readiness.indexOf("fn check_managed_python("),
@@ -228,7 +237,7 @@ describe("Pivan prerequisite packaging scripts", () => {
 
   it("verifies the managed harness Python even when an older python3 is first in PATH", () => {
     const tools = mkdtempSync(resolve(tmpdir(), "pivan-prereq-python-tools-"));
-    const managedRoot = mkdtempSync(resolve(tmpdir(), "pivan-managed-python-"));
+    const managedRoot = realpathSync(mkdtempSync(resolve(tmpdir(), "pivan-managed-python-")));
     const managedPython = resolve(managedRoot, "python/bin/python3");
     mkdirSync(dirname(managedPython), { recursive: true });
     writeExecutable(
@@ -257,7 +266,7 @@ describe("Pivan prerequisite packaging scripts", () => {
 
   it("reports missing system Pi as info-only during install mode without mutating npm or filesystem", () => {
     const tools = fakePrereqInstallToolDir();
-    const tempRoot = mkdtempSync(resolve(tmpdir(), "pivan-prereq-install-"));
+    const tempRoot = realpathSync(mkdtempSync(resolve(tmpdir(), "pivan-prereq-install-")));
     const logPath = resolve(tempRoot, "prerequisites.log");
     const result = spawnSync("bash", [setupScript, "--install", "--log", logPath], {
       encoding: "utf8",
@@ -291,6 +300,21 @@ describe("Pivan prerequisite packaging scripts", () => {
       expect(readFileSync(script, "utf8")).toContain(
         'cp scripts/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"',
       );
+    }
+  });
+
+  it("guards both payloads before extraction and executes archive-owned setup inputs", () => {
+    for (const script of [packageScript, unifiedInstallerScript]) {
+      const source = readFileSync(script, "utf8");
+      expect(source).toContain('INSTALL_DIR="$PAYLOAD_ROOT/Library/Pivan/prerequisites"');
+      expect(source).toContain('cat >"$PREINSTALL"');
+      expect(source.match(/pivan_prepare_install_layout \/Library\/Pivan/g)).toHaveLength(2);
+      expect(source).toContain('SETUP_SCRIPT="$SCRIPT_DIR/pivan_prereq_setup.sh"');
+      expect(source).toContain(
+        'scripts/pivan_managed_layout.sh scripts/pivan-python-requirements.txt "$SCRIPTS_DIR/"',
+      );
+      expect(source).toContain("--ownership recommended");
+      expect(source).not.toContain("/usr/local/share/pivan");
     }
   });
 
@@ -383,11 +407,12 @@ describe("Pivan prerequisite packaging scripts", () => {
       resolve(root, "tmp/unified-installer-pkg/payload/usr/local/bin/pivan-harness"),
       "utf8",
     );
-    expect(launcher).toContain("/usr/local/share/pivan-harness/python/bin/python3");
+    expect(launcher).toContain("/Library/Pivan/python/bin/python3");
+    expect(launcher).toContain("/Library/Pivan/harness/cli.py");
     expect(launcher).toContain("PIVAN_HARNESS_PYTHON");
     expect(launcher).toContain("Pivan-managed Python runtime is missing or unsupported");
     expect(launcher).toContain('exec "$pivan_harness_python" "$pivan_harness_cli" "$@"');
-    expect(launcher).not.toContain("exec python3 /usr/local/share/pivan-harness/cli.py");
+    expect(launcher).not.toContain("/usr/local/share/pivan-harness");
     expect(launcher).not.toContain("/opt/homebrew/bin/python3");
     expect(launcher).not.toContain("command -v python3");
   });

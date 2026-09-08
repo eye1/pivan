@@ -811,8 +811,8 @@ describe("WorkspaceSetupWizard", () => {
       severity: "required",
       status: "failed",
       explanation:
-        "Python 3.12 is required at /usr/local/share/pivan-harness/python/bin/python3 for Pi RPC source-repository/worktree context. Repair or reinstall using Install Pivan.pkg, then choose Retry checks. An app-only rebuild does not install this runtime.",
-      command: "/usr/local/share/pivan-harness/python/bin/python3 --version",
+        "Python 3.12 is required at /Library/Pivan/python/bin/python3 for Pi RPC source-repository/worktree context. Repair or reinstall using Install Pivan.pkg, then choose Retry checks. An app-only rebuild does not install this runtime.",
+      command: "/Library/Pivan/python/bin/python3 --version",
       outputSummary: "failed to start command: No such file or directory",
       remediationCommand: null,
       docsUrl: "https://github.com/eye1/pivan#new-machine-install-with-pivan-workspace",
@@ -832,7 +832,7 @@ describe("WorkspaceSetupWizard", () => {
     await screen.findByText("Startup blocker: Pivan-managed Python");
     const card = screen.getByRole("heading", { name: "Pivan-managed Python" }).closest("article")!;
     expect(card).toHaveTextContent("Install Pivan.pkg");
-    expect(card).toHaveTextContent("/usr/local/share/pivan-harness/python/bin/python3");
+    expect(card).toHaveTextContent("/Library/Pivan/python/bin/python3");
     expect(within(card).queryByRole("button", { name: "Copy fix" })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Open docs" }));
     expect(mockOpenUrl).toHaveBeenCalledWith(managed.docsUrl);
