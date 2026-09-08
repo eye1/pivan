@@ -23,6 +23,16 @@ TOKEN = re.compile(r"(?<![A-Za-z0-9_])T([0-9]{3})(?![0-9])")
 # Punctuation ends a qualified identity; never fall back to the file's epic.
 QUALIFIED = re.compile(r"(E[0-9]{4}(?:-[^/\s]+)?)/(T[0-9]{3})(?!\w)")
 URL = re.compile(r"(?:https?://|git@)[^\s<>\"']+")
+# Only task directories move. Repository asset locators and filename tokens
+# retain their spelling even when the referenced artifact is outside inventory.
+ARTIFACT_REFERENCE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:\.github/pr-assets/[A-Za-z0-9_./@+-]+|"
+    r"T[0-9]{3}(?![0-9])[-A-Za-z0-9_]*(?:\.[A-Za-z0-9_-]+)+)"
+)
+WORKTREE_REFERENCE = re.compile(r"(?<![A-Za-z0-9_])(?:repos/)?_worktrees/[A-Za-z0-9_./@+-]+")
+GIT_REF_REFERENCE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:task|feature|fix|chore|bugfix|hotfix)/T[0-9]{3}(?![0-9])[A-Za-z0-9_./@-]*"
+)
 PRESERVED_KEYS = {
     "piSession", "piSessionName", "piSessionPath", "sessionPath", "sessionName",
     "runId", "continuationOf", "requestId", "requestIds", "eventId", "eventIds",
@@ -62,14 +72,28 @@ def validate_git_operation_state(root: Path) -> None:
             raise MigrationError(f"Finish the active Git operation before migration: {marker}")
 
 
+def input_file(root: Path, name: str) -> Path:
+    relative = Path(name)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise MigrationError(f"Unsafe inventory path: {name}")
+    path = root
+    for part in relative.parts:
+        path = path / part
+        if path.is_symlink():
+            raise MigrationError(f"Tracked/unignored symlink requires explicit classification: {name}")
+    return path
+
+
 def inventory(root: Path) -> list[dict]:
     root = root.resolve(strict=True)
     tasks = []
     for epic in sorted((root / "epics").iterdir()):
-        if not epic.is_dir() or not re.fullmatch(r"E[0-9]{4}-.+", epic.name):
+        if not re.fullmatch(r"E[0-9]{4}-.+", epic.name):
             continue
         if epic.is_symlink():
             raise MigrationError(f"Unsafe epic symlink: {epic}")
+        if not epic.is_dir():
+            continue
         numbers = set()
         for task in sorted(epic.iterdir()):
             if not is_task_directory_candidate(task.name) or not (task.is_dir() or task.is_symlink()):
@@ -81,6 +105,8 @@ def inventory(root: Path) -> list[dict]:
             if number in numbers:
                 raise MigrationError(f"Numeric task collision in {epic}: {number}")
             numbers.add(number)
+            if (task / "checklist.md").is_symlink():
+                raise MigrationError(f"Unsafe root checklist symlink: {task}")
             if not (task / "checklist.md").is_file():
                 raise MigrationError(f"Missing root checklist: {task}")
             old = task.relative_to(root).as_posix()
@@ -88,6 +114,8 @@ def inventory(root: Path) -> list[dict]:
             tasks.append({"epic": epic.name[:5], "oldId": f"T{match[1]}",
                           "newId": f"T{number:04d}", "old": old, "new": new})
         index = epic / "INDEX.md"
+        if index.is_symlink():
+            raise MigrationError(f"Unsafe INDEX symlink: {epic}")
         if not index.is_file():
             raise MigrationError(f"Missing INDEX: {epic}")
         rows = re.findall(r"^\|\s*T([0-9]+)\s*\|", index.read_text(), re.M)
@@ -96,19 +124,46 @@ def inventory(root: Path) -> list[dict]:
     return tasks
 
 
+def recorded_identifiers(value, key: str = "") -> set[str]:
+    """Collect evidence identities only from their existing structured owners."""
+    if isinstance(value, str):
+        return {value} if key in PRESERVED_KEYS and TOKEN.search(value) and not URL.fullmatch(value) else set()
+    if isinstance(value, list):
+        return set().union(*(recorded_identifiers(item, key) for item in value))
+    if isinstance(value, dict):
+        return set().union(*(recorded_identifiers(item, name) for name, item in value.items()))
+    return set()
+
+
 class ReferenceMapper:
     """Map only known identities, with an epic context and explicit exceptions."""
 
-    def __init__(self, root: Path, tasks: list[dict], filenames: set[str] | None = None):
+    def __init__(self, root: Path, tasks: list[dict], filenames: set[str] | None = None, identifiers: set[str] | None = None):
         self.root = root
         self.epic_names = {Path(task["old"]).parts[1] for task in tasks}
         self.filenames = filenames or set()
         self.by_epic = {(t["epic"], t["oldId"]): t["newId"] for t in tasks}
         self.path_targets = {t["old"]: t["new"] for t in tasks}
+        self.identifiers_by_token: dict[str, list[tuple[int, str]]] = {}
+        task_references = {value for task in tasks for value in (task["oldId"], Path(task["old"]).name, task["old"], task["old"][len("epics/"):], str(root / task["old"]), task["epic"] + "/" + task["oldId"])}
+        for identifier in identifiers or set():
+            # A branch may literally equal a task name. Its structured field
+            # stays opaque, but cannot exempt matching canonical task prose.
+            if identifier.startswith((str(root) + "/", "file://" + str(root) + "/")):
+                continue
+            if identifier in task_references or re.fullmatch(r"(?:T[0-9]{3}(?:-[a-z0-9-]+)?|(?:epics/)?E[0-9]{4}(?:-[a-z0-9-]+)?/T[0-9]{3}(?:-[a-z0-9-]+)?)", identifier):
+                continue
+            for match in TOKEN.finditer(identifier):
+                self.identifiers_by_token.setdefault(match[0], []).append((match.start(), identifier))
         self.exceptions: list[dict] = []
         self.unresolved: list[dict] = []
         self.json_rules: dict[str, list[dict]] = {}
         self.used_json_rules: set[int] = set()
+
+    def within_root_prefix(self, text: str, start: int) -> bool:
+        root = str(self.root)
+        prefix = text.rfind(root, 0, start + len(root))
+        return prefix >= 0 and prefix <= start < prefix + len(root)
 
     def text(self, text: str, path: str, *, key: str = "") -> str:
         if "\x00PIVAN_URL_" in text:
@@ -134,10 +189,57 @@ class ReferenceMapper:
             return f"\x00PIVAN_URL_{len(protected)-1}\x00"
 
         value = URL.sub(protect, text)
+        spans = set()
+        for match in TOKEN.finditer(value):
+            for offset, identifier in self.identifiers_by_token.get(match[0], []):
+                start = match.start() - offset
+                if start >= 0 and value.startswith(identifier, start) and not self.within_root_prefix(value, start):
+                    spans.add((start, start + len(identifier), identifier))
+        locator_in_binding = any(TOKEN.search(match[0]) and not self.within_root_prefix(value, match.start()) for pattern in (GIT_REF_REFERENCE, WORKTREE_REFERENCE) for match in pattern.finditer(value))
+        if key in {"taskId", "taskPath", "taskLink"} and (spans or locator_in_binding):
+            self.unresolved.append({"path": path, "reference": text, "reason": "opaque identifier in canonical task binding"})
+            return text
+        retained_spans = []
+        for start, end, identifier in sorted(spans, key=lambda span: (span[0], -span[1])):
+            if retained_spans and start < retained_spans[-1][1]:
+                previous_start, previous_end, _ = retained_spans.pop()
+                start, end = previous_start, max(previous_end, end)
+                identifier = value[start:end]
+            retained_spans.append((start, end, identifier))
+        for start, end, identifier in reversed(retained_spans):
+            protected.append(identifier)
+            self.exceptions.append({"path": path, "reason": "recorded opaque identifier in narrative", "value": identifier})
+            value = value[:start] + f"\x00PIVAN_URL_{len(protected)-1}\x00" + value[end:]
+
+        def retained_artifact(match):
+            if self.within_root_prefix(match.string, match.start()) or not TOKEN.search(match[0]):
+                return match[0]
+            protected.append(match[0])
+            self.exceptions.append({"path": path, "reason": "retained artifact locator/basename", "value": match[0]})
+            return f"\x00PIVAN_URL_{len(protected)-1}\x00"
+
+        value = ARTIFACT_REFERENCE.sub(retained_artifact, value)
+        if key not in {"taskId", "taskPath", "taskLink"}:
+            def retained_git_ref(match):
+                if self.within_root_prefix(match.string, match.start()):
+                    return match[0]
+                protected.append(match[0])
+                self.exceptions.append({"path": path, "reason": "retained git-ref locator", "value": match[0]})
+                return f"\x00PIVAN_URL_{len(protected)-1}\x00"
+            value = GIT_REF_REFERENCE.sub(retained_git_ref, value)
+            def retained_worktree(match):
+                if self.within_root_prefix(match.string, match.start()) or not TOKEN.search(match[0]):
+                    return match[0]
+                protected.append(match[0])
+                self.exceptions.append({"path": path, "reason": "retained repository worktree locator", "value": match[0]})
+                return f"\x00PIVAN_URL_{len(protected)-1}\x00"
+            value = WORKTREE_REFERENCE.sub(retained_worktree, value)
         # Artifacts are not renamed. Protect their exact basenames even when a
         # screenshot/report filename embeds its original owning task number.
         for filename in sorted(self.filenames, key=len, reverse=True):
             def artifact(match):
+                if self.within_root_prefix(match.string, match.start()):
+                    return match[0]
                 protected.append(match[0])
                 self.exceptions.append({"path": path, "reason": "retained artifact filename", "value": filename})
                 return f"\x00PIVAN_URL_{len(protected)-1}\x00"
@@ -245,18 +347,30 @@ def create_plan(root: Path, *, reference_root: Path | None = None, classificatio
     filenames = {Path(name).name for name in names if TOKEN.search(Path(name).name)}
     if filenames.intersection(Path(task["old"]).name for task in tasks):
         raise MigrationError("Ambiguous task-directory/artifact filename collision")
-    mapper = ReferenceMapper((reference_root or root).resolve(), tasks, filenames)
+    identifiers = set()
+    json_preimages = {}
+    for name in set(filter(None, names)):
+        if Path(name).suffix != ".json":
+            continue
+        path = input_file(root, name)
+        if path.is_file():
+            try:
+                json_preimages[name] = path.read_bytes()
+                identifiers.update(recorded_identifiers(json.loads(json_preimages[name])))
+            except (ValueError, UnicodeDecodeError) as exc:
+                raise MigrationError(f"Invalid JSON: {name}") from exc
+    mapper = ReferenceMapper((reference_root or root).resolve(), tasks, filenames, identifiers)
     classifications = classifications or []
     classified_paths = {rule.get("path") for rule in classifications}
     if not classified_paths.issubset(set(names)):
         raise MigrationError("Classification references a file outside the inventory")
     for name in sorted(set(filter(None, names))):
-        path = root / name
+        path = input_file(root, name)
         if path.is_symlink():
             raise MigrationError(f"Tracked/unignored symlink requires explicit classification: {name}")
         if not path.is_file():
             raise MigrationError(f"Tracked file unavailable: {name}")
-        before = path.read_bytes()
+        before = json_preimages[name] if name in json_preimages else path.read_bytes()
         if path.suffix == ".jsonl":
             if name in classified_paths:
                 raise MigrationError("Immutable transcripts do not accept rewrite classifications")

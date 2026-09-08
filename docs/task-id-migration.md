@@ -21,7 +21,9 @@ Readers validate the exact numeric/epic/slug bijection and real destination. Rec
 
 The schema-owned `historicalExecutionEvidence` archive in Kanban keeps its original field/value/reason records, including former task paths; malformed archives are rejected. This provenance is not a canonical selector or live task binding. Structured Git branch/ref fields also remain opaque.
 
-Historical release fragments and published source-provenance labels may retain their original IDs. New task/PR-asset/release writers require four digits. Do not globally replace task-like strings in external identifiers or rename existing screenshot/report files.
+Historical release fragments and published source-provenance labels may retain their original IDs. New task/PR-asset/release writers require four digits. Recorded artifact basenames, `.github/pr-assets/` locators, Git-ref locators and repository `_worktrees/` paths retain their spelling even outside the current inventory. Their enclosing selected-workspace task directories still migrate; locator-like components in the selected root itself do not exempt descendant task paths.
+
+The planner collects opaque identifiers from their structured JSON owners and preserves matching narrative occurrences. An identifier that coincides with a task identity cannot exempt canonical task references. Recorded opaque identifiers or repository/Git-ref locators in `taskId`, `taskPath` or `taskLink` instead produce unresolved findings: repair proven live bindings and retain original values as provenance rather than masking them with narrative exemptions. JSON collection and rewriting share the same preimages; symlinked inventory inputs are rejected before reading.
 
 ## Prepare a reviewed migration
 
