@@ -19,6 +19,8 @@ Migration writes `.pivan/task-id-associations.json`:
 
 Readers validate the exact numeric/epic/slug bijection and real destination. Receipts keep their original publication path **paired with its original Git commit**, while projecting canonical task facts. Resumed-session inference and hygiene may consult these scoped associations; original Pi JSONL, session labels, recorded feature branches, PR URLs and publication evidence are not rewritten. New task source setup reuses recorded branches rather than inventing renamed worktrees.
 
+The schema-owned `historicalExecutionEvidence` archive in Kanban keeps its original field/value/reason records, including former task paths; malformed archives are rejected. This provenance is not a canonical selector or live task binding. Structured Git branch/ref fields also remain opaque.
+
 Historical release fragments and published source-provenance labels may retain their original IDs. New task/PR-asset/release writers require four digits. Do not globally replace task-like strings in external identifiers or rename existing screenshot/report files.
 
 ## Prepare a reviewed migration
@@ -70,5 +72,7 @@ pivan-harness migrate-task-ids \
 Apply requires the reviewed preflight HEAD, file inventory and fingerprints to remain unchanged, with no unresolved references. Writes and directory renames are atomic/fsynced. Recovery infers actual filesystem state even if interrupted between mutation and journal append, and refuses to overwrite concurrent changes or later commits. A completed apply is idempotent only while its recorded task inventory and content still agree.
 
 Deliver workspace changes through the reviewed PR path. A live primary receives the reviewed migration by ordinary protected-branch-safe synchronization, **not** by bypassing the feature-worktree apply gate. Coordinate writer quiescence across merge/sync and compatible app relaunch. A self-renaming active ticket requires a stable independent runner and recoverable session handoff; if that cannot be proven, stop before cutover.
+
+Git synchronization does not move ignored scratch or locks from old task directories. Inventory retained data and task-contained symlinks separately, and prove a journaled reconciliation/recovery mechanism with collision and late-write guards. Preserve recorded external worktree identities; inspect nested repository topology before moving retained directories. The feature-worktree migration command is not this live-primary coordinator.
 
 Before resuming writers, verify counts, numeric/epic/slug identity, statuses/dependencies, canonical schemas, navigation/links, classified exceptions and historical associations. Run the updated full-workspace INDEX/harness validators, then smoke actual discovery, checklist refresh, navigation and resumed Kanban/cockpit associations. Keep PR/commit, runtime, manifest, recovery and inspected screenshot evidence. No release/tag/distribution permission is implied by migration.

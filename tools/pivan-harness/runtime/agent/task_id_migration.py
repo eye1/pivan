@@ -26,7 +26,8 @@ PRESERVED_KEYS = {
     "piSession", "piSessionName", "piSessionPath", "sessionPath", "sessionName",
     "runId", "continuationOf", "requestId", "requestIds", "eventId", "eventIds",
     "origin", "sessionId", "channelId", "featureBranch", "baseBranch", "headRefName",
-    "baseRefName", "url", "commit", "headSha", "baseSha", "mergeSha",
+    "baseRefName", "branch", "headBranch", "sourceBranch", "targetBranch",
+    "targetRef", "baseRef", "headRef", "url", "commit", "headSha", "baseSha", "mergeSha",
 }
 TEXT_SUFFIXES = {".md", ".json", ".yaml", ".yml", ".txt", ".toml", ".html"}
 ASSOCIATIONS_FILE = ".pivan/task-id-associations.json"
@@ -151,7 +152,7 @@ class ReferenceMapper:
                                     "reason": "foreign absolute workspace path"})
             return f"\x00PIVAN_URL_{len(protected)-1}\x00"
 
-        value = re.sub(r"/[^\n`\"<>]*?/epics/E[0-9]{4}-[^\n`\"<>]*T[0-9]{3}(?![0-9])[^\n`\"<>]*", foreign_path, value)
+        value = re.sub(r"(?<![A-Za-z0-9_])/[^\n`\"<>]*?/epics/E[0-9]{4}-[^\n`\"<>]*T[0-9]{3}(?![0-9])[^\n`\"<>]*", foreign_path, value)
         # The selected workspace root itself is never migrated. It can contain
         # a task-like ancestor when a disposable fixture lives in task scratch.
         def workspace_prefix(match):
@@ -199,6 +200,17 @@ class ReferenceMapper:
         return value
 
     def json_value(self, value, path: str, key: str = ""):
+        if key == "historicalExecutionEvidence" and Path(path).name == "kanban.json":
+            # This schema-owned archive is provenance, not live task bindings.
+            if not isinstance(value, list) or any(
+                not isinstance(item, dict) or set(item) != {"field", "value", "reason"}
+                or not isinstance(item["field"], str) or not isinstance(item["reason"], str)
+                for item in value
+            ):
+                raise MigrationError(f"Invalid historicalExecutionEvidence archive: {path}")
+            if value:
+                self.exceptions.append({"path": path, "key": key, "reason": "immutable archived execution evidence"})
+            return value
         if isinstance(value, str):
             return self.text(value, path, key=key)
         if isinstance(value, list):

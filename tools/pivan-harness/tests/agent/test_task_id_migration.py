@@ -147,6 +147,50 @@ def test_opaque_correlation_ids_survive_task_identity_projection(workspace):
     assert mapper.unresolved == []
 
 
+def test_archived_execution_evidence_is_not_a_canonical_task_field(workspace, tmp_path):
+    file = workspace / "epics/E0001-example/T001-example/kanban.json"
+    payload = json.loads(file.read_text())
+    archive = [{"field": "prTaskLink", "value": "/former/workspace/epics/E0001-example/T001-example/v1/checklist.md", "reason": "Original association was not uniquely derivable"}]
+    payload.update({"taskId": "T001", "historicalExecutionEvidence": archive})
+    file.write_text(json.dumps(payload))
+    before = file.read_bytes()
+    manifest = migration.create_plan(workspace)
+    assert manifest["unresolved"] == []
+    backup = tmp_path / "archive-backup.json"
+    migration.apply(workspace, backup, manifest, writers_paused=True)
+    projected = json.loads((workspace / "epics/E0001-example/T0001-example/kanban.json").read_text())
+    assert projected["historicalExecutionEvidence"] == archive
+    assert projected["taskId"] == "T0001"
+    migration.recover(workspace, backup, manifest, writers_paused=True)
+    assert file.read_bytes() == before
+
+
+@pytest.mark.parametrize("archive", [None, {}, [{"field": "taskId", "value": "T001"}], [{"field": 1, "value": "T001", "reason": "test"}]])
+def test_malformed_execution_archive_refuses_projection(workspace, archive):
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace))
+    with pytest.raises(migration.MigrationError, match="historicalExecutionEvidence"):
+        mapper.json_value({"historicalExecutionEvidence": archive}, "epics/E0001-example/T001-example/kanban.json")
+
+
+@pytest.mark.parametrize("key", ["branch", "headBranch", "sourceBranch", "targetBranch", "targetRef", "baseRef", "headRef"])
+def test_git_ref_fields_remain_opaque(workspace, key):
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace))
+    projected = mapper.json_value({key: "T001-example", "taskId": "T001"}, "epics/E0001-example/T001-example/kanban.json")
+    assert projected == {key: "T001-example", "taskId": "T0001"}
+    assert mapper.unresolved == []
+
+
+def test_relative_command_path_does_not_swallow_a_later_absolute_task_reference(workspace):
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace))
+    prefix = "Validated scripts/check.py; log: "
+    task_path = str(workspace / "epics/E0001-example/T001-example/trace.md")
+    assert mapper.text(prefix + task_path, "README.md") == prefix + task_path.replace("/T001-example/", "/T0001-example/")
+    assert mapper.unresolved == []
+    foreign = "/former/workspace/epics/E0001-example/T001-example/trace.md"
+    assert mapper.text(prefix + foreign, "README.md") == prefix + foreign
+    assert mapper.unresolved == [{"path": "README.md", "reference": foreign, "reason": "foreign absolute workspace path"}]
+
+
 def test_shared_cross_language_identity_fixture():
     fixture = Path(__file__).resolve().parents[1] / "fixtures/task-id-contract-v1.json"
     values = json.loads(fixture.read_text())
