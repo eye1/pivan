@@ -16,6 +16,7 @@ const { gitSyncPathMarked } = gitSlice.actions;
 const {
   mockListAllGitChanges,
   mockReadGitHeadFile,
+  mockReadGitImage,
   mockReadGitWorkingTreeFile,
   mockCommitAndPushAll,
   mockCommitAndPushSelected,
@@ -26,6 +27,7 @@ const {
 } = vi.hoisted(() => ({
   mockListAllGitChanges: vi.fn(),
   mockReadGitHeadFile: vi.fn(),
+  mockReadGitImage: vi.fn(),
   mockReadGitWorkingTreeFile: vi.fn(),
   mockCommitAndPushAll: vi.fn(),
   mockCommitAndPushSelected: vi.fn(),
@@ -38,6 +40,7 @@ const {
 vi.mock("../services/git", () => ({
   listAllGitChanges: () => mockListAllGitChanges(),
   readGitHeadFile: (path: string) => mockReadGitHeadFile(path),
+  readGitImage: (path: string) => mockReadGitImage(path),
   readGitWorkingTreeFile: (path: string) => mockReadGitWorkingTreeFile(path),
   commitAndPushAll: (path: string, message?: string) => mockCommitAndPushAll(path, message),
   commitAndPushSelected: (path: string, selectedPaths: string[], message: string) =>
@@ -71,6 +74,7 @@ describe("gitThunks", () => {
     vi.clearAllMocks();
     mockListAllGitChanges.mockReset();
     mockReadGitHeadFile.mockReset();
+    mockReadGitImage.mockReset();
     mockReadGitWorkingTreeFile.mockReset();
     mockCommitAndPushAll.mockReset();
     mockCommitAndPushSelected.mockReset();
@@ -116,6 +120,76 @@ describe("gitThunks", () => {
     expect(state.git.selectedDiffPath).toBe("/ws/README.md");
     expect(state.git.isLoadingAllReposGitStatus).toBe(false);
     expect(state.uiPrefs.workspaceError).toBeNull();
+  });
+
+  it.each(["PNG", "jpg", "JPEG", "gif", "webp", "bmp"])(
+    "routes %s to binary-safe preview only",
+    async (extension) => {
+      const preview = { kind: "image", source: "working-tree", mime: "image/png", data: "saved" };
+      mockReadGitImage.mockResolvedValue(preview);
+      const store = createStore();
+      await store.dispatch(loadDiff({ path: `/image.${extension}` }));
+      expect(store.getState().git.diffPreview).toEqual(preview);
+      expect(mockReadGitHeadFile).not.toHaveBeenCalled();
+      expect(mockReadGitWorkingTreeFile).not.toHaveBeenCalled();
+      const previous = store.getState().git.diffPreview;
+      mockReadGitImage.mockResolvedValue({ ...preview });
+      await store.dispatch(loadDiff({ path: `/image.${extension}` }));
+      expect(store.getState().git.diffPreview).toBe(previous);
+    },
+  );
+
+  it("retains image while refreshing, rejects stale loads and clears on workspace/text switches", async () => {
+    const store = createStore();
+    const preview = { kind: "image", source: "working-tree", mime: "image/png", data: "old" };
+    mockReadGitImage.mockResolvedValue(preview);
+    await store.dispatch(loadDiff({ path: "/a.png" }));
+    let resolve!: (value: unknown) => void;
+    mockReadGitImage.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const pending = store.dispatch(loadDiff({ path: "/a.png" }));
+    expect(store.getState().git.diffPreview).toEqual(preview);
+    mockReadGitImage.mockResolvedValue({ ...preview, data: "new", source: "head" });
+    await store.dispatch(loadDiff({ path: "/a.png" }));
+    resolve(preview);
+    await pending;
+    expect(store.getState().git.diffPreview).toMatchObject({ data: "new", source: "head" });
+    mockReadGitImage.mockRejectedValue(new Error("Permission denied"));
+    await store.dispatch(loadDiff({ path: "/a.png" }));
+    expect(store.getState().git.diffPreview).toMatchObject({
+      kind: "fallback",
+      reason: "unreadable",
+    });
+    expect(store.getState().git.diffNotice).toBeNull();
+    mockReadGitHeadFile.mockResolvedValue("<svg/>");
+    mockReadGitWorkingTreeFile.mockResolvedValue("<svg/>");
+    await store.dispatch(loadDiff({ path: "/a.svg" }));
+    expect(store.getState().git.diffPreview).toBeNull();
+    mockReadGitImage.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const late = store.dispatch(loadDiff({ path: "/a.png" }));
+    store.dispatch(workspaceLoaded({ root: "/other", epics: [], repos: [] }));
+    resolve(preview);
+    await late;
+    expect(store.getState().git.diffPreview).toBeNull();
+  });
+
+  it("uses a fallback instead of text rows or deletion for unsupported binaries", async () => {
+    mockReadGitHeadFile.mockResolvedValue(null);
+    mockReadGitWorkingTreeFile.mockRejectedValue("Unsupported binary Git preview");
+    const store = createStore();
+    await store.dispatch(loadDiff({ path: "/archive.bin" }));
+    expect(store.getState().git.diffPreview).toMatchObject({
+      kind: "fallback",
+      reason: "unsupported",
+    });
+    expect(store.getState().git.diffNotice).toBeNull();
   });
 
   it("loadDiff renders modified Application Support worktree content without a deletion notice", async () => {

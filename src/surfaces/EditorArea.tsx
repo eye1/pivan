@@ -44,6 +44,7 @@ import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { NewPiSessionModeDialog } from "../components/NewPiSessionModeDialog";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
+import { GitImagePreview } from "../components/GitImagePreview";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { RemoteCiIndicator } from "../components/RemoteCiIndicator";
 import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
@@ -190,6 +191,7 @@ function DiffViewerPane({
   isLoadingDiff: boolean;
   isActive: boolean;
 }) {
+  const preview = useAppSelector((state) => state.git.diffPreview);
   const selectedDiffLanguage = selectedDiffPath ? inferLanguage(selectedDiffPath) : "plaintext";
 
   if (!isActive) {
@@ -207,15 +209,19 @@ function DiffViewerPane({
         </div>
       ) : null}
       <div className="editor-pane diff-editor-pane">
-        <ReadOnlyDiffViewer
-          key={`git-diff:${selectedDiffPath}`}
-          original={originalContent ?? ""}
-          modified={modifiedContent ?? ""}
-          splitView={false}
-          testId="git-read-only-diff-viewer"
-          enableSyntaxHighlight
-          syntaxHighlightLanguage={selectedDiffLanguage}
-        />
+        {preview ? (
+          <GitImagePreview key={selectedDiffPath} preview={preview} path={selectedDiffPath} />
+        ) : (
+          <ReadOnlyDiffViewer
+            key={`git-diff:${selectedDiffPath}`}
+            original={originalContent ?? ""}
+            modified={modifiedContent ?? ""}
+            splitView={false}
+            testId="git-read-only-diff-viewer"
+            enableSyntaxHighlight
+            syntaxHighlightLanguage={selectedDiffLanguage}
+          />
+        )}
       </div>
     </div>
   ) : (

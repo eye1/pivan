@@ -1,3 +1,5 @@
+import type { GitPreview } from "../../types/gitPreview";
+import { GitImagePreview } from "../GitImagePreview";
 import type { GitChangedFile } from "../../types";
 import { inferLanguage } from "../../parsers";
 import { EmptyState } from "../../sharedComponents";
@@ -6,12 +8,14 @@ import { ReadOnlyDiffViewer } from "../ReadOnlyDiffViewer";
 export function TaskCockpitGitDiffPreviewPane({
   selectedFile,
   originalContent,
+  preview,
   modifiedContent,
   diffNotice,
   isLoadingDiff,
 }: {
   selectedFile: GitChangedFile | null;
   originalContent: string | null;
+  preview?: GitPreview | null;
   modifiedContent: string | null;
   diffNotice: string | null;
   isLoadingDiff: boolean;
@@ -25,7 +29,7 @@ export function TaskCockpitGitDiffPreviewPane({
     );
   }
 
-  if (isLoadingDiff) {
+  if (isLoadingDiff && !preview && originalContent === null && modifiedContent === null) {
     return <EmptyState title="Loading diff" body="Preparing HEAD vs working-tree comparison…" />;
   }
 
@@ -48,7 +52,9 @@ export function TaskCockpitGitDiffPreviewPane({
           {diffNotice}
         </div>
       ) : null}
-      {hasLoadedContent ? (
+      {preview ? (
+        <GitImagePreview key={selectedFile.path} preview={preview} path={selectedFile.path} />
+      ) : hasLoadedContent ? (
         <div className="editor-pane diff-editor-pane">
           <ReadOnlyDiffViewer
             key={`cockpit-git-diff:${selectedFile.path}`}

@@ -3,6 +3,7 @@ mod dev_bridge;
 mod dev_process_ops;
 mod exec_env;
 mod file_watcher;
+mod git_image;
 mod git_ops;
 mod harness_runtime;
 mod local_ci_history;
@@ -556,6 +557,11 @@ async fn read_git_head_file(path: String) -> Result<Option<String>, String> {
         git_ops::read_git_head_file(path)
     })
     .await
+}
+
+#[tauri::command]
+async fn read_git_image(path: String) -> Result<git_image::GitImagePreview, String> {
+    run_git_job("read_git_image", move || git_image::read_git_image(path)).await
 }
 
 #[tauri::command]
@@ -1177,6 +1183,7 @@ pub fn run() {
             list_all_git_changes,
             read_git_head_file,
             read_git_working_tree_file,
+            read_git_image,
             resolve_git_hub_url,
             commit_and_push_all,
             commit_and_push_selected,

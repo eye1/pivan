@@ -2,6 +2,7 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import {
   listAllGitChanges,
   readGitHeadFile,
+  readGitImage,
   readGitWorkingTreeFile,
   commitAndPushAll,
   commitAndPushSelected,
@@ -241,10 +242,57 @@ export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTa
       );
       const isDirty = openProjectTab?.isDirty ?? false;
 
+      if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(path)) {
+        const preview = await readGitImage(path).catch((error: unknown) => ({
+          kind: "fallback" as const,
+          reason: "unreadable" as const,
+          message: formatError(error, "read image preview"),
+        }));
+        if (!ownsRequest()) return;
+        dispatch(
+          gitDiffLoaded({
+            path,
+            requestId,
+            original: "",
+            modified: "",
+            preview,
+            notice: isDirty ? "Unsaved editor changes are not included in this diff yet." : null,
+          }),
+        );
+        dispatch(workspaceErrorSet(null));
+        return;
+      }
+
       const [headResult, workingResult] = await Promise.allSettled([
         readGitHeadFile(path),
         readGitWorkingTreeFile(path),
       ]);
+
+      const unsupported = [headResult, workingResult].some(
+        (result) =>
+          result.status === "rejected" &&
+          String(result.reason).includes("Unsupported binary Git preview"),
+      );
+      if (unsupported) {
+        if (!ownsRequest()) return;
+        dispatch(
+          gitDiffLoaded({
+            path,
+            requestId,
+            original: "",
+            modified: "",
+            notice: null,
+            preview: {
+              kind: "fallback",
+              reason: "unsupported",
+              message:
+                "Preview unavailable for this binary file. Supported images: PNG, JPEG, GIF, WebP and BMP.",
+            },
+          }),
+        );
+        dispatch(workspaceErrorSet(null));
+        return;
+      }
 
       const original = headResult.status === "fulfilled" ? (headResult.value ?? "") : "";
       const modified =
