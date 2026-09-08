@@ -1,0 +1,31 @@
+.git-image-preview {
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+  height: 100%;
+  width: 100%;
+  box-sizing: border-box;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 20px;
+  overflow: auto;
+}
+
+.git-image-preview figcaption {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.git-image-preview img {
+  display: block;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}

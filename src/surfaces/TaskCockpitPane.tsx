@@ -103,6 +103,7 @@ export function TaskCockpitPane() {
   const isLoadingAllReposGitStatus = useAppSelector(selectIsLoadingAllReposGitStatus);
   const selectedGitDiffPath = useAppSelector(selectSelectedDiffPath);
   const diffOriginalContent = useAppSelector(selectDiffOriginalContent);
+  const diffPreview = useAppSelector((state) => state.git.diffPreview);
   const diffModifiedContent = useAppSelector(selectDiffModifiedContent);
   const diffNotice = useAppSelector(selectDiffNotice);
   const isLoadingDiff = useAppSelector(selectIsLoadingDiff);
@@ -538,6 +539,7 @@ export function TaskCockpitPane() {
             view={taskGitStateView}
             selectedDiffPath={cockpitGitSelectedDiffPath}
             diffOriginalContent={diffOriginalContent}
+            diffPreview={diffPreview}
             diffModifiedContent={diffModifiedContent}
             diffNotice={diffNotice}
             isLoadingDiff={isLoadingDiff}

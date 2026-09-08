@@ -1,3 +1,4 @@
+import type { GitPreview } from "../../types/gitPreview";
 import { useMemo, useState } from "react";
 import { DiffRepoGroup } from "../DiffRepoGroup";
 import type { GitChangedFile } from "../../types";
@@ -36,6 +37,7 @@ export function TaskCockpitGitStateTab({
   view,
   selectedDiffPath,
   diffOriginalContent,
+  diffPreview,
   diffModifiedContent,
   diffNotice,
   isLoadingDiff,
@@ -45,6 +47,7 @@ export function TaskCockpitGitStateTab({
   view: TaskGitStateView;
   selectedDiffPath: string | null;
   diffOriginalContent: string | null;
+  diffPreview?: GitPreview | null;
   diffModifiedContent: string | null;
   diffNotice: string | null;
   isLoadingDiff: boolean;
@@ -110,6 +113,7 @@ export function TaskCockpitGitStateTab({
         <TaskCockpitGitDiffPreviewPane
           selectedFile={selectedFile}
           originalContent={diffOriginalContent}
+          preview={diffPreview}
           modifiedContent={diffModifiedContent}
           diffNotice={diffNotice}
           isLoadingDiff={isLoadingDiff}

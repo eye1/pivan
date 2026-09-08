@@ -1,5 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { MultiRepoGitStatus } from "../types";
+import type { GitPreview } from "../types/gitPreview";
+
+export function readGitImage(path: string) {
+  return invoke<GitPreview>("read_git_image", { path });
+}
 
 export function listAllGitChanges(includeClean = false) {
   return invoke<MultiRepoGitStatus>("list_all_git_changes", { includeClean });

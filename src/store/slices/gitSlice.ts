@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { GitPreview } from "../../types/gitPreview";
 import type { MultiRepoGitStatus } from "../../types";
 import { projectGitChanges, type GitStatusInventory } from "../../lib/gitInventory";
 import { workspaceLoaded, summaryRefreshed } from "./workspaceSlice";
@@ -22,6 +23,7 @@ export interface GitState {
   selectedDiffPath: string | null;
   diffOriginalContent: string | null;
   diffModifiedContent: string | null;
+  diffPreview: GitPreview | null;
   isLoadingAllReposGitStatus: boolean;
   isLoadingDiff: boolean;
   diffRequestId: string | null;
@@ -41,6 +43,7 @@ const initialState: GitState = {
   selectedDiffPath: null,
   diffOriginalContent: null,
   diffModifiedContent: null,
+  diffPreview: null,
   isLoadingAllReposGitStatus: false,
   isLoadingDiff: false,
   diffRequestId: null,
@@ -108,6 +111,7 @@ function selectDiffPath(state: GitState, path: string | null): void {
   state.selectedDiffPath = path;
   state.diffOriginalContent = null;
   state.diffModifiedContent = null;
+  state.diffPreview = null;
   state.diffNotice = null;
   state.diffRequestId = null;
   state.isLoadingDiff = false;
@@ -182,6 +186,7 @@ export const gitSlice = createSlice({
         requestId: string;
         original: string;
         modified: string;
+        preview?: GitPreview | null;
         notice: string | null;
       }>,
     ) {
@@ -194,6 +199,20 @@ export const gitSlice = createSlice({
       state.diffRequestId = null;
       state.diffOriginalContent = action.payload.original;
       state.diffModifiedContent = action.payload.modified;
+      const preview = action.payload.preview ?? null;
+      // Preserve the image object and mounted renderer on byte-identical refreshes.
+      const previous = state.diffPreview;
+      if (
+        !(
+          previous?.kind === "image" &&
+          preview?.kind === "image" &&
+          previous.data === preview.data &&
+          previous.mime === preview.mime &&
+          previous.source === preview.source
+        )
+      ) {
+        state.diffPreview = preview;
+      }
       state.diffNotice = action.payload.notice;
     },
 
@@ -266,6 +285,7 @@ export const gitSlice = createSlice({
       if (state.workspaceRoot === action.payload.root) return;
       state.workspaceRoot = action.payload.root;
       state.workspaceGeneration += 1;
+      selectDiffPath(state, null);
       state.inventory = { statuses: null, phase: "unknown", error: null };
       state.allReposGitStatus = null;
       state.isLoadingAllReposGitStatus = false;

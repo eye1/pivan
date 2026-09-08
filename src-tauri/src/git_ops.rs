@@ -143,9 +143,7 @@ fn read_git_head_file_from_roots(
         .arg(&spec)
         .output()
     {
-        Ok(output) if output.status.success() => {
-            Ok(Some(String::from_utf8_lossy(&output.stdout).to_string()))
-        }
+        Ok(output) if output.status.success() => git_text_content(output.stdout).map(Some),
         Ok(_) => Ok(None),
         Err(err) => Err(format!(
             "Failed to read git content for {}: {}",
@@ -196,11 +194,19 @@ fn read_git_working_tree_file_from_roots(
         ));
     }
 
-    fs::read_to_string(&file_path)
-        .map_err(|err| format!("Failed to read {}: {}", file_path.display(), err))
+    let bytes = fs::read(&file_path)
+        .map_err(|err| format!("Failed to read {}: {}", file_path.display(), err))?;
+    git_text_content(bytes)
 }
 
-fn ensure_git_diff_path_allow_missing_from_roots(
+fn git_text_content(bytes: Vec<u8>) -> Result<String, String> {
+    if bytes.contains(&0) {
+        return Err("Unsupported binary Git preview".into());
+    }
+    String::from_utf8(bytes).map_err(|_| "Unsupported binary Git preview".into())
+}
+
+pub(crate) fn ensure_git_diff_path_allow_missing_from_roots(
     workspace_root: &Path,
     worktrees_root: Option<&Path>,
     requested_path: &str,
@@ -2222,7 +2228,7 @@ fn normalize_git_hub_remote(remote: &str) -> Option<String> {
     None
 }
 
-fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
+pub(crate) fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
     let mut working_dir = if path.is_dir() {
         path.to_path_buf()
     } else {

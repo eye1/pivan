@@ -2158,6 +2158,33 @@ describe("EditorArea component", () => {
     expect(diff.getAttribute("data-syntax-highlight-language")).toBe("typescript");
   });
 
+  it("renders the Sidebar image instead of text and retains it through same-path refresh", () => {
+    const tab = {
+      ...makeProjectFileTab({ id: "git-diff:/ws/image.png", path: "/ws/image.png" }),
+      kind: "git-diff" as const,
+      isReadOnly: true,
+    };
+    const state = makeTabStoreState([tab], tab.id);
+    state.git = {
+      ...state.git,
+      selectedDiffPath: tab.path,
+      diffOriginalContent: "",
+      diffModifiedContent: "",
+      diffPreview: { kind: "image", source: "working-tree", mime: "image/png", data: "YWJj" },
+    };
+    const store = createTestStore(state);
+    renderEditorArea(store);
+    const image = screen.getByRole("img", { name: /image.png/ });
+    expect(screen.queryByTestId("git-read-only-diff-viewer")).toBeNull();
+    act(() =>
+      store.dispatch(
+        gitSlice.actions.gitDiffLoadStarted({ path: tab.path, requestId: "image-refresh" }),
+      ),
+    );
+    expect(screen.getByRole("img", { name: /image.png/ })).toBe(image);
+    expect(screen.queryByText("Loading diff")).toBeNull();
+  });
+
   it("retains the git viewer and scroll container while the same comparison refreshes", () => {
     const tab = {
       ...makeProjectFileTab({ id: "git-diff:/ws/file.ts", path: "/ws/file.ts" }),
