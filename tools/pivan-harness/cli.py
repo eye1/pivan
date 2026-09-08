@@ -24,7 +24,6 @@ COMMANDS = {
     "kanban-remote-ci": "agent/rh-kanban-remote-ci.py",
     "kanban-terminal-state": "agent/rh-kanban-terminal-state.py",
     "lock": "agent/rh-lock.py",
-    "migrate-task-ids": "agent/rh-migrate-task-ids.py",
     "pi-session-friction-scan": "agent/rh-pi-session-friction-scan.py",
     "plan-checklist-lint": "agent/rh-plan-checklist-lint.py",
     "reserve-task-id": "agent/rh-reserve-task-id.py",
@@ -213,10 +212,10 @@ def main(argv: list[str] | None = None) -> int:
     workspace = resolve_workspace(explicit_workspace)
     path = runtime_path(relative)
     # Task operations must not silently process a subset of an unmigrated workspace.
-    # Diagnostics and migration remain available so an old workspace is recoverable.
+    # Identity-independent diagnostics remain available for incompatible workspaces.
     identity_independent = {
         "agent/rh-calc-proposal-cost.py",
-        "agent/rh-pi-session-friction-scan.py", "agent/rh-migrate-task-ids.py",
+        "agent/rh-pi-session-friction-scan.py",
         "agent/rh-task-worktree.sh",
     }
     identity_sensitive = relative.startswith("agent/") or relative in {

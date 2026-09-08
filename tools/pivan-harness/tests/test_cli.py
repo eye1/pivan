@@ -115,7 +115,9 @@ def test_copied_package_discovers_validation_only_kanban_command(tmp_path: Path)
     assert "kanban-json-validate" in help_result.stdout
     assert "task-source-setup" in help_result.stdout
     assert "kanban-json-migrate" not in help_result.stdout
-    assert "migrate-task-ids" in help_result.stdout
+    assert "migrate-task-ids" not in help_result.stdout
+    assert not (copied / "runtime/agent/rh-migrate-task-ids.py").exists()
+    assert not (copied / "runtime/agent/task_id_migration.py").exists()
 
 
 def test_trace_help_is_discoverable_from_source_dispatcher(tmp_path: Path):
