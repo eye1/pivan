@@ -202,6 +202,139 @@ def test_qualified_reference_punctuation_keeps_its_epic_boundary(workspace, suff
     assert mapper.unresolved == [{"path": "epics/E0001-example/T001-example/plan.md", "reference": "E0099/T001", "reason": "unknown epic-qualified task"}]
 
 
+@pytest.mark.parametrize("artifact", [".github/pr-assets/T001/image.png", "release-notes/unreleased/T001-changed.md", "T001-screenshot.png", "reports/T001-summary.json", "/external/T999-orphan.log"])
+def test_recorded_artifact_locators_and_basenames_are_not_task_ids(workspace, artifact):
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace))
+    assert mapper.text("Task T001; evidence " + artifact, "epics/E0001-example/T001-example/trace.md") == "Task T0001; evidence " + artifact
+    assert mapper.unresolved == []
+
+
+def test_task_ancestor_moves_without_renaming_nested_repository_artifact(workspace):
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace))
+    before = str(workspace / "epics/E0001-example/T001-example/tmp/source/.github/pr-assets/T001/image.png")
+    after = str(workspace / "epics/E0001-example/T0001-example/tmp/source/.github/pr-assets/T001/image.png")
+    assert mapper.text(before, "README.md") == after
+    assert mapper.unresolved == []
+
+
+def test_recorded_opaque_ids_are_preserved_in_other_files(workspace, tmp_path):
+    file = workspace / "epics/E0001-example/T001-example/kanban.json"
+    payload = json.loads(file.read_text())
+    branch = "task/T001-example"
+    request = "E0001-T001-repository-feature-abc123"
+    payload["repositories"][0]["featureBranch"] = branch
+    payload["remoteCi"] = {"activeRequests": [{"requestId": request, "taskId": "T001"}]}
+    file.write_text(json.dumps(payload))
+    trace = file.with_name("trace.md")
+    trace.write_text(f"Task T001; branch {branch}; request {request}\n")
+    before = snapshot(workspace)
+    manifest = migration.create_plan(workspace)
+    assert snapshot(workspace) == before
+    assert manifest["unresolved"] == []
+    backup = tmp_path / "identifiers-backup.json"
+    migration.apply(workspace, backup, manifest, writers_paused=True)
+    moved = workspace / "epics/E0001-example/T0001-example/trace.md"
+    assert moved.read_text() == f"Task T0001; branch {branch}; request {request}\n"
+    migration.recover(workspace, backup, manifest, writers_paused=True)
+    assert snapshot(workspace) == before
+
+
+def test_opaque_task_name_collision_does_not_hide_canonical_references(workspace):
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace), identifiers={"T001", "T001-example", "E0001/T001", "T999"})
+    payload = {"branch": "T001", "taskId": "T001", "taskLink": "E0001/T001"}
+    assert mapper.json_value(payload, "epics/E0001-example/T001-example/kanban.json") == {"branch": "T001", "taskId": "T0001", "taskLink": "E0001/T0001"}
+    assert mapper.text("T999", "README.md") == "T999"
+    assert mapper.unresolved[-1]["reference"] == "T999"
+
+
+def test_json_owner_preimage_is_the_same_input_used_for_the_manifest(workspace, monkeypatch, tmp_path):
+    file = workspace / "epics/E0001-example/T001-example/kanban.json"
+    collect = migration.recorded_identifiers
+    changed = False
+    def mutate_after_read(value, key=""):
+        nonlocal changed
+        if not changed:
+            changed = True
+            file.write_text(json.dumps({"taskId": "T001", "notes": "changed during planning"}))
+        return collect(value, key)
+    monkeypatch.setattr(migration, "recorded_identifiers", mutate_after_read)
+    manifest = migration.create_plan(workspace)
+    with pytest.raises(migration.MigrationError, match="changed"):
+        migration.apply(workspace, tmp_path / "changed-backup.json", manifest, writers_paused=True)
+    assert file.is_file()
+
+
+@pytest.mark.parametrize("location", ["index", "checklist", "nested-json", "broken-epic"])
+def test_inventory_refuses_symlinked_inputs_before_reading_them(workspace, tmp_path, location):
+    outside = tmp_path / "outside-inputs"
+    outside.mkdir()
+    (outside / "metadata.json").write_text('{"requestId":"external-T001"}')
+    if location == "nested-json":
+        inputs = workspace / "inputs"
+        inputs.mkdir()
+        (inputs / "metadata.json").write_text("{}")
+        subprocess.run(["git", "-C", str(workspace), "add", "inputs/metadata.json"], check=True)
+        (inputs / "metadata.json").unlink()
+        inputs.rmdir()
+        inputs.symlink_to(outside, target_is_directory=True)
+    elif location == "broken-epic":
+        (workspace / "epics/E0099-broken").symlink_to(outside / "missing", target_is_directory=True)
+    else:
+        file = workspace / ("epics/E0001-example/INDEX.md" if location == "index" else "epics/E0001-example/T001-example/checklist.md")
+        file.unlink()
+        file.symlink_to(outside / "metadata.json")
+    with pytest.raises(migration.MigrationError, match="symlink"):
+        migration.create_plan(workspace)
+
+
+def test_recorded_branch_locator_survives_without_current_metadata(workspace):
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace))
+    text = "Task T001; fast-forwarded `task/T001-old-branch` to origin/main."
+    assert mapper.text(text, "epics/E0001-example/T001-example/trace.md") == "Task T0001; fast-forwarded `task/T001-old-branch` to origin/main."
+    assert mapper.unresolved == []
+
+
+def test_opaque_registration_in_canonical_binding_requires_repair(workspace):
+    identifier = "E0001-T001-repository-feature-abc123"
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace), identifiers={identifier})
+    value = "registered: " + identifier
+    assert mapper.text(value, "epics/E0001-example/T001-example/kanban.json", key="taskLink") == value
+    assert mapper.unresolved == [{"path": "epics/E0001-example/T001-example/kanban.json", "reference": value, "reason": "opaque identifier in canonical task binding"}]
+
+
+def test_overlapping_recorded_identifiers_remain_unchanged(workspace):
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace), identifiers={"alpha-T001-shared", "shared-T001-tail"})
+    assert mapper.text("alpha-T001-shared-T001-tail; Task T001", "epics/E0001-example/T001-example/trace.md") == "alpha-T001-shared-T001-tail; Task T0001"
+    assert mapper.unresolved == []
+
+
+def test_local_file_locator_is_not_frozen_by_an_opaque_label_collision(workspace):
+    old = str(workspace / "epics/E0001-example/T001-example/plan.md")
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace), identifiers={old})
+    assert mapper.text(old, "README.md") == str(workspace / "epics/E0001-example/T0001-example/plan.md")
+    assert mapper.unresolved == []
+
+
+def test_legacy_repository_worktree_locator_is_not_a_task_directory(workspace):
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace))
+    text = "Task T001; retained repos/_worktrees/staffera/T001-old-worktree"
+    assert mapper.text(text, "epics/E0001-example/T001-example/trace.md") == "Task T0001; retained repos/_worktrees/staffera/T001-old-worktree"
+    assert mapper.unresolved == []
+
+
+@pytest.mark.parametrize("location", ["repos/_worktrees/pivan/T888-fixture/selected", ".github/pr-assets/T888/selected", "task/T888-fixture/selected", "T888-snapshot.json/selected"])
+def test_retained_locator_ancestors_do_not_mask_the_selected_workspace(workspace, tmp_path, location):
+    nested = tmp_path / location
+    nested.parent.mkdir(parents=True)
+    workspace.rename(nested)
+    mapper = migration.ReferenceMapper(nested, migration.inventory(nested), {"T888-snapshot.json"}, {"task/T888-fixture"})
+    before = str(nested / "epics/E0001-example/T001-example/plan.md")
+    after = str(nested / "epics/E0001-example/T0001-example/plan.md")
+    assert mapper.text(before, "README.md") == after
+    assert mapper.text(before, "epics/E0001-example/T001-example/kanban.json", key="taskPath") == after
+    assert mapper.unresolved == []
+
+
 def test_shared_cross_language_identity_fixture():
     fixture = Path(__file__).resolve().parents[1] / "fixtures/task-id-contract-v1.json"
     values = json.loads(fixture.read_text())
