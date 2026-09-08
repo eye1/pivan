@@ -123,6 +123,30 @@ def test_canonical_cli_writer_ignores_task_like_workspace_ancestors(workspace, t
     assert lock.is_file()
 
 
+def test_opaque_correlation_ids_survive_task_identity_projection(workspace):
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace))
+    request = "E0001-T001-example-feature-abc123"
+    payload = {
+        "taskId": "T001",
+        "remoteCi": {
+            "activeRequests": [{"requestId": request, "taskId": "T001"}],
+            "runHistory": [{"requestIds": [request], "taskId": "T001"}],
+        },
+        "eventId": "event-T001-original",
+        "eventIds": ["event-T001-original"],
+        "origin": "origin-T001-original",
+        "sessionId": "session-T001-original",
+        "channelId": "channel-T001-original",
+    }
+    projected = mapper.json_value(payload, "epics/E0001-example/T001-example/kanban.json")
+    assert projected["taskId"] == "T0001"
+    assert projected["remoteCi"]["activeRequests"] == [{"requestId": request, "taskId": "T0001"}]
+    assert projected["remoteCi"]["runHistory"] == [{"requestIds": [request], "taskId": "T0001"}]
+    for key in ("eventId", "eventIds", "origin", "sessionId", "channelId"):
+        assert projected[key] == payload[key]
+    assert mapper.unresolved == []
+
+
 def test_shared_cross_language_identity_fixture():
     fixture = Path(__file__).resolve().parents[1] / "fixtures/task-id-contract-v1.json"
     values = json.loads(fixture.read_text())

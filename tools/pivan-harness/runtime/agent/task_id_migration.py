@@ -24,7 +24,8 @@ QUALIFIED = re.compile(r"(E[0-9]{4}(?:-[^/\s]+)?)/(T[0-9]{3})(?=[-/\s]|$)")
 URL = re.compile(r"(?:https?://|git@)[^\s<>\"']+")
 PRESERVED_KEYS = {
     "piSession", "piSessionName", "piSessionPath", "sessionPath", "sessionName",
-    "runId", "continuationOf", "featureBranch", "baseBranch", "headRefName",
+    "runId", "continuationOf", "requestId", "requestIds", "eventId", "eventIds",
+    "origin", "sessionId", "channelId", "featureBranch", "baseBranch", "headRefName",
     "baseRefName", "url", "commit", "headSha", "baseSha", "mergeSha",
 }
 TEXT_SUFFIXES = {".md", ".json", ".yaml", ".yml", ".txt", ".toml", ".html"}
