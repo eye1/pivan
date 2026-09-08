@@ -20,7 +20,8 @@ from task_ids import TASK_DIR_RE, is_task_directory_candidate, read_historical_p
 
 LEGACY_DIR = re.compile(r"T([0-9]{3,4})-([a-z0-9]+(?:-[a-z0-9]+)*)\Z")
 TOKEN = re.compile(r"(?<![A-Za-z0-9_])T([0-9]{3})(?![0-9])")
-QUALIFIED = re.compile(r"(E[0-9]{4}(?:-[^/\s]+)?)/(T[0-9]{3})(?=[-/\s]|$)")
+# Punctuation ends a qualified identity; never fall back to the file's epic.
+QUALIFIED = re.compile(r"(E[0-9]{4}(?:-[^/\s]+)?)/(T[0-9]{3})(?!\w)")
 URL = re.compile(r"(?:https?://|git@)[^\s<>\"']+")
 PRESERVED_KEYS = {
     "piSession", "piSessionName", "piSessionPath", "sessionPath", "sessionName",

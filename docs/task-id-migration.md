@@ -50,6 +50,8 @@ Unresolved findings are not permission to ignore a file. Inspect each semantic r
 - Opaque artifacts: `action: "preserve-file"` is available only for reviewed non-text artifacts. Raw compressed-byte matches are not proof of semantic task references; inspect the artifact as needed.
 - Immutable JSONL does not accept rewrite classifications.
 
+Qualified references retain their epic scope even when followed by Markdown delimiters or prose punctuation; an unknown foreign epic never falls back to the containing file's epic.
+
 Review proposed rewrites as well as unresolved findings: explicit rejected-ID examples and migration before/after narratives need preservation rules, not automatic padding of every historical number. Stale fingerprints, unmatched/ambiguous anchors, unknown full task slugs and blanket text-file exemptions fail closed. Refresh rules after any changed input. Preserve artifact basenames and foreign workspace references; never silently repair a different workspace.
 
 ## Apply, recover and cut over

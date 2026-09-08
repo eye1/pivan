@@ -191,6 +191,17 @@ def test_relative_command_path_does_not_swallow_a_later_absolute_task_reference(
     assert mapper.unresolved == [{"path": "README.md", "reference": foreign, "reason": "foreign absolute workspace path"}]
 
 
+@pytest.mark.parametrize("suffix", ["`", ",", ":", ";", ")", "]", "}", "*", "!", "–", "—", "."])
+def test_qualified_reference_punctuation_keeps_its_epic_boundary(workspace, suffix):
+    mapper = migration.ReferenceMapper(workspace, migration.inventory(workspace))
+    assert mapper.text("E0001/T001" + suffix, "README.md") == "E0001/T0001" + suffix
+    assert mapper.unresolved == []
+    foreign = "E0099/T001" + suffix
+    # A numeric match in the file's own epic must not repair a foreign identity.
+    assert mapper.text(foreign, "epics/E0001-example/T001-example/plan.md") == foreign
+    assert mapper.unresolved == [{"path": "epics/E0001-example/T001-example/plan.md", "reference": "E0099/T001", "reason": "unknown epic-qualified task"}]
+
+
 def test_shared_cross_language_identity_fixture():
     fixture = Path(__file__).resolve().parents[1] / "fixtures/task-id-contract-v1.json"
     values = json.loads(fixture.read_text())
