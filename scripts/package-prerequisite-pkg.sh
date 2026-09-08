@@ -164,22 +164,41 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 PAYLOAD_ROOT="$TMP_ROOT/payload"
-INSTALL_DIR="$PAYLOAD_ROOT/usr/local/share/pivan-prerequisites"
+INSTALL_DIR="$PAYLOAD_ROOT/Library/Pivan/prerequisites"
 SCRIPTS_DIR="$TMP_ROOT/scripts"
+PREINSTALL="$SCRIPTS_DIR/preinstall"
 POSTINSTALL="$SCRIPTS_DIR/postinstall"
 
 rm -rf "$TMP_ROOT"
 mkdir -p "$INSTALL_DIR" "$SCRIPTS_DIR" "$(dirname "$PKG_PATH")"
+cp scripts/pivan_managed_layout.sh "$INSTALL_DIR/pivan_managed_layout.sh"
+cp scripts/pivan_prereq_setup.sh scripts/pivan_managed_layout.sh scripts/pivan-python-requirements.txt "$SCRIPTS_DIR/"
+chmod 0755 "$SCRIPTS_DIR/pivan_prereq_setup.sh"
 cp scripts/pivan_prereq_setup.sh "$INSTALL_DIR/pivan_prereq_setup.sh"
 cp scripts/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"
 chmod 0644 "$INSTALL_DIR/pivan-python-requirements.txt"
 chmod 0755 "$INSTALL_DIR/pivan_prereq_setup.sh"
 
+cat >"$PREINSTALL" <<'PREINSTALL'
+#!/bin/bash
+set -e
+[ "${3:-/}" = / ] || { echo 'Pivan requires installation on the startup volume.' >&2; exit 1; }
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd -P)
+source "$SCRIPT_DIR/pivan_managed_layout.sh"
+pivan_prepare_install_layout /Library/Pivan
+PREINSTALL
+chmod 0755 "$PREINSTALL"
+
 cat >"$POSTINSTALL" <<'POSTINSTALL'
 #!/bin/bash
 set -e
+[ "${3:-/}" = / ] || { echo 'Pivan requires installation on the startup volume.' >&2; exit 1; }
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd -P)
+source "$SCRIPT_DIR/pivan_managed_layout.sh"
+pivan_prepare_install_layout /Library/Pivan
 LOG_PATH="/var/log/pivan-prerequisites.log"
-SETUP_SCRIPT="/usr/local/share/pivan-prerequisites/pivan_prereq_setup.sh"
+# Execute trusted package-archive inputs, never legacy installed helpers.
+SETUP_SCRIPT="$SCRIPT_DIR/pivan_prereq_setup.sh"
 if [ ! -x "$SETUP_SCRIPT" ]; then
   echo "Pivan prerequisite setup script missing: $SETUP_SCRIPT" >&2
   exit 1
@@ -195,6 +214,8 @@ PKGBUILD_ARGS=(
   --scripts "$SCRIPTS_DIR"
   --identifier "$IDENTIFIER"
   --version "$EFFECTIVE_VERSION"
+  --install-location "/"
+  --ownership recommended
 )
 if [ "$NO_SIGN" -eq 1 ] || [ -z "$SIGN_IDENTITY" ]; then
   echo "📦 Building unsigned Pivan prerequisite PKG..."
@@ -222,7 +243,7 @@ Signature summary:
 $SIGNATURE_SUMMARY
 
 Setup helper:
-  /usr/local/share/pivan-prerequisites/pivan_prereq_setup.sh
+  /Library/Pivan/prerequisites/pivan_prereq_setup.sh
   postinstall log: /var/log/pivan-prerequisites.log
 
 Caveat: this helper builds a local installer artifact only. It does not notarize,
