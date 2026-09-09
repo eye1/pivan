@@ -24,6 +24,7 @@ mod task_identity;
 mod task_metadata;
 mod webview_origin;
 mod workspace_ops;
+mod workspace_selection_diagnostics;
 
 use local_ci_history::{init_local_ci_history, LocalCiHistory, LocalCiHistoryErrorRequest};
 use pi_rpc_ops::RpcGlobalState;
@@ -241,6 +242,7 @@ struct AboutInfo {
     arch: String,
     pid: u32,
     pi_runtime: pi_runtime::PiRuntimeDiagnostics,
+    workspace_selection_diagnostics: workspace_selection_diagnostics::WorkspaceSelectionDiagnostics,
 }
 
 #[tauri::command]
@@ -329,6 +331,7 @@ fn get_about_info<R: Runtime>(app: AppHandle<R>) -> AboutInfo {
         arch: std::env::consts::ARCH.to_string(),
         pid: std::process::id(),
         pi_runtime: pi_runtime::diagnostics(resource_dir.as_deref()),
+        workspace_selection_diagnostics: workspace_selection_diagnostics::snapshot(),
     }
 }
 

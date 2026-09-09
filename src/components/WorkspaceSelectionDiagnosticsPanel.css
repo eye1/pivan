@@ -1,0 +1,21 @@
+.workspace-selection-diagnostics {
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid var(--border-color, #555);
+  border-radius: 8px;
+}
+
+.workspace-selection-diagnostics summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.workspace-selection-diagnostics pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.workspace-selection-diagnostics [role="status"] {
+  margin-left: 8px;
+}

@@ -94,6 +94,7 @@ pub(crate) struct WorkspaceSetupState {
     clone_remote: String,
     clone_command: Vec<String>,
     clone_remote_options: Vec<WorkspaceCloneRemoteOption>,
+    selection_diagnostics: crate::workspace_selection_diagnostics::WorkspaceSelectionDiagnostics,
 }
 
 #[derive(Clone, Serialize)]
@@ -188,6 +189,7 @@ pub(crate) fn get_workspace_setup_state() -> WorkspaceSetupState {
         recommended_path: recommended_path.display().to_string(),
         clone_remote: DEFAULT_WORKSPACE_REMOTE.to_string(),
         clone_remote_options: default_clone_remote_options(),
+        selection_diagnostics: crate::workspace_selection_diagnostics::snapshot(),
     }
 }
 
@@ -1187,16 +1189,38 @@ fn persist_workspace_selection(path: &Path) -> Result<(), String> {
 /// from the legacy RepoHub app-support path, validate it as a workspace, and
 /// backfill only the current Pivan `workspace.json` file.
 fn load_persisted_workspace_root() -> Option<PathBuf> {
-    let state_path = persisted_workspace_state_path()?;
-    match fs::metadata(&state_path) {
-        Ok(_) => return read_workspace_root_from_state_file(&state_path),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+    use crate::workspace_selection_diagnostics::{self as diagnostics, SelectionReadOutcome};
+    let Some(state_path) = persisted_workspace_state_path() else {
+        diagnostics::record(diagnostics::SelectionReadAttempt::home_unavailable());
+        return None;
+    };
+    let mut attempt = diagnostics::read_selection(&state_path);
+    let selected = if attempt.outcome == SelectionReadOutcome::Missing {
+        match read_legacy_repohub_workspace_root() {
+            Some(root) => match persist_workspace_selection(&root) {
+                Ok(()) => {
+                    attempt.legacy_recovery = Some("Restored validated legacy selection.".into());
+                    Some(root)
+                }
+                Err(error) => {
+                    attempt.legacy_recovery = Some(error);
+                    None
+                }
+            },
+            None => {
+                attempt.legacy_recovery = Some("No valid legacy selection available.".into());
+                None
+            }
+        }
+    } else {
+        attempt.workspace_root.as_deref().map(expand_home_path)
+    };
+    if let Some(root) = selected.as_ref() {
+        attempt.workspace_root = Some(root.display().to_string());
+        attempt.workspace_valid = Some(is_workspace_root(root));
     }
-
-    let legacy_root = read_legacy_repohub_workspace_root()?;
-    persist_workspace_selection(&legacy_root).ok()?;
-    Some(legacy_root)
+    diagnostics::record(attempt);
+    selected
 }
 
 fn read_legacy_repohub_workspace_root() -> Option<PathBuf> {

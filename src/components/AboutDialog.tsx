@@ -7,6 +7,7 @@ import {
   restartAppForMemoryReclaim,
 } from "../services/workspace";
 import { getLatestStartupDiagnostics } from "../lib/startupDiagnostics";
+import { formatWorkspaceSelectionDiagnostics } from "../lib/workspaceSelectionDiagnostics";
 import {
   buildMemoryDiagnosticExport,
   getMemoryDiagnosticDomStats,
@@ -74,6 +75,7 @@ function buildDiagnosticSummary(
     `Bundled Pi: ${valueOrDash(info.piRuntime.bundled.version)} at ${valueOrDash(info.piRuntime.bundled.path)}`,
     `Node: ${valueOrDash(info.piRuntime.node.version)} at ${valueOrDash(info.piRuntime.node.path)}`,
     ...startupWarningLines,
+    formatWorkspaceSelectionDiagnostics(info.workspaceSelectionDiagnostics),
   ].join("\n");
 }
 

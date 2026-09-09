@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { WorkspaceSelectionDiagnostics } from "../types/workspaceSelectionDiagnostics";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 interface PiRuntimeComponentDiagnostic {
@@ -33,6 +34,7 @@ export interface AboutInfo {
   arch: string;
   pid: number;
   piRuntime: PiRuntimeDiagnostics;
+  workspaceSelectionDiagnostics?: WorkspaceSelectionDiagnostics;
 }
 
 export function getAboutInfo() {
