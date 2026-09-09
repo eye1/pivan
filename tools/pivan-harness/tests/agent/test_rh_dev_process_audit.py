@@ -56,6 +56,71 @@ class DevProcessAuditTest(unittest.TestCase):
             listeners=listeners or ["127.0.0.1:5173"],
         )
 
+    def test_foreign_process_is_rejected_before_filesystem_or_git_probe(self):
+        proc = self.process(command="unrelated-app", cwd="/fixture/foreign-app/Data")
+        with mock.patch.object(Path, "lstat", side_effect=AssertionError("foreign filesystem probe")), \
+             mock.patch.object(mod, "run", side_effect=AssertionError("foreign Git probe")):
+            self.assertEqual(mod.audit_groups([proc]), [])
+
+    def test_workspace_command_text_does_not_authorize_foreign_cwd(self):
+        proc = self.process(command=f"npm run dev {self.workspace}", cwd="/fixture/foreign-app/Data")
+        with mock.patch.object(mod, "run", side_effect=AssertionError("foreign Git probe")):
+            groups = mod.audit_groups([proc])
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0].bucket, "keep-production-user-owned")
+        self.assertEqual(groups[0].commands, [])
+
+    def test_foreign_descendant_is_kept_without_probing_its_cwd(self):
+        cwd = self.workspace / "repo"
+        cwd.mkdir()
+        parent = self.process(cwd=cwd)
+        child = self.process(pid=101, ppid=100, cwd="/fixture/foreign-app/Data", command="node child.js")
+        with mock.patch.object(mod, "run", return_value=mod.CommandResult(1)) as run:
+            groups = mod.audit_groups([parent, child])
+        self.assertEqual(groups[0].pids, [100, 101])
+        self.assertEqual(groups[0].bucket, "keep-production-user-owned")
+        for call in run.call_args_list:
+            self.assertNotIn(child.cwd, call.args[0])
+
+    def test_cwd_missing_denied_and_symlink_escape_skip_git(self):
+        outside = self.workspace / "foreign"
+        outside.mkdir()
+        link = self.workspace / "escape"
+        link.symlink_to(outside, target_is_directory=True)
+        with mock.patch.object(mod, "run", side_effect=AssertionError("unexpected Git probe")):
+            for cwd in (None, str(self.workspace / "missing"), str(link)):
+                self.assertIsNone(mod.git_root_for(cwd))
+            with mock.patch.object(Path, "lstat", side_effect=PermissionError("denied")):
+                self.assertIsNone(mod.git_root_for(str(self.workspace)))
+
+    def test_owned_cwd_bounds_git_discovery_and_rejects_foreign_result(self):
+        cwd = self.workspace / "repo"
+        cwd.mkdir()
+        with mock.patch.dict(mod.os.environ, {"GIT_DIR": "/foreign/.git"}), \
+             mock.patch.object(mod, "run", return_value=mod.CommandResult(0, str(cwd))) as run:
+            self.assertEqual(mod.git_root_for(str(cwd)), cwd)
+        env = run.call_args.kwargs["env"]
+        self.assertNotIn("GIT_DIR", env)
+        self.assertEqual(env["GIT_CEILING_DIRECTORIES"], mod.os.pathsep + str(self.workspace.parent))
+        for result in (mod.CommandResult(1, "", "denied"), mod.CommandResult(0, "/foreign")):
+            with mock.patch.object(mod, "run", return_value=result):
+                self.assertIsNone(mod.git_root_for(str(cwd)))
+
+    def test_app_owned_worktree_remains_a_seed_without_workspace_in_command(self):
+        cwd = mod.APP_WORKTREES_ROOT / "app" / "T0123-sample"
+        cwd.mkdir(parents=True, exist_ok=True)
+        with mock.patch.object(mod, "run", return_value=mod.CommandResult(1)):
+            groups = mod.audit_groups([self.process(cwd=cwd)])
+        self.assertEqual(len(groups), 1)
+
+    def test_repo_config_symlink_is_not_read(self):
+        outside = self.workspace / "private-config.json"
+        outside.write_text('{"keep_command_patterns": ["private"]}')
+        (self.workspace / mod.CONFIG_NAMES[0]).symlink_to(outside)
+        with mock.patch.object(Path, "read_text", side_effect=AssertionError("symlink config read")):
+            _dev, keep, _review = mod.load_repo_patterns(self.workspace)
+        self.assertEqual(keep, [])
+
     def test_parse_ps_keeps_full_command(self):
         output = "  101     1   101 S   02:03  0.0  12345 npm run dev -- --host 127.0.0.1\n"
         processes = mod.parse_ps(output)

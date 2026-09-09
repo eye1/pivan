@@ -17,6 +17,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -131,7 +132,7 @@ class ApplyResult:
     reclaimed_rss_kb: int
 
 
-def run(cmd: list[str], cwd: Path | None = None, timeout: int = 10) -> CommandResult:
+def run(cmd: list[str], cwd: Path | None = None, timeout: int = 10, env: dict[str, str] | None = None) -> CommandResult:
     try:
         proc = subprocess.run(
             cmd,
@@ -139,6 +140,7 @@ def run(cmd: list[str], cwd: Path | None = None, timeout: int = 10) -> CommandRe
             capture_output=True,
             text=True,
             timeout=timeout,
+            env=env,
         )
         return CommandResult(proc.returncode, proc.stdout.strip(), proc.stderr.strip())
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -147,7 +149,7 @@ def run(cmd: list[str], cwd: Path | None = None, timeout: int = 10) -> CommandRe
 
 def rel(path: Path) -> str:
     try:
-        return str(path.resolve().relative_to(WORKSPACE))
+        return str(Path(os.path.abspath(path)).relative_to(WORKSPACE))
     except (ValueError, OSError):
         return str(path)
 
@@ -155,12 +157,25 @@ def rel(path: Path) -> str:
 def is_under(path: str | Path | None, root: Path) -> bool:
     if not path:
         return False
+    # Reject foreign paths lexically before any filesystem operation. Process
+    # command text is not authority to inspect another app's cwd. Do not follow
+    # symlinks within an owned root either: an escape must remain review-only.
+    candidate = Path(os.path.abspath(path))
+    boundary = Path(os.path.abspath(root))
     try:
-        resolved = Path(path).resolve()
-        root_resolved = root.resolve()
+        relative = candidate.relative_to(boundary)
+    except ValueError:
+        return False
+    current = boundary
+    try:
+        for part in (None, *relative.parts):
+            if part is not None:
+                current = current / part
+            if not stat.S_ISDIR(current.lstat().st_mode):
+                return False
     except OSError:
         return False
-    return resolved == root_resolved or root_resolved in resolved.parents
+    return True
 
 
 def parse_ps(output: str) -> list[ProcessInfo]:
@@ -264,7 +279,7 @@ def load_repo_patterns(repo_root: Path | None) -> tuple[list[str], list[str], li
         return dev, keep, review
     for name in CONFIG_NAMES:
         path = repo_root / name
-        if not path.exists():
+        if path.is_symlink() or not path.exists():
             continue
         try:
             data = json.loads(path.read_text())
@@ -283,8 +298,18 @@ def matches_any(command: str, patterns: list[str]) -> bool:
 def git_root_for(path: str | None) -> Path | None:
     if not path:
         return None
-    res = run(["git", "-C", path, "rev-parse", "--show-toplevel"], timeout=5)
-    if res.code != 0 or not res.stdout:
+    boundary = next((root for root in (WORKSPACE, APP_WORKTREES_ROOT, LEGACY_WORKTREES_ROOT)
+                     if is_under(path, root)), None)
+    if boundary is None:
+        return None
+    git_env = dict(os.environ)
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"):
+        git_env.pop(name, None)
+    # The empty entry tells Git not to resolve symlinks in ceiling paths. Stop
+    # discovery before the parent of the selected root, including non-repos.
+    git_env["GIT_CEILING_DIRECTORIES"] = os.pathsep + str(boundary.parent)
+    res = run(["git", "-C", path, "rev-parse", "--show-toplevel"], timeout=5, env=git_env)
+    if res.code != 0 or not res.stdout or not is_under(res.stdout, boundary):
         return None
     return Path(res.stdout)
 
@@ -325,7 +350,7 @@ def task_ids_for_process(proc: ProcessInfo) -> set[str]:
 
 
 def workspace_related(proc: ProcessInfo) -> bool:
-    return is_under(proc.cwd, WORKSPACE) or str(WORKSPACE) in proc.command
+    return any(is_under(proc.cwd, root) for root in (WORKSPACE, APP_WORKTREES_ROOT, LEGACY_WORKTREES_ROOT)) or str(WORKSPACE) in proc.command
 
 
 def process_is_seed(proc: ProcessInfo) -> bool:
@@ -365,7 +390,7 @@ def audit_groups(processes: list[ProcessInfo], scan_errors: list[str] | None = N
     children = descendants_by_parent(processes)
     groups: dict[int, list[ProcessInfo]] = {}
     for proc in processes:
-        if process_is_seed(proc) and workspace_related(proc):
+        if workspace_related(proc) and process_is_seed(proc):
             groups[proc.pgid] = collect_group(proc, by_pgid, children)
     audits = [classify_group(pgid, procs, scan_errors) for pgid, procs in sorted(groups.items())]
     return audits
