@@ -91,6 +91,227 @@ describe("gitThunks", () => {
     vi.useRealTimers();
   });
 
+  describe("native failure policy smoke", () => {
+    const consumers = ["pi-turn-done", "harness-cleanup"] as const;
+    function run(store: ReturnType<typeof createStore>, source: (typeof consumers)[number]) {
+      return source === "pi-turn-done"
+        ? store.dispatch(flushPendingGitSync({ sessionId: "smoke" }))
+        : store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+    }
+    function backend(source: (typeof consumers)[number]) {
+      return source === "pi-turn-done"
+        ? mockSyncWorkspaceOnPiTurnDone
+        : mockSyncWorkspaceHarnessChanges;
+    }
+    function readyStore() {
+      const store = createStore();
+      store.dispatch(gitSyncPathMarked("/ws/README.md"));
+      mockListAllGitChanges.mockResolvedValue([]);
+      return store;
+    }
+
+    it.each(consumers)(
+      "%s preserves exact diagnostics, one-time emission, kind changes and recovery",
+      async (source) => {
+        const store = readyStore();
+        backend(source).mockRejectedValue(new Error(INDEX_LOCK_ERROR));
+        await run(store, source);
+        expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
+        await run(store, source);
+        const lockDiagnostic = store.getState().git.currentGitSyncDiagnostic;
+        expect(lockDiagnostic).toEqual({
+          source,
+          severity: "info",
+          message:
+            source === "pi-turn-done"
+              ? "Another Git process is holding .git/index.lock, so Pi git sync paused."
+              : "Another Git process is holding .git/index.lock during harness cleanup.",
+          detail:
+            "Pivan will retry automatically; no action is needed unless this keeps happening.",
+          retryable: true,
+          updatedAt: expect.any(Number),
+        });
+        await run(store, source);
+        expect(store.getState().git.currentGitSyncDiagnostic).toBe(lockDiagnostic);
+
+        backend(source).mockRejectedValue(new Error(DIRTY_REBASE_ERROR));
+        const threshold = source === "pi-turn-done" ? 2 : 3;
+        for (let count = 1; count < threshold; count += 1) {
+          await run(store, source);
+          expect(store.getState().git.currentGitSyncDiagnostic).toBe(lockDiagnostic);
+        }
+        await run(store, source);
+        const dirtyDiagnostic = store.getState().git.currentGitSyncDiagnostic;
+        expect(dirtyDiagnostic).toEqual({
+          source,
+          severity: source === "pi-turn-done" ? "info" : "error",
+          message:
+            source === "pi-turn-done"
+              ? "The primary Pivan checkout is temporarily busy with local changes, so Pi git sync paused."
+              : "Scheduled harness cleanup is still blocked because the primary Pivan checkout has local changes and Git refused to rebase.",
+          detail:
+            source === "pi-turn-done"
+              ? "Pivan will retry automatically; no action is needed unless this keeps happening."
+              : "Pivan retried the cleanup several times and will keep retrying; commit or move the local changes, or wait for the condition to clear, then retry sync.",
+          retryable: source === "pi-turn-done",
+          updatedAt: expect.any(Number),
+        });
+        await run(store, source);
+        expect(store.getState().git.currentGitSyncDiagnostic).toBe(dirtyDiagnostic);
+        expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
+        expect(mockSyncWorkspaceOnPiStart).not.toHaveBeenCalled();
+        expect(mockScanCurrentWorkspace).not.toHaveBeenCalled();
+
+        backend(source).mockResolvedValue("Workspace already up to date.");
+        await run(store, source);
+        expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
+        expect(store.getState().git.pendingGitSyncPaths).toEqual(
+          source === "pi-turn-done" ? [] : ["/ws/README.md"],
+        );
+        store.dispatch(gitSyncPathMarked("/ws/README.md"));
+        backend(source).mockRejectedValue(new Error(DIRTY_REBASE_ERROR));
+        await run(store, source);
+        expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
+        expect(store.getState().uiPrefs.notifications).toEqual([]);
+        expect(mockListAllGitChanges).toHaveBeenCalledTimes(threshold + 6);
+      },
+    );
+
+    it.each(consumers)(
+      "%s resets episodes on network and persistent failure, preserving fallback copy",
+      async (source) => {
+        const store = readyStore();
+        for (const error of ["Could not resolve host: github.com", "Push FAILED"]) {
+          backend(source).mockRejectedValue(new Error(INDEX_LOCK_ERROR));
+          await run(store, source);
+          await run(store, source);
+          store.dispatch(gitSlice.actions.gitSyncDiagnosticCleared());
+          backend(source).mockRejectedValue(new Error(error));
+          await run(store, source);
+          if (error.startsWith("Could")) {
+            expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
+            expect(store.getState().networkAvailability.outage).toMatchObject({
+              dependency: "git",
+              sourceAction:
+                source === "pi-turn-done"
+                  ? "Pi git sync"
+                  : "harness git cleanup after scheduled-refresh",
+            });
+          } else {
+            expect(store.getState().git.currentGitSyncDiagnostic).toEqual({
+              source,
+              severity: "error",
+              message:
+                source === "pi-turn-done"
+                  ? `Pi git sync failed: ${error}`
+                  : `Harness git cleanup failed after scheduled-refresh: ${error}`,
+              retryable: false,
+              updatedAt: expect.any(Number),
+            });
+          }
+          store.dispatch(gitSlice.actions.gitSyncDiagnosticCleared());
+          backend(source).mockRejectedValue(new Error(INDEX_LOCK_ERROR));
+          await run(store, source);
+          expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
+          expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
+        }
+        backend(source).mockResolvedValue("Workspace already up to date.");
+        await run(store, source);
+        expect(store.getState().networkAvailability.outage).toBeNull();
+      },
+    );
+
+    it.each(consumers)(
+      "%s neither advances nor resets the other consumer's episode",
+      async (source) => {
+        const other = source === "pi-turn-done" ? "harness-cleanup" : "pi-turn-done";
+        const store = readyStore();
+        // Initialize both module-owned histories through their existing success-reset seam.
+        backend(source).mockResolvedValue("Workspace already up to date.");
+        await run(store, source);
+        backend(other).mockResolvedValue("Workspace already up to date.");
+        store.dispatch(gitSyncPathMarked("/ws/README.md"));
+        await run(store, other);
+        store.dispatch(gitSyncPathMarked("/ws/README.md"));
+        backend(source).mockRejectedValue(new Error(INDEX_LOCK_ERROR));
+        backend(other).mockRejectedValue(new Error(INDEX_LOCK_ERROR));
+        await run(store, source);
+        await run(store, other);
+        expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
+        await run(store, source);
+        expect(store.getState().git.currentGitSyncDiagnostic?.source).toBe(source);
+        backend(source).mockResolvedValue("Workspace already up to date.");
+        await run(store, source);
+        store.dispatch(gitSyncPathMarked("/ws/README.md"));
+        await run(store, other);
+        expect(store.getState().git.currentGitSyncDiagnostic?.source).toBe(other);
+      },
+    );
+
+    it.each(consumers)(
+      "%s preserves in-flight skip and initial reset before that skip",
+      async (source) => {
+        const store = readyStore();
+        backend(source).mockRejectedValue(new Error(INDEX_LOCK_ERROR));
+        await run(store, source);
+        store.dispatch(gitSlice.actions.gitSyncStarted({ attemptedAt: 1 }));
+        await run(store, source);
+        expect(backend(source)).toHaveBeenCalledTimes(1);
+        store.dispatch(gitSlice.actions.gitSyncFailed());
+        await run(store, source);
+        expect(store.getState().git.currentGitSyncDiagnostic?.severity).toBe("info");
+
+        const initial = readyStore();
+        const skipped = createTestStore({
+          ...initial.getState(),
+          git: { ...initial.getState().git, isGitSyncRunning: true },
+        });
+        await run(skipped, source);
+        expect(backend(source)).toHaveBeenCalledTimes(2);
+        skipped.dispatch(gitSlice.actions.gitSyncStarted({ attemptedAt: 1 }));
+        skipped.dispatch(gitSlice.actions.gitSyncFailed());
+        await run(skipped, source);
+        expect(skipped.getState().git.currentGitSyncDiagnostic).toBeNull();
+      },
+    );
+
+    it("classifies transient failures before network errors and keeps cleanup/pull/status order", async () => {
+      const store = readyStore();
+      mockSyncWorkspaceHarnessChanges.mockRejectedValue(
+        new Error(`${INDEX_LOCK_ERROR}; Could not resolve host: github.com`),
+      );
+      await run(store, "harness-cleanup");
+      expect(store.getState().networkAvailability.outage).toBeNull();
+      const calls: string[] = [];
+      mockSyncWorkspaceHarnessChanges.mockImplementation(async () => {
+        expect(store.getState().git.isGitSyncRunning).toBe(true);
+        calls.push("cleanup");
+        return "⚠️ Cleanup warning";
+      });
+      mockSyncWorkspaceOnPiStart.mockImplementation(async () => {
+        calls.push("pull");
+        return "⚠️ Pull warning";
+      });
+      mockScanCurrentWorkspace.mockImplementation(async () => {
+        expect(store.getState().git.isGitSyncRunning).toBe(false);
+        calls.push("workspace");
+        return { root: "/ws", epics: [], repos: [] };
+      });
+      mockListAllGitChanges.mockImplementation(async () => {
+        calls.push("status");
+        return [];
+      });
+      await run(store, "harness-cleanup");
+      expect(calls).toEqual(["cleanup", "pull", "workspace", "status"]);
+      expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+        source: "harness-cleanup",
+        severity: "warning",
+        message: "⚠️ Cleanup warning",
+        retryable: false,
+      });
+    });
+  });
+
   it("loadAllGitStatus stores grouped repo status and selects the first changed file", async () => {
     mockListAllGitChanges.mockResolvedValue([
       {
