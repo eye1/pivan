@@ -2,7 +2,7 @@
 
 Pivan keeps this file as the lightweight published release-note index and current-cycle entry point. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into one file per shipped version under `release-notes/releases/` so agents can open this index without reading all historical bodies.
 
-**Current app version:** 0.1.34
+**Current app version:** 0.1.35
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -21,9 +21,9 @@ Use this section for changes that have already been promoted into the published 
 
 ### Internal
 
-
 ## Published releases
 
+- [0.1.35 — 2026-09-09](release-notes/releases/0.1.35.md)
 - [0.1.34 — 2026-09-08](release-notes/releases/0.1.34.md)
 - [0.1.33 — 2026-09-08](release-notes/releases/0.1.33.md)
 - [0.1.32 — 2026-09-07](release-notes/releases/0.1.32.md)
@@ -64,7 +64,7 @@ Use this section for changes that have already been promoted into the published 
 Use the most specific heading that applies (`Added`, `Changed`, `Fixed`, `Removed`, `Security`, or `Internal`). Keep each bullet concise and operator-facing first:
 
 ```markdown
-- T123 / PR #45 — Operator-facing summary.
+- T0123 / PR #45 — Operator-facing summary.
   - Technical: implementation detail useful to maintainers, if relevant.
   - Risk/Migration: required operator action, compatibility concern, or rollback note, if relevant.
 ```
