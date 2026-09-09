@@ -47,7 +47,11 @@ import { formatError } from "../lib/format";
 import type { PiResumeSessionSummary } from "../types/piRpc";
 import { renameOperatorSession } from "../store/piSessionNaming";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
-import { PiSessionShellContext, type PiSessionShellContextValue } from "../hooks/usePiSessionShell";
+import {
+  PiSessionShellContext,
+  PiSessionSelectionContext,
+  type PiSessionShellContextValue,
+} from "../hooks/usePiSessionShell";
 import {
   buildPiSessionTabViews,
   findLiveRegisteredPiTab,
@@ -519,7 +523,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   );
 
   const selectPiSession = useCallback(
-    (sessionId: string) => {
+    (sessionId: string, options?: { showSession?: boolean }) => {
       setActivePiSessionId(sessionId);
       const tab = displayedPiTabs.find((t) => t.sessionId === sessionId);
       if (tab?.cockpitSessionId != null) {
@@ -530,9 +534,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       // lands on the Session rail when Cockpit was not already visible. When
       // Cockpit is already open, the operator's active rail panel (Trace,
       // Plan, Diff, etc.) is preserved across session switches. Explicit
-      // launch flows (openPiSession/dev-bridge) still force Session via
-      // showSessionCockpit().
-      if (!cockpitVisible) {
+      // launch flows (openPiSession/dev-bridge) force Session via
+      // showSessionCockpit(); card-dot navigation opts in with showSession.
+      if (options?.showSession || !cockpitVisible) {
         dispatch(cockpitRailPanelSet("session"));
       }
       dispatch(userCockpitShown());
@@ -686,7 +690,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 
   return (
     <PiSessionShellContext.Provider value={contextValue}>
-      {children}
+      <PiSessionSelectionContext.Provider value={selectPiSession}>
+        {children}
+      </PiSessionSelectionContext.Provider>
       <div
         ref={setFallbackHarnessHost}
         className="pi-session-hidden-runtime-host"
