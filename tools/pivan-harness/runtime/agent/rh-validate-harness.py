@@ -320,6 +320,8 @@ def readme_epic_rows() -> dict[str, tuple[str, list[str]]]:
 
 
 def validate() -> list[str]:
+    from task_scratch import legacy_scratch_diagnostics
+
     violations: list[str] = validate_core_harness_files(ROOT)
     try:
         validate_workspace_ids(ROOT)
@@ -359,6 +361,10 @@ def validate() -> list[str]:
         task_dirs = sorted(path for path in epic_dir.iterdir() if path.is_dir() and re.match(r"^T(?!0000)[0-9]{4}-", path.name))
         categories: list[str] = []
         for task_dir in task_dirs:
+            try:
+                violations.extend(legacy_scratch_diagnostics(task_dir))
+            except (OSError, ValueError) as exc:
+                violations.append(f"{task_dir}: scratch safety check failed: {exc}")
             checklist = task_checklist(task_dir)
             if checklist is None:
                 violations.append(f"{task_dir}: missing checklist.md")

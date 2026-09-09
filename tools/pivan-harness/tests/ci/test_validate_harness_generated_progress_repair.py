@@ -135,6 +135,7 @@ def write_workspace(ws: Path) -> None:
     for name in [
         "rh-index-audit.py",
         "task_ids.py",
+        "task_scratch.py",
         "rh-validate-harness.py",
         "rh-checklist.py",
         "rh-kanban-json-validate.py",

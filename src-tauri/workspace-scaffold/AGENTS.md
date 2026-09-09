@@ -55,13 +55,14 @@ Each task lives in `epics/E000N-<epic-name>/TNNNN-slug/` and follows this layout
 ```
 TNNNN-slug/
 ├── content/            ← git-tracked input material: prompts, specs, source docs
-├── tmp/                ← local scratch: downloads, converted files, WIP not meant to persist
 ├── checklist.md        ← current task state, updated after every action
 ├── plan.md             ← written before any execution begins
 ├── trace.md            ← running log, appended after every action
 ├── friction.md         ← optional retrospective friction/learning findings
 └── kanban.json         ← optional dispatcher-managed Kanban state
 ```
+
+**Task scratch:** New scratch belongs only under `<workspace>/tmp/<epic-id>/<task-id>/` (for example `tmp/E0005/T0123/`), never inside a task folder. Resolve with `pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`; updated Pi Bash context exports `PIVAN_TASK_SCRATCH`. Root scratch is ignored. Pre-existing active legacy tmp is protected only through an explicitly reviewed, inode-bound transition inventory; use `task-scratch inventory`/`check`, never blanket-delete task tmp or follow source aliases. Physical worktrees remain app-owned.
 
 **Root task artifacts:** Every task has exactly one active root-level `checklist.md`, `plan.md`, and `trace.md`. Do not create `vN/` task-state folders or select a latest version. The epic `INDEX.md` links directly to the root checklist.
 
@@ -73,7 +74,7 @@ TNNNN-slug/
 
 ### Pi filesystem access boundary
 
-GUI-started Pi sessions run inside the Pivan macOS app. Avoid broad filesystem probes that can trigger macOS app-data/privacy prompts: do not read, list, search, write, or script against `/`, `/Users`, `$HOME`, `~`, `~/Library`, `~/Library/Application Support`, Containers, Group Containers, iCloud/Mobile Documents, Mail, Messages, Photos, Safari, Contacts, or Calendars roots. Use exact selected workspace, repository, task-worktree, or task-local `tmp/` paths from task state, `repos.md`, or `pivan-harness task-worktree`; if the root is not resolved, ask instead of discovering it by scanning ancestors.
+GUI-started Pi sessions run inside the Pivan macOS app. Avoid broad filesystem probes that can trigger macOS app-data/privacy prompts: do not read, list, search, write, or script against `/`, `/Users`, `$HOME`, `~`, `~/Library`, `~/Library/Application Support`, Containers, Group Containers, iCloud/Mobile Documents, Mail, Messages, Photos, Safari, Contacts, or Calendars roots. Use exact selected workspace, repository, task-worktree, or workspace-root `tmp/<epic-id>/<task-id>/` paths from task state, `repos.md`, or `pivan-harness task-worktree`; if the root is not resolved, ask instead of discovering it by scanning ancestors.
 
 ### Operator override of Pivan-authored guidance
 

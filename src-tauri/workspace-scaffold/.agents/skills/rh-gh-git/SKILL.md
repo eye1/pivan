@@ -50,8 +50,8 @@ Pass the exact task folder or `kanban.json` path when it is available; absolute 
 
 **PR metadata capture:** raw `gh` JSON for terminal verifier/finalizer input is scratch, not durable task evidence. Prefer:
 ```bash
-mkdir -p <task>/tmp
-gh pr view <number> --repo <owner>/<repo> --json number,url,state,headRefName,baseRefName,mergeCommit,statusCheckRollup > <task>/tmp/pr-<number>.json
+mkdir -p <workspace>/tmp/<epic-id>/<task-id>
+gh pr view <number> --repo <owner>/<repo> --json number,url,state,headRefName,baseRefName,mergeCommit,statusCheckRollup > <workspace>/tmp/<epic-id>/<task-id>/pr-<number>.json
 ```
 Keep summaries/links in checklist, trace, kanban, or the PR body; do not save `pr-*.json` directly in the root task directory.
 

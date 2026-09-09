@@ -170,6 +170,7 @@ class TaskPrTest(unittest.TestCase):
         task = self.root / "epics" / "E0007-repohub-gui" / "T0807-task-pr-remote-ci-scaffold-sync"
         task.mkdir(parents=True)
         (task / "kanban.json").write_text("{}\n")
+        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         result = self.run_helper(
             "--repo", str(self.repo), "--task", str(task), "--title", "ignored",
             env={**self.env, "GH_EXISTING": "1", "GH_PR_URL": "https://github.com/eye1/pivan/pull/42"},

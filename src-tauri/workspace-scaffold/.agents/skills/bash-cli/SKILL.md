@@ -21,7 +21,7 @@ Use Bash/CLI freely for git, validation, searches, and one-off scripts, but make
 - Put `--` before user-supplied patterns or path-like values when the CLI supports it.
 - Keep broad output bounded: scoped paths, `rg -n`, `find ... -maxdepth`, `head`/`tail`, or redirect full logs to `tmp/` and summarize.
 
-**Filesystem search roots:** Search only an exact known root. Resolve repository/worktree paths from task state, `repos.md`, configured environment paths, or `pivan-harness task-worktree`; if unresolved, ask rather than scan. Never recursively search `/`, `/Users`, `$HOME`, `~`, `~/Library`, `~/Library/Application Support`, Containers, Group Containers, iCloud/Mobile Documents, Mail, Messages, Photos, Safari, Contacts, Calendars, the whole Application Support directory, or another broad macOS app-data/privacy ancestor merely to discover a repository/worktree. Use exact selected workspace, canonical repository child, task-worktree, or task-local `tmp/` roots instead; exact external roots remain valid when the task explicitly supplies them.
+**Filesystem search roots:** Search only an exact known root. Resolve repository/worktree paths from task state, `repos.md`, configured environment paths, or `pivan-harness task-worktree`; if unresolved, ask rather than scan. Never recursively search `/`, `/Users`, `$HOME`, `~`, `~/Library`, `~/Library/Application Support`, Containers, Group Containers, iCloud/Mobile Documents, Mail, Messages, Photos, Safari, Contacts, Calendars, the whole Application Support directory, or another broad macOS app-data/privacy ancestor merely to discover a repository/worktree. Use exact selected workspace, canonical repository child, task-worktree, or workspace-root `tmp/<epic-id>/<task-id>/` roots instead; exact external roots remain valid when the task explicitly supplies them.
 
 ## Large-output hotpaths
 
@@ -43,8 +43,8 @@ Use this grouped pattern for noisy multi-file or many-match searches; it is not 
 If a tool lacks width limits, truncate per line before returning output, while saving full evidence to a task artifact when needed:
 
 ```bash
-some_validation_command > '<task>/tmp/validation.log' 2>&1
-python3 - '<task>/tmp/validation.log' <<'PY'
+some_validation_command > '<workspace>/tmp/<epic-id>/<task-id>/validation.log' 2>&1
+python3 - '<workspace>/tmp/<epic-id>/<task-id>/validation.log' <<'PY'
 from pathlib import Path
 import sys
 for line in Path(sys.argv[1]).read_text(errors='replace').splitlines()[-80:]:
@@ -71,7 +71,7 @@ print(Path("example.md").read_text())
 PY
 ```
 
-For longer or generated scripts, write a temp script under the task `tmp/` folder, run it with quoted arguments, and keep or delete it according to whether it is useful evidence.
+For longer or generated scripts, write a temp script under workspace-root `tmp/<epic-id>/<task-id>/`, run it with quoted arguments, and keep or delete it according to whether it is useful evidence.
 
 ## Retry/friction signal
 

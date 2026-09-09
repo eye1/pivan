@@ -228,7 +228,12 @@ register_feature_remote_ci() {
   [ -n "$TASK_PATH" ] || return 0
   json_payload="$1"
   [ -n "$json_payload" ] || return 0
-  tmp_json=$(mktemp "${TMPDIR:-/tmp}/pivan-task-pr.XXXXXX.json") || fail "could not create temporary PR metadata file"
+  if [ ! -f "$TASK_PATH/kanban.json" ]; then
+    printf 'WARNING: task path %s is not eligible for feature remote CI registration: remote CI enrollment is Kanban-only; PR metadata above remains authoritative.\n' "$TASK_PATH" >&2
+    return 0
+  fi
+  task_scratch=$(python3 "$(dirname "$0")/rh-task-scratch.py" path "$TASK_PATH" --create) || fail "could not resolve root task scratch"
+  tmp_json=$(mktemp "$task_scratch/pivan-task-pr.XXXXXX") || fail "could not create temporary PR metadata file"
   printf '%s\n' "$json_payload" >"$tmp_json"
   info "Registering feature remote CI request for task metadata"
   if registration_output=$(python3 "$(dirname "$0")/rh-kanban-remote-ci.py" register-pr-json \
