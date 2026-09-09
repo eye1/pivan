@@ -1,4 +1,7 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
+import { useStore } from "react-redux";
+import type { RootState } from "../../store/store";
+import { PiSessionSelectionContext } from "../../hooks/usePiSessionShell";
 import type { CiMonitorRecord } from "../../types";
 import type { StartDispatcherHandler } from "./kanbanBoardUi";
 import type { KanbanCard } from "../../lib/kanbanBoard";
@@ -9,7 +12,10 @@ import {
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
 import { piSessionStatusClass } from "../../lib/piSessionShellModel";
 import { useAppSelector } from "../../store/hooks";
-import { selectKanbanDispatcherStatus } from "../../store/selectors/kanbanSessionSelectors";
+import {
+  selectKanbanDispatcherSession,
+  selectKanbanDispatcherStatus,
+} from "../../store/selectors/kanbanSessionSelectors";
 
 function KanbanBadge({
   children,
@@ -24,15 +30,56 @@ function KanbanBadge({
     <span className={["kanban-badge", tone, className].filter(Boolean).join(" ")}>{children}</span>
   );
 }
-function DispatcherSessionDot({ piSession }: { piSession: string | null | undefined }) {
+function DispatcherSessionDot({
+  piSession,
+  interactive,
+}: {
+  piSession: string | null | undefined;
+  interactive: boolean;
+}) {
   const status = useAppSelector((state) => selectKanbanDispatcherStatus(state, piSession));
   const statusClass = piSessionStatusClass(status ?? "disconnected");
   if (statusClass === "pi-session-tab-status-unknown" || !status) return null;
   const label = `Dispatcher session: ${status[0].toUpperCase()}${status.slice(1)}`;
+  if (interactive) {
+    return (
+      <DispatcherSessionButton piSession={piSession} statusClass={statusClass} label={label} />
+    );
+  }
   return (
     <span className={statusClass} role="img" title={label} aria-label={label}>
       <span className="pi-session-tab-status-dot" aria-hidden="true" />
     </span>
+  );
+}
+
+function DispatcherSessionButton({
+  piSession,
+  statusClass,
+  label,
+}: {
+  piSession: string | null | undefined;
+  statusClass: string;
+  label: string;
+}) {
+  const store = useStore<RootState>();
+  const selectPiSession = useContext(PiSessionSelectionContext);
+  const actionLabel = `Open Cockpit Session — ${label}`;
+  return (
+    <button
+      type="button"
+      className={`kanban-dispatcher-session-button ${statusClass}`}
+      title={actionLabel}
+      aria-label={actionLabel}
+      onClick={(event) => {
+        event.stopPropagation();
+        // A queued click must not navigate after registration/status disappears.
+        const session = selectKanbanDispatcherSession(store.getState(), piSession);
+        if (session) selectPiSession?.(session.rpcSessionId, { showSession: true });
+      }}
+    >
+      <span className="pi-session-tab-status-dot" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -41,8 +88,10 @@ export function CardSignalBadges({
   liveCockpitSessionIds = [],
   localResumeSessionPath = null,
   ciMonitorRecord,
+  interactiveDispatcher = false,
 }: {
   card: KanbanCard;
+  interactiveDispatcher?: boolean;
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
@@ -57,7 +106,10 @@ export function CardSignalBadges({
       ) : null}
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
-      <DispatcherSessionDot piSession={card.task.kanban?.scheduler?.piSession} />
+      <DispatcherSessionDot
+        piSession={card.task.kanban?.scheduler?.piSession}
+        interactive={interactiveDispatcher}
+      />
       {ciMonitorRecord?.state === "failed" ? (
         <KanbanBadge tone="danger">CI failed</KanbanBadge>
       ) : null}
@@ -134,6 +186,7 @@ export function KanbanCardView({
 
       <div className="kanban-card-overlays" aria-label="Card overlays">
         <CardSignalBadges
+          interactiveDispatcher
           card={card}
           liveCockpitSessionIds={liveCockpitSessionIds}
           localResumeSessionPath={localResumeSessionPath}

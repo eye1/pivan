@@ -131,6 +131,8 @@ describe("recorded dispatcher identity", () => {
 });
 
 describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surface) => {
+  const role = surface === "card" ? "button" : "img";
+  const queryDot = () => screen.queryByRole(role, { name: /Dispatcher session/ });
   it("hides a missing runtime status without falling back to the selected session", () => {
     const state = registeredStore().getState();
     const store = createTestStore({
@@ -149,7 +151,7 @@ describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surf
       ),
       { store },
     );
-    expect(screen.queryByRole("img", { name: /Dispatcher session/ })).toBeNull();
+    expect(queryDot()).toBeNull();
   });
 
   it("follows background running/idle aliases and closure without reloading task metadata", () => {
@@ -177,8 +179,9 @@ describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surf
       act(() => {
         setStatus(store, status);
       });
-      const label = `Dispatcher session: ${status[0].toUpperCase()}${status.slice(1)}`;
-      const dot = screen.getByRole("img", { name: label });
+      const statusLabel = `Dispatcher session: ${status[0].toUpperCase()}${status.slice(1)}`;
+      const label = surface === "card" ? `Open Cockpit Session — ${statusLabel}` : statusLabel;
+      const dot = screen.getByRole(role, { name: label });
       expect(dot).toHaveAttribute("title", label);
       expect(dot).toHaveClass(piSessionStatusClass(status));
       expect(dot.querySelector(".pi-session-tab-status-dot")).not.toBeNull();
@@ -191,13 +194,13 @@ describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surf
       act(() => {
         setStatus(store, status);
       });
-      expect(screen.queryByRole("img", { name: /Dispatcher session/ })).toBeNull();
+      expect(queryDot()).toBeNull();
     }
     act(() => {
       setStatus(store, "running");
       store.dispatch(piRpcSessionUnregistered(9));
     });
-    expect(screen.queryByRole("img", { name: /Dispatcher session/ })).toBeNull();
+    expect(queryDot()).toBeNull();
     expect(screen.getByText("resume available")).toBeDefined();
     expect(store.getState().harness.liveCockpitSessionId).toBe(10);
   });

@@ -1,22 +1,32 @@
+import { piSessionStatusClass } from "../../lib/piSessionShellModel";
 import { parseKanbanPiSessionLink } from "../../lib/kanbanScheduler";
 import type { RootState } from "../store";
 import { selectActivePiRpcCockpitSessionIds } from "./harnessSelectors";
 import { selectPiStatuses } from "./piRpcSelectors";
 
 /** Recorded identity plus current registration, never selection, locks or session history. */
-export function selectKanbanDispatcherStatus(
+export function selectKanbanDispatcherSession(
   state: RootState,
   piSession: string | null | undefined,
-): string | null {
+): { rpcSessionId: string; cockpitSessionId: number; status: string } | null {
   // Reject malformed partial cockpit links instead of treating them as RPC-only identity.
   if (!piSession || !/^\S+(?:\s+cockpit:\d+)?$/.test(piSession.trim())) return null;
   const { rpcSessionId, cockpitSessionId } = parseKanbanPiSessionLink(piSession);
   if (!rpcSessionId) return null;
   const activeIds = selectActivePiRpcCockpitSessionIds(state);
   const mapping = state.harness.piRpcSessionIdByCockpitId;
-  const registered = activeIds.some(
+  const registeredId = activeIds.find(
     (id) => (cockpitSessionId === null || id === cockpitSessionId) && mapping[id] === rpcSessionId,
   );
-  if (!registered) return null;
-  return selectPiStatuses(state)[rpcSessionId] ?? null;
+  if (registeredId === undefined) return null;
+  const status = selectPiStatuses(state)[rpcSessionId];
+  if (!status || piSessionStatusClass(status) === "pi-session-tab-status-unknown") return null;
+  return { rpcSessionId, cockpitSessionId: registeredId, status };
+}
+
+export function selectKanbanDispatcherStatus(
+  state: RootState,
+  piSession: string | null | undefined,
+): string | null {
+  return selectKanbanDispatcherSession(state, piSession)?.status ?? null;
 }
