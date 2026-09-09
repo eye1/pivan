@@ -23,13 +23,18 @@ export interface PiSessionShellContextValue {
     openResumePicker?: boolean;
     resumeSession?: PiResumeSessionSummary;
   }) => string | null;
-  selectPiSession: (sessionId: string) => void;
+  selectPiSession: (sessionId: string, options?: { showSession?: boolean }) => void;
   renamePiSession: (sessionId: string, newName: string) => void;
   closePiSession: (sessionId: string) => Promise<void>;
   registerHarnessHost: (node: HTMLDivElement | null) => void;
 }
 
 export const PiSessionShellContext = createContext<PiSessionShellContextValue | null>(null);
+
+// Navigation-only consumers must not subscribe to drafts, focus counters or tab status churn.
+export const PiSessionSelectionContext = createContext<
+  PiSessionShellContextValue["selectPiSession"] | null
+>(null);
 
 export function usePiSessionShell(): PiSessionShellContextValue {
   const value = useContext(PiSessionShellContext);
