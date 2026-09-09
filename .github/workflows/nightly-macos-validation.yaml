@@ -146,6 +146,9 @@ jobs:
       - name: Frontend coverage
         run: npm run -s test:coverage
 
+      - name: Compatible Git for isolated fixtures
+        run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
+
       - name: Rust coverage
         env:
           RUST_TEST_THREADS: 1

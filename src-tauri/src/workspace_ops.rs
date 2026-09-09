@@ -291,7 +291,7 @@ pub(crate) fn clone_workspace(
     fs::create_dir_all(parent)
         .map_err(|err| format!("Failed to create {}: {}", parent.display(), err))?;
 
-    let output = Command::new("git")
+    let output = crate::managed_git_tools::command("git")
         .arg("clone")
         .arg(&remote)
         .arg(&target)
@@ -1797,7 +1797,7 @@ fn initialize_local_git(target: &Path) -> Result<(), String> {
 }
 
 fn run_git_command(target: &Path, args: &[&str]) -> Result<String, String> {
-    let output = Command::new("git")
+    let output = crate::managed_git_tools::command("git")
         .args(args)
         .current_dir(target)
         .output()

@@ -136,7 +136,7 @@ fn read_git_head_file_from_roots(
         .to_string();
 
     let spec = format!("HEAD:{}", relative_path);
-    match Command::new("git")
+    match crate::managed_git_tools::command("git")
         .arg("-C")
         .arg(&repo_root)
         .arg("show")
@@ -1408,7 +1408,7 @@ fn has_staged_changes_for_paths(repo_root: &Path, paths: &[String]) -> Result<bo
         "--".to_string(),
     ];
     args.extend(paths.iter().cloned());
-    let output = Command::new("git")
+    let output = crate::managed_git_tools::command("git")
         .arg("-C")
         .arg(repo_root)
         .args(args)
@@ -1426,7 +1426,7 @@ fn has_staged_changes_for_paths(repo_root: &Path, paths: &[String]) -> Result<bo
 }
 
 fn has_staged_changes(repo_root: &Path) -> Result<bool, String> {
-    let output = Command::new("git")
+    let output = crate::managed_git_tools::command("git")
         .arg("-C")
         .arg(repo_root)
         .args(["diff", "--cached", "--quiet"])
@@ -1865,7 +1865,10 @@ fn run_sync_progress(repo_root: &Path, epic_slug: &str, task_id: &str) -> Result
     let workspace = repo_root.display().to_string();
     let output = Command::new(cli)
         .current_dir(repo_root)
-        .env("PATH", crate::exec_env::augmented_path())
+        .env(
+            "PATH",
+            crate::managed_git_tools::child_path(&crate::exec_env::augmented_path())?,
+        )
         .args([
             "--workspace",
             &workspace,
@@ -1997,7 +2000,7 @@ fn is_rebase_in_progress(repo_root: &Path) -> Result<bool, String> {
 }
 
 fn run_git_output<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<Output, String> {
-    Command::new("git")
+    crate::managed_git_tools::command("git")
         .arg("-C")
         .arg(repo_root)
         .args(args)
@@ -2242,7 +2245,7 @@ pub(crate) fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
         working_dir = parent.to_path_buf();
     }
 
-    let output = Command::new("git")
+    let output = crate::managed_git_tools::command("git")
         .arg("-C")
         .arg(&working_dir)
         .arg("rev-parse")
@@ -2337,7 +2340,7 @@ fn collect_git_changes(
 }
 
 fn run_git<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<String, String> {
-    let output = Command::new("git")
+    let output = crate::managed_git_tools::command("git")
         .arg("-C")
         .arg(repo_root)
         .args(args)
@@ -2356,7 +2359,7 @@ fn run_git<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<String, 
 }
 
 fn run_git_command<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<(), String> {
-    let output = Command::new("git")
+    let output = crate::managed_git_tools::command("git")
         .arg("-C")
         .arg(repo_root)
         .args(args)
@@ -2367,7 +2370,7 @@ fn run_git_command<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<
 }
 
 fn run_git_command_dynamic(repo_root: &Path, args: &[String]) -> Result<(), String> {
-    let output = Command::new("git")
+    let output = crate::managed_git_tools::command("git")
         .arg("-C")
         .arg(repo_root)
         .args(args)

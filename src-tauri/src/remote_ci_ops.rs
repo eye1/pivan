@@ -179,7 +179,10 @@ fn run_remote_ci_observer(
             &request.workspace_root,
         ])
         .current_dir(workspace_path)
-        .env("PATH", crate::exec_env::augmented_path())
+        .env(
+            "PATH",
+            crate::managed_git_tools::child_path(&crate::exec_env::augmented_path())?,
+        )
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
         .stdin(Stdio::null())

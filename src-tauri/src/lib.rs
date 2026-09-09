@@ -7,6 +7,7 @@ mod git_image;
 mod git_ops;
 mod harness_runtime;
 mod local_ci_history;
+mod managed_git_tools;
 mod memory_ops;
 mod pi_auth_ops;
 mod pi_rpc_diff;
@@ -50,11 +51,65 @@ pub(crate) mod test_support {
     use std::path::Path;
     use std::sync::{Mutex, MutexGuard, OnceLock};
 
-    pub(crate) fn env_guard() -> MutexGuard<'static, ()> {
+    pub(crate) struct TestEnvironmentGuard {
+        _lock: MutexGuard<'static, ()>,
+        routing: Vec<(OsString, OsString)>,
+    }
+
+    fn is_session_routing(key: &str) -> bool {
+        key.starts_with("PIVAN_SOURCE_")
+            || matches!(
+                key,
+                "BASH_ENV"
+                    | "PIVAN_MANAGED_GIT_TOOLS_ROOT"
+                    | "PIVAN_WORKSPACE_ROOT"
+                    | "PIVAN_WORKTREE_ROOT"
+                    | "PIVAN_REPOSITORIES_ROOT"
+                    | "PIVAN_TASK_PATH"
+                    | "PIVAN_TASK_SCRATCH"
+                    | "PIVAN_EPIC_PATH"
+                    | "PIVAN_EPIC_ID"
+                    | "PIVAN_REPO_NAME"
+                    | "PIVAN_REPO_PATH"
+                    | "PIVAN_GUI_PATH"
+                    | "PIVAN_TASK_CREATED_CHANNEL"
+                    | "PIVAN_HARNESS_PYTHON"
+                    | "PIVAN_HARNESS_RUNTIME_ROOT"
+                    | "PIVAN_HARNESS_PACKAGE_ROOT"
+            )
+    }
+
+    fn take_session_routing() -> Vec<(OsString, OsString)> {
+        let routing: Vec<_> = std::env::vars_os()
+            .filter(|(key, _)| is_session_routing(&key.to_string_lossy()))
+            .collect();
+        for (key, _) in &routing {
+            std::env::remove_var(key);
+        }
+        routing
+    }
+
+    impl Drop for TestEnvironmentGuard {
+        fn drop(&mut self) {
+            take_session_routing();
+            for (key, value) in &self.routing {
+                std::env::set_var(key, value);
+            }
+        }
+    }
+
+    pub(crate) fn env_guard() -> TestEnvironmentGuard {
         static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-        LOCK.get_or_init(|| Mutex::new(()))
+        let lock = LOCK
+            .get_or_init(|| Mutex::new(()))
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        // Defense in depth: even direct cargo test from Pi must not let a
+        // fixture's HOME fallback resolve to the operator's live roots.
+        TestEnvironmentGuard {
+            _lock: lock,
+            routing: take_session_routing(),
+        }
     }
 
     pub(crate) struct EnvVarGuard {
@@ -1870,7 +1925,9 @@ mod tests {
 
         let numeric_id = pi_rpc_start_session_inner(
             "s-start-fail".to_string(),
-            Some("hello from start".to_string()),
+            // Exceed pipe capacity so this cannot falsely succeed if a cold
+            // fixture starts after the sender's delay but before closing stdin.
+            Some("x".repeat(2 * 1024 * 1024)),
             None,
             None,
             app.handle().clone(),
