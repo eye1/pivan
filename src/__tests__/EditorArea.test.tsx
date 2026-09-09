@@ -1654,85 +1654,110 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBeNull();
   });
 
-  it("opens a local harness Check repair dialog and starts with a bounded initial prompt", async () => {
-    vi.useFakeTimers();
-    const state = makeTabStoreState([]);
-    state.workspace.summary = { root: "/ws", epics: [], repos: [] };
-    state.ciMonitor = {
-      recordsByTaskPath: {},
-      workspaceHealth: {
-        source: "local-harness",
-        repository: null,
-        branch: "selected workspace",
-        state: "failed",
-        summary: "Local harness checks failed: Harness validation",
-        checkedAt: "2026-07-07T10:16:00Z",
-        runId: null,
-        runName: "Local harness checks",
-        runUrl: null,
-        headSha: null,
-        failingChecks: [
-          {
-            name: "Harness validation",
-            status: "completed",
-            conclusion: "failure",
-            detailsUrl: null,
-          },
-        ],
-        pendingChecks: [],
-        error: "INDEX audit failed",
-      },
-      inFlight: true,
-      lastSweepAt: "2026-07-07T10:15:00Z",
-      lastError: null,
-    };
-    const store = createTestStore(state);
-    renderEditorArea(store);
+  it.each(["badge", "tooltip footer"])(
+    "opens local Check repair from the %s and confirms one bounded session",
+    async (entry) => {
+      vi.useFakeTimers();
+      const state = makeTabStoreState([]);
+      state.workspace.summary = { root: "/ws", epics: [], repos: [] };
+      state.ciMonitor = {
+        recordsByTaskPath: {},
+        workspaceHealth: {
+          source: "local-harness",
+          repository: null,
+          branch: "selected workspace",
+          state: "failed",
+          summary: "Local harness checks failed: Harness validation",
+          checkedAt: "2026-07-07T10:16:00Z",
+          runId: null,
+          runName: "Local harness checks",
+          runUrl: null,
+          headSha: null,
+          failingChecks: [
+            {
+              name: "Harness validation",
+              status: "completed",
+              conclusion: "failure",
+              detailsUrl: null,
+            },
+          ],
+          pendingChecks: [],
+          error: "INDEX audit failed",
+        },
+        inFlight: true,
+        lastSweepAt: "2026-07-07T10:15:00Z",
+        lastError: null,
+      };
+      const store = createTestStore(state);
+      renderEditorArea(store);
 
-    expect(screen.queryByRole("button", { name: /click to start local Check repair/i })).toBeNull();
-    advanceWorkspaceCiDelay();
-    vi.useRealTimers();
+      expect(
+        screen.queryByRole("button", { name: /click to start local Check repair/i }),
+      ).toBeNull();
+      advanceWorkspaceCiDelay();
+      vi.useRealTimers();
 
-    const repairButton = screen.getByRole("button", {
-      name: /click to start local Check repair/i,
-    });
-    expect(repairButton).toHaveTextContent("CI !");
-    expect(repairButton).toHaveClass("workspace-ci-indicator--danger");
-    expect(repairButton).toHaveClass("workspace-ci-indicator--repair");
-    expect(repairButton).not.toHaveAttribute("title");
-    fireEvent.mouseEnter(repairButton);
-    const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
-    expect(repairDetails?.textContent).toContain("Local harness Check failed");
-    expect(repairButton.getAttribute("aria-label")).toContain("Click to start local Check repair.");
-    fireEvent.click(repairButton);
+      const repairButton = screen.getByRole("button", {
+        name: /click to start local Check repair/i,
+      });
+      expect(repairButton).toHaveTextContent("CI !");
+      expect(repairButton).toHaveClass("workspace-ci-indicator--danger");
+      expect(repairButton).toHaveClass("workspace-ci-indicator--repair");
+      expect(repairButton).not.toHaveAttribute("title");
+      fireEvent.mouseEnter(repairButton);
+      const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
+      expect(repairDetails?.textContent).toContain("Local harness Check failed");
+      expect(repairButton.getAttribute("aria-label")).toContain(
+        "Click to start local Check repair.",
+      );
+      const openRepair = () => {
+        if (entry === "tooltip footer") {
+          fireEvent.mouseEnter(repairButton);
+          fireEvent.click(screen.getByRole("button", { name: "Start repair session…" }));
+          expect(screen.queryByRole("dialog", { name: "Status indicator details" })).toBeNull();
+        } else {
+          fireEvent.click(repairButton);
+        }
+      };
+      openRepair();
 
-    expect(
-      await screen.findByRole("dialog", { name: "Start local harness Check repair Pi session" }),
-    ).toBeTruthy();
-    expect(mockCiIndicatorOpenUrl).not.toHaveBeenCalled();
-    expect(mockOpenPiSession).not.toHaveBeenCalled();
+      expect(
+        await screen.findByRole("dialog", { name: "Start local harness Check repair Pi session" }),
+      ).toBeTruthy();
+      expect(mockCiIndicatorOpenUrl).not.toHaveBeenCalled();
+      expect(mockOpenPiSession).not.toHaveBeenCalled();
+      const dialog = screen.getByRole("dialog", {
+        name: "Start local harness Check repair Pi session",
+      });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(
+        screen.queryByRole("dialog", { name: "Start local harness Check repair Pi session" }),
+      ).toBeNull();
+      expect(mockOpenPiSession).not.toHaveBeenCalled();
+      openRepair();
 
-    fireEvent.click(screen.getByText("Start repair session"));
+      fireEvent.click(screen.getByText("Start repair session"));
 
-    await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledTimes(1));
-    expect(mockOpenPiSession).toHaveBeenCalledWith(
-      expect.objectContaining({
-        showCockpit: true,
-        overrides: undefined,
-        label: "Local Check repair",
-        sessionName: "Local Check repair",
-      }),
-    );
-    const options = mockOpenPiSession.mock.calls[0][0];
-    expect(options.initialPrompt).toContain("Pivan local harness Check repair Pi session");
-    expect(options.initialPrompt).toContain("Workspace root: /ws");
-    expect(options.initialPrompt).toContain("State: failed");
-    expect(options.initialPrompt).toContain("Harness validation — completed/failure");
-    expect(options.initialPrompt).toContain("INDEX audit failed");
-    expect(options.initialPrompt).toContain("Local check sweep in flight: yes");
-    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
-    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
-  });
+      await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledTimes(1));
+      expect(mockOpenPiSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          showCockpit: true,
+          overrides: undefined,
+          label: "Local Check repair",
+          sessionName: "Local Check repair",
+        }),
+      );
+      const options = mockOpenPiSession.mock.calls[0][0];
+      expect(options.initialPrompt).toContain("Pivan local harness Check repair Pi session");
+      expect(options.initialPrompt).toContain("Workspace root: /ws");
+      expect(options.initialPrompt).toContain("State: failed");
+      expect(options.initialPrompt).toContain("Harness validation — completed/failure");
+      expect(options.initialPrompt).toContain("INDEX audit failed");
+      expect(options.initialPrompt).toContain("Local check sweep in flight: yes");
+      expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
+      expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    },
+  );
 
   it("starts a remote CI repair session with selected request and latest matching run evidence", async () => {
     const state = makeTabStoreState([]);

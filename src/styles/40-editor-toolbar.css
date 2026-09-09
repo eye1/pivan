@@ -369,7 +369,16 @@ button.workspace-ci-indicator--repair:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.status-details-copy-btn {
+.status-details-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.status-details-copy-btn,
+.status-details-action-btn {
   align-self: flex-end;
   padding: 3px 10px;
   border: 1px solid var(--border-strong);
@@ -380,8 +389,16 @@ button.workspace-ci-indicator--repair:focus-visible {
   cursor: pointer;
 }
 
+.status-details-action-btn {
+  font-weight: 600;
+  border-color: var(--accent);
+  background: rgba(53, 116, 240, 0.18);
+}
+
 .status-details-copy-btn:hover,
-.status-details-copy-btn:focus-visible {
+.status-details-copy-btn:focus-visible,
+.status-details-action-btn:hover,
+.status-details-action-btn:focus-visible {
   background: rgba(255, 255, 255, 0.12);
   border-color: currentColor;
 }
