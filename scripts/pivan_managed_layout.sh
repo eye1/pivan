@@ -85,7 +85,7 @@ pivan_prepare_install_layout() {
   pivan_directory_chain "$root" yes || return 1
   # Run before PKG payload extraction, not only in postinstall. Never recursively
   # repair ownership or follow pre-existing destinations while copying payloads.
-  for child in harness prerequisites python; do
+  for child in harness prerequisites python git-tools; do
     if [ -e "$root/$child" ] || [ -L "$root/$child" ]; then
       pivan_directory_chain "$root/$child" || return 1
       if [ "$child" = python ]; then

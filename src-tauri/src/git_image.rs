@@ -2,7 +2,9 @@
 use std::fs::{self, File};
 use std::io::{Cursor, Read};
 use std::path::Path;
-use std::process::{Command, Stdio};
+#[cfg(test)]
+use std::process::Command;
+use std::process::Stdio;
 
 use base64::Engine;
 use image::{ImageFormat, ImageReader};
@@ -80,7 +82,7 @@ fn read_from_roots(
                 .map_err(|error| error.to_string())?;
             let spec = format!("HEAD:{}", relative.to_string_lossy());
             // Resolve immutable blob identity and size before reading stdout. Never accumulate an unbounded git show.
-            let object = Command::new("git")
+            let object = crate::managed_git_tools::command("git")
                 .arg("-C")
                 .arg(&repo)
                 .args(["rev-parse", "--verify", &spec])
@@ -93,7 +95,7 @@ fn read_from_roots(
                 ));
             }
             let oid = String::from_utf8_lossy(&object.stdout).trim().to_string();
-            let size = Command::new("git")
+            let size = crate::managed_git_tools::command("git")
                 .arg("-C")
                 .arg(&repo)
                 .args(["cat-file", "-s", &oid])
@@ -109,7 +111,7 @@ fn read_from_roots(
                     "HEAD image exceeds the 8 MiB preview limit.",
                 ));
             }
-            let mut child = Command::new("git")
+            let mut child = crate::managed_git_tools::command("git")
                 .arg("-C")
                 .arg(&repo)
                 .args(["cat-file", "blob", &oid])

@@ -381,6 +381,8 @@ else
   cp -R "$STAGED_APP" "$APP_PAYLOAD_DIR/$APP_NAME"
 fi
 cp scripts/pivan_managed_layout.sh "$INSTALL_DIR/pivan_managed_layout.sh"
+cp scripts/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$INSTALL_DIR/"
+cp scripts/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$SCRIPTS_DIR/"
 cp scripts/pivan_prereq_setup.sh scripts/pivan_managed_layout.sh scripts/pivan-python-requirements.txt "$SCRIPTS_DIR/"
 chmod 0755 "$SCRIPTS_DIR/pivan_prereq_setup.sh"
 cp scripts/pivan_prereq_setup.sh "$INSTALL_DIR/pivan_prereq_setup.sh"

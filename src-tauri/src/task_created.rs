@@ -4,9 +4,11 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
-    process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
+
+#[cfg(test)]
+use std::process::Command;
 
 const RETENTION_SECONDS: u64 = 24 * 60 * 60;
 const MAX_RECEIPTS: usize = 64;
@@ -278,7 +280,7 @@ impl Channel {
         {
             return Err("invalid-publication");
         }
-        let commit_type = Command::new("git")
+        let commit_type = crate::managed_git_tools::command("git")
             .arg("-C")
             .arg(&self.context.workspace_root)
             .args(["cat-file", "-t", &receipt.commit])
@@ -288,7 +290,7 @@ impl Channel {
             return Err("invalid-publication");
         }
         let object = format!("{}:{}/checklist.md", receipt.commit, receipt.task_path);
-        let result = Command::new("git")
+        let result = crate::managed_git_tools::command("git")
             .arg("-C")
             .arg(&self.context.workspace_root)
             .args(["cat-file", "-e", &object])

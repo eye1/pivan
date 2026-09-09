@@ -17,6 +17,7 @@ SETUP_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 PYTHON_REQUIREMENTS="$SETUP_DIR/pivan-python-requirements.txt"
 # Installed invocations come from the validated PKG script archive/payload.
 source "$SETUP_DIR/pivan_managed_layout.sh"
+source "$SETUP_DIR/pivan_git_tools_setup.sh"
 
 usage() {
   cat <<'USAGE'
@@ -29,13 +30,13 @@ Modes:
 
 Safety contract:
   - Does not write SSH keys, GitHub credentials, Pi auth files, provider config, or secrets.
-  - Uses an existing Homebrew installation when available for gh, Node/npm, and the package-managed harness Python runtime.
+  - Uses existing Homebrew for managed Git/gh, Node/npm and harness Python.
   - GUI RPC uses the app-bundled pinned Pi CLI by default and still requires
     external Node; npm is not required at GUI RPC runtime.
   - System Pi is optional and never installed by this setup; operators who need
     terminal Pi for development or PIVAN_PI_RPC_SOURCE=system testing can install
     it manually with curl -fsSL https://pi.dev/install.sh | sh.
-  - Git / Apple command line tools are launched through xcode-select --install when needed.
+  - Git/gh minimums are enforced; only explicit installation/repair provisions targeted Homebrew formulas.
   - Auth remains interactive and operator-owned: run gh auth login and Pi /login manually.
 USAGE
 }
@@ -217,8 +218,7 @@ brew_bin() {
 print_action_matrix() {
   cat <<'MATRIX'
 Pivan prerequisite setup action matrix:
-  Git       detect `git --version`; if missing, launch Apple Command Line Tools via `xcode-select --install`.
-  gh        detect `gh --version`; if missing and Homebrew exists, run `brew install gh`; auth stays manual (`gh auth login`).
+  Git/gh    verify shared numeric minimum policy; explicit setup reuses or installs/upgrades only Homebrew git/gh and stages Pivan-owned entrypoints. Compatible installed fallback is allowed; no startup update. Auth stays manual.
   Node/npm  detect `node --version` and `npm --version`; if missing and Homebrew exists, run `brew install node`.
   Python    install/verify isolated Pivan-managed Python 3.12 plus pinned pytest at /Library/Pivan/python/bin/python3; repair stages a private venv from Homebrew python@3.12 before switching the package-owned wrapper. Never installs into system, Homebrew base or user site packages.
   Pi        GUI RPC uses Pivan's bundled pinned Pi CLI by default; detect `pi --version` only for optional Terminal/system override convenience. System Pi is never installed by this setup; operators who need terminal Pi for development can install it manually.
@@ -366,6 +366,10 @@ provision_harness_python() (
 version_summary() {
   local tool="$1"
   local path
+  if [ "$tool" = git ] || [ "$tool" = gh ]; then
+    managed_git_summary "$tool"
+    return $?
+  fi
   if [ "$tool" = "python3" ]; then
     managed_harness_python_summary
     return $?
@@ -431,21 +435,9 @@ brew_install() {
   fi
 }
 
-ensure_git() {
-  if version_summary git; then
-    log "SKIP: Git already installed."
-  else
-    trigger_clt_install "Git"
-  fi
-}
+ensure_git() { ensure_managed_git_tool git; }
 
-ensure_gh() {
-  if version_summary gh; then
-    log "SKIP: GitHub CLI already installed."
-  else
-    brew_install gh gh
-  fi
-}
+ensure_gh() { ensure_managed_git_tool gh; }
 
 ensure_node_npm() {
   local node_ok=0 npm_ok=0
@@ -539,10 +531,10 @@ case "$MODE" in
     verify_all
     ;;
   install)
+    ensure_python3
     ensure_git
     ensure_gh
     ensure_node_npm
-    ensure_python3
     ensure_pi
     log "AUTH: Pivan did not run authentication. After installation, run 'gh auth login' and open Pi for /login or model setup if readiness checks request it."
     log "SUMMARY: failed_actions=$FAILED_ACTIONS deferred_actions=$DEFERRED_ACTIONS"

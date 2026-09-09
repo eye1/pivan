@@ -812,10 +812,10 @@ fn check_git() -> PrerequisiteCheckResult {
             "Git",
             "required",
             "failed",
-            "Git is required to clone pivan-workspace and keep task state synced. Install Pivan.pkg can launch the Apple Command Line Tools installer prompt for Git, then you can retry checks.",
+            "Compatible Git is required to clone and sync the workspace. Repair Install Pivan.pkg to restore the managed Homebrew-backed entrypoint.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
-            Some("xcode-select --install"),
+            Some("/Library/Pivan/prerequisites/pivan_prereq_setup.sh --install"),
             Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         )
@@ -948,7 +948,7 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
             "warning",
             "GitHub CLI is used for PR and CI workflows. Install Pivan.pkg can install `gh` through an existing Homebrew setup, but `gh auth login` remains an interactive operator-owned step.",
             Some("which gh".to_string()),
-            Some(GH_NOT_FOUND_SUMMARY.to_string()),
+            Some(crate::managed_git_tools::select("gh").err().unwrap_or_else(|| GH_NOT_FOUND_SUMMARY.to_string())),
             Some("brew install gh && gh auth login && gh auth setup-git"),
             Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
@@ -976,12 +976,13 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
         );
     }
 
-    let auth = run_command(
+    let mut auth = run_command(
         "gh",
         &["auth", "status", "--hostname", "github.com"],
         None,
         Duration::from_secs(5),
     );
+    auth.stderr.push_str(&format!("\n{}", version.stdout));
     if auth.success() {
         result!(
             "gh-auth",
@@ -1499,6 +1500,32 @@ fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Durati
     // startup PATH so automatic readiness checks never evaluate login-shell
     // profile code merely to connect a workspace.
     let command_text = display_command(program, args);
+    if matches!(program, "git" | "gh") {
+        match crate::managed_git_tools::select(program) {
+            Ok(selected) => {
+                let args = args
+                    .iter()
+                    .map(|arg| (*arg).to_string())
+                    .collect::<Vec<_>>();
+                let mut run =
+                    run_resolved_command(&selected.path, &args, command_text, cwd, timeout);
+                if args == ["--version"] {
+                    run.stdout.push_str(&format!("\n{}", selected.diagnostic()));
+                }
+                return run;
+            }
+            Err(error) => {
+                return CommandRun {
+                    command: command_text,
+                    exit_code: None,
+                    stdout: String::new(),
+                    stderr: error,
+                    timed_out: false,
+                    spawn_error: None,
+                }
+            }
+        }
+    }
     let resolved = crate::exec_env::resolved_path(program).unwrap_or_else(|| program.to_string());
     let args = args
         .iter()
@@ -1515,9 +1542,33 @@ fn run_resolved_command(
     timeout: Duration,
 ) -> CommandRun {
     let mut command = Command::new(program);
+    let base_path = crate::exec_env::startup_safe_augmented_path();
+    let path_result = if matches!(
+        Path::new(program)
+            .file_name()
+            .and_then(|name| name.to_str()),
+        Some("git" | "gh")
+    ) {
+        crate::managed_git_tools::child_path(&base_path)
+    } else {
+        Ok(base_path)
+    };
+    let child_path = match path_result {
+        Ok(path) => path,
+        Err(error) => {
+            return CommandRun {
+                command: command_text,
+                exit_code: None,
+                stdout: String::new(),
+                stderr: error,
+                timed_out: false,
+                spawn_error: None,
+            }
+        }
+    };
     command
         .args(args)
-        .env("PATH", crate::exec_env::startup_safe_augmented_path())
+        .env("PATH", child_path)
         // Keep every setup check strictly non-interactive so it can never block
         // on (or raise) a credential prompt. The keychain ACL dialog itself is
         // an OS-level event, but these guards stop Git/GCM from initiating an
@@ -2165,7 +2216,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let program = dir.path().join("managed python");
         let path = program.to_str().unwrap();
-        let probe = || check_managed_python(path, Duration::from_millis(500));
+        // Allow cold macOS fixture startup (measured at ~3.12s). Keep the
+        // deliberately hanging case's short timeout and elapsed bound below;
+        // production Python policy is unchanged.
+        let probe = || check_managed_python(path, Duration::from_secs(5));
         let missing = probe();
         assert_eq!(missing.id, "python3");
         assert_eq!(missing.status, "failed");
@@ -2202,7 +2256,7 @@ mod tests {
         }
         std::fs::write(&program, "#!/bin/sh\nexec /bin/sleep 10\n").unwrap();
         let start = Instant::now();
-        let timed_out = probe();
+        let timed_out = check_managed_python(path, Duration::from_millis(500));
         assert_eq!(timed_out.status, "failed");
         assert!(timed_out.output_summary.unwrap().contains("timed out"));
         assert!(start.elapsed() < Duration::from_secs(2));
@@ -2481,7 +2535,7 @@ mod tests {
             &home.path().join(".local/bin/gh"),
             r#"#!/bin/sh
 case "$*" in
-  "--version") echo "gh version 2.0.0" ;;
+  "--version") echo "gh version 2.98.0" ;;
   "auth status --hostname github.com") echo "Logged in to github.com" ;;
   *) echo "unexpected gh args: $*" >&2; exit 2 ;;
 esac

@@ -46,6 +46,21 @@ impl ExecResolution {
 /// Resolve an executable by name (or absolute/relative path), preferring the
 /// app's inherited PATH and falling back to known install locations.
 pub(crate) fn resolve_executable(name: &str) -> ExecResolution {
+    if matches!(name, "git" | "gh") {
+        return crate::managed_git_tools::select(name)
+            .map(|selected| {
+                if env::var("PATH")
+                    .unwrap_or_default()
+                    .split(':')
+                    .any(|directory| Path::new(directory).join(name) == Path::new(&selected.path))
+                {
+                    ExecResolution::InPath(selected.path)
+                } else {
+                    ExecResolution::KnownLocation(selected.path)
+                }
+            })
+            .unwrap_or(ExecResolution::NotFound);
+    }
     // Caller passed an explicit path rather than a bare program name.
     if name.contains('/') {
         return if is_executable_file(Path::new(name)) {

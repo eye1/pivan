@@ -61,6 +61,8 @@ class TestInstallerPython(unittest.TestCase):
         self.runtime = self.root / "managed/python"
         self.entry = self.runtime / "bin/python3"
         shutil.copy2(ROOT / "scripts/pivan_managed_layout.sh", self.root)
+        shutil.copy2(ROOT / "scripts/pivan_git_tools_setup.sh", self.root)
+        shutil.copy2(ROOT / "tools/pivan-harness/managed_tools.py", self.root)
         self.manifest = self.root / "pivan-python-requirements.txt"
         shutil.copy2(ROOT / "scripts/pivan-python-requirements.txt", self.manifest)
         source = (ROOT / "scripts/pivan_prereq_setup.sh").read_text()

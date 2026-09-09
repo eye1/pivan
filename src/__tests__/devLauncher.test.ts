@@ -113,7 +113,11 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     const result = launch();
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("Bundled Pi CLI ready:");
-    await vi.waitFor(() => expect(existsSync(resolve(root, "launched"))).toBe(true));
+    // A detached cold macOS shell may take ~3.12s to start; readiness is
+    // asynchronous, not a one-second performance guarantee.
+    await vi.waitFor(() => expect(existsSync(resolve(root, "launched"))).toBe(true), {
+      timeout: 5000,
+    });
     expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
     const config = JSON.parse(readFileSync(resolve(root, "pivan-tauri-dev-t0865.json"), "utf8"));
     expect(config.identifier).toBe("com.pivan.app.dev.t0865");
@@ -125,10 +129,12 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     const warm = launch();
     expect(warm.status, warm.stderr).toBe(0);
     expect(warm.stdout).toContain("already prepared");
-    await vi.waitFor(() => expect(existsSync(resolve(root, "launched"))).toBe(true));
+    await vi.waitFor(() => expect(existsSync(resolve(root, "launched"))).toBe(true), {
+      timeout: 5000,
+    });
     expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
     expect(inputs()).toEqual(before);
-  });
+  }, 15_000);
 
   it("returns the original preparation failure without launching Tauri or claiming success", () => {
     const { root, launch } = fixture(useAlias);

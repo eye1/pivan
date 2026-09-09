@@ -209,7 +209,10 @@ fn run_gh_command(action: &str, args: &[&str], cwd: Option<&Path>) -> Result<Out
     let mut command = Command::new(path);
     command
         .args(args)
-        .env("PATH", crate::exec_env::augmented_path())
+        .env(
+            "PATH",
+            crate::managed_git_tools::child_path(&crate::exec_env::augmented_path())?,
+        )
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
         .stdin(Stdio::null())
@@ -497,7 +500,10 @@ fn run_local_check_command(workspace_path: &Path, name: &str, args: &[&str]) -> 
         .args(["--workspace", &workspace, "validate-harness"])
         .args(args)
         .current_dir(workspace_path)
-        .env("PATH", crate::exec_env::augmented_path())
+        .env(
+            "PATH",
+            crate::managed_git_tools::child_path(&crate::exec_env::augmented_path())?,
+        )
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
         .stdin(Stdio::null())
@@ -1051,6 +1057,7 @@ exit 3
             &fake_gh,
             r#"#!/bin/sh
 case "$*" in
+  "--version") echo "gh version 2.98.0" ;;
   "pr view 7 --json number,url,state,headRefName,statusCheckRollup")
     case ":$PATH:" in
       *":$HOME/.local/bin:"*) ;;

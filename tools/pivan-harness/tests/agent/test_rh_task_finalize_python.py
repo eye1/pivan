@@ -58,6 +58,7 @@ def package_root(tmp_path, layout):
     shutil.copytree(HARNESS_ROOT / "runtime", package / "runtime",
                     ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(HARNESS_ROOT / "cli.py", package / "cli.py")
+    shutil.copy2(HARNESS_ROOT / "managed_tools.py", package / "managed_tools.py")
     (package / "VERSION").write_text("9.9.9\n")
     return package
 
@@ -79,7 +80,11 @@ def assert_identity(fixture):
     entries = [json.loads(line) for line in Path(env["PYTHON_IDENTITY_LOG"]).read_text().splitlines()]
     assert entries
     assert all(entry["python"] == str(selected) for entry in entries)
-    assert all(entry["path"] == env["PATH"] for entry in entries)
+    for entry in entries:
+        if entry["path"] != env["PATH"]:
+            adapter, remaining = entry["path"].split(os.pathsep, 1)
+            assert Path(adapter).name.startswith("pivan-git-tools-")
+            assert remaining == env["PATH"], "unrelated PATH ordering must remain intact"
     return [Path(entry["argv"][0]).name for entry in entries]
 
 

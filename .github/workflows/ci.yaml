@@ -198,6 +198,8 @@ jobs:
           python-version: "3.x"
       - name: Install pytest
         run: python3 -m pip install pytest
+      - name: Compatible Git for isolated fixtures
+        run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
       - name: Portable harness tests
         run: python3 -m pytest tools/pivan-harness/tests -q
       - name: Shell syntax
@@ -263,6 +265,9 @@ jobs:
           cache-workspaces: src-tauri
           cache-key: routine-rust-${{ matrix.id }}
           cache-targets: "true"
+      - name: Compatible Git for isolated fixtures
+        if: ${{ matrix.id == 'rust-tests' }}
+        run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
       - name: Run Rust check
         env:
           GH_TOKEN: ${{ github.token }}

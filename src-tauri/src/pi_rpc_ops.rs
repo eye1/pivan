@@ -1439,7 +1439,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     let mut command = Command::new(&pi_command.program);
     command
         .args(&full_args)
-        .env("PATH", pi_rpc_child_path())
+        .env("PATH", pi_rpc_child_path()?)
         .env("PIVAN_WORKSPACE_ROOT", &workspace_root)
         .env("PIVAN_REPOSITORIES_ROOT", &repositories_root)
         .env("PIVAN_WORKTREE_ROOT", &worktree_root)
@@ -1491,8 +1491,8 @@ fn installed_harness_python() -> &'static str {
     INSTALLED_HARNESS_PYTHON
 }
 
-fn pi_rpc_child_path() -> String {
-    crate::exec_env::augmented_path()
+fn pi_rpc_child_path() -> Result<String, String> {
+    crate::managed_git_tools::child_path(&crate::exec_env::augmented_path())
 }
 
 fn format_pi_spawn_error(error: std::io::Error) -> String {
@@ -1625,12 +1625,13 @@ fn write_pi_rpc_shell_context_file(
             return Err(crate::task_identity::MIGRATION_GUIDANCE.into());
         }
     }
-    let content = render_pi_rpc_shell_context(
+    let mut content = render_pi_rpc_shell_context(
         workspace_root,
         repositories_root,
         worktree_root,
         context.as_ref(),
     );
+    content.push_str(&crate::managed_git_tools::shell_context()?);
     fs::write(path, content).map_err(|error| {
         format!(
             "Failed to write Pi RPC shell context {}: {error}",
@@ -4135,7 +4136,7 @@ mod tests {
         let _home = HomeGuard::set(home.path());
         let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
 
-        let path = pi_rpc_child_path();
+        let path = pi_rpc_child_path().unwrap();
 
         assert!(path.contains("/usr/bin"));
     }
