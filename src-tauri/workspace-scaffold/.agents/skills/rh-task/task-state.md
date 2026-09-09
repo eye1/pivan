@@ -79,7 +79,7 @@ pivan-harness trace append <task>/trace.md \
   --bullet "Next: <next concrete action>"
 ```
 
-Omit `--note` when no heading note is needed. For Markdown containing backticks, shell variables, pipes, quotes, or other shell-sensitive text, write a temporary UTF-8 body file under task-local `tmp/` with one nonempty canonical `- ` bullet per nonblank line, then pass `--body-file <path>` instead of `--bullet`; never interpolate rich Markdown directly into a shell command. `--bullet` and `--body-file` are mutually exclusive.
+Omit `--note` when no heading note is needed. For Markdown containing backticks, shell variables, pipes, quotes, or other shell-sensitive text, write a temporary UTF-8 body file under workspace-root `tmp/<epic-id>/<task-id>/` with one nonempty canonical `- ` bullet per nonblank line, then pass `--body-file <path>` instead of `--bullet`; never interpolate rich Markdown directly into a shell command. `--bullet` and `--body-file` are mutually exclusive.
 
 ## 2. Sync `checklist.md` to reality
 
@@ -103,7 +103,7 @@ The verifier is schema/readiness only and never writes. It rejects active/open c
 For dispatcher-managed Kanban runs whose `kanban.json` is or will become `succeeded`, `needs-operator`, `failed`, `blocked`, `Done evidence pending`, `PR open`, `CI failed`, `Validation failed`, or `close-eligible`, run and route by:
 
 ```bash
-pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <task>/tmp/pr-<number>.json]
+pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <workspace>/tmp/<epic-id>/<task-id>/pr-<number>.json]
 ```
 
 PR metadata JSON is scratch; do not place it next to `plan.md`, `checklist.md`, or `trace.md` beside root task-state files. For a Kanban task, pass current PR JSON whenever available: merged metadata is authoritative over stale scheduler text such as `PR open`, so rerun the verifier rather than manually repairing that stale wording. A merged PR with local validation/smoke/release-note evidence and task-linked hosted checks registered as Pivan async hygiene must not be routed to `needs-operator` solely because hosted checks remain pending; failed checks, unregistered pending checks, explicit hosted-CI gates, selected HITL gates, protected-branch refusals, and open/unmerged PR gates remain blocking. The `done` transition records `Done evidence pending`; finalization normalizes it to `Complete`.
@@ -127,7 +127,7 @@ Default progress weights: not started 0%, coding/PR open 70%, merged to staging 
 
 ## 5. Close-only artifact promotion
 
-Only when closing a task, scan task-local `content/`. Promote accepted/reused epic documentation to `epics/E000N-<epic>/content/` with `git mv` and update links. Task-local inputs and scratch stay in the task folder.
+Only when closing a task, scan task-local `content/`. Promote accepted/reused epic documentation to `epics/E000N-<epic>/content/` with `git mv` and update links. Task-local inputs stay in the task folder; scratch stays under workspace-root `tmp/<epic-id>/<task-id>/`.
 
 ## 6. Auto-verify when PR evidence exists
 

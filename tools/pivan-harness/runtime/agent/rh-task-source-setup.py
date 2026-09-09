@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set up a task-local source worktree alias and durable task metadata."""
+"""Set up root task-scratch source aliases and durable task metadata."""
 from __future__ import annotations
 
 import argparse
@@ -12,6 +12,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
+
+from task_scratch import task_scratch_path, no_symlink_components
 
 CLI = "pivan-harness task-source-setup"
 TASK_RE = re.compile(r"^T(?!0000)[0-9]{4}-")
@@ -57,6 +59,10 @@ def resolve_task_path(raw: str, workspace: Path) -> Path:
         task_path.relative_to(workspace.resolve())
     except ValueError:
         fail(f"task path is outside the selected workspace: {task_path}")
+    try:
+        task_scratch_path(task_path, workspace)
+    except ValueError as exc:
+        fail(str(exc))
     return task_path
 
 
@@ -181,11 +187,11 @@ def ensure_symlink_alias(alias: Path, target: Path) -> str:
 
 
 def ensure_aliases(task_path: Path, repo: str, worktree_path: Path) -> tuple[str, str, Path]:
-    tmp_path = task_path / "tmp"
-    tmp_path.mkdir(exist_ok=True)
+    tmp_path = task_scratch_path(task_path, create=True)
     target = worktree_path.resolve(strict=True)
 
     named_dir = tmp_path / "source-worktrees"
+    no_symlink_components(named_dir, tmp_path)
     named_dir.mkdir(exist_ok=True)
     named_alias = named_dir / source_alias_segment(repo)
     named_outcome = ensure_symlink_alias(named_alias, target)
@@ -264,9 +270,9 @@ def append_trace(
         fail(f"trace helper is unavailable: {helper}")
     bullets = [
         f"Source setup resolved repo {repo}, branch {branch}, base {base}.",
-        f"Source worktree is {worktree_path}; task-local default alias tmp/source-worktree {default_alias_outcome}; named alias {named_alias.relative_to(task_path)} {named_alias_outcome}.",
+        f"Source worktree is {worktree_path}; root scratch default alias {named_alias.parent.parent / 'source-worktree'} {default_alias_outcome}; named alias {named_alias} {named_alias_outcome}.",
         "Kanban repository metadata refreshed." if kanban_updated else "Kanban repository metadata skipped because kanban.json is absent.",
-        f"Next: use git -C \"$PIVAN_TASK_PATH/{named_alias.relative_to(task_path)}\" status --short --branch for this repo; one-repo tasks may also use $PIVAN_TASK_PATH/tmp/source-worktree.",
+        f"Next: use git -C {shlex.quote(str(named_alias))} status --short --branch for this repo; one-repo tasks may also use $PIVAN_SOURCE_WORKTREE with the updated runtime.",
     ]
     command = [
         sys.executable,
@@ -339,11 +345,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             named_alias=named_alias,
             kanban_updated=kanban_updated,
         )
-    except (SetupError, OSError, json.JSONDecodeError) as exc:
+    except (ValueError, OSError) as exc:
         print(f"{CLI}: {exc}", file=sys.stderr)
         return 1
 
-    alias = task_path / "tmp" / "source-worktree"
+    alias = task_scratch_path(task_path) / "source-worktree"
     print("Pivan task source setup ready.")
     print(f"  Repository: {repo}")
     print(f"  Branch:     {branch}")
@@ -352,7 +358,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"  Named alias:{' ' * 2}{named_alias}")
     print("")
     print("Next command:")
-    print(f'  git -C "$PIVAN_TASK_PATH/{named_alias.relative_to(task_path)}" status --short --branch')
+    print(f'  git -C {shlex.quote(str(named_alias))} status --short --branch')
     print('  # For one-repo tasks, "$PIVAN_SOURCE_WORKTREE" is auto-injected in later Pi Bash calls.')
     if not os.environ.get("PIVAN_TASK_PATH"):
         print(f"  git -C {shlex.quote(str(named_alias))} status --short --branch")

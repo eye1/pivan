@@ -126,7 +126,7 @@ Accepted explicit assignment also updates a provably app-owned guided Create nam
 From the source worktree, prepare a **new absolute task-local scratch root** and launch with isolated workspace, HOME and repository roots (preserve resolved Cargo/Rustup homes for building):
 
 ```bash
-ROOT=/absolute/task/tmp/receipt-smoke
+ROOT=/absolute/workspace/tmp/E0005/T0123/receipt-smoke
 python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --prepare "$ROOT"
 mkdir -p "$ROOT/tmp"
 env -u BASH_ENV -u PIVAN_HARNESS_PYTHON \

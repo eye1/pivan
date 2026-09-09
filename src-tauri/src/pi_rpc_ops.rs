@@ -1710,6 +1710,7 @@ fn push_source_context_loader(lines: &mut Vec<String>) {
     lines.push("unset PIVAN_SOURCE_BASE_BRANCH".to_string());
     lines.push("unset PIVAN_SOURCE_FEATURE_BRANCH".to_string());
     lines.push("unset PIVAN_SOURCE_WORKTREE".to_string());
+    lines.push("unset PIVAN_TASK_SCRATCH".to_string());
     lines.push("export PIVAN_SOURCE_REPO_COUNT='0'".to_string());
     lines.push("__pivan_context_python=\"\"".to_string());
     lines.push("if [ -x \"${PIVAN_HARNESS_PYTHON:-}\" ]; then".to_string());
@@ -1736,7 +1737,10 @@ fn push_source_context_loader(lines: &mut Vec<String>) {
     lines.push("unset __pivan_context_python".to_string());
 }
 
-const SOURCE_CONTEXT_PYTHON: &str = r#"import hashlib
+const SOURCE_CONTEXT_PYTHON: &str = concat!(
+    include_str!("../../tools/pivan-harness/runtime/agent/task_scratch.py"),
+    r#"
+import hashlib
 import json
 import os
 import re
@@ -1747,6 +1751,7 @@ DEFAULT_NAMES = [
     "PIVAN_SOURCE_BASE_BRANCH",
     "PIVAN_SOURCE_FEATURE_BRANCH",
     "PIVAN_SOURCE_WORKTREE",
+    "PIVAN_TASK_SCRATCH",
 ]
 INDEXED_NAME_RE = re.compile(r"^PIVAN_SOURCE_REPO_[0-9]+_(?:NAME|BASE_BRANCH|FEATURE_BRANCH|WORKTREE)$")
 
@@ -1801,6 +1806,11 @@ def main():
     task_path = clean(sys.argv[1] if len(sys.argv) > 1 else None)
     if not task_path:
         return
+    try:
+        scratch = task_scratch_path(task_path, os.environ.get("PIVAN_WORKSPACE_ROOT"))
+    except (OSError, ValueError):
+        return
+    emit_export("PIVAN_TASK_SCRATCH", str(scratch))
     kanban_path = os.path.join(task_path, "kanban.json")
     try:
         with open(kanban_path, "r", encoding="utf-8") as handle:
@@ -1812,8 +1822,9 @@ def main():
         return
 
     eligible = []
-    single_alias = os.path.join(task_path, "tmp", "source-worktree")
-    source_worktrees = os.path.join(task_path, "tmp", "source-worktrees")
+    alias_roots = [str(scratch)]
+    if legacy_exception(task_path):
+        alias_roots.append(os.path.join(task_path, "tmp"))
     for repository in repositories:
         if not isinstance(repository, dict):
             continue
@@ -1822,12 +1833,16 @@ def main():
         if not name or not feature_branch:
             continue
         base_branch = clean(repository.get("baseBranch"))
-        per_repo_alias = os.path.join(source_worktrees, source_alias_segment(name))
         worktree = None
-        if usable_dir(per_repo_alias):
-            worktree = per_repo_alias
-        elif len(repositories) == 1 and usable_dir(single_alias):
-            worktree = single_alias
+        for alias_root in alias_roots:
+            per_repo_alias = os.path.join(alias_root, "source-worktrees", source_alias_segment(name))
+            single_alias = os.path.join(alias_root, "source-worktree")
+            if usable_dir(per_repo_alias):
+                worktree = per_repo_alias
+            elif len(repositories) == 1 and usable_dir(single_alias):
+                worktree = single_alias
+            if worktree:
+                break
         if not worktree:
             continue
         eligible.append(
@@ -1842,7 +1857,7 @@ def main():
     if not eligible:
         return
     emit_export("PIVAN_SOURCE_REPO_COUNT", str(len(eligible)))
-    if len(eligible) == 1:
+    if len(repositories) == 1 and len(eligible) == 1:
         repository = eligible[0]
         emit_export("PIVAN_SOURCE_REPO", repository["name"])
         if repository["baseBranch"]:
@@ -1862,7 +1877,8 @@ def main():
 
 
 main()
-"#;
+"#
+);
 
 fn push_shell_export(lines: &mut Vec<String>, name: &str, value: &Path) {
     let lossy = value.to_string_lossy();
@@ -3882,12 +3898,20 @@ mod tests {
             .to_string()
     }
 
+    fn test_task_scratch(task: &Path) -> PathBuf {
+        fs::create_dir_all(task).unwrap();
+        fs::write(task.join("checklist.md"), "## Status: 🟡 In progress\n").unwrap();
+        let scratch = task.ancestors().nth(3).unwrap().join("tmp/E0005/T0825");
+        fs::create_dir_all(&scratch).unwrap();
+        scratch
+    }
+
     fn source_shell_context_env(task_path: &Path, command: &str) -> String {
-        let context_file = task_path.join("tmp/context.sh");
+        let context_file = test_task_scratch(task_path).join("context.sh");
         fs::write(
             &context_file,
             render_pi_rpc_shell_context_with_harness_python(
-                Path::new("/workspace root"),
+                task_path.ancestors().nth(3).unwrap(),
                 Path::new("/repos root"),
                 Path::new("/worktrees root"),
                 Some(&PiRpcShellContextInput {
@@ -3925,10 +3949,10 @@ mod tests {
     fn pi_rpc_shell_context_recovers_runtime_and_late_source_setup_without_restart() {
         use std::os::unix::fs::symlink;
         let dir = tempdir().unwrap();
-        let task = dir.path().join("task with spaces");
-        fs::create_dir_all(task.join("tmp")).unwrap();
+        let task = dir.path().join("epics/E0005-pivan/T0825-task with spaces");
+        fs::create_dir_all(test_task_scratch(&task).join("")).unwrap();
         let runtime = dir.path().join("managed python");
-        let context = task.join("tmp/context.sh");
+        let context = test_task_scratch(&task).join("context.sh");
         fs::write(
             &context,
             render_pi_rpc_shell_context_with_harness_python(
@@ -3954,7 +3978,7 @@ mod tests {
         // Ambient Python exists, but cannot mask the missing managed executable.
         assert!(Path::new(&test_python3_path()).is_file());
         assert_eq!(inspect(), "0|unset|unset");
-        fs::create_dir_all(task.join("tmp/source-worktree")).unwrap();
+        fs::create_dir_all(test_task_scratch(&task).join("source-worktree")).unwrap();
         write_kanban(
             &task,
             serde_json::json!([{
@@ -3972,8 +3996,8 @@ mod tests {
     #[test]
     fn pi_rpc_shell_context_exports_one_repo_default_and_indexed_source_context() {
         let dir = tempdir().unwrap();
-        let task_path = dir.path().join("task with spaces");
-        fs::create_dir_all(task_path.join("tmp/source-worktree")).unwrap();
+        let task_path = dir.path().join("epics/E0005-pivan/T0825-task with spaces");
+        fs::create_dir_all(test_task_scratch(&task_path).join("source-worktree")).unwrap();
         write_kanban(
             &task_path,
             serde_json::json!([
@@ -3996,7 +4020,9 @@ mod tests {
         assert!(output.contains("idx=pivan\n"));
         assert!(output.contains(&format!(
             "worktree={}\n",
-            task_path.join("tmp/source-worktree").display()
+            test_task_scratch(&task_path)
+                .join("source-worktree")
+                .display()
         )));
         assert!(output.contains("base=origin/main\n"));
     }
@@ -4004,9 +4030,10 @@ mod tests {
     #[test]
     fn pi_rpc_shell_context_exports_multi_repo_indexed_context_without_default() {
         let dir = tempdir().unwrap();
-        let task_path = dir.path().join("task");
-        fs::create_dir_all(task_path.join("tmp/source-worktrees/pivan")).unwrap();
-        fs::create_dir_all(task_path.join("tmp/source-worktrees/pivan-workspace")).unwrap();
+        let task_path = dir.path().join("epics/E0005-pivan/T0825-task");
+        fs::create_dir_all(test_task_scratch(&task_path).join("source-worktrees/pivan")).unwrap();
+        fs::create_dir_all(test_task_scratch(&task_path).join("source-worktrees/pivan-workspace"))
+            .unwrap();
         write_kanban(
             &task_path,
             serde_json::json!([
@@ -4036,8 +4063,8 @@ mod tests {
         assert!(output.contains("repo2=pivan-workspace\n"));
         assert!(output.contains(&format!(
             "worktree2={}\n",
-            task_path
-                .join("tmp/source-worktrees/pivan-workspace")
+            test_task_scratch(&task_path)
+                .join("source-worktrees/pivan-workspace")
                 .display()
         )));
     }
@@ -4045,8 +4072,8 @@ mod tests {
     #[test]
     fn pi_rpc_shell_context_omits_source_context_when_alias_or_feature_branch_is_missing() {
         let dir = tempdir().unwrap();
-        let task_path = dir.path().join("task");
-        fs::create_dir_all(task_path.join("tmp")).unwrap();
+        let task_path = dir.path().join("epics/E0005-pivan/T0825-task");
+        fs::create_dir_all(test_task_scratch(&task_path).join("")).unwrap();
         write_kanban(
             &task_path,
             serde_json::json!([
@@ -4078,8 +4105,8 @@ mod tests {
     #[test]
     fn pi_rpc_shell_context_shell_escapes_source_values() {
         let dir = tempdir().unwrap();
-        let task_path = dir.path().join("task");
-        fs::create_dir_all(task_path.join("tmp/source-worktree")).unwrap();
+        let task_path = dir.path().join("epics/E0005-pivan/T0825-task");
+        fs::create_dir_all(test_task_scratch(&task_path).join("source-worktree")).unwrap();
         write_kanban(
             &task_path,
             serde_json::json!([

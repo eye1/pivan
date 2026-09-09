@@ -93,10 +93,10 @@ For contracted Kanban autoclose, any failed precondition is not a close. Set `ka
 3. Run:
 
    ```bash
-   pivan-harness task-finalize <task-path> --close-authorized [--pr-json <task>/tmp/pr-<number>.json]
+   pivan-harness task-finalize <task-path> --close-authorized [--pr-json <workspace>/tmp/<epic-id>/<task-id>/pr-<number>.json]
    ```
 
-   Keep PR metadata JSON under task-local `tmp/` (or workspace `tmp/`) because it is scratch input for finalization, not durable root task state. For Kanban tasks it lets the verifier distinguish a merged PR from stale `PR open` evidence. The terminal verifier is not used for non-Kanban tasks, even if optional PR JSON is retained as close evidence.
+   Keep PR metadata JSON under workspace-root `tmp/<epic-id>/<task-id>/` (or workspace `tmp/`) because it is scratch input for finalization, not durable root task state. For Kanban tasks it lets the verifier distinguish a merged PR from stale `PR open` evidence. The terminal verifier is not used for non-Kanban tasks, even if optional PR JSON is retained as close evidence.
 
    The helper verifies the checklist and lock owner, runs terminal verifier when applicable, marks final Done/Kanban state only on an authorized close-eligible path, syncs generated progress, and removes `.lock` only after successful sync.
 4. Route helper results:

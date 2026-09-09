@@ -5,10 +5,10 @@ This is the required E0007 pre-read for Pivan tasks. It is intentionally short: 
 ## Five-minute task path
 
 1. Read the active task's `checklist.md`, `plan.md`, and latest `trace.md` before editing.
-2. For repo changes, use the installed source-setup helper and record the printed branch/base/alias facts. It resolves the epic source repo, delegates Git lifecycle to `task-worktree`, updates task/Kanban source metadata, and creates a short task-local alias:
+2. For repo changes, use the installed source-setup helper and record the printed branch/base/alias facts. It resolves the epic source repo, delegates Git lifecycle to `task-worktree`, updates task/Kanban source metadata, and creates a short root task-scratch alias:
    ```bash
    pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0123-task-slug
-   git -C "$PIVAN_TASK_PATH/tmp/source-worktree" status --short --branch
+   git -C "$PIVAN_TASK_SCRATCH/source-worktree" status --short --branch
    ```
    Later Pi RPC Bash calls automatically receive `PIVAN_SOURCE_WORKTREE`/`PIVAN_SOURCE_REPO` for one-repo tasks. Multi-repo tasks intentionally omit the ambiguous default; choose explicitly from indexed variables such as `PIVAN_SOURCE_REPO_1_WORKTREE` and state the repo per command.
    `pivan-harness task-worktree` remains the sole Git worktree lifecycle owner. The repository-local preparation script only installs/checks Pivan development dependencies in the selected checkout.

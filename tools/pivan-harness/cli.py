@@ -31,6 +31,7 @@ COMMANDS = {
     "task-finalize": "agent/rh-task-finalize.py",
     "task-pr": "agent/rh-task-pr.sh",
     "task-source-setup": "agent/rh-task-source-setup.py",
+    "task-scratch": "agent/rh-task-scratch.py",
     "task-worktree": "agent/rh-task-worktree.sh",
     "trace": "agent/rh-trace.py",
     "validate-harness-core": "agent/rh-validate-harness.py",

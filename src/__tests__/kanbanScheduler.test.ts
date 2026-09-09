@@ -363,7 +363,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("broad logs");
     expect(prompt).toContain("broad searches");
     expect(prompt).toContain(
-      "save the full output under task-local `tmp/` or another task artifact path",
+      "save the full output under workspace-root `tmp/<epic-id>/<task-id>/`",
     );
     expect(prompt).toContain("command result, artifact path, and a bounded excerpt");
     expect(prompt).toContain("80 lines and 220 columns");
@@ -494,13 +494,15 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("planning and analysis as implicit prerequisites of ticket creation");
     expect(prompt).toContain("not separate Kanban lanes");
     expect(prompt).toContain("Keep validation, CI, and log output bounded");
-    expect(prompt).toContain("save the full output under task-local `tmp/`");
+    expect(prompt).toContain(
+      "save the full output under workspace-root `tmp/<epic-id>/<task-id>/`",
+    );
     expect(prompt).toContain("finish implementation and focused iteration checks first");
     expect(prompt).toContain("rerun final validation only if branch content changes afterward");
     expect(prompt).toContain("80 lines and 220 columns");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
     expect(prompt).toContain("pivan-harness task-source-setup /ws/epics/E0001-test/T0001-test");
-    expect(prompt).toContain("creates task-local source aliases");
+    expect(prompt).toContain("creates root task-scratch source aliases");
     expect(prompt).toContain(
       "Use --repo <name> when the epic has multiple or ambiguous repositories",
     );
