@@ -3004,6 +3004,9 @@ mod tests {
     #[test]
     fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
         let _guard = crate::test_support::env_guard();
+        // Scaffolding persists selection as well as creating the target tree.
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
         let previous_env = env::var_os("PIVAN_WORKSPACE_ROOT");
         env::remove_var("PIVAN_WORKSPACE_ROOT");
         clear_runtime_workspace_root();
@@ -3013,6 +3016,10 @@ mod tests {
         let summary = create_workspace_scaffold(target.display().to_string(), true).unwrap();
 
         assert_eq!(summary.root, target.display().to_string());
+        assert!(persisted_workspace_state_path()
+            .unwrap()
+            .starts_with(home.path()));
+        assert_eq!(load_persisted_workspace_root(), Some(target.clone()));
         assert!(target.join("AGENTS.md").is_file());
         assert!(target.join(".agents/skills/bash-cli/SKILL.md").is_file());
         assert!(target.join(".agents/skills/clean-code/SKILL.md").is_file());
@@ -3052,6 +3059,62 @@ mod tests {
         match previous_env {
             Some(value) => env::set_var("PIVAN_WORKSPACE_ROOT", value),
             None => env::remove_var("PIVAN_WORKSPACE_ROOT"),
+        }
+    }
+
+    #[test]
+    fn test_scaffold_test_preserves_callers_workspace_selection() {
+        let _guard = crate::test_support::env_guard();
+        let caller = tempfile::tempdir().unwrap();
+        let selected = caller.path().join("retained workspace");
+        create_current_harness_root(&selected);
+        let valid = format!(
+            "{{\n  \"workspaceRoot\": {}\n}}\n",
+            json_string(&selected.display().to_string())
+        );
+
+        for (label, initial) in [
+            ("selected", Some(valid.as_str())),
+            ("malformed", Some("not valid JSON\n")),
+            ("absent", None),
+        ] {
+            let home = caller.path().join(label);
+            let state = home
+                .join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
+                .join(WORKSPACE_STATE_FILE_NAME);
+            fs::create_dir_all(state.parent().unwrap()).unwrap();
+            if let Some(contents) = initial {
+                fs::write(&state, contents).unwrap();
+            }
+
+            // Run the actual fixture in a new process, not a reimplementation
+            // of it. Even a regression in its HOME isolation is confined here.
+            let output = Command::new(env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "workspace_ops::tests::test_create_workspace_scaffold_validates_and_uses_local_git_only",
+                    "--test-threads=1",
+                ])
+                .env("HOME", &home)
+                .env("TMPDIR", &home)
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("1 passed; 0 failed"),
+                "scaffold fixture did not pass exactly once: {stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            match initial {
+                Some(contents) => assert_eq!(
+                    fs::read_to_string(&state).unwrap(),
+                    contents,
+                    "scaffold test changed caller selection ({label})"
+                ),
+                None => assert!(!state.exists(), "scaffold test created caller selection"),
+            }
+            assert!(!state.with_extension("json.tmp").exists());
+            assert!(validate_workspace_candidate(&selected).valid);
         }
     }
 
