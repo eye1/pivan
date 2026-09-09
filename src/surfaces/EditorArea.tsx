@@ -29,7 +29,11 @@ import {
 import { userCockpitShown } from "../store/slices/uiPrefsSlice";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
-import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
+import type {
+  KanbanStartHitlGates,
+  KanbanStartSessionOverrides,
+  KanbanStartNavigationOptions,
+} from "../lib/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
@@ -427,8 +431,11 @@ export function EditorArea() {
     task: TaskSummary,
     hitlGates: KanbanStartHitlGates,
     sessionOverrides?: KanbanStartSessionOverrides,
+    navigation?: KanbanStartNavigationOptions,
   ) {
-    await dispatch(startKanbanSchedulerDispatcher({ task, hitlGates, sessionOverrides })).unwrap();
+    await dispatch(
+      startKanbanSchedulerDispatcher({ task, hitlGates, sessionOverrides, navigation }),
+    ).unwrap();
   }
 
   async function resumeKanbanDispatcherForTask(task: TaskSummary) {

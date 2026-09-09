@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   CiMonitorRecord,
   KanbanRemoteCiRequest,
@@ -18,12 +18,14 @@ import {
   deriveKanbanSessionTraceability,
   type KanbanStartHitlGates,
   type KanbanStartSessionOverrides,
+  type KanbanStartNavigationOptions,
 } from "../lib/kanbanScheduler";
 import { KanbanCardView } from "./kanban/KanbanCardView";
 import { KanbanDetailRail } from "./kanban/KanbanDetailRail";
 import { KanbanFilterToggle } from "./kanban/KanbanFilters";
 import { StartTaskConfirmationDialog } from "./kanban/KanbanStartTaskDialog";
-import { useAppSelector } from "../store/hooks";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { kanbanStartPreferenceCommitted } from "../store/slices/uiPrefsSlice";
 import { piRpcResolveSessionPath } from "../services/piRpc";
 import {
   selectDefaultKanbanDeployReleaseGate,
@@ -70,6 +72,11 @@ export function KanbanBoardPane({
   onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
 }) {
+  const dispatch = useAppDispatch();
+  const defaultStayInKanban = useAppSelector((state) =>
+    workspace?.root ? state.uiPrefs.kanbanStayInKanbanByWorkspace[workspace.root] === true : false,
+  );
+  const startPendingRef = useRef(false);
   const persistedFilters = useMemo(() => loadKanbanFilterPrefs(), []);
   const [selectedEpicIds, setSelectedEpicIds] = useState<string[]>(
     () => persistedFilters.selectedEpicIds ?? [],
@@ -261,20 +268,30 @@ export function KanbanBoardPane({
     task: TaskSummary,
     hitlGates: KanbanStartHitlGates,
     sessionOverrides?: KanbanStartSessionOverrides,
+    navigation?: KanbanStartNavigationOptions,
   ) {
-    if (!onStartDispatcher) return;
+    if (!onStartDispatcher || startPendingRef.current) return;
+    startPendingRef.current = true;
+    const workspaceRoot = workspace?.root;
+    const stayInKanban = navigation?.stayInKanban === true;
     setDispatcherSaving(true);
     setDispatcherError(null);
     try {
-      if (sessionOverrides) {
+      if (stayInKanban) {
+        await onStartDispatcher(task, hitlGates, sessionOverrides, { stayInKanban });
+      } else if (sessionOverrides) {
         await onStartDispatcher(task, hitlGates, sessionOverrides);
       } else {
         await onStartDispatcher(task, hitlGates);
+      }
+      if (workspaceRoot) {
+        dispatch(kanbanStartPreferenceCommitted({ workspaceRoot, stayInKanban }));
       }
       setStartDialogTaskPath(null);
     } catch (error) {
       setDispatcherError(error instanceof Error ? error.message : String(error));
     } finally {
+      startPendingRef.current = false;
       setDispatcherSaving(false);
     }
   }
@@ -499,16 +516,17 @@ export function KanbanBoardPane({
         ) : null}
         {startDialogCard && onStartDispatcher ? (
           <StartTaskConfirmationDialog
-            key={startDialogCard.task.path}
+            key={JSON.stringify([workspace.root, startDialogCard.task.path])}
             task={startDialogCard.task}
             saving={dispatcherSaving}
             error={dispatcherError}
+            defaultStayInKanban={defaultStayInKanban}
             defaultQaSmokeGate={defaultQaSmokeGate}
             defaultReviewPrGate={defaultReviewPrGate}
             defaultDeployReleaseGate={defaultDeployReleaseGate}
             onCancel={() => setStartDialogTaskPath(null)}
-            onStart={(gates, sessionOverrides) =>
-              void startDispatcher(startDialogCard.task, gates, sessionOverrides)
+            onStart={(gates, sessionOverrides, navigation) =>
+              void startDispatcher(startDialogCard.task, gates, sessionOverrides, navigation)
             }
           />
         ) : null}
