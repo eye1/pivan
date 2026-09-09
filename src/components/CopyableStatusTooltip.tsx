@@ -22,6 +22,8 @@ type CopyableStatusTooltipProps = {
   content?: ReactNode;
   surfaceClassName?: string;
   copyLabel?: string;
+  /** Optional action outside the diagnostic scroll region; activation dismisses the surface. */
+  footerAction?: { label: string; onClick: () => void };
   closeDelayMs?: number;
 };
 
@@ -41,6 +43,7 @@ export function CopyableStatusTooltip({
   content,
   surfaceClassName,
   copyLabel = "Copy details",
+  footerAction,
   closeDelayMs = DEFAULT_CLOSE_DELAY_MS,
 }: CopyableStatusTooltipProps) {
   const [open, setOpen] = useState(false);
@@ -148,13 +151,27 @@ export function CopyableStatusTooltip({
                 ),
               )}
           </span>
-          <button
-            type="button"
-            className="status-details-copy-btn"
-            onClick={() => void handleCopy()}
-          >
-            {feedback === "copied" ? "Copied" : feedback === "failed" ? "Copy failed" : copyLabel}
-          </button>
+          <span className="status-details-footer">
+            <button
+              type="button"
+              className="status-details-copy-btn"
+              onClick={() => void handleCopy()}
+            >
+              {feedback === "copied" ? "Copied" : feedback === "failed" ? "Copy failed" : copyLabel}
+            </button>
+            {footerAction && (
+              <button
+                type="button"
+                className="status-details-action-btn"
+                onClick={() => {
+                  setOpen(false);
+                  footerAction.onClick();
+                }}
+              >
+                {footerAction.label}
+              </button>
+            )}
+          </span>
         </span>
       )}
     </span>

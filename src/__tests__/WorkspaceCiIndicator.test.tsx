@@ -68,6 +68,7 @@ describe("WorkspaceCiIndicator", () => {
         record={
           overrides === null ? null : localRecord(overrides as Partial<WorkspaceCiMonitorRecord>)
         }
+        onRequestRepairSession={vi.fn()}
       />,
     );
 
@@ -111,6 +112,40 @@ describe("WorkspaceCiIndicator", () => {
 
     expect(onRequestRepairSession).toHaveBeenCalledTimes(1);
     expect(mockOpenUrl).not.toHaveBeenCalled();
+  });
+
+  it.each(["failed", "unavailable"] as const)(
+    "offers the footer repair action for actionable local %s diagnostics",
+    (state) => {
+      const onRequestRepairSession = vi.fn();
+      render(
+        <WorkspaceCiIndicator
+          record={localRecord({ state })}
+          onRequestRepairSession={onRequestRepairSession}
+        />,
+      );
+      advanceWorkspaceCiDelay();
+      const badge = screen.getByRole("button", { name: /click to start local Check repair/i });
+      fireEvent.focus(badge);
+      expect(onRequestRepairSession).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Start repair session…" }));
+      expect(onRequestRepairSession).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(mockOpenUrl).not.toHaveBeenCalled();
+    },
+  );
+
+  it("omits the footer action when the repair callback is absent or removed", () => {
+    const { rerender } = render(
+      <WorkspaceCiIndicator record={localRecord()} onRequestRepairSession={vi.fn()} />,
+    );
+    advanceWorkspaceCiDelay();
+    fireEvent.focus(screen.getByRole("button", { name: /click to start local Check repair/i }));
+    expect(screen.getByRole("button", { name: "Start repair session…" })).toBeTruthy();
+    rerender(<WorkspaceCiIndicator record={localRecord()} />);
+    fireEvent.focus(screen.getByRole("status"));
+    expect(screen.getByRole("button", { name: "Copy details" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start repair session…" })).toBeNull();
   });
 
   it("suppresses transient failures that clear before the delay elapses and resets the timer", () => {
@@ -299,6 +334,8 @@ describe("WorkspaceCiIndicator", () => {
 
     const button = screen.getByRole("button", { name: /Open repository Actions/i });
     expect(button).toHaveTextContent("CI !");
+    fireEvent.focus(button);
+    expect(screen.queryByRole("button", { name: "Start repair session…" })).toBeNull();
     fireEvent.click(button);
 
     expect(mockOpenUrl).toHaveBeenCalledWith("https://github.com/OWNER/pivan-workspace/actions");

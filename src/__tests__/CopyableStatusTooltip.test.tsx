@@ -77,6 +77,7 @@ describe("CopyableStatusTooltip", () => {
 
     fireEvent.mouseEnter(trigger);
     expect(screen.getByRole("dialog", { name: "Status indicator details" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start repair session…" })).toBeNull();
 
     fireEvent.mouseLeave(trigger);
     expect(screen.getByRole("dialog")).toBeTruthy();
@@ -261,6 +262,80 @@ describe("CopyableStatusTooltip", () => {
     expect(writeText).toHaveBeenCalledWith("Backend 32M");
     fireEvent.blur(copy, { relatedTarget: document.body });
     advanceTimers(1201);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps native footer buttons keyboard-focusable and isolates their activation from the trigger", async () => {
+    const onAction = vi.fn();
+    const onTrigger = vi.fn();
+    const writeText = clipboardMock();
+    render(
+      <CopyableStatusTooltip
+        tooltip={RAW_TOOLTIP}
+        footerAction={{ label: "Start repair session…", onClick: onAction }}
+      >
+        <button type="button" onClick={onTrigger}>
+          Status
+        </button>
+      </CopyableStatusTooltip>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Status" });
+    act(() => trigger.focus());
+    expect(trigger).toHaveFocus();
+    const dialog = screen.getByRole("dialog");
+    const action = screen.getByRole("button", { name: "Start repair session…" });
+    expect(dialog.querySelector(".status-details-text")!.contains(action)).toBe(false);
+    expect(action.closest("button")).toBe(action);
+    expect(trigger.contains(action)).toBe(false);
+    expect(onAction).not.toHaveBeenCalled();
+
+    const copy = screen.getByRole("button", { name: "Copy details" });
+    act(() => copy.focus());
+    expect(copy).toHaveFocus();
+    fireEvent.click(copy);
+    await act(async () => {});
+    expect(writeText).toHaveBeenCalledWith(RAW_TOOLTIP);
+    expect(onAction).not.toHaveBeenCalled();
+    expect(onTrigger).not.toHaveBeenCalled();
+    act(() => action.focus());
+    expect(action).toHaveFocus();
+    expect(action).toHaveAttribute("type", "button");
+    expect(action.tabIndex).toBe(0);
+    expect(Array.from(dialog.querySelectorAll("button"))).toEqual([copy, action]);
+    advanceTimers(2000);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    // Native button click is the browser's Enter/Space activation path.
+    fireEvent.click(action);
+    expect(onAction).toHaveBeenCalledOnce();
+    expect(onTrigger).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps pointer travel to the footer and Escape dismissal working", () => {
+    const onAction = vi.fn();
+    render(
+      <CopyableStatusTooltip
+        tooltip={RAW_TOOLTIP.repeat(100)}
+        footerAction={{ label: "Start repair session…", onClick: onAction }}
+      >
+        <button type="button">Status</button>
+      </CopyableStatusTooltip>,
+    );
+    const trigger = screen.getByRole("button", { name: "Status" });
+    fireEvent.mouseEnter(trigger);
+    fireEvent.mouseLeave(trigger);
+    advanceTimers(1100);
+    const action = screen.getByRole("button", { name: "Start repair session…" });
+    fireEvent.mouseEnter(action);
+    advanceTimers(2000);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(action, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.mouseEnter(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Start repair session…" }));
+    expect(onAction).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

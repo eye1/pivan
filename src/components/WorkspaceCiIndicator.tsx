@@ -56,7 +56,10 @@ function DelayedWorkspaceCiIndicatorView({
 
   if (view.repairTarget && onRequestRepairSession) {
     return (
-      <CopyableStatusTooltip tooltip={view.tooltip}>
+      <CopyableStatusTooltip
+        tooltip={view.tooltip}
+        footerAction={{ label: "Start repair session…", onClick: onRequestRepairSession }}
+      >
         <button
           type="button"
           className={className}
