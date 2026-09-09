@@ -9,7 +9,7 @@ from scripts.tests import test_local_ci_toolchain as fixtures
 
 
 ROUTING_KEYS = (
-    "PIVAN_WORKSPACE_ROOT", "PIVAN_WORKTREE_ROOT", "PIVAN_REPOSITORIES_ROOT",
+    "PIVAN_WORKSPACE_ROOT", "PIVAN_WORKTREE_ROOT", "PIVAN_REPOSITORIES_ROOT", "PIVAN_MANAGED_GIT_TOOLS_ROOT",
     "PIVAN_TASK_PATH", "PIVAN_TASK_SCRATCH", "PIVAN_EPIC_PATH", "PIVAN_EPIC_ID", "PIVAN_REPO_NAME",
     "PIVAN_REPO_PATH", "PIVAN_GUI_PATH", "PIVAN_TASK_CREATED_CHANNEL",
     "PIVAN_HARNESS_PYTHON", "PIVAN_HARNESS_RUNTIME_ROOT", "PIVAN_HARNESS_PACKAGE_ROOT",
@@ -66,6 +66,29 @@ class TestLocalCiEnvironment(unittest.TestCase):
                                  "\nrun_isolated_pivan_root_tests /bin/bash -c 'exit 37'"], env=env)
         self.assertEqual(failed.returncode, 37)
         self.assertEqual(env["PIVAN_SOURCE_REPO_999_WORKTREE"], "stale context")
+
+    def test_git_adapter_executes_after_real_ci_boundary_scrubs_routing(self):
+        import importlib.util
+        policy = Path(__file__).resolve().parents[2] / "tools/pivan-harness/managed_tools.py"
+        spec = importlib.util.spec_from_file_location("managed_tools", policy)
+        tools = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tools)
+        adapters, old, compatible = (self.root / name for name in ("adapters", "old", "compatible"))
+        for path in (adapters, old, compatible):
+            path.mkdir()
+        self.executable(old / "git", '#!/bin/sh\necho "git version 2.24.3"\n')
+        self.executable(compatible / "git", '#!/bin/sh\nif [ "$1" = --version ]; then echo "git version 2.55.0"; else echo selected-compatible-git; fi\n')
+        self.executable(old / "node", '#!/bin/sh\necho original-node\n')
+        tools.write_adapters(adapters, policy, sys.executable, self.root / "absent")
+        script = (self.repo / "scripts/local-full-ci.sh").read_text()
+        functions = [re.search(r"^" + name + r"\(\) \{\n.*?^\}", script, re.M | re.S).group(0)
+                     for name in ("clear_pivan_session_context", "run_isolated_pivan_root_tests")]
+        shell = "\n".join(functions) + "\nrun_isolated_pivan_root_tests /bin/bash -c 'git child; node --version; test -z \"${PIVAN_SOURCE_WORKTREE+x}\"'\n"
+        env = {**self.env, "PATH": f"{adapters}:{old}:{compatible}:" + self.env["PATH"],
+               "PIVAN_SOURCE_WORKTREE": "must-not-leak"}
+        result = subprocess.run(["/bin/bash", "-ec", shell], env=env, text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["selected-compatible-git", "original-node"])
 
     def test_missing_or_broken_pytest_fails_before_any_expensive_stage(self):
         for profile in ("harness", "full"):

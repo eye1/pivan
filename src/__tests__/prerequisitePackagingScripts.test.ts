@@ -18,6 +18,10 @@ const setupScript = resolve(repoRoot, "scripts/pivan_prereq_setup.sh");
 const packageScript = resolve(repoRoot, "scripts/package-prerequisite-pkg.sh");
 const unifiedInstallerScript = resolve(repoRoot, "scripts/package-unified-installer-pkg.sh");
 const dmgScript = resolve(repoRoot, "package-release-dmg.sh");
+const policyPython = spawnSync("python3", ["-c", "import sys; print(sys.executable)"], {
+  encoding: "utf8",
+}).stdout.trim();
+const shellQuote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
 
 function writeExecutable(path: string, body: string) {
   writeFileSync(path, body);
@@ -60,6 +64,9 @@ function unifiedInstallerFixture() {
     '[[package]]\nname = "pivan"\nversion = "1.2.3"\n',
   );
   writeExecutable(resolve(root, "scripts/pivan_prereq_setup.sh"), "#!/bin/sh\nexit 0\n");
+  for (const path of ["scripts/pivan_git_tools_setup.sh", "tools/pivan-harness/managed_tools.py"]) {
+    copyFileSync(resolve(repoRoot, path), resolve(root, path));
+  }
   copyFileSync(
     resolve(repoRoot, "scripts/pivan_managed_layout.sh"),
     resolve(root, "scripts/pivan_managed_layout.sh"),
@@ -99,6 +106,12 @@ mkdir -p "$app_path"
 
 function fakeUnifiedInstallerToolDir() {
   const dir = fakeToolDir();
+  // The fixture's version:check script is deliberately `true`; do not let a
+  // real npm update-notifier/network request stall this filesystem transaction test.
+  writeExecutable(
+    resolve(dir, "npm"),
+    '#!/bin/sh\nif [ "$*" = "run version:check" ]; then exit 0; fi\necho "unexpected npm fixture args: $*" >&2\nexit 97\n',
+  );
   writeExecutable(
     resolve(dir, "pkgbuild"),
     `#!/bin/sh
@@ -136,10 +149,12 @@ function runUnifiedInstallerFixture(
     [resolve(root, "scripts/package-unified-installer-pkg.sh"), ...args],
     {
       encoding: "utf8",
+      timeout: 10_000,
       env: {
         ...process.env,
         PATH: `${tools}:${process.env.PATH ?? ""}`,
         TMPDIR: backupRoot,
+        NPM_CONFIG_UPDATE_NOTIFIER: "false",
         ...extraEnv,
       },
     },
@@ -152,13 +167,18 @@ function runUnifiedInstallerFixture(
 
 function fakePrereqInstallToolDir() {
   const dir = mkdtempSync(resolve(tmpdir(), "pivan-prereq-install-tools-"));
-  for (const tool of ["git", "gh"]) {
-    writeExecutable(resolve(dir, tool), `#!/bin/sh\necho ${tool} fake-version\n`);
+  mkdirSync(resolve(dir, "bin"));
+  for (const [tool, version] of [
+    ["git", "2.55.0"],
+    ["gh", "2.98.0"],
+  ]) {
+    writeExecutable(resolve(dir, tool), `#!/bin/sh\necho ${tool} version ${version}\n`);
+    copyFileSync(resolve(dir, tool), resolve(dir, "bin", tool));
   }
   writeExecutable(
     resolve(dir, "brew"),
     `#!/bin/sh
-if [ "$1" = "--prefix" ] && [ "$2" = "python@3.12" ]; then
+if [ "$1" = "--prefix" ]; then
   echo ${dir}
   exit 0
 fi
@@ -171,9 +191,10 @@ exit 0
     resolve(pythonBinDir, "python3.12"),
     `#!/bin/sh
 while [ "$1" = "-I" ] || [ "$1" = "-B" ]; do shift; done
+case "$1" in *managed_tools.py) exec ${shellQuote(policyPython)} -I -B "$@" ;; esac
 if [ "$1" = "-c" ]; then
   case "$2" in
-    *"import os,"*) exec python3 "$@" ;;
+    *"import os,"*|*"import json,sys"*) exec ${shellQuote(policyPython)} -I -B "$@" ;;
   esac
   exit 0
 fi
@@ -228,7 +249,7 @@ describe("Pivan prerequisite packaging scripts", () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("Pivan prerequisite setup action matrix");
-    expect(result.stdout).toContain("Git       detect `git --version`");
+    expect(result.stdout).toContain("Git/gh    verify shared numeric minimum policy");
     expect(result.stdout).toContain("console user's normal login shell");
     expect(result.stdout).toContain("System Pi is never installed by this setup");
     expect(result.stdout).toContain("Secrets   never written");
@@ -275,6 +296,7 @@ describe("Pivan prerequisite packaging scripts", () => {
         PATH: `${tools}:${process.env.PATH ?? ""}`,
         PIVAN_PREREQ_FORCE_PI_MISSING: "1",
         PIVAN_MANAGED_HARNESS_PYTHON: resolve(tempRoot, "managed/python/bin/python3"),
+        PIVAN_MANAGED_GIT_TOOLS_ROOT: resolve(tempRoot, "managed/git-tools"),
       },
     });
 

@@ -7,7 +7,11 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+# Source and installed package both carry this narrow execution policy.
+import managed_tools
 
 CLI_NAME = "pivan-harness"
 PYTHON_MINIMUM = (3, 9)
@@ -155,7 +159,14 @@ def python_version() -> str:
 
 
 def diagnostics(workspace: Path | None) -> dict[str, object]:
+    tools = {}
+    for tool in managed_tools.MINIMUMS:
+        try:
+            tools[tool] = managed_tools.select(tool)
+        except managed_tools.ToolUnavailable as error:
+            tools[tool] = {"error": str(error)}
     return {
+        "gitTools": tools,
         "cli": CLI_NAME,
         "version": version(),
         "packageRoot": str(PACKAGE_ROOT),
@@ -244,8 +255,11 @@ def main(argv: list[str] | None = None) -> int:
             "PIVAN_HARNESS_PYTHON": sys.executable,
         }
     )
-    completed = subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False)
-    return completed.returncode
+    with tempfile.TemporaryDirectory(prefix="pivan-git-tools-") as temporary:
+        managed_tools.write_adapters(Path(temporary), PACKAGE_ROOT / "managed_tools.py", sys.executable)
+        env["PATH"] = temporary + os.pathsep + env.get("PATH", "")
+        completed = subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False)
+        return completed.returncode
 
 
 if __name__ == "__main__":

@@ -43,12 +43,16 @@ Open the verified PKG and run the installer titled `Install Pivan.pkg`.
 The unified installer:
 
 - installs `Pivan.app` to `/Applications/Pivan.app`;
-- installs the versioned Pivan-owned runtime at `/usr/local/share/pivan-harness` and collision-checked launcher at `/usr/local/bin/pivan-harness`;
-- installs or launches setup for Git, GitHub CLI, Node/npm, and Python 3 where safe;
+- installs the versioned Pivan-owned runtime at `/Library/Pivan/harness` and collision-checked launcher at `/usr/local/bin/pivan-harness`;
+- provisions Homebrew-backed Git/gh entrypoints under `/Library/Pivan/git-tools/bin`, enforcing Git 2.55.0 and gh 2.98.0 minimums; Node/npm and managed Python setup retain their existing policies;
 - detects optional system Pi read-only; GUI RPC uses Pivan's bundled Pi by default and system Pi is never installed by the installer;
 - runs prerequisite setup in the same installer session;
 - logs prerequisite setup to `/var/log/pivan-prerequisites.log`;
 - never writes SSH keys, GitHub credentials, Pi auth files, provider config, API keys, or other secrets.
+
+Pivan native operations, packaged helper children and Pi Bash commands use the same Git/gh minimum policy. Managed tools win over old ambient Apple Git. If a managed source is missing, broken or outdated, only an installed compatible fallback may run. Readiness and `pivan-harness doctor --json` identify the minimum, selected source path/version, managed/fallback origin and repair guidance. No compatible candidate produces an actionable failure rather than running an old tool.
+
+Provisioning runs only during installer setup or explicit prerequisite repair. It may install/upgrade the shared Homebrew Git/gh formulas; startup, `--verify` and `--dry-run` never update them. Keep those shared sources installed. Missing Homebrew or a stale catalog produces deferred/failed repair guidance, not a success claim. Global shell profiles, Git configuration, credentials, SSH and gh auth are unchanged. Source contributors and Linux validation also need compatible Git/gh for affected operations; no minimum is relaxed for fixtures. Hosted Git-dependent test jobs use `scripts/prepare-ci-git.sh` to reuse compatible Git or build checksum-verified local-test tooling in runner scratch (without HTTP transport). This helper is never called by the app or production installers. Debug app smoke may set `PIVAN_MANAGED_GIT_TOOLS_ROOT` to an isolated managed-layout fixture; release builds ignore that override.
 
 If the release notes say the build is not notarized, macOS may require an explicit trust decision before first launch. Broad no-warning distribution requires Developer ID Application signing, Developer ID Installer signing, and Apple notarization/stapling.
 

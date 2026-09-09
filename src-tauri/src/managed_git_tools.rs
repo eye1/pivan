@@ -1,0 +1,227 @@
+//! Narrow Git/gh policy boundary. The embedded Python is also shipped in both
+//! installers and the harness, so minimums, probes and diagnostics cannot drift.
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+const SOURCE: &str = include_str!("../../tools/pivan-harness/managed_tools.py");
+
+#[cfg(all(test, unix))]
+#[path = "managed_git_tools_tests.rs"]
+mod tests;
+
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct Selection {
+    pub(crate) tool: String,
+    pub(crate) minimum: String,
+    pub(crate) path: String,
+    pub(crate) version: String,
+    pub(crate) origin: String,
+    pub(crate) reason: String,
+    pub(crate) repair: String,
+}
+
+impl Selection {
+    pub(crate) fn diagnostic(&self) -> String {
+        format!(
+            "{} >= {}; selected {} ({}; {}); {} {}",
+            self.tool, self.minimum, self.path, self.version, self.origin, self.reason, self.repair
+        )
+    }
+}
+
+fn python() -> Result<String, String> {
+    let installed = "/Library/Pivan/python/bin/python3";
+    if std::path::Path::new(installed).is_file() {
+        return Ok(installed.to_string());
+    }
+    crate::exec_env::resolved_path("python3")
+        .ok_or_else(|| "Git/gh policy requires Python; repair Install Pivan.pkg".to_string())
+}
+
+fn managed_root() -> PathBuf {
+    #[cfg(debug_assertions)]
+    if let Some(root) = std::env::var_os("PIVAN_MANAGED_GIT_TOOLS_ROOT") {
+        return PathBuf::from(root);
+    }
+    #[cfg(test)]
+    {
+        std::env::temp_dir().join(format!("pivan-native-test-{}-absent", std::process::id()))
+    }
+    #[cfg(not(test))]
+    {
+        PathBuf::from("/Library/Pivan/git-tools")
+    }
+}
+
+#[derive(PartialEq, Eq)]
+struct FileIdentity {
+    path: PathBuf,
+    modified: SystemTime,
+    length: u64,
+    #[cfg(unix)]
+    node: (u64, u64, u32),
+}
+
+type Identity = Option<FileIdentity>;
+fn identity(path: &std::path::Path) -> Identity {
+    let metadata = fs::metadata(path).ok()?;
+    Some(FileIdentity {
+        path: fs::canonicalize(path).ok()?,
+        modified: metadata.modified().ok()?,
+        length: metadata.len(),
+        #[cfg(unix)]
+        node: {
+            use std::os::unix::fs::MetadataExt;
+            (metadata.dev(), metadata.ino(), metadata.mode())
+        },
+    })
+}
+struct CachedSelection {
+    selected: Selection,
+    identity: Identity,
+    managed_identity: Identity,
+    checked: Instant,
+}
+
+pub(crate) fn select(tool: &str) -> Result<Selection, String> {
+    static CACHE: OnceLock<Mutex<HashMap<String, CachedSelection>>> = OnceLock::new();
+    let path = crate::exec_env::startup_safe_augmented_path();
+    let root = managed_root();
+    let entry = root.join("bin").join(tool);
+    let key = format!(
+        "{tool}:{path}:{}:{}",
+        std::env::var("HOME").unwrap_or_default(),
+        root.display()
+    );
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(entries) = cache.lock() {
+        if let Some(entry) = entries.get(&key) {
+            if entry.checked.elapsed() < Duration::from_secs(2)
+                && entry.identity.is_some()
+                && identity(std::path::Path::new(&entry.selected.path)) == entry.identity
+                && identity(&root.join("bin").join(tool)) == entry.managed_identity
+            {
+                return Ok(entry.selected.clone());
+            }
+        }
+    }
+    let output = Command::new(python()?)
+        .args(["-I", "-B", "-c", SOURCE, "select", tool, "--managed-root"])
+        .arg(&root)
+        .env("PATH", path)
+        .env_remove("BASH_ENV")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("Git/gh policy could not run: {error}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    let selected: Selection = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("Invalid Git/gh selection: {error}"))?;
+    if let Ok(mut entries) = cache.lock() {
+        if entries.len() > 32 {
+            entries.clear();
+        }
+        entries.insert(
+            key,
+            CachedSelection {
+                identity: identity(std::path::Path::new(&selected.path)),
+                managed_identity: identity(&entry),
+                selected: selected.clone(),
+                checked: Instant::now(),
+            },
+        );
+    }
+    Ok(selected)
+}
+
+fn adapters() -> Result<PathBuf, String> {
+    type AdapterCache = HashMap<(PathBuf, String), tempfile::TempDir>;
+    static ADAPTERS: OnceLock<Mutex<AdapterCache>> = OnceLock::new();
+    let root = managed_root();
+    let interpreter = python()?;
+    let key = (root.clone(), interpreter.clone());
+    let mut cache = ADAPTERS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .map_err(|error| error.to_string())?;
+    if let Some(directory) = cache.get(&key) {
+        if ["git", "gh", "managed_tools.py"]
+            .iter()
+            .all(|name| directory.path().join(name).is_file())
+        {
+            return Ok(directory.path().to_path_buf());
+        }
+    }
+    let directory = {
+        let directory = tempfile::Builder::new()
+            .prefix("pivan-git-tools-")
+            .tempdir()
+            .map_err(|error| error.to_string())?;
+        let module = directory.path().join("managed_tools.py");
+        fs::write(&module, SOURCE).map_err(|error| error.to_string())?;
+        for tool in ["git", "gh"] {
+            let wrapper = directory.path().join(tool);
+            let content = format!(
+                    "#!/bin/sh\n# Pivan Git/gh adapter\nexec {} -I -B {} run {tool} --managed-root {} -- \"$@\"\n",
+                    quote(&interpreter),
+                    quote(&module.to_string_lossy()),
+                    quote(&root.to_string_lossy())
+                );
+            fs::write(&wrapper, content).map_err(|error| error.to_string())?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+        directory
+    };
+    let path = directory.path().to_path_buf();
+    cache.insert(key, directory);
+    Ok(path)
+}
+
+fn quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+pub(crate) fn child_path(path: &str) -> Result<String, String> {
+    Ok(format!("{}:{path}", adapters()?.display()))
+}
+
+/// Preserve Command's builder API at the existing native spawn sites. Failure
+/// produces an actionable failed command, never an unchecked ambient Git/gh.
+pub(crate) fn command(tool: &str) -> Command {
+    match select(tool).and_then(|selected| {
+        let path = child_path(&crate::exec_env::startup_safe_augmented_path())?;
+        let mut command = Command::new(&selected.path);
+        command.env("PATH", path);
+        Ok(command)
+    }) {
+        Ok(command) => command,
+        Err(error) => {
+            let mut command = Command::new("/bin/sh");
+            command.args([
+                "-c",
+                "printf '%s\\n' \"$1\" >&2; exit 127",
+                "pivan-git-tools",
+                &error,
+            ]);
+            command
+        }
+    }
+}
+
+pub(crate) fn shell_context() -> Result<String, String> {
+    Ok(format!(
+        "export PATH={}:\"$PATH\"\nhash -r 2>/dev/null || true\n",
+        quote(&adapters()?.to_string_lossy())
+    ))
+}
