@@ -18,8 +18,7 @@ static NEXT_OPERATION_ID: AtomicU64 = AtomicU64::new(1);
 
 const NODE_AUTH_HELPER: &str = r#"
 import { createInterface } from 'node:readline';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const liveMode = process.argv.includes('--live-auth');
 let lineReader = null;
@@ -64,8 +63,8 @@ function readProtocolLine(signal) {
 
 const input = await readInitialInput();
 const cliPath = input.cliPath;
-const packageRoot = path.dirname(path.dirname(cliPath));
-const { ModelRuntime } = await import(pathToFileURL(path.join(packageRoot, 'dist/core/model-runtime.js')).href);
+// The pinned bundled CLI is dist/bundle/cli.js; the auth runtime is its core sibling.
+const { ModelRuntime } = await import(new URL('../core/model-runtime.js', pathToFileURL(cliPath)).href);
 
 function sanitizeText(value) {
   return String(value ?? '').replace(/[A-Za-z0-9_=-]{24,}/g, '[redacted]').slice(0, 2000);
@@ -745,6 +744,78 @@ pub(crate) async fn pi_auth_logout<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn run_synthetic_auth_helper(include_runtime: bool, live: bool) -> std::process::Output {
+        let fixture = tempfile::Builder::new()
+            .prefix("pivan auth # fixture ")
+            .tempdir()
+            .unwrap();
+        let package = fixture.path().join("pi-coding-agent");
+        let cli = package.join("dist/bundle/cli.js");
+        std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
+        std::fs::write(&cli, "// Synthetic bundled CLI entry; never executed.\n").unwrap();
+        std::fs::write(package.join("package.json"), r#"{"type":"module"}"#).unwrap();
+        if include_runtime {
+            let runtime = package.join("dist/core/model-runtime.js");
+            std::fs::create_dir_all(runtime.parent().unwrap()).unwrap();
+            std::fs::write(
+                runtime,
+                r#"
+export class ModelRuntime {
+  static async create() { return new ModelRuntime(); }
+  async listCredentials() { return []; }
+  getProviders() {
+    return [{ id: 'synthetic', name: 'Synthetic Provider', auth: {
+      oauth: { loginLabel: 'Synthetic account' }
+    } }];
+  }
+  getProviderAuthStatus() { return { configured: false }; }
+  isUsingOAuth() { return false; }
+}
+"#,
+            )
+            .unwrap();
+        }
+        let mut command = Command::new("node");
+        command.args(["--input-type=module", "--eval", &helper_script()]);
+        if live {
+            command.args(["--", "--live-auth"]);
+        }
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("Node is required to test the bundled auth helper");
+        let input = serde_json::json!({ "op": "list", "cliPath": cli });
+        writeln!(child.stdin.take().unwrap(), "{input}").unwrap();
+        child.wait_with_output().unwrap()
+    }
+
+    #[test]
+    fn helper_imports_runtime_from_bundled_cli_layout_with_spaces_and_url_characters() {
+        for live in [false, true] {
+            let output = run_synthetic_auth_helper(true, live);
+            assert!(
+                output.status.success(),
+                "auth helper failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let result: JsonValue = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(result["kind"], "result");
+            assert_eq!(result["ok"], true);
+            assert_eq!(result["providers"][0]["id"], "synthetic");
+            assert_eq!(result["providers"][0]["methods"][0]["type"], "oauth");
+        }
+    }
+
+    #[test]
+    fn helper_missing_runtime_fails_without_reporting_providers() {
+        let output = run_synthetic_auth_helper(false, false);
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("ERR_MODULE_NOT_FOUND"));
+    }
 
     #[test]
     fn helper_script_contains_no_credential_print_commands() {
