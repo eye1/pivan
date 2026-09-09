@@ -1,3 +1,5 @@
+import type { WorkspaceSelectionDiagnostics } from "./types/workspaceSelectionDiagnostics";
+
 export type SidebarView = "project" | "tasks" | "diff" | "pi-sessions";
 export type MarkdownMode = "source" | "preview";
 
@@ -31,6 +33,7 @@ export type WorkspaceValidationResult = {
 };
 
 export type WorkspaceSetupState = {
+  selectionDiagnostics?: WorkspaceSelectionDiagnostics;
   hasWorkspace: boolean;
   workspaceRoot: string | null;
   validation: WorkspaceValidationResult | null;

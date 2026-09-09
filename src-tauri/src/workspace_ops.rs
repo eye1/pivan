@@ -94,6 +94,7 @@ pub(crate) struct WorkspaceSetupState {
     clone_remote: String,
     clone_command: Vec<String>,
     clone_remote_options: Vec<WorkspaceCloneRemoteOption>,
+    selection_diagnostics: crate::workspace_selection_diagnostics::WorkspaceSelectionDiagnostics,
 }
 
 #[derive(Clone, Serialize)]
@@ -188,6 +189,7 @@ pub(crate) fn get_workspace_setup_state() -> WorkspaceSetupState {
         recommended_path: recommended_path.display().to_string(),
         clone_remote: DEFAULT_WORKSPACE_REMOTE.to_string(),
         clone_remote_options: default_clone_remote_options(),
+        selection_diagnostics: crate::workspace_selection_diagnostics::snapshot(),
     }
 }
 
@@ -1187,16 +1189,38 @@ fn persist_workspace_selection(path: &Path) -> Result<(), String> {
 /// from the legacy RepoHub app-support path, validate it as a workspace, and
 /// backfill only the current Pivan `workspace.json` file.
 fn load_persisted_workspace_root() -> Option<PathBuf> {
-    let state_path = persisted_workspace_state_path()?;
-    match fs::metadata(&state_path) {
-        Ok(_) => return read_workspace_root_from_state_file(&state_path),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+    use crate::workspace_selection_diagnostics::{self as diagnostics, SelectionReadOutcome};
+    let Some(state_path) = persisted_workspace_state_path() else {
+        diagnostics::record(diagnostics::SelectionReadAttempt::home_unavailable());
+        return None;
+    };
+    let mut attempt = diagnostics::read_selection(&state_path);
+    let selected = if attempt.outcome == SelectionReadOutcome::Missing {
+        match read_legacy_repohub_workspace_root() {
+            Some(root) => match persist_workspace_selection(&root) {
+                Ok(()) => {
+                    attempt.legacy_recovery = Some("Restored validated legacy selection.".into());
+                    Some(root)
+                }
+                Err(error) => {
+                    attempt.legacy_recovery = Some(error);
+                    None
+                }
+            },
+            None => {
+                attempt.legacy_recovery = Some("No valid legacy selection available.".into());
+                None
+            }
+        }
+    } else {
+        attempt.workspace_root.as_deref().map(expand_home_path)
+    };
+    if let Some(root) = selected.as_ref() {
+        attempt.workspace_root = Some(root.display().to_string());
+        attempt.workspace_valid = Some(is_workspace_root(root));
     }
-
-    let legacy_root = read_legacy_repohub_workspace_root()?;
-    persist_workspace_selection(&legacy_root).ok()?;
-    Some(legacy_root)
+    diagnostics::record(attempt);
+    selected
 }
 
 fn read_legacy_repohub_workspace_root() -> Option<PathBuf> {
@@ -2980,6 +3004,9 @@ mod tests {
     #[test]
     fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
         let _guard = crate::test_support::env_guard();
+        // Scaffolding persists selection as well as creating the target tree.
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
         let previous_env = env::var_os("PIVAN_WORKSPACE_ROOT");
         env::remove_var("PIVAN_WORKSPACE_ROOT");
         clear_runtime_workspace_root();
@@ -2989,6 +3016,10 @@ mod tests {
         let summary = create_workspace_scaffold(target.display().to_string(), true).unwrap();
 
         assert_eq!(summary.root, target.display().to_string());
+        assert!(persisted_workspace_state_path()
+            .unwrap()
+            .starts_with(home.path()));
+        assert_eq!(load_persisted_workspace_root(), Some(target.clone()));
         assert!(target.join("AGENTS.md").is_file());
         assert!(target.join(".agents/skills/bash-cli/SKILL.md").is_file());
         assert!(target.join(".agents/skills/clean-code/SKILL.md").is_file());
@@ -3028,6 +3059,62 @@ mod tests {
         match previous_env {
             Some(value) => env::set_var("PIVAN_WORKSPACE_ROOT", value),
             None => env::remove_var("PIVAN_WORKSPACE_ROOT"),
+        }
+    }
+
+    #[test]
+    fn test_scaffold_test_preserves_callers_workspace_selection() {
+        let _guard = crate::test_support::env_guard();
+        let caller = tempfile::tempdir().unwrap();
+        let selected = caller.path().join("retained workspace");
+        create_current_harness_root(&selected);
+        let valid = format!(
+            "{{\n  \"workspaceRoot\": {}\n}}\n",
+            json_string(&selected.display().to_string())
+        );
+
+        for (label, initial) in [
+            ("selected", Some(valid.as_str())),
+            ("malformed", Some("not valid JSON\n")),
+            ("absent", None),
+        ] {
+            let home = caller.path().join(label);
+            let state = home
+                .join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
+                .join(WORKSPACE_STATE_FILE_NAME);
+            fs::create_dir_all(state.parent().unwrap()).unwrap();
+            if let Some(contents) = initial {
+                fs::write(&state, contents).unwrap();
+            }
+
+            // Run the actual fixture in a new process, not a reimplementation
+            // of it. Even a regression in its HOME isolation is confined here.
+            let output = Command::new(env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "workspace_ops::tests::test_create_workspace_scaffold_validates_and_uses_local_git_only",
+                    "--test-threads=1",
+                ])
+                .env("HOME", &home)
+                .env("TMPDIR", &home)
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("1 passed; 0 failed"),
+                "scaffold fixture did not pass exactly once: {stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            match initial {
+                Some(contents) => assert_eq!(
+                    fs::read_to_string(&state).unwrap(),
+                    contents,
+                    "scaffold test changed caller selection ({label})"
+                ),
+                None => assert!(!state.exists(), "scaffold test created caller selection"),
+            }
+            assert!(!state.with_extension("json.tmp").exists());
+            assert!(validate_workspace_candidate(&selected).valid);
         }
     }
 

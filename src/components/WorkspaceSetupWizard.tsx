@@ -7,6 +7,7 @@ import {
   WorkspaceConnectionPanel,
 } from "./WorkspaceSetupPanels";
 import { PiAuthDialog } from "./PiAuthDialog";
+import { WorkspaceSelectionDiagnosticsPanel } from "./WorkspaceSelectionDiagnosticsPanel";
 
 type WorkspaceSetupWizardProps = {
   onWorkspaceReady: (summary: WorkspaceSummary) => void;
@@ -54,6 +55,10 @@ export function WorkspaceSetupWizard({
             <li>3 Pi readiness</li>
           </ol>
         </header>
+
+        <WorkspaceSelectionDiagnosticsPanel
+          diagnostics={workspace.setupState?.selectionDiagnostics}
+        />
 
         <StartupReadinessBanner
           flow={flow}

@@ -98,6 +98,32 @@ const ABOUT_INFO: AboutInfo = {
   },
 };
 
+it("includes retained selected-state failures in About and Copy diagnostics", async () => {
+  mockGetAboutInfo.mockResolvedValue({
+    ...ABOUT_INFO,
+    workspaceSelectionDiagnostics: {
+      firstAttempt: {
+        statePath: "/isolated/workspace.json",
+        outcome: "malformedJson",
+        detail: "expected value at line 1 column 1",
+        osError: null,
+        workspaceRoot: null,
+        workspaceValid: null,
+        legacyRecovery: null,
+      },
+      latestAttempt: null,
+    },
+  });
+  renderAboutDialog();
+  await screen.findByText(/State file contains malformed JSON/, { selector: "pre" });
+  fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
+  await waitFor(() =>
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      expect.stringContaining("State file: /isolated/workspace.json"),
+    ),
+  );
+});
+
 function renderAboutDialog(setupStore?: (store: ReturnType<typeof createTestStore>) => void) {
   const store = createTestStore();
   store.dispatch(
