@@ -996,15 +996,10 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(detail).queryByText("Attempt")).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
     expect(screen.queryByLabelText("Kanban transition form")).toBeNull();
-    fireEvent.click(
-      within(evidenceSection).getByRole("link", {
-        name: "epics/E0007/T0347-cockpit-details-tab-kanban-reuse/checklist.md",
-      }),
-    );
+    const backlink = within(evidenceSection).getByRole("link", { name: /epics\/E0007\/T0347/ });
+    fireEvent.click(backlink);
     await waitFor(() =>
-      expect(readWorkspaceFileMock).toHaveBeenCalledWith(
-        "/ws/epics/E0007/T0347-cockpit-details-tab-kanban-reuse/checklist.md",
-      ),
+      expect(readWorkspaceFileMock).toHaveBeenCalledWith(`${task.path}/checklist.md`),
     );
   });
 
