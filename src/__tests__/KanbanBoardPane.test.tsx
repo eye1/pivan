@@ -6,6 +6,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
 import { gitSlice } from "../store/slices/gitSlice";
+import { readWorkspaceFile } from "../services/workspace";
 import {
   makeEpicSummary,
   makeKanbanGuardrail,
@@ -21,6 +22,7 @@ import {
 } from "../services/piRpc";
 
 vi.mock("../services/workspace", () => ({
+  readWorkspaceFile: vi.fn(async (path: string) => `disk:${path}`),
   readWorkspaceAssetDataUrl: vi.fn(() => Promise.resolve("data:image/png;base64,abc")),
 }));
 
@@ -807,26 +809,13 @@ describe("KanbanBoardPane", () => {
     ).toBe(true);
     expect(nextStepHeading).toBeDefined();
     expect(within(detail).queryByText(/PR \/ CI \/ review state/)).toBeNull();
-    const prField = within(detail)
-      .getByText("PR", { selector: "dt" })
-      .closest(".kanban-detail-field") as HTMLElement;
-    const ciField = within(detail)
-      .getByText("CI", { selector: "dt" })
-      .closest(".kanban-detail-field") as HTMLElement;
-    const reviewStateField = within(detail)
-      .getByText("Review state", { selector: "dt" })
-      .closest(".kanban-detail-field") as HTMLElement;
-    expect(prField.classList.contains("kanban-detail-field-wide")).toBe(true);
-    expect(ciField.classList.contains("kanban-detail-field-medium")).toBe(true);
-    expect(reviewStateField.classList.contains("kanban-detail-field-medium")).toBe(true);
-    expect(
-      within(detail).getByLabelText("Repository pull request identities").textContent,
-    ).toContain("repohub-gui: #1");
-    expect(within(detail).getByLabelText("Pull request CI states").textContent).toContain(
-      "repohub-gui · #1: Not recorded",
-    );
-    expect(within(detail).getByLabelText("Pull request review states").textContent).toContain(
-      "repohub-gui · #1: open",
+    for (const label of ["PR", "CI", "Review state"]) {
+      expect(within(detail).queryByText(label, { selector: "dt" })).toBeNull();
+    }
+    const prEvidence = within(detail).getByLabelText("Repository PR and CI evidence");
+    expect(within(prEvidence).getAllByRole("listitem")).toHaveLength(1);
+    expect(prEvidence.textContent).toContain(
+      "repohub-gui · #1: #1 · review open · CI Not recorded",
     );
     const executionModelField = within(detail)
       .getByText("Execution model")
@@ -949,7 +938,7 @@ describe("KanbanBoardPane", () => {
     );
   });
 
-  it("surfaces completed multi-repo PR and CI evidence in a dedicated Details section", () => {
+  it("surfaces completed multi-repo PR and CI evidence in a dedicated Details section", async () => {
     const task = makeTaskSummary({
       id: "T0643",
       slug: "scaffold-first-workspace-sync-flow",
@@ -977,7 +966,7 @@ describe("KanbanBoardPane", () => {
                 url: "https://github.com/example-org/repohub-gui/pull/521",
                 state: "MERGED",
                 ci: "passed",
-                taskLink: "/ws/epics/E0007/T0643-scaffold-first-workspace-sync-flow/checklist.md",
+                taskLink: "/ws/epics/E0008/T0049-another task/checklist.md",
               },
             ],
           },
@@ -1013,8 +1002,9 @@ describe("KanbanBoardPane", () => {
     const card = screen.getByText("scaffold-first-workspace-sync-flow").closest("article")!;
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    const evidenceSection = within(detail).getByLabelText("Repository PR and CI evidence section");
-    expect(within(evidenceSection).getByText("Repository PR/CI evidence")).toBeDefined();
+    const evidenceSection = within(detail).getByRole("region", { name: "PR/CI section" });
+    expect(within(detail).getAllByRole("region", { name: "PR/CI section" })).toHaveLength(1);
+    expect(within(evidenceSection).getByRole("heading", { name: "PR/CI" })).toBeDefined();
     const evidenceList = within(evidenceSection).getByLabelText("Repository PR and CI evidence");
     expect(evidenceList.textContent).toContain(
       "repohub-gui · #521: https://github.com/example-org/repohub-gui/pull/521 · review MERGED · CI passed",
@@ -1035,12 +1025,24 @@ describe("KanbanBoardPane", () => {
     expect(
       within(detail).getByText("Current lane").closest(".kanban-detail-field")?.textContent,
     ).toContain("Done");
-    expect(within(detail).getByLabelText("Pull request CI states").textContent).toContain(
-      "repohub-gui · #521: passed",
+    expect(within(evidenceList).getAllByRole("listitem")).toHaveLength(2);
+    expect(
+      within(detail).getAllByRole("link", {
+        name: "https://github.com/example-org/repohub-gui/pull/521",
+      }),
+    ).toHaveLength(1);
+    expect(within(detail).queryByLabelText("Pull request CI states")).toBeNull();
+    fireEvent.click(
+      within(evidenceList).getByRole("link", {
+        name: "/ws/epics/E0008/T0049-another task/checklist.md",
+      }),
     );
-    expect(within(detail).getByLabelText("Pull request CI states").textContent).toContain(
-      "km-repo-tasks · #157: none",
+    await waitFor(() =>
+      expect(readWorkspaceFile).toHaveBeenCalledWith(
+        "/ws/epics/E0008/T0049-another task/checklist.md",
+      ),
     );
+    expect(onOpenArtifact).not.toHaveBeenCalled();
   });
 
   it("renders a placeholder execution model for legacy scheduler metadata", () => {
@@ -1671,11 +1673,8 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).getByText("Review/PR")).toBeDefined();
-    expect(within(detail).getByLabelText("Pull request CI states").textContent).toContain(
-      "staffera-v2 · #353: green",
-    );
-    expect(within(detail).getByLabelText("Pull request review states").textContent).toContain(
-      "staffera-v2 · #353: open",
+    expect(within(detail).getByLabelText("Repository PR and CI evidence").textContent).toContain(
+      " · review open · CI green",
     );
     expect(within(detail).getByText(/needs operator review/)).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
@@ -2033,9 +2032,7 @@ describe("KanbanBoardPane", () => {
 
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    const prField = within(detail)
-      .getByText("PR", { selector: "dt" })
-      .closest(".kanban-detail-field") as HTMLElement;
+    const prField = within(detail).getByLabelText("Repository PR and CI evidence");
     const prLink = within(prField).getByRole("link", {
       name: "https://github.com/OWNER/repohub-gui/pull/5",
     });
@@ -2043,13 +2040,8 @@ describe("KanbanBoardPane", () => {
     expect(prLink.getAttribute("target")).toBe("_blank");
     expect(prLink.getAttribute("rel")).toBe("noopener noreferrer");
     expect(prLink.className).toContain("kanban-pr-link");
-    expect(prLink.closest(".kanban-detail-field")?.querySelector("dt")?.textContent).toBe("PR");
-    expect(within(detail).getByLabelText("Pull request CI states").textContent).toContain(
-      "repohub-gui · #5: green",
-    );
-    expect(within(detail).getByLabelText("Pull request review states").textContent).toContain(
-      "repohub-gui · #5: clean",
-    );
+    expect(prLink.closest("section")).toHaveAttribute("aria-label", "PR/CI section");
+    expect(prField.textContent).toContain(" · review clean · CI green");
     expect(
       within(detail).getAllByText(/epics\/E0007\/T0145-branch-pr\/checklist.md/).length,
     ).toBeGreaterThan(0);

@@ -787,7 +787,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(blockers).getByText(/guardrail blocks dispatch/)).toBeDefined();
   });
 
-  it("renders shared Kanban task detail content in the Details tab for the live task", () => {
+  it("renders shared Kanban task detail content in the Details tab for the live task", async () => {
     const task = makeTaskSummary({
       id: "T0347",
       slug: "cockpit-details-tab-kanban-reuse",
@@ -891,9 +891,7 @@ describe("TaskCockpitPane — with data", () => {
     const implementationCostField = within(detail)
       .getByText("Implementation cost")
       .closest(".kanban-detail-field") as HTMLElement;
-    const ciMonitorField = within(detail)
-      .getByText("CI monitor")
-      .closest(".kanban-detail-field") as HTMLElement;
+    const ciMonitorField = within(detail).getByRole("group", { name: "CI monitor" });
     const piSessionField = within(detail)
       .getByText("Pi session")
       .closest(".kanban-detail-field") as HTMLElement;
@@ -918,25 +916,19 @@ describe("TaskCockpitPane — with data", () => {
     expect(implementationCostField.textContent).toContain("$0.004321");
     expect(planningCostField.classList.contains("kanban-detail-field-medium")).toBe(false);
     expect(implementationCostField.classList.contains("kanban-detail-field-medium")).toBe(false);
-    expect(ciMonitorField.classList.contains("kanban-detail-field-medium")).toBe(true);
-    expect(ciMonitorField.classList.contains("kanban-detail-field-wide")).toBe(false);
-    expect(within(detail).queryByText(/PR \/ CI \/ review state/)).toBeNull();
+    expect(ciMonitorField.textContent).toContain("11 checks passed");
+    for (const label of ["PR", "CI", "Review state"]) {
+      expect(within(detail).queryByText(label, { selector: "dt" })).toBeNull();
+    }
+    const evidenceSection = within(detail).getByRole("region", { name: "PR/CI section" });
+    expect(within(detail).getAllByRole("region", { name: "PR/CI section" })).toHaveLength(1);
+    expect(evidenceSection.contains(ciMonitorField)).toBe(true);
+    expect(within(evidenceSection).getByRole("heading", { name: "PR/CI" })).toBeTruthy();
     expect(
-      within(detail).getByText("PR", { selector: "dt" }).closest(".kanban-detail-field"),
-    ).toBeTruthy();
-    expect(
-      within(detail).getByLabelText("Repository pull request identities").textContent,
-    ).toContain(
-      "repohub-gui: https://github.com/OWNER/repohub-gui/pull/347 · #347 · task link epics/E0007/T0347-cockpit-details-tab-kanban-reuse/checklist.md",
-    );
-    expect(within(detail).getByLabelText("Pull request CI states").textContent).toContain(
-      "repohub-gui · #347: passed",
-    );
-    expect(within(detail).getByLabelText("Pull request review states").textContent).toContain(
-      "repohub-gui · #347: open",
-    );
-    const evidenceSection = within(detail).getByLabelText("Repository PR and CI evidence section");
-    expect(within(evidenceSection).getByText("Repository PR/CI evidence")).toBeTruthy();
+      within(detail).getAllByRole("link", {
+        name: "https://github.com/OWNER/repohub-gui/pull/347",
+      }),
+    ).toHaveLength(1);
     expect(
       within(evidenceSection).getByLabelText("Repository PR and CI evidence").textContent,
     ).toContain(
@@ -1004,6 +996,16 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(detail).queryByText("Attempt")).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
     expect(screen.queryByLabelText("Kanban transition form")).toBeNull();
+    fireEvent.click(
+      within(evidenceSection).getByRole("link", {
+        name: "epics/E0007/T0347-cockpit-details-tab-kanban-reuse/checklist.md",
+      }),
+    );
+    await waitFor(() =>
+      expect(readWorkspaceFileMock).toHaveBeenCalledWith(
+        "/ws/epics/E0007/T0347-cockpit-details-tab-kanban-reuse/checklist.md",
+      ),
+    );
   });
 
   it("uses the live Cockpit task for Details instead of sidebar selection", () => {
