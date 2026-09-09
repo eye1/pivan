@@ -602,6 +602,17 @@
   font-size: 11px;
 }
 
+.kanban-pr-ci-section h4 {
+  margin: 10px 0 5px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.kanban-task-backlink {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
 .kanban-pr-ci-evidence-list {
   border: 1px solid rgba(138, 180, 255, 0.22);
   border-radius: 10px;

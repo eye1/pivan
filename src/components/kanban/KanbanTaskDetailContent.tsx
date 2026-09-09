@@ -13,6 +13,7 @@ import {
 } from "../../lib/kanbanScheduler";
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
 import { CardSignalBadges } from "./KanbanCardView";
+import { KanbanTaskBacklink } from "./KanbanTaskBacklink";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
 
 type KanbanTaskDetailContentMode = "kanban" | "cockpit";
@@ -63,40 +64,12 @@ function remoteCiRequestDetail(request: KanbanRemoteCiRequest) {
   return null;
 }
 
-type PullRequestPresentation =
-  KanbanBranchPrSnapshot["repositoryRecords"][number]["pullRequests"][number];
-
-function PullRequestValueList({
-  repositoryRecords,
-  ariaLabel,
-  getValue,
-}: {
-  repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
-  ariaLabel: string;
-  getValue: (pullRequest: PullRequestPresentation) => ReactNode;
-}) {
-  return (
-    <ul className="kanban-detail-list compact" aria-label={ariaLabel}>
-      {repositoryRecords.flatMap((repo) =>
-        repo.pullRequests.map((pullRequest, index) => (
-          <li
-            key={`${repo.repoLabel}:${pullRequest.href ?? pullRequest.correlationLabel}:${index}`}
-          >
-            <strong>
-              {repo.repoLabel} · {pullRequest.correlationLabel}
-            </strong>
-            : {getValue(pullRequest)}
-          </li>
-        )),
-      )}
-    </ul>
-  );
-}
-
 function PullRequestEvidenceList({
   repositoryRecords,
+  taskPath,
 }: {
   repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
+  taskPath: string;
 }) {
   return (
     <ul
@@ -124,7 +97,7 @@ function PullRequestEvidenceList({
             )}
             <span className="kanban-branch-muted">
               {` · review ${pr.stateLabel} · CI ${pr.ciLabel}`}
-              {pr.taskLinkLabel !== "—" ? ` · task link ${pr.taskLinkLabel}` : ""}
+              <KanbanTaskBacklink taskPath={taskPath} href={pr.taskLinkLabel} />
             </span>
           </li>
         )),
@@ -267,17 +240,48 @@ export function KanbanTaskDetailContent({
         </p>
       </section>
 
-      <section className="kanban-detail-section" aria-label="Repository PR and CI evidence section">
-        <h3>Repository PR/CI evidence</h3>
+      <section className="kanban-detail-section kanban-pr-ci-section" aria-label="PR/CI section">
+        <h3>PR/CI</h3>
         {hasRecordedPullRequests ? (
-          <PullRequestEvidenceList repositoryRecords={branchPr.repositoryRecords} />
+          <PullRequestEvidenceList
+            repositoryRecords={branchPr.repositoryRecords}
+            taskPath={task.path}
+          />
         ) : (
           <p className="kanban-branch-muted">No repository PR/CI metadata recorded.</p>
         )}
-      </section>
-
-      <section className="kanban-detail-section" aria-label="Remote CI hygiene section">
-        <h3>Remote CI hygiene</h3>
+        <div role="group" aria-label="CI monitor">
+          <h4>CI monitor</h4>
+          {ciMonitorRecord ? (
+            <p
+              className={
+                ciMonitorRecord.state === "failed" ? "kanban-error-text" : "kanban-branch-muted"
+              }
+            >
+              {ciMonitorRecord.summary} · checked {ciMonitorRecord.checkedAt}
+              {ciMonitorRecord.error ? ` · ${ciMonitorRecord.error}` : ""}
+            </p>
+          ) : (
+            <p className="kanban-branch-muted">No monitor result yet</p>
+          )}
+          {ciMonitorRecord?.failingChecks.length ? (
+            <ul className="kanban-detail-list warning" aria-label="Failing CI checks">
+              {ciMonitorRecord.failingChecks.map((check) => (
+                <li key={`${check.name}:${check.detailsUrl ?? "no-url"}`}>
+                  {check.detailsUrl ? (
+                    <a href={check.detailsUrl} target="_blank" rel="noopener noreferrer">
+                      {check.name}
+                    </a>
+                  ) : (
+                    check.name
+                  )}
+                  {check.conclusion ? ` — ${check.conclusion}` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <h4>Active remote CI requests</h4>
         {metadata?.remoteCi ? (
           <div className="kanban-detail-stack">
             {metadata.remoteCi.activeRequests.length ? (
@@ -319,6 +323,7 @@ export function KanbanTaskDetailContent({
             ) : (
               <p className="kanban-branch-muted">No active remote CI requests.</p>
             )}
+            <h4>Remote CI run history</h4>
             {metadata.remoteCi.runHistory.length ? (
               <ul className="kanban-detail-list compact" aria-label="Remote CI run history">
                 {metadata.remoteCi.runHistory.slice(-5).map((run, index) => (
@@ -341,7 +346,9 @@ export function KanbanTaskDetailContent({
                   </li>
                 ))}
               </ul>
-            ) : null}
+            ) : (
+              <p className="kanban-branch-muted">No remote CI runs recorded.</p>
+            )}
           </div>
         ) : (
           <p className="kanban-branch-muted">No task-linked remote CI hygiene registered.</p>
@@ -367,76 +374,6 @@ export function KanbanTaskDetailContent({
           <DetailField label="Last outcome" className="kanban-detail-field-wide">
             {metadataText(scheduler?.lastOutcome)}
           </DetailField>
-          <DetailField label="PR" className="kanban-detail-field-wide">
-            {hasRecordedPullRequests ? (
-              <ul
-                className="kanban-detail-list compact"
-                aria-label="Repository pull request identities"
-              >
-                {branchPr.repositoryRecords.flatMap((repo) =>
-                  repo.pullRequests.map((pr, index) => (
-                    <li key={`${repo.repoLabel}:${pr.href ?? pr.correlationLabel}:${index}`}>
-                      <strong>{repo.repoLabel}</strong>:{" "}
-                      {pr.href ? (
-                        <a
-                          className="kanban-pr-link"
-                          href={pr.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {pr.label}
-                        </a>
-                      ) : (
-                        pr.label
-                      )}
-                      <span className="kanban-branch-muted">
-                        {pr.numberLabel !== "—" && pr.label !== pr.numberLabel
-                          ? ` · ${pr.numberLabel}`
-                          : ""}
-                        {pr.taskLinkLabel !== "—" ? ` · task link ${pr.taskLinkLabel}` : ""}
-                      </span>
-                    </li>
-                  )),
-                )}
-              </ul>
-            ) : (
-              "No PR recorded"
-            )}
-          </DetailField>
-          <DetailField label="CI" className="kanban-detail-field-medium">
-            {hasRecordedPullRequests ? (
-              <PullRequestValueList
-                repositoryRecords={branchPr.repositoryRecords}
-                ariaLabel="Pull request CI states"
-                getValue={(pr) => pr.ciLabel}
-              />
-            ) : (
-              "No PR CI recorded"
-            )}
-          </DetailField>
-          <DetailField label="Review state" className="kanban-detail-field-medium">
-            {hasRecordedPullRequests ? (
-              <PullRequestValueList
-                repositoryRecords={branchPr.repositoryRecords}
-                ariaLabel="Pull request review states"
-                getValue={(pr) => pr.stateLabel}
-              />
-            ) : (
-              "No PR review state recorded"
-            )}
-          </DetailField>
-          <DetailField label="CI monitor" className="kanban-detail-field-medium">
-            {ciMonitorRecord ? (
-              <span
-                className={ciMonitorRecord.state === "failed" ? "kanban-error-text" : undefined}
-              >
-                {ciMonitorRecord.summary} · checked {ciMonitorRecord.checkedAt}
-                {ciMonitorRecord.error ? ` · ${ciMonitorRecord.error}` : ""}
-              </span>
-            ) : (
-              "No monitor result yet"
-            )}
-          </DetailField>
           <DetailField label="Pi session" className="kanban-detail-field-medium">
             {metadataText(scheduler?.piSession ?? traceability.reason)}
           </DetailField>
@@ -451,22 +388,6 @@ export function KanbanTaskDetailContent({
             {metadataText(scheduler?.runId)}
           </DetailField>
         </dl>
-        {ciMonitorRecord?.failingChecks.length ? (
-          <ul className="kanban-detail-list warning" aria-label="Failing CI checks">
-            {ciMonitorRecord.failingChecks.map((check) => (
-              <li key={`${check.name}:${check.detailsUrl ?? "no-url"}`}>
-                {check.detailsUrl ? (
-                  <a href={check.detailsUrl} target="_blank" rel="noopener noreferrer">
-                    {check.name}
-                  </a>
-                ) : (
-                  check.name
-                )}
-                {check.conclusion ? ` — ${check.conclusion}` : ""}
-              </li>
-            ))}
-          </ul>
-        ) : null}
         {blockerItems.length > 0 ? (
           <ul
             className="kanban-detail-list compact warning"
