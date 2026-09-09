@@ -725,6 +725,30 @@
   max-width: 680px;
 }
 
+.kanban-start-dialog .kanban-transition-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.kanban-start-stay-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.kanban-start-stay-choice input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.kanban-start-stay-choice input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .kanban-hitl-gates label {
   grid-template-columns: auto 1fr;
   align-items: start;

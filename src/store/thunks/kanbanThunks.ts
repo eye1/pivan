@@ -28,6 +28,7 @@ import {
   normalizeKanbanStartHitlGates,
   type KanbanStartHitlGates,
   type KanbanStartSessionOverrides,
+  type KanbanStartNavigationOptions,
   deriveSingleCardDispatcherEligibility,
 } from "../../lib/kanbanScheduler";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../../promptTemplates/kanbanDispatcherPrompt";
@@ -201,10 +202,14 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
     task: TaskSummary;
     hitlGates?: Partial<KanbanStartHitlGates> | null;
     sessionOverrides?: KanbanStartSessionOverrides | null;
+    navigation?: KanbanStartNavigationOptions;
   }
 >(
   "kanban/startSchedulerDispatcher",
-  async ({ task, hitlGates, sessionOverrides }, { dispatch, getState, rejectWithValue }) => {
+  async (
+    { task, hitlGates, sessionOverrides, navigation },
+    { dispatch, getState, rejectWithValue },
+  ) => {
     try {
       const eligibility = deriveSingleCardDispatcherEligibility(task);
       if (!eligibility.eligible) {
@@ -349,11 +354,13 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           context: kanbanPiSessionContext(task, runId),
         }),
       );
-      dispatch(userLiveSessionChanged(cockpitSessionId));
-      dispatch(sidebarViewChanged("pi-sessions"));
-      dispatch(cockpitRailPanelSet("session"));
-      dispatch(userCockpitShown());
-      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      if (!navigation?.stayInKanban) {
+        dispatch(userLiveSessionChanged(cockpitSessionId));
+        dispatch(sidebarViewChanged("pi-sessions"));
+        dispatch(cockpitRailPanelSet("session"));
+        dispatch(userCockpitShown());
+        dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      }
       await dispatch(
         processTaskActivatedForLivePiRpcSession({
           sessionId: cockpitSessionId,
@@ -407,7 +414,9 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           evidence:
             overrideWarnings.length > 0
               ? `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId}; ${overrideWarnings.join(" ")}`
-              : `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId} and was selected as the live cockpit session.`,
+              : navigation?.stayInKanban
+                ? `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId}; the operator stayed in Kanban.`
+                : `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId} and was selected as the live cockpit session.`,
           traceSummary: `One-click Kanban task run ${runId} started Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
           hitlGates: selectedHitlGates,
         },

@@ -491,6 +491,62 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
+  it.each([null, 9])(
+    "starts in the background without transient foreground intent (previous session %s)",
+    async (previousSession) => {
+      const store = createTestStore();
+      store.dispatch(userLiveSessionChanged(previousSession));
+      store.dispatch(sidebarViewChanged("project"));
+      store.dispatch(cockpitRailPanelSet("trace"));
+      store.dispatch(userTabActivated("project-file:/ws/README.md"));
+      const anchor = store.getState().tabs.activationRequestId;
+      const foregroundStates: unknown[] = [];
+      const unsubscribe = store.subscribe(() => {
+        const state = store.getState();
+        foregroundStates.push([
+          state.harness.liveCockpitSessionId,
+          state.tabs.activeTabId,
+          state.tabs.activationRequestId,
+          state.uiPrefs.sidebarView,
+          state.uiPrefs.activeCockpitRailPanel,
+          state.uiPrefs.cockpitVisible,
+        ]);
+      });
+      await store
+        .dispatch(
+          startKanbanSchedulerDispatcher({
+            task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+            navigation: { stayInKanban: true },
+          }),
+        )
+        .unwrap();
+      unsubscribe();
+      expect(foregroundStates.length).toBeGreaterThan(0);
+      for (const state of foregroundStates) {
+        expect(state).toEqual([
+          previousSession,
+          "project-file:/ws/README.md",
+          anchor,
+          "project",
+          "trace",
+          false,
+        ]);
+      }
+      expect(store.getState().harness.piRpcSessionIds).toContain(12);
+      expect(store.getState().harness.piRpcSessionContextByCockpitId[12]?.taskPath).toBe(
+        task().path,
+      );
+      expect(piRpcStartSession).toHaveBeenCalledOnce();
+      expect(piRpcSendInput).toHaveBeenCalledOnce();
+      const writes = vi
+        .mocked(createWorkspaceFile)
+        .mock.calls.filter(([, name]) => name === "kanban.json");
+      expect(JSON.parse(writes[writes.length - 1]?.[2] ?? "{}").handoffEvidence).toContain(
+        "stayed in Kanban",
+      );
+    },
+  );
+
   it("does not send model or thinking override commands when Start uses defaults", async () => {
     const store = createTestStore();
 

@@ -4,7 +4,11 @@ import { normalizeSingleLine } from "./kanbanSchedulerPolicy";
 import type { KanbanSchedulerRunState } from "./kanbanSchedulerTypes";
 import { buildKanbanInterruptedResumePrompt } from "../promptTemplates/kanbanHandoffPrompts";
 
-export type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "./kanbanSchedulerTypes";
+export type {
+  KanbanStartHitlGates,
+  KanbanStartSessionOverrides,
+  KanbanStartNavigationOptions,
+} from "./kanbanSchedulerTypes";
 export { normalizeKanbanStartHitlGates } from "./kanbanSchedulerPolicy";
 export { buildSingleCardDispatcherPrompt } from "./kanbanPromptTemplate";
 export { assertKanbanFinalizationState, buildKanbanSchedulerFiles } from "./kanbanMetadataWriter";

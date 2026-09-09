@@ -6,7 +6,11 @@ import {
   type KanbanLaneId,
   type KanbanTaskAgeFilterValue,
 } from "../../lib/kanbanBoard";
-import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../../lib/kanbanScheduler";
+import type {
+  KanbanStartHitlGates,
+  KanbanStartSessionOverrides,
+  KanbanStartNavigationOptions,
+} from "../../lib/kanbanScheduler";
 import { getPivanStorageItem, setPivanStorageItem } from "../../lib/pivanStorage";
 
 const KANBAN_FILTER_PREF_KEY = "kanban-filters";
@@ -26,6 +30,7 @@ export type ConfirmedStartDispatcherHandler = (
   task: TaskSummary,
   hitlGates: KanbanStartHitlGates,
   sessionOverrides?: KanbanStartSessionOverrides,
+  navigation?: KanbanStartNavigationOptions,
 ) => Promise<void>;
 
 export type ResumeDispatcherHandler = (task: TaskSummary) => Promise<void>;

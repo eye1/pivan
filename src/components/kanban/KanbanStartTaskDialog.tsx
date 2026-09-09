@@ -1,6 +1,10 @@
 import { useRef, useState } from "react";
 import type { TaskSummary } from "../../types";
-import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../../lib/kanbanScheduler";
+import type {
+  KanbanStartHitlGates,
+  KanbanStartSessionOverrides,
+  KanbanStartNavigationOptions,
+} from "../../lib/kanbanScheduler";
 import {
   PiSessionOverridesFieldset,
   type PiSessionOverridesFieldsetHandle,
@@ -12,6 +16,7 @@ export function StartTaskConfirmationDialog({
   error,
   onCancel,
   onStart,
+  defaultStayInKanban = false,
   defaultQaSmokeGate = false,
   defaultReviewPrGate = false,
   defaultDeployReleaseGate = false,
@@ -20,7 +25,12 @@ export function StartTaskConfirmationDialog({
   saving: boolean;
   error: string | null;
   onCancel: () => void;
-  onStart: (gates: KanbanStartHitlGates, sessionOverrides?: KanbanStartSessionOverrides) => void;
+  onStart: (
+    gates: KanbanStartHitlGates,
+    sessionOverrides?: KanbanStartSessionOverrides,
+    navigation?: KanbanStartNavigationOptions,
+  ) => void;
+  defaultStayInKanban?: boolean;
   /** T396 — App Settings default for QA manual smoke gate (optional, defaults to false) */
   defaultQaSmokeGate?: boolean;
   /** T396 — App Settings default for Review/PR approval gate (optional, defaults to false) */
@@ -28,6 +38,7 @@ export function StartTaskConfirmationDialog({
   /** T147 — App Settings default for deploy/release approval gate (optional, defaults to false) */
   defaultDeployReleaseGate?: boolean;
 }) {
+  const [stayInKanban, setStayInKanban] = useState(defaultStayInKanban);
   const [qaManualSmoke, setQaManualSmoke] = useState(defaultQaSmokeGate);
   const [reviewPr, setReviewPr] = useState(defaultReviewPrGate);
   const [deployRelease, setDeployRelease] = useState(defaultDeployReleaseGate);
@@ -44,6 +55,7 @@ export function StartTaskConfirmationDialog({
           onStart(
             { qaManualSmoke, reviewPr, deployRelease },
             overridesRef.current?.buildOverrides(),
+            { stayInKanban },
           );
         }}
       >
@@ -119,6 +131,15 @@ export function StartTaskConfirmationDialog({
           >
             {saving ? "Starting…" : "Start task"}
           </button>
+          <label className="kanban-start-stay-choice">
+            <input
+              type="checkbox"
+              checked={stayInKanban}
+              disabled={saving}
+              onChange={(event) => setStayInKanban(event.target.checked)}
+            />
+            <span>Stay in Kanban</span>
+          </label>
         </div>
       </form>
     </div>

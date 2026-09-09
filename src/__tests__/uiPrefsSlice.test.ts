@@ -21,6 +21,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     defaultKanbanQaSmokeGate: false,
     defaultKanbanReviewPrGate: false,
     defaultKanbanDeployReleaseGate: false,
+    kanbanStayInKanbanByWorkspace: {},
     ...overrides,
   };
 }

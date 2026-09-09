@@ -59,6 +59,8 @@ export interface UiPrefsState {
   defaultKanbanReviewPrGate: boolean;
   /** T147 — GUI-local default Kanban Start deploy/release approval gate; persisted, default false */
   defaultKanbanDeployReleaseGate: boolean;
+  /** Successful Start choice keyed by full workspace root; dialog drafts are local. */
+  kanbanStayInKanbanByWorkspace: Record<string, boolean>;
 }
 
 function loadPref<T>(key: string, fallback: T): T {
@@ -71,11 +73,20 @@ function loadPref<T>(key: string, fallback: T): T {
   }
 }
 
+function loadKanbanStayPreferences(): Record<string, boolean> {
+  const value = loadPref<unknown>("kanban-stay-in-kanban-by-workspace", {});
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(([root, preference]) => root && typeof preference === "boolean"),
+  );
+}
+
 function persistPref<T>(key: string, value: T) {
   setPivanStorageItem(key, JSON.stringify(value));
 }
 
 const initialState: UiPrefsState = {
+  kanbanStayInKanbanByWorkspace: {},
   sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
   sidebarWidth: loadPref<number>("sidebar-width", 310),
   hideDone: loadPref<boolean>("hide-done", false),
@@ -95,8 +106,20 @@ const initialState: UiPrefsState = {
 
 export const uiPrefsSlice = createSlice({
   name: "uiPrefs",
-  initialState,
+  initialState: () => ({
+    ...initialState,
+    kanbanStayInKanbanByWorkspace: loadKanbanStayPreferences(),
+  }),
   reducers: {
+    kanbanStartPreferenceCommitted(
+      state,
+      action: PayloadAction<{ workspaceRoot: string; stayInKanban: boolean }>,
+    ) {
+      const { workspaceRoot, stayInKanban } = action.payload;
+      if (!workspaceRoot) return;
+      state.kanbanStayInKanbanByWorkspace[workspaceRoot] = stayInKanban;
+      persistPref("kanban-stay-in-kanban-by-workspace", state.kanbanStayInKanbanByWorkspace);
+    },
     sidebarViewChanged(state, action: PayloadAction<SidebarView>) {
       state.sidebarView = action.payload;
     },
@@ -217,4 +240,5 @@ export const {
   defaultKanbanQaSmokeGateSet,
   defaultKanbanReviewPrGateSet,
   defaultKanbanDeployReleaseGateSet,
+  kanbanStartPreferenceCommitted,
 } = uiPrefsSlice.actions;
