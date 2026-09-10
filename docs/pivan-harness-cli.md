@@ -140,6 +140,16 @@ as non-failures. Recognition is case-insensitive and bounded by punctuation, new
 conjunctions; unsupported qualifications remain conservative. Only the benign failure word
 is excluded, not neighboring assertions or other evidence fields.
 
+The recorded passing list `Final smoke passed: isolated Tauri normal/narrow/wrapped/error`
+also supplies positive smoke evidence without treating its `error` scenario label as an
+execution error. This finite form permits optional `Final` and `isolated Tauri`, and the
+ordered list `normal[/narrow][/wrapped]/error` (brackets denote optional segments).
+Case, surrounding whitespace, bullet prefixes and assertion-ending punctuation follow the
+same rules above. Unknown labels or qualifiers are not exempt. Only `error` is masked:
+`Final smoke passed: normal/error but failed` and a neighboring `runtime error` or
+`final smoke failed` remain failures. Missing, conditional, negated or uncertain passing-list
+assertions do not establish success; a scenario list never supplies validation or release evidence.
+
 Negation alone supplies no passing validation or smoke evidence. `smoke not passed` and
 `no evidence that smoke passed` do not satisfy smoke requirements. Affirmative failures,
 failed scheduler/request/check/history records, PR/HITL gates, CI provenance and explicit

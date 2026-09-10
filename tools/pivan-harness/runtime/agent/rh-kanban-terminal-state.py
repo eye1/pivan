@@ -181,6 +181,9 @@ ASSERTION_BOUNDARY = re.compile(r"(\n|[.;,]|\b(?:and|but|however|yet)\b)", re.IG
 BENIGN_FAILURE_ASSERTIONS = (
     re.compile(r"\s*(?:[-*]\s+)?no\s+(?:known\s+)?(?P<failure>failed)\s+checks?\s*(?:in\s+handoff\s*)?", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?(?:final\s+)?(?:offline\s+|healthy/)?(?P<failure>failure)(?:-scenario)?\s+smoke\s+passed\s*", re.IGNORECASE),
+    # Recorded UI scenario list, not arbitrary prose after 'passed:'. Only the
+    # final error label is masked; subjects and adjacent failure claims survive.
+    re.compile(r"\s*(?:[-*]\s+)?(?:final\s+)?smoke\s+passed:\s*(?:isolated\s+Tauri\s+)?normal(?:/narrow)?(?:/wrapped)?/(?P<failure>error)\s*", re.IGNORECASE),
 )
 
 
