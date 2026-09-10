@@ -1,6 +1,7 @@
 import html2canvas from "html2canvas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { captureCompatibleColor, captureSelfScreenshot } from "../lib/captureSelfScreenshot";
+import { captureSelfScreenshot } from "../lib/captureSelfScreenshot";
+import { captureCompatibleColor } from "../lib/captureColor";
 import { writeSelfScreenshot } from "../services/devBridgeEvents";
 
 vi.mock("html2canvas", () => ({ default: vi.fn() }));
