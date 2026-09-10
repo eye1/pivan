@@ -18,6 +18,12 @@ sys.modules[spec.name] = mod
 spec.loader.exec_module(mod)
 
 
+RECORDED_SCENARIO_SMOKE = (
+    "Final smoke passed: isolated Tauri normal/narrow/wrapped/error and adjacent About; "
+    "five screenshots inspected and committed."
+)
+
+
 KANBAN_TEMPLATE = """{{
   "modeType": "Dispatcher-managed",
   "lastUpdated": "2026-06-08 12:00",
@@ -182,13 +188,91 @@ class TestKanbanTerminalState(unittest.TestCase):
             code = mod.main(argv)
         return code, stdout.getvalue(), stderr.getvalue()
 
+    def test_passing_scenario_lists_supply_only_bounded_smoke_evidence(self):
+        for phrase in [
+            RECORDED_SCENARIO_SMOKE,
+            "Final smoke passed.",
+            "smoke passed: normal/error",
+            "Final smoke passed: normal/narrow/error;",
+            "- FINAL SMOKE PASSED: ISOLATED TAURI NORMAL/WRAPPED/ERROR.",
+            "* Final smoke passed: normal/narrow/wrapped/error\n",
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertFalse(mod.contains_validation_failure(phrase))
+                self.assertFalse(mod.contains_ci_failure(phrase))
+                self.assertTrue(mod.contains_smoke_pass(phrase))
+                # A smoke assertion cannot manufacture validation/release evidence.
+                self.assertFalse(mod.local_ci_sufficient_close_evidence({}, phrase, ""))
+                self.assertFalse(mod.local_ci_sufficient_close_evidence(
+                    {}, phrase + " Local CI/build validation passed.", ""))
+                self.assertFalse(mod.local_ci_sufficient_close_evidence(
+                    {}, phrase + " Release notes: fragment added.", ""))
+                for field in ["evidence", "last_outcome"]:
+                    kwargs = dict(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                  evidence="Local CI/build validation passed; Release notes: fragment added.")
+                    kwargs[field] = kwargs.get(field, "") + " " + phrase
+                    result = self.verify_task(**kwargs)
+                    self.assertEqual(result.outcome, "close-eligible")
+                    self.assertEqual(result.findings, [])
+
+    def test_unproven_or_qualified_scenario_lists_remain_conservative(self):
+        for phrase in [
+            "inspected smoke assets",
+            "Final smoke scenarios: normal/narrow/wrapped/error",
+            "Final smoke not passed: normal/narrow/wrapped/error",
+            "Final smoke passed?",
+            "Final smoke passed: normal/error?",
+            "If final smoke passed: normal/error",
+            "Whether final smoke passed: normal/error",
+            "Perhaps final smoke passed: normal/error",
+            "Final smoke passed: normal/error maybe",
+            "Final smoke passed: normal/error not confirmed",
+            "Final smoke failed: normal/narrow/wrapped/error",
+            "error-path smoke failed",
+            "Final smoke passed: normal/runtime error",
+            "Final smoke passed: normal/error-path",
+            "Final smoke passed: error",
+            "Final smoke passed: normal/error then failed",
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertFalse(mod.contains_smoke_pass(phrase))
+                self.assertEqual(mod.mask_benign_failure_words(phrase), phrase)
+                result = self.verify_task(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                          evidence="Local CI/build validation passed; Release notes: fragment added. " + phrase,
+                                          whats_left="- Required final smoke evidence.")
+                self.assertEqual(result.outcome, "failed")
+
+    def test_scenario_label_mask_preserves_contradictions_and_field_boundaries(self):
+        for phrase in [
+            "Final smoke passed: normal/error but failed",
+            "Final smoke passed: normal/error and runtime error",
+            "Final smoke passed: normal/error; error-path smoke failed",
+            "Final smoke passed: normal/error; final smoke failed",
+            "Final smoke failed; final smoke passed: normal/error",
+            "Final smoke passed: normal/error, but validation failed",
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertTrue(mod.contains_validation_failure(phrase))
+                self.assertEqual(self.verify_task(lane="Review/PR", substate="Done evidence pending",
+                                                 run_state="succeeded", evidence=phrase).outcome, "failed")
+        # Newlines delimit fields; never complete a mask across that boundary.
+        split_assertion = "Final smoke passed: normal/\nerror"
+        self.assertEqual(mod.mask_benign_failure_words(split_assertion), split_assertion)
+        result = self.verify_task(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                  evidence="Final smoke passed: normal/", last_outcome="error but final smoke failed")
+        self.assertEqual(result.outcome, "failed")
+        result = self.verify_task(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                  evidence="Local CI/build validation passed; Release notes: fragment added.",
+                                  stop_reason=RECORDED_SCENARIO_SMOKE, whats_left="- Required final smoke evidence.")
+        self.assertEqual(result.outcome, "failed")  # Stop reason is not positive evidence.
+
     def test_bounded_failure_assertion_matrix(self):
         benign = [
             "No failed checks", "no known failed checks", "NO FAILED CHECKS.",
             "No failed checks in handoff", "- No known failed checks;",
             "offline failure smoke passed", "healthy/failure smoke passed",
             "Failure-scenario smoke passed", "OFFLINE FAILURE SMOKE PASSED.",
-            "Expected rejection smoke passed", "Negative smoke passed",
+            "Expected rejection smoke passed", "Negative smoke passed", RECORDED_SCENARIO_SMOKE,
         ]
         failures = [
             ("CI failed", False, True), ("checks are failing", False, True),
@@ -230,7 +314,8 @@ class TestKanbanTerminalState(unittest.TestCase):
 
     def test_benign_assertions_never_mask_neighboring_or_other_field_failures(self):
         for separator in ["; ", ", but ", "\n", ". ", " and "]:
-            for benign in ["No failed checks", "offline failure smoke passed", "healthy/failure smoke passed"]:
+            for benign in ["No failed checks", "offline failure smoke passed", "healthy/failure smoke passed",
+                           RECORDED_SCENARIO_SMOKE]:
                 for failure in ["CI failed", "checks are failing", "validation failed", "final smoke failed"]:
                     for text in [benign + separator + failure, failure + separator + benign]:
                         with self.subTest(text=text):
@@ -240,11 +325,11 @@ class TestKanbanTerminalState(unittest.TestCase):
         for field in ["last_outcome", "stop_reason", "substate"]:
             with self.subTest(field=field):
                 kwargs = dict(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
-                              evidence="No failed checks; offline failure smoke passed; local validation passed.")
+                              evidence=RECORDED_SCENARIO_SMOKE + " No failed checks; offline failure smoke passed; local validation passed.")
                 kwargs[field] = "Validation failed"
                 self.assertEqual(self.verify_task(**kwargs).outcome, "failed")
         self.assertEqual(self.verify_task(lane="Review/PR", run_state="failed",
-                                         evidence="No failed checks; offline failure smoke passed.").outcome, "failed")
+                                         evidence=RECORDED_SCENARIO_SMOKE + " No failed checks; offline failure smoke passed.").outcome, "failed")
 
     def test_negation_is_not_positive_smoke_or_validation_evidence(self):
         for text in ["No failed checks", "smoke not run", "smoke not passed",
@@ -267,7 +352,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                                 ("failed", True), ("No failed checks; CI failed", True)]:
             with self.subTest(ci=ci_text), tempfile.TemporaryDirectory() as tmp:
                 task = make_task(Path(tmp), lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
-                                 evidence="No failed checks; local validation passed; offline failure smoke passed.",
+                                 evidence=RECORDED_SCENARIO_SMOKE + " No failed checks; local validation passed; offline failure smoke passed.",
                                  repositories=[{"name": "fixture", "pullRequests": [{
                                      "number": 12, "state": "merged", "ci": ci_text}]}])
                 result = mod.verify(task / "kanban.json", task / "checklist.md")
@@ -282,7 +367,7 @@ class TestKanbanTerminalState(unittest.TestCase):
             with self.subTest(remote_ci=remote_ci), tempfile.TemporaryDirectory() as tmp:
                 task = make_task(Path(tmp) / "epics" / "E0007-repohub-gui", lane="Review/PR",
                                  substate="Done evidence pending", run_state="succeeded",
-                                 evidence="No failed checks; local CI/build validation passed; offline failure smoke passed; Release notes: fragment added.",
+                                 evidence=RECORDED_SCENARIO_SMOKE + " No failed checks; local CI/build validation passed; offline failure smoke passed; Release notes: fragment added.",
                                  remote_ci=remote_ci,
                                  repositories=[{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "pullRequests": []}])
                 result = mod.verify(task / "kanban.json", task / "checklist.md", [stale_t727_pr()])
@@ -298,24 +383,28 @@ class TestKanbanTerminalState(unittest.TestCase):
                    mod.PrState(number="12", merged=True, checks_pending=["unregistered check"])]:
             with self.subTest(pr=pr), tempfile.TemporaryDirectory() as tmp:
                 task = make_task(Path(tmp), lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
-                                 evidence="No failed checks; local CI/build validation passed; offline failure smoke passed; Release notes: fragment added.")
+                                 evidence=RECORDED_SCENARIO_SMOKE + " No failed checks; local CI/build validation passed; offline failure smoke passed; Release notes: fragment added.")
                 self.assertEqual(mod.verify(task / "kanban.json", task / "checklist.md", [pr]).outcome, "needs-operator")
 
     def test_bounded_assertions_keep_strict_and_soft_exit_contracts(self):
         for phrase, outcome, strict_code in [
             ("No failed checks; offline failure smoke passed", "close-eligible", 0),
             ("healthy/failure smoke passed", "close-eligible", 0),
+            (RECORDED_SCENARIO_SMOKE, "close-eligible", 0),
+            ("Final smoke passed: normal/error but failed", "failed", 3),
             ("No failed checks; final smoke failed", "failed", 3),
             ("Failure-scenario smoke failed", "failed", 3),
         ]:
             with self.subTest(phrase=phrase), tempfile.TemporaryDirectory() as tmp:
                 task = make_task(Path(tmp), lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
                                  evidence="Local CI/build validation passed; Release notes: fragment added; " + phrase)
+                before = {path.name: path.read_bytes() for path in task.iterdir()}
                 for flags, expected_code in [([], strict_code), (["--soft-exit"], 0)]:
                     code, stdout, stderr = self.run_main([*flags, str(task)])
                     self.assertEqual(code, expected_code)
                     self.assertIn("RESULT: " + outcome, stdout)
                     self.assertEqual(stderr, "")
+                    self.assertEqual({path.name: path.read_bytes() for path in task.iterdir()}, before)
 
     def test_long_evidence_keeps_a_distant_failure(self):
         text = ("No failed checks; offline failure smoke passed.\n" * 1000) + "final smoke failed"
