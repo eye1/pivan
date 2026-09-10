@@ -59,8 +59,8 @@ const fallbackSnapshot = (overrides: Partial<MemorySnapshot> = {}) =>
   snapshot({
     footprintStatus: "timeout",
     primaryFootprintStatus: "timeout",
-    footprintError: "footprint timed out after 2500 ms",
-    primaryFootprintError: "footprint timed out after 2500 ms",
+    footprintError: "footprint timed out after 7500 ms",
+    primaryFootprintError: "footprint timed out after 7500 ms",
     footprintTotalKb: null,
     appFootprintKb: null,
     webContentFootprint: footprintBucket(0, 0),
@@ -79,7 +79,7 @@ function openDetails() {
 }
 async function poll() {
   await act(async () => {
-    vi.advanceTimersByTime(5_000);
+    vi.advanceTimersByTime(60_000);
   });
 }
 
@@ -140,29 +140,28 @@ describe("MemoryIndicator", () => {
     );
   });
 
-  it("deduplicates cached readings and retains amber/red footprint classification", async () => {
+  it("retains amber/red footprint classification with fresh minute-spaced readings", async () => {
     const startedAt = Date.now();
     const values = [500, 570, 640, 710, 780, 850];
     mockGetMemorySnapshot.mockImplementation(() => {
       const elapsed = Date.now() - startedAt;
       return Promise.resolve(
         snapshot({
-          appFootprintKb: values[Math.min(Math.floor(elapsed / 30_000), 5)] * 1024,
+          appFootprintKb: values[Math.min(Math.floor(elapsed / 60_000), 5)] * 1024,
           webContentCount: 0,
           webContentFootprint: footprintBucket(0, 0),
-          footprintAgeMs: elapsed % 30_000,
+          footprintAgeMs: 0,
         }),
       );
     });
     render(<MemoryIndicator />);
     await act(async () => {});
     openDetails();
-    for (let i = 0; i < 5; i++) await poll();
     expect(document.querySelectorAll(".memory-sparkline circle")).toHaveLength(1);
     expect(document.querySelector(".memory-sparkline polyline")).toBeNull();
-    for (let i = 0; i < 13; i++) await poll();
+    for (let i = 0; i < 3; i++) await poll();
     expect(indicator()).toHaveClass("memory-indicator--amber");
-    for (let i = 0; i < 12; i++) await poll();
+    for (let i = 0; i < 2; i++) await poll();
     expect(indicator()).toHaveClass("memory-indicator--red");
     expect(
       document.querySelector(".memory-sparkline polyline")?.getAttribute("points")?.split(" "),
@@ -243,21 +242,68 @@ describe("MemoryIndicator", () => {
     },
   );
 
-  it("never overlaps slow requests and ignores completion after unmount", async () => {
+  it.each(["success", "failure"])(
+    "waits a full minute after slow %s settlement before polling again",
+    async (outcome) => {
+      let resolve!: (value: MemorySnapshot) => void;
+      let reject!: (error: Error) => void;
+      mockGetMemorySnapshot
+        .mockReturnValueOnce(
+          new Promise<MemorySnapshot>((done, fail) => {
+            resolve = done;
+            reject = fail;
+          }),
+        )
+        .mockResolvedValue(snapshot());
+      render(<MemoryIndicator />);
+      expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        vi.advanceTimersByTime(120_000);
+      });
+      expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        if (outcome === "success") resolve(snapshot());
+        else reject(new Error("offline"));
+      });
+      expect(indicator()).toHaveTextContent(outcome === "success" ? /^96M$/ : /^\?$/);
+      await act(async () => {
+        vi.advanceTimersByTime(59_999);
+      });
+      expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
+      expect(indicator()).toHaveTextContent(/^96M$/);
+      await act(async () => {
+        vi.advanceTimersByTime(59_999);
+      });
+      expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it.each(["success", "failure"])("ignores late %s after unmount", async (outcome) => {
     let resolve!: (value: MemorySnapshot) => void;
+    let reject!: (error: Error) => void;
     mockGetMemorySnapshot.mockReturnValue(
-      new Promise<MemorySnapshot>((done) => {
+      new Promise<MemorySnapshot>((done, fail) => {
         resolve = done;
+        reject = fail;
       }),
     );
     const { unmount } = render(<MemoryIndicator />);
     await act(async () => {
-      vi.advanceTimersByTime(30_000);
+      vi.advanceTimersByTime(120_000);
     });
     expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
     unmount();
     await act(async () => {
-      resolve(snapshot());
+      if (outcome === "success") resolve(snapshot());
+      else reject(new Error("offline"));
     });
     await poll();
     expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
@@ -269,6 +315,7 @@ describe("MemoryIndicator", () => {
     const { unmount } = render(<MemoryIndicator />);
     await act(async () => {});
     unmount();
+    expect(vi.getTimerCount()).toBe(0);
     await poll();
     expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
   });

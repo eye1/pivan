@@ -57,6 +57,34 @@ describe("memory trend", () => {
     expect(red.windowMs).toBe(150_000);
   });
 
+  it("retains plateau, growth and six-minute history at minute-spaced cadence", () => {
+    expect(
+      classifyMemoryTrend(footprintSeries([500, 500, 500, 500, 500, 500], 60_000)),
+    ).toMatchObject({
+      level: "neutral",
+      evidenceCount: 6,
+      windowMs: 300_000,
+    });
+    expect(classifyMemoryTrend(footprintSeries([500, 540, 580, 620], 60_000))).toMatchObject({
+      level: "amber",
+      evidenceCount: 4,
+      windowMs: 180_000,
+    });
+    expect(
+      classifyMemoryTrend(footprintSeries([500, 570, 640, 710, 780, 850], 60_000)),
+    ).toMatchObject({
+      level: "red",
+      evidenceCount: 6,
+      windowMs: 300_000,
+    });
+    const state = footprintSeries(
+      Array.from({ length: 10 }, () => 500),
+      60_000,
+    );
+    expect(state.samples).toHaveLength(7);
+    expect(classifyMemoryTrend(state)).toMatchObject({ level: "neutral", windowMs: 360_000 });
+  });
+
   it("honors sample, window, absolute-growth, ratio, and step boundaries", () => {
     expect(classifyMemoryTrend(footprintSeries([500, 540, 580])).level).toBe("neutral");
     expect(classifyMemoryTrend(footprintSeries([500, 540, 580, 620], 20_000)).level).toBe(
