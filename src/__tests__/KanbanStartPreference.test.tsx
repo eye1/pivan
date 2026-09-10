@@ -70,6 +70,20 @@ async function closed() {
 beforeEach(() => localStorage.clear());
 
 describe("successful Start workspace preference", () => {
+  it("orders footer controls as Stay in Kanban, Cancel, Start task", () => {
+    setup();
+    const checkbox = open();
+    const footer = checkbox.closest(".kanban-transition-actions")!;
+    const cancel = within(footer as HTMLElement).getByRole("button", { name: "Cancel" });
+    const start = within(footer as HTMLElement).getByRole("button", { name: "Start task" });
+
+    expect(Array.from(footer.querySelectorAll("input, button"))).toEqual([checkbox, cancel, start]);
+    expect(cancel).toHaveAttribute("type", "button");
+    expect(start).toHaveAttribute("type", "submit");
+    fireEvent.click(within(footer as HTMLElement).getByText("Stay in Kanban"));
+    expect(checkbox).toBeChecked();
+  });
+
   it("defaults off, saves checked only on success, restores across tasks/restart and commits false", async () => {
     const result = setup();
     const checkbox = open();
@@ -124,6 +138,8 @@ describe("successful Start workspace preference", () => {
     fireEvent.click(open());
     submit();
     expect(screen.getByRole("checkbox", { name: "Stay in Kanban" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
     submit();
     expect(onStart).toHaveBeenCalledTimes(1);
     result.switchWorkspace(rootB);

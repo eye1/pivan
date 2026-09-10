@@ -116,21 +116,6 @@ export function StartTaskConfirmationDialog({
         {error ? <div className="kanban-transition-error">{error}</div> : null}
 
         <div className="kanban-transition-actions modal-actions">
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={onCancel}
-            disabled={saving}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="secondary-button compact-button active-toggle"
-            disabled={saving}
-          >
-            {saving ? "Starting…" : "Start task"}
-          </button>
           <label className="kanban-start-stay-choice">
             <input
               type="checkbox"
@@ -140,6 +125,23 @@ export function StartTaskConfirmationDialog({
             />
             <span>Stay in Kanban</span>
           </label>
+          <div className="kanban-start-action-pair">
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={onCancel}
+              disabled={saving}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="secondary-button compact-button active-toggle"
+              disabled={saving}
+            >
+              {saving ? "Starting…" : "Start task"}
+            </button>
+          </div>
         </div>
       </form>
     </div>
