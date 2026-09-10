@@ -52,6 +52,9 @@ fn native_selection_cache_tracks_managed_repair_and_shared_source_replacement() 
     let selected = select("git").unwrap();
     assert_eq!(selected.origin, "managed", "{selected:?}");
     assert_eq!(selected.version, "2.55.0");
+    let diagnostic = select_for_diagnostics("git").unwrap();
+    assert_eq!(diagnostic.path, selected.path);
+    assert_eq!(diagnostic.origin, "managed");
     assert!(selected.diagnostic().contains("git >= 2.55.0"));
     let output = command("git").arg("argument with spaces").output().unwrap();
     assert!(output.status.success());
@@ -63,6 +66,9 @@ fn native_selection_cache_tracks_managed_repair_and_shared_source_replacement() 
     fake_git(&backing, "2.43.0", "old-must-not-run");
     let selected = select("git").unwrap();
     assert_eq!(selected.origin, "fallback");
+    let diagnostic = select_for_diagnostics("git").unwrap();
+    assert_eq!(diagnostic.origin, "fallback");
+    assert_eq!(diagnostic.path, selected.path);
     assert!(selected.reason.contains("2.43.0 below minimum"));
     // A new managed source must invalidate fallback cache without waiting for TTL.
     let repaired = root.join("brew/repaired-git");
@@ -104,6 +110,9 @@ fn native_gh_child_git_and_shell_context_use_the_same_adapter_without_reordering
     fake_git(&root.join("new/git"), "2.55.0", "selected-git");
     executable(&root.join("old/node"), "echo original-node");
     executable(&root.join("new/gh"), "if [ \"$1\" = --version ]; then echo 'gh version 2.98.0'; else git 'from gh'; node --version; fi");
+    let diagnostic = select_for_diagnostics("gh").unwrap();
+    assert_eq!(diagnostic.origin, "fallback");
+    assert_eq!(diagnostic.path, root.join("new/gh").to_string_lossy());
     let mut gh = command("gh");
     assert_eq!(
         gh.get_program(),

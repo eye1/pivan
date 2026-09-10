@@ -1,22 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AboutDialog } from "../components/AboutDialog";
 import { installClipboardMock, readAppCssWithImports, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
-import type { AboutInfo } from "../services/about";
+import type { AboutInfo, RuntimeToolDiagnostic } from "../services/about";
 import { captureStartupDiagnostics } from "../lib/startupDiagnostics";
 
 const {
   mockCleanupStalePiRpcChildren,
   mockGetAboutInfo,
+  mockGetRuntimeCliTools,
   mockGetMemorySnapshot,
   mockOpenWorkspacePath,
   mockRestartApp,
 } = vi.hoisted(() => ({
   mockCleanupStalePiRpcChildren: vi.fn(),
   mockGetAboutInfo: vi.fn(),
+  mockGetRuntimeCliTools: vi.fn(),
   mockGetMemorySnapshot: vi.fn(),
   mockOpenWorkspacePath: vi.fn(),
   mockRestartApp: vi.fn(),
@@ -24,6 +26,7 @@ const {
 
 vi.mock("../services/about", () => ({
   getAboutInfo: mockGetAboutInfo,
+  getRuntimeCliTools: mockGetRuntimeCliTools,
 }));
 
 vi.mock("../services/workspace", () => ({
@@ -67,6 +70,63 @@ const MEMORY_SNAPSHOT = {
   footprintAgeMs: 0,
   footprintDurationMs: 200,
 };
+
+const TOOLS: RuntimeToolDiagnostic[] = [
+  {
+    id: "node",
+    label: "External Node",
+    source: "known location",
+    version: "v22.22.0",
+    path: "/Users/test/long Application Support/工具/node",
+    status: "available",
+    reason: null,
+  },
+  {
+    id: "python",
+    label: "Python",
+    source: "Pivan-managed",
+    version: "Python 3.12.9",
+    path: "/Library/Pivan/python/bin/python3",
+    status: "available",
+    reason: null,
+  },
+  {
+    id: "pi",
+    label: "Pi",
+    source: "bundled",
+    version: "0.85.1",
+    path: "/app/Resources/bundled-pi-cli/cli.js",
+    status: "available",
+    reason: null,
+  },
+  {
+    id: "gh",
+    label: "gh",
+    source: "fallback",
+    version: "2.98.0",
+    path: "/opt/homebrew/bin/gh",
+    status: "available",
+    reason: "compatible fallback",
+  },
+  {
+    id: "git",
+    label: "Git",
+    source: "managed",
+    version: "2.55.0",
+    path: "/Library/Pivan/git-tools/bin/git",
+    status: "available",
+    reason: null,
+  },
+  {
+    id: "npm",
+    label: "npm",
+    source: "external",
+    version: null,
+    path: null,
+    status: "unavailable",
+    reason: "not found",
+  },
+];
 
 const ABOUT_INFO: AboutInfo = {
   appName: "Pivan",
@@ -150,6 +210,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   captureStartupDiagnostics({ ready: true, checking: false, blockers: [], warnings: [] });
   mockGetAboutInfo.mockResolvedValue(ABOUT_INFO);
+  mockGetRuntimeCliTools.mockResolvedValue(TOOLS);
   mockGetMemorySnapshot.mockResolvedValue(MEMORY_SNAPSHOT);
   mockCleanupStalePiRpcChildren.mockResolvedValue({
     inspectedPids: [],
@@ -165,6 +226,50 @@ beforeEach(() => {
 });
 
 describe("AboutDialog", () => {
+  it("shows exactly six effective tools and copies the displayed snapshot including failures and full paths", async () => {
+    renderAboutDialog();
+    const section = screen.getByRole("heading", { name: "Runtime CLI tools" }).closest("section")!;
+    await waitFor(() => expect(section.querySelectorAll("dt")).toHaveLength(6));
+    expect(Array.from(section.querySelectorAll("dt"), (node) => node.textContent)).toEqual(
+      TOOLS.map((tool) => tool.label),
+    );
+    const piSection = screen.getByRole("heading", { name: "Pi runtime" }).closest("section")!;
+    expect(within(piSection).queryByText("External Node")).toBeNull();
+    const lines = Array.from(section.querySelectorAll("dd"), (node) => node.textContent!);
+    expect(lines[0]).toContain(TOOLS[0].path);
+    expect(lines[5]).toContain("unavailable");
+    expect(appCssSource).toMatch(/\.about-grid dd \{[^}]*overflow-wrap: anywhere;/);
+    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
+    const copied = vi.mocked(navigator.clipboard.writeText).mock.calls[0][0];
+    lines.forEach((line) => expect(copied).toContain(line));
+    expect(copied).toContain("Workspace: /ws");
+    expect(copied).toContain("Bundled Pi:");
+  });
+
+  it("loads inventory independently and preserves About and Close when collection fails", async () => {
+    let reject!: (error: Error) => void;
+    mockGetRuntimeCliTools.mockReturnValue(
+      new Promise((_, rejectPromise) => {
+        reject = rejectPromise;
+      }),
+    );
+    const { onClose } = renderAboutDialog();
+    await screen.findByText("0.1.0");
+    expect(screen.getByText("Loading runtime CLI tools…")).toBeTruthy();
+    reject(new Error("collector unavailable"));
+    await screen.findByText("Runtime CLI tools unavailable: collector unavailable");
+    expect(screen.getByText("0.1.0")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
+    await waitFor(() =>
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        expect.stringContaining("Unavailable: collector unavailable"),
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("renders useful app, build, workspace, and runtime details with fallbacks", async () => {
     renderAboutDialog();
 
@@ -194,9 +299,12 @@ describe("AboutDialog", () => {
     const flow = buildSection?.parentElement;
 
     expect(flow?.classList.contains("about-build-workspace-flow")).toBe(true);
-    expect(flow?.children).toHaveLength(2);
+    expect(flow?.children).toHaveLength(3);
     expect(flow?.children[0]).toBe(buildSection);
-    expect(flow?.children[1]).toBe(workspaceSection);
+    expect(flow?.children[1]).toBe(
+      screen.getByRole("heading", { name: "Shortcuts" }).closest("section"),
+    );
+    expect(flow?.children[2]).toBe(workspaceSection);
     expect(flow?.querySelector(".about-section-grid")).toBeNull();
 
     const buildLabels = Array.from(buildSection?.querySelectorAll("dt") ?? []).map(

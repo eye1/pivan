@@ -1211,7 +1211,7 @@ fn check_managed_python(program: &str, timeout: Duration) -> PrerequisiteCheckRe
     }
 }
 
-fn python_version_is_supported(output: &str) -> bool {
+pub(crate) fn python_version_is_supported(output: &str) -> bool {
     let Some(version) = output.trim().strip_prefix("Python ") else {
         return false;
     };

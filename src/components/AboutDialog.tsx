@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { getAboutInfo, type AboutInfo } from "../services/about";
+import {
+  getAboutInfo,
+  getRuntimeCliTools,
+  type AboutInfo,
+  type RuntimeToolDiagnostic,
+} from "../services/about";
 import {
   cleanupStalePiRpcChildren,
   getMemorySnapshot,
@@ -52,6 +57,8 @@ function buildDiagnosticSummary(
   info: AboutInfo,
   repoPath: string | null,
   startupWarnings: StartupReadinessWarning[],
+  tools: RuntimeToolDiagnostic[] | null,
+  toolError: string | null,
 ) {
   const startupWarningLines = startupWarnings.length
     ? startupWarnings.flatMap((warning) => [
@@ -73,13 +80,22 @@ function buildDiagnosticSummary(
     `Runtime: ${info.os}/${info.arch} pid ${info.pid}`,
     `Pi runtime: ${info.piRuntime.activeSource}`,
     `Bundled Pi: ${valueOrDash(info.piRuntime.bundled.version)} at ${valueOrDash(info.piRuntime.bundled.path)}`,
-    `Node: ${valueOrDash(info.piRuntime.node.version)} at ${valueOrDash(info.piRuntime.node.path)}`,
+    "Runtime CLI tools:",
+    ...(tools
+      ? tools.map((tool) => `${tool.label}: ${formatRuntimeTool(tool)}`)
+      : [toolError ? `Unavailable: ${toolError}` : "Loading…"]),
     ...startupWarningLines,
     formatWorkspaceSelectionDiagnostics(info.workspaceSelectionDiagnostics),
   ].join("\n");
 }
 
+function formatRuntimeTool(tool: RuntimeToolDiagnostic) {
+  return `${tool.source} · ${tool.status} · ${valueOrDash(tool.version)} · ${valueOrDash(tool.path)}${tool.reason ? ` — ${tool.reason}` : ""}`;
+}
+
 export function AboutDialog({ onClose }: { onClose: () => void }) {
+  const [tools, setTools] = useState<RuntimeToolDiagnostic[] | null>(null);
+  const [toolError, setToolError] = useState<string | null>(null);
   const [aboutInfo, setAboutInfo] = useState<AboutInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -120,9 +136,26 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    void getRuntimeCliTools()
+      .then((snapshot) => {
+        if (!cancelled) setTools(snapshot);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setToolError(error instanceof Error ? error.message : String(error));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const diagnosticSummary = useMemo(
-    () => (aboutInfo ? buildDiagnosticSummary(aboutInfo, repoPath, startupWarnings) : ""),
-    [aboutInfo, repoPath, startupWarnings],
+    () =>
+      aboutInfo
+        ? buildDiagnosticSummary(aboutInfo, repoPath, startupWarnings, tools, toolError)
+        : "",
+    [aboutInfo, repoPath, startupWarnings, tools, toolError],
   );
 
   async function copyDiagnostics() {
@@ -292,6 +325,22 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             </dl>
           </section>
 
+          <section className="about-section" aria-labelledby="about-shortcuts-title">
+            <h3 id="about-shortcuts-title" className="app-settings-section-title">
+              Shortcuts
+            </h3>
+            <dl className="about-shortcuts-list" aria-label="Application shortcuts">
+              {APP_SHORTCUTS.map((shortcut) => (
+                <div key={shortcut.keys} className="about-shortcut-row">
+                  <dt>
+                    <kbd>{shortcut.keys}</kbd>
+                  </dt>
+                  <dd>{shortcut.action}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
           <section className="about-section" aria-labelledby="about-workspace-title">
             <h3 id="about-workspace-title" className="app-settings-section-title">
               Workspace
@@ -338,31 +387,29 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                   : "Loading…"}
               </dd>
             </div>
-            <div className="about-grid-span">
-              <dt>External Node</dt>
-              <dd>
-                {aboutInfo
-                  ? `${valueOrDash(aboutInfo.piRuntime.node.version)} · ${valueOrDash(aboutInfo.piRuntime.node.path)}`
-                  : "Loading…"}
-              </dd>
-            </div>
           </dl>
         </section>
 
-        <section className="about-section" aria-labelledby="about-shortcuts-title">
-          <h3 id="about-shortcuts-title" className="app-settings-section-title">
-            Shortcuts
+        <section className="about-section" aria-labelledby="about-runtime-tools-title">
+          <h3 id="about-runtime-tools-title" className="app-settings-section-title">
+            Runtime CLI tools
           </h3>
-          <dl className="about-shortcuts-list" aria-label="Application shortcuts">
-            {APP_SHORTCUTS.map((shortcut) => (
-              <div key={shortcut.keys} className="about-shortcut-row">
-                <dt>
-                  <kbd>{shortcut.keys}</kbd>
-                </dt>
-                <dd>{shortcut.action}</dd>
-              </div>
-            ))}
-          </dl>
+          {tools ? (
+            <dl className="about-grid about-grid-compact" aria-label="Runtime CLI tools">
+              {tools.map((tool) => (
+                <div className="about-grid-span" key={tool.id} data-runtime-tool={tool.id}>
+                  <dt>{tool.label}</dt>
+                  <dd>{formatRuntimeTool(tool)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p role="status">
+              {toolError
+                ? `Runtime CLI tools unavailable: ${toolError}`
+                : "Loading runtime CLI tools…"}
+            </p>
+          )}
         </section>
 
         <section className="about-section" aria-labelledby="about-links-title">
