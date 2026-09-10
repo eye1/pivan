@@ -2,6 +2,12 @@
 
 Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task changes Pivan source, docs, scripts, workflow config, or release artifacts. It is the repo-local checklist for safe worktree → validation → smoke → PR delivery; high-churn command details live in the linked scripts and CI workflow.
 
+## Routine release exception
+
+For version/release-note-only release tasks, follow the [four-step release runbook](release-notes.md#releaseversion-cut-runbook) instead of the local CI/app-smoke portions below. Successful remote `CI` on the exact current main commit is a prerequisite before preparation and again after the version PR merges. Do not rerun local CI suites; build and verify the final artifact only after that gate. Require the pinned **Codexa Pivan** app signature inside an **unsigned, non-notarized PKG**, with no unsigned-app fallback. Never launch/quit/restart/install the local app or open its installer during a release. Record artifact-only smoke in place of About/screenshot smoke.
+
+This release-only operator policy does not change ordinary implementation validation, worktree/PR/protected-branch gates or publication authority. A task changing application, dependency, workflow or packaging implementation is not a routine release cut. Command details and certificate pins have one owner: `release-notes.md`.
+
 ## Mandatory task path
 
 1. **Create the task source alias with installed Pivan tooling** and record the printed facts before edits:

@@ -1,202 +1,150 @@
 # Release-note workflow
 
-Pivan uses [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) as the repo-local lightweight published release-note index. Feature branches capture task-time entries as separate fragments under [`../release-notes/unreleased/`](../release-notes/unreleased/), and release cuts promote shipped history into one file per version under [`../release-notes/releases/`](../release-notes/releases/) so agents can inspect the index without loading every historical release body.
+Pivan uses [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) as the lightweight published release-note index. Feature branches add fragments under [`../release-notes/unreleased/`](../release-notes/unreleased/); release cuts promote them into one file per version under [`../release-notes/releases/`](../release-notes/releases/).
 
 ## App version source of truth
 
-- `package.json` `version` is the canonical app version.
-- `src-tauri/tauri.conf.json` `version` mirrors it for Tauri bundle metadata.
-- `src-tauri/Cargo.toml` `[package].version` mirrors it for Rust metadata and the About dialog fallback.
-- `src-tauri/build.rs` injects `PIVAN_APP_VERSION` from `package.json` so the app-visible About version follows the canonical package version.
-- Run `npm run version:check` after any version edit. CI and `build-prod.sh` run the same check to prevent drift.
+- `package.json` `version` is canonical; `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the Pivan entry in `src-tauri/Cargo.lock` mirror it.
+- `src-tauri/build.rs` injects `PIVAN_APP_VERSION` for the About dialog.
+- `npm run version:check` detects drift; the release cut and production build already run it.
 
 ## Close-time checklist for agents
 
-Before closing a repo-changing task:
-
-1. Decide whether the change has operator/user/repo-operation impact.
-2. If yes, add one new fragment file under `release-notes/unreleased/` using the task-prefixed filename and front matter documented in [`../release-notes/README.md`](../release-notes/README.md).
-3. If the task changes versioning, build/package behavior, release-note policy, install/build scripts, app-visible diagnostics, public docs, or repo-operation workflow, it needs a release-note fragment.
-4. If no, record the reason in the task checklist or trace, for example: `Release notes: not required — test-only refactor with no operator-facing behavior change.` Optional no-note fragments are allowed when a release manager wants an auditable repo-local marker.
-5. For multi-repo tasks, repeat the decision for each affected repo and update every repo whose shippable behavior changed.
-
-## Entry guidance
-
-- Lead with the operator-facing outcome.
-- Include the task ID and PR number when known.
-- Keep feature branches out of the shared `RELEASE_NOTES.md` `Unreleased` bullet list unless the task is itself changing the release-note policy or a release-cut task is promoting fragments.
-- Add nested `Technical:` notes only when maintainers need implementation context.
-- Add nested `Risk/Migration:` notes for required operator action, compatibility changes, or rollback concerns.
-- Keep `Unreleased` categorized with `Added`, `Changed`, `Fixed`, `Removed`, `Security`, and/or `Internal` as needed; remove empty categories only when they add noise.
-- Do not add noisy entries for pure tests, formatting, dead-code cleanup, or local-only experiments unless the repo operation changes.
+1. For user/operator/repo-operation impact, add a task-prefixed fragment using [`../release-notes/README.md`](../release-notes/README.md). Versioning, packaging, workflow and public documentation changes need an entry.
+2. For no-impact changes, record `Release notes: not required — <reason>` in task state. Optional no-note fragments remain audit markers, not published entries.
+3. Lead with the operator outcome and task/PR reference; add Technical and Risk/Migration details only when needed.
+4. Feature tasks do not append to the shared `RELEASE_NOTES.md` Unreleased section. The release cut owns promotion and consumes required fragments.
 
 ## Release/version cut runbook
 
-Use this runbook when the operator asks to cut a Pivan release. Release cuts remain PR-gated; git tags, GitHub releases, notarization/distribution, and announcement are explicit operator approval gates unless the task plan delegates them.
+This is the standard process for **routine version/release-note-only releases**. Source, dependency, workflow or packaging implementation changes must first follow their normal development validation/PR workflow; do not hide them in a release cut.
 
-### Fast helper path
+### Four steps
 
-For routine patch releases, use `scripts/release_full.py` to automate the repetitive mechanics and reduce context/tool churn:
+| Step                      | Required outcome                                                                                                                                                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Check readiness**    | The newest push run of GitHub Actions **CI** (`ci.yaml`) for the **exact current `origin/main` SHA** is completed/successful. The existing **Codexa Pivan** identity is usable.                                                 |
+| **2. Cut and merge**      | Create a task worktree from that main commit, review/promote notes and bump the version with the cut helper. Deliver the metadata through a normal PR. After merge, sync clean canonical main and repeat the exact-SHA CI gate. |
+| **3. Build and sign**     | Build once from that green main commit. Sign **Pivan.app with Codexa Pivan** and put it inside an **unsigned PKG**. Verify the extracted app signature/certificate, versions, payload and checksum.                             |
+| **4. Publish and verify** | Publish the verified PKG/tag/release with the signing caveat. Verify the remote tag SHA, latest release and uploaded asset digest. Return the release URL; leave the installed app alone.                                       |
+
+**No local CI-suite prerequisite:** do not rerun `ci:local-*`, frontend/Rust test suites, clippy or the old local-fast release checklist for a routine cut. Remote CI replaces that prerequisite. Dependency preparation, the actual production build, version/fragment sanity checks and artifact verification are still necessary; a failing build/signature/check blocks publication.
+
+**No local app side effects:** never quit, close, restart, launch or install the operator app, open the installer, or run `release_full.py local-install` as part of a release. Do not run production install/launch helpers against installed app paths. Package staging under the known build/scratch roots is not a local installation: installer scripts execute only when a user later installs the PKG. Smoke is **artifact-only** (signature, metadata and payload), not an About-window/screenshot session. Installation is a separate explicit operator request.
+
+Task/worktree/PR, protected-branch and release-publication approvals still apply. A full-release request delegates the release gates within its task scope; it does not authorize failed-check bypasses, direct pushes to main, changing system trust or unrelated changes. Task lifecycle close is separate from closing the application.
+
+### Signing contract
+
+| Item                       | Standard                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------- |
+| App identity               | **Codexa Pivan**, private key retained in macOS Keychain                                          |
+| Identity SHA-1             | `B1D2DCD7085F88489524026A29D2880481EF40C6`                                                        |
+| Certificate SHA-256        | `6E:60:C7:C8:75:D4:07:A9:C9:AB:49:5C:D6:31:45:52:7D:40:38:D1:31:AE:E7:03:1B:92:8F:2B:F9:D8:2C:3F` |
+| Current certificate expiry | 2027-09-10; renew/replace only with an explicit identity decision                                 |
+| PKG / notarization         | **Unsigned installer; not notarized**                                                             |
+
+Stop if the pinned identity is absent, expired, untrusted, inaccessible or does not match the certificate. Never silently create a replacement, export the private key, choose another identity, fall back to ad-hoc/unsigned app signing, or broaden trust. A Keychain access prompt is an operator interaction, not permission to expose a password in commands.
+
+This self-signed app has no Apple Team ID or Apple-verified publisher identity. Gatekeeper warnings/blocking remain. Apple-trusted distribution requires appropriate Developer ID Application/Installer certificates and notarization/stapling; that is a different, explicitly approved profile.
+
+### Command reference
+
+<details>
+<summary>Expand exact commands and verification details</summary>
+
+Use an existing/new release task and its workspace-root scratch. Set `VERSION` to the chosen unused version and `TASK_ID` to that task's ID; `RELEASE_REPO` below is the exact canonical Pivan clone resolved from `repos.md`. These are inputs, not paths to discover by scanning parent directories. Run the blocks in one shell or restore the same recorded values when resuming. Never overwrite an existing tag/release or reuse stale package outputs.
+
+#### 1. Exact-main CI gate (also repeat after merge)
+
+From the selected Pivan checkout, in Bash with fail-fast execution:
 
 ```bash
-# Non-mutating readiness snapshot before or after a cut.
-python3 scripts/release_full.py status \
-  --version 0.1.7 \
-  --repo eye1/pivan \
-  --summary-json tmp/release-status-0.1.7.json
-
-# From a task-scoped release worktree after choosing the version.
-python3 scripts/release_full.py cut --version 0.1.7 --task T0123 --execute
-
-# Optional preview/dry-run forms; these do not modify or publish.
-# release-body reads the selected release-notes/releases/<version>.md file.
-python3 scripts/release_full.py cut --version 0.1.7 --task T0123
-python3 scripts/release_full.py release-body \
-  --version 0.1.7 \
-  --asset Install.Pivan_0.1.7_aarch64.pkg \
-  --sha256 <digest> \
-  --signing-status "- App signed with ...\n- Installer signed with ...\n- Not notarized ..."
-
-# From clean canonical main after the PR is merged and the operator/task has
-# authorized publication gates.
-python3 scripts/release_full.py publish \
-  --version 0.1.7 \
-  --repo eye1/pivan \
-  --sign "Developer ID Application: Example (TEAMID)" \
-  --sign-installer "Developer ID Installer: Example (TEAMID)" \
-  --signing-status "- App signed with Developer ID Application identity.\n- Installer signed with Developer ID Installer identity.\n- Not notarized; macOS may require an explicit trust decision." \
-  --summary-json tmp/publish-0.1.7.json \
-  --execute
-
-# After publication or for local handoff, install/verify a built PKG.
-python3 scripts/release_full.py local-install \
-  --pkg src-tauri/target/release/bundle/pkg/Install.Pivan_0.1.7_aarch64.pkg \
-  --version 0.1.7 \
-  --summary-json tmp/local-install-0.1.7.json \
-  --execute
+set -e
+git fetch origin main
+RELEASE_SHA="$(git rev-parse origin/main)"
+gh run list --repo eye1/pivan --workflow ci.yaml --branch main \
+  --event push --commit "$RELEASE_SHA" --limit 1 \
+  --json databaseId,attempt,headSha,status,conclusion,url
+security find-identity -v -p codesigning
 ```
 
-The helper intentionally does **not** create a worktree, commit, open/merge the PR, wait for CI, notarize, or announce the release. Those remain explicit task/runbook steps. `publish` is dry-run by default and only packages the unified installer PKG, tags, and creates the GitHub release when `--execute` is present. Use `status` and the `--summary-json` outputs to capture durable evidence without scraping long build logs.
+Proceed only when the returned run belongs to `RELEASE_SHA`, has `status=completed` and `conclusion=success`, and the pinned identity appears as valid. Record SHA/run ID/attempt/URL. **Missing, pending, failed, cancelled, skipped, stale-SHA, unknown or inaccessible evidence blocks.** Do not filter for successful runs (that can hide a newer failure), accept a green badge from another commit/workflow, automatically rerun CI, or poll in a loop. Resume the gate when remote CI has finished. A known failed required check also blocks even if another run is green.
 
-### Faster validation profile
+#### 2. Metadata cut and PR
 
-For version/release-note-only cuts where no app source, dependencies, workflows, scripts, or build behavior changed, agents may use this shorter local pre-PR validation profile and rely on GitHub CI for the full matrix:
+Create a task worktree with `pivan-harness task-source-setup <task-path>`. From its clean source checkout, after selecting the version and reviewing pending fragments:
 
 ```bash
-python3 scripts/release_full.py self-test
-python3 scripts/collect_release_note_fragments.py --check
 python3 scripts/collect_release_note_fragments.py
-npm run version:check
-npm run build
-git diff --check
+python3 scripts/release_full.py cut --version "$VERSION" --task "$TASK_ID" --execute
 ```
 
-Still run app-visible version smoke before PR/release handoff, and still wait for GitHub PR CI before merge plus post-merge main CI before publication when practical. If the release task changes source code, workflow config, dependencies, scripts, packaging helpers, or build behavior, run the broader relevant local validation instead of the shorter profile.
+The cut helper requires clean input and performs fragment/version checks. Commit any reviewed task fragment before the cut; do not bypass its clean-tree gate. It updates version mirrors, promotes required fragments into `release-notes/releases/<version>.md`, refreshes the index and deletes consumed fragments. Preserve migration warnings; optional no-note fragments are not shipped.
 
-### 1. Prepare the release branch
+Review/commit the metadata diff, sync the feature branch with main, push, open a PR and merge only through the normal checked path. Use hosted PR checks instead of pre-PR local CI for this routine cut. Then fast-forward **clean canonical main**, repeat step 1 for its new SHA, and verify `HEAD == origin/main == RELEASE_SHA`. If main moves after the gate, stop and re-evaluate the new source/version/CI; do not quietly build or tag different code.
 
-1. Start from a task-scoped worktree/branch based on `origin/main`.
-2. Confirm the intended PR base (`main`) and current mirrored version in:
-   - `package.json`
-   - `package-lock.json`
-   - `src-tauri/tauri.conf.json`
-   - `src-tauri/Cargo.toml`
-   - `src-tauri/Cargo.lock`
-3. Review the lightweight `RELEASE_NOTES.md` index, existing per-version files under `release-notes/releases/`, and pending fragments under `release-notes/unreleased/` before editing shared release-note state.
+#### 3. Build once, sign the payload app, package unsigned
 
-### 2. Choose the version
-
-1. Propose the next semantic version (`x.y.z`, with optional prerelease/build metadata if needed).
-2. If the version level is ambiguous, stop and ask the operator to confirm it.
-3. Record the chosen version in the task trace/checklist before changing version files.
-
-### 3. Validate and review release-note inputs
-
-Run both commands from the repo root:
+From clean canonical main at the green `RELEASE_SHA`, with absolute task scratch in `PIVAN_TASK_SCRATCH` and no concurrent packaging run in that checkout:
 
 ```bash
-python3 scripts/collect_release_note_fragments.py --check
-python3 scripts/collect_release_note_fragments.py
+RELEASE_REPO="$(pwd -P)"
+IDENTITY='B1D2DCD7085F88489524026A29D2880481EF40C6'
+case "$(uname -m)" in arm64) ARCH=aarch64 ;; x86_64) ARCH=x64 ;; *) exit 1 ;; esac
+PKG="$PIVAN_TASK_SCRATCH/Install.Pivan_${VERSION}_${ARCH}.pkg"
+PAYLOAD="$RELEASE_REPO/tmp/unified-installer-pkg/payload"
+SCRIPTS="$RELEASE_REPO/tmp/unified-installer-pkg/scripts"
+APP="$PAYLOAD/Applications/Pivan.app"
+
+scripts/prepare_dev_checkout.sh
+./build-prod.sh --bundles app
+scripts/package-unified-installer-pkg.sh --skip-build --no-sign \
+  --pkg-path "$PIVAN_TASK_SCRATCH/staging-only-unsigned.pkg"
+codesign --force --deep --options runtime --sign "$IDENTITY" "$APP"
+codesign --verify --deep --strict "$APP"
+pkgbuild --root "$PAYLOAD" --scripts "$SCRIPTS" \
+  --identifier com.pivan.installer --version "$VERSION" \
+  --install-location / --ownership recommended "$PKG"
 ```
 
-Review the generated preview for category placement, duplicate entries, missing PR numbers, and wording. Required fragments are release inputs; optional `release_note_required: false` fragments are audit markers and are not copied into the published release notes unless intentionally converted to required entries.
+**Stop at any failed command; never continue to packaging/publication after a failure.** Confirm `VERSION` equals canonical `package.json` before this block. The preparation step installs only checkout build dependencies; `--bundles app` avoids DMG/Finder flows. The package helper stages its app internally without changing the installed application. Do not set an installed-app destination or run the package's scripts yourself.
 
-### 4. Apply the release metadata cut
+Why the two packaging steps? Existing helpers reuse the app signing identity for installer signing, but native PKG tools reject Codexa Pivan as an installer identity. Here `--no-sign` creates **intermediate staging only**, then the payload app is signed and the same payload/scripts are repacked unsigned. **Never publish `staging-only-unsigned.pkg`, pass Codexa Pivan as an installer identity, or use `release_full.py publish` for this profile**: its rebuild would replace the verified artifact/use coupled signing. No helper implementation change or security bypass is required.
 
-1. Update the canonical version in `package.json` and its lockfile mirror in `package-lock.json`.
-2. Mirror the same version into `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `src-tauri/Cargo.lock`.
-3. Update published release-note state:
-   - Set `RELEASE_NOTES.md` `**Current app version:**` to the chosen version.
-   - Leave `RELEASE_NOTES.md` `## Unreleased` at the top with empty category headings for the next cycle.
-   - Write any already-promoted `Unreleased` bullets plus reviewed required fragment bullets into `release-notes/releases/x.y.z.md` under `## x.y.z — YYYY-MM-DD`.
-   - Add a concise entry for the release-cut task itself when it changes release policy, docs, metadata, or operator workflow.
-   - Refresh the `RELEASE_NOTES.md` published-release links so the new per-version file appears in descending version order.
-4. Delete consumed required fragments from `release-notes/unreleased/` in the same release-cut commit. Preserve optional no-note fragments only when they are intentionally retained for audit.
-
-### 5. Validate the cut
-
-At minimum, run and record:
+Expand the final PKG into a new task-scratch directory; do not install it:
 
 ```bash
-npm run version:check
-python3 scripts/collect_release_note_fragments.py --check
-python3 scripts/collect_release_note_fragments.py
+EXPANDED="$PIVAN_TASK_SCRATCH/verified-package"
+pkgutil --expand-full "$PKG" "$EXPANDED"
+EXTRACTED_APP="$EXPANDED/Payload/Applications/Pivan.app"
+codesign --verify --deep --strict "$EXTRACTED_APP"
+codesign -dvv "$EXTRACTED_APP"
+codesign --display --extract-certificates="$PIVAN_TASK_SCRATCH/release-cert-" "$EXTRACTED_APP"
+openssl x509 -inform DER -in "$PIVAN_TASK_SCRATCH/release-cert-0" -noout -fingerprint -sha256
+pkgutil --check-signature "$PKG" > "$PIVAN_TASK_SCRATCH/pkg-signature.txt" 2>&1 || :
+grep -F 'Status: no signature' "$PIVAN_TASK_SCRATCH/pkg-signature.txt"
+shasum -a 256 "$PKG"
 ```
 
-Then run the repo validation appropriate to touched files and CI policy. For normal release cuts, include formatting/lint/build/tests and Rust backend guardrails where practical. Build/package through the production path when the release task is expected to produce or prove installable artifacts; `build-prod.sh` reruns `npm run version:check` before invoking Tauri.
+Require Authority=Codexa Pivan and the pinned SHA-256 fingerprint, a valid non-ad-hoc app signature, and the intentionally unsigned PKG result (`Status: no signature`; this reporting command may return nonzero for an unsigned package). Check `PackageInfo`, app `Info.plist` and `/Library/Pivan/harness/VERSION` inside the payload match `VERSION`; bundled Pi resources are present; canonical `/Library/Pivan` harness/prerequisites and `/usr/local/bin/pivan-harness` payload remain intact; archived installer scripts match the helper-generated scripts. Record SHA-256 and artifact-only smoke evidence. Do not launch Pivan or the installer to verify these facts.
 
-Inspect package/bundle metadata where practical to confirm the chosen version is visible outside the source files.
+#### 4. Publish only the verified artifact
 
-### 6. Smoke, PR, and merge
+Prepare a reviewed release-body file under task scratch containing the version notes, migration warnings, asset name/checksum, certificate fingerprint, **app self-signed / installer unsigned / not notarized** caveat, prerequisite log `/var/log/pivan-prerequisites.log`, and post-install readiness/auth/model/workspace responsibilities. `release_full.py release-body` can format it using `--version`, `--asset`, `--sha256` and explicit `--signing-status`; it does not publish.
 
-1. Run a dev or production app smoke that verifies the app-visible About/version surface reports the chosen version.
-2. Save a screenshot for visual evidence when possible; otherwise record bridge/text/operator evidence and why a screenshot was not captured.
-3. Open/update the PR to `main` with release version, promoted fragment summary, validation, smoke evidence, and explicit post-merge gates.
-4. Wait for CI and merge only when the normal E0007 auto-merge conditions are satisfied or the operator approves the remaining gate.
-5. After merge, sync the primary checkout and rerun lightweight version/smoke evidence from the canonical checkout when practical.
+Recheck that canonical main is clean at `RELEASE_SHA`, `origin/main` has not moved, the newest exact-SHA CI attempt remains successful, no required check failed, the PKG checksum is unchanged, and the tag/release do not already exist. With publication authority:
 
-### 7. Post-merge handoff gates
-
-Do not perform these actions without explicit operator approval:
-
-- creating or pushing a git tag
-- creating/publishing a GitHub release
-- notarizing, distributing, or uploading signed artifacts
-- announcing the release to users/operators
-
-When the operator approves GitHub release publication, standardize the public unified-installer handoff before uploading:
-
-1. Build the verified PKG from canonical `main` with `scripts/package-unified-installer-pkg.sh`. The helper builds through the production path, installs/signs the app into the package payload, runs the audited prerequisite helper from the installer postinstall, and prints the canonical `Install.Pivan_<version>_<arch>.pkg` path plus SHA-256 checksum:
-   ```bash
-   PIVAN_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
-   PIVAN_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
-     scripts/package-unified-installer-pkg.sh --version <version> --persist-version
-   ```
-   If no explicit installer identity is supplied, the helper resolves `installer_sign_identity` from the effective app signing identity and reports that fallback in `--print-config`, dry-run output, and `scripts/release_full.py publish --summary-json`. For public handoff, prefer a proper Developer ID Installer identity whenever available; the fallback does not replace notarization or Apple distribution requirements. For local unsigned proof only, use `scripts/package-unified-installer-pkg.sh --dry-run --no-sign` or `--no-sign`; do not publish unsigned public artifacts unless the task/operator explicitly accepts that release caveat.
-2. Use `package-release-dmg.sh` only for local beta/release-candidate support artifacts that need the app bundle directly. DMGs are not the normal operator-facing install path.
-3. In the GitHub release body, add a short install/download block that includes:
-   - latest/install guidance telling normal operators to run `Install Pivan.pkg`,
-   - the exact `Install.Pivan_<version>_<arch>.pkg` asset filename,
-   - `sha256: <digest>` printed by `scripts/package-unified-installer-pkg.sh` or `scripts/release_full.py publish --summary-json`,
-   - app signing, installer signing, and notarization status, or an explicit trust exception if notarization was not performed,
-   - prerequisite log path `/var/log/pivan-prerequisites.log` and the post-install readiness/auth/model/workspace recheck boundary.
-4. Public no-warning distribution requires Developer ID Application signing, Developer ID Installer signing, and Apple notarization/stapling. Do not imply Apple Development/local signatures are sufficient for broad distribution.
-5. After publishing, verify `https://github.com/eye1/pivan/releases/latest` resolves to the new release and that the release asset metadata digest matches the recorded checksum when GitHub exposes it. Use `python3 scripts/release_full.py status --version <version> --repo <owner/repo> --json` to capture tag, release, asset, package, and signing-identity state in one summary.
-
-If any gate is not performed, leave the exact handoff state in the task checklist/trace (merged PR, version, commit SHA, validation, smoke evidence, PKG path/checksum if built, signing/notarization status, and the next operator action).
-
-## Synthetic examples
-
-Release note required:
-
-```markdown
-- T0200 / PR #52 — Added a Kanban review lane indicator so operators can see why an autonomous run stopped.
-  - Technical: derives the indicator from `kanban.json` scheduler state.
-  - Risk/Migration: none.
+```bash
+git tag -a "v$VERSION" -m "Pivan $VERSION" "$RELEASE_SHA"
+git push origin "refs/tags/v$VERSION"
+gh release create "v$VERSION" "$PKG" --repo eye1/pivan --verify-tag --latest \
+  --title "Pivan $VERSION" --notes-file "$PIVAN_TASK_SCRATCH/release-body.md"
+gh api repos/eye1/pivan/releases/latest
 ```
 
-No release note required:
+Verify latest points to `v$VERSION`, the remote tag resolves to `RELEASE_SHA`, the uploaded asset is the expected PKG, and its digest equals the verified local SHA-256. If no remote digest is exposed, download that asset into task scratch and compare hashes. Stop and record partial state on failure; never blindly repeat tag/release creation, overwrite an asset, or rebuild it during upload recovery.
 
-```text
-Release notes: not required — renamed a private helper and updated tests only; no operator-facing or repo-operation behavior changed.
-```
+Finish with the release URL, checksum, signing status and task evidence. Clean task worktrees according to normal policy. **Do not open the installer or alter the running application.**
+
+</details>
