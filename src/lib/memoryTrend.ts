@@ -1,5 +1,5 @@
 export const MEMORY_TREND_CONSTANTS = {
-  pollMs: 5_000,
+  pollMs: 60_000,
   footprintCacheMs: 30_000,
   historyWindowMs: 6 * 60_000,
   maxSamples: 12,
@@ -85,7 +85,7 @@ export function recordMemoryObservation(
   const previousSamples = state.metric === "footprint" ? state.samples : [];
   const previous = previousSamples[previousSamples.length - 1];
 
-  // Five-second UI polls see the same backend sample for roughly 30 seconds.
+  // Observations may reuse a backend sample during its cache lifetime.
   // Collection time, rather than value, distinguishes a fresh plateau sample
   // from a repeated cache hit while still allowing equal fresh values.
   if (

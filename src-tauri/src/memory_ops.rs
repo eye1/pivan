@@ -4,8 +4,8 @@ use std::process::{Command, Output, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-const PRIMARY_FOOTPRINT_TIMEOUT: Duration = Duration::from_millis(2_500);
-const DIAGNOSTIC_FOOTPRINT_TIMEOUT: Duration = Duration::from_millis(2_500);
+const PRIMARY_FOOTPRINT_TIMEOUT: Duration = Duration::from_millis(7_500);
+const DIAGNOSTIC_FOOTPRINT_TIMEOUT: Duration = Duration::from_millis(7_500);
 const FOOTPRINT_CACHE_TTL: Duration = Duration::from_secs(30);
 const FOOTPRINT_FAILURE_CACHE_TTL: Duration = Duration::from_secs(5);
 
@@ -955,6 +955,12 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_footprint_scopes_allow_seven_and_a_half_seconds() {
+        assert_eq!(PRIMARY_FOOTPRINT_TIMEOUT, Duration::from_millis(7_500));
+        assert_eq!(DIAGNOSTIC_FOOTPRINT_TIMEOUT, Duration::from_millis(7_500));
+    }
 
     #[test]
     fn failed_footprint_cache_retries_after_five_seconds_not_thirty() {
