@@ -239,6 +239,7 @@ See [INDEX.md](INDEX.md) for task-level status.
 """
     (epic_dir / "epic.md").write_text(epic_md, encoding="utf-8")
     (epic_dir / "INDEX.md").write_text(index_md, encoding="utf-8")
+    (epic_dir / "notes.md").touch(exist_ok=False)
     if repos is not None:
         (epic_dir / "repos.md").write_text(repos if repos.endswith("\n") else repos + "\n", encoding="utf-8")
 
@@ -298,6 +299,9 @@ def validate_created_artifacts(epic_dir: Path, kind: str, repos_expected: bool) 
     epic_text = (epic_dir / "epic.md").read_text(encoding="utf-8")
     if f"**Status:** {section_status(kind)}" not in epic_text:
         raise EpicError("generated epic.md has the wrong canonical status")
+    notes = epic_dir / "notes.md"
+    if notes.is_symlink() or not notes.is_file() or notes.read_bytes() != b"":
+        raise EpicError("generated notes.md must be an empty regular file")
     if repos_expected != (epic_dir / "repos.md").is_file():
         raise EpicError("generated repos.md presence does not match input")
     readme = README.read_text(encoding="utf-8")

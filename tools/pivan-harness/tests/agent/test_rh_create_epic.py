@@ -153,6 +153,8 @@ class TestCreateEpic(unittest.TestCase):
             self.assertEqual(payload["kind"], "initiative")
             epic = ws / "epics" / "E0001-new-epic"
             self.assertTrue((epic / "epic.md").is_file())
+            self.assertEqual((epic / "notes.md").read_bytes(), b"")
+            self.assertEqual(git(ws, "show", "origin/main:epics/E0001-new-epic/notes.md").stdout, "")
             self.assertEqual(
                 (epic / "INDEX.md").read_text(encoding="utf-8").splitlines()[-2:],
                 ["| # | Slug | Progress | Status |", "|---|---|---|---|"],
@@ -172,6 +174,8 @@ class TestCreateEpic(unittest.TestCase):
             epic = ws / "epics" / "E0001-ongoing-work"
             self.assertIn("**Status:** 🔵 Active — ongoing", (epic / "epic.md").read_text(encoding="utf-8"))
             self.assertTrue((epic / "repos.md").is_file())
+            self.assertEqual((epic / "notes.md").read_bytes(), b"")
+            self.assertEqual(git(ws, "show", "origin/main:epics/E0001-ongoing-work/notes.md").stdout, "")
             self.assertIn("| [E0001-ongoing-work](epics/E0001-ongoing-work/INDEX.md) | 0 done |", (ws / "README.md").read_text(encoding="utf-8"))
             self.assertIn("repos.md", git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout)
 

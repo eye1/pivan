@@ -76,6 +76,12 @@ Practical defaults:
 
 The GUI re-scans at startup, on focus, and from file-watcher events across the selected workspace, canonical repositories root, and app-owned worktrees root. The Rust file watcher is the canonical refresh source for task artifacts, open-tab cleanup, project-tree changes, git status refreshes, selected `.git` metadata changes, and pending native git sync path tracking. Checklist parsing reads status from the first `**Status:** ...` or `## Status: ...` line and progress from the first number in `**Progress:** ...`.
 
+### Epic notes
+
+Each newly created epic includes an empty shared `notes.md` beside `epic.md` and `INDEX.md`. The expanded epic's **notes.md** action opens the existing editable Markdown editor; free-form ideas need no headings or schema. Save/reopen and external refresh use the normal editor lifecycle. Legacy epics may lack notes: opening a missing file reports the normal file error without creating it or migrating the workspace. Existing workspaces require an explicitly scoped, missing-only backfill; opening/upgrading Pivan never backfills notes automatically.
+
+Epic assistants read notes only when relevant or requested and tolerate missing/empty files. Requested assistant edits still require an owning task; ideas never authorize task creation or execution. The historical personal `ideas/` notebook is unchanged. Packaged creation and scaffold prompt updates become normally available through a subsequent runtime/app update, not merely a source merge.
+
 ## App surfaces
 
 ```text

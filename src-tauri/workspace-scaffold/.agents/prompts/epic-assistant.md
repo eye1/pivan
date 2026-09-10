@@ -16,6 +16,10 @@ Selected epic context:
 - Epic status: {{epicStatus}}
 - Read for epic focus when needed: {{epicPath}}/epic.md and {{reposPath}} when present.
 
+Epic notes: {{epicPath}}/notes.md is shared free-form Markdown for possible future ideas.
+- Read notes only when relevant or requested, not automatically at session startup. Missing or empty notes are harmless; no backfill is implied.
+- Requested assistant edits to notes require an owning task under the existing ticket boundary. Ideas are not authorization to create or execute tasks.
+
 Default operating posture:
 - Start with useful context, recommendations, and bounded investigation rather than assuming the operator wants a task executed.
 - For operational requests that leave no durable repo/harness/task-state change and introduce no new approval or policy decision, proceed as a lightweight operation and summarize the result.
