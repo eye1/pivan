@@ -15,7 +15,7 @@ Usage:
 Prepare the current Pivan checkout for local validation and dev-app smoke.
 
 Default behavior:
-  - verifies Node/npm and Rust tooling
+  - verifies Python, primary-root input, Node/npm and Rust tooling
   - runs npm ci only when local node_modules or required npm binaries are missing/stale
   - checks dev-smoke helper scripts and prints the standard smoke command sequence
 
@@ -26,6 +26,11 @@ Options:
 Run this from the Pivan checkout that will run validation or dev smoke. The script only mutates
 this checkout's ignored node_modules directory; it does not create, register, move, or remove
 Git worktrees.
+
+Python: PIVAN_HARNESS_PYTHON selects an absolute executable path to managed Python 3.12.x.
+Without it, python3 in PATH must be Python 3.9 or newer (source contributor mode).
+PIVAN_PRIMARY_REPO_PATH, when supplied, must be an absolute existing Git repository root.
+Invalid selections fail before dependency preparation; this script never installs Python.
 USAGE
 }
 
@@ -57,10 +62,53 @@ need_command() {
 }
 
 info "Repo root: $ROOT_DIR"
+PYTHON=python3
+PYTHON_REQUIREMENT="python3 in PATH must be Python 3.9 or newer; select a supported contributor environment"
+if [ "${PIVAN_HARNESS_PYTHON+x}" = x ]; then
+  PYTHON=$PIVAN_HARNESS_PYTHON
+  PYTHON_REQUIREMENT="PIVAN_HARNESS_PYTHON must select usable Python 3.12.x; repair Install Pivan.pkg or correct the explicit executable path: $PYTHON"
+  case "$PYTHON" in
+    /*) ;;
+    *) fail "$PYTHON_REQUIREMENT (absolute executable path required)" ;;
+  esac
+  [ -f "$PYTHON" ] && [ -x "$PYTHON" ] || fail "$PYTHON_REQUIREMENT"
+else
+  command -v "$PYTHON" >/dev/null 2>&1 || fail "$PYTHON_REQUIREMENT"
+fi
+if ! PYTHON_VERSION=$("$PYTHON" -B -c 'import sys; print(".".join(map(str, sys.version_info[:3]))); sys.exit(sys.version_info < (3, 9))' 2>/dev/null); then
+  fail "$PYTHON_REQUIREMENT (reported version: ${PYTHON_VERSION:-unavailable})"
+fi
+if [ "${PIVAN_HARNESS_PYTHON+x}" = x ]; then
+  case "$PYTHON_VERSION" in
+    3.12.*) ;;
+    *) fail "$PYTHON_REQUIREMENT (reported version: $PYTHON_VERSION)" ;;
+  esac
+fi
+info "Python: $PYTHON ($PYTHON_VERSION)"
+
 PRIMARY_REPO=${PIVAN_PRIMARY_REPO_PATH:-}
-if [ -z "$PRIMARY_REPO" ]; then
+if [ "${PIVAN_PRIMARY_REPO_PATH+x}" = x ]; then
+  PRIMARY_REQUIREMENT="PIVAN_PRIMARY_REPO_PATH must be an absolute existing Git repository root, not a repo name or subdirectory: $PRIMARY_REPO"
+  case "$PRIMARY_REPO" in
+    /*) ;;
+    *) fail "$PRIMARY_REQUIREMENT" ;;
+  esac
+  [ -d "$PRIMARY_REPO" ] || fail "$PRIMARY_REQUIREMENT"
+  PRIMARY_REPO=$(cd "$PRIMARY_REPO" && pwd -P) || fail "$PRIMARY_REQUIREMENT"
+  need_command git
+  # Do not let inherited Git routing turn a non-repository path into a valid root.
+  if ! GIT_ROOT=$(unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR; git -C "$PRIMARY_REPO" rev-parse --show-toplevel 2>/dev/null); then
+    fail "$PRIMARY_REQUIREMENT"
+  fi
+  GIT_ROOT=$(cd "$GIT_ROOT" && pwd -P) || fail "$PRIMARY_REQUIREMENT"
+  [ "$PRIMARY_REPO" = "$GIT_ROOT" ] || fail "$PRIMARY_REQUIREMENT"
+else
   REPOSITORY_PATH_RESOLVER="$ROOT_DIR/tools/pivan-harness/runtime/repository_paths.py"
-  PRIMARY_REPO=$(python3 "$REPOSITORY_PATH_RESOLVER" resolve --repo pivan)
+  PRIMARY_REPO=$("$PYTHON" -B "$REPOSITORY_PATH_RESOLVER" resolve --repo pivan) || fail "could not resolve the primary repository with $PYTHON"
+  # Contributors may have no canonical primary clone; retain that supported case.
+  if [ -d "$PRIMARY_REPO" ]; then
+    PRIMARY_REPO=$(cd "$PRIMARY_REPO" && pwd -P)
+  fi
 fi
 if [ -n "$PRIMARY_REPO" ]; then
   if [ "$ROOT_DIR" = "$PRIMARY_REPO" ]; then
