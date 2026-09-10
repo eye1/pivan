@@ -3,6 +3,9 @@ import sys
 from pathlib import Path
 import tempfile
 import subprocess
+import importlib.util
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
@@ -350,6 +353,75 @@ def test_valid_body_text_not_orphaned():
     """Text in What's left and Phases is section body, not orphaned."""
     exit_code, stdout, stderr = _verify(VALID)
     assert exit_code == 0, f"stderr: {stderr}"
+
+
+@pytest.mark.parametrize("kind", ["directory", "missing", "invalid-utf8"])
+def test_cli_file_errors_are_actionable_and_read_only(tmp_path, kind):
+    path = tmp_path / "task with spaces" / "checklist.md"
+    path.parent.mkdir()
+    path.write_text(VALID, encoding="utf-8")
+    original = path.read_bytes()
+    target = path
+    if kind == "directory":
+        target = path.parent
+    elif kind == "missing":
+        target = path.parent / "absent.md"
+    else:
+        path.write_bytes(b"\xff\xfe")
+        original = path.read_bytes()
+    result = subprocess.run([sys.executable, str(VERIFY_SCRIPT), "verify", str(target)],
+                            capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert str(target) in result.stderr
+    assert "checklist" in result.stderr.lower()
+    if kind == "directory":
+        assert str(path) in result.stderr
+    if kind == "invalid-utf8":
+        assert "UTF-8" in result.stderr
+    assert path.read_bytes() == original
+    assert list(path.parent.iterdir()) == [path]
+
+
+def load_verifier():
+    spec = importlib.util.spec_from_file_location("rh_checklist", VERIFY_SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_cli_unreadable_file_diagnostic_is_deterministic(tmp_path, monkeypatch, capsys):
+    # Inject at the file-read boundary: chmod tests are unreliable as root/on ACL filesystems.
+    path = tmp_path / "checklist.md"
+    path.write_text(VALID, encoding="utf-8")
+    module = load_verifier()
+    monkeypatch.setattr(sys, "argv", [str(VERIFY_SCRIPT), "verify", str(path)])
+
+    def denied(*args, **kwargs):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(Path, "read_text", denied)
+    with pytest.raises(SystemExit) as exc:
+        module.main()
+    assert exc.value.code == 1
+    error = capsys.readouterr().err
+    assert str(path) in error
+    assert "Permission denied" in error
+    assert "Traceback" not in error
+
+
+def test_cli_does_not_suppress_internal_verifier_bugs(tmp_path, monkeypatch):
+    path = tmp_path / "checklist.md"
+    path.write_text(VALID, encoding="utf-8")
+    module = load_verifier()
+    monkeypatch.setattr(sys, "argv", [str(VERIFY_SCRIPT), "verify", str(path)])
+
+    def broken(*args):
+        raise RuntimeError("internal verifier bug")
+
+    monkeypatch.setattr(module, "verify", broken)
+    with pytest.raises(RuntimeError, match="internal verifier bug"):
+        module.main()
 
 
 def test_usage_without_args():

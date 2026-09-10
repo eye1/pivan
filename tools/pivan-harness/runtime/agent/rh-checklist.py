@@ -69,7 +69,7 @@ def is_valid_created_at(value: str) -> bool:
 def verify(path: Path) -> list[str]:
     """Return list of violation strings. Empty list = valid."""
     violations = []
-    content = path.read_text()
+    content = path.read_text(encoding="utf-8")
     lines = content.splitlines()
 
     # R1: H1 — must have "# Task TNNNN" or "# Checklist" heading
@@ -337,11 +337,24 @@ def main():
         sys.exit(1)
 
     path = Path(sys.argv[2])
-    if not path.exists():
-        print(f"File not found: {path}", file=sys.stderr)
+    try:
+        if path.is_dir():
+            print(f"Expected a checklist file, not a directory: {path}. "
+                  f"Pass {path / 'checklist.md'} explicitly.", file=sys.stderr)
+            sys.exit(1)
+        if not path.is_file():
+            print(f"Checklist file not found or not a regular file: {path}. "
+                  "Pass an existing readable checklist.md file.", file=sys.stderr)
+            sys.exit(1)
+        violations = verify(path)
+    except UnicodeDecodeError:
+        print(f"Cannot decode checklist file as UTF-8: {path}. "
+              "Save the file as UTF-8 and retry.", file=sys.stderr)
         sys.exit(1)
-
-    violations = verify(path)
+    except OSError as exc:
+        print(f"Cannot read checklist file: {path}: {exc.strerror or type(exc).__name__}. "
+              "Check the file path and read permissions.", file=sys.stderr)
+        sys.exit(1)
     if violations:
         for v in violations:
             print(v, file=sys.stderr)
