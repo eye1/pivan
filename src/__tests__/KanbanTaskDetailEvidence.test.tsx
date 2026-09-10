@@ -1,30 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
-import { KanbanTaskBacklink } from "../components/kanban/KanbanTaskBacklink";
 import { deriveKanbanCards } from "../lib/kanbanBoard";
-import { readWorkspaceFile } from "../services/workspace";
 import type { KanbanRemoteCiRequest } from "../types";
 import { renderWithProviders } from "./test-utils";
 import {
-  createTestStore,
   makeCiMonitorRecord,
   makeKanbanMetadata,
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
 } from "./factories";
 
-vi.mock("../services/workspace", () => ({
-  readWorkspaceFile: vi.fn(async (path: string) => `disk:${path}`),
-}));
 vi.mock("../services/git", () => ({ listAllGitChanges: vi.fn(async () => []) }));
 
-const taskPath = "/ws/epics/E0005/T0894-details";
+const taskPath = "/ws/epics/E0005/T0914-details";
 const request: KanbanRemoteCiRequest = {
   requestId: "base-1",
   epicId: "E0005",
   epicPath: "/ws/epics/E0005",
-  taskId: "T0894",
+  taskId: "T0914",
   taskPath,
   repository: { label: "app", owner: "owner", name: "app" },
   kind: "base",
@@ -51,28 +45,43 @@ const request: KanbanRemoteCiRequest = {
 
 beforeEach(() => vi.clearAllMocks());
 
+function cardFor(kanban: ReturnType<typeof makeKanbanMetadata> | null) {
+  const task = makeTaskSummary({ id: "T0914", path: taskPath, kanban });
+  return deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+}
+
+function expectNoEmptyGroups(section: HTMLElement) {
+  expect(within(section).queryByRole("group", { name: "CI monitor" })).toBeNull();
+  expect(within(section).queryByText("CI monitor")).toBeNull();
+  expect(section).not.toHaveTextContent("No monitor result yet");
+  expect(within(section).queryByRole("heading", { name: "Active remote CI requests" })).toBeNull();
+  expect(section).not.toHaveTextContent("No active remote CI requests");
+}
+
 describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode) => {
-  it("keeps absent evidence truthful", () => {
-    const task = makeTaskSummary({ path: taskPath, kanban: null });
-    const workspace = makePivanWorkspaceWithTasks([task]);
+  it.each([
+    ["missing metadata", null, "No task-linked remote CI hygiene registered."],
+    ["unregistered", makeKanbanMetadata(), "No task-linked remote CI hygiene registered."],
+    [
+      "empty records",
+      makeKanbanMetadata({ remoteCi: { activeRequests: [], runHistory: [] } }),
+      "No remote CI runs recorded.",
+    ],
+  ] as const)("keeps %s truthful without empty monitor/request groups", (_, metadata, message) => {
     renderWithProviders(
-      <KanbanTaskDetailContent
-        card={deriveKanbanCards(workspace.epics)[0]}
-        mode={mode}
-        onOpenArtifact={vi.fn()}
-      />,
+      <KanbanTaskDetailContent card={cardFor(metadata)} mode={mode} onOpenArtifact={vi.fn()} />,
     );
     const section = screen.getByRole("region", { name: "PR/CI section" });
     expect(section).toHaveTextContent("No repository PR/CI metadata recorded.");
-    expect(section).toHaveTextContent("No monitor result yet");
-    expect(section).toHaveTextContent("No task-linked remote CI hygiene registered.");
+    expect(section).toHaveTextContent(message);
+    expectNoEmptyGroups(section);
+    expect(within(section).queryByRole("list", { name: "Active remote CI requests" })).toBeNull();
     expect(within(section).queryByRole("link")).toBeNull();
   });
-  it("keeps one entry per PR and distinct monitor/request/history facts with repair ownership", () => {
-    const task = makeTaskSummary({
-      id: "T0894",
-      path: taskPath,
-      kanban: makeKanbanMetadata({
+
+  it("preserves PR values and task-file navigation without rendering stored backlinks", () => {
+    const card = cardFor(
+      makeKanbanMetadata({
         repositories: [
           {
             name: "app",
@@ -85,14 +94,14 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
                 url: "https://github.com/owner/app/pull/30",
                 state: "MERGED",
                 ci: "pending",
-                taskLink: null,
+                taskLink: `${taskPath}/checklist.md`,
               },
               {
                 number: 32,
                 url: "https://github.com/owner/app/pull/32",
-                state: "MERGED",
+                state: "OPEN",
                 ci: "passed",
-                taskLink: null,
+                taskLink: "https://example.com/task-backlink",
               },
             ],
           },
@@ -101,165 +110,207 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
             baseBranch: "main",
             featureBranch: null,
             deployTarget: null,
-            pullRequests: [{ number: 30, url: null, state: null, ci: "none", taskLink: null }],
+            pullRequests: [
+              { number: 30, url: null, state: null, ci: "none", taskLink: "checklist.md" },
+            ],
           },
         ],
-        remoteCi: {
-          activeRequests: [request, { ...request, requestId: "pending", state: "pending" }],
-          runHistory: Array.from({ length: 7 }, (_, i) => ({
-            runId: i + 1,
-            attempt: 1,
-            runUrl: `https://github.com/owner/app/actions/runs/${i + 1}`,
-            repository: request.repository,
-            workflow: request.workflow,
-            branch: "main",
-            headSha: request.requiredSha,
-            status: "completed",
-            conclusion: "failure",
-            observedAt: `2026-09-09T08:0${i}:00Z`,
-            requestIds: [request.requestId],
-            epicId: "E0005",
-            taskId: "T0894",
-            checks: [],
-          })),
-        },
       }),
-    });
-    const workspace = makePivanWorkspaceWithTasks([task]);
-    const repair = vi.fn();
-    renderWithProviders(
-      <KanbanTaskDetailContent
-        card={deriveKanbanCards(workspace.epics)[0]}
-        mode={mode}
-        onOpenArtifact={vi.fn()}
-        onRemoteCiRepair={mode === "kanban" ? repair : undefined}
-        ciMonitorRecord={makeCiMonitorRecord({
-          state: "passed",
-          summary: "Monitor passed",
-          checkedAt: "2026-09-09T08:02:00Z",
-          error: "Recorded diagnostic",
-          failingChecks: [
-            {
-              name: "Recorded failed check",
-              status: "completed",
-              conclusion: "failure",
-              detailsUrl: "https://github.com/owner/app/runs/99",
-            },
-          ],
-        })}
-      />,
-      {
-        store: createTestStore({
-          workspace: { ...createTestStore().getState().workspace, summary: workspace },
-        }),
-      },
     );
+    const open = vi.fn();
+    renderWithProviders(<KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={open} />);
     const section = screen.getByRole("region", { name: "PR/CI section" });
-    const prs = within(section).getByLabelText("Repository PR and CI evidence");
+    const prs = within(section).getByRole("list", { name: "Repository PR and CI evidence" });
     expect(within(prs).getAllByRole("listitem")).toHaveLength(3);
     expect(prs).toHaveTextContent("app · #30:");
     expect(prs).toHaveTextContent("review MERGED · CI pending");
-    expect(prs).toHaveTextContent("review MERGED · CI passed");
+    expect(prs).toHaveTextContent("review OPEN · CI passed");
     expect(prs).toHaveTextContent("other · #30: #30 · review Not recorded · CI none");
-    expect(
-      within(section).getAllByRole("link", { name: "https://github.com/owner/app/pull/30" }),
-    ).toHaveLength(1);
-    expect(within(section).getByRole("group", { name: "CI monitor" })).toHaveTextContent(
-      "Monitor passed · checked 2026-09-09T08:02:00Z · Recorded diagnostic",
-    );
-    expect(within(section).getByRole("link", { name: "Recorded failed check" })).toHaveAttribute(
-      "href",
-      "https://github.com/owner/app/runs/99",
-    );
-    const active = within(section).getByLabelText("Active remote CI requests");
-    expect(active).toHaveTextContent("hosted checks failed");
-    expect(active).toHaveTextContent("hosted checks pending");
-    expect(active).toHaveTextContent("Base build failed");
-    expect(active).toHaveTextContent("refs/heads/main@abcdef123456");
-    expect(within(active).getAllByRole("link", { name: "Open run" })[0]).toHaveAttribute(
-      "href",
-      request.lastObservation!.runUrl,
-    );
-    const history = within(section).getByLabelText("Remote CI run history");
-    expect(within(history).getAllByRole("listitem")).toHaveLength(5);
-    expect(within(history).queryByRole("link", { name: "Run 2" })).toBeNull();
-    expect(within(history).getByRole("link", { name: "Run 7" })).toHaveAttribute(
-      "href",
-      request.lastObservation!.runUrl,
-    );
-    if (mode === "kanban") {
-      fireEvent.click(within(section).getByRole("button", { name: "Repair remote CI" }));
-      expect(repair).toHaveBeenCalledExactlyOnceWith(task, request);
-    } else expect(within(section).queryByRole("button", { name: "Repair remote CI" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Checklist" })).toBeEnabled();
+    expect(section).not.toHaveTextContent("task link");
+    expect(section).not.toHaveTextContent("checklist.md");
+    expect(section).not.toHaveTextContent(taskPath);
+    expect(section).not.toHaveTextContent("https://example.com/task-backlink");
+    expect(within(prs).getAllByRole("link")).toHaveLength(2);
+    for (const link of within(prs).getAllByRole("link")) {
+      expect(link).toHaveAttribute("href", link.textContent);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+    expectNoEmptyGroups(section);
+    for (const label of ["Checklist", "Plan", "Trace", "kanban.json"]) {
+      const button = screen.getByRole("button", { name: label });
+      expect(button).toBeEnabled();
+      fireEvent.click(button);
+      expect(open).toHaveBeenLastCalledWith(
+        card.task,
+        label === "kanban.json" ? label : `${label.toLowerCase()}.md`,
+      );
+    }
+    expect(screen.getByRole("heading", { name: "Task brief" })).toBeDefined();
     expect(screen.getByRole("heading", { name: "Operator next step" })).toBeDefined();
   });
-});
 
-describe("recorded task backlinks", () => {
-  it.each([
-    [
-      "/ws/epics/E0008/T0049-other task/checklist.md",
-      "/ws/epics/E0008/T0049-other task/checklist.md",
-    ],
-    ["../T0002-other/checklist.md", "/ws/epics/E0005/T0002-other/checklist.md"],
-    ["checklist.md", `${taskPath}/checklist.md`],
-    ["epics/E0008/T0049-other/checklist.md", "/ws/epics/E0008/T0049-other/checklist.md"],
-    [
-      "file:///ws/epics/E0008/T0049-other%20task/checklist.md",
-      "/ws/epics/E0008/T0049-other task/checklist.md",
-    ],
-  ])("opens the actual target for %s", async (href, path) => {
-    const { store } = renderWithProviders(<KanbanTaskBacklink taskPath={taskPath} href={href} />, {
-      store: createTestStore({
-        workspace: {
-          ...createTestStore().getState().workspace,
-          summary: makePivanWorkspaceWithTasks([]),
-        },
-      }),
-    });
-    fireEvent.click(screen.getByRole("link"));
-    await waitFor(() => expect(readWorkspaceFile).toHaveBeenCalledWith(path));
-    await waitFor(() =>
-      expect(Object.values(store.getState().tabs.byId)).toEqual([
-        expect.objectContaining({ path, isReadOnly: true }),
-      ]),
-    );
-  });
-
-  it.each(["—", "", "#section", "javascript:alert(1)", "data:text/plain,unsafe", "file://%"])(
-    "does not fabricate navigation for %s",
-    (href) => {
-      renderWithProviders(<KanbanTaskBacklink taskPath={taskPath} href={href} />);
-      expect(screen.queryByRole("link")).toBeNull();
-      expect(readWorkspaceFile).not.toHaveBeenCalled();
+  it.each(["passed", "failed", "unavailable"] as const)(
+    "retains an existing %s monitor and its diagnostics",
+    (state) => {
+      renderWithProviders(
+        <KanbanTaskDetailContent
+          card={cardFor(makeKanbanMetadata())}
+          mode={mode}
+          onOpenArtifact={vi.fn()}
+          ciMonitorRecord={makeCiMonitorRecord({
+            state,
+            summary: `Monitor ${state}`,
+            checkedAt: "2026-09-09T08:02:00Z",
+            error: "Recorded diagnostic",
+            failingChecks: [
+              {
+                name: "Recorded failed check",
+                status: "completed",
+                conclusion: "failure",
+                detailsUrl: "https://github.com/owner/app/runs/99",
+              },
+              {
+                name: "Check without URL",
+                status: "completed",
+                conclusion: "failure",
+                detailsUrl: null,
+              },
+            ],
+          })}
+        />,
+      );
+      const group = screen.getByRole("group", { name: "CI monitor" });
+      expect(group).toHaveTextContent(
+        `Monitor ${state} · checked 2026-09-09T08:02:00Z · Recorded diagnostic`,
+      );
+      const link = within(group).getByRole("link", { name: "Recorded failed check" });
+      expect(link).toHaveAttribute("href", "https://github.com/owner/app/runs/99");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(group).toHaveTextContent("Check without URL — failure");
     },
   );
 
-  it("leaves workspace-relative evidence unavailable without a selected workspace", () => {
+  describe.each([true, false])("repair callback supplied: %s", (hasRepair) => {
+    it.each([
+      ["pending", "hosted checks pending"],
+      ["merge-pending", "runner merge pending"],
+      ["failed", "hosted checks failed"],
+      ["unavailable", "remote runner unavailable"],
+    ] as const)("retains compact %s evidence and existing repair eligibility", (state, label) => {
+      const activeRequest = { ...request, state };
+      const card = cardFor(
+        makeKanbanMetadata({ remoteCi: { activeRequests: [activeRequest], runHistory: [] } }),
+      );
+      const repair = vi.fn();
+      renderWithProviders(
+        <KanbanTaskDetailContent
+          card={card}
+          mode={mode}
+          onOpenArtifact={vi.fn()}
+          onRemoteCiRepair={hasRepair ? repair : undefined}
+        />,
+      );
+      const section = screen.getByRole("region", { name: "PR/CI section" });
+      expectNoEmptyGroups(section);
+      const active = within(section).getByRole("list", { name: "Active remote CI requests" });
+      expect(active).toHaveTextContent("base · owner/app · CI");
+      expect(active).toHaveTextContent(label);
+      expect(active).toHaveTextContent("refs/heads/main@abcdef123456");
+      expect(active).toHaveTextContent(
+        state === "merge-pending"
+          ? "Pivan runtime owns the delayed ordinary checked merge/finalization tail"
+          : "Base build failed",
+      );
+      expect(within(active).getByRole("link", { name: "Open run" })).toHaveAttribute(
+        "href",
+        request.lastObservation!.runUrl,
+      );
+      const button = within(active).queryByRole("button", { name: "Repair remote CI" });
+      if (hasRepair && (state === "failed" || state === "unavailable")) {
+        expect(button).toBeEnabled();
+        fireEvent.click(button!);
+        expect(repair).toHaveBeenCalledExactlyOnceWith(card.task, activeRequest);
+      } else expect(button).toBeNull();
+    });
+  });
+
+  it("retains pending requests without observations or run URLs", () => {
     renderWithProviders(
-      <KanbanTaskBacklink taskPath={taskPath} href="epics/E0008/T0049/checklist.md" />,
+      <KanbanTaskDetailContent
+        card={cardFor(
+          makeKanbanMetadata({
+            remoteCi: {
+              activeRequests: [
+                { ...request, state: "pending", lastObservation: null },
+                { ...request, requestId: "merge", state: "merge-pending", lastObservation: null },
+              ],
+              runHistory: [],
+            },
+          }),
+        )}
+        mode={mode}
+        onOpenArtifact={vi.fn()}
+      />,
     );
-    expect(screen.queryByRole("link")).toBeNull();
+    const active = screen.getByRole("list", { name: "Active remote CI requests" });
+    expect(within(active).getAllByRole("listitem")).toHaveLength(2);
+    expect(active).toHaveTextContent("hosted checks pending");
+    expect(active).toHaveTextContent("runner merge pending");
+    expect(within(active).queryByRole("link")).toBeNull();
   });
 
-  it("preserves external URLs without routing them as files", () => {
-    renderWithProviders(<KanbanTaskBacklink taskPath={taskPath} href="https://example.com/task" />);
-    expect(screen.getByRole("link")).toHaveAttribute("href", "https://example.com/task");
-    expect(screen.getByRole("link")).toHaveAttribute("target", "_blank");
-    expect(readWorkspaceFile).not.toHaveBeenCalled();
-  });
-
-  it("retains the existing missing-file error and opens no fallback", async () => {
-    vi.mocked(readWorkspaceFile).mockRejectedValueOnce(new Error("File not found"));
-    const { store } = renderWithProviders(
-      <KanbanTaskBacklink taskPath={taskPath} href="/ws/missing/checklist.md" />,
+  it("preserves the last five history rows in order, including exact duplicate runs", () => {
+    const run = {
+      runId: 7,
+      attempt: 1,
+      runUrl: request.lastObservation!.runUrl,
+      repository: request.repository,
+      workflow: request.workflow,
+      branch: "main",
+      headSha: request.requiredSha,
+      status: "completed",
+      conclusion: "success",
+      observedAt: "2026-09-09T08:07:00Z",
+      requestIds: [request.requestId],
+      epicId: "E0005",
+      taskId: "T0914",
+      checks: [],
+    };
+    renderWithProviders(
+      <KanbanTaskDetailContent
+        card={cardFor(
+          makeKanbanMetadata({
+            remoteCi: {
+              activeRequests: [],
+              runHistory: [
+                { ...run, runId: 1 },
+                { ...run, runId: 2 },
+                { ...run, runId: 3 },
+                { ...run, runId: 4 },
+                { ...run, runId: 5 },
+                run,
+                run,
+              ],
+            },
+          }),
+        )}
+        mode={mode}
+        onOpenArtifact={vi.fn()}
+      />,
     );
-    fireEvent.click(screen.getByRole("link"));
-    await waitFor(() =>
-      expect(store.getState().uiPrefs.workspaceError).toContain("File not found"),
-    );
-    expect(Object.values(store.getState().tabs.byId)).toEqual([]);
-    expect(readWorkspaceFile).toHaveBeenCalledExactlyOnceWith("/ws/missing/checklist.md");
+    const history = screen.getByRole("list", { name: "Remote CI run history" });
+    expect(within(history).getAllByRole("listitem")).toHaveLength(5);
+    expect(
+      within(history)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Run 3", "Run 4", "Run 5", "Run 7", "Run 7"]);
+    for (const link of within(history).getAllByRole("link", { name: "Run 7" })) {
+      expect(link).toHaveAttribute("href", run.runUrl);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noreferrer");
+    }
+    expect(history).toHaveTextContent("success · main@abcdef123456");
   });
 });

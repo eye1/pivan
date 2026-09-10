@@ -13,7 +13,6 @@ import {
 } from "../../lib/kanbanScheduler";
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
 import { CardSignalBadges } from "./KanbanCardView";
-import { KanbanTaskBacklink } from "./KanbanTaskBacklink";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
 
 type KanbanTaskDetailContentMode = "kanban" | "cockpit";
@@ -66,10 +65,8 @@ function remoteCiRequestDetail(request: KanbanRemoteCiRequest) {
 
 function PullRequestEvidenceList({
   repositoryRecords,
-  taskPath,
 }: {
   repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
-  taskPath: string;
 }) {
   return (
     <ul
@@ -97,7 +94,6 @@ function PullRequestEvidenceList({
             )}
             <span className="kanban-branch-muted">
               {` · review ${pr.stateLabel} · CI ${pr.ciLabel}`}
-              <KanbanTaskBacklink taskPath={taskPath} href={pr.taskLinkLabel} />
             </span>
           </li>
         )),
@@ -243,16 +239,13 @@ export function KanbanTaskDetailContent({
       <section className="kanban-detail-section kanban-pr-ci-section" aria-label="PR/CI section">
         <h3>PR/CI</h3>
         {hasRecordedPullRequests ? (
-          <PullRequestEvidenceList
-            repositoryRecords={branchPr.repositoryRecords}
-            taskPath={task.path}
-          />
+          <PullRequestEvidenceList repositoryRecords={branchPr.repositoryRecords} />
         ) : (
           <p className="kanban-branch-muted">No repository PR/CI metadata recorded.</p>
         )}
-        <div role="group" aria-label="CI monitor">
-          <h4>CI monitor</h4>
-          {ciMonitorRecord ? (
+        {ciMonitorRecord ? (
+          <div role="group" aria-label="CI monitor">
+            <h4>CI monitor</h4>
             <p
               className={
                 ciMonitorRecord.state === "failed" ? "kanban-error-text" : "kanban-branch-muted"
@@ -261,27 +254,24 @@ export function KanbanTaskDetailContent({
               {ciMonitorRecord.summary} · checked {ciMonitorRecord.checkedAt}
               {ciMonitorRecord.error ? ` · ${ciMonitorRecord.error}` : ""}
             </p>
-          ) : (
-            <p className="kanban-branch-muted">No monitor result yet</p>
-          )}
-          {ciMonitorRecord?.failingChecks.length ? (
-            <ul className="kanban-detail-list warning" aria-label="Failing CI checks">
-              {ciMonitorRecord.failingChecks.map((check) => (
-                <li key={`${check.name}:${check.detailsUrl ?? "no-url"}`}>
-                  {check.detailsUrl ? (
-                    <a href={check.detailsUrl} target="_blank" rel="noopener noreferrer">
-                      {check.name}
-                    </a>
-                  ) : (
-                    check.name
-                  )}
-                  {check.conclusion ? ` — ${check.conclusion}` : ""}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-        <h4>Active remote CI requests</h4>
+            {ciMonitorRecord.failingChecks.length ? (
+              <ul className="kanban-detail-list warning" aria-label="Failing CI checks">
+                {ciMonitorRecord.failingChecks.map((check) => (
+                  <li key={`${check.name}:${check.detailsUrl ?? "no-url"}`}>
+                    {check.detailsUrl ? (
+                      <a href={check.detailsUrl} target="_blank" rel="noopener noreferrer">
+                        {check.name}
+                      </a>
+                    ) : (
+                      check.name
+                    )}
+                    {check.conclusion ? ` — ${check.conclusion}` : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
         {metadata?.remoteCi ? (
           <div className="kanban-detail-stack">
             {metadata.remoteCi.activeRequests.length ? (
@@ -320,9 +310,7 @@ export function KanbanTaskDetailContent({
                   );
                 })}
               </ul>
-            ) : (
-              <p className="kanban-branch-muted">No active remote CI requests.</p>
-            )}
+            ) : null}
             <h4>Remote CI run history</h4>
             {metadata.remoteCi.runHistory.length ? (
               <ul className="kanban-detail-list compact" aria-label="Remote CI run history">

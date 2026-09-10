@@ -996,8 +996,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(detail).queryByText("Attempt")).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
     expect(screen.queryByLabelText("Kanban transition form")).toBeNull();
-    const backlink = within(evidenceSection).getByRole("link", { name: /epics\/E0007\/T0347/ });
-    fireEvent.click(backlink);
+    expect(within(evidenceSection).queryByRole("link", { name: /epics\/E0007\/T0347/ })).toBeNull();
+    expect(evidenceSection).not.toHaveTextContent("task link");
+    fireEvent.click(within(detail).getByRole("button", { name: "Checklist" }));
     await waitFor(() =>
       expect(readWorkspaceFileMock).toHaveBeenCalledWith(`${task.path}/checklist.md`),
     );
