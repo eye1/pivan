@@ -275,6 +275,31 @@ class TestTaskFinalize(unittest.TestCase):
                     self.assertEqual(kanban["currentLane"], "Done")
                     validate_mod.validate(kanban)
 
+    def test_scenario_list_finalization_preserves_close_gates(self):
+        evidence = (
+            "PR #12 merged; local CI/build validation passed; Release notes: fragment added. "
+            "Final smoke passed: isolated Tauri normal/narrow/wrapped/error and adjacent About; "
+            "five screenshots inspected and committed."
+        )
+        for authorized, suffix, phase_box, expected in [
+            (True, "", "x", "finalized"),
+            (False, "", "x", "needs-operator"),
+            (True, " Final smoke failed.", "x", "failed"),
+            (True, " CI failed.", "x", "failed"),
+            (True, "", " ", "needs-operator"),
+        ]:
+            with self.subTest(authorized=authorized, suffix=suffix, phase_box=phase_box), tempfile.TemporaryDirectory() as tmp:
+                task = make_workspace(Path(tmp), evidence=evidence + suffix, phase_box=phase_box)
+                result = mod.finalize(mod.resolve_context(task), close_authorized=authorized, current_owner="tester")
+                self.assertEqual(result.outcome, expected)
+                self.assertEqual((task / ".lock").exists(), expected != "finalized")
+                self.assertEqual("## Status: ✅ Done" in (task / "checklist.md").read_text(), expected == "finalized")
+                if expected == "finalized":
+                    self.assertEqual(result.terminal_result, "close-eligible")
+                    kanban = json.loads((task / "kanban.json").read_text())
+                    self.assertEqual(kanban["currentLane"], "Done")
+                    validate_mod.validate(kanban)
+
     def test_finalization_accepts_stale_pending_pr_metadata_with_successful_history(self):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
