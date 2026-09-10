@@ -123,6 +123,15 @@ export function EpicTaskGroup({
                       >
                         🗂 INDEX.md
                       </span>
+                      <button
+                        type="button"
+                        className="task-inline-link"
+                        onClick={() => {
+                          void onOpenFile(joinPath(epic.path, "notes.md"), "project");
+                        }}
+                      >
+                        📝 notes.md
+                      </button>
                       <span
                         className="task-inline-link"
                         onClick={() => {

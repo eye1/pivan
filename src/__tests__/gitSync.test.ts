@@ -79,6 +79,32 @@ describe("gitSync path classification", () => {
     expect(classifyGitSyncPath(ROOT, ROOT).className).toBe("ignored");
   });
 
+  it("allows exactly epic-root notes, not nested or external notes", () => {
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0005-pivan/notes.md`, ROOT).className).toBe(
+      "harness",
+    );
+    for (const path of [
+      "notes.md",
+      "epics/notes.md",
+      "epics/E0005-pivan/T0908-task/notes.md",
+      "epics/E0005-pivan/content/notes.md",
+      "epics/E0005-pivan/nested/notes.md",
+      "epics/E0005-pivan/../notes.md",
+      "epics/E0005-pivan/notes.md/child",
+      "src/notes.md",
+      ".agents/prompts/notes.md",
+    ]) {
+      expect(classifyGitSyncPath(`${ROOT}/${path}`, ROOT).className).toBe("workspace");
+    }
+    for (const path of [
+      `${ROOT}/repos/pivan/notes.md`,
+      "/other/epics/E0005-pivan/notes.md",
+      `${ROOT}-other/epics/E0005-pivan/notes.md`,
+    ]) {
+      expect(classifyGitSyncPath(path, ROOT).className).toBe("ignored");
+    }
+  });
+
   it("rejects non-epic-root repos.md paths from harness classification", () => {
     expect(classifyGitSyncPath(`${ROOT}/repos.md`, ROOT).className).toBe("workspace");
     expect(

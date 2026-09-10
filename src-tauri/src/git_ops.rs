@@ -1271,7 +1271,7 @@ fn is_epic_state_path(rel: &str) -> bool {
     parts.len() == 3
         && parts[0] == "epics"
         && parts[1].starts_with('E')
-        && matches!(parts[2], "INDEX.md" | "epic.md" | "repos.md")
+        && matches!(parts[2], "INDEX.md" | "epic.md" | "repos.md" | "notes.md")
 }
 
 fn is_task_lock_path(rel: &str) -> bool {
@@ -2788,6 +2788,73 @@ mod tests {
     }
 
     #[test]
+    fn test_epic_notes_sync_scope_and_pending_gate() {
+        let notes = "epics/E0005-pivan/notes.md";
+        assert!(is_harness_path(notes));
+        let rejected = [
+            "notes.md",
+            "epics/notes.md",
+            "epics/E0005-pivan/T0908-task/notes.md",
+            "epics/E0005-pivan/content/notes.md",
+            "epics/E0005-pivan/nested/notes.md",
+            "epics/E0005-pivan/../notes.md",
+            "epics/E0005-pivan/notes.md/child",
+            "repos/pivan/notes.md",
+            "src/notes.md",
+            "/other/epics/E0005-pivan/notes.md",
+        ];
+        for path in rejected {
+            assert!(
+                !is_harness_path(path),
+                "unexpected notes eligibility: {path}"
+            );
+        }
+        let mut status = vec![format!("?? {notes}")];
+        status.extend(rejected.iter().map(|path| format!(" M {path}")));
+        assert!(eligible_status_paths_for_sync(&status, &HashSet::new()).is_empty());
+        let pending = HashSet::from([notes.to_string(), "src/notes.md".to_string()]);
+        assert_eq!(
+            eligible_status_paths_for_sync(&status, &pending),
+            vec![notes]
+        );
+        assert_eq!(harness_status_paths_for_cleanup(&status), vec![notes]);
+    }
+
+    #[test]
+    fn test_epic_notes_sync_preserves_unrelated_deliverables() {
+        let workspace = init_workspace(false);
+        let notes = "epics/E0005-pivan/notes.md";
+        fs::create_dir_all(workspace.path().join("epics/E0005-pivan")).unwrap();
+        fs::write(workspace.path().join(notes), "").unwrap();
+        fs::write(workspace.path().join("source.md"), "reviewed source\n").unwrap();
+        git_commit_all(workspace.path(), "notes fixture");
+        let _remote = attach_bare_origin(workspace.path());
+        let text = "Maybe later\n\n- **Free-form** ideas\n";
+        fs::write(workspace.path().join(notes), text).unwrap();
+        fs::write(workspace.path().join("source.md"), "unreviewed change\n").unwrap();
+        let message = sync_operational_state_paths_to_main(
+            workspace.path(),
+            workspace.path(),
+            &[notes.to_string()],
+            "harness cleanup",
+        )
+        .unwrap();
+        assert!(message.contains("Pushed 1 operational state commit"));
+        assert_eq!(
+            run_git(workspace.path(), ["show", &format!("origin/main:{notes}")]).unwrap(),
+            text
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["show", "origin/main:source.md"]).unwrap(),
+            "reviewed source\n"
+        );
+        assert!(workspace_status_lines(workspace.path())
+            .unwrap()
+            .iter()
+            .any(|line| line.ends_with("source.md")));
+    }
+
+    #[test]
     fn test_eligible_status_paths_for_sync_requires_pending_paths() {
         let status = vec![" M README.md".to_string()];
         let pending = HashSet::new();
@@ -3292,6 +3359,7 @@ mod tests {
             "README.md".to_string(),
             "epics/E0001-demo/INDEX.md".to_string(),
             "src/lib.rs".to_string(),
+            "epics/E0001-demo/notes.md".to_string(),
         ];
 
         let plan = classify_generated_conflicts(workspace.path(), &unresolved_paths).unwrap();
@@ -3300,7 +3368,10 @@ mod tests {
             plan.safe_paths,
             vec!["README.md", "epics/E0001-demo/INDEX.md"]
         );
-        assert_eq!(plan.unsafe_paths, vec!["src/lib.rs"]);
+        assert_eq!(
+            plan.unsafe_paths,
+            vec!["src/lib.rs", "epics/E0001-demo/notes.md"]
+        );
         assert!(plan.readme_conflicted);
         assert!(plan.full_epic_regen.contains("E0001-demo"));
     }
@@ -3772,6 +3843,42 @@ print(f"synced {epic} {task}")
         assert!(err.contains("unsafe or ambiguous conflicts remain"));
         assert!(err.contains("operator-notes.md"));
         assert!(!is_rebase_in_progress(workspace.path()).unwrap());
+    }
+
+    #[test]
+    fn test_epic_notes_conflict_preserves_authored_content() {
+        let workspace = init_generated_sync_workspace();
+        let notes = "epics/E0001-demo/notes.md";
+        fs::write(workspace.path().join(notes), "original idea\n").unwrap();
+        git_commit_all(workspace.path(), "notes baseline");
+        let remote = attach_bare_origin(workspace.path());
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::write(peer.join(notes), "remote idea\n").unwrap();
+        git_commit_all(&peer, "remote notes");
+        git_ok(&peer, &["push", "origin", "main"]);
+        fs::write(workspace.path().join(notes), "local idea\n").unwrap();
+        git_commit_all(workspace.path(), "local notes");
+        let local_head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+
+        let err = push_with_rebase_retry(workspace.path()).unwrap_err();
+
+        assert!(err.contains("unsafe or ambiguous conflicts remain"));
+        assert!(err.contains(notes));
+        assert!(!is_rebase_in_progress(workspace.path()).unwrap());
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            local_head
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join(notes)).unwrap(),
+            "local idea\n"
+        );
+        assert_eq!(
+            run_git(&peer, ["show", &format!("origin/main:{notes}")]).unwrap(),
+            "remote idea\n"
+        );
     }
 
     #[test]
