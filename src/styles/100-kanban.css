@@ -608,11 +608,6 @@
   font-size: 12px;
 }
 
-.kanban-task-backlink {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
 .kanban-pr-ci-evidence-list {
   border: 1px solid rgba(138, 180, 255, 0.22);
   border-radius: 10px;

@@ -6,7 +6,6 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
 import { gitSlice } from "../store/slices/gitSlice";
-import { readWorkspaceFile } from "../services/workspace";
 import {
   makeEpicSummary,
   makeKanbanGuardrail,
@@ -1032,17 +1031,14 @@ describe("KanbanBoardPane", () => {
       }),
     ).toHaveLength(1);
     expect(within(detail).queryByLabelText("Pull request CI states")).toBeNull();
-    fireEvent.click(
-      within(evidenceList).getByRole("link", {
+    expect(
+      within(evidenceList).queryByRole("link", {
         name: "/ws/epics/E0008/T0049-another task/checklist.md",
       }),
-    );
-    await waitFor(() =>
-      expect(readWorkspaceFile).toHaveBeenCalledWith(
-        "/ws/epics/E0008/T0049-another task/checklist.md",
-      ),
-    );
-    expect(onOpenArtifact).not.toHaveBeenCalled();
+    ).toBeNull();
+    expect(evidenceList).not.toHaveTextContent("task link");
+    fireEvent.click(within(detail).getByRole("button", { name: "Checklist" }));
+    expect(onOpenArtifact).toHaveBeenCalledWith(workspace.epics[0].tasks[0], "checklist.md");
   });
 
   it("renders a placeholder execution model for legacy scheduler metadata", () => {
@@ -2042,9 +2038,7 @@ describe("KanbanBoardPane", () => {
     expect(prLink.className).toContain("kanban-pr-link");
     expect(prLink.closest("section")).toHaveAttribute("aria-label", "PR/CI section");
     expect(prField.textContent).toContain(" · review clean · CI green");
-    expect(
-      within(detail).getAllByText(/epics\/E0007\/T0145-branch-pr\/checklist.md/).length,
-    ).toBeGreaterThan(0);
+    expect(within(detail).queryByText(/epics\/E0007\/T0145-branch-pr\/checklist.md/)).toBeNull();
     expect(within(detail).getByLabelText("Repository branch context")).toBeDefined();
     expect(within(detail).getAllByText("repohub-gui").length).toBeGreaterThan(0);
     expect(within(detail).getByText(/base main · feature e0007-t0145/)).toBeDefined();
