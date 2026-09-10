@@ -1,11 +1,10 @@
 import { useEffect } from "react";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type { UnknownAction } from "@reduxjs/toolkit";
-import html2canvas from "html2canvas";
+import { captureSelfScreenshot } from "../lib/captureSelfScreenshot";
 import {
   onDevBridgeCommand,
   reportDevBridgeResult,
-  writeSelfScreenshot,
   type DevBridgeCommand,
   type DevBridgeResult,
 } from "../services/devBridgeEvents";
@@ -85,22 +84,6 @@ function dispatchTestImagePaste(
   });
   target.dispatchEvent(event);
   return true;
-}
-
-async function captureSelfScreenshot(outputPath: string, selector?: string) {
-  const target = selector ? document.querySelector<HTMLElement>(selector) : document.body;
-  if (!target) {
-    throw new Error(`capture-self target not found: ${selector}`);
-  }
-  const canvas = await html2canvas(target, {
-    backgroundColor: window.getComputedStyle(document.body).backgroundColor || "#ffffff",
-    logging: false,
-    useCORS: true,
-    windowWidth: window.innerWidth,
-    windowHeight: window.innerHeight,
-  });
-  const pngDataUrl = canvas.toDataURL("image/png");
-  return writeSelfScreenshot(outputPath, pngDataUrl);
 }
 
 async function waitUntil(
