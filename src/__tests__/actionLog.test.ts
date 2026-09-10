@@ -474,7 +474,34 @@ describe("actionLog middleware", () => {
     globalThis.localStorage.removeItem("pivan.state-log");
   });
 
-  it("swallows append failures and middleware serialization failures", async () => {
+  it("contains a known serializer failure after dispatch and keeps subsequent logging usable", async () => {
+    const { store, actionLog } = await createTestStore();
+    const digest = vi.fn(() => ({ workspaceReady: true }));
+    actionLog.registerSliceLogDigest("workspace", digest);
+    // The workspace-only reducer accepts this action, but its known serializer throws.
+    const malformed = { type: "tabs/tabContentSaved", payload: null };
+
+    expect(store.dispatch(malformed)).toBe(malformed);
+    expect(digest).toHaveBeenCalledTimes(1);
+    expect(invokeMock).not.toHaveBeenCalled();
+
+    const valid = { type: "tabs/tabContentSaved", payload: { tabId: "t", content: "secret" } };
+    expect(store.dispatch(valid)).toBe(valid);
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(parseEntry()).toMatchObject({
+      type: valid.type,
+      payload: { tabId: "t", contentLen: 6 },
+      digest: { workspaceReady: true },
+      duration_ms_since_prev: expect.any(Number),
+    });
+    const { args } = parseInvokeArgs();
+    expect(JSON.parse(args.line)).toMatchObject({
+      ts: expect.stringMatching(/^2026-05-23T.*[+-]\d{2}:\d{2}$/),
+      appSessionId: expect.any(String),
+    });
+  });
+
+  it("swallows append failures and digest failures", async () => {
     invokeMock.mockRejectedValueOnce(new Error("disk full"));
     const { store, actionLog } = await createTestStore();
     actionLog.registerSliceLogDigest("workspace", () => {
