@@ -51,7 +51,7 @@ function normalizeCloneColors(clone: Document, target: HTMLElement) {
 export async function captureSelfScreenshot(outputPath: string, selector?: string) {
   const target = selector ? document.querySelector<HTMLElement>(selector) : document.body;
   if (!target) throw new Error(`capture-self target not found: ${selector}`);
-  let captureFrame: Element | null = null;
+  const captureFrame: { element: Element | null } = { element: null };
   try {
     const canvas = await html2canvas(target, {
       backgroundColor: captureCompatibleColor(
@@ -62,7 +62,7 @@ export async function captureSelfScreenshot(outputPath: string, selector?: strin
       windowWidth: window.innerWidth,
       windowHeight: window.innerHeight,
       onclone: (clone, clonedTarget) => {
-        captureFrame = clone.defaultView?.frameElement ?? null;
+        captureFrame.element = clone.defaultView?.frameElement ?? null;
         normalizeCloneColors(clone, clonedTarget);
       },
     });
@@ -70,6 +70,6 @@ export async function captureSelfScreenshot(outputPath: string, selector?: strin
   } finally {
     // html2canvas removes its iframe on success, but not on a rendering rejection.
     // Only remove this capture's frame; never touch another concurrent capture.
-    captureFrame?.remove();
+    captureFrame.element?.remove();
   }
 }
