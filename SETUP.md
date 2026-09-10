@@ -6,11 +6,11 @@ This is the canonical setup guide for Pivan, the macOS desktop app. The harness/
 
 ## Choose your path
 
-| Profile            | Use when                                                                  | Required Pivan artifact                                                           |
-| ------------------ | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Profile            | Use when                                                                    | Required Pivan artifact                                                           |
+| ------------------ | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Normal operator    | You use Pivan to run agentic tasks in `pivan-workspace` or other app repos. | Unified installer PKG: `Install.Pivan_<version>_<arch>.pkg` / `Install Pivan.pkg` |
-| GUI contributor    | You edit, test, build, or release Pivan itself.                           | Source checkout under the app-owned repositories root                             |
-| Release maintainer | You cut or publish Pivan releases.                                        | Task worktree plus the unified installer packaging helper                         |
+| GUI contributor    | You edit, test, build, or release Pivan itself.                             | Source checkout under the app-owned repositories root                             |
+| Release maintainer | You cut or publish Pivan releases.                                          | Task worktree plus the unified installer packaging helper                         |
 
 Most operators should follow **Normal operator setup** and should not clone this source repo.
 
@@ -202,25 +202,14 @@ Do not use `build-prod.sh` plus direct target-bundle launch as the normal produc
 
 ## Release maintainer setup
 
-Release work remains PR-gated and task-scoped. Do not create tags, publish GitHub releases, upload assets, notarize, or announce releases without explicit operator approval.
+Follow the [four-step release runbook](docs/release-notes.md#releaseversion-cut-runbook): **green exact-main GitHub Actions CI → version/notes PR and green merged-main CI → build/sign/package → verify/publish**.
 
-For the normal operator artifact, build the unified installer from a clean release worktree/canonical main after the release gate is approved:
+- Required app identity: **Codexa Pivan**, with its pinned certificate from the runbook already usable in macOS Keychain. Stop if unavailable; do not silently choose another identity or sign ad-hoc.
+- Standard artifact: `Install.Pivan_<version>_<arch>.pkg`, containing the **self-signed app inside an unsigned PKG; not notarized**. Gatekeeper warnings remain.
+- Routine release cuts do **not** require local CI-suite reruns. Production build and artifact signature/version/payload/checksum checks still apply.
+- Leave the local app and installation untouched: **no quit/restart/install, app launch, or automatic installer opening**. The contributor install commands above are not release steps.
+- Worktree/PR, protected-branch and explicit publication approval gates remain.
 
-```bash
-scripts/package-unified-installer-pkg.sh --dry-run --no-sign
-scripts/package-unified-installer-pkg.sh --no-sign
-```
+Use the runbook's payload-signing/repack commands: existing helpers otherwise propagate the app identity to installer signing, which this certificate cannot satisfy. Do not publish a plain `--no-sign` staging artifact or invoke `release_full.py publish` for the mixed-signing profile.
 
-With signing identities:
-
-```bash
-PIVAN_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
-PIVAN_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
-  scripts/package-unified-installer-pkg.sh
-```
-
-The helper prints the canonical uploaded asset name `Install.Pivan_<version>_<arch>.pkg`, the operator-facing installer title `Install Pivan.pkg`, SHA-256 checksum, app signature summary, installer signature summary, and caveats. It does not notarize or publish.
-
-Use `package-release-dmg.sh` only for local beta/release-candidate DMG support artifacts. Use `scripts/package-prerequisite-pkg.sh` only for lower-level prerequisite support diagnostics.
-
-See [`docs/release-notes.md`](docs/release-notes.md) for the release-cut runbook and release-note fragment workflow.
+Local beta DMGs and prerequisite support PKGs are separate maintainer workflows, not the standard release path.

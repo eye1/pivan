@@ -2,6 +2,10 @@
 
 This is the required E0007 pre-read for Pivan tasks. It is intentionally short: read it first, then follow only the deeper links that match the files or workflow you are about to touch.
 
+## Routine releases
+
+Use the [four-step release runbook](release-notes.md#releaseversion-cut-runbook) for version/notes-only releases: exact-main green GitHub Actions CI, PR-based cut and green merged-main CI, build with the pinned **Codexa Pivan** app signature inside an unsigned PKG, then artifact verification/publication. No local CI-suite prerequisite, local app launch/quit/restart/install, or automatic installer opening. Artifact-only smoke replaces app-window smoke for this release-only path; normal implementation tasks still follow the workflow below.
+
 ## Five-minute task path
 
 1. Read the active task's `checklist.md`, `plan.md`, and latest `trace.md` before editing.

@@ -156,14 +156,11 @@ The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is stil
 
 ## Installer and release packaging
 
-Use [`scripts/package-unified-installer-pkg.sh`](scripts/package-unified-installer-pkg.sh) for the normal one-step macOS installer handoff. The helper builds through the production path, installs/signs the app into a package payload, reuses the audited prerequisite setup helper in the PKG postinstall step, and prints a SHA-256 checksum plus app/installer signature summaries. When signing is enabled and no explicit installer identity is provided, the installer signing identity defaults to the app signing identity; pass `--sign-installer` or `PIVAN_INSTALLER_SIGN_IDENTITY` to use a separate Developer ID Installer identity.
+Use the [four-step release runbook](docs/release-notes.md#releaseversion-cut-runbook): **green exact-main GitHub Actions CI → version/notes PR and green merged-main CI → build/sign/package → verify/publish**.
 
-```bash
-scripts/package-unified-installer-pkg.sh --dry-run --no-sign
-scripts/package-unified-installer-pkg.sh --no-sign
-PIVAN_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" \
-  scripts/package-unified-installer-pkg.sh --dry-run
-```
+The standard artifact is `Install.Pivan_<version>_<arch>.pkg`: **Pivan.app must be self-signed with Codexa Pivan; the PKG is unsigned and not notarized**. No unsigned/ad-hoc app fallback is allowed. Routine release cuts skip local CI suites but retain the production build and artifact verification. **Never quit/restart/install the local app or open the installer as part of release.**
+
+The runbook uses [`scripts/package-unified-installer-pkg.sh`](scripts/package-unified-installer-pkg.sh) for canonical payload staging, then signs the app and repacks the same payload/scripts unsigned. The helper's automatic app-to-installer identity fallback is not compatible with this local certificate; plain `--no-sign` output is staging-only, not a releasable artifact. Follow the pinned identity, remote CI, checksum and publication gates in the runbook.
 
 Use [`package-release-dmg.sh`](package-release-dmg.sh) for local beta and release-candidate DMG support artifacts. The helper builds through the production path, installs/signs the app with [`install-prod.sh`](install-prod.sh), creates the canonical `Pivan_<version>_<arch>.dmg` from that installed app, mounts the DMG, verifies the mounted app signature/version, and prints a SHA-256 checksum.
 
@@ -174,11 +171,7 @@ PIVAN_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" \
   ./package-release-dmg.sh --version 0.1.5-b01
 ```
 
-For a real release branch, pass the approved release version and `--persist-version` only after the release-cut/version decision is recorded:
-
-```bash
-./package-release-dmg.sh --version 0.1.5 --persist-version --sign "Developer ID Application: Example (TEAMID)"
-```
+These local beta/DMG commands are **not** part of the standard release process and may touch installed app paths. Use them only for a separate explicit local-beta/install request; normal releases follow the PKG runbook above.
 
 Build the lower-level prerequisite setup PKG directly only when you need a maintainer/support artifact for the prerequisite action matrix:
 
@@ -278,14 +271,14 @@ npm run ci:local-full
 
 Pivan uses Vitest, not Jest. Do not add Jest-only flags such as `--runInBand`, `--watchAll`, `--detectOpenHandles`, `--forceExit`, or `--testPathPattern` to docs, scripts, or task prompts.
 
-| Use case                                | Command                                                                                  |
-| --------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Full frontend suite                     | `npm test`                                                                               |
-| CI-style uninstrumented shards          | `npm test -- --shard=1/2` and `npm test -- --shard=2/2`                                  |
-| Focused test files                      | `npm test -- src/__tests__/file.test.ts src/__tests__/other.test.tsx`                    |
-| Direct Vitest focused run               | `npx vitest run src/__tests__/file.test.ts`                                              |
-| Watch mode while developing             | `npx vitest`                                                                             |
-| Serial-ish debugging without Jest flags | `npx vitest run <files> --no-file-parallelism --maxWorkers=1`                            |
+| Use case                                | Command                                                               |
+| --------------------------------------- | --------------------------------------------------------------------- |
+| Full frontend suite                     | `npm test`                                                            |
+| CI-style uninstrumented shards          | `npm test -- --shard=1/2` and `npm test -- --shard=2/2`               |
+| Focused test files                      | `npm test -- src/__tests__/file.test.ts src/__tests__/other.test.tsx` |
+| Direct Vitest focused run               | `npx vitest run src/__tests__/file.test.ts`                           |
+| Watch mode while developing             | `npx vitest`                                                          |
+| Serial-ish debugging without Jest flags | `npx vitest run <files> --no-file-parallelism --maxWorkers=1`         |
 
 Notes:
 
