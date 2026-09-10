@@ -256,7 +256,7 @@ describe("deriveKanbanVelocity", () => {
     });
     expect(model.leadTime).toEqual(bucket.leadTime);
     expect(describeVelocityBucket(bucket)).toContain(
-      "median lead time unavailable — fewer than 5 samples (3 samples, 1 sample excluded)",
+      "median lead time unavailable — fewer than 5 tickets (3 tickets, 1 ticket excluded)",
     );
     expect(describeVelocityBucket(bucket)).not.toContain("median lead time 1800 min");
   });
@@ -288,9 +288,37 @@ describe("deriveKanbanVelocity", () => {
       excludedCount: 0,
     });
     expect(describeVelocityBucket(bucket)).toContain(
-      "median lead time 1440 min (5 samples, 0 samples excluded)",
+      "median lead time 1440 min (5 tickets, 0 tickets excluded)",
     );
   });
+
+  it.each(["daily", "weekly"] as const)(
+    "describes ticket populations accessibly in %s mode",
+    (mode) => {
+      const model = deriveKanbanVelocity(
+        makeWorkspaceSummary(),
+        mode,
+        new Date(2026, 6, 21, 18, 0),
+      );
+      const bucket = model.buckets[model.buckets.length - 1]!;
+      const cases = [
+        [0, 0, "unavailable (0 tickets, 0 tickets excluded)"],
+        [1, 1, "unavailable — fewer than 5 tickets (1 ticket, 1 ticket excluded)"],
+        [2, 2, "unavailable — fewer than 5 tickets (2 tickets, 2 tickets excluded)"],
+        [4, 0, "unavailable — fewer than 5 tickets (4 tickets, 0 tickets excluded)"],
+        [5, 2, "1440 min (5 tickets, 2 tickets excluded)"],
+      ] as const;
+
+      for (const [includedCount, excludedCount, expected] of cases) {
+        const text = describeVelocityBucket({
+          ...bucket,
+          leadTime: { medianMs: includedCount ? DAY_MS : null, includedCount, excludedCount },
+        });
+        expect(text).toContain(`median lead time ${expected}`);
+        expect(text).not.toMatch(/\bsamples?\b/i);
+      }
+    },
+  );
 
   it("excludes missing, malformed, date-only, and inverted creation values while retaining bars", () => {
     const workspace = makeWorkspaceSummary({

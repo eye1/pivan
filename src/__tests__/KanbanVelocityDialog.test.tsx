@@ -84,7 +84,7 @@ describe("KanbanVelocityDialog", () => {
     expect(screen.getByRole("dialog", { name: "Velocity + Median Lead time" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Last 30 days")).toBeTruthy();
-    expect(screen.getByText(/Median lead time 1440 min · 3 samples · 0 excluded/)).toBeTruthy();
+    expect(screen.getByText(/Median lead time 1440 min · 3 tickets · 0 excluded/)).toBeTruthy();
     expect(screen.getByText("E0007")).toBeTruthy();
     expect(screen.getByText("E0001")).toBeTruthy();
     expect(screen.getByTitle("E0007 — repohub-gui: 2 completed tasks")).toHaveTextContent("E0007");
@@ -94,7 +94,7 @@ describe("KanbanVelocityDialog", () => {
     );
     expect(
       screen.getByRole("button", {
-        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*median lead time unavailable — fewer than 5 samples \(2 samples, 0 samples excluded\)/,
+        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*median lead time unavailable — fewer than 5 tickets \(2 tickets, 0 tickets excluded\)/,
       }),
     ).toBeTruthy();
   });
@@ -121,7 +121,7 @@ describe("KanbanVelocityDialog", () => {
 
     expect(
       screen.getByRole("button", {
-        name: /5 tasks completed .* E0007 — repohub-gui 5.*median lead time 1440 min \(5 samples, 0 samples excluded\)/,
+        name: /5 tasks completed .* E0007 — repohub-gui 5.*median lead time 1440 min \(5 tickets, 0 tickets excluded\)/,
       }),
     ).toBeTruthy();
   });
@@ -133,13 +133,13 @@ describe("KanbanVelocityDialog", () => {
 
     expect(screen.getByRole("button", { name: "Weekly" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Last 12 weeks")).toBeTruthy();
-    expect(screen.getByText(/Median lead time 1440 min · 3 samples · 0 excluded/)).toBeTruthy();
+    expect(screen.getByText(/Median lead time 1440 min · 3 tickets · 0 excluded/)).toBeTruthy();
     expect(
       screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
     ).toHaveAttribute("data-latest-bucket-key", "2026-07-20");
     expect(
       screen.getByRole("button", {
-        name: /3 tasks completed .* E0007 — repohub-gui 2, E0001 — harness-improvements 1.*median lead time unavailable — fewer than 5 samples \(3 samples, 0 samples excluded\)/,
+        name: /3 tasks completed .* E0007 — repohub-gui 2, E0001 — harness-improvements 1.*median lead time unavailable — fewer than 5 tickets \(3 tickets, 0 tickets excluded\)/,
       }),
     ).toBeTruthy();
   });
@@ -154,7 +154,7 @@ describe("KanbanVelocityDialog", () => {
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
 
     expect(screen.getByText("Last 30 days")).toBeTruthy();
-    expect(screen.getByText(/Median lead time 1440 min · 3 samples/)).toBeTruthy();
+    expect(screen.getByText(/Median lead time 1440 min · 3 tickets/)).toBeTruthy();
     expect(
       screen.getByRole("button", {
         name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1/,
@@ -224,31 +224,78 @@ describe("KanbanVelocityDialog", () => {
     expect(screen.getByText("Last 30 days")).toBeTruthy();
   });
 
-  it("shows a truthful no-lead-time state while retaining completion bars", () => {
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        makeEpicSummary({
-          id: "E0007",
-          tasks: [
-            makeTaskSummary({
-              statusText: "✅ Done",
-              createdDate: "2026-07-21",
-              completedAt: "2026-07-21T10:00:00Z",
-            }),
-          ],
+  it.each(["Daily", "Weekly"])(
+    "shows a truthful no-lead-time state in %s while retaining completion bars",
+    (mode) => {
+      const workspace = makeWorkspaceSummary({
+        epics: [
+          makeEpicSummary({
+            id: "E0007",
+            tasks: [
+              makeTaskSummary({
+                statusText: "✅ Done",
+                createdDate: "2026-07-21",
+                completedAt: "2026-07-21T10:00:00Z",
+              }),
+            ],
+          }),
+        ],
+      });
+
+      render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+
+      fireEvent.click(screen.getByRole("button", { name: mode }));
+      expect(
+        screen.getByText(/Median lead time unavailable · 0 tickets · 1 excluded/),
+      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: /1 task completed/ })).toBeTruthy();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        `No eligible lead-time tickets were found for the completed tasks in this ${mode.toLowerCase()} range.`,
+      );
+      expect(screen.getByRole("dialog").textContent).not.toMatch(/\bsamples?\b/i);
+      expect(
+        screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
+      ).toHaveAttribute("data-lead-time-samples", "0");
+    },
+  );
+
+  it.each(["Daily", "Weekly"])(
+    "keeps a singular range ticket median below the bucket floor in %s",
+    (mode) => {
+      const workspace = makeWorkspaceSummary({
+        epics: [
+          makeEpicSummary({
+            tasks: [
+              makeTaskSummary({
+                statusText: "✅ Done",
+                createdDate: "2026-07-20T10:00:00Z",
+                completedAt: "2026-07-21T10:00:00Z",
+              }),
+            ],
+          }),
+        ],
+      });
+      render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: mode }));
+
+      expect(screen.getByText("Median lead time 1440 min · 1 ticket · 0 excluded")).toBeTruthy();
+      expect(
+        screen.getByRole("button", {
+          name: /1 task completed .*median lead time unavailable — fewer than 5 tickets \(1 ticket, 0 tickets excluded\)/,
         }),
-      ],
-    });
-
-    render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
-
-    expect(screen.getByText(/Median lead time unavailable · 0 samples · 1 excluded/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /1 task completed/ })).toBeTruthy();
-    expect(screen.getByRole("status")).toHaveTextContent("No eligible lead-time samples");
-    expect(
-      screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
-    ).toHaveAttribute("data-lead-time-samples", "0");
-  });
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
+      ).toHaveAttribute("data-lead-time-samples", "1");
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.textContent).not.toMatch(/\bsamples?\b/i);
+      for (const element of dialog.querySelectorAll("[aria-label], [title]")) {
+        expect(
+          `${element.getAttribute("aria-label")} ${element.getAttribute("title")}`,
+        ).not.toMatch(/\bsamples?\b/i);
+      }
+    },
+  );
 
   it("dismisses through close button, Escape, and backdrop", () => {
     const onClose = vi.fn();

@@ -244,7 +244,7 @@ describe("kanban velocity chart options", () => {
           },
         },
       ]),
-    ).toContain("Median lead time: unavailable — fewer than 5 samples (1 sample, 1 excluded)");
+    ).toContain("Median lead time: unavailable — fewer than 5 tickets (1 ticket, 1 excluded)");
     expect(
       tooltip.formatter?.([
         {
@@ -253,7 +253,7 @@ describe("kanban velocity chart options", () => {
           data: { value: 24, leadTime: { medianMs: 86400000, includedCount: 5, excludedCount: 1 } },
         },
       ]),
-    ).toContain("Median lead time: 1440 min (5 samples, 1 excluded)");
+    ).toContain("Median lead time: 1440 min (5 tickets, 1 excluded)");
     expect(
       tooltip.formatter?.([
         {
@@ -266,9 +266,50 @@ describe("kanban velocity chart options", () => {
         },
       ]),
     ).toBe(
-      "Jul 21<br/>No completed tasks<br/>Median lead time: unavailable (0 samples, 2 excluded)",
+      "Jul 21<br/>No completed tasks<br/>Median lead time: unavailable (0 tickets, 2 excluded)",
     );
   });
+
+  it.each(["daily", "weekly"] as const)(
+    "uses ticket wording for tooltip edge cases in %s mode",
+    (mode) => {
+      const option = buildKanbanVelocityChartOption(
+        deriveKanbanVelocity(chartWorkspace(), mode, new Date(2026, 6, 21, 12, 0)),
+      );
+      const tooltip = option.tooltip as { formatter: (params: unknown) => string };
+      const cases = [
+        [undefined, "unavailable (0 tickets, 0 excluded)"],
+        [
+          { medianMs: null, includedCount: 0, excludedCount: 0 },
+          "unavailable (0 tickets, 0 excluded)",
+        ],
+        [
+          { medianMs: 86400000, includedCount: 1, excludedCount: 1 },
+          "unavailable — fewer than 5 tickets (1 ticket, 1 excluded)",
+        ],
+        [
+          { medianMs: 86400000, includedCount: 4, excludedCount: 2 },
+          "unavailable — fewer than 5 tickets (4 tickets, 2 excluded)",
+        ],
+        [
+          { medianMs: 86400000, includedCount: 5, excludedCount: 0 },
+          "1440 min (5 tickets, 0 excluded)",
+        ],
+        [
+          { medianMs: null, includedCount: 5, excludedCount: 2 },
+          "unavailable (5 tickets, 2 excluded)",
+        ],
+      ] as const;
+
+      for (const [leadTime, expected] of cases) {
+        const text = tooltip.formatter([
+          { axisValueLabel: "Bucket", data: { value: 0, leadTime } },
+        ]);
+        expect(text).toBe(`Bucket<br/>No completed tasks<br/>Median lead time: ${expected}`);
+        expect(text).not.toMatch(/\bsamples?\b/i);
+      }
+    },
+  );
 
   it("uses readable theme tokens for horizontal and vertical axis labels", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
