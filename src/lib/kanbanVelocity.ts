@@ -201,13 +201,13 @@ export function hasInsufficientLeadTimeSamples(stats: KanbanLeadTimeStats): bool
 }
 
 function describeLeadTimeStats(stats: KanbanLeadTimeStats): string {
-  const sampleLabel = stats.includedCount === 1 ? "sample" : "samples";
-  const excludedLabel = stats.excludedCount === 1 ? "sample excluded" : "samples excluded";
+  const sampleLabel = stats.includedCount === 1 ? "ticket" : "tickets";
+  const excludedLabel = stats.excludedCount === 1 ? "ticket excluded" : "tickets excluded";
   const displayMedian = getDisplayLeadTimeMedianMs(stats);
   const median = formatLeadTimeDuration(displayMedian);
   if (!median) {
     if (hasInsufficientLeadTimeSamples(stats)) {
-      return `median lead time unavailable — fewer than ${KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR} samples (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
+      return `median lead time unavailable — fewer than ${KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR} tickets (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
     }
     return `median lead time unavailable (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
   }

@@ -224,14 +224,14 @@ function findTooltipLeadTime(items: KanbanVelocityTooltipParam[]): KanbanLeadTim
 }
 
 function formatTooltipLeadTime(stats: KanbanLeadTimeStats | null): string {
-  if (!stats) return "Median lead time: unavailable (0 samples, 0 excluded)";
-  const sampleLabel = stats.includedCount === 1 ? "sample" : "samples";
+  if (!stats) return "Median lead time: unavailable (0 tickets, 0 excluded)";
+  const sampleLabel = stats.includedCount === 1 ? "ticket" : "tickets";
   const excludedLabel = stats.excludedCount === 1 ? "excluded" : "excluded";
   const displayMedian = getDisplayLeadTimeMedianMs(stats);
   const median = formatLeadTimeDuration(displayMedian);
   if (!median) {
     if (hasInsufficientLeadTimeSamples(stats)) {
-      return `Median lead time: unavailable — fewer than ${KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR} samples (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
+      return `Median lead time: unavailable — fewer than ${KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR} tickets (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
     }
     return `Median lead time: unavailable (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
   }

@@ -174,7 +174,7 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
 
           {model.grandTotal > 0 && model.leadTime.includedCount === 0 ? (
             <div className="kanban-velocity-empty" role="status">
-              No eligible lead-time samples were found for the completed tasks in this {mode} range.
+              No eligible lead-time tickets were found for the completed tasks in this {mode} range.
               Completion bars remain visible, but median markers are omitted.
             </div>
           ) : null}
@@ -278,7 +278,7 @@ function formatVelocityRangeLeadTime(stats: {
   includedCount: number;
   excludedCount: number;
 }) {
-  const sampleLabel = stats.includedCount === 1 ? "sample" : "samples";
+  const sampleLabel = stats.includedCount === 1 ? "ticket" : "tickets";
   const excludedLabel = stats.excludedCount === 1 ? "excluded" : "excluded";
   const median = formatLeadTimeDuration(stats.medianMs);
   if (!median) {
