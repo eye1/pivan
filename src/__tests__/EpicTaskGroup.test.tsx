@@ -114,6 +114,27 @@ describe("EpicTaskGroup", () => {
     expect(screen.queryByText(/Trace/)).toBeNull();
   });
 
+  it("opens notes in the editable editor without changing adjacent actions", () => {
+    renderGroup({ selectedEpicId: "E0001" });
+    screen.getByRole("button", { name: "📝 notes.md" }).click();
+    expect(mockOnOpenFile).toHaveBeenLastCalledWith(
+      "/ws/epics/E0001-test-epic/notes.md",
+      "project",
+    );
+    screen.getByText("📘 epic.md").click();
+    expect(mockOnOpenFile).toHaveBeenLastCalledWith(
+      "/ws/epics/E0001-test-epic/epic.md",
+      "task-artifact",
+    );
+    screen.getByText("🗂 INDEX.md").click();
+    expect(mockOnOpenFile).toHaveBeenLastCalledWith(
+      "/ws/epics/E0001-test-epic/INDEX.md",
+      "task-artifact",
+    );
+    screen.getByText("📁 Reveal").click();
+    expect(mockOnRevealEpic).toHaveBeenCalledWith("/ws/epics/E0001-test-epic");
+  });
+
   it("does not show inline actions when epic not selected", () => {
     renderGroup({ selectedEpicId: null });
     expect(screen.queryByText("📘 epic.md")).toBeNull();

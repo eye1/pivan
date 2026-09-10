@@ -25,6 +25,7 @@ describe("buildEpicAssistantPrompt", () => {
     expect(text).toContain("Workspace root: /ws");
     expect(text).toContain("/ws/epics/E0007-repohub-gui/epic.md");
     expect(text).toContain("/ws/epics/E0007-repohub-gui/repos.md");
+    expect(text).toContain("Epic notes: /ws/epics/E0007-repohub-gui/notes.md");
   });
 
   it("orders task-creation decisions around proceeding first for bounded operational/read-only work", () => {
@@ -130,6 +131,11 @@ describe("buildEpicAssistantPrompt", () => {
     );
 
     for (const phrase of [
+      "shared free-form Markdown for possible future ideas",
+      "Read notes only when relevant or requested, not automatically at session startup",
+      "Missing or empty notes are harmless; no backfill is implied",
+      "Requested assistant edits to notes require an owning task under the existing ticket boundary",
+      "Ideas are not authorization to create or execute tasks",
       "Keep visible process copy concise and action-oriented",
       "Review and handoff links:",
       "created/updated/reviewable files or artifacts",

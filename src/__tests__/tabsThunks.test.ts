@@ -74,6 +74,36 @@ describe("tabsThunks — openFile", () => {
     expect(state.tabs.activeTabId).toBe(tab?.id);
   });
 
+  it.each(["", "A possible idea\n\n- arbitrary **Markdown** — no schema\n"])(
+    "round-trips epic notes through the existing editable save/reopen flow: %j",
+    async (content) => {
+      const path = "/ws/epics/E0005-pivan/notes.md";
+      let disk = "";
+      mockReadFile.mockImplementation(async () => disk);
+      mockWriteFile.mockImplementation(async (_path, value) => {
+        disk = value;
+      });
+      const store = createStore();
+      await store.dispatch(openFile({ path, source: "project" }));
+      const tab = Object.values(store.getState().tabs.byId)[0]!;
+      expect(tab.isReadOnly).toBe(false);
+      await store.dispatch(saveTabContent({ tabId: tab.id, path, content }));
+      expect(mockWriteFile).toHaveBeenCalledWith(path, content);
+      const reopened = createStore();
+      await reopened.dispatch(openFile({ path, source: "project" }));
+      expect(Object.values(reopened.getState().tabs.byId)[0]?.content).toBe(content);
+    },
+  );
+
+  it("reports missing legacy epic notes without creating a file or tab", async () => {
+    mockReadFile.mockRejectedValue(new Error("ENOENT"));
+    const store = createStore();
+    await store.dispatch(openFile({ path: "/ws/epics/E0005-pivan/notes.md", source: "project" }));
+    expect(Object.values(store.getState().tabs.byId)).toHaveLength(0);
+    expect(store.getState().uiPrefs.workspaceError).toContain("ENOENT");
+    expect(mockWriteFile).not.toHaveBeenCalled();
+  });
+
   it("opens Pi read-file references as read-only task-cockpit preview tabs", async () => {
     mockReadFile.mockResolvedValue("export const value = 1;\n");
     const store = createStore();
