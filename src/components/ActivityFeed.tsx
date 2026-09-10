@@ -171,7 +171,10 @@ export function ActivityFeed({
     renderPlan.latestUserInputIdx === -1 ? 0 : renderPlan.latestUserInputIdx;
 
   const visibleNonUserIndexes: number[] = [];
+  let newestCompletionIndex = -1;
   for (let i = 0; i < activityLog.length; i++) {
+    // Every completion ages the previous result, including excluded/unpaired tools.
+    if (activityLog[i].type === "tool-result") newestCompletionIndex = i;
     if (renderPlan.pairedResultIndexes.has(i) || renderPlan.hiddenStatusIndexes.has(i)) continue;
     const entry = activityLog[i];
     if (entry.type === "thinking" && hideThinking) continue;
@@ -334,12 +337,21 @@ export function ActivityFeed({
           );
           continue;
         }
+        const expandCompletedResult =
+          !isReadTool &&
+          !isEditTool &&
+          !isWriteTool &&
+          resultIdx === newestCompletionIndex &&
+          recentVisibleNonUserIndexes.has(i);
         rendered.push(
           <LazyActivityDetails
-            key={i}
+            // Like thinking's open-to-lazy transition, aging remounts closed and detaches
+            // the old body. Ordinary rerenders preserve native manual disclosure choices.
+            key={`${i}:${expandCompletedResult}`}
             className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}${tr.isError ? " pi-tool-error" : ""}`}
             summaryClassName="pi-entry-summary pi-tool-summary pi-tool-summary-has-route"
-            lazy
+            defaultOpen={expandCompletedResult}
+            lazy={!expandCompletedResult}
             summary={
               <>
                 <span className="pi-tool-icon">{toolDisplay.icon}</span>
