@@ -249,6 +249,7 @@ The action log is a debug aid, not a runtime requirement. It is separate from th
 - `actionLogMiddleware` registers only when dev/default settings or explicit localStorage override enable it.
 - Backend log append is debug-build gated.
 - Logs write JSONL under `<workspace_root>/.pivan-state-log/` and rotate around 10 MB.
+- Pure payload projections and metadata-only fallback live in `src/lib/actionLogPayload.ts`, directly characterized by `actionLogPayload.test.ts`; middleware owns digest assembly, buffering, and best-effort writes.
 - High-frequency Pi RPC stream actions are coalesced before writing.
 - Each slice may register a lightweight `logDigest` when useful.
 
