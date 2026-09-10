@@ -165,6 +165,74 @@ describe("Cockpit optimization source reference handoff", () => {
     },
   );
 
+  it.each(["general", "friction"] as const)(
+    "delivers grouping and complete-coverage instructions with compact evidence from %s",
+    (railPanel) => {
+      const { store, receiveState } = setup();
+      store.dispatch(cockpitRailPanelSet(railPanel));
+      receiveState("source", "/exact/source.jsonl");
+      store.dispatch(
+        activityLoaded({
+          sessionId: "source",
+          entries: Array.from({ length: 9 }, (_, i) => ({
+            type: "tool-result" as const,
+            toolUseId: `failed-${i}`,
+            toolName: "bash",
+            content: `failure-${i} ${"x".repeat(600)} OMITTED_RESULT`,
+            isError: true,
+            ts: i,
+          })),
+        }),
+      );
+      store.dispatch(
+        cockpitContentLoaded({
+          sessionId: 1,
+          checklistPath: "/ws/epics/E0005-pivan/T0911-smoke/checklist.md",
+          checklistContent: "# Task",
+          tracePath: null,
+          traceContent: null,
+          planPath: null,
+          planContent: null,
+          frictionPath: "/exact/friction.md",
+          frictionContent: Array.from(
+            { length: 8 },
+            (_, i) =>
+              `### 2026-09-10 12:00 — finding-${i}\n- Scope: task\n- Finding: ${"y".repeat(1000)} OMITTED_FINDING`,
+          ).join("\n\n"),
+        }),
+      );
+      const openPiSession = vi.fn<PiSessionShellContextValue["openPiSession"]>(() => "destination");
+      const { result } = renderHookWithProviders(
+        () =>
+          useCockpitOptimizationToolbarAction({
+            canOpenPiSession: true,
+            isLiveCockpitSurfaceVisible: true,
+            openPiSession,
+          }),
+        { store },
+      );
+      expect(result.current.visible).toBe(true);
+      expect(result.current.disabled).toBe(false);
+      act(() => result.current.onAnalyze());
+      expect(openPiSession).toHaveBeenCalledTimes(1);
+      const prompt = openPiSession.mock.calls[0]?.[0]?.initialPrompt ?? "";
+      expect(prompt).toContain("Prefer 1–2 tasks as a soft target, not a quota or cap");
+      expect(prompt).toContain("allow more than two tasks with a concise reason");
+      expect(prompt).toContain("The preview limit is not an assessment limit");
+      expect(prompt).toContain("9 failed tool calls; 5 shown");
+      expect(prompt).toContain("8 recorded findings; 5 shown in file order; 3 omitted");
+      expect(prompt).toContain("Raw Pi session file: /exact/source.jsonl");
+      expect(prompt).toContain("Friction file: /exact/friction.md");
+      expect(prompt).toContain(
+        "created, existing owner, deferred, needs clarification, needs approval, excluded",
+      );
+      expect(prompt).toContain("Each proposed/created task independently satisfies");
+      expect(prompt).not.toMatch(
+        /OMITTED_RESULT|OMITTED_FINDING|one routed optimization task by default/,
+      );
+    },
+  );
+
   it.each([undefined, null, "", "   ", 123])(
     "clears a previous raw reference when authoritative state supplies %s without claiming an access failure",
     (sessionFile) => {
