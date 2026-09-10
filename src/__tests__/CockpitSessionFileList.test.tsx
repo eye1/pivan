@@ -127,17 +127,22 @@ describe("CockpitSessionFileList", () => {
     expect(selected?.textContent).toContain("App.tsx");
   });
 
-  it("renders reveal and open diff buttons", () => {
+  it("reveals the file without selecting it and retains the open diff button", () => {
+    const onRevealFile = vi.fn();
+    const onSelect = vi.fn();
     const { container } = render(
       <CockpitSessionFileList
         files={[makeSessionFile()]}
         selected={null}
-        onSelect={vi.fn()}
-        onRevealFile={vi.fn()}
+        onSelect={onSelect}
+        onRevealFile={onRevealFile}
         onOpenAgentDiffTab={vi.fn()}
       />,
     );
     expect(container.querySelectorAll('button[title="Reveal file"]').length).toBe(1);
     expect(container.querySelectorAll('button[title="Open diff in a tab"]').length).toBe(1);
+    screen.getByTitle("Reveal file").click();
+    expect(onRevealFile).toHaveBeenCalledWith("/ws/src/App.tsx");
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

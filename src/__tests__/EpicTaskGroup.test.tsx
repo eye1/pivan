@@ -46,7 +46,6 @@ function makeEpic(overrides: Partial<EpicSummary> = {}): EpicSummary {
 }
 
 const mockOnToggleEpic = vi.fn();
-const mockOnRevealEpic = vi.fn();
 const mockOnOpenFile = vi.fn().mockResolvedValue(undefined);
 
 function renderGroup(overrides: Partial<Parameters<typeof EpicTaskGroup>[0]> = {}) {
@@ -56,7 +55,6 @@ function renderGroup(overrides: Partial<Parameters<typeof EpicTaskGroup>[0]> = {
       epics={[makeEpic()]}
       selectedEpicId={null}
       onToggleEpic={mockOnToggleEpic}
-      onRevealEpic={mockOnRevealEpic}
       onOpenFile={mockOnOpenFile}
       {...overrides}
     />,
@@ -105,7 +103,8 @@ describe("EpicTaskGroup", () => {
 
     expect(screen.getByText("📘 epic.md")).toBeDefined();
     expect(screen.getByText("🗂 INDEX.md")).toBeDefined();
-    expect(screen.getByText("📁 Reveal")).toBeDefined();
+    expect(screen.getByRole("button", { name: "📝 notes.md" })).toBeDefined();
+    expect(screen.queryByText(/Reveal/)).toBeNull();
     expect(screen.queryByText("Active")).toBeNull();
     expect(screen.queryByText("Todo")).toBeNull();
     expect(screen.queryByText("Done")).toBeNull();
@@ -114,8 +113,24 @@ describe("EpicTaskGroup", () => {
     expect(screen.queryByText(/Trace/)).toBeNull();
   });
 
-  it("opens notes in the editable editor without changing adjacent actions", () => {
-    renderGroup({ selectedEpicId: "E0001" });
+  it.each([
+    ["Ongoing", "🔵 Active — ongoing"],
+    ["Initiatives", "🟡 In progress"],
+    ["Completed initiatives", "✅ Done"],
+  ])("orders and opens the selected epic files in %s", (title, statusText) => {
+    const { container } = renderGroup({
+      title,
+      epics: [makeEpic({ id: "E0002", path: "/ws/epics/E0002-other" }), makeEpic({ statusText })],
+      selectedEpicId: "E0001",
+    });
+    const rows = container.querySelectorAll(".epic-inline-actions");
+    expect(rows).toHaveLength(1);
+    expect(Array.from(rows[0].children, (child) => child.textContent)).toEqual([
+      "📘 epic.md",
+      "📝 notes.md",
+      "🗂 INDEX.md",
+    ]);
+    expect(screen.queryByText(/Reveal/)).toBeNull();
     screen.getByRole("button", { name: "📝 notes.md" }).click();
     expect(mockOnOpenFile).toHaveBeenLastCalledWith(
       "/ws/epics/E0001-test-epic/notes.md",
@@ -131,13 +146,15 @@ describe("EpicTaskGroup", () => {
       "/ws/epics/E0001-test-epic/INDEX.md",
       "task-artifact",
     );
-    screen.getByText("📁 Reveal").click();
-    expect(mockOnRevealEpic).toHaveBeenCalledWith("/ws/epics/E0001-test-epic");
+    expect(mockOnOpenFile).toHaveBeenCalledTimes(3);
   });
 
   it("does not show inline actions when epic not selected", () => {
-    renderGroup({ selectedEpicId: null });
+    const { container } = renderGroup({ selectedEpicId: null });
+    expect(container.querySelector(".epic-inline-actions")).toBeNull();
     expect(screen.queryByText("📘 epic.md")).toBeNull();
+    expect(screen.queryByText("📝 notes.md")).toBeNull();
+    expect(screen.queryByText("🗂 INDEX.md")).toBeNull();
   });
 
   it("shows done count summary for ongoing epics", () => {

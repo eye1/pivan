@@ -55,7 +55,8 @@ vi.mock("../sharedComponents", () => ({
   TaskStatusBadge: () => null,
 }));
 
-vi.mock("../parsers", () => ({
+vi.mock("../parsers", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../parsers")>()),
   computeEpicProgressPercent: vi.fn(() => 0),
   isCompletedEpic: vi.fn(() => false),
   isNewGitStatus: vi.fn(() => false),
@@ -64,7 +65,9 @@ vi.mock("../parsers", () => ({
 }));
 
 vi.mock("../components/DiffFileListItem", () => ({
-  DiffFileListItem: () => null,
+  DiffFileListItem: ({ file, onRevealFile }) => (
+    <button onClick={() => onRevealFile(file)}>Reveal {file.repoRelativePath}</button>
+  ),
 }));
 
 vi.mock("../components/EpicTaskGroup", () => ({
@@ -364,6 +367,28 @@ describe("Sidebar", () => {
     expect(screen.getByLabelText("Expand all repos")).toBeDefined();
     fireEvent.click(screen.getByLabelText("Expand all repos"));
     expect(screen.getByLabelText("Collapse all repos")).toBeDefined();
+  });
+
+  it("keeps Sidebar Diff reveal wired to the Files tree", async () => {
+    const store = createStore();
+    store.dispatch(workspaceSlice.actions.workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+    store.dispatch(workspaceSlice.actions.directoryLoaded({ path: "/ws", entries: [] }));
+    store.dispatch({ type: "uiPrefs/sidebarViewChanged", payload: "diff" });
+    store.dispatch(
+      gitSlice.actions.allReposGitStatusLoaded([
+        {
+          repoRoot: "/ws",
+          branch: "main",
+          files: [{ path: "/ws/README.md", repoRelativePath: "README.md", status: "M" }],
+        },
+      ]),
+    );
+    renderSidebar(store);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal README.md" }));
+    await waitFor(() =>
+      expect(store.getState().workspace.projectSelectedPath).toBe("/ws/README.md"),
+    );
+    expect(store.getState().uiPrefs.sidebarView).toBe("project");
   });
 
   it("keeps loaded diff content visible while a background refresh is running", () => {
