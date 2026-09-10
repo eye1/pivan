@@ -440,9 +440,6 @@ export function Sidebar({
                 epics={groupedEpics.ongoing}
                 selectedEpicId={selectedEpicId}
                 onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
-                onRevealEpic={(epicPath) =>
-                  dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
-                }
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));
                 }}
@@ -452,9 +449,6 @@ export function Sidebar({
                 epics={groupedEpics.activeInitiatives}
                 selectedEpicId={selectedEpicId}
                 onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
-                onRevealEpic={(epicPath) =>
-                  dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
-                }
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));
                 }}
@@ -464,9 +458,6 @@ export function Sidebar({
                 epics={groupedEpics.completedInitiatives}
                 selectedEpicId={selectedEpicId}
                 onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
-                onRevealEpic={(epicPath) =>
-                  dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
-                }
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));
                 }}

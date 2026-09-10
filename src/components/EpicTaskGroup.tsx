@@ -44,7 +44,6 @@ export function EpicTaskGroup({
   selectedEpicId,
   headerActions,
   onToggleEpic,
-  onRevealEpic,
   onOpenFile,
 }: {
   title: string;
@@ -52,7 +51,6 @@ export function EpicTaskGroup({
   selectedEpicId: string | null;
   headerActions?: React.ReactNode;
   onToggleEpic: (epicId: string) => void;
-  onRevealEpic: (epicPath: string) => void;
   onOpenFile: (path: string, source: "project" | "task-artifact" | "task-cockpit") => Promise<void>;
 }) {
   if (epics.length === 0) {
@@ -115,14 +113,6 @@ export function EpicTaskGroup({
                       >
                         📘 epic.md
                       </span>
-                      <span
-                        className="task-inline-link"
-                        onClick={() => {
-                          void onOpenFile(joinPath(epic.path, "INDEX.md"), "task-artifact");
-                        }}
-                      >
-                        🗂 INDEX.md
-                      </span>
                       <button
                         type="button"
                         className="task-inline-link"
@@ -135,10 +125,10 @@ export function EpicTaskGroup({
                       <span
                         className="task-inline-link"
                         onClick={() => {
-                          onRevealEpic(epic.path);
+                          void onOpenFile(joinPath(epic.path, "INDEX.md"), "task-artifact");
                         }}
                       >
-                        📁 Reveal
+                        🗂 INDEX.md
                       </span>
                     </div>
                   </li>
