@@ -37,6 +37,20 @@ export interface AboutInfo {
   workspaceSelectionDiagnostics?: WorkspaceSelectionDiagnostics;
 }
 
+export interface RuntimeToolDiagnostic {
+  id: "node" | "python" | "pi" | "gh" | "git" | "npm";
+  label: string;
+  source: string;
+  version: string | null;
+  path: string | null;
+  status: string;
+  reason: string | null;
+}
+
+export function getRuntimeCliTools() {
+  return invoke<RuntimeToolDiagnostic[]>("get_runtime_cli_tools");
+}
+
 export function getAboutInfo() {
   return invoke<AboutInfo>("get_about_info");
 }

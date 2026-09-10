@@ -140,6 +140,18 @@ pub(crate) fn select(tool: &str) -> Result<Selection, String> {
     Ok(selected)
 }
 
+/// About uses the same policy without caching or an unbounded outer process.
+pub(crate) fn select_for_diagnostics(tool: &str) -> Result<Selection, String> {
+    let output = crate::diagnostic_probe::output(
+        Command::new(python()?)
+            .args(["-I", "-B", "-c", SOURCE, "select", tool, "--managed-root"])
+            .arg(managed_root())
+            .env("PATH", crate::exec_env::startup_safe_augmented_path()),
+        Duration::from_secs(12),
+    )?;
+    serde_json::from_str(&output).map_err(|error| format!("Invalid Git/gh selection: {error}"))
+}
+
 fn adapters() -> Result<PathBuf, String> {
     type AdapterCache = HashMap<(PathBuf, String), tempfile::TempDir>;
     static ADAPTERS: OnceLock<Mutex<AdapterCache>> = OnceLock::new();

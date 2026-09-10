@@ -1,8 +1,8 @@
 use serde::Serialize;
 use std::env;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::exec_env::{self, ExecResolution};
@@ -237,7 +237,7 @@ fn system_diagnostic(resolution: &ExecResolution) -> PiRuntimeComponentDiagnosti
     }
 }
 
-fn node_diagnostic(resolution: &ExecResolution) -> PiRuntimeComponentDiagnostic {
+pub(crate) fn node_diagnostic(resolution: &ExecResolution) -> PiRuntimeComponentDiagnostic {
     let Some(path) = resolution.path() else {
         return PiRuntimeComponentDiagnostic {
             status: "missing".to_string(),
@@ -326,40 +326,49 @@ fn node_version_satisfies_minimum(version: Option<&str>) -> bool {
 }
 
 fn command_first_line(program: &str, args: &[&str]) -> Option<String> {
-    let mut child = Command::new(program)
-        .args(args)
-        .env("PATH", exec_env::startup_safe_augmented_path())
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let start = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                if !status.success() {
-                    return None;
-                }
-                let output = child.wait_with_output().ok()?;
-                let first = String::from_utf8_lossy(&output.stdout)
-                    .lines()
-                    .next()
-                    .unwrap_or_default()
-                    .trim()
-                    .to_string();
-                return if first.is_empty() { None } else { Some(first) };
-            }
-            Ok(None) if start.elapsed() < VERSION_TIMEOUT => {
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            Ok(None) | Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
+    crate::diagnostic_probe::output(
+        Command::new(program)
+            .args(args)
+            .env("PATH", exec_env::startup_safe_augmented_path()),
+        VERSION_TIMEOUT,
+    )
+    .ok()?
+    .lines()
+    .next()
+    .map(str::to_string)
+}
+
+/// About reports only the selected Pi, retaining the CLI artifact path rather
+/// than confusing the bundled Node launcher with Pi itself.
+pub(crate) fn selected_diagnostic(
+    resource_dir: Option<&Path>,
+    node: &ExecResolution,
+) -> (String, PiRuntimeComponentDiagnostic) {
+    let source = pi_rpc_source_override();
+    selected_diagnostic_with(
+        resource_dir,
+        source.as_deref(),
+        node,
+        &exec_env::resolve_executable("pi"),
+    )
+}
+
+fn selected_diagnostic_with(
+    resource_dir: Option<&Path>,
+    source: Option<&str>,
+    node: &ExecResolution,
+    system: &ExecResolution,
+) -> (String, PiRuntimeComponentDiagnostic) {
+    if matches_system_override(source) {
+        return ("system".into(), system_diagnostic(system));
     }
+    let mut bundled = bundled_diagnostic(resource_dir, node);
+    let node = node_diagnostic(node);
+    if node.status != "available" && bundled.status == "available" {
+        bundled.status = "unavailable".into();
+        bundled.reason = node.reason;
+    }
+    ("bundled".into(), bundled)
 }
 
 fn shell_quote(value: &str) -> String {
@@ -408,6 +417,40 @@ mod tests {
         permissions.set_mode(0o755);
         fs::set_permissions(&node, permissions).unwrap();
         node.to_string_lossy().to_string()
+    }
+
+    #[test]
+    fn about_reports_selected_artifact_and_never_substitutes_missing_override() {
+        let dir = tempdir().unwrap();
+        let cli = fake_bundled_cli(dir.path());
+        let node = ExecResolution::KnownLocation(fake_node(dir.path(), "v22.22.0"));
+        let (source, selected) =
+            selected_diagnostic_with(Some(dir.path()), None, &node, &ExecResolution::NotFound);
+        assert_eq!(source, "bundled");
+        assert_eq!(selected.path.as_deref(), cli.to_str());
+        assert_eq!(selected.status, "available");
+        let (source, selected) = selected_diagnostic_with(
+            Some(dir.path()),
+            Some("system"),
+            &node,
+            &ExecResolution::NotFound,
+        );
+        assert_eq!(source, "system");
+        assert_eq!(selected.status, "missing");
+        assert!(selected.path.is_none());
+        let system = ExecResolution::InPath(fake_node(dir.path(), "0.85.1"));
+        let (_, selected) = selected_diagnostic_with(
+            Some(dir.path()),
+            Some("system-pi"),
+            &ExecResolution::NotFound,
+            &system,
+        );
+        assert_eq!(selected.path.as_deref(), system.path());
+        assert_eq!(selected.version.as_deref(), Some("0.85.1"));
+        let old_node = ExecResolution::InPath(fake_node(dir.path(), "v22.18.0"));
+        let (_, selected) = selected_diagnostic_with(Some(dir.path()), None, &old_node, &system);
+        assert_eq!(selected.status, "unavailable");
+        assert!(selected.reason.unwrap().contains("22.19.0"));
     }
 
     #[test]

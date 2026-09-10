@@ -1,6 +1,7 @@
 mod ci_monitor_ops;
 mod dev_bridge;
 mod dev_process_ops;
+mod diagnostic_probe;
 mod exec_env;
 mod file_watcher;
 mod git_image;
@@ -16,6 +17,7 @@ mod pi_runtime;
 mod prerequisite_ops;
 mod prompt_template_ops;
 mod remote_ci_ops;
+mod runtime_cli_tools;
 mod screenshot_ops;
 mod session_id_ops;
 pub mod single_instance;
@@ -335,7 +337,26 @@ fn write_self_screenshot(
 }
 
 #[tauri::command]
-fn get_about_info<R: Runtime>(app: AppHandle<R>) -> AboutInfo {
+async fn get_runtime_cli_tools<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Vec<runtime_cli_tools::RuntimeToolDiagnostic>, String> {
+    let resource_dir = pi_runtime::resource_dir_for_app(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime_cli_tools::collect(resource_dir.as_deref())
+    })
+    .await
+    .map_err(|error| format!("runtime inventory task failed: {error}"))
+}
+
+#[tauri::command]
+async fn get_about_info<R: Runtime>(app: AppHandle<R>) -> Result<AboutInfo, String> {
+    let resource_dir = pi_runtime::resource_dir_for_app(&app);
+    tauri::async_runtime::spawn_blocking(move || collect_about_info(resource_dir))
+        .await
+        .map_err(|error| format!("About task failed: {error}"))
+}
+
+fn collect_about_info(resource_dir: Option<std::path::PathBuf>) -> AboutInfo {
     let workspace_root = current_workspace_root()
         .ok()
         .map(|path| path.to_string_lossy().to_string());
@@ -365,8 +386,6 @@ fn get_about_info<R: Runtime>(app: AppHandle<R>) -> AboutInfo {
             None
         }
     });
-    let resource_dir = pi_runtime::resource_dir_for_app(&app);
-
     AboutInfo {
         app_name: "Pivan".to_string(),
         package_name: env!("CARGO_PKG_NAME").to_string(),
@@ -1209,6 +1228,7 @@ pub fn run() {
             cleanup_stale_pi_rpc_children,
             write_self_screenshot,
             get_about_info,
+            get_runtime_cli_tools,
             scan_current_workspace,
             get_workspace_setup_state,
             get_pivan_worktree_root_info,
