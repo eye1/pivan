@@ -730,11 +730,16 @@
   align-items: center;
 }
 
+.kanban-start-action-pair {
+  display: flex;
+  gap: 8px;
+}
+
 .kanban-start-stay-choice {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
+  margin-right: auto;
   font-size: 12px;
   white-space: nowrap;
 }
