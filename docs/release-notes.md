@@ -10,8 +10,8 @@ Pivan uses [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) as the lightweight publi
 
 ## Close-time checklist for agents
 
-1. For user/operator/repo-operation impact, add a task-prefixed fragment using [`../release-notes/README.md`](../release-notes/README.md). Versioning, packaging, workflow and public documentation changes need an entry.
-2. For no-impact changes, record `Release notes: not required — <reason>` in task state. Optional no-note fragments remain audit markers, not published entries.
+1. For user/operator/repo-operation impact, add a task-prefixed fragment using [`../release-notes/README.md`](../release-notes/README.md). Changes to versioning behavior, packaging, workflow and public documentation need an entry, except for routine release-only bookkeeping below.
+2. Do not publish release-only tickets as release-note entries: version bumps, fragment promotion, routine build/sign/package/publish execution and release handoff are bookkeeping, not product changes. Record `Release notes: not required — release-only bookkeeping` in task state and keep release-task/PR provenance in task evidence and the PR. Genuine changes to release tooling, packaging behavior or policy still deserve their own outcome-focused notes. For other no-impact changes, record the appropriate reason; optional no-note fragments remain audit markers, not published entries.
 3. Lead with the operator outcome and task/PR reference; add Technical and Risk/Migration details only when needed.
 4. Feature tasks do not append to the shared `RELEASE_NOTES.md` Unreleased section. The release cut owns promotion and consumes required fragments.
 
@@ -81,6 +81,8 @@ python3 scripts/release_full.py cut --version "$VERSION" --task "$TASK_ID" --exe
 ```
 
 The cut helper requires clean input and performs fragment/version checks. Commit any reviewed task fragment before the cut; do not bypass its clean-tree gate. It updates version mirrors, promotes required fragments into `release-notes/releases/<version>.md`, refreshes the index and deletes consumed fragments. Preserve migration warnings; optional no-note fragments are not shipped.
+
+**Exclude release-only tickets during post-cut review.** The current helper also inserts a `- TNNNN — Cut Pivan ...` entry automatically. Before committing, remove that generated release-ticket bullet and its nested Technical/Risk lines from the new per-version notes. Remove any promoted entry that describes only routine release execution, but retain genuine product/tooling/policy changes and their migration warnings. Do not create a required fragment for the release ticket itself or rewrite historical releases. Verify the reviewed version notes and final GitHub release body contain no release-only ticket entries; `release-body` reads those reviewed notes. Signing caveats still belong in the release body's dedicated signing section.
 
 Review/commit the metadata diff, sync the feature branch with main, push, open a PR and merge only through the normal checked path. Use hosted PR checks instead of pre-PR local CI for this routine cut. Then fast-forward **clean canonical main**, repeat step 1 for its new SHA, and verify `HEAD == origin/main == RELEASE_SHA`. If main moves after the gate, stop and re-evaluate the new source/version/CI; do not quietly build or tag different code.
 
