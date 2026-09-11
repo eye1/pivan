@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Pivan",
-  "version": "0.1.36",
+  "version": "0.1.37",
   "identifier": "com.pivan.app",
   "build": {
     "beforeDevCommand": "npm run bundled-pi:prepare && npm run dev",
@@ -36,8 +36,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": [
-      "bundled-pi-cli"
-    ]
+    "resources": ["bundled-pi-cli"]
   }
 }

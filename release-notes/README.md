@@ -37,7 +37,9 @@ Keep the body operator-facing first. Add the PR number in the body once known wh
 
 ## No release note required
 
-Most tasks with operator/user/repo-operation impact should add a required fragment. For test-only, internal-only, abandoned, or non-shipping changes, record the no-note decision in the task checklist/trace. If a release manager wants an auditable repo-local no-note marker, use an optional fragment:
+Most tasks with operator/user/repo-operation impact should add a required fragment. Do not add required fragments or published entries for release-only tickets: routine version bumps, note promotion, build/sign/package/publish execution and handoff are release bookkeeping. Record `Release notes: not required — release-only bookkeeping` in the task checklist/trace; keep release-task/PR provenance in operational evidence rather than product notes. Actual changes to release tooling, packaging behavior or policy still need outcome-focused entries.
+
+For test-only, internal-only, abandoned, or non-shipping changes, record the no-note decision in the task checklist/trace. If a release manager wants an auditable repo-local no-note marker, use an optional fragment:
 
 ```markdown
 ---
@@ -64,6 +66,6 @@ During a release cut:
 
 1. Validate fragments with `--check`.
 2. Review generated Markdown and edit wording as needed.
-3. Copy required entries into the new dated `release-notes/releases/x.y.z.md` version file.
+3. Copy required entries into the new dated `release-notes/releases/x.y.z.md` version file, excluding release-only bookkeeping. When using the cut helper, remove its automatically inserted `TNNNN — Cut Pivan ...` bullet and nested lines during post-cut review, as required by the [release runbook](../docs/release-notes.md#releaseversion-cut-runbook). Preserve genuine product/tooling/policy changes and migration warnings.
 4. Delete consumed fragment files from `release-notes/unreleased/` in the release-cut commit.
 5. Refresh `RELEASE_NOTES.md` as the small published-release index; do not commit generated preview output separately.

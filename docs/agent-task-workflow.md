@@ -152,7 +152,9 @@ Repeated screenshot failure is not completion evidence unless an explicit operat
 
 Before close, read [`release-notes.md`](release-notes.md) and decide whether the task affects operators, users, repo operation, install/build behavior, workflow behavior, public docs, or app-visible diagnostics.
 
-If yes, add a task-prefixed fragment under `release-notes/unreleased/` using the format in [`../release-notes/README.md`](../release-notes/README.md):
+If yes, add a task-prefixed fragment under `release-notes/unreleased/` using the format in [`../release-notes/README.md`](../release-notes/README.md). Exception: routine release-only tickets do not become product release-note entries; follow the [release runbook's post-cut exclusion check](release-notes.md#releaseversion-cut-runbook), including removal of the helper-generated release-ticket bullet. Genuine changes to release tooling, packaging behavior or policy still need notes.
+
+Example fragment path:
 
 ```text
 release-notes/unreleased/T0123-short-slug.md
