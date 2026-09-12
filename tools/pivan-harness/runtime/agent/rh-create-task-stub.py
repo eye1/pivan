@@ -47,10 +47,11 @@ class CommandResult:
     stderr: str
 
 
-def run(args: list[str], *, check: bool = True) -> CommandResult:
+def run(args: list[str], *, check: bool = True, env: dict[str, str] | None = None) -> CommandResult:
     proc = subprocess.run(
         args,
         cwd=WORKSPACE,
+        env=env,
         text=True,
         capture_output=True,
         check=False,
@@ -61,6 +62,63 @@ def run(args: list[str], *, check: bool = True) -> CommandResult:
         detail = (proc.stderr or proc.stdout).strip()
         raise StubError(f"command failed ({proc.returncode}): {cmd}\n{detail}")
     return result
+
+
+def is_index_lock_contention(result: CommandResult) -> bool:
+    """Recognize Git's C-locale index acquisition failure, not arbitrary lock text."""
+    return result.returncode == 128 and re.match(
+        r"\Afatal: Unable to create '([^\r\n]+/index\.lock)': File exists\.?(?:\r?\n|\Z)",
+        result.stderr,
+    ) is not None
+
+
+class IndexLockRecovery:
+    """One invocation's staging recovery budget, separate from publication attempts."""
+
+    def __init__(self, *, clock=time.monotonic, sleep=time.sleep):
+        self.clock = clock
+        self.sleep = sleep
+        self.remaining = 10.0
+
+    def stage(self, paths: list[str]) -> None:
+        # Only add's failed index acquisition is safe to replay. Do not extend
+        # this to commit (hooks), merge, push, or unchecked cleanup commands.
+        args = ["git", "add", "--", *paths]
+        env = {**os.environ, "LC_ALL": "C"}
+        result = run(args, check=False, env=env)
+        started = None
+        retries = 0
+        delay = 0.1
+        try:
+            while result.returncode != 0:
+                if not is_index_lock_contention(result):
+                    raise StubError(
+                        f"command failed ({result.returncode}): {' '.join(args)}\n"
+                        f"{(result.stderr or result.stdout).strip()}"
+                    )
+                if started is None:
+                    started = self.clock()
+                remaining = self.remaining - (self.clock() - started)
+                if remaining > 0:
+                    wait = min(delay, remaining)
+                    print(f"git index-lock contention: retrying staging in {wait:.2f}s "
+                          f"({remaining:.2f}s recovery budget left)", file=sys.stderr)
+                    self.sleep(wait)
+                # Sleep can overshoot (or be interrupted); never start a retry
+                # at/after exhaustion. Ordinary Git commands have no new timeout.
+                if self.clock() - started >= self.remaining:
+                    raise StubError(
+                        f"git index-lock recovery exhausted (10s invocation budget, {retries} staging retries): "
+                        f"{' '.join(args)}\n{result.stderr.strip()}\n"
+                        "Let the owning Git operation finish, inspect any incomplete cleanup, then retry; "
+                        "no Git lock was removed."
+                    )
+                retries += 1
+                result = run(args, check=False, env=env)
+                delay = min(delay * 2, 1.0)
+        finally:
+            if started is not None:
+                self.remaining = max(0.0, self.remaining - (self.clock() - started))
 
 
 def load_reservation_module():
@@ -357,7 +415,7 @@ def verify_and_sync(epic_dir: Path, reservation: dict[str, str]) -> None:
     run([python, str(SYNC_SCRIPT), epic_dir.name, task_id])
 
 
-def commit_stub(epic_dir: Path, reservation: dict[str, str], slug: str) -> str:
+def commit_stub(epic_dir: Path, reservation: dict[str, str], slug: str, recovery: IndexLockRecovery) -> str:
     task_id = reservation["task_id"]
     task_dir = Path(reservation["task_dir"])
     paths = [
@@ -366,7 +424,7 @@ def commit_stub(epic_dir: Path, reservation: dict[str, str], slug: str) -> str:
         rel(epic_dir / "epic.md"),
         rel(README),
     ]
-    run(["git", "add", "--", *paths])
+    recovery.stage(paths)
     staged = run(["git", "diff", "--cached", "--name-only"]).stdout.splitlines()
     allowed = set(paths)
     unexpected = [path for path in staged if path not in allowed and not path.startswith(rel(task_dir) + "/")]
@@ -378,8 +436,13 @@ def commit_stub(epic_dir: Path, reservation: dict[str, str], slug: str) -> str:
 
 def cleanup_helper_changes(epic_dir: Path, reservation: dict[str, str] | None, ref: str = "HEAD") -> None:
     generated_paths = sorted(helper_generated_paths(epic_dir))
-    run(["git", "reset", "--", *generated_paths], check=False)
-    run(["git", "checkout", ref, "--", *generated_paths], check=False)
+    staged_paths = generated_paths + ([rel(Path(reservation["task_dir"]))] if reservation else [])
+    for args in (["git", "reset", "--", *staged_paths], ["git", "checkout", ref, "--", *generated_paths]):
+        result = run(args, check=False)
+        if result.returncode != 0:
+            print(f"warning: incomplete task-stub cleanup; helper files retained for inspection: "
+                  f"{' '.join(args)}\n{(result.stderr or result.stdout).strip()}", file=sys.stderr)
+            return
     if reservation:
         task_dir = Path(reservation.get("task_dir", ""))
         if task_dir.exists():
@@ -411,7 +474,8 @@ def reset_to_sha(sha: str, epic_dir: Path, reservation: dict[str, str]) -> None:
     reset_to_ref(sha, epic_dir, reservation)
 
 
-def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at: str) -> dict[str, Any]:
+def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at: str,
+                 recovery: IndexLockRecovery) -> dict[str, Any]:
     reservation_module = load_reservation_module()
     base_sha = fetch_and_fast_forward_main()
     ensure_worktree_safe_for_stub(epic_dir, slug)
@@ -420,7 +484,7 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
         reservation = reservation_module.reserve(epic_dir, slug)
         write_stub_files(epic_dir, reservation, title, slug, creator, created_at)
         verify_and_sync(epic_dir, reservation)
-        commit_sha = commit_stub(epic_dir, reservation, slug)
+        commit_sha = commit_stub(epic_dir, reservation, slug, recovery)
         push = run(["git", "push", "origin", "HEAD:main"], check=False)
         if push.returncode != 0:
             raise PushFailed(base_sha=base_sha, reservation=reservation, commit_sha=commit_sha, push=push)
@@ -470,10 +534,11 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
     creator = creator_name_from_git_config()
     created_at = created_at_timestamp()
     attempts: list[dict[str, Any]] = []
+    recovery = IndexLockRecovery()
 
     for attempt_no in range(1, max_retries + 1):
         try:
-            result = publish_once(epic_dir, slug, title, creator, created_at)
+            result = publish_once(epic_dir, slug, title, creator, created_at, recovery)
             result["attempts"] = attempts + [
                 {
                     "attempt": attempt_no,

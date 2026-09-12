@@ -1,5 +1,6 @@
 """Integration tests for scripts/agent/rh-create-task-stub.py."""
 
+import importlib.util
 import json
 import os
 import shutil
@@ -7,7 +8,9 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 
@@ -133,7 +136,278 @@ def create_remote_task_one_script(remote: Path, marker: Path, task_id: str = "T0
     )
 
 
+def load_stub_module():
+    spec = importlib.util.spec_from_file_location(
+        "task_stub_retry_test", HARNESS_ROOT / "runtime/agent/rh-create-task-stub.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+        self.delays = []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, delay):
+        self.delays.append(delay)
+        self.now += delay
+
+
+class TestIndexLockRecovery(unittest.TestCase):
+    def setUp(self):
+        self.stub = load_stub_module()
+        self.clock = FakeClock()
+        self.recovery = self.stub.IndexLockRecovery(clock=self.clock.monotonic, sleep=self.clock.sleep)
+        self.lock = self.stub.CommandResult(
+            ["git", "add", "--", "task"], 128, "",
+            "fatal: Unable to create '/workspace with spaces/.git/index.lock': File exists\n\n"
+            "Another git process seems to be running in this repository.\n",
+        )
+        self.ok = self.stub.CommandResult(self.lock.args, 0, "", "")
+
+    def test_narrow_diagnostic_classifier(self):
+        for path in ("/repo/.git/index.lock", "/repo with spaces/.git/worktrees/task/index.lock", "C:/repo/.git/index.lock"):
+            for suffix in ("\n", ".\n", "\r\n", ""):
+                with self.subTest(path=path, suffix=suffix):
+                    result = self.stub.CommandResult([], 128, "", f"fatal: Unable to create '{path}': File exists{suffix}")
+                    self.assertTrue(self.stub.is_index_lock_contention(result))
+        rejected = [
+            (0, "", self.lock.stderr), (1, "", self.lock.stderr),
+            (128, self.lock.stderr, ""),
+            (128, "", "hook failed: " + self.lock.stderr),
+            (128, "", self.lock.stderr.replace("File exists", "Permission denied")),
+            (128, "", self.lock.stderr.replace("index.lock", "config.lock")),
+            (128, "", self.lock.stderr.replace("index.lock", "refs/heads/main.lock")),
+            (128, "", self.lock.stderr.replace("index.lock", "publication.lock")),
+            (128, "", "error: index.lock exists"),
+            (128, "", self.lock.stderr.replace("File exists\n", "File exists but failed\n")),
+            (128, "", "fatal: unable to access origin: network failure"),
+        ]
+        for code, stdout, stderr in rejected:
+            with self.subTest(code=code, stderr=stderr):
+                self.assertFalse(self.stub.is_index_lock_contention(self.stub.CommandResult([], code, stdout, stderr)))
+
+    def test_transient_failure_retries_only_staging_without_initial_delay(self):
+        with mock.patch.object(self.stub, "run", side_effect=[self.lock, self.lock, self.ok]) as command:
+            self.recovery.stage(["task", "README.md"])
+        self.assertEqual(command.call_count, 3)
+        self.assertEqual(self.clock.delays, [0.1, 0.2])
+        self.assertAlmostEqual(self.recovery.remaining, 9.7)
+        for call in command.call_args_list:
+            self.assertEqual(call.args[0], ["git", "add", "--", "task", "README.md"])
+            self.assertFalse(call.kwargs["check"])
+            self.assertEqual(call.kwargs["env"]["LC_ALL"], "C")
+
+    def test_persistent_failure_clamps_budget_and_does_not_retry_at_deadline(self):
+        starts = []
+        def failure(*args, **kwargs):
+            starts.append(self.clock.now)
+            return self.lock
+        with mock.patch.object(self.stub, "run", side_effect=failure):
+            with self.assertRaisesRegex(self.stub.StubError, "exhausted.*10s invocation budget") as caught:
+                self.recovery.stage(["task"])
+        self.assertEqual(self.clock.now, 10.0)
+        self.assertTrue(all(start < 10 for start in starts))
+        self.assertLessEqual(max(self.clock.delays), 1)
+        self.assertAlmostEqual(self.clock.delays[-1], 0.5)
+        self.assertEqual(self.recovery.remaining, 0)
+        self.assertIn("index.lock", str(caught.exception))
+        self.assertIn("git add -- task", str(caught.exception))
+        self.assertIn("owning Git operation", str(caught.exception))
+
+    def test_shared_budget_excludes_ordinary_commands_but_counts_retry_duration(self):
+        def slow_success(*args, **kwargs):
+            self.clock.now += 7
+            return self.ok
+        with mock.patch.object(self.stub, "run", side_effect=[self.lock, self.ok]):
+            self.recovery.stage(["first"])
+        with mock.patch.object(self.stub, "run", side_effect=slow_success):
+            self.recovery.stage(["ordinary"])
+        self.assertAlmostEqual(self.recovery.remaining, 9.9)
+        with mock.patch.object(self.stub, "run", side_effect=[self.lock, self.ok]):
+            self.recovery.stage(["second"])
+        self.assertAlmostEqual(self.recovery.remaining, 9.8)
+        calls = 0
+        def slow_retry(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                self.clock.now += 20  # no new global Git timeout
+            return self.lock
+        with mock.patch.object(self.stub, "run", side_effect=slow_retry):
+            with self.assertRaisesRegex(self.stub.StubError, "exhausted"):
+                self.recovery.stage(["third"])
+        self.assertEqual(calls, 2)
+        self.assertEqual(self.recovery.remaining, 0)
+        with mock.patch.object(self.stub, "run", return_value=self.lock) as command:
+            with self.assertRaisesRegex(self.stub.StubError, "exhausted"):
+                self.recovery.stage(["fourth"])
+            self.assertEqual(command.call_count, 1)
+
+    def test_oversleep_never_replays_and_interrupt_propagates(self):
+        def oversleep(delay):
+            self.clock.now += 11
+        self.recovery.sleep = oversleep
+        with mock.patch.object(self.stub, "run", return_value=self.lock) as command:
+            with self.assertRaisesRegex(self.stub.StubError, "exhausted"):
+                self.recovery.stage(["task"])
+            self.assertEqual(command.call_count, 1)
+        self.recovery = self.stub.IndexLockRecovery(clock=self.clock.monotonic, sleep=mock.Mock(side_effect=KeyboardInterrupt))
+        with mock.patch.object(self.stub, "run", return_value=self.lock) as command:
+            with self.assertRaises(KeyboardInterrupt):
+                self.recovery.stage(["task"])
+            self.assertEqual(command.call_count, 1)
+
+    def test_success_and_non_lock_failure_do_not_wait(self):
+        for result in (self.ok, self.stub.CommandResult([], 128, "", "fatal: permission denied")):
+            with self.subTest(result=result), mock.patch.object(self.stub, "run", return_value=result) as command:
+                if result.returncode:
+                    with self.assertRaisesRegex(self.stub.StubError, "command failed.*128"):
+                        self.recovery.stage(["task"])
+                else:
+                    self.recovery.stage(["task"])
+                self.assertEqual(command.call_count, 1)
+                self.assertEqual(self.clock.delays, [])
+
+    def test_generic_checked_and_unchecked_commands_still_execute_once(self):
+        with mock.patch.object(self.stub.subprocess, "run", return_value=self.lock) as command:
+            self.assertEqual(self.stub.run(["git", "commit"], check=False).returncode, 128)
+            self.assertEqual(command.call_count, 1)
+            with self.assertRaisesRegex(self.stub.StubError, "command failed"):
+                self.stub.run(["git", "commit"])
+            self.assertEqual(command.call_count, 2)
+
+    def test_remote_publication_attempts_share_one_recovery_object(self):
+        seen = []
+        reservation = {"task_id": "T0001"}
+        def publish(*args):
+            recovery = args[-1]
+            seen.append(recovery)
+            if len(seen) == 1:
+                recovery.remaining = 0.5
+                raise self.stub.PushFailed(base_sha="old", reservation=reservation, commit_sha="commit", push=self.lock)
+            self.assertEqual(recovery.remaining, 0.5)
+            return {"task_id": "T0002", "commit": "published"}
+        with mock.patch.object(self.stub, "ensure_on_main"), \
+             mock.patch.object(self.stub, "creator_name_from_git_config", return_value="Test"), \
+             mock.patch.object(self.stub, "publish_once", side_effect=publish), \
+             mock.patch.object(self.stub, "run", return_value=self.stub.CommandResult([], 0, "new", "")), \
+             mock.patch.object(self.stub, "remote_task_id_exists", return_value=True), \
+             mock.patch.object(self.stub, "reset_to_origin_main"), \
+             mock.patch.object(self.stub, "notify_task_created") as notify:
+            result = self.stub.publish_with_retries(Path("epic"), "slug", "Title", 2)
+        self.assertIs(seen[0], seen[1])
+        self.assertEqual(len(result["attempts"]), 2)
+        notify.assert_called_once()
+
+
+def contention_environment(root: Path, ws: Path, mode: str) -> dict[str, str]:
+    """Hold an actual fixture-owned Git lock on the first staging attempt."""
+    wrapper_dir = root / "bin"
+    wrapper_dir.mkdir()
+    wrapper = wrapper_dir / "git"
+    wrapper.write_text(
+        '#!/bin/sh\n'
+        'if [ "$1" = add ]; then\n'
+        '  printf "add\\n" >> "$LOCK_TEST_ROOT/add-attempts"\n'
+        '  if [ ! -f "$LOCK_TEST_ROOT/lock-created" ]; then\n'
+        '    (set -C; printf "fixture-owned\\n" > .git/index.lock) || exit 99\n'
+        '    touch "$LOCK_TEST_ROOT/lock-created"\n'
+        '  elif [ "$LOCK_TEST_MODE" != persistent ]; then\n'
+        '    rm -f .git/index.lock\n'
+        '    if [ "$LOCK_TEST_MODE" = concurrent ]; then\n'
+        '      "$REAL_GIT" add -- unrelated-staged.txt || exit $?\n'
+        '    fi\n'
+        '  fi\n'
+        'fi\n'
+        'exec "$REAL_GIT" "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    channel = root / "channel"
+    channel.mkdir()
+    (channel / "context.json").write_text(json.dumps({
+        "schemaVersion": 1, "origin": "lock-test", "workspaceRoot": str(ws.resolve()),
+    }))
+    return {**os.environ, "PATH": str(wrapper_dir) + os.pathsep + os.environ["PATH"],
+            "REAL_GIT": shutil.which("git"), "LOCK_TEST_ROOT": str(root), "LOCK_TEST_MODE": mode,
+            "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
+
+
 class TestCreateTaskStub(unittest.TestCase):
+    def test_transient_index_lock_publishes_once_without_operator_retry(self):
+        with tempfile.TemporaryDirectory(prefix="task lock spaces ") as name:
+            root = Path(name)
+            ws, _ = init_repo_with_remote(root)
+            env = contention_environment(root, ws, "clear")
+            result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
+                          "new-task", "--title", "New Task", "--json"], cwd=ws, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["task_id"], "T0001")
+            self.assertEqual(len(payload["attempts"]), 1)
+            self.assertEqual(git(ws, "rev-list", "--count", "origin/main").stdout.strip(), "2")
+            self.assertEqual(payload["commit"], git(ws, "rev-parse", "origin/main").stdout.strip())
+            self.assertEqual(len(list((root / "channel").glob("receipt-*.json"))), 1)
+            self.assertEqual((root / "add-attempts").read_text().splitlines(), ["add", "add"])
+            self.assertIn("git index-lock contention", result.stderr)
+            self.assertEqual(len(list((ws / "epics/E9999-test-epic").glob("T*-new-task"))), 1)
+
+    def test_persistent_index_lock_preserves_lock_and_unrelated_state(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            ws, _ = init_repo_with_remote(root)
+            tracked = ws / "scripts/agent/task_ids.py"
+            tracked.write_text(tracked.read_text() + "\n# unrelated tracked change\n")
+            (ws / "unrelated-staged.txt").write_text("staged content\n")
+            (ws / "unrelated-untracked.txt").write_text("untracked content\n")
+            git(ws, "add", "--", "unrelated-staged.txt")
+            base = git(ws, "rev-parse", "origin/main").stdout.strip()
+            env = contention_environment(root, ws, "persistent")
+            started = time.monotonic()
+            result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
+                          "new-task", "--title", "New Task", "--json"], cwd=ws, env=env)
+            elapsed = time.monotonic() - started
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("recovery exhausted (10s invocation budget", result.stderr)
+            self.assertIn("incomplete task-stub cleanup", result.stderr)
+            self.assertIn("owning Git operation", result.stderr)
+            self.assertGreaterEqual(elapsed, 10)
+            self.assertLess(elapsed, 25)
+            self.assertEqual((ws / ".git/index.lock").read_text(), "fixture-owned\n")
+            # Git status may refresh stat metadata, so assert staged tree content.
+            self.assertEqual(git(ws, "diff", "--cached", "--name-only").stdout.strip(), "unrelated-staged.txt")
+            self.assertEqual(git(ws, "show", ":unrelated-staged.txt").stdout, "staged content\n")
+            self.assertTrue(tracked.read_text().endswith("# unrelated tracked change\n"))
+            self.assertEqual((ws / "unrelated-untracked.txt").read_text(), "untracked content\n")
+            self.assertEqual(git(ws, "rev-parse", "HEAD").stdout.strip(), base)
+            self.assertEqual(git(ws, "rev-parse", "origin/main").stdout.strip(), base)
+            self.assertEqual(list((root / "channel").glob("receipt-*.json")), [])
+            self.assertTrue((ws / "epics/E9999-test-epic/T0001-new-task/checklist.md").is_file())
+
+    def test_concurrent_staging_after_lock_clears_is_not_committed(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            ws, _ = init_repo_with_remote(root)
+            (ws / "unrelated-staged.txt").write_text("concurrent content\n")
+            env = contention_environment(root, ws, "concurrent")
+            result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
+                          "new-task", "--title", "New Task", "--json"], cwd=ws, env=env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("unexpected staged paths", result.stderr)
+            self.assertEqual(git(ws, "show", ":unrelated-staged.txt").stdout, "concurrent content\n")
+            self.assertEqual(git(ws, "diff", "--cached", "--name-only").stdout.strip(), "unrelated-staged.txt")
+            self.assertFalse((ws / "epics/E9999-test-epic/T0001-new-task").exists())
+            self.assertEqual(git(ws, "rev-list", "--count", "origin/main").stdout.strip(), "1")
+            self.assertEqual(list((root / "channel").glob("receipt-*.json")), [])
+
+
     def test_explicit_receipt_is_independent_of_json_output(self):
         for json_mode in (False, True):
             with self.subTest(json_mode=json_mode), tempfile.TemporaryDirectory() as name:
