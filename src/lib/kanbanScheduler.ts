@@ -40,7 +40,7 @@ const CIRCUIT_BREAKER_STATES = new Set<KanbanSchedulerRunState>(["failed", "time
 const CIRCUIT_BREAKER_ATTEMPT_LIMIT = 3;
 
 const DEAD_SESSION_SIGNAL =
-  "Recorded Pi RPC session is not live in the GUI; resume available by opening a clean Pi session and resuming the preserved Pi session file.";
+  "Recorded Pi RPC session is not live in the GUI; resume available by opening a clean AI session and resuming the preserved AI session file.";
 
 function autonomyRank(metadata: KanbanMetadata | null | undefined): number {
   const raw = metadata?.autonomyLevel ?? "";
@@ -145,7 +145,8 @@ export function deriveKanbanSessionTraceability(
     signal.includes("resume available") ||
     signal.includes("not live") ||
     signal.includes("interrupted") ||
-    signal.includes("preserved pi session");
+    signal.includes("preserved pi session") ||
+    signal.includes("preserved ai session");
   const hasRecordedSchedulerSession = Boolean(
     scheduler?.runId &&
     piSession &&
@@ -201,7 +202,7 @@ export function buildMissingSessionReconciliationRequest({
   if (!ACTIVE_DISPATCHER_STATES.has(runState)) return null;
   const outcome = deadlineExceeded
     ? `Recorded Pi RPC session ${scheduler.piSession} missed its deadline; resume requires operator review.`
-    : `Recorded Pi RPC session ${scheduler.piSession} is not live in the GUI; resume available by opening a clean Pi session and resuming the preserved Pi session file.`;
+    : `Recorded Pi RPC session ${scheduler.piSession} is not live in the GUI; resume available by opening a clean AI session and resuming the preserved AI session file.`;
   return {
     runState: deadlineExceeded ? "timeout" : "needs-operator",
     runId: scheduler.runId,

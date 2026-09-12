@@ -46,7 +46,7 @@ export function CockpitSessionFileList({
     return (
       <EmptyState
         title="No session diffs yet"
-        body="Run the agent in this Pi session until file diffs are captured for inspection."
+        body="Run the agent in this AI session until file diffs are captured for inspection."
       />
     );
   }

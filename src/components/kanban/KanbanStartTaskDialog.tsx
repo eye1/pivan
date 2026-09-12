@@ -77,7 +77,7 @@ export function StartTaskConfirmationDialog({
         <PiSessionOverridesFieldset
           ref={overridesRef}
           disabled={saving}
-          legend="Optional Pi session overrides"
+          legend="Optional AI session overrides"
           modelPickerTitle="Choose Kanban Start Model"
           thinkingPickerTitle="Choose Kanban Start Thinking"
         />

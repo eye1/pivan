@@ -68,7 +68,7 @@ export function classifyWebContentMemoryPressure(input: {
   const dirty = dirtyTabs(input.openTabs);
 
   if (activeSessions > 0) {
-    blockers.push(`${activeSessions} active Pi session${activeSessions === 1 ? "" : "s"}`);
+    blockers.push(`${activeSessions} active AI session${activeSessions === 1 ? "" : "s"}`);
   }
   if (input.registeredCockpitSessionIds.length > 0) {
     blockers.push(

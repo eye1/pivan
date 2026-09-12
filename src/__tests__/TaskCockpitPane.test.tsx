@@ -410,7 +410,7 @@ describe("TaskCockpitPane — smoke", () => {
         expect(header.textContent).not.toContain(path);
         expect(header.querySelector(".task-cockpit-title-block")?.children).toHaveLength(1);
         if (tab.textContent?.includes("General")) {
-          const metrics = screen.getByLabelText("Live Pi session status");
+          const metrics = screen.getByLabelText("Live AI session status");
           expect(metrics.textContent).toContain("openai/gpt-5.5");
           expect(metrics.textContent).toContain("42%");
           expect(metrics.textContent).toContain("$0.21");
@@ -893,7 +893,7 @@ describe("TaskCockpitPane — with data", () => {
       .closest(".kanban-detail-field") as HTMLElement;
     const ciMonitorField = within(detail).getByRole("group", { name: "CI monitor" });
     const piSessionField = within(detail)
-      .getByText("Pi session")
+      .getByText("AI session")
       .closest(".kanban-detail-field") as HTMLElement;
     expect(executionModelField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(executionModelField.classList.contains("kanban-detail-field-wide")).toBe(false);
@@ -1679,7 +1679,7 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
-    const row = screen.getByLabelText("Live Pi session status");
+    const row = screen.getByLabelText("Live AI session status");
     expect(row.textContent).toContain("Idle");
     expect(row.textContent).toContain("openai/gpt-5.5");
     expect(row.textContent).toContain("Think: high");
@@ -1723,7 +1723,7 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
-    const row = screen.getByLabelText("Live Pi session status");
+    const row = screen.getByLabelText("Live AI session status");
     expect(row.textContent).toContain("Connected");
     expect(row.textContent).toContain("0%");
     expect(row.textContent).toContain("$0.00");
@@ -2910,7 +2910,7 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByLabelText("Thinking 2"));
     expect(
-      screen.getByText("Newest completed thinking output from the live Pi session."),
+      screen.getByText("Newest completed thinking output from the live AI session."),
     ).toBeTruthy();
     expect(screen.getByText(/Latest thinking fallback/)).toBeTruthy();
 

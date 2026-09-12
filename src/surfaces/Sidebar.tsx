@@ -286,8 +286,8 @@ export function Sidebar({
                 : "tab sidebar-tab-button"
             }
             onClick={activatePiSessionsSidebar}
-            title="Pi Sessions (⌘4)"
-            aria-label="Pi Sessions (⌘4)"
+            title="AI Sessions (⌘4)"
+            aria-label="AI Sessions (⌘4)"
           >
             <span className="tab-icon" aria-hidden="true">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">

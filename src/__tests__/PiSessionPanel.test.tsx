@@ -339,7 +339,7 @@ describe("PiSessionPanel", () => {
 
   it("renders Pi placeholder when no sessions exist", () => {
     renderPiSessionPanel();
-    expect(screen.getByText("No Pi session open")).toBeDefined();
+    expect(screen.getByText("No AI session open")).toBeDefined();
   });
 
   it("renders Pi session button", () => {
@@ -828,7 +828,7 @@ describe("PiSessionPanel", () => {
       ).toBeDefined(),
     );
     expect(screen.getByRole("tab", { name: /T0184 another-kanban-task/ })).toBeDefined();
-    expect(screen.queryByText("No Pi session open")).toBeNull();
+    expect(screen.queryByText("No AI session open")).toBeNull();
     expect(
       screen
         .getByRole("tab", { name: /T0183 kanban-pi-session-tab-task-naming/ })
@@ -1235,7 +1235,7 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByText("×"));
 
     await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByText("No Pi session open")).toBeDefined());
+    await waitFor(() => expect(screen.getByText("No AI session open")).toBeDefined());
 
     const state = store.getState() as any;
     expect(state.piRpc.sessions).toEqual({});

@@ -206,7 +206,7 @@ export function KanbanCardView({
           <button
             type="button"
             className="secondary-button compact-button"
-            title="Start one Pi session that tries to complete this task from canonical task files"
+            title="Start one AI session that tries to complete this task from canonical task files"
             onClick={() => onStartDispatcher?.(task)}
           >
             Start task

@@ -28,7 +28,7 @@ describe("SettingsModal", () => {
     );
 
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
-    expect(screen.getByText("Pi session")).toBeTruthy();
+    expect(screen.getByText("AI session")).toBeTruthy();
     expect(screen.getByText("Boolean setting")).toBeTruthy();
     expect(screen.getByRole("combobox", { name: /Thinking Level/i })).toBeTruthy();
 

@@ -144,7 +144,7 @@ describe("AppSettingsModal", () => {
 
     expect(screen.getByRole("button", { name: "Reset workspace" })).toBeEnabled();
     expect(
-      screen.getByText(/Reset is available while 1 GUI Pi session is registered/),
+      screen.getByText(/Reset is available while 1 GUI AI session is registered/),
     ).toBeTruthy();
   });
 
@@ -173,7 +173,7 @@ describe("AppSettingsModal", () => {
     expect(
       within(confirmation).getByText(/Files in the workspace directory will not be deleted/),
     ).toBeTruthy();
-    expect(within(confirmation).getByText(/All 2 active GUI Pi sessions will end/)).toBeTruthy();
+    expect(within(confirmation).getByText(/All 2 active GUI AI sessions will end/)).toBeTruthy();
     expect(within(confirmation).getByText(/startup setup will be required/)).toBeTruthy();
 
     fireEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }));

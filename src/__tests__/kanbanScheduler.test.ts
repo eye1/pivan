@@ -1057,6 +1057,21 @@ describe("kanbanScheduler", () => {
     ).toBe(false);
   });
 
+  it.each(["Preserved Pi session", "Preserved AI session"])(
+    "recognizes %s in stored status without changing the historical record",
+    (lastOutcome) => {
+      const recordedTask = task({
+        kanban: metadata({ scheduler: scheduler({ runState: "failed", lastOutcome }) }),
+      });
+      const result = deriveKanbanSessionTraceability(recordedTask, [], {
+        localSessionPath: "/exact/session.jsonl",
+      });
+      expect(result.resumeAvailable).toBe(true);
+      expect(recordedTask.kanban?.scheduler?.lastOutcome).toBe(lastOutcome);
+      expect(deriveKanbanSessionTraceability(recordedTask, []).resumeAvailable).toBe(false);
+    },
+  );
+
   it("does not expose resume for terminal lifecycle tasks or missing scheduler sessions", () => {
     const recorded = metadata({
       substate: "resume available",

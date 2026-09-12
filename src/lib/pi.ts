@@ -54,7 +54,7 @@ export function routePiCommand(text: string): PiCommandAction | null {
       if (newName) return { type: "rename", name: newName };
       return {
         type: "error",
-        message: "Usage: /name <session-name> — renames this Pi session.",
+        message: "Usage: /name <session-name> — renames this AI session.",
       };
     }
     case "session":

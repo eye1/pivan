@@ -879,7 +879,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         }),
       ).unwrap(),
     ).rejects.toContain(
-      "Could not locate preserved Pi session file for run workflow-1 on this machine",
+      "Could not locate preserved AI session file for run workflow-1 on this machine",
     );
 
     expect(piRpcResolveSessionPath).toHaveBeenCalledWith(null);
@@ -894,7 +894,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     await expect(
       (store.dispatch as AppDispatch)(resumeKanbanSchedulerDispatcher({ task: task() })).unwrap(),
     ).rejects.toContain(
-      "Could not locate preserved Pi session file for run workflow-1 on this machine",
+      "Could not locate preserved AI session file for run workflow-1 on this machine",
     );
 
     expect(piRpcStartSession).not.toHaveBeenCalled();

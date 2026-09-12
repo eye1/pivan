@@ -145,7 +145,7 @@ export function CockpitGeneralWidgets({
             </div>
             {longestToolCalls.eligibleDurationCount === 0 ? (
               <div className="cockpit-read-files-empty">
-                No completed tool calls with reliable durations captured for this Pi session.
+                No completed tool calls with reliable durations captured for this AI session.
               </div>
             ) : longestToolCalls.rows.length === 0 ? (
               <div className="cockpit-read-files-empty">
@@ -231,7 +231,7 @@ export function CockpitGeneralWidgets({
             </div>
             {largestToolResults.completedResultCount === 0 ? (
               <div className="cockpit-read-files-empty">
-                No non-read tool results captured for this Pi session.
+                No non-read tool results captured for this AI session.
               </div>
             ) : largestToolResults.exactResultCount === 0 ? (
               <div className="cockpit-read-files-empty">
@@ -375,7 +375,7 @@ export function CockpitGeneralWidgets({
             </div>
             {largestFileReads.completedReadCount === 0 ? (
               <div className="cockpit-read-files-empty">
-                No read-equivalent file results captured for this Pi session.
+                No read-equivalent file results captured for this AI session.
               </div>
             ) : largestFileReads.exactReadCount === 0 ? (
               <div className="cockpit-read-files-empty">

@@ -766,7 +766,7 @@ describe("EditorArea component", () => {
     });
 
     expect(actionTitles).toEqual([
-      "New Pi Session (⌘⇧N)",
+      "New AI Session (⌘⇧N)",
       "Filters",
       "Velocity",
       "Open live cockpit (⌘5)",
@@ -784,7 +784,7 @@ describe("EditorArea component", () => {
     );
 
     expect(groupTitles).toEqual([
-      ["New Pi Session (⌘⇧N)", "Filters", "Velocity"],
+      ["New AI Session (⌘⇧N)", "Filters", "Velocity"],
       ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)"],
       ["App Settings", "About Pivan"],
       [],
@@ -800,8 +800,8 @@ describe("EditorArea component", () => {
     ]);
     expect(screen.queryByTitle("Create task (⌘⇧T)")).toBeNull();
 
-    const newPiButton = screen.getByTitle("New Pi Session (⌘⇧N)");
-    expect(newPiButton).toHaveAttribute("aria-label", "New Pi Session");
+    const newPiButton = screen.getByTitle("New AI Session (⌘⇧N)");
+    expect(newPiButton).toHaveAttribute("aria-label", "New AI Session");
     expect(newPiButton.querySelector(".editor-action-shortcut")?.textContent?.trim()).toBe("⌘⇧N");
 
     const cockpitButton = screen.getByTitle("Open live cockpit (⌘5)");
@@ -1095,7 +1095,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
+    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
     // Dialog should appear instead of calling openPiSession immediately
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "New AI Session" })).toBeTruthy(),
@@ -1190,7 +1190,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(state);
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
+    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
     const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
     expect(within(dialog).getByLabelText(/Create task/)).toBeChecked();
     expect(dialog).toHaveAttribute("data-mode", "create-task");
@@ -1226,7 +1226,7 @@ describe("EditorArea component", () => {
       epicInput.compareDocumentPosition(roughIdeaInput) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      within(dialog).getByRole("group", { name: "Optional Pi session overrides" }),
+      within(dialog).getByRole("group", { name: "Optional AI session overrides" }),
     ).toBeTruthy();
 
     fireEvent.click(taskTypeInput);
@@ -1393,7 +1393,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
+    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
     const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
     fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
 
@@ -1431,11 +1431,11 @@ describe("EditorArea component", () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
+    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
     const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
     fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
 
-    await screen.findByText("No recent Pi sessions are available to resume.");
+    await screen.findByText("No recent AI sessions are available to resume.");
     expect(
       within(dialog).getByRole("button", { name: "Start resume existing session" }),
     ).toBeDisabled();
@@ -1453,7 +1453,7 @@ describe("EditorArea component", () => {
       return Promise.resolve();
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
-    await screen.findByText(/Could not load recent Pi sessions: boom/);
+    await screen.findByText(/Could not load recent AI sessions: boom/);
     expect(
       within(dialog).getByRole("button", { name: "Start resume existing session" }),
     ).toBeDisabled();
@@ -1492,7 +1492,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(state);
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
+    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
     const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
     fireEvent.click(within(dialog).getByLabelText(/Epic assistant/));
 
@@ -1557,7 +1557,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(state);
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
+    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
     const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
     fireEvent.click(within(dialog).getByLabelText(/Epic assistant/));
     fireEvent.click(within(dialog).getByText("Start epic assistant"));
@@ -1580,12 +1580,12 @@ describe("EditorArea component", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /start guided harness sync repair pi session/i,
+        name: /start guided harness sync repair ai session/i,
       }),
     );
 
     const dialog = await screen.findByRole("dialog", {
-      name: "Start harness sync repair Pi session",
+      name: "Start harness sync repair AI session",
     });
     expect(dialog).toBeTruthy();
     expect(mockOpenPiSession).not.toHaveBeenCalled();
@@ -1593,14 +1593,14 @@ describe("EditorArea component", () => {
     fireEvent.click(screen.getByText("Cancel"));
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Start harness sync repair Pi session" }),
+        screen.queryByRole("dialog", { name: "Start harness sync repair AI session" }),
       ).toBeNull(),
     );
     expect(mockOpenPiSession).not.toHaveBeenCalled();
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /start guided harness sync repair pi session/i,
+        name: /start guided harness sync repair ai session/i,
       }),
     );
     fireEvent.click(await screen.findByText("Start repair session"));
@@ -1634,18 +1634,18 @@ describe("EditorArea component", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /start guided harness sync repair pi session/i,
+        name: /start guided harness sync repair ai session/i,
       }),
     );
 
     const dialog = await screen.findByRole("dialog", {
-      name: "Start harness sync repair Pi session",
+      name: "Start harness sync repair AI session",
     });
     fireEvent.click(within(dialog).getByText("Start repair session"));
 
     expect(await within(dialog).findByText("repair prompt unavailable")).toBeInTheDocument();
     expect(
-      screen.getByRole("dialog", { name: "Start harness sync repair Pi session" }),
+      screen.getByRole("dialog", { name: "Start harness sync repair AI session" }),
     ).toBeInTheDocument();
     expect(mockOpenPiSession).not.toHaveBeenCalled();
     expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
@@ -1722,16 +1722,16 @@ describe("EditorArea component", () => {
       openRepair();
 
       expect(
-        await screen.findByRole("dialog", { name: "Start local harness Check repair Pi session" }),
+        await screen.findByRole("dialog", { name: "Start local harness Check repair AI session" }),
       ).toBeTruthy();
       expect(mockCiIndicatorOpenUrl).not.toHaveBeenCalled();
       expect(mockOpenPiSession).not.toHaveBeenCalled();
       const dialog = screen.getByRole("dialog", {
-        name: "Start local harness Check repair Pi session",
+        name: "Start local harness Check repair AI session",
       });
       fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
       expect(
-        screen.queryByRole("dialog", { name: "Start local harness Check repair Pi session" }),
+        screen.queryByRole("dialog", { name: "Start local harness Check repair AI session" }),
       ).toBeNull();
       expect(mockOpenPiSession).not.toHaveBeenCalled();
       openRepair();
@@ -1879,7 +1879,7 @@ describe("EditorArea component", () => {
       expect(button.textContent?.trim()).toBe("🔧");
       expect(button).toHaveAttribute(
         "title",
-        "Open a dedicated Pi session to analyze bounded General and recorded Friction evidence.",
+        "Open a dedicated AI session to analyze bounded General and recorded Friction evidence.",
       );
       expect(button).not.toBeDisabled();
       expect(screen.queryByText("Analyze optimizations")).toBeNull();
@@ -1889,8 +1889,8 @@ describe("EditorArea component", () => {
         firstToolbarGroup?.querySelectorAll("button[title]") ?? [],
       ).map((element) => element.getAttribute("title"));
       expect(groupButtons).toEqual([
-        "New Pi Session (⌘⇧N)",
-        "Open a dedicated Pi session to analyze bounded General and recorded Friction evidence.",
+        "New AI Session (⌘⇧N)",
+        "Open a dedicated AI session to analyze bounded General and recorded Friction evidence.",
       ]);
     },
   );
@@ -1962,7 +1962,7 @@ describe("EditorArea component", () => {
       expect(
         container.querySelector(".editor-toolbar-group")?.querySelectorAll("button"),
       ).toHaveLength(1);
-      expect(screen.getByTitle("New Pi Session (⌘⇧N)")).not.toBeDisabled();
+      expect(screen.getByTitle("New AI Session (⌘⇧N)")).not.toBeDisabled();
       expect(mockOpenPiSession).not.toHaveBeenCalled();
     },
   );
@@ -1998,7 +1998,7 @@ describe("EditorArea component", () => {
 
   it.each([
     [false, true, "No useful General or recorded Friction evidence is available yet."],
-    [true, false, "Pi sessions cannot be opened until a workspace is loaded."],
+    [true, false, "AI sessions cannot be opened until a workspace is loaded."],
   ])(
     "retains selected-session disabling with evidence=%s and launch=%s",
     (evidence, canOpenPiSession, reason) => {

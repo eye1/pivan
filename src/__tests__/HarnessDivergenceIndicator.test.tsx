@@ -69,11 +69,11 @@ describe("HarnessDivergenceIndicator", () => {
     });
 
     const button = screen.getByRole("button", {
-      name: /start guided harness sync repair pi session/i,
+      name: /start guided harness sync repair ai session/i,
     });
     expect(button).toHaveTextContent("Git ↓2");
     expect(button.getAttribute("aria-label")).toContain(
-      "Start guided harness sync repair Pi session",
+      "Start guided harness sync repair AI session",
     );
 
     fireEvent.click(button);

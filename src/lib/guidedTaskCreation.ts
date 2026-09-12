@@ -30,7 +30,7 @@ export const GUIDED_CREATE_TASK_CATEGORIES = [
   {
     id: "friction-scan",
     label: "friction scan",
-    description: "Find task ideas from recent Pi-session friction.",
+    description: "Find task ideas from recent AI-session friction.",
     requiresFrictionLookback: true,
     guidance: ({ frictionLookbackSessions }) =>
       [

@@ -166,7 +166,7 @@ describe("Sidebar", () => {
     store.dispatch(tabsSlice.actions.tabActivated("project-file:/ws/README.md"));
 
     renderSidebar(store);
-    fireEvent.click(screen.getByRole("button", { name: "Pi Sessions (⌘4)" }));
+    fireEvent.click(screen.getByRole("button", { name: "AI Sessions (⌘4)" }));
 
     const state = store.getState();
     expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
@@ -181,7 +181,7 @@ describe("Sidebar", () => {
     store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
 
     renderSidebar(store);
-    fireEvent.click(screen.getByRole("button", { name: "Pi Sessions (⌘4)" }));
+    fireEvent.click(screen.getByRole("button", { name: "AI Sessions (⌘4)" }));
 
     const state = store.getState();
     expect(state.uiPrefs.sidebarView).toBe("pi-sessions");

@@ -520,8 +520,8 @@ export function EditorArea() {
               className="editor-action-btn editor-action-btn--icon-shortcut"
               onClick={handleNewPiSession}
               disabled={!canOpenPiSession}
-              title="New Pi Session (⌘⇧N)"
-              aria-label="New Pi Session"
+              title="New AI Session (⌘⇧N)"
+              aria-label="New AI Session"
             >
               🤖
               <span className="editor-action-shortcut" aria-hidden="true">
@@ -799,8 +799,8 @@ export function EditorArea() {
       ) : null}
       {piSessionLaunchActions.harnessSyncRepairDialog.open ? (
         <ManualPiSessionDialog
-          title="Start harness sync repair Pi session"
-          description="Start a guided Pi session with bounded harness sync diagnostics. Choose optional model and thinking overrides before the repair prompt is sent."
+          title="Start harness sync repair AI session"
+          description="Start a guided AI session with bounded harness sync diagnostics. Choose optional model and thinking overrides before the repair prompt is sent."
           overridesHelp="Overrides apply only to this repair session before the predefined diagnostics prompt. App Settings defaults still apply when unset."
           startLabel="Start repair session"
           startingLabel="Starting repair…"
@@ -810,8 +810,8 @@ export function EditorArea() {
       ) : null}
       {piSessionLaunchActions.localCheckRepairDialog.open ? (
         <ManualPiSessionDialog
-          title="Start local harness Check repair Pi session"
-          description="Start a guided Pi session with the current local harness Check snapshot. Choose optional model and thinking overrides before the repair prompt is sent."
+          title="Start local harness Check repair AI session"
+          description="Start a guided AI session with the current local harness Check snapshot. Choose optional model and thinking overrides before the repair prompt is sent."
           overridesHelp="Overrides apply only to this repair session before the predefined local Check diagnostics prompt. App Settings defaults still apply when unset."
           startLabel="Start repair session"
           startingLabel="Starting repair…"

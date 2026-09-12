@@ -170,12 +170,12 @@ export function CockpitAiTracePane({
               ? selectedAiMessageIsStreaming
                 ? "Live preview from the current Pi response."
                 : selectedIsTool
-                  ? `Browsing ${selectedAiMessage.name} tool-call activity from the live Pi session.`
+                  ? `Browsing ${selectedAiMessage.name} tool-call activity from the live AI session.`
                   : isShowingLatestAiMessage
                     ? selectedAiMessage.category === "assistant"
-                      ? "Newest completed assistant output from the live Pi session."
-                      : "Newest completed thinking output from the live Pi session."
-                    : `Browsing prior ${selectedAiMessage.label.toLowerCase()} output from the live Pi session.`
+                      ? "Newest completed assistant output from the live AI session."
+                      : "Newest completed thinking output from the live AI session."
+                    : `Browsing prior ${selectedAiMessage.label.toLowerCase()} output from the live AI session.`
               : "Assistant, thinking, or tool-call activity appears here when enabled and captured."}
           </p>
         </div>
