@@ -124,6 +124,24 @@ Rich Goal/Why/Scope/Repo catalog Markdown must come from UTF-8 files. `--kind in
 
 Failure semantics are fail-closed: the helper requires the primary workspace checkout on `main`, no unresolved conflicts, no helper-managed README/target-path dirt, and no pre-staged unrelated paths. It validates generated artifacts before staging, rolls back local helper-created files on failure, tolerates unrelated untracked files without staging them, and retries bounded remote movement by reconciling with fresh `origin/main` and allocating a new E-number. Use `--json` for machine-readable `epic_id`, paths, commit, push state, and attempt details.
 
+## Task creation index-lock recovery
+
+`create-task-stub` retries confirmed Git index-lock acquisition contention during
+path-scoped staging, with increasing backoff and one 10-second recovery budget
+shared across publication attempts. Ordinary Git/network operations have no new
+timeout; `--max-retries` still controls remote-movement publication attempts.
+Commit, merge, push, and cleanup commands are not replayed for index-lock errors.
+The helper rechecks staged paths before committing and emits retry diagnostics on
+stderr without changing successful JSON output or task-created notifications.
+
+Persistent contention fails nonzero without removing the Git lock. Let the owning
+Git operation finish. If cleanup reports retained helper files, inspect the named
+paths and repository state before retrying; retained files are not evidence of a
+published task. Cleanup unstages only helper-owned paths and preserves unrelated
+staged content. No lock-age inference, automatic lock repair, or session restart
+is performed. Normal operators receive this packaged behavior through a later
+released installer/reinstall, not a source merge alone.
+
 ## Trace append
 
 `pivan-harness trace append <trace-path> [--note <text>] (--bullet <text>... | --body-file <path>)` appends one canonical entry to an existing `trace.md` inside the selected workspace. The heading uses the machine's current local minute (`### YYYY-MM-DD HH:MM`) and includes ` — <note>` only for a supplied nonempty single-line note.
