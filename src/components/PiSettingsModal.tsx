@@ -40,12 +40,12 @@ export function SettingsModal({
         aria-describedby="pi-settings-description"
       >
         <div className="dialog-hero pi-settings-hero">
-          <span className="dialog-eyebrow">Pi session</span>
+          <span className="dialog-eyebrow">AI session</span>
           <h2 id="pi-settings-title" className="hero-title modal-title">
             Settings
           </h2>
           <p id="pi-settings-description" className="pi-settings-intro">
-            Tune session preferences without leaving the active Pi session.
+            Tune session preferences without leaving the active AI session.
           </p>
         </div>
         <div className="pi-settings-list">

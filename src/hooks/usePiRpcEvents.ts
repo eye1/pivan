@@ -191,7 +191,7 @@ export function usePiRpcEvents(
               id: `task-created-unavailable-${cockpitSid}`,
               type: "warning",
               message:
-                "Task-created channel unavailable after 30 attempts. Reconnect this Pi session to retry delivery.",
+                "Task-created channel unavailable after 30 attempts. Reconnect this AI session to retry delivery.",
             }),
           );
       } finally {

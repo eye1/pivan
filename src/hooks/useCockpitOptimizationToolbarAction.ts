@@ -22,7 +22,7 @@ import type { PiSessionShellContextValue } from "./usePiSessionShell";
 const COCKPIT_OPTIMIZATION_ACTION_LABEL = "Analyze Cockpit optimization opportunities";
 
 const COCKPIT_OPTIMIZATION_ACTION_TITLE =
-  "Open a dedicated Pi session to analyze bounded General and recorded Friction evidence.";
+  "Open a dedicated AI session to analyze bounded General and recorded Friction evidence.";
 
 type CockpitOptimizationToolbarAction = {
   visible: boolean;
@@ -98,9 +98,9 @@ export function useCockpitOptimizationToolbarAction({
     ],
   );
   const disabledReason = !livePiRpcSessionId
-    ? "No live Pi session is selected."
+    ? "No live AI session is selected."
     : !canOpenPiSession
-      ? "Pi sessions cannot be opened until a workspace is loaded."
+      ? "AI sessions cannot be opened until a workspace is loaded."
       : !optimizationPromptModel.hasUsefulEvidence
         ? "No useful General or recorded Friction evidence is available yet."
         : null;
@@ -116,7 +116,7 @@ export function useCockpitOptimizationToolbarAction({
       shellContext: task ? buildTaskPiRpcShellContext(task) : null,
     });
     if (!sessionId) {
-      dispatch(workspaceErrorSet("Unable to start an optimization analysis Pi session."));
+      dispatch(workspaceErrorSet("Unable to start an optimization analysis AI session."));
     }
   }, [disabled, dispatch, openPiSession, optimizationPromptModel.prompt, task, visible]);
 

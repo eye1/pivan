@@ -239,12 +239,12 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           controller,
           taskPath: task.path,
           deadline,
-          nextAction: "One-click task run is starting a Pi session.",
+          nextAction: "One-click task run is starting an AI session.",
           resumePrompt: await buildWorkspaceKanbanPreflightResumePrompt({ taskId: task.id, runId }),
           evidence: `One-click task run preflight passed for ${task.id}.`,
           traceSummary: `One-click Kanban task run ${runId} passed preflight and is starting a Pi RPC session.`,
           executionModel:
-            "Pending Pi session start; execution model will be resolved before the initial prompt.",
+            "Pending AI session start; execution model will be resolved before the initial prompt.",
           hitlGates: selectedHitlGates,
         },
       });
@@ -404,7 +404,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
               ? `Pi RPC session started; override warning: ${overrideWarnings.join(" ")}`
               : "Pi RPC session started",
           nextAction:
-            "One Pi session is active for this task. Watch the Sidebar Pi Sessions tab and Cockpit Session tab for progress.",
+            "One AI session is active for this task. Watch the Sidebar AI Sessions tab and Cockpit Session tab for progress.",
           resumePrompt: await buildWorkspaceKanbanRunningResumePrompt({
             taskId: task.id,
             cockpitSessionId,
@@ -489,7 +489,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       const sessionPath = await piRpcResolveSessionPath(scheduler.piSessionPath);
       if (!sessionPath) {
         throw new Error(
-          `Could not locate preserved Pi session file for run ${runId} on this machine.`,
+          `Could not locate preserved AI session file for run ${runId} on this machine.`,
         );
       }
       const rpcSessionId = `kanban-task-${runId}-resume-${attempt + 1}`;
@@ -579,11 +579,11 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
           deadline,
           stopReason: reconciliationRequest?.lastOutcome ?? scheduler.stopReason,
           lastOutcome: autoPromptDecision.shouldSend
-            ? `Resumed preserved Pi session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} and sent \`${resumeInput}\`.`
-            : `Resumed preserved Pi session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} without auto-sending \`${resumeInput}\` because ${autoPromptDecision.reason}.`,
+            ? `Resumed preserved AI session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} and sent \`${resumeInput}\`.`
+            : `Resumed preserved AI session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} without auto-sending \`${resumeInput}\` because ${autoPromptDecision.reason}.`,
           nextAction: autoPromptDecision.shouldSend
-            ? "Preserved Pi session is resumed in a clean GUI Pi shell; continue from canonical task files after the short `resume work` input."
-            : "Preserved Pi session is resumed in the Cockpit Session tab and appears to be awaiting operator input; review the resumed session and provide the next operator input if needed.",
+            ? "Preserved AI session is resumed in a clean GUI Pi shell; continue from canonical task files after the short `resume work` input."
+            : "Preserved AI session is resumed in the Cockpit Session tab and appears to be awaiting operator input; review the resumed session and provide the next operator input if needed.",
           resumePrompt: await buildWorkspaceKanbanCleanSessionResumePrompt({
             taskId: task.id,
             rpcSessionId,
@@ -591,11 +591,11 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
             autoPromptSent: autoPromptDecision.shouldSend,
           }),
           evidence: autoPromptDecision.shouldSend
-            ? `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved Pi session file ${sessionPath} and sent \`${resumeInput}\` via Pi RPC input; previous GUI link ${previousPiSession}. Prompt gate: ${autoPromptDecision.reason}.`
-            : `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved Pi session file ${sessionPath} and suppressed \`${resumeInput}\`; previous GUI link ${previousPiSession}. Prompt gate: ${autoPromptDecision.reason}.`,
+            ? `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved AI session file ${sessionPath} and sent \`${resumeInput}\` via Pi RPC input; previous GUI link ${previousPiSession}. Prompt gate: ${autoPromptDecision.reason}.`
+            : `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved AI session file ${sessionPath} and suppressed \`${resumeInput}\`; previous GUI link ${previousPiSession}. Prompt gate: ${autoPromptDecision.reason}.`,
           traceSummary: autoPromptDecision.shouldSend
-            ? `Resumed preserved Pi session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath} and sent \`${resumeInput}\`.`
-            : `Resumed preserved Pi session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath} and suppressed \`${resumeInput}\` because ${autoPromptDecision.reason}.`,
+            ? `Resumed preserved AI session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath} and sent \`${resumeInput}\`.`
+            : `Resumed preserved AI session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath} and suppressed \`${resumeInput}\` because ${autoPromptDecision.reason}.`,
         },
       });
 

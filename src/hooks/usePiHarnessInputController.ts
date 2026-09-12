@@ -272,7 +272,7 @@ export function usePiHarnessInputController({
             dispatch(
               sessionError({
                 sessionId,
-                message: "Rename is not available for this Pi session.",
+                message: "Rename is not available for this AI session.",
                 quiet: true,
               }),
             );
@@ -282,7 +282,7 @@ export function usePiHarnessInputController({
             dispatch(
               sessionError({
                 sessionId,
-                message: formatError(error, "rename Pi session"),
+                message: formatError(error, "rename AI session"),
                 quiet: false,
               }),
             );

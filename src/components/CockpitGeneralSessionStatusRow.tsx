@@ -13,13 +13,13 @@ export function CockpitGeneralSessionStatusRow({
   elapsed: PiSessionElapsed | null;
 }) {
   return (
-    <section className="cockpit-general-session-status-row" aria-label="Live Pi session status">
+    <section className="cockpit-general-session-status-row" aria-label="Live AI session status">
       <div className="cockpit-general-session-status-primary">
         <span className={`pi-status-dot ${snapshot.status}`} aria-hidden="true" />
         <span className="cockpit-general-session-status-text">{statusLabel(snapshot.status)}</span>
       </div>
 
-      <div className="cockpit-general-session-status-metrics" aria-label="Live Pi session metrics">
+      <div className="cockpit-general-session-status-metrics" aria-label="Live AI session metrics">
         <SessionIndicatorSet
           currentModel={snapshot.currentModel}
           currentThinkingLevel={snapshot.currentThinkingLevel}

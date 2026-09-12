@@ -234,7 +234,7 @@ export function NewPiSessionCreateTaskFields({
           className="modal-label guided-create-task-friction-lookback-field"
           htmlFor="guided-task-friction-lookback"
         >
-          Recent Pi session lookback
+          Recent AI session lookback
           <select
             id="guided-task-friction-lookback"
             className="modal-input"
@@ -321,7 +321,7 @@ export function NewPiSessionResumeFields({
   return (
     <div className="new-pi-session-resume-fields">
       <p className="modal-help-text">
-        Select the historical Pi session to resume. The app starts directly in the selected session
+        Select the historical AI session to resume. The app starts directly in the selected session
         file and restores its saved state.
       </p>
       <div className="new-pi-session-resume-toolbar">
@@ -348,23 +348,23 @@ export function NewPiSessionResumeFields({
 
       {resumeLoading ? (
         <p className="modal-help-text" role="status">
-          Loading recent Pi sessions…
+          Loading recent AI sessions…
         </p>
       ) : null}
       {resumeError ? (
         <p className="modal-error" role="alert">
-          Could not load recent Pi sessions: {resumeError}
+          Could not load recent AI sessions: {resumeError}
         </p>
       ) : null}
       {!resumeLoading && !resumeError && resumeSessions.length === 0 ? (
-        <p className="modal-help-text">No recent Pi sessions are available to resume.</p>
+        <p className="modal-help-text">No recent AI sessions are available to resume.</p>
       ) : null}
       {!resumeLoading && !resumeError && resumeSessions.length > 0 ? (
         filteredResumeSessions.length > 0 ? (
           <div
             className="new-pi-session-resume-list"
             role="radiogroup"
-            aria-label="Recent Pi sessions"
+            aria-label="Recent AI sessions"
           >
             {filteredResumeSessions.map((session) => (
               <label

@@ -38,7 +38,7 @@ export const PiSessionOverridesFieldset = forwardRef<
 >(function PiSessionOverridesFieldset(
   {
     disabled,
-    legend = "Optional Pi session overrides",
+    legend = "Optional AI session overrides",
     modelPickerTitle = "Choose model",
     thinkingPickerTitle = "Choose thinking level",
     className,

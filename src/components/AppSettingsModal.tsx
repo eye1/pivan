@@ -269,7 +269,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
             </div>
             {activePiSessionCount > 0 ? (
               <div className="workspace-setup-message workspace-setup-message--warning">
-                Reset is available while {activePiSessionCount} GUI Pi session
+                Reset is available while {activePiSessionCount} GUI AI session
                 {activePiSessionCount === 1 ? " is" : "s are"} registered. Confirming reset will end
                 {activePiSessionCount === 1 ? " that session" : " those sessions"} during restart.
               </div>
@@ -284,14 +284,14 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
             aria-labelledby="app-settings-pi-title"
           >
             <h3 id="app-settings-pi-title" className="app-settings-section-title">
-              Pi sessions
+              AI sessions
             </h3>
             <div className="app-setting-row app-setting-action-row">
               <span className="app-setting-copy">
                 <span className="app-setting-label">Default Pi model</span>
                 <span className="app-setting-description">
                   {defaultPiModel
-                    ? `New GUI-launched Pi sessions use ${defaultPiModelLabel} when available.`
+                    ? `New GUI-launched AI sessions use ${defaultPiModelLabel} when available.`
                     : "Use Pi's configured default unless you choose a GUI-local default model."}
                 </span>
               </span>
@@ -320,7 +320,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                 <span className="app-setting-label">Default Pi thinking level</span>
                 <span className="app-setting-description">
                   {defaultPiThinkingLevel
-                    ? `New GUI-launched Pi sessions use ${defaultPiThinkingLevelLabel} only when the final selected model supports it; otherwise Pivan skips the command and uses Pi default.`
+                    ? `New GUI-launched AI sessions use ${defaultPiThinkingLevelLabel} only when the final selected model supports it; otherwise Pivan skips the command and uses Pi default.`
                     : "Use Pi's configured default unless you choose a model-aware GUI-local default thinking level."}
                 </span>
               </span>
@@ -386,7 +386,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                 </p>
                 <p>
                   {activePiSessionCount > 0
-                    ? `All ${activePiSessionCount} active GUI Pi session${activePiSessionCount === 1 ? "" : "s"} will end. `
+                    ? `All ${activePiSessionCount} active GUI AI session${activePiSessionCount === 1 ? "" : "s"} will end. `
                     : "Any active workspace-bound runtime will stop. "}
                   Pivan will restart automatically, and startup setup will be required to connect,
                   clone, or create a workspace again.

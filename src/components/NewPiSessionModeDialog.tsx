@@ -264,7 +264,7 @@ export function NewPiSessionModeDialog({
       >
         <h2>New AI Session</h2>
         <p className="modal-help-text">
-          Choose how this manual Pi session should start. Optional model and thinking overrides
+          Choose how this manual AI session should start. Optional model and thinking overrides
           apply to every mode before any resume picker or initial prompt.
         </p>
 
@@ -323,7 +323,7 @@ export function NewPiSessionModeDialog({
             <PiSessionOverridesFieldset
               ref={overridesRef}
               disabled={starting}
-              legend="Optional Pi session overrides"
+              legend="Optional AI session overrides"
               modelPickerTitle="Choose session model"
               thinkingPickerTitle="Choose session thinking"
               className="manual-pi-session-overrides compact"
@@ -337,7 +337,7 @@ export function NewPiSessionModeDialog({
             <PiSessionOverridesFieldset
               ref={overridesRef}
               disabled={starting}
-              legend="Optional Pi session overrides"
+              legend="Optional AI session overrides"
               modelPickerTitle={
                 mode === "create-task" ? "Choose Create task model" : "Choose session model"
               }

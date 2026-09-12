@@ -32,7 +32,7 @@ Pivan is a macOS desktop app built with Tauri 2, React 19, TypeScript, Vite, and
 - inspecting git diffs;
 - watching live Pi RPC activity in the cockpit.
 
-The normal operator flow is: select a task, manage Pi sessions from the Sidebar Pi Sessions tab, run Pi in the Cockpit Session tab, and monitor progress in the live cockpit.
+The normal operator flow is: select a task, manage AI sessions from the Sidebar AI Sessions tab, run Pi in the Cockpit Session tab, and monitor progress in the live cockpit.
 
 For the public product overview (positioning, the five-step product loop, operator UI flow, and the local-first data-trust boundary), see [`product-overview.md`](product-overview.md).
 

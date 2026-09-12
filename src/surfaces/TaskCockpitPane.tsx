@@ -417,7 +417,7 @@ export function TaskCockpitPane() {
       return (
         <EmptyState
           title="No live task details"
-          body="Details appear once the live Pi session is associated with a task."
+          body="Details appear once the live AI session is associated with a task."
         />
       );
     }

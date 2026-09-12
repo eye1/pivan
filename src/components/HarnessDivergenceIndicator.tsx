@@ -21,7 +21,7 @@ export function HarnessDivergenceIndicator({
 
   const className = `harness-divergence-indicator ${DIVERGENCE_STATUS_CLASS[view.status]}`;
   const ariaLabel = onRequestRepairSession
-    ? `${view.ariaLabel} Start guided harness sync repair Pi session.`
+    ? `${view.ariaLabel} Start guided harness sync repair AI session.`
     : view.ariaLabel;
   const content = (
     <>

@@ -338,13 +338,13 @@ describe("AboutDialog", () => {
     expect(screen.getByText("⌘E")).toBeTruthy();
     expect(screen.getByText("Open Recent files")).toBeTruthy();
     expect(screen.getByText("⌘4")).toBeTruthy();
-    expect(screen.getByText("Toggle Sidebar Pi Sessions")).toBeTruthy();
+    expect(screen.getByText("Toggle Sidebar AI Sessions")).toBeTruthy();
     expect(screen.getByText("⌘5")).toBeTruthy();
     expect(screen.getByText("Open the live cockpit")).toBeTruthy();
     expect(screen.getByText("⌘6")).toBeTruthy();
     expect(screen.getByText("Open the Kanban board")).toBeTruthy();
     expect(screen.getByText("⌘⇧N")).toBeTruthy();
-    expect(screen.getByText("New Pi Session")).toBeTruthy();
+    expect(screen.getByText("New AI Session")).toBeTruthy();
     const shortcutKeys = Array.from(
       screen.getByLabelText("Application shortcuts").querySelectorAll("kbd"),
     ).map((element) => element.textContent);

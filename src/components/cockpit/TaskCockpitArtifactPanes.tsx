@@ -49,7 +49,7 @@ export function TaskCockpitChecklistTab({
     return (
       <EmptyState
         title="No checklist"
-        body="Select or activate a task in the live Pi session to populate the cockpit checklist."
+        body="Select or activate a task in the live AI session to populate the cockpit checklist."
       />
     );
   }

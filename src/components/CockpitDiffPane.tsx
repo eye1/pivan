@@ -81,7 +81,7 @@ export function CockpitDiffPane({
           </div>
           <div className="task-cockpit-diff-subtitle">
             {workspaceRelativePath(selectedFile.path, workspaceRoot)} · {edits.length} edit
-            {edits.length === 1 ? "" : "s"} across this Pi session
+            {edits.length === 1 ? "" : "s"} across this AI session
           </div>
         </div>
       </div>

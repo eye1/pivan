@@ -9,7 +9,7 @@ import {
 export function ManualPiSessionDialog({
   onCancel,
   onStart,
-  title = "New Pi Session",
+  title = "New AI Session",
   description = "Choose optional model and thinking overrides for this session. Leave either field unset to use your App Settings default or Pi's own default.",
   overridesHelp = "Overrides apply only to this session before your first prompt. No override is selected by default; App Settings defaults still apply when unset.",
   startLabel = "Start session",
@@ -55,7 +55,7 @@ export function ManualPiSessionDialog({
         <PiSessionOverridesFieldset
           ref={overridesRef}
           disabled={starting}
-          legend="Optional Pi session overrides"
+          legend="Optional AI session overrides"
           modelPickerTitle="Choose session model"
           thinkingPickerTitle="Choose session thinking"
           className="manual-pi-session-overrides"

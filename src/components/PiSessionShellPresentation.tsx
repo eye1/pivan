@@ -68,7 +68,7 @@ export function PiSessionHarnessStack({
       })}
       {showPlaceholder ? (
         <div className="pi-session-placeholder pi-session-placeholder--cockpit">
-          <div className="pi-session-line prompt">No Pi session open</div>
+          <div className="pi-session-line prompt">No AI session open</div>
           <div className="pi-session-line">
             Use the Editor toolbar 🤖 action or ⌘⇧N to start a Pi Harness session.
           </div>
@@ -82,16 +82,16 @@ export function PiSessionsSidebarPane() {
   const { tabs, canOpenPiSession, selectPiSession, closePiSession } = usePiSessionShell();
 
   return (
-    <section className="task-surface pi-sessions-sidebar-surface" aria-label="Pi Sessions">
+    <section className="task-surface pi-sessions-sidebar-surface" aria-label="AI Sessions">
       <div className="section-title-row">
-        <div className="section-title no-margin">Pi Sessions</div>
+        <div className="section-title no-margin">AI Sessions</div>
         <div className="task-filter-row">
           <span className="muted-note pi-sessions-shortcut-hint">⌘4</span>
         </div>
       </div>
       {tabs.length === 0 ? (
         <EmptyState
-          title="No Pi sessions"
+          title="No AI sessions"
           body={
             canOpenPiSession
               ? "Use the Editor toolbar 🤖 action or ⌘⇧N to start a Pi Harness session."
@@ -102,7 +102,7 @@ export function PiSessionsSidebarPane() {
         <div
           className="pi-session-tab-list pi-session-sidebar-list"
           role="tablist"
-          aria-label="Pi sessions"
+          aria-label="AI sessions"
         >
           {tabs.map((tab) => (
             <button

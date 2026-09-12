@@ -362,7 +362,7 @@ export function PiHarnessPanel({
           hydrateRef = restoredEntry?.hydrateRef;
         }
         if (!hydrateRef) {
-          throw new Error("No durable Pi session reference was available for this compact entry.");
+          throw new Error("No durable AI session reference was available for this compact entry.");
         }
         const { entry } = await piRpcHydrateActivityEntry(hydrateRef, compactEntry.originalType);
         dispatch(compactHydrationSucceeded({ sessionId, compactId, entry }));
@@ -424,7 +424,7 @@ export function PiHarnessPanel({
         dispatch(
           sessionError({
             sessionId,
-            message: formatError(error, "initialize Pi session name"),
+            message: formatError(error, "initialize AI session name"),
             quiet: false,
           }),
         );
@@ -592,7 +592,7 @@ export function PiHarnessPanel({
   if (!isActive) {
     return (
       <div className="pi-panel pi-panel-inactive" ref={panelRef} aria-hidden="true">
-        <div className="pi-session-inactive-placeholder">Inactive Pi session paused</div>
+        <div className="pi-session-inactive-placeholder">Inactive AI session paused</div>
       </div>
     );
   }
@@ -692,7 +692,7 @@ export function PiHarnessPanel({
             <div className="pi-placeholder">
               <div className="pi-placeholder-title">Pi Harness Panel</div>
               <div className="pi-placeholder-text">
-                Connecting to pi session... Type a message below to begin.
+                Connecting to AI session... Type a message below to begin.
               </div>
             </div>
           )}

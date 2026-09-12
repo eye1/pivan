@@ -378,7 +378,7 @@ describe("PiHarnessPanel — scroll policy", () => {
     renderPanel({ sessionStatus: "running", isRunning: true, isActive: false });
 
     expect(document.querySelector(".pi-activity-feed")).toBeNull();
-    expect(screen.getByText("Inactive Pi session paused")).toBeDefined();
+    expect(screen.getByText("Inactive AI session paused")).toBeDefined();
   });
 
   it("follows stable idle content immediately when an inactive session becomes active", async () => {

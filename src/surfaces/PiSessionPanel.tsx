@@ -363,7 +363,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
             dispatch(
               sessionError({
                 sessionId: sid,
-                message: formatError(error, "initialize Pi session name"),
+                message: formatError(error, "initialize AI session name"),
                 quiet: false,
               }),
             );
@@ -502,7 +502,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
           dispatch(
             sessionError({
               sessionId: sid,
-              message: formatError(error, "start Pi session"),
+              message: formatError(error, "start AI session"),
               quiet: false,
             }),
           );
@@ -606,7 +606,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       if (command.type === "close-pi-session") {
         const targetSessionId = command.sessionId ?? effectiveActivePiSessionId;
         if (!targetSessionId) {
-          const error = "close-pi-session requires an active Pi session or sessionId";
+          const error = "close-pi-session requires an active AI session or sessionId";
           console.warn(`[dev-bridge] ${error}`);
           void reportDevBridgeResult(command.requestId, { ok: false, error });
           return;
@@ -618,7 +618,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
           .catch((error: unknown) => {
             void reportDevBridgeResult(command.requestId, {
               ok: false,
-              error: formatError(error, "close Pi session"),
+              error: formatError(error, "close AI session"),
             });
           });
         return;
@@ -626,7 +626,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       if (command.type === "send-pi-input") {
         const targetSessionId = command.sessionId ?? effectiveActivePiSessionId;
         if (!targetSessionId || !command.text?.trim()) {
-          const error = "send-pi-input requires an active Pi session and text";
+          const error = "send-pi-input requires an active AI session and text";
           console.warn(`[dev-bridge] ${error}`);
           void reportDevBridgeResult(command.requestId, { ok: false, error });
           return;

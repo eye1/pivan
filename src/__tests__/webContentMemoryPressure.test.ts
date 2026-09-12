@@ -109,7 +109,7 @@ describe("classifyWebContentMemoryPressure", () => {
 
     expect(pressure.safeToRestart).toBe(false);
     expect(pressure.blockers).toEqual([
-      "1 active Pi session",
+      "1 active AI session",
       "1 displayed Pi tab",
       "1 live Pi child process",
       "1 dirty editor tab",

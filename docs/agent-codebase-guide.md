@@ -92,9 +92,9 @@ Epic assistants read notes only when relevant or requested and tolerate missing/
 └──────────────┴────────────────────────────────────────┘
 ```
 
-- **Sidebar:** Tasks, Files, Diff, and Pi Sessions views. The width is user-resizable and persisted.
+- **Sidebar:** Tasks, Files, Diff, and AI Sessions views. The width is user-resizable and persisted.
 - **EditorArea:** hosts editable project files, read-only task artifacts, read-only git/agent diffs, singleton live cockpit tab, and the Kanban landing surface.
-- **Pi session shell:** Sidebar Pi Sessions lists live sessions; Cockpit Session hosts the full Pi Harness UI.
+- **Pi session shell:** Sidebar AI Sessions lists live sessions; Cockpit Session hosts the full Pi Harness UI.
 - **Task Cockpit:** read-only task/activity tabs derived from the live Pi RPC session and task artifacts.
 
 `OpenTab` is a discriminated union in `types.ts`; render by `kind`, not by string-matching IDs. Diff surfaces use static React tables and fail closed to metadata for large payloads rather than building huge Monaco render trees.
