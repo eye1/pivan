@@ -2305,7 +2305,7 @@ fn existing_session_file_path(path: &str) -> Result<Option<String>, String> {
     let candidate = Path::new(trimmed);
     if !candidate.try_exists().map_err(|e| {
         format!(
-            "Failed to check Pi session path {}: {e}",
+            "Failed to check AI session path {}: {e}",
             candidate.display()
         )
     })? {
@@ -2313,7 +2313,7 @@ fn existing_session_file_path(path: &str) -> Result<Option<String>, String> {
     }
     let metadata = candidate.metadata().map_err(|e| {
         format!(
-            "Failed to read Pi session path {}: {e}",
+            "Failed to read AI session path {}: {e}",
             candidate.display()
         )
     })?;
