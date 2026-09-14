@@ -49,6 +49,23 @@ function renderAiTracePane({
 }
 
 describe("CockpitAiTracePane", () => {
+  it.each(["bash", "custom_tool"])(
+    "retains all 25 %s output lines without the Session notice",
+    (toolName) => {
+      const content = Array.from({ length: 25 }, (_, i) => `output ${i + 1}`).join("\n");
+      const { container } = renderAiTracePane({
+        activityLog: [
+          { type: "tool-use", id: "full", name: toolName, input: {}, ts: 1 },
+          { type: "tool-result", toolUseId: "full", toolName, content, isError: true, ts: 2 },
+        ],
+      });
+      expect(
+        container.querySelector(".task-cockpit-tool-call-result .pi-entry-pre")?.textContent,
+      ).toBe(content);
+      expect(container.querySelector(".pi-tool-output-omitted")).toBeNull();
+    },
+  );
+
   it("renders AI Trace message controls and routes markdown links through the boundary callback", () => {
     const onOpenMarkdownLink = vi.fn();
     const browseAiMessage = vi.fn();

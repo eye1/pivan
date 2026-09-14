@@ -6,6 +6,7 @@
  */
 import React, { useEffect, useMemo, useRef } from "react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { PiToolOutput } from "./PiToolOutput";
 import { ActivityEntry, PiTextBody } from "./PiActivityEntry";
 import { ToolRouteIndicator } from "./ToolRouteIndicator";
 import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
@@ -388,10 +389,10 @@ export function ActivityFeed({
                 <div className="pi-bash-result">
                   {toolDetail && <pre className="pi-bash-command">$ {toolDetail}</pre>}
                   <div className="pi-tool-result-label">Result · {resultMeta}</div>
-                  <pre className="pi-entry-pre">{tr.content}</pre>
+                  <PiToolOutput content={tr.content} toolName={tu.name} sessionPreview />
                 </div>
               ) : (
-                <pre className="pi-entry-pre">{tr.content}</pre>
+                <PiToolOutput content={tr.content} toolName={tu.name} sessionPreview />
               )}
             </div>
           </LazyActivityDetails>,
@@ -520,6 +521,7 @@ export function ActivityFeed({
       <ActivityEntry
         key={i}
         entry={entry}
+        sessionOutputPreview
         isStreaming={isStreaming}
         collapsed={collapse}
         isPendingTool={isPendingTool}
