@@ -22,6 +22,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     defaultKanbanReviewPrGate: false,
     defaultKanbanDeployReleaseGate: false,
     kanbanStayInKanbanByWorkspace: {},
+    newSessionEpicByWorkspace: {},
     ...overrides,
   };
 }

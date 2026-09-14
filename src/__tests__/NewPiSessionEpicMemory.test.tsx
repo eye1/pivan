@@ -1,0 +1,207 @@
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NewPiSessionModeDialog } from "../components/NewPiSessionModeDialog";
+import { newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
+import { selectionSlice } from "../store/slices/selectionSlice";
+import type { WorkspaceSummary } from "../types";
+import { createTestStore } from "./factories/store";
+import {
+  installScrollIntoViewMock,
+  makeEpicSummary,
+  makeWorkspaceSummary,
+  renderWithProviders,
+} from "./test-utils";
+
+vi.mock("../services/piRpc", () => ({
+  piRpcListSessionsSnapshot: vi.fn().mockResolvedValue({ sessions: [] }),
+  piRpcGetAvailableModelsSnapshot: vi.fn().mockResolvedValue({ models: [] }),
+}));
+
+const workspaceA = makeWorkspaceSummary({
+  root: "/workspace-a",
+  epics: [
+    makeEpicSummary({ id: "E0001", slug: "first", path: "/workspace-a/epics/E0001-first" }),
+    makeEpicSummary({ id: "E0002", slug: "second", path: "/workspace-a/epics/E0002-second" }),
+  ],
+});
+const workspaceB = makeWorkspaceSummary({
+  root: "/workspace-b",
+  epics: workspaceA.epics.map((epic) => ({
+    ...epic,
+    path: epic.path.replace("workspace-a", "workspace-b"),
+  })),
+});
+
+beforeEach(() => {
+  installScrollIntoViewMock();
+});
+
+function chooseEpic(label: string) {
+  fireEvent.click(screen.getByLabelText("Epic"));
+  fireEvent.click(screen.getByRole("option", { name: label }));
+}
+
+function switchMode(mode: "Create task" | "Epic assistant") {
+  fireEvent.click(screen.getByRole("radio", { name: new RegExp(mode) }));
+}
+
+function setup(workspace: WorkspaceSummary | null = workspaceA) {
+  const store = createTestStore();
+  const onStart = vi.fn();
+  const onCancel = vi.fn(() => view.rerender(<></>));
+  const dialog = (summary = workspace) => (
+    <NewPiSessionModeDialog workspace={summary} onStart={onStart} onCancel={onCancel} />
+  );
+  const view = renderWithProviders(dialog(), { store });
+  return { ...view, store, onStart, onCancel, dialog };
+}
+
+describe("New AI Session epic memory", () => {
+  it("starts blank in both modes regardless of global selection and shares explicit choices", async () => {
+    const { store, onStart } = setup();
+    act(() => store.dispatch(selectionSlice.actions.epicSelected("E0002")));
+    expect(screen.getByLabelText("Epic")).toHaveValue("None");
+    switchMode("Epic assistant");
+    expect(screen.getByLabelText("Epic")).toHaveValue("None");
+    expect(screen.getByRole("button", { name: "Start epic assistant" })).toBeDisabled();
+    switchMode("Create task");
+    chooseEpic("E0001 — first");
+    switchMode("Epic assistant");
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0001 — first");
+    chooseEpic("E0002 — second");
+    switchMode("Create task");
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
+    fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "Remember epic" } });
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    await waitFor(() =>
+      expect(onStart).toHaveBeenCalledWith(
+        expect.objectContaining({
+          guidedCreateTaskIntake: expect.objectContaining({
+            target: { mode: "existing", epicId: "E0002" },
+          }),
+        }),
+      ),
+    );
+    expect(store.getState().selection.epicId).toBe("E0002");
+  });
+
+  it.each(["Cancel", "Escape"])(
+    "remembers immediately across %s and remount, not filter text",
+    (close) => {
+      const { rerender, dialog, onCancel, store } = setup();
+      chooseEpic("E0001 — first");
+      fireEvent.click(screen.getByLabelText("Epic"));
+      fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "no match" } });
+      fireEvent.keyDown(screen.getByLabelText("Epic"), { key: "Escape" });
+      expect(onCancel).not.toHaveBeenCalled();
+      if (close === "Cancel") fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      else fireEvent.keyDown(window, { key: "Escape" });
+      expect(onCancel).toHaveBeenCalledTimes(1);
+      rerender(dialog());
+      expect(screen.getByLabelText("Epic")).toHaveValue("E0001 — first");
+      expect(store.getState().selection.epicId).toBeNull();
+    },
+  );
+
+  it.each([false, true])("retains choice after launch (failed: %s) and reopen", async (failed) => {
+    const { onStart, rerender, dialog } = setup();
+    onStart.mockImplementation(() =>
+      failed ? Promise.reject(new Error("launch failed")) : Promise.resolve(),
+    );
+    switchMode("Epic assistant");
+    chooseEpic("E0002 — second");
+    fireEvent.click(screen.getByRole("button", { name: "Start epic assistant" }));
+    await waitFor(() =>
+      expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ epic: workspaceA.epics[1] })),
+    );
+    if (failed) expect(await screen.findByText("launch failed")).toBeInTheDocument();
+    rerender(<></>);
+    rerender(dialog());
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
+  });
+
+  it("isolates colliding epic IDs by workspace root across A → B → A", () => {
+    const { rerender, dialog, store } = setup();
+    chooseEpic("E0001 — first");
+    rerender(dialog(workspaceB));
+    expect(screen.getByLabelText("Epic")).toHaveValue("None");
+    switchMode("Epic assistant");
+    expect(screen.getByRole("button", { name: "Start epic assistant" })).toBeDisabled();
+    chooseEpic("E0002 — second");
+    rerender(dialog(workspaceA));
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0001 — first");
+    expect(store.getState().uiPrefs.newSessionEpicByWorkspace).toEqual({
+      "/workspace-a": "E0001",
+      "/workspace-b": "E0002",
+    });
+  });
+
+  it("projects missing epics to blank and blocks stale payloads as membership changes", () => {
+    const { rerender, dialog, onStart } = setup();
+    chooseEpic("E0002 — second");
+    fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "Valid idea" } });
+    rerender(dialog({ ...workspaceA, epics: [workspaceA.epics[0]] }));
+    expect(screen.getByLabelText("Epic")).toHaveValue("None");
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    switchMode("Epic assistant");
+    expect(screen.getByLabelText("Epic")).toHaveValue("None");
+    fireEvent.click(screen.getByRole("button", { name: "Start epic assistant" }));
+    expect(onStart).not.toHaveBeenCalled();
+    rerender(dialog(null));
+    expect(screen.getByLabelText("Epic")).toBeDisabled();
+    rerender(dialog(workspaceA));
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
+  });
+
+  it("keeps New epic local without overwriting memory and returns to existing on an explicit assistant choice", () => {
+    const { rerender, dialog, store } = setup();
+    chooseEpic("E0001 — first");
+    chooseEpic("New epic — clarify with AI");
+    switchMode("Epic assistant");
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0001 — first");
+    switchMode("Create task");
+    expect(screen.getByLabelText("Epic")).toHaveValue("New epic — clarify with AI");
+    switchMode("Epic assistant");
+    chooseEpic("E0002 — second");
+    switchMode("Create task");
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
+    chooseEpic("New epic — clarify with AI");
+    expect(store.getState().uiPrefs.newSessionEpicByWorkspace[workspaceA.root]).toBe("E0002");
+    rerender(<></>);
+    rerender(dialog());
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
+  });
+
+  it("still permits explicit New epic in an empty workspace", async () => {
+    const { onStart } = setup({ ...workspaceA, epics: [] });
+    expect(screen.getByLabelText("Epic")).toHaveValue("None");
+    chooseEpic("New epic — clarify with AI");
+    fireEvent.change(screen.getByLabelText("Rough idea"), {
+      target: { value: "A new initiative" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    await waitFor(() =>
+      expect(onStart).toHaveBeenCalledWith(
+        expect.objectContaining({
+          guidedCreateTaskIntake: expect.objectContaining({ target: { mode: "new" } }),
+        }),
+      ),
+    );
+  });
+
+  it("never persists memory and a fresh runtime/store starts empty; invalid writes are ignored", () => {
+    const store = createTestStore();
+    const localWrite = vi.spyOn(localStorage, "setItem");
+    const sessionWrite = vi.spyOn(sessionStorage, "setItem");
+    store.dispatch(newSessionEpicChosen({ workspaceRoot: workspaceA.root, epicId: "E0001" }));
+    store.dispatch(newSessionEpicChosen({ workspaceRoot: "", epicId: "E0002" }));
+    store.dispatch(newSessionEpicChosen({ workspaceRoot: workspaceA.root, epicId: "" }));
+    expect(store.getState().uiPrefs.newSessionEpicByWorkspace).toEqual({ "/workspace-a": "E0001" });
+    const freshStore = createTestStore();
+    expect(freshStore.getState().uiPrefs.newSessionEpicByWorkspace).toEqual({});
+    expect(localWrite).not.toHaveBeenCalled();
+    expect(sessionWrite).not.toHaveBeenCalled();
+    localWrite.mockRestore();
+    sessionWrite.mockRestore();
+  });
+});

@@ -61,6 +61,8 @@ export interface UiPrefsState {
   defaultKanbanDeployReleaseGate: boolean;
   /** Successful Start choice keyed by full workspace root; dialog drafts are local. */
   kanbanStayInKanbanByWorkspace: Record<string, boolean>;
+  /** Explicit existing-epic choices for this app run only; never persisted. */
+  newSessionEpicByWorkspace: Record<string, string>;
 }
 
 function loadPref<T>(key: string, fallback: T): T {
@@ -87,6 +89,7 @@ function persistPref<T>(key: string, value: T) {
 
 const initialState: UiPrefsState = {
   kanbanStayInKanbanByWorkspace: {},
+  newSessionEpicByWorkspace: {},
   sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
   sidebarWidth: loadPref<number>("sidebar-width", 310),
   hideDone: loadPref<boolean>("hide-done", false),
@@ -111,6 +114,11 @@ export const uiPrefsSlice = createSlice({
     kanbanStayInKanbanByWorkspace: loadKanbanStayPreferences(),
   }),
   reducers: {
+    newSessionEpicChosen(state, action: PayloadAction<{ workspaceRoot: string; epicId: string }>) {
+      const { workspaceRoot, epicId } = action.payload;
+      if (!workspaceRoot || !epicId) return;
+      state.newSessionEpicByWorkspace[workspaceRoot] = epicId;
+    },
     kanbanStartPreferenceCommitted(
       state,
       action: PayloadAction<{ workspaceRoot: string; stayInKanban: boolean }>,
@@ -220,6 +228,7 @@ export const uiPrefsSlice = createSlice({
 });
 
 export const {
+  newSessionEpicChosen,
   sidebarViewChanged,
   sidebarWidthChanged,
   hideDoneToggled,

@@ -7,6 +7,9 @@ import {
 import type { NewPiSessionMode } from "../lib/newPiSessionModes";
 import { piRpcListSessionsSnapshot } from "../services/piRpc";
 import type { EpicSummary, WorkspaceSummary } from "../types";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
+import { selectNewSessionEpicId } from "../store/selectors/uiPrefsSelectors";
 import type { PiResumeSessionSummary } from "../types/piRpc";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import {
@@ -63,12 +66,10 @@ function orderEpicsByDescendingNumericId(epics: readonly EpicSummary[]): EpicSum
 
 export function NewPiSessionModeDialog({
   workspace,
-  selectedEpicId,
   onCancel,
   onStart,
 }: {
   workspace: WorkspaceSummary | null;
-  selectedEpicId?: string | null;
   onCancel: () => void;
   onStart: (request: NewPiSessionModeDialogStart) => void | Promise<void>;
 }) {
@@ -76,19 +77,14 @@ export function NewPiSessionModeDialog({
     () => orderEpicsByDescendingNumericId(workspace?.epics ?? []),
     [workspace?.epics],
   );
-  const initialEpicId = useMemo(
-    () =>
-      selectedEpicId && epics.some((epic) => epic.id === selectedEpicId) ? selectedEpicId : "",
-    [epics, selectedEpicId],
-  );
+  const dispatch = useAppDispatch();
+  const existingEpicId = useAppSelector((state) => selectNewSessionEpicId(state, workspace));
   const [mode, setMode] = useState<NewPiSessionMode>("create-task");
-  const [assistantEpicId, setAssistantEpicId] = useState(initialEpicId);
   const [createTaskIdea, setCreateTaskIdea] = useState("");
   const [createTaskCategory, setCreateTaskCategory] =
     useState<GuidedCreateTaskTemplateId>("general");
   const [frictionLookbackSessions, setFrictionLookbackSessions] = useState<number>(10);
   const [targetMode, setTargetMode] = useState<"existing" | "new">("existing");
-  const [createTaskEpicId, setCreateTaskEpicId] = useState("");
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [resumeSessions, setResumeSessions] = useState<PiResumeSessionSummary[]>([]);
@@ -120,7 +116,7 @@ export function NewPiSessionModeDialog({
   );
   const selectedTaskTypeOption =
     taskTypeOptions.find((option) => option.id === createTaskCategory) ?? GENERAL_TASK_TYPE_OPTION;
-  const selectedEpic = epics.find((epic) => epic.id === assistantEpicId) ?? null;
+  const selectedEpic = epics.find((epic) => epic.id === existingEpicId) ?? null;
   const epicRequiredError =
     mode === "epic-assistant" && !selectedEpic
       ? "Choose an existing epic to start an epic assistant."
@@ -132,11 +128,9 @@ export function NewPiSessionModeDialog({
       frictionLookbackSessions:
         createTaskCategory === "friction-scan" ? frictionLookbackSessions : undefined,
       target:
-        targetMode === "existing"
-          ? { mode: "existing", epicId: createTaskEpicId }
-          : { mode: "new" },
+        targetMode === "existing" ? { mode: "existing", epicId: existingEpicId } : { mode: "new" },
     }),
-    [createTaskCategory, createTaskEpicId, createTaskIdea, frictionLookbackSessions, targetMode],
+    [createTaskCategory, existingEpicId, createTaskIdea, frictionLookbackSessions, targetMode],
   );
   const createTaskValidation = validateGuidedCreateTaskIntake(createTaskIntake, workspace);
   const modeValidationErrors =
@@ -226,6 +220,12 @@ export function NewPiSessionModeDialog({
     };
   }, [mode, resumeLoadAttempt]);
 
+  function chooseExistingEpic(epicId: string) {
+    if (!workspace || !epics.some((epic) => epic.id === epicId)) return;
+    dispatch(newSessionEpicChosen({ workspaceRoot: workspace.root, epicId }));
+    setTargetMode("existing");
+  }
+
   function chooseMode(nextMode: NewPiSessionMode) {
     setMode(nextMode);
     setStartError(null);
@@ -273,9 +273,9 @@ export function NewPiSessionModeDialog({
         {mode === "epic-assistant" ? (
           <EpicAssistantFields
             epics={epics}
-            selectedEpicId={assistantEpicId}
+            selectedEpicId={existingEpicId}
             starting={starting}
-            onSelectedEpicIdChange={setAssistantEpicId}
+            onSelectedEpicIdChange={chooseExistingEpic}
             onPickerOpenChange={handleFilterablePickerOpenChange}
           />
         ) : null}
@@ -288,13 +288,13 @@ export function NewPiSessionModeDialog({
             createTaskCategory={createTaskCategory}
             frictionLookbackSessions={frictionLookbackSessions}
             targetMode={targetMode}
-            createTaskEpicId={createTaskEpicId}
+            createTaskEpicId={existingEpicId}
             createTaskIdea={createTaskIdea}
             createTaskIdeaRef={createTaskIdeaRef}
             starting={starting}
             onCreateTaskCategoryChange={setCreateTaskCategory}
             onFrictionLookbackSessionsChange={setFrictionLookbackSessions}
-            onCreateTaskEpicIdChange={setCreateTaskEpicId}
+            onCreateTaskEpicIdChange={chooseExistingEpic}
             onCreateTaskIdeaChange={setCreateTaskIdea}
             onTargetModeChange={setTargetMode}
             onPickerOpenChange={handleFilterablePickerOpenChange}

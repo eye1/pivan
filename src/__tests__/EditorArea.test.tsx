@@ -397,6 +397,7 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
       editorViewStateByTabId: {},
     },
     uiPrefs: {
+      ...uiPrefsSlice.getInitialState(),
       sidebarView: "tasks",
       sidebarWidth: 280,
       hideDone: false,
@@ -1325,7 +1326,6 @@ describe("EditorArea component", () => {
           ],
           repos: [],
         }}
-        selectedEpicId={null}
         onCancel={vi.fn()}
         onStart={onStart}
       />,
@@ -1560,6 +1560,9 @@ describe("EditorArea component", () => {
     fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
     const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
     fireEvent.click(within(dialog).getByLabelText(/Epic assistant/));
+    expect(within(dialog).getByLabelText("Epic")).toHaveValue("None");
+    fireEvent.click(within(dialog).getByLabelText("Epic"));
+    fireEvent.click(await screen.findByRole("option", { name: "E0007 — repohub-gui" }));
     fireEvent.click(within(dialog).getByText("Start epic assistant"));
 
     expect(await within(dialog).findByText("prompt boom")).toBeInTheDocument();
