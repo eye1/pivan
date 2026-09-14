@@ -1,4 +1,5 @@
 import type { MemorySnapshot } from "../services/workspace";
+import { selectMemoryDisplay } from "./memoryDisplay";
 import type { OpenTab } from "../types";
 
 type SessionLike = {
@@ -12,7 +13,6 @@ type WebContentMemoryPressureLevel = "normal" | "elevated" | "high" | "critical"
 export type WebContentMemoryPressure = {
   level: WebContentMemoryPressureLevel;
   webContentFootprintKb: number | null;
-  webContentRssKb: number;
   largestWebContentPid: number | null;
   safeToRestart: boolean;
   blockers: string[];
@@ -45,9 +45,15 @@ function dirtyTabs(openTabs: OpenTab[]) {
 }
 
 function largestWebContentPid(snapshot: MemorySnapshot) {
-  const largest = [...snapshot.processes.webContent].sort(
-    (left, right) => right.rssKb - left.rssKb,
-  )[0];
+  if (!selectMemoryDisplay(snapshot)) return null;
+  const largest = snapshot.processes.webContent
+    .filter(
+      (process) =>
+        process.footprintKb != null &&
+        Number.isFinite(process.footprintKb) &&
+        process.footprintKb >= 0,
+    )
+    .sort((left, right) => (right.footprintKb ?? 0) - (left.footprintKb ?? 0))[0];
   return largest?.pid ?? null;
 }
 
@@ -57,11 +63,9 @@ export function classifyWebContentMemoryPressure(input: {
   registeredCockpitSessionIds: number[];
   openTabs: OpenTab[];
 }): WebContentMemoryPressure {
-  const webContentFootprintKb =
-    input.snapshot.footprintStatus === "available"
-      ? input.snapshot.webContentFootprint.totalKb
-      : null;
-  const webContentRssKb = input.snapshot.webContent.totalRssKb;
+  const webContentFootprintKb = selectMemoryDisplay(input.snapshot)
+    ? input.snapshot.webContentFootprint.totalKb
+    : null;
   const level = classifyFootprint(webContentFootprintKb);
   const blockers: string[] = [];
   const activeSessions = activeSessionCount(input.piRpcSessions);
@@ -110,7 +114,6 @@ export function classifyWebContentMemoryPressure(input: {
   return {
     level,
     webContentFootprintKb,
-    webContentRssKb,
     largestWebContentPid: largestWebContentPid(input.snapshot),
     safeToRestart,
     blockers,

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { summarizeSample } from "./session_lifecycle_memory_profile.mjs";
 
 const COCKPIT_TAB_INDEX = {
   session: 0,
@@ -29,12 +30,15 @@ function parseArgs(argv) {
     else if (arg === "--settle-ms") options.settleMs = Number(args.shift());
     else if (arg === "--diff-path") options.diffPath = args.shift() || "";
     else if (arg === "--help" || arg === "-h") {
-      console.log(`Usage: node scripts/memory_retention_smoke.mjs [--port <port>] [--out <path>] [--diff-path <path>] [--settle-ms <ms>]\n\nRecords memory + DOM/surface proxies via the Pivan dev bridge while switching\nCockpit Session/General/AI Trace/Diff and optional editor diff surfaces.`);
+      console.log(
+        `Usage: node scripts/memory_retention_smoke.mjs [--port <port>] [--out <path>] [--diff-path <path>] [--settle-ms <ms>]\n\nRecords memory + DOM/surface proxies via the Pivan dev bridge while switching\nCockpit Session/General/AI Trace/Diff and optional editor diff surfaces.`,
+      );
       process.exit(0);
     } else throw new Error(`unknown argument: ${arg}`);
   }
   if (!Number.isFinite(options.port) || options.port <= 0) throw new Error("invalid --port");
-  if (!Number.isFinite(options.settleMs) || options.settleMs < 0) throw new Error("invalid --settle-ms");
+  if (!Number.isFinite(options.settleMs) || options.settleMs < 0)
+    throw new Error("invalid --settle-ms");
   return options;
 }
 
@@ -56,7 +60,9 @@ async function command(baseUrl, payload) {
     body = { ok: false, raw: text };
   }
   if (!response.ok || body.ok === false) {
-    throw new Error(`${payload.type} failed (${response.status}): ${JSON.stringify(body).slice(0, 1000)}`);
+    throw new Error(
+      `${payload.type} failed (${response.status}): ${JSON.stringify(body).slice(0, 1000)}`,
+    );
   }
   return body.result ?? body;
 }
@@ -70,7 +76,7 @@ async function sample(baseUrl, label, extra = {}) {
     capturedAt: new Date().toISOString(),
     ...extra,
     state,
-    memory: memory.memory ?? memory,
+    memory: summarizeSample({ memory: memory.memory ?? memory }).memory,
     dom: dom.dom ?? dom,
   };
 }
@@ -110,12 +116,20 @@ async function main() {
   }
 
   if (options.diffPath) {
-    await command(baseUrl, { type: "open-git-diff", path: resolve(options.diffPath), responseTimeoutMs: 10_000 });
+    await command(baseUrl, {
+      type: "open-git-diff",
+      path: resolve(options.diffPath),
+      responseTimeoutMs: 10_000,
+    });
     await sleep(options.settleMs);
-    samples.push(await sample(baseUrl, "editor-diff-open", { diffPath: resolve(options.diffPath) }));
+    samples.push(
+      await sample(baseUrl, "editor-diff-open", { diffPath: resolve(options.diffPath) }),
+    );
     await command(baseUrl, { type: "close-all-diff-tabs", responseTimeoutMs: 10_000 });
     await sleep(options.settleMs);
-    samples.push(await sample(baseUrl, "editor-diff-closed", { diffPath: resolve(options.diffPath) }));
+    samples.push(
+      await sample(baseUrl, "editor-diff-closed", { diffPath: resolve(options.diffPath) }),
+    );
   }
 
   await switchCockpitTab(baseUrl, "diff");
@@ -123,6 +137,7 @@ async function main() {
   samples.push(await sample(baseUrl, "cockpit-diff", { cockpitTab: "diff" }));
 
   const report = {
+    schemaVersion: "pivan.memory-retention.v2",
     ok: true,
     generatedAt: new Date().toISOString(),
     bridgePort: options.port,
@@ -130,8 +145,10 @@ async function main() {
     actions,
     samples,
     policyBoundary: {
-      stablePlateauAccepted: "This smoke records process buckets and mounted/hidden surface proxies; it does not fail solely on a stable WebKit plateau.",
-      intrusiveProfiling: "No production relaunch, root footprint, MallocStackLogging, or Instruments capture is performed by this helper.",
+      stablePlateauAccepted:
+        "This smoke records process buckets and mounted/hidden surface proxies; it does not fail solely on a stable WebKit plateau.",
+      intrusiveProfiling:
+        "No production relaunch, root footprint, MallocStackLogging, or Instruments capture is performed by this helper.",
     },
   };
   mkdirSync(dirname(options.out), { recursive: true });
@@ -141,7 +158,7 @@ async function main() {
     const memory = sample.memory;
     const dom = sample.dom;
     console.log(
-      `${sample.label}: total=${memory.totalRssKb}KB processTree=${memory.processTreeTotalRssKb}KB webContent=${memory.webContent?.totalRssKb ?? memory.webContentTotalRssKb}KB directPi=${memory.directPiChildren?.totalRssKb ?? 0}KB defunctPi=${memory.defunctDirectPiChildren ?? 0} elements=${dom.totalElements} hidden=${dom.hiddenElements} activeCockpit=${dom.cockpit?.activeTab ?? "n/a"}`,
+      `${sample.label}: footprint=${memory.footprint.status === "available" && memory.attributionStatus === "verified" ? memory.footprint.totalKb : "unknown"}KiB webContentCount=${memory.webContent.count} directPiCount=${memory.directPiChildren.count} defunctPi=${memory.defunctDirectPiChildren} elements=${dom.totalElements} hidden=${dom.hiddenElements} activeCockpit=${dom.cockpit?.activeTab ?? "n/a"}`,
     );
   }
 }

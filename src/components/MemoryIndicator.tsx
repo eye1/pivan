@@ -1,99 +1,82 @@
 import { useEffect, useState } from "react";
-import { selectMemoryDisplay } from "../lib/memoryDisplay";
+import {
+  acceptMemoryAttempt,
+  emptyMemoryDisplayState,
+  formatMeasurementAge,
+} from "../lib/memoryDisplay";
 import { memorySparklinePoints } from "../lib/memorySparkline";
 import {
   MEMORY_TREND_CONSTANTS,
   classifyMemoryTrend,
   emptyMemoryTrendState,
   formatMemoryKb,
-  recordMemoryObservation,
-  type MemoryTrendState,
 } from "../lib/memoryTrend";
-import { getMemorySnapshot, type MemorySnapshot } from "../services/workspace";
+import { getMemorySnapshot } from "../services/workspace";
 import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
 
 export function MemoryIndicator() {
-  const [snapshot, setSnapshot] = useState<MemorySnapshot | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [trendState, setTrendState] = useState<MemoryTrendState>(emptyMemoryTrendState);
-  const trend = classifyMemoryTrend(trendState);
-
+  const [memory, setMemory] = useState(emptyMemoryDisplayState);
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let cancelled = false;
     let timer: number | null = null;
-
+    const clock = window.setInterval(() => setNow(Date.now()), 1000);
     const refresh = async () => {
+      setMemory((previous) => ({ ...previous, pending: true }));
       try {
-        const next = await getMemorySnapshot();
-        if (cancelled) return;
-        const display = selectMemoryDisplay(next);
-        setTrendState((previous) =>
-          recordMemoryObservation(previous, {
-            metric: display?.metric ?? "rss",
-            valueKb: display?.totalKb,
-            observedAtMs: Date.now(),
-            sourceAgeMs: display?.metric === "footprint" ? next.footprintAgeMs : null,
-          }),
-        );
-        setSnapshot(next);
-        setFailed(false);
+        const snapshot = await getMemorySnapshot();
+        if (!cancelled)
+          setMemory((previous) => acceptMemoryAttempt(previous, snapshot, Date.now()));
       } catch {
-        if (cancelled) return;
-        // An old snapshot cannot supply a current footprint or fresh RSS fallback.
-        setSnapshot(null);
-        setTrendState(emptyMemoryTrendState());
-        setFailed(true);
+        if (!cancelled) setMemory((previous) => acceptMemoryAttempt(previous, null, Date.now()));
       } finally {
-        // Schedule after completion: slow primary/helper collection cannot pile up polls.
-        if (!cancelled) timer = window.setTimeout(refresh, MEMORY_TREND_CONSTANTS.pollMs);
+        if (!cancelled) {
+          setNow(Date.now());
+          timer = window.setTimeout(refresh, MEMORY_TREND_CONSTANTS.pollMs);
+        }
       }
     };
-
     void refresh();
     return () => {
       cancelled = true;
       if (timer !== null) window.clearTimeout(timer);
+      window.clearInterval(clock);
     };
   }, []);
 
-  const display = snapshot ? selectMemoryDisplay(snapshot) : null;
-  const loading = !snapshot && !failed;
-  const state = display
-    ? display.metric === "rss"
-      ? "rss"
-      : trend.level
+  const display = memory.lastGood?.display;
+  const ageMs = memory.lastGood ? Math.max(0, now - memory.lastGood.measuredAtMs) : 0;
+  const stale = Boolean(
+    display &&
+    (memory.failure ||
+      memory.pending ||
+      ageMs > MEMORY_TREND_CONSTANTS.pollMs + MEMORY_TREND_CONSTANTS.footprintCacheMs),
+  );
+  const loading = !memory.settled && !display;
+  const trend = classifyMemoryTrend(stale ? emptyMemoryTrendState() : memory.trend);
+  const state = display ? (stale ? "stale" : trend.level) : loading ? "loading" : "unknown";
+  const formatPart = (kb: number | undefined) => (kb === 0 ? "0M" : formatMemoryKb(kb));
+  const backend = formatPart(display?.backendKb);
+  const frontend = formatPart(display?.frontendKb);
+  const age = formatMeasurementAge(ageMs);
+  const metricText = display
+    ? stale
+      ? `Stale physical footprint — measured ${age} ago; ${memory.failure ?? (memory.pending ? "collection pending" : "awaiting a fresh sample")}.`
+      : `Physical footprint — measured ${age} ago.`
     : loading
-      ? "loading"
-      : "unknown";
-  const backend = display
-    ? display.backendKb === 0
-      ? "0M"
-      : formatMemoryKb(display.backendKb)
-    : "—";
-  const frontend = display
-    ? display.frontendKb === 0
-      ? "0M"
-      : formatMemoryKb(display.frontendKb)
-    : "—";
-  const metricText =
-    display?.metric === "footprint"
-      ? "Physical footprint"
-      : display?.metric === "rss"
-        ? "RSS fallback — physical footprint unavailable; shared pages may be counted more than once."
-        : loading
-          ? "Loading memory snapshot"
-          : "Memory unknown; snapshot or measurements unavailable";
+      ? "Loading memory snapshot"
+      : `Memory unknown; ${memory.failure ?? "verified footprint unavailable"}.`;
+  const measuredText = memory.lastGood
+    ? `Measured at ${new Date(memory.lastGood.measuredAtMs).toISOString()}`
+    : "No valid previous measurement.";
   const trendText =
-    display?.metric === "footprint"
+    display && !stale
       ? `Footprint trend: ${trend.level}. ${trend.reason}`
-      : "No current footprint history; trend signal disabled.";
-  const title = `${metricText}\nBackend ${backend}\nFrontend ${frontend}\n${trendText}`;
-  const points = memorySparklinePoints(trendState.samples);
+      : "No current footprint trend; growth signal disabled.";
+  const title = `${metricText}\n${measuredText}\nBackend ${backend}\nFrontend ${frontend}\n${trendText}`;
+  const points = memorySparklinePoints(stale ? [] : memory.trend.samples);
   const latest = points[points.length - 1];
   const value = display ? formatMemoryKb(display.totalKb) : loading ? "—" : "?";
-  const label = display
-    ? `Memory ${value}, backend plus frontend ${metricText.toLowerCase()}. ${trendText}`
-    : metricText;
 
   return (
     <CopyableStatusTooltip
@@ -103,6 +86,7 @@ export function MemoryIndicator() {
       content={
         <span className="memory-details">
           <span className="memory-details-caption">{metricText}</span>
+          <span className="memory-details-caption">{measuredText}</span>
           <span className="memory-breakdown">
             <span className="memory-metric memory-metric--backend">
               <span className="memory-metric-label">Backend</span>
@@ -114,11 +98,7 @@ export function MemoryIndicator() {
             </span>
           </span>
           <svg
-            className={`memory-sparkline ${
-              { neutral: "", amber: "memory-sparkline--amber", red: "memory-sparkline--red" }[
-                trend.level
-              ]
-            }`}
+            className={`memory-sparkline ${{ neutral: "", amber: "memory-sparkline--amber", red: "memory-sparkline--red" }[trend.level]}`}
             viewBox="0 0 42 20"
             aria-hidden="true"
             focusable="false"
@@ -135,11 +115,10 @@ export function MemoryIndicator() {
       <span
         className={`memory-indicator memory-indicator--${state}`}
         data-memory-state={state}
-        aria-label={label}
-        aria-live="polite"
+        aria-label={`Memory ${value}. ${title}`}
       >
         {value}
-        {display?.metric === "rss" && <span className="memory-rss-label">RSS</span>}
+        {stale && <span className="memory-stale-label">stale {age}</span>}
       </span>
     </CopyableStatusTooltip>
   );

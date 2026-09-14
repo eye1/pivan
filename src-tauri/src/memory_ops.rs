@@ -1,11 +1,13 @@
 use serde::Serialize;
-use std::collections::HashSet;
-use std::process::{Command, Output, Stdio};
+use std::collections::{BTreeMap, HashSet};
+use std::process::Command;
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const PRIMARY_FOOTPRINT_TIMEOUT: Duration = Duration::from_millis(7_500);
-const DIAGNOSTIC_FOOTPRINT_TIMEOUT: Duration = Duration::from_millis(7_500);
+#[path = "memory_footprint.rs"]
+mod footprint;
+use footprint::{Kind, Process, Usage};
+
 const FOOTPRINT_CACHE_TTL: Duration = Duration::from_secs(30);
 const FOOTPRINT_FAILURE_CACHE_TTL: Duration = Duration::from_secs(5);
 
@@ -13,42 +15,37 @@ const FOOTPRINT_FAILURE_CACHE_TTL: Duration = Duration::from_secs(5);
 struct Row {
     pid: u32,
     ppid: u32,
-    rss_kb: u64,
     elapsed_seconds: Option<u64>,
     stat: String,
     command: String,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MemoryProcessBucket {
     count: usize,
-    total_rss_kb: u64,
-    largest_rss_kb: u64,
 }
 
-impl MemoryProcessBucket {
-    fn empty() -> Self {
-        Self {
-            count: 0,
-            total_rss_kb: 0,
-            largest_rss_kb: 0,
-        }
-    }
-
-    fn add(&mut self, rss_kb: u64) {
-        self.count += 1;
-        self.total_rss_kb += rss_kb;
-        self.largest_rss_kb = self.largest_rss_kb.max(rss_kb);
-    }
-}
-
-#[derive(Clone, Serialize)]
+#[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MemoryFootprintBucket {
     count: usize,
-    total_kb: u64,
-    largest_kb: u64,
+    total_kb: Option<u64>,
+    largest_kb: Option<u64>,
+}
+impl MemoryFootprintBucket {
+    fn for_sample(sample: &Sample) -> Self {
+        Self {
+            count: 0,
+            total_kb: sample.available().then_some(0),
+            largest_kb: sample.available().then_some(0),
+        }
+    }
+    fn add(&mut self, kb: u64) {
+        self.count += 1;
+        self.total_kb = Some(self.total_kb.unwrap_or(0) + kb);
+        self.largest_kb = Some(self.largest_kb.unwrap_or(0).max(kb));
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -56,13 +53,14 @@ pub(crate) struct MemoryFootprintBucket {
 pub(crate) struct MemoryProcessSummary {
     pid: u32,
     ppid: u32,
-    rss_kb: u64,
+    footprint_kb: Option<u64>,
+    process_identity: Option<String>,
     elapsed_seconds: Option<u64>,
     stat: String,
     command_basename: String,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MemoryProcessDetails {
     web_content: Vec<MemoryProcessSummary>,
@@ -73,30 +71,15 @@ pub(crate) struct MemoryProcessDetails {
     defunct_direct_children: Vec<MemoryProcessSummary>,
 }
 
-impl MemoryFootprintBucket {
-    fn empty() -> Self {
-        Self {
-            count: 0,
-            total_kb: 0,
-            largest_kb: 0,
-        }
-    }
-
-    fn add(&mut self, footprint_kb: u64) {
-        self.count += 1;
-        self.total_kb += footprint_kb;
-        self.largest_kb = self.largest_kb.max(footprint_kb);
-    }
-}
-
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MemorySnapshot {
     app_pid: u32,
-    app_rss_kb: u64,
+    app_identity: Option<String>,
+    attribution_status: String,
+    sample_id: Option<String>,
+    measured_at_ms: Option<u64>,
     web_content_count: usize,
-    web_content_total_rss_kb: u64,
-    web_content_largest_rss_kb: u64,
     web_content: MemoryProcessBucket,
     web_kit_gpu: MemoryProcessBucket,
     web_kit_networking: MemoryProcessBucket,
@@ -104,8 +87,6 @@ pub(crate) struct MemorySnapshot {
     defunct_direct_pi_children: usize,
     other_direct_children: MemoryProcessBucket,
     processes: MemoryProcessDetails,
-    total_rss_kb: u64,
-    process_tree_total_rss_kb: u64,
     footprint_status: String,
     footprint_error: Option<String>,
     footprint_total_kb: Option<u64>,
@@ -124,140 +105,111 @@ pub(crate) struct MemorySnapshot {
 }
 
 #[derive(Clone)]
-struct FootprintData {
+struct Sample {
     status: String,
     error: Option<String>,
-    total_kb: Option<u64>,
-    app_kb: Option<u64>,
-    web_content: MemoryFootprintBucket,
-    web_kit_gpu: MemoryFootprintBucket,
-    web_kit_networking: MemoryFootprintBucket,
-    age_ms: Option<u64>,
-    duration_ms: Option<u64>,
+    values: BTreeMap<u32, Usage>,
+    collected_at: Instant,
+    measured_at_ms: u64,
 }
-
-impl FootprintData {
-    fn unavailable(status: &str, error: impl Into<Option<String>>) -> Self {
+impl Sample {
+    fn failed(error: String) -> Self {
         Self {
-            status: status.to_string(),
-            error: error.into(),
-            total_kb: None,
-            app_kb: None,
-            web_content: MemoryFootprintBucket::empty(),
-            web_kit_gpu: MemoryFootprintBucket::empty(),
-            web_kit_networking: MemoryFootprintBucket::empty(),
-            age_ms: None,
-            duration_ms: None,
+            status: "unavailable".into(),
+            error: Some(error),
+            values: BTreeMap::new(),
+            collected_at: Instant::now(),
+            measured_at_ms: 0,
         }
     }
-
-    fn with_age(mut self, age_ms: u64) -> Self {
-        self.age_ms = Some(age_ms);
-        self
-    }
-
-    fn is_available(&self) -> bool {
+    fn available(&self) -> bool {
         self.status == "available"
     }
-
-    fn primary_total_kb(&self) -> u64 {
-        self.app_kb.unwrap_or(0) + self.web_content.total_kb
-    }
-
-    fn diagnostic_total_kb(&self) -> u64 {
-        self.web_kit_gpu.total_kb + self.web_kit_networking.total_kb
-    }
 }
 
 #[derive(Clone)]
-struct CombinedFootprintData {
-    status: String,
-    error: Option<String>,
-    total_kb: Option<u64>,
-    app_kb: Option<u64>,
-    web_content: MemoryFootprintBucket,
-    web_kit_gpu: MemoryFootprintBucket,
-    web_kit_networking: MemoryFootprintBucket,
-    age_ms: Option<u64>,
-    duration_ms: Option<u64>,
-    primary_status: String,
-    primary_error: Option<String>,
-    primary_duration_ms: Option<u64>,
-    diagnostic_status: String,
-    diagnostic_error: Option<String>,
-    diagnostic_duration_ms: Option<u64>,
+struct CachedSample {
+    identities: Vec<(Process, Option<u64>)>,
+    sample: Sample,
 }
+static PRIMARY_CACHE: OnceLock<Mutex<Option<CachedSample>>> = OnceLock::new();
+static HELPER_CACHE: OnceLock<Mutex<Option<CachedSample>>> = OnceLock::new();
+static COLLECTION: Mutex<()> = Mutex::new(());
 
-impl CombinedFootprintData {
-    fn from_samples(primary: FootprintData, diagnostic: FootprintData) -> Self {
-        let primary_total_kb = primary.primary_total_kb();
-        let total_kb = if primary.is_available() && primary_total_kb > 0 {
-            Some(
-                primary.total_kb.unwrap_or(primary_total_kb)
-                    + if diagnostic.is_available() {
-                        diagnostic
-                            .total_kb
-                            .unwrap_or_else(|| diagnostic.diagnostic_total_kb())
-                    } else {
-                        0
-                    },
-            )
-        } else {
-            None
-        };
+type Measurements = BTreeMap<u32, Result<Usage, String>>;
 
-        Self {
-            status: primary.status.clone(),
-            error: primary.error.clone(),
-            total_kb,
-            app_kb: primary.app_kb,
-            web_content: primary.web_content,
-            web_kit_gpu: diagnostic.web_kit_gpu,
-            web_kit_networking: diagnostic.web_kit_networking,
-            age_ms: primary.age_ms,
-            duration_ms: primary.duration_ms,
-            primary_status: primary.status,
-            primary_error: primary.error,
-            primary_duration_ms: primary.duration_ms,
-            diagnostic_status: diagnostic.status,
-            diagnostic_error: diagnostic.error,
-            diagnostic_duration_ms: diagnostic.duration_ms,
+fn stable_sample(
+    processes: &[Process],
+    after_processes: &[Process],
+    before: &Measurements,
+    after: &Measurements,
+) -> Sample {
+    if processes != after_processes {
+        return Sample::failed("process cohort changed during collection".into());
+    }
+    let mut values = BTreeMap::new();
+    for process in processes {
+        match (before.get(&process.pid), after.get(&process.pid)) {
+            (Some(Ok(first)), Some(Ok(last))) if first.start == last.start => {
+                if values.insert(process.pid, first.clone()).is_some() {
+                    return Sample::failed("duplicate process measurement".into());
+                }
+            }
+            _ => {
+                return Sample::failed(format!(
+                    "incomplete footprint or changed identity for PID {}",
+                    process.pid
+                ))
+            }
         }
     }
+    Sample {
+        status: "available".into(),
+        error: None,
+        values,
+        collected_at: Instant::now(),
+        measured_at_ms: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64,
+    }
 }
 
-#[derive(Clone)]
-struct CachedFootprint {
-    pids: Vec<u32>,
-    collected_at: Instant,
-    data: FootprintData,
-}
-
-impl CachedFootprint {
-    fn sample_at(&self, pids: &[u32], now: Instant) -> Option<FootprintData> {
-        let age = now.saturating_duration_since(self.collected_at);
-        let ttl = if self.data.is_available() {
+fn cached_sample(
+    processes: &[Process],
+    measured: Sample,
+    cache: &OnceLock<Mutex<Option<CachedSample>>>,
+) -> Sample {
+    let identities = processes
+        .iter()
+        .map(|p| (p.clone(), measured.values.get(&p.pid).map(|v| v.start)))
+        .collect::<Vec<_>>();
+    let Ok(mut guard) = cache.get_or_init(|| Mutex::new(None)).lock() else {
+        return measured;
+    };
+    if let Some(cached) = guard.as_ref() {
+        let ttl = if cached.sample.available() {
             FOOTPRINT_CACHE_TTL
         } else {
             FOOTPRINT_FAILURE_CACHE_TTL
         };
-        if self.pids != pids || age >= ttl {
-            return None;
+        if cached.identities == identities
+            && cached.sample.status == measured.status
+            && cached.sample.collected_at.elapsed() < ttl
+        {
+            return cached.sample.clone();
         }
-        Some(
-            self.data
-                .clone()
-                .with_age(age.as_millis().min(u128::from(u64::MAX)) as u64),
-        )
     }
+    *guard = Some(CachedSample {
+        identities,
+        sample: measured.clone(),
+    });
+    measured
 }
 
-static PRIMARY_FOOTPRINT_CACHE: OnceLock<Mutex<Option<CachedFootprint>>> = OnceLock::new();
-static DIAGNOSTIC_FOOTPRINT_CACHE: OnceLock<Mutex<Option<CachedFootprint>>> = OnceLock::new();
-
 fn parse_ps_elapsed_seconds(raw: &str) -> Option<u64> {
-    let (days, time) = if let Some((days_raw, time)) = raw.split_once('-') {
-        (days_raw.parse::<u64>().ok()?, time)
+    let (days, time) = if let Some((days, time)) = raw.split_once('-') {
+        (days.parse::<u64>().ok()?, time)
     } else {
         (0, raw)
     };
@@ -275,78 +227,23 @@ fn parse_ps_elapsed_seconds(raw: &str) -> Option<u64> {
 }
 
 fn parse_ps_rows(raw: &str) -> Vec<Row> {
-    let mut rows = Vec::new();
-    for line in raw.lines() {
-        let trimmed = line.trim();
-        let mut parts = trimmed.split_whitespace();
-        let Some(pid_raw) = parts.next() else {
-            continue;
-        };
-        let Some(ppid_raw) = parts.next() else {
-            continue;
-        };
-        let Some(rss_raw) = parts.next() else {
-            continue;
-        };
-        let Some(etime_raw) = parts.next() else {
-            continue;
-        };
-        let Some(stat_raw) = parts.next() else {
-            continue;
-        };
-        let command_start = trimmed
-            .find(stat_raw)
-            .map(|idx| idx + stat_raw.len())
-            .unwrap_or(trimmed.len());
-        let command = trimmed.get(command_start..).unwrap_or("").trim_start();
-        let Ok(pid) = pid_raw.parse::<u32>() else {
-            continue;
-        };
-        let Ok(ppid) = ppid_raw.parse::<u32>() else {
-            continue;
-        };
-        let Ok(rss_kb) = rss_raw.parse::<u64>() else {
-            continue;
-        };
-        rows.push(Row {
-            pid,
-            ppid,
-            rss_kb,
-            elapsed_seconds: parse_ps_elapsed_seconds(etime_raw),
-            stat: stat_raw.to_string(),
-            command: command.to_string(),
-        });
-    }
-    rows
-}
-
-fn belongs_to_current_app(app_elapsed_seconds: Option<u64>, row: &Row) -> bool {
-    match (app_elapsed_seconds, row.elapsed_seconds) {
-        (Some(app_elapsed), Some(helper_elapsed)) => helper_elapsed <= app_elapsed + 2,
-        _ => true,
-    }
-}
-
-fn is_webkit_helper_command(command: &str, helper_name: &str) -> bool {
-    let helper_xpc = format!("/{helper_name}.xpc/");
-    if command.contains(&helper_xpc) {
-        return true;
-    }
-    command.split_whitespace().next().is_some_and(|executable| {
-        executable == helper_name || executable.ends_with(&format!("/{helper_name}"))
-    })
-}
-
-fn is_web_content(row: &Row) -> bool {
-    is_webkit_helper_command(&row.command, "com.apple.WebKit.WebContent")
-}
-
-fn is_web_kit_gpu(row: &Row) -> bool {
-    is_webkit_helper_command(&row.command, "com.apple.WebKit.GPU")
-}
-
-fn is_web_kit_networking(row: &Row) -> bool {
-    is_webkit_helper_command(&row.command, "com.apple.WebKit.Networking")
+    raw.lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let pid = fields.next()?.parse().ok()?;
+            let ppid = fields.next()?.parse().ok()?;
+            let elapsed_seconds = parse_ps_elapsed_seconds(fields.next()?);
+            let stat = fields.next()?.to_string();
+            let command = fields.collect::<Vec<_>>().join(" ");
+            Some(Row {
+                pid,
+                ppid,
+                elapsed_seconds,
+                stat,
+                command,
+            })
+        })
+        .collect()
 }
 
 fn command_basename(command: &str) -> String {
@@ -358,22 +255,20 @@ fn command_basename(command: &str) -> String {
         .unwrap_or(executable)
         .to_string()
 }
-
-fn process_summary(row: &Row) -> MemoryProcessSummary {
+fn process_summary(row: &Row, usage: Option<&Usage>) -> MemoryProcessSummary {
     MemoryProcessSummary {
         pid: row.pid,
         ppid: row.ppid,
-        rss_kb: row.rss_kb,
+        footprint_kb: usage.map(|v| v.footprint_kb),
+        process_identity: usage.map(|v| format!("{}:{}", row.pid, v.start)),
         elapsed_seconds: row.elapsed_seconds,
         stat: row.stat.clone(),
         command_basename: command_basename(&row.command),
     }
 }
-
 fn looks_defunct(row: &Row) -> bool {
     row.stat.contains('Z') || row.command.to_lowercase().contains("defunct")
 }
-
 fn looks_like_pi_command(row: &Row) -> bool {
     row.command.split_whitespace().any(|token| {
         let executable = token.trim_matches(|ch| ch == '"' || ch == '\'' || ch == '(' || ch == ')');
@@ -385,156 +280,229 @@ fn looks_like_pi_command(row: &Row) -> bool {
             || executable.contains("/pi-coding-agent/dist/bundle/cli.js")
     })
 }
-
 fn is_direct_pi_child(row: &Row, app_pid: u32) -> bool {
     row.ppid == app_pid && !looks_defunct(row) && looks_like_pi_command(row)
 }
-
 fn direct_pi_child_rows(rows: &[Row], app_pid: u32) -> Vec<&Row> {
     rows.iter()
         .filter(|row| is_direct_pi_child(row, app_pid))
         .collect()
 }
-
-fn sort_process_summaries(processes: &mut [MemoryProcessSummary]) {
-    processes.sort_by(|left, right| {
-        right
-            .rss_kb
-            .cmp(&left.rss_kb)
-            .then_with(|| left.pid.cmp(&right.pid))
-    });
-}
-
-#[cfg(test)]
-fn parse_ps_memory_snapshot(raw: &str, app_pid: u32) -> MemorySnapshot {
-    let rows = parse_ps_rows(raw);
-    let footprint = CombinedFootprintData::from_samples(
-        FootprintData::unavailable("not_collected", None),
-        FootprintData::unavailable("not_collected", None),
-    );
-    build_memory_snapshot(rows, app_pid, footprint)
+fn read_process_rows() -> Result<Vec<Row>, String> {
+    let raw = footprint::run_bounded(
+        Command::new("ps").args(["-axo", "pid=,ppid=,etime=,stat=,command="]),
+        footprint::TIMEOUT,
+    )?;
+    Ok(parse_ps_rows(&raw))
 }
 
 fn build_memory_snapshot(
-    rows: Vec<Row>,
+    rows: &[Row],
     app_pid: u32,
-    footprint: CombinedFootprintData,
+    app_identity: Option<String>,
+    cohort: &[Process],
+    primary: Sample,
+    helpers: Sample,
+    duration_ms: u64,
 ) -> MemorySnapshot {
-    let app_elapsed_seconds = rows
-        .iter()
-        .find(|row| row.pid == app_pid)
-        .and_then(|row| row.elapsed_seconds);
-    let app_rss_kb = rows
-        .iter()
-        .find(|row| row.pid == app_pid)
-        .map(|row| row.rss_kb)
-        .unwrap_or(0);
-    let mut web_content = MemoryProcessBucket::empty();
-    let mut web_kit_gpu = MemoryProcessBucket::empty();
-    let mut web_kit_networking = MemoryProcessBucket::empty();
-    let mut direct_pi_children = MemoryProcessBucket::empty();
-    let mut other_direct_children = MemoryProcessBucket::empty();
-    let mut defunct_direct_pi_children = 0_usize;
-    let mut web_content_processes = Vec::new();
-    let mut web_kit_gpu_processes = Vec::new();
-    let mut web_kit_networking_processes = Vec::new();
-    let mut direct_pi_child_processes = Vec::new();
-    let mut other_direct_child_processes = Vec::new();
-    let mut defunct_direct_child_processes = Vec::new();
-
-    for row in &rows {
-        if row.pid == app_pid {
+    let mut processes = MemoryProcessDetails::default();
+    let mut web_content_footprint = MemoryFootprintBucket::for_sample(&primary);
+    let mut web_kit_gpu_footprint = MemoryFootprintBucket::for_sample(&helpers);
+    let mut web_kit_networking_footprint = MemoryFootprintBucket::for_sample(&helpers);
+    for process in cohort {
+        if process.kind == Kind::App {
             continue;
         }
-        let belongs_to_current_app = belongs_to_current_app(app_elapsed_seconds, row);
-        if belongs_to_current_app && is_web_content(row) {
-            web_content.add(row.rss_kb);
-            web_content_processes.push(process_summary(row));
-            continue;
-        }
-        if belongs_to_current_app && is_web_kit_gpu(row) {
-            web_kit_gpu.add(row.rss_kb);
-            web_kit_gpu_processes.push(process_summary(row));
-            continue;
-        }
-        if belongs_to_current_app && is_web_kit_networking(row) {
-            web_kit_networking.add(row.rss_kb);
-            web_kit_networking_processes.push(process_summary(row));
-            continue;
-        }
-        if row.ppid == app_pid {
-            if looks_defunct(row) {
-                defunct_direct_pi_children += 1;
-                defunct_direct_child_processes.push(process_summary(row));
-                continue;
+        let sample = if process.kind == Kind::WebContent {
+            &primary
+        } else {
+            &helpers
+        };
+        let value = sample.values.get(&process.pid);
+        let placeholder = Row {
+            pid: process.pid,
+            ppid: 0,
+            elapsed_seconds: None,
+            stat: "unknown".into(),
+            command: match process.kind {
+                Kind::WebContent => "com.apple.WebKit.WebContent",
+                Kind::Gpu => "com.apple.WebKit.GPU",
+                _ => "com.apple.WebKit.Networking",
             }
-            if looks_like_pi_command(row) {
-                direct_pi_children.add(row.rss_kb);
-                direct_pi_child_processes.push(process_summary(row));
-            } else {
-                other_direct_children.add(row.rss_kb);
-                other_direct_child_processes.push(process_summary(row));
-            }
+            .into(),
+        };
+        let row = rows
+            .iter()
+            .find(|r| r.pid == process.pid)
+            .unwrap_or(&placeholder);
+        let (details, bucket) = match process.kind {
+            Kind::WebContent => (&mut processes.web_content, &mut web_content_footprint),
+            Kind::Gpu => (&mut processes.web_kit_gpu, &mut web_kit_gpu_footprint),
+            _ => (
+                &mut processes.web_kit_networking,
+                &mut web_kit_networking_footprint,
+            ),
+        };
+        details.push(process_summary(row, value));
+        if let Some(value) = value {
+            bucket.add(value.footprint_kb);
         }
     }
-
-    for processes in [
-        &mut web_content_processes,
-        &mut web_kit_gpu_processes,
-        &mut web_kit_networking_processes,
-        &mut direct_pi_child_processes,
-        &mut other_direct_child_processes,
-        &mut defunct_direct_child_processes,
-    ] {
-        sort_process_summaries(processes);
+    for row in rows.iter().filter(|r| r.ppid == app_pid) {
+        let details = if looks_defunct(row) {
+            &mut processes.defunct_direct_children
+        } else if looks_like_pi_command(row) {
+            &mut processes.direct_pi_children
+        } else {
+            &mut processes.other_direct_children
+        };
+        details.push(process_summary(row, None));
     }
-
-    let total_rss_kb = app_rss_kb + web_content.largest_rss_kb;
-    let process_tree_total_rss_kb = app_rss_kb
-        + web_content.total_rss_kb
-        + web_kit_gpu.total_rss_kb
-        + web_kit_networking.total_rss_kb
-        + direct_pi_children.total_rss_kb
-        + other_direct_children.total_rss_kb;
-
+    let app_footprint_kb = primary.values.get(&app_pid).map(|v| v.footprint_kb);
+    let total = app_footprint_kb
+        .zip(web_content_footprint.total_kb)
+        .map(|(app, web)| app + web);
     MemorySnapshot {
         app_pid,
-        app_rss_kb,
-        web_content_count: web_content.count,
-        web_content_total_rss_kb: web_content.total_rss_kb,
-        web_content_largest_rss_kb: web_content.largest_rss_kb,
-        web_content,
-        web_kit_gpu,
-        web_kit_networking,
-        direct_pi_children,
-        defunct_direct_pi_children,
-        other_direct_children,
-        processes: MemoryProcessDetails {
-            web_content: web_content_processes,
-            web_kit_gpu: web_kit_gpu_processes,
-            web_kit_networking: web_kit_networking_processes,
-            direct_pi_children: direct_pi_child_processes,
-            other_direct_children: other_direct_child_processes,
-            defunct_direct_children: defunct_direct_child_processes,
+        app_identity,
+        attribution_status: if primary.available() {
+            "verified"
+        } else {
+            "unavailable"
+        }
+        .into(),
+        sample_id: primary
+            .available()
+            .then(|| format!("{app_pid}:{}", primary.measured_at_ms)),
+        measured_at_ms: primary.available().then_some(primary.measured_at_ms),
+        web_content_count: processes.web_content.len(),
+        web_content: MemoryProcessBucket {
+            count: processes.web_content.len(),
         },
-        total_rss_kb,
-        process_tree_total_rss_kb,
-        footprint_status: footprint.status,
-        footprint_error: footprint.error,
-        footprint_total_kb: footprint.total_kb,
-        app_footprint_kb: footprint.app_kb,
-        web_content_footprint: footprint.web_content,
-        web_kit_gpu_footprint: footprint.web_kit_gpu,
-        web_kit_networking_footprint: footprint.web_kit_networking,
-        footprint_age_ms: footprint.age_ms,
-        footprint_duration_ms: footprint.duration_ms,
-        primary_footprint_status: footprint.primary_status,
-        primary_footprint_error: footprint.primary_error,
-        primary_footprint_duration_ms: footprint.primary_duration_ms,
-        diagnostic_footprint_status: footprint.diagnostic_status,
-        diagnostic_footprint_error: footprint.diagnostic_error,
-        diagnostic_footprint_duration_ms: footprint.diagnostic_duration_ms,
+        web_kit_gpu: MemoryProcessBucket {
+            count: processes.web_kit_gpu.len(),
+        },
+        web_kit_networking: MemoryProcessBucket {
+            count: processes.web_kit_networking.len(),
+        },
+        direct_pi_children: MemoryProcessBucket {
+            count: processes.direct_pi_children.len(),
+        },
+        defunct_direct_pi_children: processes.defunct_direct_children.len(),
+        other_direct_children: MemoryProcessBucket {
+            count: processes.other_direct_children.len(),
+        },
+        processes,
+        footprint_status: primary.status.clone(),
+        footprint_error: primary.error.clone(),
+        footprint_total_kb: total,
+        app_footprint_kb,
+        web_content_footprint,
+        web_kit_gpu_footprint,
+        web_kit_networking_footprint,
+        footprint_age_ms: primary
+            .available()
+            .then(|| primary.collected_at.elapsed().as_millis() as u64),
+        footprint_duration_ms: Some(duration_ms),
+        primary_footprint_status: primary.status,
+        primary_footprint_error: primary.error,
+        primary_footprint_duration_ms: Some(duration_ms),
+        diagnostic_footprint_status: if helpers.available() && helpers.values.is_empty() {
+            "not_applicable".into()
+        } else {
+            helpers.status
+        },
+        diagnostic_footprint_error: helpers.error,
+        diagnostic_footprint_duration_ms: Some(duration_ms),
     }
+}
+
+pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
+    // Serialize collection so toolbar/About/bridge requests cannot create a subprocess storm.
+    let _guard = COLLECTION
+        .lock()
+        .map_err(|_| "memory collection lock unavailable")?;
+    let started = Instant::now();
+    let app_pid = std::process::id();
+    let app_before = footprint::usage(app_pid);
+    let app_identity = app_before
+        .as_ref()
+        .ok()
+        .map(|v| format!("{app_pid}:{}", v.start));
+    let rows = read_process_rows()?;
+    let result = (|| {
+        let cohort = footprint::discover(app_pid)?;
+        let observed_at = Instant::now();
+        let observed_at_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let before = footprint::measure(&cohort);
+        let after_cohort = footprint::discover(app_pid)?;
+        let after = footprint::measure(&after_cohort);
+        if app_before.as_ref().ok().map(|v| v.start)
+            != after
+                .get(&app_pid)
+                .and_then(|v| v.as_ref().ok())
+                .map(|v| v.start)
+        {
+            return Err("app identity changed during collection".into());
+        }
+        let primary_scope = |items: &[Process]| {
+            items
+                .iter()
+                .filter(|p| matches!(p.kind, Kind::App | Kind::WebContent))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let helper_scope = |items: &[Process]| {
+            items
+                .iter()
+                .filter(|p| matches!(p.kind, Kind::Gpu | Kind::Networking))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let primary_processes = primary_scope(&cohort);
+        let helper_processes = helper_scope(&cohort);
+        let at_observation = |mut sample: Sample| {
+            sample.collected_at = observed_at;
+            sample.measured_at_ms = observed_at_ms;
+            sample
+        };
+        let primary = cached_sample(
+            &primary_processes,
+            at_observation(stable_sample(
+                &primary_processes,
+                &primary_scope(&after_cohort),
+                &before,
+                &after,
+            )),
+            &PRIMARY_CACHE,
+        );
+        let helpers = cached_sample(
+            &helper_processes,
+            at_observation(stable_sample(
+                &helper_processes,
+                &helper_scope(&after_cohort),
+                &before,
+                &after,
+            )),
+            &HELPER_CACHE,
+        );
+        Ok((cohort, primary, helpers))
+    })();
+    let (cohort, primary, helpers) = result.unwrap_or_else(|error: String| {
+        (vec![], Sample::failed(error.clone()), Sample::failed(error))
+    });
+    Ok(build_memory_snapshot(
+        &rows,
+        app_pid,
+        app_identity,
+        &cohort,
+        primary,
+        helpers,
+        started.elapsed().as_millis() as u64,
+    ))
 }
 
 #[derive(Clone, Serialize)]
@@ -548,26 +516,10 @@ pub(crate) struct StalePiChildCleanupResult {
     signaled_count: usize,
     remaining_count: usize,
 }
-
-fn read_process_rows() -> Result<Vec<Row>, String> {
-    let output = Command::new("ps")
-        .args(["-axo", "pid=,ppid=,rss=,etime=,stat=,command="])
-        .output()
-        .map_err(|err| format!("Failed to run ps: {err}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "ps failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    Ok(parse_ps_rows(&String::from_utf8_lossy(&output.stdout)))
-}
-
 #[cfg(unix)]
 fn signal_stale_pi_child(pid: u32) -> bool {
     unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) == 0 }
 }
-
 #[cfg(not(unix))]
 fn signal_stale_pi_child(_pid: u32) -> bool {
     false
@@ -592,14 +544,12 @@ pub(crate) fn cleanup_stale_pi_rpc_children(
         .collect();
     candidate_pids.sort_unstable();
     candidate_pids.dedup();
-
     let mut signaled_pids = Vec::new();
     for pid in &candidate_pids {
         if signal_stale_pi_child(*pid) {
             signaled_pids.push(*pid);
         }
     }
-
     let mut remaining_pids = candidate_pids.clone();
     for _ in 0..10 {
         std::thread::sleep(Duration::from_millis(50));
@@ -615,7 +565,6 @@ pub(crate) fn cleanup_stale_pi_rpc_children(
             break;
         }
     }
-
     Ok(StalePiChildCleanupResult {
         inspected_pids,
         before_count: candidate_pids.len(),
@@ -627,457 +576,91 @@ pub(crate) fn cleanup_stale_pi_rpc_children(
     })
 }
 
-fn primary_footprint_pids(rows: &[Row], app_pid: u32) -> Vec<u32> {
-    let app_elapsed_seconds = rows
-        .iter()
-        .find(|row| row.pid == app_pid)
-        .and_then(|row| row.elapsed_seconds);
-    let mut pids = vec![app_pid];
-    for row in rows {
-        if row.pid == app_pid || !belongs_to_current_app(app_elapsed_seconds, row) {
-            continue;
-        }
-        if is_web_content(row) {
-            pids.push(row.pid);
-        }
-    }
-    pids.sort_unstable();
-    pids.dedup();
-    pids
-}
-
-fn diagnostic_footprint_pids(rows: &[Row], app_pid: u32) -> Vec<u32> {
-    let app_elapsed_seconds = rows
-        .iter()
-        .find(|row| row.pid == app_pid)
-        .and_then(|row| row.elapsed_seconds);
-    let mut pids = Vec::new();
-    for row in rows {
-        if row.pid == app_pid || !belongs_to_current_app(app_elapsed_seconds, row) {
-            continue;
-        }
-        if is_web_kit_gpu(row) || is_web_kit_networking(row) {
-            pids.push(row.pid);
-        }
-    }
-    pids.sort_unstable();
-    pids.dedup();
-    pids
-}
-
-fn classify_footprint_pid(rows: &[Row], app_pid: u32, pid: u32) -> Option<&'static str> {
-    if pid == app_pid {
-        return Some("app");
-    }
-    rows.iter().find(|row| row.pid == pid).and_then(|row| {
-        if is_web_content(row) {
-            Some("web_content")
-        } else if is_web_kit_gpu(row) {
-            Some("web_kit_gpu")
-        } else if is_web_kit_networking(row) {
-            Some("web_kit_networking")
-        } else {
-            None
-        }
-    })
-}
-
-fn parse_size_to_kb(raw: &str) -> Option<u64> {
-    let mut parts = raw.split_whitespace();
-    let number = parts.next()?.replace(',', "");
-    let unit = parts
-        .next()?
-        .trim_matches(|ch: char| !ch.is_ascii_alphabetic());
-    let value = number.parse::<f64>().ok()?;
-    let multiplier = match unit.to_ascii_lowercase().as_str() {
-        "b" | "byte" | "bytes" => 1.0 / 1024.0,
-        "k" | "kb" | "kib" => 1.0,
-        "m" | "mb" | "mib" => 1024.0,
-        "g" | "gb" | "gib" => 1024.0 * 1024.0,
-        "t" | "tb" | "tib" => 1024.0 * 1024.0 * 1024.0,
-        _ => return None,
-    };
-    Some((value * multiplier).round() as u64)
-}
-
-fn parse_footprint_header_pid(line: &str) -> Option<u32> {
-    if !line.contains("Footprint:") || line.starts_with("Summary Footprint:") {
-        return None;
-    }
-    let before_colon = line.split_once(':')?.0;
-    let start = before_colon.rfind('[')?;
-    let end = before_colon.rfind(']')?;
-    if end <= start {
-        return None;
-    }
-    before_colon[start + 1..end].parse::<u32>().ok()
-}
-
-fn parse_size_after_label(line: &str, label: &str) -> Option<u64> {
-    let (_, rest) = line.split_once(label)?;
-    parse_size_to_kb(rest.trim())
-}
-
-fn parse_footprint_output(
-    raw: &str,
-    rows: &[Row],
-    app_pid: u32,
-    duration_ms: u64,
-) -> FootprintData {
-    let mut current_pid = None;
-    let mut summary_kb = None;
-    let mut app_kb = None;
-    let mut web_content = MemoryFootprintBucket::empty();
-    let mut web_kit_gpu = MemoryFootprintBucket::empty();
-    let mut web_kit_networking = MemoryFootprintBucket::empty();
-    let mut process_count = 0_usize;
-
-    for line in raw.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("Summary Footprint:") {
-            summary_kb = parse_size_after_label(trimmed, "Summary Footprint:");
-            current_pid = None;
-            continue;
-        }
-        if let Some(pid) = parse_footprint_header_pid(trimmed) {
-            current_pid = Some(pid);
-            continue;
-        }
-        if !trimmed.starts_with("phys_footprint:") || trimmed.starts_with("phys_footprint_peak:") {
-            continue;
-        }
-        let Some(pid) = current_pid else {
-            continue;
-        };
-        let Some(footprint_kb) = parse_size_after_label(trimmed, "phys_footprint:") else {
-            continue;
-        };
-        match classify_footprint_pid(rows, app_pid, pid) {
-            Some("app") => {
-                app_kb = Some(footprint_kb);
-                process_count += 1;
-            }
-            Some("web_content") => {
-                web_content.add(footprint_kb);
-                process_count += 1;
-            }
-            Some("web_kit_gpu") => {
-                web_kit_gpu.add(footprint_kb);
-                process_count += 1;
-            }
-            Some("web_kit_networking") => {
-                web_kit_networking.add(footprint_kb);
-                process_count += 1;
-            }
-            _ => {}
-        }
-    }
-
-    if process_count == 0 {
-        return FootprintData::unavailable(
-            "parse_failed",
-            Some("footprint output did not include parsable phys_footprint rows".to_string()),
-        );
-    }
-
-    let summed_kb = app_kb.unwrap_or(0)
-        + web_content.total_kb
-        + web_kit_gpu.total_kb
-        + web_kit_networking.total_kb;
-    FootprintData {
-        status: "available".to_string(),
-        error: None,
-        total_kb: summary_kb.or(Some(summed_kb)),
-        app_kb,
-        web_content,
-        web_kit_gpu,
-        web_kit_networking,
-        age_ms: Some(0),
-        duration_ms: Some(duration_ms),
-    }
-}
-
-enum FootprintRunError {
-    Missing(String),
-    Timeout,
-    Failed(String),
-}
-
-fn run_footprint_with_timeout(
-    pids: &[u32],
-    timeout: Duration,
-) -> Result<(Output, u64), FootprintRunError> {
-    let mut command = Command::new("footprint");
-    for pid in pids {
-        command.arg("-p").arg(pid.to_string());
-    }
-    let started = Instant::now();
-    let mut child = command
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|err| FootprintRunError::Missing(err.to_string()))?;
-
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => {
-                let duration_ms = started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
-                let output = child
-                    .wait_with_output()
-                    .map_err(|err| FootprintRunError::Failed(err.to_string()))?;
-                return Ok((output, duration_ms));
-            }
-            Ok(None) if started.elapsed() >= timeout => {
-                let _ = child.kill();
-                let _ = child.wait_with_output();
-                return Err(FootprintRunError::Timeout);
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(25)),
-            Err(err) => return Err(FootprintRunError::Failed(err.to_string())),
-        }
-    }
-}
-
-fn collect_footprint_scope(
-    rows: &[Row],
-    app_pid: u32,
-    pids: Vec<u32>,
-    timeout: Duration,
-    cache: &'static OnceLock<Mutex<Option<CachedFootprint>>>,
-) -> FootprintData {
-    if pids.is_empty() {
-        return FootprintData::unavailable("no_processes", None);
-    }
-
-    let cache = cache.get_or_init(|| Mutex::new(None));
-    if let Ok(guard) = cache.lock() {
-        if let Some(cached) = guard.as_ref() {
-            if let Some(sample) = cached.sample_at(&pids, Instant::now()) {
-                return sample;
-            }
-        }
-    }
-
-    let data = match run_footprint_with_timeout(&pids, timeout) {
-        Ok((output, duration_ms)) if output.status.success() => {
-            let raw = String::from_utf8_lossy(&output.stdout);
-            let mut parsed = parse_footprint_output(&raw, rows, app_pid, duration_ms);
-            if parsed.status == "parse_failed" {
-                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-                if !stderr.is_empty() {
-                    parsed.error = Some(format!(
-                        "{}; stderr: {}",
-                        parsed.error.unwrap_or_default(),
-                        stderr
-                    ));
-                }
-            }
-            parsed
-        }
-        Ok((output, _)) => FootprintData::unavailable(
-            "failed",
-            Some(String::from_utf8_lossy(&output.stderr).trim().to_string()),
-        ),
-        Err(FootprintRunError::Missing(err)) => {
-            FootprintData::unavailable("unavailable", Some(err))
-        }
-        Err(FootprintRunError::Timeout) => FootprintData::unavailable(
-            "timeout",
-            Some(format!(
-                "footprint timed out after {} ms",
-                timeout.as_millis()
-            )),
-        ),
-        Err(FootprintRunError::Failed(err)) => FootprintData::unavailable("failed", Some(err)),
-    };
-
-    if let Ok(mut guard) = cache.lock() {
-        *guard = Some(CachedFootprint {
-            pids,
-            collected_at: Instant::now(),
-            data: data.clone(),
-        });
-    }
-
-    data
-}
-
-fn collect_footprint(rows: &[Row], app_pid: u32) -> CombinedFootprintData {
-    if !cfg!(target_os = "macos") {
-        return CombinedFootprintData::from_samples(
-            FootprintData::unavailable("not_macos", None),
-            FootprintData::unavailable("not_macos", None),
-        );
-    }
-
-    let primary = collect_footprint_scope(
-        rows,
-        app_pid,
-        primary_footprint_pids(rows, app_pid),
-        PRIMARY_FOOTPRINT_TIMEOUT,
-        &PRIMARY_FOOTPRINT_CACHE,
-    );
-    let primary_returned_at = Instant::now();
-    let diagnostic_pids = diagnostic_footprint_pids(rows, app_pid);
-    let diagnostic = if diagnostic_pids.is_empty() {
-        FootprintData::unavailable("not_applicable", None)
-    } else {
-        collect_footprint_scope(
-            rows,
-            app_pid,
-            diagnostic_pids,
-            DIAGNOSTIC_FOOTPRINT_TIMEOUT,
-            &DIAGNOSTIC_FOOTPRINT_CACHE,
-        )
-    };
-    // Age belongs to the primary observation, not the end of slower helper work.
-    let primary = match primary.age_ms {
-        Some(age) => primary.with_age(
-            age.saturating_add(
-                primary_returned_at
-                    .elapsed()
-                    .as_millis()
-                    .min(u128::from(u64::MAX)) as u64,
-            ),
-        ),
-        None => primary,
-    };
-    CombinedFootprintData::from_samples(primary, diagnostic)
-}
-
-pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
-    let app_pid = std::process::id();
-    let rows = read_process_rows()?;
-    let footprint = collect_footprint(&rows, app_pid);
-    Ok(build_memory_snapshot(rows, app_pid, footprint))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn both_footprint_scopes_allow_seven_and_a_half_seconds() {
-        assert_eq!(PRIMARY_FOOTPRINT_TIMEOUT, Duration::from_millis(7_500));
-        assert_eq!(DIAGNOSTIC_FOOTPRINT_TIMEOUT, Duration::from_millis(7_500));
-    }
-
-    #[test]
-    fn failed_footprint_cache_retries_after_five_seconds_not_thirty() {
-        let now = Instant::now();
-        for status in ["timeout", "parse_failed", "unavailable", "failed"] {
-            let cached = CachedFootprint {
-                pids: vec![10, 20],
-                collected_at: now,
-                data: FootprintData::unavailable(status, Some("diagnostic".to_string())),
-            };
-            let reused = cached
-                .sample_at(&[10, 20], now + Duration::from_secs(4))
-                .unwrap();
-            assert_eq!(reused.status, status);
-            assert_eq!(reused.error.as_deref(), Some("diagnostic"));
-            assert_eq!(reused.age_ms, Some(4000));
-            assert!(cached
-                .sample_at(&[10, 20], now + Duration::from_secs(5))
-                .is_none());
-            assert!(cached.sample_at(&[10, 21], now).is_none());
+    fn process(pid: u32, kind: Kind) -> Process {
+        Process {
+            pid,
+            kind,
+            service: format!("service-{pid}"),
         }
     }
-
-    #[test]
-    fn recovered_footprint_keeps_success_cache_and_observation_age() {
-        let now = Instant::now();
-        let rows = parse_ps_rows("10 1 1000 01:00 S target/debug/Pivan\n");
-        let cached = CachedFootprint {
-            pids: vec![10],
-            collected_at: now,
-            data: parse_footprint_output(
-                "Pivan [10]: 64-bit Footprint: 45 MB\n    phys_footprint: 45 MB\n",
-                &rows,
+    fn measurements() -> Measurements {
+        [
+            (
                 10,
-                12,
+                Ok(Usage {
+                    start: 1,
+                    footprint_kb: 100,
+                }),
             ),
-        };
-        let sample = cached
-            .sample_at(&[10], now + Duration::from_secs(29))
-            .unwrap();
-        assert_eq!(sample.status, "available");
-        assert_eq!(sample.app_kb, Some(45 * 1024));
-        assert_eq!(sample.age_ms, Some(29000));
-        assert_eq!(sample.duration_ms, Some(12));
-        assert!(cached
-            .sample_at(&[10], now + Duration::from_secs(30))
-            .is_none());
+            (
+                20,
+                Ok(Usage {
+                    start: 2,
+                    footprint_kb: 200,
+                }),
+            ),
+        ]
+        .into()
     }
-
     #[test]
-    fn test_parse_ps_memory_snapshot_filters_stale_webcontent() {
-        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  30  1  3000  02:00 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n";
-        let snapshot = parse_ps_memory_snapshot(raw, 10);
-
-        assert_eq!(snapshot.app_pid, 10);
-        assert_eq!(snapshot.app_rss_kb, 1000);
-        assert_eq!(snapshot.web_content_count, 1);
-        assert_eq!(snapshot.web_content_total_rss_kb, 2000);
-        assert_eq!(snapshot.web_content_largest_rss_kb, 2000);
-        assert_eq!(snapshot.total_rss_kb, 3000);
-    }
-
-    #[test]
-    fn test_parse_ps_memory_snapshot_breaks_out_helpers_and_pi_children() {
-        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n  40  10  700  00:10 S /Users/me/.nvm/versions/node/v22/bin/node /usr/local/bin/pi --mode rpc\n  41  10  0  00:10 Z (pi) <defunct>\n  42  10  800  00:10 S /Users/me/.nvm/versions/node/v22/bin/node /app/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js --mode rpc\n";
-        let snapshot = parse_ps_memory_snapshot(raw, 10);
-
-        assert_eq!(snapshot.web_content.count, 1);
-        assert_eq!(snapshot.web_kit_gpu.total_rss_kb, 300);
-        assert_eq!(snapshot.web_kit_networking.total_rss_kb, 100);
-        assert_eq!(snapshot.direct_pi_children.count, 2);
-        assert_eq!(snapshot.direct_pi_children.total_rss_kb, 1500);
-        assert_eq!(snapshot.defunct_direct_pi_children, 1);
-        assert_eq!(
-            snapshot.processes.web_content[0].command_basename,
-            "com.apple.WebKit.WebContent"
+    fn complete_primary_rejects_missing_duplicate_changed_or_reused_processes() {
+        let cohort = vec![process(10, Kind::App), process(20, Kind::WebContent)];
+        let before = measurements();
+        assert!(stable_sample(&cohort, &cohort, &before, &before).available());
+        let mut after = measurements();
+        after.remove(&20);
+        assert!(!stable_sample(&cohort, &cohort, &before, &after).available());
+        after.insert(
+            20,
+            Ok(Usage {
+                start: 99,
+                footprint_kb: 300,
+            }),
         );
-        let direct_pi_child_pids: Vec<u32> = snapshot
-            .processes
-            .direct_pi_children
-            .iter()
-            .map(|process| process.pid)
-            .collect();
-        assert_eq!(direct_pi_child_pids, vec![42, 40]);
-        assert_eq!(
-            snapshot.processes.direct_pi_children[0].command_basename,
-            "node"
+        assert!(!stable_sample(&cohort, &cohort, &before, &after).available());
+        assert!(!stable_sample(&cohort, &cohort[..1], &before, &before).available());
+        let duplicate = vec![cohort[0].clone(), cohort[0].clone()];
+        assert!(!stable_sample(&duplicate, &duplicate, &before, &before).available());
+    }
+    #[test]
+    fn cache_keeps_measurement_provenance_and_invalidates_birth_or_service_changes() {
+        let cache = OnceLock::new();
+        let cohort = vec![process(10, Kind::App), process(20, Kind::WebContent)];
+        let before = measurements();
+        let first = cached_sample(
+            &cohort,
+            stable_sample(&cohort, &cohort, &before, &before),
+            &cache,
         );
-        assert_eq!(snapshot.processes.defunct_direct_children[0].pid, 41);
-        assert_eq!(snapshot.process_tree_total_rss_kb, 4900);
+        let repeat = cached_sample(
+            &cohort,
+            stable_sample(&cohort, &cohort, &before, &before),
+            &cache,
+        );
+        assert_eq!(first.collected_at, repeat.collected_at);
+        let mut changed = measurements();
+        changed.get_mut(&20).unwrap().as_mut().unwrap().start = 7;
+        let fresh = cached_sample(
+            &cohort,
+            stable_sample(&cohort, &cohort, &changed, &changed),
+            &cache,
+        );
+        assert_eq!(fresh.values[&20].start, 7);
+        let failed = cached_sample(&cohort, Sample::failed("permission denied".into()), &cache);
+        assert!(!failed.available());
+        assert!(cached_sample(
+            &cohort,
+            stable_sample(&cohort, &cohort, &before, &before),
+            &cache
+        )
+        .available());
     }
-
-    #[test]
-    fn test_parse_ps_memory_snapshot_counts_plain_defunct_direct_children() {
-        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  41  10  0  00:10 Z <defunct>\n  42  10  0  00:08 Zs <defunct>\n";
-        let snapshot = parse_ps_memory_snapshot(raw, 10);
-
-        assert_eq!(snapshot.defunct_direct_pi_children, 2);
-        assert_eq!(snapshot.processes.defunct_direct_children.len(), 2);
-        assert_eq!(snapshot.other_direct_children.count, 0);
-        assert_eq!(snapshot.process_tree_total_rss_kb, 1000);
-    }
-
-    #[test]
-    fn test_parse_ps_memory_snapshot_does_not_count_ps_pid_argument_as_pi_child() {
-        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  42  10  2000  00:00 R ps -axo pid=,ppid=,rss=,etime=,stat=,command=\n  43  10  3000  00:10 S /usr/local/bin/pi --mode rpc\n";
-        let snapshot = parse_ps_memory_snapshot(raw, 10);
-
-        assert_eq!(snapshot.direct_pi_children.count, 1);
-        assert_eq!(snapshot.processes.direct_pi_children[0].pid, 43);
-        assert_eq!(snapshot.other_direct_children.count, 1);
-        assert_eq!(snapshot.processes.other_direct_children[0].pid, 42);
-    }
-
     #[cfg(unix)]
     #[test]
-    fn test_cleanup_stale_pi_rpc_children_signals_only_expected_app_owned_pi_children() {
+    fn cleanup_signals_only_expected_app_owned_pi_children() {
         let dir = tempfile::tempdir().unwrap();
         let fake_pi = dir.path().join("pi");
         std::fs::write(
@@ -1089,110 +672,46 @@ mod tests {
         let mut perms = std::fs::metadata(&fake_pi).unwrap().permissions();
         perms.set_mode(0o755);
         std::fs::set_permissions(&fake_pi, perms).unwrap();
-
-        let mut child = std::process::Command::new(&fake_pi)
+        let mut child = Command::new(&fake_pi)
             .args(["--mode", "rpc"])
             .spawn()
             .unwrap();
         std::thread::sleep(Duration::from_millis(100));
-
         let result = cleanup_stale_pi_rpc_children(vec![child.id()]).unwrap();
-
         assert_eq!(result.inspected_pids, vec![child.id()]);
         assert_eq!(result.candidate_pids, vec![child.id()]);
         assert_eq!(result.signaled_pids, vec![child.id()]);
-        assert_eq!(result.remaining_pids, Vec::<u32>::new());
+        assert!(result.remaining_pids.is_empty());
         let _ = child.wait();
     }
-
     #[test]
-    fn test_helper_footprint_pids_reuses_current_webkit_filter() {
-        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  02:00 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n";
-        let rows = parse_ps_rows(raw);
-
-        assert_eq!(primary_footprint_pids(&rows, 10), vec![10, 20]);
-        assert_eq!(diagnostic_footprint_pids(&rows, 10), vec![21]);
-    }
-
-    #[test]
-    fn test_helper_footprint_pids_ignores_shell_commands_mentioning_webkit() {
-        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  30  10  100  00:01 S /bin/bash -c rg com.apple.WebKit.GPU src-tauri/src/memory_ops.rs\n";
-        let rows = parse_ps_rows(raw);
-        let snapshot = parse_ps_memory_snapshot(raw, 10);
-
-        assert_eq!(primary_footprint_pids(&rows, 10), vec![10, 20]);
-        assert!(diagnostic_footprint_pids(&rows, 10).is_empty());
-        assert_eq!(snapshot.web_kit_gpu.count, 0);
-        assert_eq!(snapshot.other_direct_children.count, 1);
-    }
-
-    #[test]
-    fn test_parse_footprint_output_attributes_processes_and_summary() {
-        let ps_raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n";
-        let rows = parse_ps_rows(ps_raw);
-        let footprint_raw = "com.apple.WebKit.WebContent [20]: 64-bit    Footprint: 250 MB (16384 bytes per page)\nShared with com.apple.WebKit.GPU [21]:\n    phys_footprint: 250 MB\nPivan [10]: 64-bit    Footprint: 45 MB (16384 bytes per page)\nShared with com.apple.WebKit.WebContent [20], com.apple.WebKit.GPU [21]:\n    phys_footprint: 45 MB\ncom.apple.WebKit.GPU [21]: 64-bit    Footprint: 38 MB (16384 bytes per page)\nShared with Pivan [10]:\n    phys_footprint: 38 MB\ncom.apple.WebKit.Networking [22]: 64-bit    Footprint: 10 MB (16384 bytes per page)\n    phys_footprint: 10 MB\nSummary Footprint: 343 MB\n";
-
-        let footprint = parse_footprint_output(footprint_raw, &rows, 10, 123);
-
-        assert_eq!(footprint.status, "available");
-        assert_eq!(footprint.app_kb, Some(45 * 1024));
-        assert_eq!(footprint.web_content.count, 1);
-        assert_eq!(footprint.web_content.total_kb, 250 * 1024);
-        assert_eq!(footprint.web_kit_gpu.total_kb, 38 * 1024);
-        assert_eq!(footprint.web_kit_networking.total_kb, 10 * 1024);
-        assert_eq!(footprint.total_kb, Some(343 * 1024));
-        assert_eq!(footprint.duration_ms, Some(123));
-    }
-
-    #[test]
-    fn test_parse_footprint_output_falls_back_to_sum_without_summary() {
-        let ps_raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n";
-        let rows = parse_ps_rows(ps_raw);
-        let footprint_raw = "Pivan [10]: 64-bit    Footprint: 1.5 GB (16384 bytes per page)\n    phys_footprint: 1536 MB\ncom.apple.WebKit.WebContent [20]: 64-bit    Footprint: 512 KB (16384 bytes per page)\n    phys_footprint: 512 KB\n";
-
-        let footprint = parse_footprint_output(footprint_raw, &rows, 10, 15);
-
-        assert_eq!(footprint.status, "available");
-        assert_eq!(footprint.total_kb, Some(1536 * 1024 + 512));
-    }
-
-    #[test]
-    fn test_combined_footprint_keeps_primary_available_when_diagnostics_timeout() {
-        let ps_raw = "  10  1  1000  01:00 S target/debug/Pivan
-  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent
-  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU
-";
-        let rows = parse_ps_rows(ps_raw);
-        let primary_raw = "Pivan [10]: 64-bit    Footprint: 45 MB (16384 bytes per page)
-    phys_footprint: 45 MB
-com.apple.WebKit.WebContent [20]: 64-bit    Footprint: 250 MB (16384 bytes per page)
-    phys_footprint: 250 MB
-";
-        let primary = parse_footprint_output(primary_raw, &rows, 10, 40);
-        let diagnostic = FootprintData::unavailable(
-            "timeout",
-            Some("footprint timed out after 2500 ms".to_string()),
+    fn helper_failure_preserves_primary_and_nested_snapshot_has_no_resident_fields() {
+        let cohort = vec![
+            process(10, Kind::App),
+            process(20, Kind::WebContent),
+            process(30, Kind::Gpu),
+        ];
+        let values = measurements();
+        let primary = stable_sample(&cohort[..2], &cohort[..2], &values, &values);
+        let rows = parse_ps_rows("10 1 01:00 S /Applications/Pivan\n20 1 00:30 S com.apple.WebKit.WebContent\n40 10 00:10 S node /bundle/pi-coding-agent/dist/bundle/cli.js\n41 10 00:01 Z (pi)\n42 10 00:01 S ps -p 40\n");
+        let snapshot = build_memory_snapshot(
+            &rows,
+            10,
+            Some("10:1".into()),
+            &cohort,
+            primary,
+            Sample::failed("helper unavailable".into()),
+            2,
         );
-
-        let footprint = CombinedFootprintData::from_samples(primary, diagnostic);
-
-        assert_eq!(footprint.status, "available");
-        assert_eq!(footprint.primary_status, "available");
-        assert_eq!(footprint.diagnostic_status, "timeout");
-        assert_eq!(footprint.app_kb, Some(45 * 1024));
-        assert_eq!(footprint.web_content.total_kb, 250 * 1024);
-        assert_eq!(footprint.web_kit_gpu.total_kb, 0);
-        assert_eq!(footprint.total_kb, Some((45 + 250) * 1024));
-    }
-
-    #[test]
-    fn test_parse_footprint_output_reports_parse_failure_shape() {
-        let rows = parse_ps_rows("  10  1  1000  01:00 S target/debug/Pivan\n");
-
-        let footprint = parse_footprint_output("not footprint output", &rows, 10, 5);
-
-        assert_eq!(footprint.status, "parse_failed");
-        assert!(footprint.total_kb.is_none());
-        assert_eq!(footprint.web_content.count, 0);
+        assert_eq!(snapshot.primary_footprint_status, "available");
+        assert_eq!(snapshot.footprint_total_kb, Some(300));
+        assert_eq!(snapshot.web_kit_gpu_footprint.total_kb, None);
+        assert_eq!(snapshot.direct_pi_children.count, 1);
+        assert_eq!(snapshot.defunct_direct_pi_children, 1);
+        assert_eq!(snapshot.other_direct_children.count, 1);
+        let json = serde_json::to_string(&snapshot).unwrap().to_lowercase();
+        assert!(!json.contains("rss"));
+        assert!(!json.contains("resident"));
+        assert!(!json.contains("/bundle/"));
     }
 }

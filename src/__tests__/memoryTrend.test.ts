@@ -133,17 +133,17 @@ describe("memory trend", () => {
     ).toBeLessThanOrEqual(MEMORY_TREND_CONSTANTS.historyWindowMs);
   });
 
-  it("resets on RSS fallback and re-baselines when footprint returns", () => {
+  it("resets on unavailable observations and re-baselines when footprint returns", () => {
     let state = footprintSeries([500, 540, 580, 620]);
     expect(classifyMemoryTrend(state).level).toBe("amber");
 
     state = recordMemoryObservation(state, {
-      metric: "rss",
+      metric: "unavailable",
       valueKb: 900 * 1024,
       observedAtMs: 250_000,
       sourceAgeMs: null,
     });
-    expect(state).toEqual({ metric: "rss", samples: [] });
+    expect(state).toEqual({ metric: "unavailable", samples: [] });
     expect(classifyMemoryTrend(state).evidenceCount).toBe(0);
 
     state = recordMemoryObservation(state, {

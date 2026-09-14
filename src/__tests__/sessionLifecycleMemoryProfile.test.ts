@@ -10,8 +10,8 @@ type Phase = "baseline" | "settled";
 const makeSample = (
   cycle: number | null,
   phase: Phase,
-  processTreeTotalRssKb: number,
-  webContentTotalRssKb = 100_000,
+  primaryFootprintKb: number,
+  webContentFootprintKb = 100_000,
   options: { settleMs?: number; webContentCount?: number } = {},
 ) => ({
   label: `${phase}-${cycle ?? "baseline"}`,
@@ -21,19 +21,27 @@ const makeSample = (
   ...(options.settleMs === undefined ? {} : { settleMs: options.settleMs }),
   build: {},
   memory: {
-    appRssKb: processTreeTotalRssKb / 2,
-    totalRssKb: processTreeTotalRssKb,
-    processTreeTotalRssKb,
-    webContent: {
-      count: options.webContentCount ?? 1,
-      totalRssKb: webContentTotalRssKb,
-      largestRssKb: webContentTotalRssKb,
+    appIdentity: "42:birth",
+    sampleId: `sample-${cycle ?? "baseline"}-${options.settleMs ?? 0}`,
+    attributionStatus: "verified",
+    footprint: {
+      status: "available",
+      totalKb: primaryFootprintKb,
+      appKb: primaryFootprintKb / 2,
+      webContent: {
+        count: options.webContentCount ?? 1,
+        totalKb: webContentFootprintKb,
+        largestKb: webContentFootprintKb,
+      },
+      helperStatus: "available",
+      webKitGpu: { count: 1, totalKb: 10000, largestKb: 10000 },
     },
-    webKitGpu: { count: 1, totalRssKb: 10_000, largestRssKb: 10_000 },
-    webKitNetworking: { count: 1, totalRssKb: 1_000, largestRssKb: 1_000 },
-    directPiChildren: { count: 0, totalRssKb: 0, largestRssKb: 0 },
+    webContent: { count: options.webContentCount ?? 1 },
+    webKitGpu: { count: 1 },
+    webKitNetworking: { count: 1 },
+    directPiChildren: { count: 0 },
     defunctDirectPiChildren: 0,
-    otherDirectChildren: { count: 0, totalRssKb: 0, largestRssKb: 0 },
+    otherDirectChildren: { count: 0 },
     processes: {
       webContent: [],
       webKitGpu: [],
@@ -107,7 +115,7 @@ describe("session lifecycle memory profile helpers", () => {
     ];
 
     const result = classifyMemoryTrend(samples, {
-      metric: "webContentTotalRssKb",
+      metric: "webContentFootprintKb",
       growthThresholdKb: 50_000,
       requireStableHelperCounts: true,
     });
@@ -160,6 +168,20 @@ describe("session lifecycle memory profile helpers", () => {
       webContent: { count: 1, totalKb: 9 },
     });
     expect(JSON.stringify(raw)).not.toContain("prompt");
+    expect(JSON.stringify(raw)).not.toMatch(/rss/i);
+  });
+
+  it("rejects unavailable values and cache replays rather than treating them as zero or growth", () => {
+    const samples = [
+      makeSample(null, "baseline", 100),
+      makeSample(1, "settled", 200),
+      makeSample(2, "settled", 300),
+    ];
+    samples[1].memory.footprint.status = "unavailable";
+    expect(classifyMemoryTrend(samples).classification).toBe("insufficient-data");
+    samples[1].memory.footprint.status = "available";
+    samples[2].memory.sampleId = samples[1].memory.sampleId;
+    expect(classifyMemoryTrend(samples).classification).toBe("insufficient-data");
   });
 
   it("formats a compact table with memory and lifecycle columns", () => {

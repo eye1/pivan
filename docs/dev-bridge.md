@@ -204,7 +204,7 @@ The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder h
 
 ### Production memory diagnostic export
 
-Use the production-safe memory diagnostic export when a `pivan://localhost` app is already running and memory is high enough that restarting would lose evidence. The export is read-only and bounded: it combines About/build identity, WebView origin, memory RSS and physical-footprint buckets, WebKit helper and direct Pi child buckets, redacted per-process summaries, aggregate/per-session DOM/session/activity counters, and a redacted UI-profiler summary. It does not include raw prompts, transcripts, tool bodies, file contents, secrets, full command lines, or unbounded activity payloads.
+Use the production-safe memory diagnostic export when a `pivan://localhost` app is already running and memory is high enough that restarting would lose evidence. The export is read-only and bounded: it combines About/build identity, WebView origin, verified physical-footprint buckets and process identities, WebKit helper and direct Pi child buckets, redacted per-process summaries, aggregate/per-session DOM/session/activity counters, and a redacted UI-profiler summary. It does not include raw prompts, transcripts, tool bodies, file contents, secrets, full command lines, or unbounded activity payloads.
 
 From a production capture-only bridge or an isolated dev/prod-smoke bridge:
 
@@ -217,9 +217,11 @@ The same export is available in the app from About → Diagnostics → **Copy me
 
 Interpretation guidance:
 
-- Use physical footprint when `footprintStatus` is `available`; otherwise treat RSS as a fallback and record the status/error.
+- Export schema is `pivan.memory-diagnostic.v2` (breaking migration from v1). Memory snapshots and maintained reports no longer serialize resident-size values or select a fallback metric. Require `attributionStatus: verified`, available primary status, and complete WebContent count before treating a total as valid. Unavailable values are null, not zero.
+- Attribution reads the current app's launchd PID-domain WebKit XPC services, not process ages, names, PPIDs or shared coalitions. Public `proc_pid_rusage` supplies physical footprint and precise process-birth identity; cohort/service/birth checks detect exit or replacement during collection. Discovery output is bounded and drained while running; raw launchd environment output is never exported. Unsupported/changed command output fails closed.
+- The toolbar retains its last complete footprint on failure, visibly marked stale with advancing age and measurement timestamp; without history it shows `?`. Stale/pending/cache replays do not generate growth warnings or fresh trend points. App identity changes clear history; native success/failure cache windows remain 30/5 seconds and polling remains one minute after settlement.
 - Compare `webContent`, `webKitGpu`, `webKitNetworking`, direct Pi child, defunct Pi child, and `otherDirectChildren` buckets before attributing memory to a product leak.
-- Use `memory.processes` to identify which redacted process cohorts own RSS. The summaries include PID, parent PID, RSS, elapsed seconds, process state, and executable basename only; full commands and arguments stay excluded.
+- `memory.processes` contains PID, parent PID, nullable measured footprint/birth identity, elapsed seconds, state and executable basename; full commands and arguments stay excluded. Only verified measured WebContent footprints rank pressure diagnostic PIDs. Pi/direct-child buckets remain counts and redacted identities, not part of the primary total.
 - DOM/lifecycle counters are proxies for mounted surfaces and activity-log volume; per-session lifecycle summaries include ordinal, connection/running/error flags, status, activity-entry counts, estimated JSON size, and type counts without session IDs or raw content. They do not expose WebKit IOSurface/backing-store allocation stacks.
 - Stable WebKit plateaus are not proof of a leak. File a follow-up leak-fix task only when repeated exports or profiler runs show bounded-repro growth and a contained source owner.
 
@@ -248,7 +250,7 @@ Use `scripts/memory_retention_smoke.mjs` when investigating renderer/process mem
 
 What it captures:
 
-- `get-memory` buckets: backend RSS, WebContent, WebKit GPU, WebKit Networking, direct Pi children, defunct direct Pi children, other direct children, badge total, and process-tree total.
+- `get-memory` buckets: backend plus verified WebContent physical footprint, separate GPU/Networking helper footprint/status, and direct Pi/defunct/other child counts. The retention report is `pivan.memory-retention.v2`; unknown footprints are explicit and no process-tree resident-size total is produced.
 - `get-dom-stats` proxies: total/hidden elements, details/pre/code counts, active Cockpit tab, Session rows, General quadrants, AI Trace rich surfaces, Diff pane state, Pi session panels, markdown previews, editor surfaces, and top tags/classes.
 - Surface transitions: Cockpit open, Session, General, AI Trace, Session return, optional editor diff open/close, and Cockpit Diff.
 
@@ -278,8 +280,8 @@ The helper prints a compact line per sample and writes the full JSON report to `
 Interpretation guidance:
 
 - A stable WebContent/WebKit plateau is not automatically a product leak. Treat it as a candidate only when repeated samples show unbounded growth, a hidden mounted surface count stays unexpectedly high, or a specific transition creates memory that never plateaus/releases across a controlled repro.
-- `processTreeTotalRssKb` includes helper and child processes; use the individual buckets before attributing memory to WebContent.
-- `directPiChildren` is expected while live Pi sessions or dev helpers are running. `defunctDirectPiChildren > 0` is cleanup/reaping evidence but does not itself explain RSS pressure because zombies have no resident memory.
+- Primary `footprintTotalKb` includes only the backend and verified WebContent; GPU/Networking helpers and Pi children are separate diagnostics. Helper failure does not invalidate a complete primary sample.
+- `directPiChildren` is expected while live Pi sessions or dev helpers are running. `defunctDirectPiChildren > 0` is cleanup/reaping evidence, not an explanation of footprint pressure.
 - DOM counts are proxies for mounted/hidden policy; they do not expose WebKit layer/IOSurface ownership or allocation stacks.
 - Dev builds include Vite/React/debug overhead and are not a substitute for production profiling.
 
@@ -313,7 +315,7 @@ For quick smoke of the profiler mechanics, use a shorter settle list such as `--
 What it captures per sample:
 
 - build/version identity from `get-about-info` (version, build mode, commit, dev instance, ports, pid);
-- `get-memory` process buckets (backend/app RSS, WebContent, GPU, Networking, direct Pi children, defunct direct Pi children, other direct children, process-tree total);
+- `get-memory` verified primary/backend/WebContent footprints, separate GPU/Networking helper footprints and direct/defunct/other child counts; report schema `pivan.session-lifecycle-memory.v2`, with app/sample identity and nullable unavailable measurements;
 - `get-dom-stats` surface proxies (element/hidden counts, cockpit tab, Pi session surfaces, editor/diff surface counts);
 - lifecycle counters (Pi RPC session count, connected/running counts, registered cockpit session count, active questions, sessions with errors, activity-log entry count, estimated activity-log character size, status/type counts).
 
@@ -327,7 +329,7 @@ Interpretation:
 
 - `released` means the final settled sample returned within the conservative baseline window.
 - `plateau` means settled samples stayed inside the documented threshold; a stable WebKit/WebContent plateau is not a leak by itself.
-- `monotonic-growth` means every settled cycle grew beyond the per-cycle threshold and net growth exceeded the total threshold. File a follow-up leak-fix task with the JSON/table evidence, build identity, settle windows, and the dominant bucket (WebContent, GPU, app RSS, Pi child, or DOM/activity counts).
+- `monotonic-growth` means every independently measured settled cycle grew beyond the per-cycle threshold and net growth exceeded the total threshold. Missing/unverified footprint or repeated cached samples yield insufficient data, not fabricated zero or growth. Changed app identity or helper counts invalidate a stable-cohort comparison. File a follow-up leak-fix task with JSON/table evidence, build identity, settle windows and the dominant footprint or DOM/activity bucket.
 - `inconclusive` means the run needs longer settle windows, more cycles, production-smoke confirmation, or deeper profiling before claiming a retained-memory leak.
 
 For conclusions about production WebKit graphics/backing-store ownership, use this profiler to make the repro repeatable, then request/record an approved production profiling task if root-only or Instruments evidence is needed.

@@ -38,11 +38,7 @@ const ABOUT: AboutInfo = {
   },
 };
 
-const bucket = (count: number, totalRssKb: number, largestRssKb = totalRssKb) => ({
-  count,
-  totalRssKb,
-  largestRssKb,
-});
+const bucket = (count: number) => ({ count });
 
 const footprintBucket = (count: number, totalKb: number, largestKb = totalKb) => ({
   count,
@@ -52,16 +48,17 @@ const footprintBucket = (count: number, totalKb: number, largestKb = totalKb) =>
 
 const MEMORY: MemorySnapshot = {
   appPid: 123,
-  appRssKb: 200_000,
+  appIdentity: "123:birth",
+  attributionStatus: "verified",
+  sampleId: "sample-1",
+  measuredAtMs: 1000,
   webContentCount: 2,
-  webContentTotalRssKb: 900_000,
-  webContentLargestRssKb: 700_000,
-  webContent: bucket(2, 900_000, 700_000),
-  webKitGpu: bucket(1, 80_000),
-  webKitNetworking: bucket(1, 12_000),
-  directPiChildren: bucket(1, 55_000),
+  webContent: bucket(2),
+  webKitGpu: bucket(1),
+  webKitNetworking: bucket(1),
+  directPiChildren: bucket(1),
   defunctDirectPiChildren: 1,
-  otherDirectChildren: bucket(0, 0),
+  otherDirectChildren: bucket(0),
   processes: {
     webContent: [],
     webKitGpu: [],
@@ -70,8 +67,6 @@ const MEMORY: MemorySnapshot = {
     otherDirectChildren: [],
     defunctDirectChildren: [],
   },
-  totalRssKb: 900_000,
-  processTreeTotalRssKb: 1_247_000,
   footprintStatus: "available",
   footprintError: null,
   footprintTotalKb: 1_000_000,
@@ -88,6 +83,37 @@ const MEMORY: MemorySnapshot = {
   diagnosticFootprintError: "footprint timed out after 2500 ms",
   diagnosticFootprintDurationMs: null,
 };
+
+it("removes legacy resident fields recursively and reports unknown for incomplete ownership", () => {
+  const legacy = {
+    ...MEMORY,
+    attributionStatus: "unavailable",
+    appRssKb: 987654,
+    webContent: { ...MEMORY.webContent, totalRssKb: 987654 },
+    processes: {
+      ...MEMORY.processes,
+      webContent: [
+        {
+          pid: 20,
+          ppid: 1,
+          rssKb: 987654,
+          footprintKb: null,
+          processIdentity: null,
+          elapsedSeconds: 1,
+          stat: "S",
+          commandBasename: "WebContent",
+        },
+      ],
+    },
+  };
+  const report = buildMemoryDiagnosticExport({
+    about: ABOUT,
+    memory: legacy,
+    generatedVia: "script",
+  });
+  expect(JSON.stringify(report)).not.toMatch(/rss|987654/i);
+  expect(report.interpretation.primaryMetric).toContain("unknown");
+});
 
 const PROFILER: UiProfilerSummary = {
   enabled: true,
@@ -172,7 +198,8 @@ describe("memoryDiagnosticExport", () => {
       profilerLimit: 15,
     });
 
-    expect(report.schemaVersion).toBe("pivan.memory-diagnostic.v1");
+    expect(report.schemaVersion).toBe("pivan.memory-diagnostic.v2");
+    expect(JSON.stringify(report)).not.toMatch(/rss/i);
     expect(report.bounds.rawPromptContentIncluded).toBe(false);
     expect(report.dom?.lifecycle.activityLogEntryCount).toBe(3);
     expect(report.dom?.lifecycle.activityLogEstimatedChars).toBeGreaterThan(0);
@@ -196,7 +223,9 @@ describe("memoryDiagnosticExport", () => {
     expect(JSON.stringify(report)).not.toContain("do not export this transcript");
     expect(JSON.stringify(report)).not.toContain("do not export this tool body");
     expect(report.memory.webContentFootprint.totalKb).toBe(720_000);
-    expect(report.interpretation.primaryMetric).toBe("backend + WebContent physical footprint");
+    expect(report.interpretation.primaryMetric).toBe(
+      "backend + verified WebContent physical footprint",
+    );
     expect(report.interpretation.caveats[0]).toContain(
       "Helper footprint diagnostics are partial/unavailable (timeout)",
     );
