@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { selectMemoryDisplay } from "../lib/memoryDisplay";
 import type { MemorySnapshot } from "../services/workspace";
-import { footprintBucket, memorySnapshot as snapshot } from "./fixtures/memorySnapshot";
+import { footprintBucket, memorySnapshot as snapshot } from "./factories/memorySnapshot";
 
 const { mockGetMemorySnapshot } = vi.hoisted(() => ({ mockGetMemorySnapshot: vi.fn() }));
 vi.mock("../services/workspace", () => ({ getMemorySnapshot: mockGetMemorySnapshot }));

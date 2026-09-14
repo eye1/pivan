@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { classifyWebContentMemoryPressure } from "../lib/webContentMemoryPressure";
 import type { ProjectFileTab } from "../types";
-import { memorySnapshot } from "./fixtures/memorySnapshot";
+import { memorySnapshot } from "./factories/memorySnapshot";
 
 const BASE_SNAPSHOT = memorySnapshot({
   webContentCount: 2,
