@@ -4,6 +4,7 @@ import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../lib/pi";
+import { PiToolOutput } from "./PiToolOutput";
 import { StreamingToolCallCard } from "./StreamingToolCallCard";
 import { ToolRouteIndicator } from "./ToolRouteIndicator";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./pi/PiMarkdown";
@@ -30,6 +31,7 @@ export interface EntryProps {
   isStreaming: boolean;
   collapsed?: boolean;
   defaultExpandedToolContent?: boolean;
+  sessionOutputPreview?: boolean;
   isPendingTool?: boolean;
   isRunning?: boolean;
   renderMarkdown?: boolean;
@@ -47,6 +49,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   isStreaming,
   collapsed,
   defaultExpandedToolContent = false,
+  sessionOutputPreview = false,
   isPendingTool,
   isRunning,
   renderMarkdown = true,
@@ -277,7 +280,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                 filePath={entry.filePath!}
               />
             ) : (
-              <pre className="pi-entry-pre">{entry.content}</pre>
+              <PiToolOutput
+                content={entry.content}
+                toolName={entry.toolName}
+                sessionPreview={sessionOutputPreview}
+              />
             )}
           </div>
         </LazyActivityDetails>
@@ -360,7 +367,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             <ToolRouteIndicator status="streaming" />
           </summary>
           <div className="pi-entry-body pi-tool-body">
-            <pre className="pi-entry-pre">{entry.content}</pre>
+            <PiToolOutput
+              content={entry.content}
+              toolName={entry.toolName}
+              sessionPreview={sessionOutputPreview}
+            />
           </div>
         </details>
       );
@@ -418,6 +429,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                   isStreaming={false}
                   collapsed={false}
                   defaultExpandedToolContent={defaultExpandedToolContent}
+                  sessionOutputPreview={sessionOutputPreview}
                   isPendingTool={false}
                   isRunning={isRunning}
                   renderMarkdown={renderMarkdown}
