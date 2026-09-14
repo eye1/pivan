@@ -21,7 +21,7 @@ export const MEMORY_TREND_CONSTANTS = {
   },
 } as const;
 
-type MemoryMetric = "footprint" | "rss";
+type MemoryMetric = "footprint" | "unavailable";
 type MemoryTrendLevel = "neutral" | "amber" | "red";
 
 interface MemoryTrendSample {

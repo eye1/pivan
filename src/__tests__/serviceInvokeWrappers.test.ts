@@ -116,7 +116,7 @@ describe("service invoke wrappers", () => {
   });
 
   it("calls workspace commands with the expected payloads", async () => {
-    mockInvoke.mockResolvedValueOnce({ appPid: 1, appRssKb: 100, webContentCount: 1 });
+    mockInvoke.mockResolvedValueOnce({ appPid: 1, appFootprintKb: 100, webContentCount: 1 });
     mockInvoke.mockResolvedValueOnce({ root: "/ws", epics: [], repos: [] });
     mockInvoke.mockResolvedValueOnce({ hasWorkspace: false, recommendedPath: "/ws" });
     mockInvoke.mockResolvedValueOnce({ path: "/ws", valid: true, markers: [], errors: [] });
@@ -151,7 +151,7 @@ describe("service invoke wrappers", () => {
 
     await expect(getMemorySnapshot()).resolves.toEqual({
       appPid: 1,
-      appRssKb: 100,
+      appFootprintKb: 100,
       webContentCount: 1,
     });
     await expect(scanCurrentWorkspace()).resolves.toEqual({ root: "/ws", epics: [], repos: [] });

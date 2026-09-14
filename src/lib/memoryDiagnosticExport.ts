@@ -1,5 +1,6 @@
 import type { AboutInfo } from "../services/about";
 import type { MemorySnapshot } from "../services/workspace";
+import { selectMemoryDisplay } from "./memoryDisplay";
 import type { UiProfilerSummary } from "./uiResponsivenessProfiler";
 import type { WebviewOriginIdentity } from "./webviewOrigin";
 
@@ -186,10 +187,22 @@ export function getMemoryDiagnosticDomStats(lifecycle: MemoryDiagnosticLifecycle
   };
 }
 
+// Defense at the export boundary: older/native test payloads must not leak
+// removed fields, including nested process records, into the v2 contract.
+function footprintOnly(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(footprintOnly);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => !/rss|resident/i.test(key))
+        .map(([key, item]) => [key, footprintOnly(item)]),
+    );
+  }
+  return value;
+}
+
 export function buildMemoryDiagnosticExport(input: MemoryDiagnosticExportInput) {
   const generatedAt = input.generatedAt ?? new Date().toISOString();
-  const primaryFootprintStatus =
-    input.memory.primaryFootprintStatus ?? input.memory.footprintStatus;
   const diagnosticFootprintStatus =
     input.memory.diagnosticFootprintStatus ?? input.memory.footprintStatus;
   const diagnosticFootprintCaveat =
@@ -199,7 +212,7 @@ export function buildMemoryDiagnosticExport(input: MemoryDiagnosticExportInput) 
         ? "No WebKit GPU/Networking helper footprint processes were present when diagnostics ran."
         : `Helper footprint diagnostics are partial/unavailable (${diagnosticFootprintStatus || "unknown"}); primary compact footprint may still be valid.`;
   return {
-    schemaVersion: "pivan.memory-diagnostic.v1",
+    schemaVersion: "pivan.memory-diagnostic.v2",
     generatedAt,
     generatedVia: input.generatedVia,
     redactionPolicy: {
@@ -232,19 +245,18 @@ export function buildMemoryDiagnosticExport(input: MemoryDiagnosticExportInput) 
       pid: input.about.pid,
     },
     webview: input.webview ?? null,
-    memory: input.memory,
+    memory: footprintOnly(input.memory) as MemorySnapshot,
     dom: input.dom ?? null,
     profiler: input.profiler ?? null,
     interpretation: {
-      primaryMetric:
-        primaryFootprintStatus === "available"
-          ? "backend + WebContent physical footprint"
-          : "RSS fallback; primary physical footprint unavailable",
+      primaryMetric: selectMemoryDisplay(input.memory)
+        ? "backend + verified WebContent physical footprint"
+        : "unknown; complete verified physical footprint unavailable",
       caveats: [
         diagnosticFootprintCaveat,
-        "WebKit helpers may be stale or shared; compare app age, helper counts, and footprint status before attributing leaks.",
+        "WebKit attribution uses the app PID-domain XPC services, validated before and after native footprint collection. Missing or changed ownership is unavailable, never an approximate total.",
         "Stable WebContent or GPU plateaus are not leak proof without repeated repro growth and settle windows.",
-        "Pi child buckets are separated from WebKit helpers; defunct Pi children have no resident memory but indicate reaping cleanup evidence.",
+        "Pi child buckets contain counts and identities only, separate from measured WebKit helpers; defunct children indicate reaping cleanup evidence.",
       ],
     },
   };

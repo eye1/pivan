@@ -172,7 +172,7 @@ button.workspace-ci-indicator--repair:focus-visible {
     background 120ms ease;
 }
 
-.memory-rss-label {
+.memory-stale-label {
   font-size: 9px;
   color: var(--text-soft);
 }
@@ -275,7 +275,7 @@ button.workspace-ci-indicator--repair:focus-visible {
   color: var(--danger-fg, #ef4444);
 }
 
-.memory-indicator--rss,
+.memory-indicator--stale,
 .memory-indicator--neutral {
   color: var(--text-dim);
 }

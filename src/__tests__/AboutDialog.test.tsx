@@ -40,6 +40,10 @@ const appCssSource = readAppCssWithImports();
 
 const MEMORY_SNAPSHOT = {
   appPid: 1234,
+  appIdentity: "1234:birth",
+  attributionStatus: "verified",
+  sampleId: "sample-1",
+  measuredAtMs: 1000,
   appRssKb: 200_000,
   webContentCount: 1,
   webContentTotalRssKb: 500_000,
@@ -414,8 +418,9 @@ describe("AboutDialog", () => {
 
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
     const copied = JSON.parse(String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]));
-    expect(copied.schemaVersion).toBe("pivan.memory-diagnostic.v1");
-    expect(copied.memory.webContent.totalRssKb).toBe(500_000);
+    expect(copied.schemaVersion).toBe("pivan.memory-diagnostic.v2");
+    expect(copied.memory.webContentFootprint.totalKb).toBe(420_000);
+    expect(JSON.stringify(copied)).not.toMatch(/rss/i);
     expect(copied.bounds.rawPromptContentIncluded).toBe(false);
     expect(copied.dom.lifecycle.piRpcSessionCount).toBe(0);
     expect(screen.getByText("Copied memory export")).toBeTruthy();

@@ -16,20 +16,19 @@ import type {
 
 interface MemoryProcessBucket {
   count: number;
-  totalRssKb: number;
-  largestRssKb: number;
 }
 
 interface MemoryFootprintBucket {
   count: number;
-  totalKb: number;
-  largestKb: number;
+  totalKb: number | null;
+  largestKb: number | null;
 }
 
 interface MemoryProcessSummary {
   pid: number;
   ppid: number;
-  rssKb: number;
+  footprintKb: number | null;
+  processIdentity: string | null;
   elapsedSeconds: number | null;
   stat: string;
   commandBasename: string;
@@ -46,10 +45,11 @@ interface MemoryProcessDetails {
 
 export interface MemorySnapshot {
   appPid: number;
-  appRssKb: number;
+  appIdentity: string | null;
+  attributionStatus: string;
+  sampleId: string | null;
+  measuredAtMs: number | null;
   webContentCount: number;
-  webContentTotalRssKb: number;
-  webContentLargestRssKb: number;
   webContent: MemoryProcessBucket;
   webKitGpu: MemoryProcessBucket;
   webKitNetworking: MemoryProcessBucket;
@@ -57,8 +57,6 @@ export interface MemorySnapshot {
   defunctDirectPiChildren: number;
   otherDirectChildren: MemoryProcessBucket;
   processes: MemoryProcessDetails;
-  totalRssKb: number;
-  processTreeTotalRssKb: number;
   footprintStatus: string;
   footprintError: string | null;
   footprintTotalKb: number | null;

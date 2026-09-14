@@ -113,16 +113,14 @@ async function command(baseUrl, payload) {
 function bucketSummary(bucket) {
   return {
     count: bucket?.count ?? 0,
-    totalRssKb: bucket?.totalRssKb ?? 0,
-    largestRssKb: bucket?.largestRssKb ?? 0,
   };
 }
 
 function footprintBucketSummary(bucket) {
   return {
     count: bucket?.count ?? 0,
-    totalKb: bucket?.totalKb ?? 0,
-    largestKb: bucket?.largestKb ?? 0,
+    totalKb: bucket?.totalKb ?? null,
+    largestKb: bucket?.largestKb ?? null,
   };
 }
 
@@ -147,16 +145,11 @@ export function summarizeSample(raw) {
       pid: about.pid ?? memory.appPid ?? null,
     },
     memory: {
-      appRssKb: memory.appRssKb ?? 0,
-      totalRssKb: memory.totalRssKb ?? 0,
-      processTreeTotalRssKb: memory.processTreeTotalRssKb ?? 0,
-      webContent: bucketSummary(
-        memory.webContent ?? {
-          count: memory.webContentCount,
-          totalRssKb: memory.webContentTotalRssKb,
-          largestRssKb: memory.webContentLargestRssKb,
-        },
-      ),
+      appIdentity: memory.appIdentity ?? null,
+      sampleId: memory.sampleId ?? null,
+      measuredAtMs: memory.measuredAtMs ?? null,
+      attributionStatus: memory.attributionStatus ?? "unavailable",
+      webContent: bucketSummary(memory.webContent),
       webKitGpu: bucketSummary(memory.webKitGpu),
       webKitNetworking: bucketSummary(memory.webKitNetworking),
       directPiChildren: bucketSummary(memory.directPiChildren),
@@ -164,8 +157,9 @@ export function summarizeSample(raw) {
       otherDirectChildren: bucketSummary(memory.otherDirectChildren),
       footprint: {
         status: memory.footprintStatus ?? "not_collected",
-        totalKb: memory.footprintTotalKb ?? 0,
-        appKb: memory.appFootprintKb ?? 0,
+        totalKb: memory.footprintTotalKb ?? null,
+        appKb: memory.appFootprintKb ?? null,
+        helperStatus: memory.diagnosticFootprintStatus ?? "unavailable",
         ageMs: memory.footprintAgeMs ?? null,
         durationMs: memory.footprintDurationMs ?? null,
         webContent: footprintBucketSummary(memory.webContentFootprint),
@@ -237,14 +231,19 @@ function stableSamples(samples) {
 }
 
 function metricValue(sample, metric) {
-  if (metric === "webContentTotalRssKb") return sample.memory.webContent.totalRssKb;
-  if (metric === "appRssKb") return sample.memory.appRssKb;
-  return sample.memory.processTreeTotalRssKb;
+  if (
+    sample.memory.attributionStatus !== "verified" ||
+    sample.memory.footprint?.status !== "available"
+  )
+    return null;
+  if (metric === "webContentFootprintKb") return sample.memory.footprint.webContent.totalKb;
+  if (metric === "appFootprintKb") return sample.memory.footprint.appKb;
+  return sample.memory.footprint.totalKb;
 }
 
 function helperCountSignature(sample, metric) {
-  if (metric === "appRssKb") return null;
-  if (metric === "webContentTotalRssKb") return `${sample.memory.webContent.count}`;
+  if (metric === "appFootprintKb") return null;
+  if (metric === "webContentFootprintKb") return `${sample.memory.webContent.count}`;
   return [
     sample.memory.webContent.count,
     sample.memory.webKitGpu.count,
@@ -272,7 +271,7 @@ function closedLifecycleReleased(sample) {
 }
 
 export function classifyMemoryTrend(samples, options = {}) {
-  const metric = options.metric ?? "processTreeTotalRssKb";
+  const metric = options.metric ?? "primaryFootprintKb";
   const growthThresholdKb = options.growthThresholdKb ?? DEFAULT_THRESHOLD_KB;
   const perCycleGrowthKb = options.perCycleGrowthKb ?? DEFAULT_PER_CYCLE_KB;
   const baseline = samples.find((sample) => sample.phase === "baseline") ?? samples[0] ?? null;
@@ -282,6 +281,31 @@ export function classifyMemoryTrend(samples, options = {}) {
       classification: "insufficient-data",
       metric,
       reason: "Need a baseline and at least two post-close settled samples.",
+      points: points.length,
+    };
+  }
+  if ([baseline, ...points].some((sample) => !Number.isFinite(metricValue(sample, metric)))) {
+    return {
+      classification: "insufficient-data",
+      metric,
+      reason: "Complete verified physical footprint unavailable; no numeric substitute.",
+      points: points.length,
+    };
+  }
+  const identities = new Set([baseline, ...points].map((sample) => sample.memory.appIdentity));
+  if (identities.size !== 1 || identities.has(null) || identities.has(undefined)) {
+    return {
+      classification: "contaminated-helper-set",
+      metric,
+      reason: "App identity changed or is unavailable.",
+      points: points.length,
+    };
+  }
+  if (new Set(points.map((sample) => sample.memory.sampleId)).size !== points.length) {
+    return {
+      classification: "insufficient-data",
+      metric,
+      reason: "Cached footprint replays are not independent samples.",
       points: points.length,
     };
   }
@@ -295,7 +319,7 @@ export function classifyMemoryTrend(samples, options = {}) {
         metric,
         reason: `WebKit helper counts changed during the run (${[...new Set(signatures)].join(
           " → ",
-        )}); RSS totals cannot be attributed to one app instance.`,
+        )}); footprint totals do not describe a stable cohort.`,
         points: points.length,
         helperCountSignatures: signatures,
       };
@@ -379,8 +403,6 @@ export function formatSampleTable(samples) {
   const headers = [
     "cycle",
     "phase",
-    "tree",
-    "web",
     "web#",
     "foot",
     "webfp",
@@ -394,8 +416,6 @@ export function formatSampleTable(samples) {
   const rows = samples.map((sample) => [
     sample.cycle ?? "-",
     sample.phase,
-    fmtMb(sample.memory.processTreeTotalRssKb),
-    fmtMb(sample.memory.webContent.totalRssKb),
     String(sample.memory.webContent.count),
     sample.memory.footprint?.status === "available"
       ? fmtMb(sample.memory.footprint.totalKb)
@@ -403,9 +423,11 @@ export function formatSampleTable(samples) {
     sample.memory.footprint?.status === "available"
       ? fmtMb(sample.memory.footprint.webContent.totalKb)
       : "n/a",
-    fmtMb(sample.memory.webKitGpu.totalRssKb),
+    sample.memory.footprint?.helperStatus === "available"
+      ? fmtMb(sample.memory.footprint.webKitGpu.totalKb)
+      : "n/a",
     String(sample.memory.webKitGpu.count),
-    `${sample.memory.directPiChildren.count}/${fmtMb(sample.memory.directPiChildren.totalRssKb)}`,
+    String(sample.memory.directPiChildren.count),
     String(sample.memory.defunctDirectPiChildren),
     `${sample.dom.totalElements}/${sample.dom.hiddenElements}`,
     `${sample.lifecycle.activityLogEntryCount}/${sample.lifecycle.activityLogEstimatedChars}`,
@@ -478,15 +500,16 @@ async function main() {
   }
 
   const classification = {
-    processTree: classifyMemoryTrend(samples, { ...options, requireStableHelperCounts: true }),
+    primary: classifyMemoryTrend(samples, { ...options, requireStableHelperCounts: true }),
     webContent: classifyMemoryTrend(samples, {
       ...options,
-      metric: "webContentTotalRssKb",
+      metric: "webContentFootprintKb",
       requireStableHelperCounts: true,
     }),
-    app: classifyMemoryTrend(samples, { ...options, metric: "appRssKb" }),
+    app: classifyMemoryTrend(samples, { ...options, metric: "appFootprintKb" }),
   };
   const report = {
+    schemaVersion: "pivan.session-lifecycle-memory.v2",
     ok: true,
     generatedAt: new Date().toISOString(),
     bridgePort: options.port,
@@ -519,7 +542,7 @@ async function main() {
   writeFileSync(options.out, `${JSON.stringify(report, null, 2)}\n`);
   console.log(formatSampleTable(samples));
   console.log(
-    `\nclassification(processTree): ${classification.processTree.classification} — ${classification.processTree.reason}`,
+    `\nclassification(primary): ${classification.primary.classification} — ${classification.primary.reason}`,
   );
   console.log(
     `classification(webContent): ${classification.webContent.classification} — ${classification.webContent.reason}`,
