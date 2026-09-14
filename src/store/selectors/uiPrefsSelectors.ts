@@ -1,6 +1,13 @@
 import { formatPiModelLabel } from "../../lib/defaultPiModel";
 import { formatPiThinkingLevelLabel } from "../../lib/defaultPiThinking";
 import type { RootState } from "../store";
+import type { WorkspaceSummary } from "../../types";
+
+export function selectNewSessionEpicId(s: RootState, workspace: WorkspaceSummary | null): string {
+  if (!workspace) return "";
+  const epicId = s.uiPrefs.newSessionEpicByWorkspace[workspace.root];
+  return epicId && workspace.epics.some((epic) => epic.id === epicId) ? epicId : "";
+}
 
 export const selectWorkspaceError = (s: RootState) => s.uiPrefs.workspaceError;
 export const selectSidebarHidden = (s: RootState) => s.uiPrefs.sidebarHidden;

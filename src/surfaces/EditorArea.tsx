@@ -260,7 +260,6 @@ export function EditorArea() {
   const [showKanbanVelocity, setShowKanbanVelocity] = useState(false);
   const { openPiSession, canOpenPiSession } = usePiSessionShell();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
-  const selectedEpicId = useAppSelector((s: RootState) => s.selection.epicId);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
   const harnessDivergenceIndicator = useAppSelector(selectHarnessDivergenceIndicator);
@@ -792,7 +791,6 @@ export function EditorArea() {
       {piSessionLaunchActions.newSessionDialog.open ? (
         <NewPiSessionModeDialog
           workspace={workspaceSummary}
-          selectedEpicId={selectedEpicId}
           onCancel={piSessionLaunchActions.newSessionDialog.cancel}
           onStart={piSessionLaunchActions.newSessionDialog.start}
         />
