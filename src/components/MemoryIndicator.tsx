@@ -55,6 +55,14 @@ export function MemoryIndicator() {
   const loading = !memory.settled && !display;
   const trend = classifyMemoryTrend(stale ? emptyMemoryTrendState() : memory.trend);
   const state = display ? (stale ? "stale" : trend.level) : loading ? "loading" : "unknown";
+  const stateClass = {
+    stale: "memory-indicator--stale",
+    loading: "memory-indicator--loading",
+    unknown: "memory-indicator--unknown",
+    neutral: "memory-indicator--neutral",
+    amber: "memory-indicator--amber",
+    red: "memory-indicator--red",
+  }[state];
   const formatPart = (kb: number | undefined) => (kb === 0 ? "0M" : formatMemoryKb(kb));
   const backend = formatPart(display?.backendKb);
   const frontend = formatPart(display?.frontendKb);
@@ -113,7 +121,7 @@ export function MemoryIndicator() {
       }
     >
       <span
-        className={`memory-indicator memory-indicator--${state}`}
+        className={`memory-indicator ${stateClass}`}
         data-memory-state={state}
         aria-label={`Memory ${value}. ${title}`}
       >
