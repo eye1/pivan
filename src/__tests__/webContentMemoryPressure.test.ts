@@ -87,6 +87,18 @@ describe("classifyWebContentMemoryPressure", () => {
       "1 stale or orphaned app-owned Pi child process awaiting cleanup",
     ]);
   });
+  it.each([{ isConnected: true }, { isRunning: true }, { activeQuestion: { message: "Pending" } }])(
+    "blocks cleanup and restart for each active work signal: %j",
+    (session) => {
+      const pressure = classifyWebContentMemoryPressure({
+        ...idle,
+        snapshot: { ...BASE_SNAPSHOT, directPiChildren: { count: 1 } },
+        piRpcSessions: { one: session },
+      });
+      expect(pressure.safeToRestart).toBe(false);
+      expect(pressure.stalePiChildCleanupCandidateCount).toBe(0);
+    },
+  );
   it("blocks restart for active sessions, displayed Pi tabs, live Pi children, and dirty tabs", () => {
     const pressure = classifyWebContentMemoryPressure({
       snapshot: { ...BASE_SNAPSHOT, directPiChildren: { count: 1 } },

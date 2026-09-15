@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "react-redux";
+import type { RootState } from "../store/store";
 import {
   getAboutInfo,
   getRuntimeCliTools,
@@ -101,8 +103,18 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const [memoryCopyStatus, setMemoryCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const [memoryReclaimStatus, setMemoryReclaimStatus] = useState<
-    "idle" | "checking" | "blocked" | "restarting" | "failed"
+    "idle" | "confirming" | "checking" | "blocked" | "restarting" | "failed"
   >("idle");
+  const store = useStore<RootState>();
+  const reclaimAttempt = useRef(0);
+  const reclaimInFlight = useRef(false);
+  const [memoryReclaimError, setMemoryReclaimError] = useState<string | null>(null);
+  useEffect(
+    () => () => {
+      reclaimAttempt.current += 1;
+    },
+    [],
+  );
   const [memoryPressure, setMemoryPressure] = useState<WebContentMemoryPressure | null>(null);
   const [stalePiCleanupSummary, setStalePiCleanupSummary] = useState<string | null>(null);
   const startupDiagnostics = getLatestStartupDiagnostics();
@@ -114,7 +126,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const cockpitSessionRecords = useAppSelector((s) => s.sessions.byId);
   const diffRecordIds = useAppSelector((s) => s.diffRecords.order);
   const diffSessionIndex = useAppSelector((s) => s.diffRecords.bySessionId);
-  const openTabs = useAppSelector(selectOpenTabs);
   const repoPath = workspaceSummary?.repos.find((repo) => repo.name === "pivan")?.path ?? null;
 
   useEffect(() => {
@@ -211,32 +222,50 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
+  function cancelReclaim() {
+    reclaimAttempt.current += 1;
+    reclaimInFlight.current = false;
+    setMemoryReclaimStatus("idle");
+  }
+
+  function closeDialog() {
+    cancelReclaim();
+    onClose();
+  }
+
+  function currentPressure(snapshot: Awaited<ReturnType<typeof getMemorySnapshot>>) {
+    const state = store.getState();
+    return classifyWebContentMemoryPressure({
+      snapshot,
+      piRpcSessions: state.piRpc.sessions,
+      registeredCockpitSessionIds: state.harness.piRpcSessionIds,
+      openTabs: selectOpenTabs(state),
+    });
+  }
+
   async function reclaimWebContentMemory() {
+    if (memoryReclaimStatus !== "confirming" || reclaimInFlight.current) return;
     if (!aboutInfo) {
       setMemoryReclaimStatus("failed");
       return;
     }
+    reclaimInFlight.current = true;
+    const attempt = ++reclaimAttempt.current;
     setMemoryReclaimStatus("checking");
+    setMemoryReclaimError(null);
     setStalePiCleanupSummary(null);
     try {
       let snapshot = await getMemorySnapshot();
-      let pressure = classifyWebContentMemoryPressure({
-        snapshot,
-        piRpcSessions,
-        registeredCockpitSessionIds,
-        openTabs,
-      });
+      if (attempt !== reclaimAttempt.current) return;
+      let pressure = currentPressure(snapshot);
       if (!pressure.safeToRestart && pressure.stalePiChildCleanupCandidateCount > 0) {
         const cleanup = await cleanupStalePiRpcChildren(
           snapshot.processes.directPiChildren.map((summary) => summary.pid),
         );
+        if (attempt !== reclaimAttempt.current) return;
         snapshot = await getMemorySnapshot();
-        pressure = classifyWebContentMemoryPressure({
-          snapshot,
-          piRpcSessions,
-          registeredCockpitSessionIds,
-          openTabs,
-        });
+        if (attempt !== reclaimAttempt.current) return;
+        pressure = currentPressure(snapshot);
         setStalePiCleanupSummary(
           `Stale Pi child cleanup signaled ${cleanup.signaledCount}; ${cleanup.remainingCount} still present after resnapshot.`,
         );
@@ -246,17 +275,14 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
         setMemoryReclaimStatus("blocked");
         return;
       }
-      const confirmed = window.confirm(
-        `${pressure.reason}\n\nPivan will restart the app UI to release the old WebContent process. Continue?`,
-      );
-      if (!confirmed) {
-        setMemoryReclaimStatus("idle");
-        return;
-      }
       setMemoryReclaimStatus("restarting");
       await restartAppForMemoryReclaim();
-    } catch {
+    } catch (error) {
+      if (attempt !== reclaimAttempt.current) return;
+      setMemoryReclaimError(error instanceof Error ? error.message : String(error));
       setMemoryReclaimStatus("failed");
+    } finally {
+      if (attempt === reclaimAttempt.current) reclaimInFlight.current = false;
     }
   }
 
@@ -267,10 +293,10 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
 
   const releaseNotesPath = repoPath ? `${repoPath}/RELEASE_NOTES.md` : null;
 
-  useModalEscapeClose(onClose);
+  useModalEscapeClose(closeDialog);
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="presentation">
+    <div className="modal-backdrop" onClick={closeDialog} role="presentation">
       <div
         className="modal-card about-modal"
         onClick={(e) => e.stopPropagation()}
@@ -475,6 +501,28 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           </div>
         </section>
 
+        {memoryReclaimStatus === "confirming" && (
+          <section
+            className="about-section"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="memory-reclaim-title"
+            aria-describedby="memory-reclaim-description"
+          >
+            <h2 id="memory-reclaim-title">Restart to free WebContent memory?</h2>
+            <p id="memory-reclaim-description">
+              Pivan will check for active work, clean up safely stale Pi children, then restart to
+              replace WebContent. Your selected workspace is kept. No cleanup or restart occurs
+              until you confirm.
+            </p>
+            <button className="secondary-button" onClick={cancelReclaim} autoFocus>
+              Cancel restart
+            </button>
+            <button className="primary-button" onClick={reclaimWebContentMemory}>
+              Restart Pivan
+            </button>
+          </section>
+        )}
         <div className="artifact-actions modal-actions">
           <span className="about-copy-status modal-actions-meta" role="status">
             {memoryReclaimStatus === "checking"
@@ -484,7 +532,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                 : memoryReclaimStatus === "restarting"
                   ? "Restarting Pivan to reclaim WebContent memory…"
                   : memoryReclaimStatus === "failed"
-                    ? "Memory reclaim failed"
+                    ? `Memory reclaim failed: ${memoryReclaimError ?? "About details unavailable"}`
                     : memoryCopyStatus === "copied"
                       ? "Copied memory export"
                       : memoryCopyStatus === "failed"
@@ -499,10 +547,11 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             className="secondary-button compact-button"
             disabled={
               !aboutInfo ||
+              memoryReclaimStatus === "confirming" ||
               memoryReclaimStatus === "checking" ||
               memoryReclaimStatus === "restarting"
             }
-            onClick={reclaimWebContentMemory}
+            onClick={() => setMemoryReclaimStatus("confirming")}
             title="Restart Pivan only when no sessions, dirty tabs, or live Pi children are active. This releases the old WebContent process."
           >
             Free WebContent memory
@@ -521,7 +570,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           >
             Copy diagnostics
           </button>
-          <button className="secondary-button compact-button" onClick={onClose}>
+          <button className="secondary-button compact-button" onClick={closeDialog}>
             Close
           </button>
         </div>

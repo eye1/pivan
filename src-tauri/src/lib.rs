@@ -11,6 +11,7 @@ mod local_ci_history;
 mod managed_git_tools;
 mod managed_python;
 mod memory_ops;
+mod memory_reclaim_ops;
 mod pi_auth_ops;
 mod pi_rpc_diff;
 mod pi_rpc_ops;
@@ -454,8 +455,7 @@ fn reset_workspace_and_restart(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn restart_app_for_memory_reclaim(app: AppHandle) -> Result<(), String> {
-    app.state::<file_watcher::FileWatcherState>().stop()?;
-    app.restart();
+    memory_reclaim_ops::restart(&app)
 }
 
 #[tauri::command]
