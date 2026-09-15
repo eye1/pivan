@@ -158,6 +158,10 @@ A narrow low-noise subset of `.git` paths in supported roots — `.git/index`, `
 
 ---
 
+## On-demand Sources browser
+
+The [Sources browser](sources-browser.md) adds no subscriptions or event routes. Its catalog and shallow directories refresh only from browsing, explicit refresh and successful child mutations. Source tabs reread only on explicit open/revisit/refresh, preserving dirty buffers; ordinary watcher/Pi/global tab refresh does not read source tabs. Source operations never enqueue workspace native sync paths.
+
 ## Native git sync
 
 Git behavior needed by the GUI is native and watcher-gated:

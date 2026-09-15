@@ -1,12 +1,14 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 export interface CreateEntryRequest {
+  sourceCheckout?: string;
   parentPath: string;
   kind: "directory" | "md" | "txt";
   value: string;
 }
 
 export interface DeleteEntryRequest {
+  sourceCheckout?: string;
   parentPath: string;
   targetPath: string;
   kind: "file" | "directory";

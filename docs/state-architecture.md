@@ -134,6 +134,8 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | `ciMonitor`       | Existing task PR records plus the local harness Check snapshot and local sweep status/error                                                                                          | `src/store/slices/ciMonitorSlice.ts`, `src/store/selectors/ciMonitorSelectors.ts`                      |
 | `remoteCiMonitor` | Independent asynchronous remote-CI hygiene snapshot, aggregate counts, and remote sweep/error lifecycle                                                                              | `src/store/slices/remoteCiMonitorSlice.ts`, `src/store/selectors/remoteCiMonitorSelectors.ts`          |
 
+The `sourceBrowser` slice independently owns the nonpersisted Sources catalog, shallow listings, request/error/generation lifecycle and controlled expansion/selection. It resets on workspace identity changes and has no watcher listeners. See [Sources browser](sources-browser.md) for refresh and capability ownership.
+
 ### Local-state boundary
 
 Keep state local when it is single-surface, transient, or an imperative handle with no cross-component reader. Current categories include:

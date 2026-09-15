@@ -147,6 +147,14 @@
   min-height: 220px;
 }
 
+.sources-tree-section {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 240px;
+  border-top: 1px solid var(--border-color);
+}
+
 .file-search-results {
   flex: 1;
   min-height: 0;

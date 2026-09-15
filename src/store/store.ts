@@ -5,6 +5,7 @@ import { selectionSlice } from "./slices/selectionSlice";
 import { tabsSlice } from "./slices/tabsSlice";
 import { gitSlice } from "./slices/gitSlice";
 import { workspaceSlice } from "./slices/workspaceSlice";
+import { sourceBrowserSlice } from "./slices/sourceBrowserSlice";
 import { uiPrefsSlice } from "./slices/uiPrefsSlice";
 import { recentsSlice } from "./slices/recentsSlice";
 import { modalSlice } from "./slices/modalSlice";
@@ -32,6 +33,7 @@ export const store = configureStore({
     tabs: tabsSlice.reducer,
     git: gitSlice.reducer,
     workspace: workspaceSlice.reducer,
+    sourceBrowser: sourceBrowserSlice.reducer,
     uiPrefs: uiPrefsSlice.reducer,
     recents: recentsSlice.reducer,
     modal: modalSlice.reducer,

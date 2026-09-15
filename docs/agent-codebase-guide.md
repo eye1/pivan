@@ -92,7 +92,7 @@ Epic assistants read notes only when relevant or requested and tolerate missing/
 └──────────────┴────────────────────────────────────────┘
 ```
 
-- **Sidebar:** Tasks, Files, Diff, and AI Sessions views. The width is user-resizable and persisted.
+- **Sidebar:** Tasks, Files, Diff, and AI Sessions views. The width is user-resizable and persisted. Files composes independent Workspace and on-demand [Sources](sources-browser.md) roots; source capability/state stays separate from workspace watching.
 - **EditorArea:** hosts editable project files, read-only task artifacts, read-only git/agent diffs, singleton live cockpit tab, and the Kanban landing surface.
 - **Pi session shell:** Sidebar AI Sessions lists live sessions; Cockpit Session hosts the full Pi Harness UI.
 - **Task Cockpit:** read-only task/activity tabs derived from the live Pi RPC session and task artifacts.

@@ -1,0 +1,147 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestStore } from "./factories/store";
+import * as service from "../services/sourceBrowser";
+import { sourceBrowserSlice } from "../store/slices/sourceBrowserSlice";
+import {
+  SOURCES_ROOT,
+  loadSourceDirectory,
+  refreshSources,
+  toggleSourceDirectory,
+} from "../store/thunks/sourceBrowserThunks";
+import {
+  openFile,
+  refreshActiveTab,
+  refreshOpenCleanTabsFromDisk,
+  saveTabContent,
+} from "../store/thunks/tabsThunks";
+import { tabEditorSnapshotCaptured } from "../store/slices/tabsSlice";
+import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
+import { createEntry, deleteEntry } from "../store/thunks/fileEntryThunks";
+vi.mock("../services/sourceBrowser");
+vi.mock("../services/workspace");
+const checkout = "/configured repos/app";
+const path = `${checkout}/file.txt`;
+const catalog = [{ path: checkout, repository: "app", name: "app", kind: "primary" as const }];
+const entries = [{ path, name: "file.txt", isDirectory: false, isFile: true }];
+const actions = sourceBrowserSlice.actions;
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(service.readSourceCatalog).mockResolvedValue(catalog);
+  vi.mocked(service.readSourceDirectory).mockResolvedValue(entries);
+  vi.mocked(service.readSourceFile).mockResolvedValue("disk");
+});
+describe("on-demand Sources", () => {
+  it("does no IO until expansion, rereads re-expansion, and retains unchanged listings", async () => {
+    const store = createTestStore();
+    expect(service.readSourceCatalog).not.toHaveBeenCalled();
+    await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: true }));
+    expect(service.readSourceDirectory).not.toHaveBeenCalled();
+    await store.dispatch(toggleSourceDirectory({ path: checkout, open: true }));
+    const reference = store.getState().sourceBrowser.entries[checkout];
+    await store.dispatch(toggleSourceDirectory({ path: checkout, open: false }));
+    await store.dispatch(toggleSourceDirectory({ path: checkout, open: true }));
+    expect(service.readSourceDirectory).toHaveBeenCalledTimes(2);
+    expect(store.getState().sourceBrowser.entries[checkout]).toBe(reference);
+    expect(store.getState().workspace.directoryEntries).toEqual({});
+  });
+  it("deduplicates pending reads and settles errors; obsolete requests cannot overwrite state", async () => {
+    const store = createTestStore();
+    let finish!: (value: typeof entries) => void;
+    vi.mocked(service.readSourceDirectory).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const pending = store.dispatch(loadSourceDirectory({ path: checkout, checkout }));
+    await store.dispatch(loadSourceDirectory({ path: checkout, checkout }));
+    expect(service.readSourceDirectory).toHaveBeenCalledTimes(1);
+    store.dispatch(actions.entryRemoved(checkout));
+    finish(entries);
+    await pending;
+    expect(store.getState().sourceBrowser.entries[checkout]).toBeUndefined();
+    vi.mocked(service.readSourceDirectory).mockRejectedValue(new Error("permission denied"));
+    await store.dispatch(loadSourceDirectory({ path: checkout, checkout }));
+    expect(store.getState().sourceBrowser.requests).toEqual({});
+    expect(store.getState().sourceBrowser.errors[checkout]).toContain("permission denied");
+  });
+  it("explicit refresh excludes collapsed ancestors and source churn actions cause zero reads", async () => {
+    const store = createTestStore();
+    await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: true }));
+    store.dispatch(actions.expansionChanged({ path: checkout, open: true }));
+    await store.dispatch(refreshSources());
+    expect(service.readSourceDirectory).not.toHaveBeenCalled();
+    store.dispatch(actions.expansionChanged({ path: "pivan:repository:app", open: true }));
+    await store.dispatch(refreshSources());
+    expect(service.readSourceDirectory).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 1000; i++)
+      store.dispatch({
+        type: "external/sourceFileChanged",
+        payload: `${checkout}/node_modules/${i}`,
+      });
+    expect(service.readSourceDirectory).toHaveBeenCalledTimes(1);
+  });
+  it("revisits clean source text, preserves dirty buffers, routes save and excludes event refresh", async () => {
+    const store = createTestStore();
+    await store.dispatch(openFile({ path, source: "project", sourceCheckout: checkout }));
+    const id = store.getState().tabs.activeTabId!;
+    expect(store.getState().tabs.byId[id].isReadOnly).toBe(false);
+    vi.mocked(service.readSourceFile).mockResolvedValue("changed");
+    await store.dispatch(openFile({ path, source: "project", sourceCheckout: checkout }));
+    expect(store.getState().tabs.byId[id].content).toBe("changed");
+    store.dispatch(tabEditorSnapshotCaptured({ tabId: id, content: "dirty", viewState: null }));
+    await store.dispatch(refreshActiveTab());
+    await store.dispatch(openFile({ path, source: "project", sourceCheckout: checkout }));
+    expect(store.getState().tabs.byId[id].content).toBe("dirty");
+    await store.dispatch(saveTabContent({ tabId: id, path, content: "dirty" }));
+    expect(service.writeSourceFile).toHaveBeenCalledWith(checkout, path, "dirty");
+    vi.mocked(service.readSourceFile).mockClear();
+    await store.dispatch(refreshOpenCleanTabsFromDisk(path));
+    await store.dispatch(refreshOpenCleanTabsFromDisk());
+    expect(service.readSourceFile).not.toHaveBeenCalled();
+  });
+  it("uses existing create/delete modal flow with source parent refresh and tab cleanup", async () => {
+    const store = createTestStore();
+    vi.mocked(service.createSourceEntry).mockResolvedValue(path);
+    store.dispatch(
+      createEntryRequestSet({
+        parentPath: checkout,
+        kind: "txt",
+        value: "file",
+        sourceCheckout: checkout,
+      }),
+    );
+    await store.dispatch(createEntry());
+    expect(service.createSourceEntry).toHaveBeenCalledWith(checkout, checkout, "file.txt", false);
+    expect(store.getState().workspace.expandedPaths).toEqual([]);
+    expect(Object.values(store.getState().tabs.byId)).toHaveLength(1);
+    store.dispatch(
+      deleteEntryRequestSet({
+        parentPath: checkout,
+        targetPath: path,
+        kind: "file",
+        sourceCheckout: checkout,
+      }),
+    );
+    await store.dispatch(deleteEntry());
+    expect(service.deleteSourceEntry).toHaveBeenCalledWith(checkout, path);
+    expect(Object.values(store.getState().tabs.byId)).toHaveLength(0);
+    expect(store.getState().sourceBrowser.selected).toBeNull();
+  });
+  it("retains image preview, system-app fallback and read-only task artifact semantics", async () => {
+    const store = createTestStore();
+    await store.dispatch(
+      openFile({ path: `${checkout}/image.png`, source: "project", sourceCheckout: checkout }),
+    );
+    expect(service.readSourceFile).toHaveBeenCalledWith(checkout, `${checkout}/image.png`, true);
+    expect(store.getState().tabs.byId[store.getState().tabs.activeTabId!].isReadOnly).toBe(true);
+    await store.dispatch(
+      openFile({ path: `${checkout}/archive.zip`, source: "project", sourceCheckout: checkout }),
+    );
+    expect(service.openSourceWithSystemApp).toHaveBeenCalledWith(
+      checkout,
+      `${checkout}/archive.zip`,
+    );
+    await store.dispatch(openFile({ path: "/workspace/plan.md", source: "task-artifact" }));
+    expect(store.getState().tabs.byId[store.getState().tabs.activeTabId!].isReadOnly).toBe(true);
+  });
+});

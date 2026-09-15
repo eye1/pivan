@@ -22,6 +22,7 @@ mod runtime_cli_tools;
 mod screenshot_ops;
 mod session_id_ops;
 pub mod single_instance;
+mod source_browser_ops;
 mod state_log;
 mod task_created;
 mod task_identity;
@@ -538,6 +539,15 @@ async fn run_pi_readiness_check<R: Runtime>(
     })
     .await
     .map_err(|err| format!("Pi readiness check job failed to join: {err}"))
+}
+
+#[tauri::command]
+async fn source_browser(
+    request: source_browser_ops::SourceRequest,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || source_browser_ops::execute(request))
+        .await
+        .map_err(|e| format!("Source browser job failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1252,6 +1262,7 @@ pub fn run() {
             pi_auth_ops::pi_auth_cancel_operation,
             pi_auth_ops::pi_auth_logout,
             read_workspace_directory,
+            source_browser,
             read_workspace_file,
             read_workspace_prompt_template,
             read_workspace_asset_data_url,
