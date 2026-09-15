@@ -11,6 +11,7 @@ import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { gitSlice } from "../store/slices/gitSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
+import { sourceBrowserSlice } from "../store/slices/sourceBrowserSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
 
 const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
@@ -91,6 +92,7 @@ function createStore() {
       sessions: sessionsSlice.reducer,
       git: gitSlice.reducer,
       workspace: workspaceSlice.reducer,
+      sourceBrowser: sourceBrowserSlice.reducer,
       selection: selectionSlice.reducer,
     },
   });

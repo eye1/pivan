@@ -159,10 +159,10 @@ export const saveTabContent = createAsyncThunk<
   { tabId: string; path: string; content: string }
 >("tabs/saveTabContent", async ({ tabId, path, content }, { dispatch, getState }) => {
   const tab = (getState() as RootState).tabs.byId[tabId];
-  if (!tab || tab.path !== path || tab.isReadOnly) return;
-  if (!tab.sourceCheckout) noteFileSaved(path);
+  if (tab && (tab.path !== path || tab.isReadOnly)) return;
+  if (!tab?.sourceCheckout) noteFileSaved(path);
   try {
-    if (tab.sourceCheckout) await writeSourceFile(tab.sourceCheckout, path, content);
+    if (tab?.sourceCheckout) await writeSourceFile(tab.sourceCheckout, path, content);
     else await writeWorkspaceFile(path, content);
     dispatch(tabContentSaved({ tabId, content }));
     dispatch(workspaceErrorSet(null));
