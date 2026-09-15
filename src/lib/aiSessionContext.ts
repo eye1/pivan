@@ -1,5 +1,6 @@
 import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../store/slices/piRpcSlice";
 import { isReadEquivalentTool } from "./pi";
+import { toolKeyFromCompact } from "./piToolIdentity";
 
 type AiSessionMessageKind = "assistant" | "thinking";
 
@@ -13,8 +14,9 @@ interface AiSessionMessage {
   isCompacted: boolean;
 }
 
-export interface FailedToolCallSummary {
+interface FailedToolCallSummary {
   id: string;
+  toolId: string;
   name: string;
   summary: string;
   result: string;
@@ -476,6 +478,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
       if (entry.isError) {
         failedToolCalls.push({
           id: entry.toolUseId,
+          toolId: entry.toolUseId,
           name,
           summary: path ?? toolInputSummary(input),
           result: previewText(entry.resultMeta ?? entry.content ?? "error", 240),
@@ -515,6 +518,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         const input = streamingToolInput?.input;
         failedToolCalls.push({
           id: entry.toolUseId ?? entry.id,
+          toolId: toolKeyFromCompact(entry),
           name,
           summary:
             entry.filePath ??

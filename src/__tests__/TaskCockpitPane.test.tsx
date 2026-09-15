@@ -177,6 +177,7 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
       ...((overrides.git as object) ?? {}),
     },
     uiPrefs: {
+      cockpitAiSelection: null,
       cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
       ...((overrides.uiPrefs as object) ?? {}),
     },
@@ -1618,12 +1619,19 @@ describe("TaskCockpitPane — with data", () => {
     expect(toolCallList?.textContent).not.toContain("write");
     expect(screen.queryByText("Result")).toBeNull();
 
-    const summary = toolCallList?.querySelector("summary");
-    expect(summary).toBeTruthy();
-    fireEvent.click(summary!);
+    expect(toolCallList?.querySelector("details, summary, pre")).toBeNull();
+    fireEvent.click(
+      within(toolCallList as HTMLElement).getByRole("button", { name: /Inspect bash in AI Trace/ }),
+    );
+    expect(document.querySelector("[data-ai-item-id]")).toHaveAttribute(
+      "data-ai-item-id",
+      "tool:tool-bash",
+    );
     expect(screen.getByText("Result")).toBeTruthy();
-    const inputPre = toolCallList?.querySelector(".task-cockpit-tool-call-section pre");
-    expect(inputPre?.textContent).toContain("npm test");
+    expect(document.querySelector(".task-cockpit-ai-tool-call-browser")?.textContent).toContain(
+      "npm test",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
     expect(screen.queryByText("Files read")).toBeNull();
     expect(screen.queryByText("Files touched")).toBeNull();
@@ -1772,6 +1780,7 @@ describe("TaskCockpitPane — with data", () => {
               failedToolCalls: [
                 {
                   id: "fail-1",
+                  toolId: "fail-1",
                   name: "bash",
                   summary: "npm test failed",
                   result: "exit code 1",
@@ -2221,11 +2230,12 @@ describe("TaskCockpitPane — with data", () => {
     expect(failedToolList?.querySelector(".task-cockpit-tool-call")).toBeTruthy();
     expect(failedToolList?.textContent).toContain("failed with exit code 1");
     expect(screen.queryByText("Input")).toBeNull();
-    const failedSummary = failedToolList?.querySelector("summary");
-    expect(failedSummary).toBeTruthy();
-    fireEvent.click(failedSummary!);
-    expect(screen.getByText("Input")).toBeTruthy();
-    expect(screen.getByText("Result")).toBeTruthy();
+    expect(failedToolList?.querySelector("details, summary, pre")).toBeNull();
+    expect(
+      within(failedToolList as HTMLElement).getByRole("button", {
+        name: /Inspect failed bash in AI Trace/,
+      }),
+    ).toBeTruthy();
     expect(failedToolList?.textContent).toContain("npm test");
     expect(screen.getByText("Context files read")).toBeTruthy();
     expect(screen.getByText("rh-gh-git")).toBeTruthy();
@@ -2257,7 +2267,7 @@ describe("TaskCockpitPane — with data", () => {
       "chars",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^AI Trace/i }));
     expect(screen.getByRole("heading", { name: /^AI Trace$/ })).toBeTruthy();
     const richLatestAi = document.querySelector(".task-cockpit-ai-message-rich");
     expect(richLatestAi?.textContent).toContain("Here is the latest assistant answer");
@@ -2270,7 +2280,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByRole("button", { name: /Open message/i })).toBeNull();
   });
 
-  it("shows streaming bash input separately from a boundary-block result in General failed calls", () => {
+  it("opens streaming bash input and its boundary-block result in AI Trace from General", () => {
     const boundaryError =
       "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (/Users/example/Library).";
     const command = 'ls "/Users/example/Library/Application Support"';
@@ -2324,12 +2334,15 @@ describe("TaskCockpitPane — with data", () => {
 
     const failedRow = document.querySelector(".task-cockpit-failed-tool-call") as HTMLElement;
     expect(failedRow).toBeTruthy();
-    fireEvent.click(failedRow.querySelector("summary")!);
-    const details = failedRow.querySelectorAll("pre");
-    expect(details).toHaveLength(2);
-    expect(details[0].textContent).toContain(command);
-    expect(details[0].textContent).not.toContain(boundaryError);
-    expect(details[1].textContent).toContain(boundaryError);
+    expect(failedRow.querySelector("summary, pre")).toBeNull();
+    fireEvent.click(failedRow);
+    const inspector = document.querySelector(".task-cockpit-ai-tool-call-browser");
+    expect(document.querySelector("[data-ai-item-id]")).toHaveAttribute(
+      "data-ai-item-id",
+      "tool:bash-boundary",
+    );
+    expect(inspector?.textContent).toContain(command);
+    expect(inspector?.textContent).toContain(boundaryError);
   });
 
   it("renders every failed tool call row, including compact historical entries", () => {
@@ -2604,80 +2617,6 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-largest-files-widget")?.textContent).not.toContain(
       "unknown.ts",
     );
-  });
-
-  it("expands compacted General largest-result rows with recovered command input and result preview", () => {
-    const command = "npm run ci:local-full -- --dry-run";
-    const outputPreview = "compile output retained after compaction";
-
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
-        },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              {
-                type: "compact",
-                id: "tool-use:old-bash",
-                title: "Tool: bash",
-                detail: command,
-                meta: "input 48 chars",
-                originalType: "tool-use",
-                ts: 900,
-                toolUseId: "old-bash",
-                toolName: "bash",
-              },
-              {
-                type: "compact",
-                id: "old-bash-result",
-                title: "Result: bash",
-                detail: outputPreview,
-                meta: "compacted",
-                originalType: "tool-result",
-                ts: 1000,
-                toolUseId: "old-bash",
-                toolName: "bash",
-                exactResultBytes: 4096,
-                isError: false,
-              },
-            ],
-          },
-        },
-      },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
-
-    const largestToolWidget = document.querySelector(".task-cockpit-largest-results-widget");
-    expect(largestToolWidget?.textContent).toContain(command);
-    expect(largestToolWidget?.textContent).toContain(outputPreview);
-    expect(largestToolWidget?.textContent).not.toContain("shell command");
-    const row = largestToolWidget?.querySelector(".task-cockpit-tool-call") as HTMLElement;
-    expect(row).toBeTruthy();
-    fireEvent.click(row.querySelector("summary")!);
-    const details = row.querySelectorAll("pre");
-    expect(details).toHaveLength(2);
-    expect(details[0].textContent).toContain(command);
-    expect(details[0].textContent).not.toContain(outputPreview);
-    expect(details[1].textContent).toContain(outputPreview);
   });
 
   it("shows compacted session-wide exact rows and unavailable counts in Largest tool results", () => {

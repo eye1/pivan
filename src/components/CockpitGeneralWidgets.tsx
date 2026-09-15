@@ -1,52 +1,14 @@
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
-import type { AiSessionContext, FailedToolCallSummary } from "../lib/aiSessionContext";
+import type { AiSessionContext } from "../lib/aiSessionContext";
 import { deriveSessionElapsed, type PiSessionStatusSnapshot } from "../lib/piSessionStatus";
 import {
   deriveLargestExactFileReads,
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
-  toolInputDetail,
   type LargestFileReadRow,
-  type LargestToolResultRow,
-  type LongestToolCallDurationRow,
 } from "../lib/cockpitGeneral";
-import { LazyActivityDetails } from "./LazyActivityDetails";
 import { CockpitGeneralSessionStatusRow } from "./CockpitGeneralSessionStatusRow";
 import { workspaceRelativePath } from "../utils";
-
-function formatToolInput(name: string, input: unknown): string {
-  return toolInputDetail(name, input);
-}
-
-function LargestToolResultBody({ row }: { row: LargestToolResultRow }) {
-  return (
-    <div className="task-cockpit-tool-call-body">
-      <div className="task-cockpit-tool-call-section">
-        <strong>Input</strong>
-        <pre>{row.inputDetail}</pre>
-      </div>
-      <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
-        <strong>Result</strong>
-        <pre>{row.detail}</pre>
-      </div>
-    </div>
-  );
-}
-
-function LongestToolCallBody({ row }: { row: LongestToolCallDurationRow }) {
-  return (
-    <div className="task-cockpit-tool-call-body">
-      <div className="task-cockpit-tool-call-section">
-        <strong>Input</strong>
-        <pre>{row.inputDetail}</pre>
-      </div>
-      <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
-        <strong>Result</strong>
-        <pre>{row.detail}</pre>
-      </div>
-    </div>
-  );
-}
 
 function largestFilesShownLabel(rowsLength: number, exactReadCount: number): string {
   return rowsLength === exactReadCount
@@ -63,38 +25,20 @@ function formatLongestToolCallsShownLabel(
     : `${rowsLength} of ${eligibleDurationCount} timed shown`;
 }
 
-function formatFailedToolInput(call: FailedToolCallSummary): string {
-  if (call.input !== undefined) return formatToolInput(call.name, call.input);
-  return call.summary;
-}
-
-function FailedToolCallBody({ call }: { call: FailedToolCallSummary }) {
-  return (
-    <div className="task-cockpit-tool-call-body">
-      <div className="task-cockpit-tool-call-section">
-        <strong>Input</strong>
-        <pre>{formatFailedToolInput(call)}</pre>
-      </div>
-      <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
-        <strong>Result</strong>
-        <pre>{call.result}</pre>
-      </div>
-    </div>
-  );
-}
-
 export function CockpitGeneralWidgets({
   piRpcActivityLog,
   piSessionStatusSnapshot,
   aiSessionContext,
   workspaceRoot,
   onOpenReadFile,
+  onInspectTool,
 }: {
   piRpcActivityLog: PiRpcActivityEntry[];
   piSessionStatusSnapshot: PiSessionStatusSnapshot;
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
   onOpenReadFile: (path: string) => void;
+  onInspectTool: (toolId: string) => void;
 }) {
   const longestToolCalls = deriveLongestLastingToolCalls(piRpcActivityLog, 10);
   const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, 10);
@@ -157,41 +101,35 @@ export function CockpitGeneralWidgets({
                 aria-label="Longest lasting Pi RPC tool calls"
               >
                 {longestToolCalls.rows.map((row) => (
-                  <LazyActivityDetails
+                  <button
+                    type="button"
                     key={row.id}
-                    className="task-cockpit-tool-call"
-                    summaryClassName="task-cockpit-tool-call-summary-row"
-                    summary={
-                      <>
-                        <span className="task-cockpit-tool-call-headline">
-                          <span className="task-cockpit-tool-call-name">{row.name}</span>
-                          <span className="task-cockpit-tool-call-kind">{row.kind}</span>
-                        </span>
-                        <span className="task-cockpit-tool-call-summary">
-                          {row.filePath
-                            ? workspaceRelativePath(row.filePath, workspaceRoot)
-                            : row.inputSummary}
-                        </span>
-                        <span
-                          className={`task-cockpit-duration-badge${row.isError ? " error" : ""}`}
-                        >
-                          {row.durationLabel}
-                        </span>
-                        <span
-                          className={`task-cockpit-tool-call-status${row.isError ? " error" : ""}`}
-                        >
-                          {row.status}
-                        </span>
-                        <span
-                          className={`task-cockpit-tool-call-result-preview${row.isError ? " error" : ""}`}
-                        >
-                          {row.preview}
-                        </span>
-                      </>
-                    }
+                    className="task-cockpit-tool-call task-cockpit-tool-call-summary-row"
+                    title="Inspect tool call in AI Trace"
+                    aria-label={`Inspect ${row.name} in AI Trace: ${row.inputSummary}`}
+                    onClick={() => onInspectTool(row.toolId)}
                   >
-                    <LongestToolCallBody row={row} />
-                  </LazyActivityDetails>
+                    <span className="task-cockpit-tool-call-headline">
+                      <span className="task-cockpit-tool-call-name">{row.name}</span>
+                      <span className="task-cockpit-tool-call-kind">{row.kind}</span>
+                    </span>
+                    <span className="task-cockpit-tool-call-summary">
+                      {row.filePath
+                        ? workspaceRelativePath(row.filePath, workspaceRoot)
+                        : row.inputSummary}
+                    </span>
+                    <span className={`task-cockpit-duration-badge${row.isError ? " error" : ""}`}>
+                      {row.durationLabel}
+                    </span>
+                    <span className={`task-cockpit-tool-call-status${row.isError ? " error" : ""}`}>
+                      {row.status}
+                    </span>
+                    <span
+                      className={`task-cockpit-tool-call-result-preview${row.isError ? " error" : ""}`}
+                    >
+                      {row.preview}
+                    </span>
+                  </button>
                 ))}
               </div>
             )}
@@ -247,41 +185,37 @@ export function CockpitGeneralWidgets({
                 aria-label="Largest exact Pi RPC tool results"
               >
                 {largestToolResults.rows.map((row) => (
-                  <LazyActivityDetails
+                  <button
+                    type="button"
                     key={row.id}
-                    className="task-cockpit-tool-call"
-                    summaryClassName="task-cockpit-tool-call-summary-row"
-                    summary={
-                      <>
-                        <span className="task-cockpit-tool-call-headline">
-                          <span className="task-cockpit-tool-call-name">{row.name}</span>
-                          <span className="task-cockpit-tool-call-kind">{row.kind}</span>
-                        </span>
-                        <span className="task-cockpit-tool-call-summary">
-                          {row.filePath
-                            ? workspaceRelativePath(row.filePath, workspaceRoot)
-                            : row.inputSummary}
-                        </span>
-                        <span
-                          className={`task-cockpit-result-size-badge${row.isError ? " error" : ""}`}
-                        >
-                          {row.sizeLabel}
-                        </span>
-                        <span
-                          className={`task-cockpit-tool-call-status${row.isError ? " error" : ""}`}
-                        >
-                          {row.status}
-                        </span>
-                        <span
-                          className={`task-cockpit-tool-call-result-preview${row.isError ? " error" : ""}`}
-                        >
-                          {row.preview}
-                        </span>
-                      </>
-                    }
+                    className="task-cockpit-tool-call task-cockpit-tool-call-summary-row"
+                    title="Inspect tool call in AI Trace"
+                    aria-label={`Inspect ${row.name} in AI Trace: ${row.inputSummary}`}
+                    onClick={() => onInspectTool(row.toolId)}
                   >
-                    <LargestToolResultBody row={row} />
-                  </LazyActivityDetails>
+                    <span className="task-cockpit-tool-call-headline">
+                      <span className="task-cockpit-tool-call-name">{row.name}</span>
+                      <span className="task-cockpit-tool-call-kind">{row.kind}</span>
+                    </span>
+                    <span className="task-cockpit-tool-call-summary">
+                      {row.filePath
+                        ? workspaceRelativePath(row.filePath, workspaceRoot)
+                        : row.inputSummary}
+                    </span>
+                    <span
+                      className={`task-cockpit-result-size-badge${row.isError ? " error" : ""}`}
+                    >
+                      {row.sizeLabel}
+                    </span>
+                    <span className={`task-cockpit-tool-call-status${row.isError ? " error" : ""}`}>
+                      {row.status}
+                    </span>
+                    <span
+                      className={`task-cockpit-tool-call-result-preview${row.isError ? " error" : ""}`}
+                    >
+                      {row.preview}
+                    </span>
+                  </button>
                 ))}
               </div>
             )}
@@ -311,28 +245,26 @@ export function CockpitGeneralWidgets({
                 aria-label="Failed Pi RPC tool calls"
               >
                 {failedToolCalls.map((call) => (
-                  <LazyActivityDetails
+                  <button
+                    type="button"
                     key={`${call.id}:${call.ts}`}
-                    className="task-cockpit-tool-call task-cockpit-failed-tool-call"
-                    summaryClassName="task-cockpit-tool-call-summary-row"
-                    summary={
-                      <>
-                        <span className="task-cockpit-tool-call-headline">
-                          <span className="task-cockpit-tool-call-name">{call.name}</span>
-                          <span className="task-cockpit-tool-call-kind">failed</span>
-                        </span>
-                        <span className="task-cockpit-tool-call-summary">
-                          {workspaceRelativePath(call.filePath ?? call.summary, workspaceRoot)}
-                        </span>
-                        <span className="task-cockpit-tool-call-status error">error</span>
-                        <span className="task-cockpit-tool-call-result-preview error">
-                          {call.result}
-                        </span>
-                      </>
-                    }
+                    className="task-cockpit-tool-call task-cockpit-failed-tool-call task-cockpit-tool-call-summary-row"
+                    title="Inspect tool call in AI Trace"
+                    aria-label={`Inspect failed ${call.name} in AI Trace: ${call.summary}`}
+                    onClick={() => onInspectTool(call.toolId)}
                   >
-                    <FailedToolCallBody call={call} />
-                  </LazyActivityDetails>
+                    <span className="task-cockpit-tool-call-headline">
+                      <span className="task-cockpit-tool-call-name">{call.name}</span>
+                      <span className="task-cockpit-tool-call-kind">failed</span>
+                    </span>
+                    <span className="task-cockpit-tool-call-summary">
+                      {workspaceRelativePath(call.filePath ?? call.summary, workspaceRoot)}
+                    </span>
+                    <span className="task-cockpit-tool-call-status error">error</span>
+                    <span className="task-cockpit-tool-call-result-preview error">
+                      {call.result}
+                    </span>
+                  </button>
                 ))}
               </div>
             )}
