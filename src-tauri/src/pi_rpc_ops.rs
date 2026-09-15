@@ -3875,7 +3875,7 @@ mod tests {
         let runtime = root.join("managed Python");
         fs::write(
             &runtime,
-            "#!/bin/sh\nif [ \"$1\" = -B ]; then echo 3.12.99; else echo managed-default; fi\n",
+            "#!/bin/sh\nif [ \"$1\" = -I ] && [ \"$2\" = -B ] && [ \"$3\" = -c ]; then echo 3.12.99; else echo managed-default; fi\n",
         )
         .unwrap();
         fs::set_permissions(&runtime, fs::Permissions::from_mode(0o755)).unwrap();

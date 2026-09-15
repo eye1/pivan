@@ -32,7 +32,7 @@ def fixture(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     selected = executable(tmp_path / "managed Python", f'''
-if [ "$1" = -B ]; then echo 3.12.99; exit 0; fi
+if [ "$1" = -I ] && [ "$2" = -B ] && [ "$3" = -c ]; then echo 3.12.99; exit 0; fi
 echo managed >> "$INVOCATIONS"
 exec {shlex.quote(sys.executable)} "$@"
 ''')
@@ -114,6 +114,41 @@ def test_bridge_payload_failure_is_not_false_success(fixture):
     result = run(fixture, "scripts/dev_bridge.sh", "dispatch", "not-json")
     assert result.returncode != 0
     assert not Path(fixture[1]["PAYLOAD"]).exists()
+
+
+def test_version_probe_ignores_import_hooks_but_child_keeps_them(tmp_path):
+    """Run the real source selector, including on Linux without installed adapters."""
+    audit = tmp_path / "audit"
+    audit.mkdir()
+    log = tmp_path / "identity.jsonl"
+    (audit / "sitecustomize.py").write_text(
+        "import json, os, sys\n"
+        "with open(os.environ['IDENTITY_LOG'], 'a') as log:\n"
+        "    log.write(json.dumps(sys.argv) + '\\n')\n"
+    )
+    bin_dir = tmp_path / "contributor bin"
+    bin_dir.mkdir()
+    (bin_dir / "python3").symlink_to(sys.executable)
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("PIVAN_") and k != "BASH_ENV"}
+    env.update(PATH=f"{bin_dir}:{env['PATH']}", PYTHONPATH=str(audit), IDENTITY_LOG=str(log))
+    script = '. "$1"; pivan_python -c "print(42)"'
+    result = subprocess.run(["/bin/sh", "-ec", script, "probe", str(ROOT / "scripts/python_runtime.sh")],
+                            env=env, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "42\n"
+    # Only the real child may import caller hooks; a leaked version probe adds
+    # another -c entry. Do not filter audit entries or weaken identity checks.
+    assert [json.loads(line) for line in log.read_text().splitlines()] == [["-c"]]
+
+
+@pytest.mark.parametrize("workflow", ["ci.yaml", "nightly-macos-validation.yaml"])
+def test_hosted_harness_uses_managed_python_and_test_dependency_pins(workflow):
+    content = (ROOT / ".github/workflows" / workflow).read_text()
+    assert 'uses: actions/setup-python@v6\n        with:\n          python-version: "3.12"' in content
+    assert "install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt" in content
+    assert "python3 -m pytest tools/pivan-harness/tests -q" in content
+    assert "pip install pytest" not in content
 
 
 def test_standalone_contributor_bridge(fixture):

@@ -26,7 +26,7 @@ mod contracts {
             let runtime = root.join("managed python");
             executable(
                 &runtime,
-                "if [ \"$1\" = -B ]; then echo 3.12.99; else printf 'managed:%s\\n' \"$*\"; fi\n",
+                "if [ \"$1\" = -I ] && [ \"$2\" = -B ] && [ \"$3\" = -c ]; then echo 3.12.99; else printf 'managed:%s\\n' \"$*\"; fi\n",
             );
             executable(
                 &root.join("ambient/python3"),
@@ -152,7 +152,7 @@ python3 deactivated
             );
             executable(
                 &f.runtime,
-                "if [ \"$1\" = -B ]; then echo 3.12.99; else echo repaired; fi\n",
+                "if [ \"$1\" = -I ] && [ \"$2\" = -B ] && [ \"$3\" = -c ]; then echo 3.12.99; else echo repaired; fi\n",
             );
             assert_eq!(passed(f.run("python3")), "repaired\n");
         }

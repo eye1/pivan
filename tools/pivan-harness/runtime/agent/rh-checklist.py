@@ -68,8 +68,12 @@ def is_valid_created_at(value: str) -> bool:
 
 def verify(path: Path) -> list[str]:
     """Return list of violation strings. Empty list = valid."""
+    return _verify_content(path.read_text(encoding="utf-8"), path)
+
+
+def _verify_content(content: str, path: Path) -> list[str]:
+    """Validate one snapshot, shared by the imported API and CLI."""
     violations = []
-    content = path.read_text(encoding="utf-8")
     lines = content.splitlines()
 
     # R1: H1 — must have "# Task TNNNN" or "# Checklist" heading
@@ -331,6 +335,44 @@ def verify(path: Path) -> list[str]:
     return violations
 
 
+def summarize_phase_leaves(content: str) -> tuple[int, int]:
+    """Return (checked, total), matching the Cockpit's indentation-leaf count.
+
+    Only the next list item's indentation is needed to tell whether an item
+    has children. Headings end each independent group, as in checklist-parser.ts.
+    Non-checkbox bullets participate in nesting but never count as work.
+    """
+    checked = total = 0
+    in_phases = False
+    pending: tuple[int, bool | None] | None = None
+    for raw_line in content.splitlines():
+        line = raw_line.replace("\t", "    ")
+        heading = re.match(r"^#{1,6}\s+", line)
+        if heading:
+            if pending is not None and pending[1] is not None:
+                total += 1
+                checked += int(pending[1])
+            pending = None
+            if re.match(r"^#{1,2}\s+", line):
+                in_phases = bool(re.match(r"^##\s+Phases?\b", line))
+            continue
+        if not in_phases:
+            continue
+        checkbox = re.match(r"^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$", line)
+        bullet = re.match(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$", line)
+        if not bullet:
+            continue
+        indent = len(bullet.group(1))
+        if pending is not None and indent <= pending[0] and pending[1] is not None:
+            total += 1
+            checked += int(pending[1])
+        pending = (indent, checkbox.group(2).lower() == "x" if checkbox else None)
+    if pending is not None and pending[1] is not None:
+        total += 1
+        checked += int(pending[1])
+    return checked, total
+
+
 def main():
     if len(sys.argv) != 3 or sys.argv[1] != "verify":
         print("Usage: pivan-harness checklist verify <path>", file=sys.stderr)
@@ -346,7 +388,8 @@ def main():
             print(f"Checklist file not found or not a regular file: {path}. "
                   "Pass an existing readable checklist.md file.", file=sys.stderr)
             sys.exit(1)
-        violations = verify(path)
+        content = path.read_text(encoding="utf-8")
+        violations = _verify_content(content, path)
     except UnicodeDecodeError:
         print(f"Cannot decode checklist file as UTF-8: {path}. "
               "Save the file as UTF-8 and retry.", file=sys.stderr)
@@ -361,6 +404,16 @@ def main():
         sys.exit(1)
 
     print("✅ valid")
+    checked, total = summarize_phase_leaves(content)
+    if total:
+        # Integer arithmetic gives nearest whole percent, with ties rounded up.
+        percent = (200 * checked + total) // (2 * total)
+        print(f"Checklist completion: {checked}/{total} "
+              f"(approximately {percent}%; phase-leaf checkboxes)")
+    else:
+        print("Checklist completion: 0/0 (N/A; no phase-leaf checkboxes)")
+    print("Reminder: review/update recorded task progress as work advances; "
+          "this estimate does not replace milestone progress or authorize Done.")
 
 
 if __name__ == "__main__":

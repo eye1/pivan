@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -14,8 +15,8 @@ import pytest
 from test_rh_task_finalize import HARNESS_ROOT, add_dependent_task, make_workspace
 
 
-@pytest.fixture
-def dispatch_fixture(tmp_path):
+@pytest.fixture(params=["direct-git", "source-adapter"])
+def dispatch_fixture(tmp_path, request):
     root = tmp_path / "workspace with spaces"
     root.mkdir()
     poison = tmp_path / "ambient bin"
@@ -36,18 +37,33 @@ def dispatch_fixture(tmp_path):
            if not key.startswith(("PIVAN_", "GIT_")) and key != "BASH_ENV"}
     env.update({
         "PATH": str(poison) + os.pathsep + os.environ.get("PATH", ""),
-        "PYTHONPATH": str(audit),
         "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHON_IDENTITY_LOG": str(tmp_path / "identity.jsonl"),
         "PYTHON_POISON_LOG": str(tmp_path / "poison.log"),
         # Deliberately stale: the running interpreter, not an override, owns identity.
         "PIVAN_HARNESS_PYTHON": str(shim),
         "HOME": str(tmp_path),
         "GIT_CONFIG_NOSYSTEM": "1",
     })
+    # Test the same direct/wrapped Git paths locally and on hosted Linux. Do
+    # not let an older installed GUI adapter stand in for this branch's source.
+    policy = HARNESS_ROOT / "managed_tools.py"
+    spec = importlib.util.spec_from_file_location("fixture_managed_tools", policy)
+    tools = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tools)
+    git_bin = tmp_path / "pivan-git-tools-fixture"
+    git_bin.mkdir()
+    if request.param == "direct-git":
+        (git_bin / "git").symlink_to(tools.select("git")["path"])
+    else:
+        tools.write_adapters(git_bin, policy, str(selected))
+    env["PATH"] = str(git_bin) + os.pathsep + env["PATH"]
     subprocess.run(["git", "init", str(root)], env=env, check=True, capture_output=True)
     subprocess.run(["git", "-C", str(root), "config", "user.name", "tester"],
                    env=env, check=True, capture_output=True)
+    # Audit the finalizer process tree, not fixture setup. Local Git may be an
+    # installed Python-backed adapter; hosted Git is typically a direct binary.
+    # Keep every audit entry/identity assertion once the subject is invoked.
+    env.update(PYTHONPATH=str(audit), PYTHON_IDENTITY_LOG=str(tmp_path / "identity.jsonl"))
     return root, selected, env
 
 

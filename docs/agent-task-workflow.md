@@ -66,6 +66,19 @@ Local validation allocates invocation-owned classification scratch with a portab
 
 Local validation resolves its checkout before clearing inherited Pi routing: workspace/repository/worktree roots, task/epic/repo identity, GUI/task-created-channel routing, harness Python/runtime/package overrides, and every `PIVAN_SOURCE_*` key. It also removes `BASH_ENV` so nested test shells cannot reload session context. The same child boundary wraps test suites; fixtures may still create their own routing environment. TMPDIR, compiler/cache overrides, unrelated `PIVAN_*` build controls and the caller shell remain unchanged. Before scrubbing, the runner captures `PIVAN_HARNESS_PYTHON` when present and creates an invocation-owned `python3`-only PATH adapter. This preserves the managed venv for probes and nested Python commands without exposing session routing or selecting different Node/Git tools. The adapter is removed on exit/interruption; ordinary contributor invocations retain their original PATH. A Bash startup hook may already have executed before the runner starts; this boundary does not undo arbitrary pre-entry side effects.
 
+Portable Python CI uses Python 3.12 and the pinned dependency closure in
+`scripts/pivan-python-requirements.txt`, shared with the managed local runtime.
+Routine Linux and nightly macOS jobs both execute
+`python3 -m pytest tools/pivan-harness/tests -q`; finalizer regressions exercise both
+direct Git and source-owned Git adapters on either OS, without depending on an
+older installed app's wrappers. Source-helper version probes use isolated Python
+mode so caller `PYTHONPATH`/startup hooks cannot affect readiness; actual helper
+children retain their requested environment. Ordinary contributor environments
+remain supported; use the same Python minor and dependency pins when reproducing CI.
+Platform differences remain intentional (Ubuntu push checks versus macOS local/app
+and nightly validation). An aggregate green workflow with a skipped harness job is
+not Python-pass evidence: inspect the job result and tested SHA.
+
 Harness/full **final** profiles check usable `python3 -m pytest --version` before npm installation, project checks or nightly probes, using the same selected Python as the suite. Pivan invocations use the captured installer-managed interpreter; a missing/broken selected path never silently falls back to ambient Python. Missing or broken pytest fails with interpreter context and installer-repair guidance for managed invocations, or checkout-local setup guidance for ordinary contributors; the runner never installs Python modules. Profiles that do not select pytest do not acquire this prerequisite.
 
 Local validation suppresses Python bytecode before classification and in child Python commands; standalone applicability inspection also suppresses repository import caches. Existing untracked `*.pyc`/`*.pyo` files are ignored, not deleted. Tracked bytecode changes and non-bytecode files inside `__pycache__` remain visible to Git discovery; explicit path inputs retain normal fail-closed classification.
