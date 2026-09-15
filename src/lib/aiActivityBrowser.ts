@@ -1,4 +1,5 @@
 import type { PiRpcActivityEntry, PiRpcActivityHydrateRef } from "../store/slices/piRpcSlice";
+import { toolKeyFromCompact } from "./piToolIdentity";
 
 export type AiActivityCategory = "assistant" | "thinking" | "tool";
 
@@ -174,10 +175,6 @@ function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiActivityM
     };
   }
   return null;
-}
-
-function toolKeyFromCompact(entry: CompactEntry): string {
-  return entry.toolUseId ?? entry.id.replace(/^tool-(use|result):/, "");
 }
 
 function ensureTool(map: Map<string, ToolAccumulator>, key: string): ToolAccumulator {

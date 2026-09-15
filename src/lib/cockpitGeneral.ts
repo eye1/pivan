@@ -1,13 +1,15 @@
 import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../store/slices/piRpcSlice";
 import { isContextLoadPath, recoverStreamingToolInput } from "./aiSessionContext";
 import { isReadEquivalentTool } from "./pi";
+import { toolKeyFromCompact } from "./piToolIdentity";
 
 const MIN_LONGEST_TOOL_CALL_DURATION_MS = 5_000;
 const MIN_LARGEST_RESULT_BYTES = 2 * 1024;
 const MIN_LARGEST_FILE_READ_BYTES = 2 * 1024;
 
-export interface LargestToolResultRow {
+interface LargestToolResultRow {
   id: string;
+  toolId: string;
   name: string;
   kind: string;
   input: unknown;
@@ -33,8 +35,9 @@ export interface LargestToolResultsModel {
   belowThresholdExactResultCount: number;
 }
 
-export interface LongestToolCallDurationRow {
+interface LongestToolCallDurationRow {
   id: string;
+  toolId: string;
   name: string;
   kind: string;
   input: unknown;
@@ -201,7 +204,7 @@ function toolInputSummary(name: string, input: unknown): string {
   }
 }
 
-export function toolInputDetail(name: string, input: unknown): string {
+function toolInputDetail(name: string, input: unknown): string {
   if (typeof input === "string" && input.trim()) return truncateDetail(input);
   const raw = input as Record<string, unknown> | undefined;
   const command = raw?.command;
@@ -409,6 +412,7 @@ function rowFromToolResult(
   const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(input) ?? null;
   return {
     id: `tool-result:${entry.toolUseId}:${entry.ts}`,
+    toolId: entry.toolUseId,
     name,
     kind: toolCategoryLabel(name, input),
     input,
@@ -442,6 +446,7 @@ function rowFromDurationResult(
   const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(input) ?? null;
   return {
     id: `tool-duration:${entry.toolUseId}:${entry.ts}`,
+    toolId: entry.toolUseId,
     name,
     kind: toolCategoryLabel(name, input),
     input,
@@ -472,6 +477,7 @@ function rowFromCompactDurationResult(
   const isError = hydrated?.isError ?? Boolean(entry.isError);
   return {
     id: `compact-tool-duration:${entry.id}:${entry.ts}`,
+    toolId: toolKeyFromCompact(entry),
     name,
     kind: toolCategoryLabel(name, input),
     input,
@@ -503,6 +509,7 @@ function rowFromCompactResult(
   const isError = hydrated?.isError ?? Boolean(entry.isError);
   return {
     id: `compact-tool-result:${entry.id}:${entry.ts}`,
+    toolId: toolKeyFromCompact(entry),
     name,
     kind: toolCategoryLabel(name, input),
     input,

@@ -147,6 +147,7 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
       failedToolCalls: [
         {
           id: "failed-1",
+          toolId: "failed-1",
           name: "bash",
           summary: "npm run lint",
           result: "exit code 1: lint failed",
@@ -326,6 +327,7 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
       aiSessionContext: emptyContext({
         failedToolCalls: Array.from({ length: 9 }, (_, i) => ({
           id: `failure-${i}`,
+          toolId: `failure-${i}`,
           name: "bash",
           summary: i === 0 ? "" : `command-${i}`,
           result: `${"x".repeat(600)} OMITTED_RESULT`,

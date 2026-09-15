@@ -34,6 +34,7 @@ import { revealFileInProjectBrowser } from "../store/thunks/workspaceThunks";
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
 import {
   cockpitAiActivityCategoryEnabledSet,
+  cockpitAiToolInspected,
   cockpitRailPanelSet,
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
@@ -180,6 +181,29 @@ export function TaskCockpitPane() {
 
   const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
+  const inspectionSessionPath = useAppSelector((s) =>
+    livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.activeSessionPath ?? null) : null,
+  );
+  const handleInspectTool = useCallback(
+    (toolId: string) => {
+      if (!livePiRpcSessionId) return;
+      // Reject a gesture from an obsolete render, including a reused RPC session.
+      dispatch((dispatch, getState) => {
+        const state = getState();
+        if (selectLivePiRpcSessionId(state) !== livePiRpcSessionId) return;
+        const session = state.piRpc.sessions[livePiRpcSessionId];
+        if (!session || (session.activeSessionPath ?? null) !== inspectionSessionPath) return;
+        dispatch(
+          cockpitAiToolInspected({
+            sessionId: livePiRpcSessionId,
+            sessionPath: inspectionSessionPath,
+            toolId,
+          }),
+        );
+      });
+    },
+    [dispatch, livePiRpcSessionId, inspectionSessionPath],
+  );
   const defaultCockpitSessionFiles = useAppSelector(selectCockpitSessionFiles);
   const cockpitSessionFilesIncludingHarness = useAppSelector(
     selectCockpitSessionFilesIncludingHarness,
@@ -409,6 +433,7 @@ export function TaskCockpitPane() {
         aiSessionContext={aiSessionContext}
         workspaceRoot={workspaceRoot}
         onOpenReadFile={handleReadFileOpen}
+        onInspectTool={handleInspectTool}
       />
     );
   }
