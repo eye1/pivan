@@ -127,19 +127,34 @@ Failure semantics are fail-closed: the helper requires the primary workspace che
 ## Task creation index-lock recovery
 
 `create-task-stub` retries confirmed Git index-lock acquisition contention during
-path-scoped staging, with increasing backoff and one 10-second recovery budget
-shared across publication attempts. Ordinary Git/network operations have no new
-timeout; `--max-retries` still controls remote-movement publication attempts.
-Commit, merge, push, and cleanup commands are not replayed for index-lock errors.
-The helper rechecks staged paths before committing and emits retry diagnostics on
-stderr without changing successful JSON output or task-created notifications.
+path-scoped staging and demonstrably safe commit preparation. Increasing backoff
+uses one 10-second recovery budget shared by staging, commit recovery and all
+publication attempts. Ordinary Git/network operations have no new timeout;
+`--max-retries` still controls remote-movement publication attempts. Merge, push
+and cleanup commands are not replayed for index-lock errors.
+
+Commit recovery requires a complete private Git Trace2 record proving a native
+index-acquisition failure during read-only preparation, before hooks, child
+processes or index writes. Matching stderr or unchanged HEAD alone is insufficient.
+Missing, truncated or unfamiliar trace events refuse recovery, as do ordinary hook,
+permission and other non-lock failures. Configured hooks still run normally through
+Git's path-scoped (`commit --only`) behavior; they are not disabled or replayed after
+an uncertain result.
+
+The helper checks staged paths, snapshots HEAD/ref, the Git-resolved index and
+helper-owned file contents, and rechecks them after failure and waiting. Changed
+inputs refuse continuation; native path-scoped commits also keep unrelated staging
+that races the last check out of the task commit. Retry diagnostics go to stderr;
+successful JSON and post-push task-created notifications remain unchanged.
 
 Persistent contention fails nonzero without removing the Git lock. Let the owning
 Git operation finish. If cleanup reports retained helper files, inspect the named
 paths and repository state before retrying; retained files are not evidence of a
 published task. Cleanup unstages only helper-owned paths and preserves unrelated
-staged content. No lock-age inference, automatic lock repair, or session restart
-is performed. Normal operators receive this packaged behavior through a later
+staged content. Ambiguous commit results or changed inputs retain helper files
+without attempting cleanup: inspect HEAD, index and task files before retrying.
+An existing local commit is not proof of remote publication. No lock-age inference,
+automatic lock repair, or session restart is performed. Normal operators receive this packaged behavior through a later
 released installer/reinstall, not a source merge alone.
 
 ## Trace append

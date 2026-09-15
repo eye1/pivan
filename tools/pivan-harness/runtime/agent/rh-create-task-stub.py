@@ -14,6 +14,9 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
+import stat
+import tempfile
 import time
 import os
 import importlib.util
@@ -37,6 +40,10 @@ README = WORKSPACE / "README.md"
 
 class StubError(RuntimeError):
     """Raised when the task stub cannot be safely published."""
+
+
+class CommitSafetyError(StubError):
+    """Commit outcome/inputs are uncertain; never roll back concurrent work."""
 
 
 @dataclass
@@ -73,7 +80,7 @@ def is_index_lock_contention(result: CommandResult) -> bool:
 
 
 class IndexLockRecovery:
-    """One invocation's staging recovery budget, separate from publication attempts."""
+    """One invocation's local contention budget, separate from publication attempts."""
 
     def __init__(self, *, clock=time.monotonic, sleep=time.sleep):
         self.clock = clock
@@ -81,11 +88,14 @@ class IndexLockRecovery:
         self.remaining = 10.0
 
     def stage(self, paths: list[str]) -> None:
-        # Only add's failed index acquisition is safe to replay. Do not extend
-        # this to commit (hooks), merge, push, or unchecked cleanup commands.
         args = ["git", "add", "--", *paths]
         env = {**os.environ, "LC_ALL": "C"}
-        result = run(args, check=False, env=env)
+        self.recover(args, lambda: run(args, check=False, env=env), "staging")
+
+    def recover(self, args, invoke, operation, before_retry=lambda: None) -> None:
+        # Callers must establish their own replay boundary. Generic run(), push,
+        # merge and cleanup remain single-shot.
+        result = invoke()
         started = None
         retries = 0
         delay = 0.1
@@ -101,24 +111,182 @@ class IndexLockRecovery:
                 remaining = self.remaining - (self.clock() - started)
                 if remaining > 0:
                     wait = min(delay, remaining)
-                    print(f"git index-lock contention: retrying staging in {wait:.2f}s "
+                    print(f"git index-lock contention: retrying {operation} in {wait:.2f}s "
                           f"({remaining:.2f}s recovery budget left)", file=sys.stderr)
                     self.sleep(wait)
                 # Sleep can overshoot (or be interrupted); never start a retry
                 # at/after exhaustion. Ordinary Git commands have no new timeout.
                 if self.clock() - started >= self.remaining:
                     raise StubError(
-                        f"git index-lock recovery exhausted (10s invocation budget, {retries} staging retries): "
+                        f"git index-lock recovery exhausted (10s invocation budget, {retries} {operation} retries): "
                         f"{' '.join(args)}\n{result.stderr.strip()}\n"
                         "Let the owning Git operation finish, inspect any incomplete cleanup, then retry; "
                         "no Git lock was removed."
                     )
+                before_retry()
+                # State validation itself can take time; it cannot authorize a
+                # late replay after the shared deadline.
+                if self.clock() - started >= self.remaining:
+                    continue
                 retries += 1
-                result = run(args, check=False, env=env)
+                result = invoke()
                 delay = min(delay * 2, 1.0)
         finally:
             if started is not None:
                 self.remaining = max(0.0, self.remaining - (self.clock() - started))
+
+
+def safe_commit_acquisition_trace(text: str, result: CommandResult) -> bool:
+    """Positive evidence of Git dying in read-only commit preparation.
+
+    A complete, private Trace2 stream must contain exactly one commit and only
+    known read-only events before its native lock error. In particular, absence
+    of a hook counter/unchanged HEAD or matching stderr alone proves nothing.
+    Unknown Git instrumentation fails closed rather than widening replay.
+    """
+    if not is_index_lock_contention(result):
+        return False
+    try:
+        events = [json.loads(line) for line in text.splitlines()]
+        sessions: dict[str, list[dict]] = {}
+        for event in events:
+            sessions.setdefault(event["sid"], []).append(event)
+        commits = []
+        for events in sessions.values():
+            names = [e.get("name") for e in events if e.get("event") == "cmd_name"]
+            # Managed Git may perform an independent version probe first.
+            if names == ["version"]:
+                if any(e.get("event") not in {
+                    "version", "start", "cmd_ancestry", "cmd_name", "exit", "atexit"
+                } for e in events) or events[-1].get("code") != 0:
+                    return False
+                continue
+            if names != ["commit"]:
+                return False
+            commits.append(events)
+        if len(commits) != 1:
+            return False
+        events = commits[0]
+        if [e.get("event") for e in events[:2]] != ["version", "start"]:
+            return False
+        if [e.get("event") for e in events[-3:]] != ["error", "exit", "atexit"]:
+            return False
+        if any(e.get("code") != 128 for e in events[-2:]):
+            return False
+        if "fatal: " + events[-3].get("msg", "") != result.stderr.strip():
+            return False
+        read_finished = False
+        for event in events[:-3]:
+            kind = event.get("event")
+            if event.get("thread") != "main":
+                return False
+            if kind in {"region_enter", "region_leave"}:
+                if (event.get("category"), event.get("label")) not in {
+                    ("index", "do_read_index"), ("cache_tree", "read")
+                }:
+                    return False
+                read_finished |= kind == "region_leave" and event.get("label") == "do_read_index"
+            elif kind == "data":
+                if event.get("category") != "index" or event.get("key") not in {
+                    "read/version", "read/cache_nr"
+                }:
+                    return False
+            elif kind not in {"version", "start", "cmd_ancestry", "def_repo", "cmd_name"}:
+                return False
+        return read_finished
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+class CommitInputs:
+    """Conservative snapshots; refusal preserves all evidence, never reconciles by reset."""
+
+    def __init__(self, paths: list[str]):
+        self.paths = paths
+        self.index = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-path", "index"]).stdout.strip())
+        self.original = self.snapshot()
+
+    def snapshot(self):
+        try:
+            head = run(["git", "rev-parse", "HEAD"]).stdout.strip()
+            ref = run(["git", "symbolic-ref", "-q", "HEAD"], check=False).stdout.strip()
+            index = hashlib.sha256(self.index.read_bytes()).digest()
+            files = {}
+            for relative in self.paths:
+                root = WORKSPACE / relative
+                for path in [root, *sorted(root.rglob("*"))] if root.is_dir() else [root]:
+                    mode = path.lstat().st_mode
+                    if stat.S_ISREG(mode):
+                        content = hashlib.sha256(path.read_bytes()).digest()
+                    elif stat.S_ISLNK(mode):
+                        content = os.readlink(path)
+                    elif stat.S_ISDIR(mode):
+                        content = None
+                    else:
+                        raise OSError(f"unsupported helper input: {path}")
+                    files[str(path)] = (mode, content)
+            return head, ref, index, files
+        except (OSError, StubError) as exc:
+            raise CommitSafetyError(f"cannot verify task-stub commit inputs: {exc}") from exc
+
+    def verify(self):
+        current = self.snapshot()
+        changed = [name for name, before, after in zip(
+            ("HEAD", "HEAD ref", "index", "helper content"), self.original, current
+        ) if before != after]
+        if changed:
+            raise CommitSafetyError("task-stub commit recovery refused: changed " + ", ".join(changed))
+
+
+def commit_with_recovery(args: list[str], paths: list[str], recovery: IndexLockRecovery) -> str:
+    inputs = CommitInputs(paths)
+
+    def attempt():
+        # A fresh private destination prevents previous commands' evidence from
+        # authorizing this attempt. Hooks/configuration are not disabled or wrapped.
+        with tempfile.TemporaryDirectory(prefix="pivan-commit-trace-") as directory:
+            trace = Path(directory) / "events.jsonl"
+            env = {**os.environ, "LC_ALL": "C", "GIT_TRACE2_EVENT": str(trace),
+                   "GIT_TRACE2_EVENT_NESTING": "10"}
+            try:
+                result = run(args, check=False, env=env)
+            except Exception as exc:
+                # Even output decoding/process-observation errors can follow a
+                # successful commit. Do not let generic cleanup erase evidence.
+                raise CommitSafetyError(f"task-stub commit outcome could not be observed: {exc}") from exc
+            if result.returncode:
+                try:
+                    evidence = trace.read_text() if trace.stat().st_size <= 1024 * 1024 else ""
+                except (OSError, UnicodeError):
+                    evidence = ""
+                if not safe_commit_acquisition_trace(evidence, result):
+                    raise CommitSafetyError(
+                        f"command failed ({result.returncode}): {' '.join(args)}\n"
+                        f"{(result.stderr or result.stdout).strip()}\n"
+                        "commit recovery refused: no proven pre-hook index acquisition boundary"
+                    )
+                inputs.verify()
+            return result
+
+    try:
+        recovery.recover(args, attempt, "commit", before_retry=inputs.verify)
+    except CommitSafetyError:
+        raise
+    except StubError:
+        # Exhaustion can follow a final wait in which concurrent work changed.
+        # Only unchanged, proven pre-hook failure may enter ordinary cleanup.
+        inputs.verify()
+        raise
+    try:
+        head = run(["git", "rev-parse", "HEAD"]).stdout.strip()
+        parent = run(["git", "rev-parse", f"{head}^"], check=False).stdout.strip()
+        changed = run(["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", head]).stdout.split("\0")
+        unexpected = [p for p in changed if p and not any(p == root or p.startswith(root + "/") for root in paths)]
+        if parent != inputs.original[0] or unexpected:
+            raise StubError("unexpected HEAD parent or committed paths")
+        return head
+    except StubError as exc:
+        raise CommitSafetyError(f"task-stub commit outcome ambiguous; publication refused: {exc}") from exc
 
 
 def load_reservation_module():
@@ -430,8 +598,10 @@ def commit_stub(epic_dir: Path, reservation: dict[str, str], slug: str, recovery
     unexpected = [path for path in staged if path not in allowed and not path.startswith(rel(task_dir) + "/")]
     if unexpected:
         raise StubError("unexpected staged paths while publishing task stub: " + ", ".join(unexpected))
-    run(["git", "commit", "-m", f"task-stub({task_id}): create {slug}"])
-    return run(["git", "rev-parse", "HEAD"]).stdout.strip()
+    return commit_with_recovery(
+        ["git", "commit", "-m", f"task-stub({task_id}): create {slug}", "--only", "--", *paths],
+        paths, recovery
+    )
 
 
 def cleanup_helper_changes(epic_dir: Path, reservation: dict[str, str] | None, ref: str = "HEAD") -> None:
@@ -495,6 +665,11 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
             "base_sha": base_sha,
         }
     except PushFailed:
+        raise
+    except CommitSafetyError:
+        print("warning: task-stub helper files retained for inspection; uncertain commit or changed inputs; "
+              "cleanup not attempted. Inspect HEAD, index and task files before retrying; no Git lock was removed.",
+              file=sys.stderr)
         raise
     except Exception:
         cleanup_failed_attempt(epic_dir, reservation)
