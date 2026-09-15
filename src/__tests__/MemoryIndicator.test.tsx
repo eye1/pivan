@@ -26,6 +26,28 @@ function details() {
   fireEvent.mouseEnter(indicator());
   return screen.getByRole("dialog");
 }
+async function expectCompactDetails() {
+  const tooltip = details();
+  const removedFields =
+    /Measured at|Footprint trend:|No valid previous measurement|No current footprint trend|growth signal disabled|\d{4}-\d{2}-\d{2}T/i;
+  expect(tooltip).not.toHaveTextContent(removedFields);
+  expect(tooltip.querySelectorAll(".memory-details-caption")).toHaveLength(1);
+  const caption = tooltip.querySelector(".memory-details-caption")!.textContent;
+  const values = [...tooltip.querySelectorAll(".memory-metric")].map(
+    (metric) =>
+      `${metric.querySelector(".memory-metric-label")!.textContent} ${metric.querySelector(".memory-metric-value")!.textContent}`,
+  );
+  const expected = [caption, ...values].join("\n");
+  expect(expected.split("\n")).toHaveLength(3);
+  fireEvent.click(screen.getByRole("button", { name: /Copy values|Copied/ }));
+  await act(async () => {});
+  expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(expected);
+  expect(indicator()).toHaveAttribute(
+    "aria-label",
+    `Memory ${indicator().firstChild!.textContent}. ${expected}`,
+  );
+  expect(indicator().getAttribute("aria-label")).not.toMatch(removedFields);
+}
 async function advance(ms = 60_000) {
   await act(async () => {
     vi.advanceTimersByTime(ms);
@@ -37,10 +59,15 @@ describe("MemoryIndicator", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-10T12:00:00Z"));
     mockGetMemorySnapshot.mockReset();
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+    });
   });
   afterEach(() => {
     vi.clearAllTimers();
     vi.useRealTimers();
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
   });
   it("loads then shows verified footprint with same-sample breakdown and provenance", async () => {
     mockGetMemorySnapshot.mockResolvedValue(snapshot());
@@ -52,8 +79,16 @@ describe("MemoryIndicator", () => {
     const tooltip = details();
     expect(tooltip).toHaveTextContent("Backend32MFrontend64M");
     expect(tooltip).toHaveTextContent("Physical footprint");
-    expect(tooltip).toHaveTextContent("Measured at");
+    expect(tooltip).toHaveTextContent("measured 0s ago");
     expect(tooltip.querySelectorAll("circle")).toHaveLength(1);
+    await expectCompactDetails();
+  });
+  it("keeps initial loading details compact across visual, copy and accessible text", async () => {
+    mockGetMemorySnapshot.mockReturnValue(new Promise(() => {}));
+    render(<MemoryIndicator />);
+    expect(details()).toHaveTextContent("Loading memory snapshot");
+    expect(details()).toHaveTextContent("Backend—Frontend—");
+    await expectCompactDetails();
   });
   it.each(["timeout", "parse_failed", "unavailable", "not_macos", "partial"])(
     "shows unknown without prior success for %s, never legacy resident values",
@@ -68,6 +103,8 @@ describe("MemoryIndicator", () => {
       expect(indicator()).toHaveTextContent(/^\?$/);
       expect(details()).toHaveTextContent("Backend—Frontend—");
       expect(indicator().getAttribute("aria-label")).not.toMatch(/rss/i);
+      expect(details()).toHaveTextContent("Memory unknown; incomplete footprint.");
+      await expectCompactDetails();
     },
   );
   it.each(["rejection", "partial"])(
@@ -91,15 +128,31 @@ describe("MemoryIndicator", () => {
       expect(indicator()).toHaveClass("memory-indicator--stale");
       expect(screen.getByRole("dialog")).toHaveTextContent("Backend32MFrontend64M");
       expect(screen.getByRole("dialog").querySelector("circle, polyline")).toBeNull();
+      expect(screen.getByRole("dialog")).toHaveTextContent("Stale physical footprint");
+      await expectCompactDetails();
       await advance(65_000);
       expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(3);
       expect(indicator()).toHaveTextContent("stale 2m 5s");
       expect(indicator()).toHaveAttribute("aria-label", expect.stringContaining("2m 5s"));
+      await expectCompactDetails();
       await act(async () => resolve(snapshot({ appFootprintKb: 64 * 1024 })));
       expect(indicator()).toHaveTextContent(/^128M$/);
       expect(indicator()).not.toHaveClass("memory-indicator--stale");
+      await expectCompactDetails();
     },
   );
+  it("retains the pending warning and age without the removed fields after a good sample", async () => {
+    mockGetMemorySnapshot
+      .mockResolvedValueOnce(snapshot())
+      .mockReturnValueOnce(new Promise(() => {}));
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    await advance();
+    expect(indicator()).toHaveTextContent("96Mstale 1m 0s");
+    expect(details()).toHaveTextContent("measured 1m 0s ago; collection pending.");
+    expect(details().querySelector("circle, polyline")).toBeNull();
+    await expectCompactDetails();
+  });
   it("clears retained measurement on app birth-identity change, including failed new app samples", async () => {
     mockGetMemorySnapshot
       .mockResolvedValueOnce(snapshot())
@@ -137,12 +190,15 @@ describe("MemoryIndicator", () => {
     await act(async () => {});
     for (let n = 0; n < 3; n++) await advance();
     expect(indicator()).toHaveClass("memory-indicator--amber");
+    expect(details().querySelector(".memory-sparkline--amber polyline")).not.toBeNull();
+    await expectCompactDetails();
     for (let n = 0; n < 2; n++) await advance();
     expect(indicator()).toHaveClass("memory-indicator--red");
+    expect(details().querySelector(".memory-sparkline--red polyline")).not.toBeNull();
+    await expectCompactDetails();
   });
-  it("copies the same stale age, timestamp and values exposed to accessibility; Escape closes details", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  it("copies the same compact stale age and values exposed to accessibility; Escape closes details", async () => {
+    const writeText = navigator.clipboard.writeText;
     mockGetMemorySnapshot
       .mockResolvedValueOnce(snapshot())
       .mockRejectedValueOnce(new Error("offline"));
@@ -160,9 +216,9 @@ describe("MemoryIndicator", () => {
       "aria-label",
       expect.stringContaining("Stale physical footprint"),
     );
+    await expectCompactDetails();
     fireEvent.keyDown(indicator(), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
   });
   it("recovers from cold rejection and schedules only after settlement", async () => {
     let resolve!: (value: MemorySnapshot) => void;
