@@ -13,6 +13,8 @@ import { gitSlice } from "../store/slices/gitSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { sourceBrowserSlice } from "../store/slices/sourceBrowserSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
+import { refreshSources } from "../store/thunks/sourceBrowserThunks";
+import { refreshActiveTab } from "../store/thunks/tabsThunks";
 
 const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
   mockRequestHarnessGitCleanup: vi.fn(),
@@ -22,6 +24,16 @@ const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
 vi.mock("../components/ProjectTreePanel", () => ({
   FileSearchResults: () => null,
   ProjectTreePanel: () => null,
+}));
+
+vi.mock("../store/thunks/sourceBrowserThunks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../store/thunks/sourceBrowserThunks")>()),
+  refreshSources: vi.fn(() => ({ type: "sourceBrowser/refresh/mock" })),
+}));
+
+vi.mock("../store/thunks/tabsThunks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../store/thunks/tabsThunks")>()),
+  refreshActiveTab: vi.fn(() => ({ type: "tabs/refreshActiveTab/mock" })),
 }));
 
 vi.mock("../hooks/useCommitAndPushAction", () => ({
@@ -227,6 +239,43 @@ describe("Sidebar", () => {
     expect(screen.queryByRole("button", { name: "Refresh files" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Search files" }));
     expect(setIsFileSearchVisible).toHaveBeenCalledWith(true);
+  });
+
+  it("presents Sources refresh as an accessible icon button matching Files Search", () => {
+    const store = createStore();
+    store.dispatch(workspaceSlice.actions.workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
+    renderSidebar(store);
+
+    const refresh = screen.getByRole("button", { name: "Refresh Sources" });
+    const search = screen.getByRole("button", { name: "Search files" });
+    expect(refresh.className).toBe(search.className);
+    expect(refresh).toHaveClass("secondary-button", "compact-button", "icon-button");
+    expect(refresh).toHaveAttribute("title", "On demand · no background scans");
+    expect(refresh.textContent).toBe("");
+    expect(screen.queryByText("On demand · no background scans")).toBeNull();
+    expect(refresh.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(refresh.querySelector("svg")).toHaveAttribute("viewBox", "0 0 16 16");
+    refresh.focus();
+    expect(refresh).toHaveFocus();
+    expect(refresh.tabIndex).toBe(0);
+    expect(refresh).toBeEnabled();
+  });
+
+  it("dispatches both Sources and active-tab refresh only on refresh activation", () => {
+    const store = createStore();
+    store.dispatch(workspaceSlice.actions.workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
+    const dispatch = vi.spyOn(store, "dispatch");
+    renderSidebar(store);
+
+    expect(refreshSources).not.toHaveBeenCalled();
+    expect(refreshActiveTab).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Sources" }));
+    expect(refreshSources).toHaveBeenCalledTimes(1);
+    expect(refreshActiveTab).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledWith({ type: "sourceBrowser/refresh/mock" });
+    expect(dispatch).toHaveBeenCalledWith({ type: "tabs/refreshActiveTab/mock" });
   });
 
   it("shows a project-unavailable empty state when Files is selected without a workspace", () => {
