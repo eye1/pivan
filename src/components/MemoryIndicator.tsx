@@ -74,14 +74,7 @@ export function MemoryIndicator() {
     : loading
       ? "Loading memory snapshot"
       : `Memory unknown; ${memory.failure ?? "verified footprint unavailable"}.`;
-  const measuredText = memory.lastGood
-    ? `Measured at ${new Date(memory.lastGood.measuredAtMs).toISOString()}`
-    : "No valid previous measurement.";
-  const trendText =
-    display && !stale
-      ? `Footprint trend: ${trend.level}. ${trend.reason}`
-      : "No current footprint trend; growth signal disabled.";
-  const title = `${metricText}\n${measuredText}\nBackend ${backend}\nFrontend ${frontend}\n${trendText}`;
+  const title = `${metricText}\nBackend ${backend}\nFrontend ${frontend}`;
   const points = memorySparklinePoints(stale ? [] : memory.trend.samples);
   const latest = points[points.length - 1];
   const value = display ? formatMemoryKb(display.totalKb) : loading ? "—" : "?";
@@ -94,7 +87,6 @@ export function MemoryIndicator() {
       content={
         <span className="memory-details">
           <span className="memory-details-caption">{metricText}</span>
-          <span className="memory-details-caption">{measuredText}</span>
           <span className="memory-breakdown">
             <span className="memory-metric memory-metric--backend">
               <span className="memory-metric-label">Backend</span>
@@ -116,7 +108,6 @@ export function MemoryIndicator() {
             )}
             {latest && <circle cx={latest.x} cy={latest.y} r="1.8" />}
           </svg>
-          <span className="memory-details-caption">{trendText}</span>
         </span>
       }
     >
