@@ -56,15 +56,25 @@ export function SourcesTreePanel() {
   return (
     <div className="sources-tree-section">
       <div className="section-title-row">
-        <span className="tree-meta">On demand · no background scans</span>
         <button
-          className="secondary-button compact-button"
+          className="secondary-button compact-button icon-button"
+          title="On demand · no background scans"
+          aria-label="Refresh Sources"
           onClick={() => {
             void dispatch(refreshSources());
             void dispatch(refreshActiveTab());
           }}
         >
-          Refresh Sources
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M12.6 6A4.8 4.8 0 1 0 12.5 10M12.6 2.8V6H9.4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </button>
       </div>
       {Object.entries(source.errors).map(([path, error]) => (
