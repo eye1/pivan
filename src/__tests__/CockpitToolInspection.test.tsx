@@ -26,7 +26,7 @@ const useEntry = (id: string, ts = 1): PiRpcActivityEntry => ({
   input: { command: "same command" },
   ts,
 });
-const resultEntry = (id: string, ts = 2): PiRpcActivityEntry => ({
+const resultEntry = (id: string, ts = 2): Extract<PiRpcActivityEntry, { type: "tool-result" }> => ({
   type: "tool-result",
   toolUseId: id,
   toolName: "bash",
