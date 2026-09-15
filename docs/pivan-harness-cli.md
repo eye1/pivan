@@ -27,6 +27,23 @@ The `run <runtime-relative-path>` compatibility surface exposes every migrated o
 
 `checklist verify` accepts an explicit readable UTF-8 checklist **file**, not a task directory. Directory errors suggest `<task>/checklist.md` without selecting or reading it automatically. Missing, non-regular, unreadable, and invalid UTF-8 inputs exit nonzero with corrective diagnostics; verification never writes files and schema violations retain their existing exit status.
 
+Successful verification preserves `✅ valid` and adds an advisory summary and reminder:
+
+```text
+✅ valid
+Checklist completion: 12/19 (approximately 63%; phase-leaf checkboxes)
+Reminder: review/update recorded task progress as work advances; this estimate does not replace milestone progress or authorize Done.
+```
+
+Only checkbox leaves in Phases count, matching Cockpit nesting semantics. Parent/group
+items and other sections (including What's left, Dependencies, Outputs, and Notes) do
+not inflate the total. Percentages round to the nearest whole number, with ties rounded
+up; no leaves displays `0/0 (N/A; no phase-leaf checkboxes)`. This is checkbox completion,
+not effort or recorded milestone progress. Review recorded progress as work advances;
+a discrepancy does not fail verification, and even 100% does not authorize task close.
+The command never updates task state. Invalid or unreadable inputs emit only the existing
+failure diagnostics, without the success summary or reminder.
+
 ## Managed Python readiness and recovery
 
 The required **Pivan-managed Python** readiness card probes that same package-owned executable,

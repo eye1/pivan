@@ -15,7 +15,9 @@ pivan_select_python() {
       return 1
     fi
   fi
-  if ! PYTHON_VERSION=$("$PYTHON" -B -c 'import sys; print(".".join(map(str, sys.version_info[:3]))); sys.exit(sys.version_info < (3, 9))' 2>/dev/null); then
+  # A readiness probe must not import caller PYTHONPATH/user startup hooks.
+  # Isolate only this probe; the actual child keeps its requested environment.
+  if ! PYTHON_VERSION=$("$PYTHON" -I -B -c 'import sys; print(".".join(map(str, sys.version_info[:3]))); sys.exit(sys.version_info < (3, 9))' 2>/dev/null); then
     printf 'ERROR: %s (reported version: %s)\n' "$PYTHON_REQUIREMENT" "${PYTHON_VERSION:-unavailable}" >&2
     return 1
   fi

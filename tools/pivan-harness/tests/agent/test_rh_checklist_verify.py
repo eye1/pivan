@@ -16,11 +16,16 @@ def _verify(content: str) -> tuple[int, str, str]:
     """Run verify against a temp root checklist, return (exit_code, stdout, stderr)."""
     with tempfile.TemporaryDirectory() as tmp_dir:
         path = Path(tmp_dir) / "checklist.md"
-        path.write_text(content)
+        path.write_text(content, encoding="utf-8")
+        original = path.read_bytes()
         result = subprocess.run(
             [sys.executable, str(VERIFY_SCRIPT), "verify", str(path)],
             capture_output=True, text=True,
         )
+        assert path.read_bytes() == original
+        assert list(path.parent.iterdir()) == [path]
+        if result.returncode:
+            assert result.stdout == ""
         return result.returncode, result.stdout, result.stderr
 
 
@@ -56,7 +61,113 @@ Test the verify script.
 def test_valid_checklist_passes():
     exit_code, stdout, stderr = _verify(VALID)
     assert exit_code == 0, f"stderr: {stderr}"
-    assert "✅ valid" in stdout
+    assert stdout.splitlines() == [
+        "✅ valid",
+        "Checklist completion: 2/4 (approximately 50%; phase-leaf checkboxes)",
+        "Reminder: review/update recorded task progress as work advances; "
+        "this estimate does not replace milestone progress or authorize Done.",
+    ]
+    assert stderr == ""
+
+
+def with_phases(body: str) -> str:
+    return VALID.split("## Phases")[0].replace("- [x] Phase 1", "- [ ] Phase 1") + "## Phases\n" + body
+
+
+@pytest.mark.parametrize("checked,total,percent", [
+    (12, 19, 63), (0, 3, 0), (3, 3, 100), (1, 3, 33), (2, 3, 67),
+    (1, 8, 13), (1, 40, 3), (1, 41, 2), (1, 39, 3),
+])
+def test_completion_fraction_and_nearest_percent(checked, total, percent):
+    items = "\n".join(f"- [{'x' if i < checked else ' '}] Item {i}" for i in range(total))
+    code, stdout, stderr = _verify(with_phases("### Phase 1 — Work\n" + items))
+    assert code == 0, stderr
+    assert f"Checklist completion: {checked}/{total} (approximately {percent}%;" in stdout
+    assert "Reminder: review/update recorded task progress" in stdout
+
+
+@pytest.mark.parametrize("phases", ["## Phases\n", ""])
+def test_empty_and_historical_missing_phases_show_na(phases):
+    content = "# Checklist history\n## Status: ✅ Done\n**Epic:** E0005-pivan\n**Progress:** ██████████ 100%\n" + phases
+    code, stdout, stderr = _verify(content)
+    assert code == 0, stderr
+    assert "Checklist completion: 0/0 (N/A; no phase-leaf checkboxes)" in stdout
+    assert "approximately" not in stdout
+    assert "Reminder:" in stdout
+
+
+def test_nested_leaves_reset_at_phases_and_exclude_other_sections():
+    content = with_phases("""### Phase 1 — Nested
+Blocked by: E0005/T0002 — waiting
+- [ ] Unchecked parent
+  * [x] Checked leaf
+  - [x] Checked parent
+    - [ ] Unchecked grandchild
+- [x] Independent leaf
+### Phase 2 — Separate indentation
+    - [ ] New phase leaf
+\t- [x] Tab-indented sibling
+## Dependencies
+- [x] Not work
+## Outputs
+- [x] Not work
+## Notes
+- [x] Example only
+""")
+    code, stdout, stderr = _verify(content)
+    assert code == 0, stderr
+    assert "Checklist completion: 3/5 (approximately 60%;" in stdout
+
+
+def test_summary_matches_cockpit_bullet_groups_and_subheadings():
+    # Pure summary supports the parser's list dialect without relaxing R10.
+    content = """## Phases
+- [x] Parent of a non-checkbox leaf
+  - Description
+- Group
+  + [X] Checked leaf
+  1. Nested group
+    * [ ] Unchecked leaf
+- [x] Before heading
+#### Separate group
+    - [x] Independent leaf
+###### Another group
+    - [ ] Final leaf
+## Notes
+- [x] Excluded
+"""
+    assert load_verifier().summarize_phase_leaves(content) == (3, 5)
+
+
+def test_imported_verifier_keeps_violation_list_contract(tmp_path, capsys):
+    module = load_verifier()
+    path = tmp_path / "checklist.md"
+    path.write_text(VALID, encoding="utf-8")
+    assert module.verify(path) == []
+    path.write_text(VALID.replace("# Task T0001", "# Wrong"), encoding="utf-8")
+    violations = module.verify(path)
+    assert isinstance(violations, list)
+    assert len(violations) == 1 and violations[0].startswith("R1:")
+    assert capsys.readouterr() == ("", "")
+
+
+def test_cli_validates_and_summarizes_one_read(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "checklist.md"
+    path.write_text(VALID, encoding="utf-8")
+    module = load_verifier()
+    monkeypatch.setattr(sys, "argv", [str(VERIFY_SCRIPT), "verify", str(path)])
+    reads = []
+
+    def read_once(self, **kwargs):
+        reads.append(self)
+        assert len(reads) == 1
+        assert kwargs == {"encoding": "utf-8"}
+        return VALID
+
+    monkeypatch.setattr(Path, "read_text", read_once)
+    module.main()
+    assert reads == [path]
+    assert "Checklist completion: 2/4" in capsys.readouterr().out
 
 
 def test_rejects_versioned_root_nav_labels():
@@ -372,6 +483,7 @@ def test_cli_file_errors_are_actionable_and_read_only(tmp_path, kind):
     result = subprocess.run([sys.executable, str(VERIFY_SCRIPT), "verify", str(target)],
                             capture_output=True, text=True)
     assert result.returncode == 1
+    assert result.stdout == ""
     assert "Traceback" not in result.stderr
     assert str(target) in result.stderr
     assert "checklist" in result.stderr.lower()
@@ -404,7 +516,9 @@ def test_cli_unreadable_file_diagnostic_is_deterministic(tmp_path, monkeypatch, 
     with pytest.raises(SystemExit) as exc:
         module.main()
     assert exc.value.code == 1
-    error = capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    error = captured.err
     assert str(path) in error
     assert "Permission denied" in error
     assert "Traceback" not in error
@@ -419,7 +533,7 @@ def test_cli_does_not_suppress_internal_verifier_bugs(tmp_path, monkeypatch):
     def broken(*args):
         raise RuntimeError("internal verifier bug")
 
-    monkeypatch.setattr(module, "verify", broken)
+    monkeypatch.setattr(module, "_verify_content", broken)
     with pytest.raises(RuntimeError, match="internal verifier bug"):
         module.main()
 
