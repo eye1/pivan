@@ -49,6 +49,10 @@ interface ActivityFeedProps {
   onClearQuestionnaireDraft?: (instanceKey: string) => void;
 }
 
+function toolInspectionHandler(toolId: string, onInspectTool?: (toolId: string) => void) {
+  return onInspectTool ? () => onInspectTool(toolId) : undefined;
+}
+
 const COMPLETED_MARKDOWN_RENDER_WINDOW = 12;
 const RECENT_VISIBLE_NON_USER_WINDOW = 40;
 const EXPANDED_THINKING_ENTRY_WINDOW = 3;
@@ -314,7 +318,7 @@ export function ActivityFeed({
                   <span className="pi-tool-meta">{questionnaireMeta}</span>
                   <ToolRouteIndicator
                     status={tr.isError ? "error" : "done"}
-                    onInspect={onInspectTool ? () => onInspectTool(tu.id) : undefined}
+                    onInspect={toolInspectionHandler(tu.id, onInspectTool)}
                   />
                 </>
               }
@@ -370,7 +374,7 @@ export function ActivityFeed({
                 <span className="pi-tool-meta">{tr.isError ? "error" : resultMeta}</span>
                 <ToolRouteIndicator
                   status={tr.isError ? "error" : "done"}
-                  onInspect={onInspectTool ? () => onInspectTool(tu.id) : undefined}
+                  onInspect={toolInspectionHandler(tu.id, onInspectTool)}
                 />
               </>
             }
