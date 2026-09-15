@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AboutDialog } from "../components/AboutDialog";
 import { installClipboardMock, readAppCssWithImports, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
@@ -206,8 +206,8 @@ function renderAboutDialog(setupStore?: (store: ReturnType<typeof createTestStor
   );
   setupStore?.(store);
   const onClose = vi.fn();
-  renderWithProviders(<AboutDialog onClose={onClose} />, { store });
-  return { onClose };
+  const { unmount } = renderWithProviders(<AboutDialog onClose={onClose} />, { store });
+  return { onClose, store, unmount };
 }
 
 beforeEach(() => {
@@ -442,8 +442,23 @@ describe("AboutDialog", () => {
     );
   });
 
+  it("requires a visible explicit confirmation even when the Tauri confirm polyfill is async", async () => {
+    const confirmSpy = vi
+      .spyOn(window, "confirm")
+      .mockImplementation(() => Promise.resolve(false) as unknown as boolean);
+    renderAboutDialog();
+    await screen.findByText("0.1.0");
+    fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
+    await screen.findByRole("alertdialog", { name: "Restart to free WebContent memory?" });
+    expect(mockRestartApp).not.toHaveBeenCalled();
+    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel restart" }));
+    expect(mockRestartApp).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
   it("restarts Pivan to reclaim WebContent memory when state is safe and confirmed", async () => {
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     mockGetMemorySnapshot.mockResolvedValue({
       ...MEMORY_SNAPSHOT,
       webContentFootprint: { count: 1, totalKb: 2_500_000, largestKb: 2_500_000 },
@@ -453,13 +468,12 @@ describe("AboutDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
 
-    await waitFor(() => expect(mockRestartApp).toHaveBeenCalled());
-    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("Safe to restart Pivan"));
-    confirmSpy.mockRestore();
+    expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
+    await waitFor(() => expect(mockRestartApp).toHaveBeenCalledOnce());
   });
 
-  it("cleans up stale Pi children and resnapshots before confirming reclaim", async () => {
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+  it("cleans up stale Pi children only after confirmation and resnapshots before restart", async () => {
     mockGetMemorySnapshot
       .mockResolvedValueOnce({
         ...MEMORY_SNAPSHOT,
@@ -497,10 +511,10 @@ describe("AboutDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
 
-    await waitFor(() => expect(mockRestartApp).toHaveBeenCalled());
+    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
+    await waitFor(() => expect(mockRestartApp).toHaveBeenCalledOnce());
     expect(mockCleanupStalePiRpcChildren).toHaveBeenCalledWith([777]);
-    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("Safe to restart Pivan"));
-    confirmSpy.mockRestore();
   });
 
   it("blocks WebContent memory reclaim without stale cleanup while displayed Pi tabs exist", async () => {
@@ -516,11 +530,81 @@ describe("AboutDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
 
+    fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
     await waitFor(() => expect(screen.getByText(/1 displayed Pi tab/)).toBeTruthy());
     expect(screen.getByText(/1 live Pi child process/)).toBeTruthy();
     expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
     expect(mockRestartApp).not.toHaveBeenCalled();
   });
+
+  it.each(["Cancel restart", "Close", "Escape", "backdrop"])(
+    "does not restart after %s dismisses confirmation",
+    async (action) => {
+      renderAboutDialog();
+      await screen.findByText("0.1.0");
+      fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
+      if (action === "Escape") fireEvent.keyDown(window, { key: "Escape" });
+      else if (action === "backdrop") fireEvent.click(screen.getByRole("presentation"));
+      else fireEvent.click(screen.getByRole("button", { name: action }));
+      expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
+      expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
+      expect(mockRestartApp).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["close", "unmount", "new session"])(
+    "cancels a pending handoff on %s and reads current safety state",
+    async (change) => {
+      let resolve!: (snapshot: typeof MEMORY_SNAPSHOT) => void;
+      mockGetMemorySnapshot.mockReturnValue(
+        new Promise((done) => {
+          resolve = done;
+        }),
+      );
+      const { store, unmount } = renderAboutDialog();
+      await screen.findByText("0.1.0");
+      fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
+      const confirm = screen.getByRole("button", { name: "Restart Pivan" });
+      fireEvent.click(confirm);
+      fireEvent.click(confirm);
+      expect(mockGetMemorySnapshot).toHaveBeenCalledOnce();
+      if (change === "new session")
+        act(() => {
+          store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s7" }));
+        });
+      else if (change === "unmount") unmount();
+      else fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      await act(async () => {
+        resolve(MEMORY_SNAPSHOT);
+      });
+      expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
+      expect(mockRestartApp).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["snapshot", "cleanup", "restart"])(
+    "reports %s failure without silently closing",
+    async (stage) => {
+      if (stage === "snapshot")
+        mockGetMemorySnapshot.mockRejectedValue(new Error("snapshot unavailable"));
+      if (stage === "cleanup") {
+        mockGetMemorySnapshot.mockResolvedValue({
+          ...MEMORY_SNAPSHOT,
+          directPiChildren: { count: 1 },
+          processes: { ...MEMORY_SNAPSHOT.processes, directPiChildren: [{ pid: 777 }] },
+        });
+        mockCleanupStalePiRpcChildren.mockRejectedValue(new Error("cleanup unavailable"));
+      }
+      if (stage === "restart") mockRestartApp.mockRejectedValue(new Error("relaunch unavailable"));
+      const { onClose } = renderAboutDialog();
+      await screen.findByText("0.1.0");
+      fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
+      fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
+      await screen.findByText(/Memory reclaim failed: .*unavailable/);
+      expect(onClose).not.toHaveBeenCalled();
+      if (stage !== "restart") expect(mockRestartApp).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps the existing close actions in a sticky footer", () => {
     renderAboutDialog();
