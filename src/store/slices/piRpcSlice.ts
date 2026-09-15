@@ -102,6 +102,9 @@ export type PiRpcActivityEntry =
       toolUseId: string;
       toolName?: string;
       content: string;
+      // Only present during proven empty partials; bounded last meaningful Session preview.
+      // Empty string means no output body yet. Diagnostics always read content.
+      sessionContent?: string;
       ts: number;
       startedAt?: number;
     }
@@ -438,9 +441,10 @@ export const piRpcSlice = createSlice({
         toolUseId: string;
         content: string;
         toolName?: string;
+        emptyPartial?: boolean;
       }>,
     ) {
-      const { sessionId: sid, toolUseId, content, toolName } = action.payload;
+      const { sessionId: sid, toolUseId, content, toolName, emptyPartial } = action.payload;
       const session = state.sessions[sid];
       if (!session || !session.isRunning) return;
       const previewContent =
@@ -456,6 +460,11 @@ export const piRpcSlice = createSlice({
         }
       }
       if (existing) {
+        if (emptyPartial) {
+          existing.sessionContent = existing.sessionContent ?? existing.content;
+        } else {
+          delete existing.sessionContent;
+        }
         existing.content = previewContent;
         existing.toolName = toolName ?? existing.toolName;
         existing.ts = Date.now();
@@ -466,6 +475,7 @@ export const piRpcSlice = createSlice({
           toolUseId,
           ...(toolName ? { toolName } : {}),
           content: previewContent,
+          ...(emptyPartial ? { sessionContent: "" } : {}),
           ts: startedAt,
           startedAt,
         });

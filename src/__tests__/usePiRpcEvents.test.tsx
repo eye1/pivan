@@ -1,6 +1,11 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, fireEvent, render, renderHook } from "@testing-library/react";
+import { configureStore } from "@reduxjs/toolkit";
+import { ActivityFeed } from "../components/ActivityFeed";
+import { ActivityEntry } from "../components/PiActivityEntry";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
+  piRpcSlice,
+  sessionConnecting,
   sessionConnected,
   sessionDisconnected,
   sessionError,
@@ -628,6 +633,123 @@ describe("usePiRpcEvents", () => {
     );
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
   });
+
+  it("keeps repeated empty RPC envelopes quiet in Session while preserving diagnostics and output arrival", async () => {
+    const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+    store.dispatch(sessionConnecting("sid-1"));
+    renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
+    );
+    await flush();
+    const inspect = vi.fn();
+    const feed = () => (
+      <ActivityFeed
+        activityLog={store.getState().piRpc.sessions["sid-1"].activityLog}
+        isRunning
+        onInspectTool={inspect}
+      />
+    );
+    const { container, rerender } = render(feed());
+    const update = (partialResult: unknown) => {
+      act(() => {
+        handlers.toolOutputUpdate?.({
+          sessionId: "sid-1",
+          toolUseId: "tool-empty",
+          name: "custom_tool",
+          partialResult,
+        });
+      });
+      rerender(feed());
+    };
+    for (let i = 0; i < 3; i++) {
+      update({ content: [] });
+      expect(container.querySelector(".pi-tool-body")).toBeNull();
+      expect(container.querySelector(".pi-entry-pre")).toBeNull();
+      expect(container.textContent).toContain("custom_tool output");
+    }
+    const entry = store
+      .getState()
+      .piRpc.sessions["sid-1"].activityLog.find((item) => item.type === "tool-output-streaming")!;
+    expect(entry).toMatchObject({ content: '{\n  "content": []\n}' });
+    const diagnostic = render(<ActivityEntry entry={entry} isStreaming />);
+    expect(diagnostic.container.querySelector(".pi-entry-pre")?.textContent).toContain(
+      '"content": []',
+    );
+    diagnostic.unmount();
+    fireEvent.click(container.querySelector("button")!);
+    expect(inspect).toHaveBeenCalledWith("tool-empty");
+    update({ content: [{ type: "text", text: "meaningful output" }] });
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe("meaningful output");
+    update({ content: [] });
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe("meaningful output");
+    update("next output");
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe("next output");
+    act(() =>
+      handlers.toolResult?.({
+        sessionId: "sid-1",
+        toolUseId: "tool-empty",
+        content: '{"content":[]}',
+        isError: false,
+      }),
+    );
+    rerender(feed());
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe('{"content":[]}');
+    expect(
+      store
+        .getState()
+        .piRpc.sessions["sid-1"].activityLog.some((item) => item.type === "tool-output-streaming"),
+    ).toBe(false);
+  });
+
+  it.each([
+    ["empty envelope", { content: [] }, true],
+    ["null", null, true],
+    ["undefined", undefined, true],
+    ["empty string", "", true],
+    ["literal JSON", '{"content":[]}', false],
+    ["text-block JSON", { content: [{ type: "text", text: '{"content":[]}' }] }, false],
+    ["whitespace", " \n ", false],
+    ["image", { content: [{ type: "image", data: "image-bytes", mimeType: "image/png" }] }, false],
+    ["empty text block", { content: [{ type: "text", text: "" }] }, false],
+    ["error", { content: [], error: "failed" }, false],
+    ["details", { content: [], details: { progress: 1 } }, false],
+    ["unknown field", { content: [], custom: false }, false],
+    ["unknown object", {}, false],
+    ["array", [], false],
+  ])(
+    "classifies %s from original RPC provenance without changing diagnostic serialization",
+    async (_label, partialResult, empty) => {
+      const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+      store.dispatch(sessionConnecting("sid-1"));
+      renderHook(() =>
+        usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
+      );
+      await flush();
+      act(() =>
+        handlers.toolOutputUpdate?.({
+          sessionId: "sid-1",
+          toolUseId: "tool-1",
+          name: "bash",
+          partialResult,
+        }),
+      );
+      const activityLog = store.getState().piRpc.sessions["sid-1"].activityLog;
+      const entry = activityLog.find((item) => item.type === "tool-output-streaming")!;
+      const { container } = render(<ActivityFeed activityLog={activityLog} isRunning />);
+      expect(container.querySelector(".pi-tool-body") === null).toBe(empty);
+      if (entry.type !== "tool-output-streaming") throw new Error("Missing streaming entry");
+      if (!empty) expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(entry.content);
+      if (partialResult === null || partialResult === undefined) expect(entry.content).toBe("");
+      if (typeof partialResult === "string") expect(entry.content).toBe(partialResult);
+      if (
+        typeof partialResult === "object" &&
+        partialResult !== null &&
+        !String(_label).startsWith("text-block")
+      ) {
+        expect(entry.content).toBe(JSON.stringify(partialResult, null, 2));
+      }
+    },
+  );
 
   it("checks quiet running sessions and reconciles a missed settlement from get_state", async () => {
     vi.useFakeTimers();
