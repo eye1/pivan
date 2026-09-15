@@ -380,21 +380,13 @@ export const ActivityEntry = React.memo(function ActivityEntry({
 
     case "tool-output-streaming":
       return (
-        <details open={!collapsed} className="pi-entry-collapsible pi-tool-entry">
-          <summary className="pi-entry-summary pi-tool-summary pi-tool-summary-has-route">
-            <span className="pi-tool-icon">↳</span>
-            <strong>{entry.toolName ? `${entry.toolName} output` : "Tool output"}</strong>
-            {isRunning && <LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
-            <ToolRouteIndicator status="streaming" onInspect={onInspect} />
-          </summary>
-          <div className="pi-entry-body pi-tool-body">
-            <PiToolOutput
-              content={entry.content}
-              toolName={entry.toolName}
-              sessionPreview={sessionOutputPreview}
-            />
-          </div>
-        </details>
+        <StreamingToolOutputEntry
+          entry={entry}
+          collapsed={collapsed}
+          isRunning={isRunning}
+          onInspect={onInspect}
+          sessionOutputPreview={sessionOutputPreview}
+        />
       );
 
     case "status":
@@ -492,6 +484,42 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       return null;
   }
 });
+
+function StreamingToolOutputEntry({
+  entry,
+  collapsed,
+  isRunning,
+  onInspect,
+  sessionOutputPreview,
+}: {
+  entry: Extract<PiRpcActivityEntry, { type: "tool-output-streaming" }>;
+  collapsed?: boolean;
+  isRunning?: boolean;
+  onInspect?: () => void;
+  sessionOutputPreview: boolean;
+}) {
+  const content = sessionOutputPreview ? (entry.sessionContent ?? entry.content) : entry.content;
+  const hideEmptyBody = sessionOutputPreview && entry.sessionContent === "";
+  return (
+    <details open={!collapsed} className="pi-entry-collapsible pi-tool-entry">
+      <summary className="pi-entry-summary pi-tool-summary pi-tool-summary-has-route">
+        <span className="pi-tool-icon">↳</span>
+        <strong>{entry.toolName ? `${entry.toolName} output` : "Tool output"}</strong>
+        {isRunning && <LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
+        <ToolRouteIndicator status="streaming" onInspect={onInspect} />
+      </summary>
+      {!hideEmptyBody && (
+        <div className="pi-entry-body pi-tool-body">
+          <PiToolOutput
+            content={content}
+            toolName={entry.toolName}
+            sessionPreview={sessionOutputPreview}
+          />
+        </div>
+      )}
+    </details>
+  );
+}
 
 // ── Live elapsed timer for pending tool calls ──
 // Derives elapsed wall-clock time from the activity-owned pending start.

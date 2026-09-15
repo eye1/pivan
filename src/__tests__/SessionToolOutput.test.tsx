@@ -47,6 +47,37 @@ function toggle(details: HTMLDetailsElement, open: boolean) {
 }
 
 describe("Session tool output", () => {
+  it("does not infer empty provenance from historical strings or suppress completed empty results", () => {
+    const entry = { ...streaming(1), content: '{"content":[]}' };
+    const { container, rerender } = render(<ActivityFeed activityLog={[entry]} isRunning />);
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe('{"content":[]}');
+    for (const isError of [false, true]) {
+      rerender(
+        <ActivityFeed
+          activityLog={[{ ...result("custom_tool", 0, isError), content: "" }]}
+          isRunning={false}
+        />,
+      );
+      expect(container.querySelector(".pi-entry-body")).not.toBeNull();
+      expect(container.querySelector(".pi-entry-pre")).not.toBeNull();
+    }
+  });
+
+  it("keeps retained meaningful streaming output capped in Session but not in diagnostics", () => {
+    const entry: PiRpcActivityEntry = {
+      type: "tool-output-streaming",
+      toolUseId: "tool-1",
+      toolName: "bash",
+      content: '{"content":[]}',
+      sessionContent: output(25),
+      ts: 1,
+    };
+    const { container, rerender } = render(<ActivityFeed activityLog={[entry]} isRunning />);
+    expectCapped(container);
+    rerender(<ActivityEntry entry={entry} isStreaming />);
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe('{"content":[]}');
+  });
+
   it.each(["bash", "custom_search"])(
     "caps paired %s success and error without mutating results",
     (name) => {

@@ -116,6 +116,14 @@ interface PiRpcEventRouterState {
   setCompactionActive: (active: boolean) => void;
 }
 
+// Classify before serialization: literal JSON and meaningful extra fields are not empty.
+function isEmptyToolPartial(value: unknown): boolean {
+  if (value == null || value === "") return true;
+  if (typeof value !== "object" || Array.isArray(value)) return false;
+  const content = (value as { content?: unknown }).content;
+  return Object.keys(value).length === 1 && Array.isArray(content) && content.length === 0;
+}
+
 function stringifyToolPartial(value: unknown): string {
   if (value == null) return "";
   if (typeof value === "string") return value;
@@ -398,6 +406,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
           toolUseId: payload.toolUseId,
           toolName: payload.name,
           content: stringifyToolPartial(payload.partialResult),
+          ...(isEmptyToolPartial(payload.partialResult) ? { emptyPartial: true } : {}),
         }),
       );
     },
