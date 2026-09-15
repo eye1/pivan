@@ -436,6 +436,16 @@
   text-transform: uppercase;
 }
 
+.pi-tool-route-inspect {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.pi-tool-route-inspect:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
 .pi-tool-route-dot {
   width: 6px;
   height: 6px;

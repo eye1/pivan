@@ -35,6 +35,7 @@ import { buildActivityFeedRenderPlan } from "../lib/piRpcActivityFeedPlan";
 
 interface ActivityFeedProps {
   activityLog: PiRpcActivityEntry[];
+  onInspectTool?: (toolId: string) => void;
   isRunning: boolean;
   hideThinking?: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
@@ -152,6 +153,7 @@ function QuestionnaireProtocolDetails({
 
 export function ActivityFeed({
   activityLog,
+  onInspectTool,
   isRunning,
   hideThinking,
   onOpenMarkdownLink,
@@ -310,7 +312,10 @@ export function ActivityFeed({
                   <span className="pi-tool-icon">❔</span>
                   <strong>{questionnaireLabel}</strong>
                   <span className="pi-tool-meta">{questionnaireMeta}</span>
-                  <ToolRouteIndicator status={tr.isError ? "error" : "done"} />
+                  <ToolRouteIndicator
+                    status={tr.isError ? "error" : "done"}
+                    onInspect={onInspectTool ? () => onInspectTool(tu.id) : undefined}
+                  />
                 </>
               }
             >
@@ -363,7 +368,10 @@ export function ActivityFeed({
                   </span>
                 )}
                 <span className="pi-tool-meta">{tr.isError ? "error" : resultMeta}</span>
-                <ToolRouteIndicator status={tr.isError ? "error" : "done"} />
+                <ToolRouteIndicator
+                  status={tr.isError ? "error" : "done"}
+                  onInspect={onInspectTool ? () => onInspectTool(tu.id) : undefined}
+                />
               </>
             }
           >
@@ -522,6 +530,7 @@ export function ActivityFeed({
         key={i}
         entry={entry}
         sessionOutputPreview
+        onInspectTool={onInspectTool}
         isStreaming={isStreaming}
         collapsed={collapse}
         isPendingTool={isPendingTool}

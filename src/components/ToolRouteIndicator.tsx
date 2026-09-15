@@ -62,9 +62,11 @@ function buildToolRouteIndicatorModel(
 export function ToolRouteIndicator({
   status,
   startedAt,
+  onInspect,
 }: {
   status: ToolRouteStatus;
   startedAt?: number;
+  onInspect?: () => void;
 }) {
   const shouldTrackElapsed = status === "running" && typeof startedAt === "number";
   const [now, setNow] = React.useState(() => Date.now());
@@ -84,14 +86,33 @@ export function ToolRouteIndicator({
       : status;
   const model = buildToolRouteIndicatorModel(derivedStatus, elapsedSeconds);
 
-  return (
+  const content = (
+    <>
+      <span className="pi-tool-route-dot" aria-hidden="true" />
+      <span className="pi-tool-route-text">{model.status}</span>
+    </>
+  );
+  return onInspect ? (
+    <button
+      type="button"
+      className={`pi-tool-route-slot ${model.className} pi-tool-route-inspect`}
+      aria-label={`${model.label}. Inspect tool call in AI Trace`}
+      title={`${model.title} Inspect this tool call in AI Trace.`}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onInspect();
+      }}
+    >
+      {content}
+    </button>
+  ) : (
     <span
       className={`pi-tool-route-slot ${model.className}`}
       aria-label={model.label}
       title={model.title}
     >
-      <span className="pi-tool-route-dot" aria-hidden="true" />
-      <span className="pi-tool-route-text">{model.status}</span>
+      {content}
     </span>
   );
 }

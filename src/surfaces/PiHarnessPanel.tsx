@@ -48,7 +48,8 @@ import { deriveSessionElapsed } from "../lib/piSessionStatus";
 import { restoreHydrateRefsFromDurableActivity } from "../lib/piRpcActivityLog";
 import { derivePromptHistoryEntriesFromActivityLog } from "../lib/piPromptHistory";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
-import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
+import { cockpitAiToolInspected, workspaceErrorSet } from "../store/slices/uiPrefsSlice";
+import { selectLivePiRpcSessionId } from "../store/selectors/harnessSelectors";
 import { loadSelectedResumeSessionState } from "../store/thunks/piResumeSessionThunks";
 import { openFile } from "../store/thunks/tabsThunks";
 
@@ -122,6 +123,17 @@ export function PiHarnessPanel({
   isActive = true,
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
+  const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
+  const inspectionSessionPath = useAppSelector(
+    (state) => state.piRpc.sessions[sessionId]?.activeSessionPath ?? null,
+  );
+  const handleInspectTool = useCallback(
+    (toolId: string) => {
+      if (!isActive || livePiRpcSessionId !== sessionId) return;
+      dispatch(cockpitAiToolInspected({ sessionId, sessionPath: inspectionSessionPath, toolId }));
+    },
+    [dispatch, isActive, livePiRpcSessionId, sessionId, inspectionSessionPath],
+  );
   const [localInputText, setLocalInputText] = useState("");
   const inputText = draftText ?? localInputText;
   const onDraftTextChangeRef = useRef(onDraftTextChange);
@@ -716,6 +728,7 @@ export function PiHarnessPanel({
             </div>
           )}
           <ActivityFeed
+            onInspectTool={handleInspectTool}
             activityLog={activityLog}
             isRunning={isRunning}
             hideThinking={settingsData?.hideThinking as boolean | undefined}

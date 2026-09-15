@@ -26,6 +26,12 @@ const DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES: CockpitAiActivityEnabledCategories
   tool: false,
 };
 
+export interface CockpitAiSelection {
+  sessionId: string;
+  sessionPath: string | null;
+  itemId: string;
+}
+
 export interface Notification {
   id: string;
   type: "info" | "warning" | "error";
@@ -50,6 +56,8 @@ export interface UiPrefsState {
   recentsPickerVisible: boolean;
   /** T379 — user-owned Latest AI category filters; session-scoped, not persisted. */
   cockpitAiActivityEnabledCategories: CockpitAiActivityEnabledCategories;
+  /** Exact inspection pin; null follows Latest. One bounded, nonpersisted UI intent. */
+  cockpitAiSelection: CockpitAiSelection | null;
   /** T084/T377 — notifications; `autoDismissMs` makes low-severity notices transient. */
   notifications: Notification[];
   workspaceError: string | null;
@@ -100,6 +108,7 @@ const initialState: UiPrefsState = {
   cockpitVisible: false, // not persisted — cockpit opens only through explicit user action
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES, // not persisted — reset on app restart
+  cockpitAiSelection: null,
   notifications: [],
   workspaceError: null,
   defaultKanbanQaSmokeGate: loadPref<boolean>("kanban-default-qa-smoke-gate", false),
@@ -180,6 +189,22 @@ export const uiPrefsSlice = createSlice({
     recentsPickerHidden(state) {
       state.recentsPickerVisible = false;
     },
+    cockpitAiToolInspected(
+      state,
+      action: PayloadAction<{ sessionId: string; sessionPath: string | null; toolId: string }>,
+    ) {
+      if (!action.payload.sessionId || !action.payload.toolId) return;
+      state.cockpitAiSelection = {
+        sessionId: action.payload.sessionId,
+        sessionPath: action.payload.sessionPath,
+        itemId: `tool:${action.payload.toolId}`,
+      };
+      state.cockpitAiActivityEnabledCategories.tool = true;
+      state.activeCockpitRailPanel = "ai";
+    },
+    cockpitAiSelectionChanged(state, action: PayloadAction<CockpitAiSelection | null>) {
+      state.cockpitAiSelection = action.payload;
+    },
     /** T379 — user toggles Latest AI category filters; keep at least one category enabled. */
     cockpitAiActivityCategoryEnabledSet(
       state,
@@ -191,6 +216,7 @@ export const uiPrefsSlice = createSlice({
       };
       if (!next.assistant && !next.thinking && !next.tool) return;
       state.cockpitAiActivityEnabledCategories = next;
+      state.cockpitAiSelection = null;
     },
     /** T084/T377 — push a notification; persistent unless it carries `autoDismissMs`. */
     notificationPush(state, action: PayloadAction<Notification>) {
@@ -243,6 +269,8 @@ export const {
   recentsPickerShown: userRecentsPickerShown,
   recentsPickerHidden: userRecentsPickerHidden,
   cockpitAiActivityCategoryEnabledSet,
+  cockpitAiToolInspected,
+  cockpitAiSelectionChanged,
   notificationPush,
   notificationDismiss,
   workspaceErrorSet,

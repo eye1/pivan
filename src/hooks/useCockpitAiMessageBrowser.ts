@@ -1,4 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { cockpitAiSelectionChanged } from "../store/slices/uiPrefsSlice";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import type { AiSessionContext } from "../lib/aiSessionContext";
 import {
@@ -8,20 +10,25 @@ import {
 } from "../lib/aiActivityBrowser";
 
 export function useCockpitAiMessageBrowser({
-  aiSessionContext: _aiSessionContext,
+  sessionId,
   piRpcActivityLog,
   isLivePiRpcRunning,
   enabledCategories,
   onEnabledCategoryChange,
 }: {
   aiSessionContext: AiSessionContext;
+  sessionId: string | null;
   piRpcActivityLog: PiRpcActivityEntry[];
   isLivePiRpcRunning: boolean;
   enabledCategories: Record<AiActivityCategory, boolean>;
   onEnabledCategoryChange: (category: AiActivityCategory, enabled: boolean) => void;
 }) {
-  const [isAiPinnedToLatest, setIsAiPinnedToLatest] = useState(true);
-  const [selectedAiItemId, setSelectedAiItemId] = useState<string | null>(null);
+  const dispatch = useAppDispatch();
+  const selection = useAppSelector((state) => state.uiPrefs.cockpitAiSelection);
+  const sessionPath = useAppSelector((state) =>
+    sessionId ? (state.piRpc.sessions[sessionId]?.activeSessionPath ?? null) : null,
+  );
+  const isAiPinnedToLatest = !selection;
 
   const aiActivityBrowser = useMemo(
     () => deriveAiActivityBrowser(piRpcActivityLog),
@@ -45,9 +52,9 @@ export function useCockpitAiMessageBrowser({
 
   const selectedAiMessage = isAiPinnedToLatest
     ? latestAiMessage
-    : ((selectedAiItemId
-        ? (browsableAiMessages.find((message) => message.id === selectedAiItemId) ?? null)
-        : null) ?? latestAiMessage);
+    : selection.sessionId === sessionId && selection.sessionPath === sessionPath
+      ? (browsableAiMessages.find((message) => message.id === selection.itemId) ?? null)
+      : null;
   const selectedAiMessageIndex = selectedAiMessage
     ? browsableAiMessages.findIndex((message) => message.id === selectedAiMessage.id)
     : -1;
@@ -66,27 +73,29 @@ export function useCockpitAiMessageBrowser({
         direction === "older" ? selectedAiMessageIndex + 1 : selectedAiMessageIndex - 1;
       const nextMessage = browsableAiMessages[nextIndex];
       if (!nextMessage) return;
-      if (nextIndex === 0) {
-        setIsAiPinnedToLatest(true);
-        setSelectedAiItemId(null);
-        return;
-      }
-      setIsAiPinnedToLatest(false);
-      setSelectedAiItemId(nextMessage.id);
+      dispatch(
+        cockpitAiSelectionChanged(
+          nextIndex === 0 || !sessionId ? null : { sessionId, sessionPath, itemId: nextMessage.id },
+        ),
+      );
     },
-    [browsableAiMessages, selectedAiMessage, selectedAiMessageIndex],
+    [
+      browsableAiMessages,
+      selectedAiMessage,
+      selectedAiMessageIndex,
+      dispatch,
+      sessionId,
+      sessionPath,
+    ],
   );
 
   const pinLatestAiMessage = useCallback(() => {
-    setIsAiPinnedToLatest(true);
-    setSelectedAiItemId(null);
-  }, []);
+    dispatch(cockpitAiSelectionChanged(null));
+  }, [dispatch]);
 
   const setAiActivityCategoryEnabled = useCallback(
     (category: AiActivityCategory, enabled: boolean) => {
       onEnabledCategoryChange(category, enabled);
-      setIsAiPinnedToLatest(true);
-      setSelectedAiItemId(null);
     },
     [onEnabledCategoryChange],
   );

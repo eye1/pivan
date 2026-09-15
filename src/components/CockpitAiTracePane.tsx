@@ -103,30 +103,33 @@ export function CockpitAiTracePane({
       <div className="task-cockpit-tool-call-body task-cockpit-ai-tool-call-browser">
         <div className="task-cockpit-tool-call-section">
           <strong>Input</strong>
-          {item.inputEntry ? (
-            <ActivityEntry
-              entry={item.inputEntry}
-              isStreaming={false}
-              collapsed={false}
-              defaultExpandedToolContent={true}
-              isPendingTool={item.status === "running"}
-              isRunning={isLivePiRpcRunning}
-              onHydrateCompactEntry={onHydrateCompactEntry}
-            />
-          ) : item.streamingEntry ? (
-            <ActivityEntry
-              entry={item.streamingEntry}
-              isStreaming={true}
-              collapsed={false}
-              defaultExpandedToolContent={true}
-              isRunning={isLivePiRpcRunning}
-            />
-          ) : (
-            <>
-              <pre className="pi-entry-pre">{item.inputPreview}</pre>
-              {renderCompactHydrationAction(item.inputCompactEntry)}
-            </>
-          )}
+          <div className="task-cockpit-tool-call-input-scroll">
+            {item.inputEntry ? (
+              <ActivityEntry
+                entry={item.inputEntry}
+                isStreaming={false}
+                collapsed={false}
+                defaultExpandedToolContent={true}
+                isPendingTool={item.status === "running"}
+                isRunning={isLivePiRpcRunning}
+                onHydrateCompactEntry={onHydrateCompactEntry}
+              />
+            ) : item.streamingEntry ? (
+              <ActivityEntry
+                entry={item.streamingEntry}
+                autoFollowToolContent={false}
+                isStreaming={true}
+                collapsed={false}
+                defaultExpandedToolContent={true}
+                isRunning={isLivePiRpcRunning}
+              />
+            ) : (
+              <>
+                <pre className="pi-entry-pre">{item.inputPreview}</pre>
+                {renderCompactHydrationAction(item.inputCompactEntry)}
+              </>
+            )}
+          </div>
         </div>
         <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
           <strong>Result</strong>
@@ -148,6 +151,13 @@ export function CockpitAiTracePane({
                 <pre className="pi-entry-pre">{item.resultPreview}</pre>
                 {renderCompactHydrationAction(item.resultCompactEntry)}
               </>
+            ) : item.outputStreamingEntry ? (
+              <ActivityEntry
+                entry={item.outputStreamingEntry}
+                isStreaming={true}
+                collapsed={false}
+                isRunning={isLivePiRpcRunning}
+              />
             ) : (
               <span>Waiting for Pi RPC result…</span>
             )}
@@ -192,7 +202,11 @@ export function CockpitAiTracePane({
         ) : null}
       </div>
       {selectedAiMessage ? (
-        <div className="task-cockpit-ai-message-card task-cockpit-ai-message-card-full">
+        <div
+          key={selectedAiMessage.id}
+          data-ai-item-id={selectedAiMessage.id}
+          className="task-cockpit-ai-message-card task-cockpit-ai-message-card-full"
+        >
           <div className="task-cockpit-ai-message-body">
             {selectedIsMessage ? (
               <div className="task-cockpit-ai-message-markdown task-cockpit-ai-message-markdown-full">
@@ -279,10 +293,22 @@ export function CockpitAiTracePane({
       ) : (
         <>
           <div className="cockpit-read-files-empty">
-            No activity captured for the currently enabled categories.
+            {isAiPinnedToLatest
+              ? "No activity captured for the currently enabled categories."
+              : "Selected activity is unavailable in this session. Choose Latest to resume following."}
           </div>
           <div className="task-cockpit-ai-message-actions task-cockpit-ai-message-empty-actions">
             {renderAiActivityCategoryControls()}
+            {!isAiPinnedToLatest && (
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                onClick={pinLatestAiMessage}
+                aria-label="Show latest AI message"
+              >
+                Latest
+              </button>
+            )}
           </div>
         </>
       )}

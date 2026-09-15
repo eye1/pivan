@@ -32,6 +32,7 @@ export interface AiActivityToolCallItem {
   inputEntry?: Extract<PiRpcActivityEntry, { type: "tool-use" }>;
   resultEntry?: Extract<PiRpcActivityEntry, { type: "tool-result" }>;
   streamingEntry?: Extract<PiRpcActivityEntry, { type: "tool-call-streaming" }>;
+  outputStreamingEntry?: Extract<PiRpcActivityEntry, { type: "tool-output-streaming" }>;
   inputCompactEntry?: Extract<PiRpcActivityEntry, { type: "compact" }>;
   resultCompactEntry?: Extract<PiRpcActivityEntry, { type: "compact" }>;
 }
@@ -57,6 +58,7 @@ interface ToolAccumulator {
   inputEntry?: ToolUseEntry;
   resultEntry?: ToolResultEntry;
   streamingEntry?: StreamingToolEntry;
+  outputStreamingEntry?: Extract<PiRpcActivityEntry, { type: "tool-output-streaming" }>;
   inputCompactEntry?: CompactEntry;
   resultCompactEntry?: CompactEntry;
 }
@@ -213,6 +215,14 @@ function toolItemsFromLog(activityLog: PiRpcActivityEntry[]): AiActivityToolCall
       continue;
     }
 
+    if (entry.type === "tool-output-streaming") {
+      const tool = ensureTool(tools, entry.toolUseId);
+      tool.name = entry.toolName ?? tool.name;
+      tool.ts = tool.ts || entry.ts;
+      tool.outputStreamingEntry = entry;
+      continue;
+    }
+
     if (entry.type === "tool-result") {
       const tool = ensureTool(tools, entry.toolUseId);
       tool.name = entry.toolName ?? tool.name;
@@ -274,6 +284,7 @@ function toolItemsFromLog(activityLog: PiRpcActivityEntry[]): AiActivityToolCall
         inputEntry: tool.inputEntry,
         resultEntry: tool.resultEntry,
         streamingEntry: tool.streamingEntry,
+        outputStreamingEntry: tool.outputStreamingEntry,
         inputCompactEntry: tool.inputCompactEntry,
         resultCompactEntry: tool.resultCompactEntry,
       };

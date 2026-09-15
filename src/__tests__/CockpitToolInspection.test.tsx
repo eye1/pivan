@@ -1,0 +1,257 @@
+import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { ActivityFeed } from "../components/ActivityFeed";
+import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
+import { ToolRouteIndicator, type ToolRouteStatus } from "../components/ToolRouteIndicator";
+import { useCockpitAiMessageBrowser } from "../hooks/useCockpitAiMessageBrowser";
+import { deriveAiSessionContext } from "../lib/aiSessionContext";
+import { deriveAiActivityBrowser } from "../lib/aiActivityBrowser";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import {
+  cockpitAiActivityCategoryEnabledSet,
+  cockpitAiToolInspected,
+} from "../store/slices/uiPrefsSlice";
+import {
+  sessionConnecting,
+  sessionPathUpdated,
+  type PiRpcActivityEntry,
+} from "../store/slices/piRpcSlice";
+import { createTestStore } from "./factories";
+import { renderWithProviders } from "./test-utils";
+
+const useEntry = (id: string, ts = 1): PiRpcActivityEntry => ({
+  type: "tool-use",
+  id,
+  name: "bash",
+  input: { command: "same command" },
+  ts,
+});
+const resultEntry = (id: string, ts = 2): PiRpcActivityEntry => ({
+  type: "tool-result",
+  toolUseId: id,
+  toolName: "bash",
+  content: `result ${id}`,
+  isError: false,
+  ts,
+});
+
+function Browser({ log, sessionId = "s1" }: { log: PiRpcActivityEntry[]; sessionId?: string }) {
+  const dispatch = useAppDispatch();
+  const enabledCategories = useAppSelector(
+    (state) => state.uiPrefs.cockpitAiActivityEnabledCategories,
+  );
+  const browser = useCockpitAiMessageBrowser({
+    sessionId,
+    aiSessionContext: deriveAiSessionContext(log),
+    piRpcActivityLog: log,
+    isLivePiRpcRunning: true,
+    enabledCategories,
+    onEnabledCategoryChange: (category, enabled) =>
+      dispatch(cockpitAiActivityCategoryEnabledSet({ category, enabled })),
+  });
+  return (
+    <CockpitAiTracePane
+      {...browser}
+      isLivePiRpcRunning
+      piRpcActivityLog={log}
+      onHydrateCompactEntry={() => {}}
+      onOpenMarkdownLink={() => {}}
+    />
+  );
+}
+
+function inspect(store: ReturnType<typeof createTestStore>, toolId: string) {
+  act(() => {
+    store.dispatch(cockpitAiToolInspected({ sessionId: "s1", sessionPath: null, toolId }));
+  });
+}
+
+describe("Session tool inspection", () => {
+  it.each<ToolRouteStatus>(["streaming", "running", "done", "error", "stale"])(
+    "makes %s a native focusable button without disclosure activation",
+    (status) => {
+      const onInspect = vi.fn();
+      const onSummary = vi.fn();
+      renderWithProviders(
+        <details open>
+          <summary onClick={onSummary}>
+            Tool
+            <ToolRouteIndicator status={status} onInspect={onInspect} />
+          </summary>
+          Body
+        </details>,
+      );
+      const button = screen.getByRole("button", { name: /Inspect tool call in AI Trace/ });
+      expect(button).toHaveAttribute("type", "button");
+      button.focus();
+      expect(button).toHaveFocus();
+      // Native buttons provide Enter/Space activation; no custom key handler can double-dispatch.
+      for (const key of ["Enter", " "]) {
+        fireEvent.keyDown(button, { key });
+        fireEvent.keyUp(button, { key });
+      }
+      expect(onInspect).not.toHaveBeenCalled();
+      fireEvent.click(button);
+      expect(onInspect).toHaveBeenCalledTimes(1);
+      expect(onSummary).not.toHaveBeenCalled();
+      expect(button.closest("details")).toHaveAttribute("open");
+    },
+  );
+
+  it("keeps indicator-only reuse noninteractive", () => {
+    renderWithProviders(<ToolRouteIndicator status="done" />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByLabelText("Tool route: completed successfully").tagName).toBe("SPAN");
+  });
+
+  it("forwards exact IDs through paired, fallback, pending, streaming, output and hydrated rows", () => {
+    const onInspectTool = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      useEntry("paired"),
+      resultEntry("paired"),
+      resultEntry("fallback", 3),
+      useEntry("pending", 4),
+      { type: "tool-call-streaming", id: "stream", name: "bash", partialArgs: "{}", ts: 5 },
+      {
+        type: "tool-output-streaming",
+        toolUseId: "output",
+        toolName: "bash",
+        content: "live",
+        ts: 6,
+      },
+      {
+        type: "compact",
+        id: "tool-result:hydrated",
+        toolUseId: "hydrated",
+        originalType: "tool-result",
+        title: "Result",
+        hydratedEntry: resultEntry("hydrated", 7),
+        ts: 7,
+      },
+    ];
+    renderWithProviders(<ActivityFeed activityLog={log} isRunning onInspectTool={onInspectTool} />);
+    const buttons = screen.getAllByRole("button", { name: /Inspect tool call in AI Trace/ });
+    expect(buttons).toHaveLength(6);
+    buttons.forEach((button) => fireEvent.click(button));
+    expect(onInspectTool.mock.calls.map(([id]) => id)).toEqual([
+      "paired",
+      "fallback",
+      "pending",
+      "stream",
+      "output",
+      "hydrated",
+    ]);
+  });
+
+  it("atomically enables only Tool Calls and pins newest through updates, remount and Latest", () => {
+    const store = createTestStore();
+    store.dispatch(cockpitAiActivityCategoryEnabledSet({ category: "thinking", enabled: true }));
+    const log = [useEntry("older"), resultEntry("older"), useEntry("newest", 3)];
+    const view = renderWithProviders(<Browser log={log} />, { store });
+    inspect(store, "newest");
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("ai");
+    expect(store.getState().uiPrefs.cockpitAiActivityEnabledCategories).toEqual({
+      assistant: true,
+      thinking: true,
+      tool: true,
+    });
+    expect(view.container.querySelector("[data-ai-item-id]")).toHaveAttribute(
+      "data-ai-item-id",
+      "tool:newest",
+    );
+    const scroller = screen.getByTestId("task-cockpit-tool-call-result-scroll");
+    scroller.scrollTop = 120;
+    const updated = [...log, resultEntry("newest", 4), useEntry("unrelated", 5)];
+    view.rerender(<Browser log={updated} />);
+    expect(screen.getByText("result newest")).toBeInTheDocument();
+    expect(screen.getByTestId("task-cockpit-tool-call-result-scroll")).toBe(scroller);
+    expect(scroller.scrollTop).toBe(120);
+    view.unmount();
+    const remount = renderWithProviders(<Browser log={updated} />, { store });
+    expect(remount.container.querySelector("[data-ai-item-id]")).toHaveAttribute(
+      "data-ai-item-id",
+      "tool:newest",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show latest AI message" }));
+    expect(remount.container.querySelector("[data-ai-item-id]")).toHaveAttribute(
+      "data-ai-item-id",
+      "tool:unrelated",
+    );
+    expect(store.getState().uiPrefs.cockpitAiSelection).toBeNull();
+  });
+
+  it("does not substitute missing, filtered or cross-session targets and recovers via Latest", () => {
+    const store = createTestStore();
+    const log = [useEntry("same"), resultEntry("same")];
+    const view = renderWithProviders(<Browser log={log} />, { store });
+    inspect(store, "absent");
+    expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+    inspect(store, "same");
+    view.rerender(<Browser log={log} sessionId="s2" />);
+    expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+    view.rerender(<Browser log={log} />);
+    act(() => {
+      store.dispatch(sessionConnecting("s1"));
+      store.dispatch(sessionPathUpdated({ sessionId: "s1", sessionPath: "/new-session.jsonl" }));
+    });
+    expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show latest AI message" }));
+    expect(screen.getByText("result same")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Tool Calls/ }));
+    expect(store.getState().uiPrefs.cockpitAiSelection).toBeNull();
+  });
+
+  it("preserves one identity across argument stream, execution, live output, error and compaction", () => {
+    const store = createTestStore();
+    const stream: PiRpcActivityEntry = {
+      type: "tool-call-streaming",
+      id: "call",
+      name: "bash",
+      partialArgs: "{}",
+      ts: 1,
+    };
+    const output: PiRpcActivityEntry = {
+      type: "tool-output-streaming",
+      toolUseId: "call",
+      toolName: "bash",
+      content: "partial output",
+      ts: 2,
+    };
+    const error: PiRpcActivityEntry = {
+      ...resultEntry("call"),
+      type: "tool-result",
+      toolUseId: "call",
+      content: "failed",
+      isError: true,
+      ts: 3,
+    };
+    const compact: PiRpcActivityEntry = {
+      type: "compact",
+      id: "tool-result:call",
+      originalType: "tool-result",
+      title: "Result: bash",
+      isError: true,
+      ts: 3,
+    };
+    const view = renderWithProviders(<Browser log={[stream]} />, { store });
+    inspect(store, "call");
+    for (const log of [
+      [stream],
+      [useEntry("call"), output],
+      [useEntry("call"), error],
+      [compact],
+      [{ ...compact, hydratedEntry: error }],
+    ]) {
+      view.rerender(<Browser log={log} />);
+      expect(view.container.querySelector("[data-ai-item-id]")).toHaveAttribute(
+        "data-ai-item-id",
+        "tool:call",
+      );
+    }
+    expect(screen.getByText("failed")).toBeInTheDocument();
+    expect(deriveAiActivityBrowser([output]).toolCalls[0].id).toBe("tool:call");
+    expect(
+      deriveAiActivityBrowser([useEntry("one"), useEntry("two")]).toolCalls.map((item) => item.id),
+    ).toEqual(["tool:one", "tool:two"]);
+  });
+});
