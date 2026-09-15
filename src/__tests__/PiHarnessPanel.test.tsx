@@ -232,6 +232,39 @@ function renderPanel(opts: RenderOptions = {}) {
   return result;
 }
 
+describe("tool badge navigation intent", () => {
+  it.each([true, false])(
+    "only active live Session forwards its exact tool identity (active=%s)",
+    (isActive) => {
+      const store = createPanelStore({
+        activityLog: [
+          {
+            type: "tool-result",
+            toolUseId: "exact-result-only",
+            toolName: "bash",
+            content: "done",
+            isError: false,
+            ts: 1,
+          },
+        ],
+      });
+      store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s1" }));
+      store.dispatch(userLiveSessionChanged(7));
+      renderWithProviders(<PiHarnessPanel sessionId="s1" isActive={isActive} />, { store });
+      if (isActive) {
+        const calls = vi.mocked(ActivityFeed).mock.calls;
+        act(() => calls[calls.length - 1][0].onInspectTool?.("exact-result-only"));
+      } else {
+        expect(screen.queryByTestId("activity-feed")).toBeNull();
+      }
+      expect(store.getState().uiPrefs.cockpitAiSelection).toEqual(
+        isActive ? { sessionId: "s1", sessionPath: null, itemId: "tool:exact-result-only" } : null,
+      );
+      expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe(isActive ? "ai" : "session");
+    },
+  );
+});
+
 // ---------------------------------------------------------------------------
 // Smoke — PiHarnessPanel renders without crash
 // ---------------------------------------------------------------------------

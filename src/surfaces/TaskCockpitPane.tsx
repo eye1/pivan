@@ -267,6 +267,7 @@ export function TaskCockpitPane() {
     browseAiMessage,
     pinLatestAiMessage,
   } = useCockpitAiMessageBrowser({
+    sessionId: livePiRpcSessionId,
     aiSessionContext,
     piRpcActivityLog,
     isLivePiRpcRunning,

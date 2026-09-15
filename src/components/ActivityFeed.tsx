@@ -35,6 +35,7 @@ import { buildActivityFeedRenderPlan } from "../lib/piRpcActivityFeedPlan";
 
 interface ActivityFeedProps {
   activityLog: PiRpcActivityEntry[];
+  onInspectTool?: (toolId: string) => void;
   isRunning: boolean;
   hideThinking?: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
@@ -46,6 +47,10 @@ interface ActivityFeedProps {
   questionnaireDrafts?: QuestionnaireDraftsByInstance;
   onQuestionnaireDraftChange?: (instanceKey: string, draft: QuestionnaireDraft) => void;
   onClearQuestionnaireDraft?: (instanceKey: string) => void;
+}
+
+function toolInspectionHandler(toolId: string, onInspectTool?: (toolId: string) => void) {
+  return onInspectTool ? () => onInspectTool(toolId) : undefined;
 }
 
 const COMPLETED_MARKDOWN_RENDER_WINDOW = 12;
@@ -152,6 +157,7 @@ function QuestionnaireProtocolDetails({
 
 export function ActivityFeed({
   activityLog,
+  onInspectTool,
   isRunning,
   hideThinking,
   onOpenMarkdownLink,
@@ -310,7 +316,10 @@ export function ActivityFeed({
                   <span className="pi-tool-icon">❔</span>
                   <strong>{questionnaireLabel}</strong>
                   <span className="pi-tool-meta">{questionnaireMeta}</span>
-                  <ToolRouteIndicator status={tr.isError ? "error" : "done"} />
+                  <ToolRouteIndicator
+                    status={tr.isError ? "error" : "done"}
+                    onInspect={toolInspectionHandler(tu.id, onInspectTool)}
+                  />
                 </>
               }
             >
@@ -363,7 +372,10 @@ export function ActivityFeed({
                   </span>
                 )}
                 <span className="pi-tool-meta">{tr.isError ? "error" : resultMeta}</span>
-                <ToolRouteIndicator status={tr.isError ? "error" : "done"} />
+                <ToolRouteIndicator
+                  status={tr.isError ? "error" : "done"}
+                  onInspect={toolInspectionHandler(tu.id, onInspectTool)}
+                />
               </>
             }
           >
@@ -522,6 +534,7 @@ export function ActivityFeed({
         key={i}
         entry={entry}
         sessionOutputPreview
+        onInspectTool={onInspectTool}
         isStreaming={isStreaming}
         collapsed={collapse}
         isPendingTool={isPendingTool}

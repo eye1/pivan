@@ -32,6 +32,8 @@ export interface EntryProps {
   collapsed?: boolean;
   defaultExpandedToolContent?: boolean;
   sessionOutputPreview?: boolean;
+  onInspectTool?: (toolId: string) => void;
+  autoFollowToolContent?: boolean;
   isPendingTool?: boolean;
   isRunning?: boolean;
   renderMarkdown?: boolean;
@@ -50,6 +52,8 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   collapsed,
   defaultExpandedToolContent = false,
   sessionOutputPreview = false,
+  onInspectTool,
+  autoFollowToolContent = true,
   isPendingTool,
   isRunning,
   renderMarkdown = true,
@@ -59,6 +63,13 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   onReleaseCompactEntry,
   canHydrateCompactEntry,
 }: EntryProps) {
+  const toolId =
+    entry.type === "tool-use" || entry.type === "tool-call-streaming"
+      ? entry.id
+      : entry.type === "tool-result" || entry.type === "tool-output-streaming"
+        ? entry.toolUseId
+        : null;
+  const onInspect = onInspectTool && toolId ? () => onInspectTool(toolId) : undefined;
   switch (entry.type) {
     case "text":
       if (isStreaming) {
@@ -178,7 +189,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                       {entry.name === "write" ? "writing" : "editing"}…
                     </span>
                     <LiveTimer startedAt={entry.startedAt ?? entry.ts} />
-                    <ToolRouteIndicator status="running" startedAt={entry.startedAt ?? entry.ts} />
+                    <ToolRouteIndicator
+                      status="running"
+                      startedAt={entry.startedAt ?? entry.ts}
+                      onInspect={onInspect}
+                    />
                   </>
                 ) : null}
               </>
@@ -212,7 +227,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             {isPendingTool && isRunning ? (
               <>
                 <LiveTimer startedAt={entry.startedAt ?? entry.ts} />
-                <ToolRouteIndicator status="running" startedAt={entry.startedAt ?? entry.ts} />
+                <ToolRouteIndicator
+                  status="running"
+                  startedAt={entry.startedAt ?? entry.ts}
+                  onInspect={onInspect}
+                />
               </>
             ) : null}
           </summary>
@@ -257,7 +276,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                 <span className="pi-tool-detail pi-tool-detail-path">{entry.filePath}</span>
               )}
               <span className="pi-tool-meta">{entry.isError ? "error" : resultMeta}</span>
-              <ToolRouteIndicator status={entry.isError ? "error" : "done"} />
+              <ToolRouteIndicator status={entry.isError ? "error" : "done"} onInspect={onInspect} />
             </>
           }
         >
@@ -352,6 +371,8 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         <StreamingToolCallCard
           name={entry.name}
           partialArgs={entry.partialArgs}
+          onInspect={onInspect}
+          autoFollow={autoFollowToolContent}
           isRunning={isRunning}
           liveTimer={<LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
         />
@@ -364,7 +385,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             <span className="pi-tool-icon">↳</span>
             <strong>{entry.toolName ? `${entry.toolName} output` : "Tool output"}</strong>
             {isRunning && <LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
-            <ToolRouteIndicator status="streaming" />
+            <ToolRouteIndicator status="streaming" onInspect={onInspect} />
           </summary>
           <div className="pi-entry-body pi-tool-body">
             <PiToolOutput
@@ -430,6 +451,8 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                   collapsed={false}
                   defaultExpandedToolContent={defaultExpandedToolContent}
                   sessionOutputPreview={sessionOutputPreview}
+                  onInspectTool={onInspectTool}
+                  autoFollowToolContent={autoFollowToolContent}
                   isPendingTool={false}
                   isRunning={isRunning}
                   renderMarkdown={renderMarkdown}

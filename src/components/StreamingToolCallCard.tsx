@@ -9,6 +9,8 @@ interface StreamingToolCallCardProps {
   partialArgs: string;
   isRunning?: boolean;
   liveTimer: React.ReactNode;
+  onInspect?: () => void;
+  autoFollow?: boolean;
 }
 
 function compactPreview(text: string): string {
@@ -21,6 +23,8 @@ export function StreamingToolCallCard({
   partialArgs,
   isRunning,
   liveTimer,
+  onInspect,
+  autoFollow = true,
 }: StreamingToolCallCardProps) {
   const summary = parseStreamingToolArgs(name, partialArgs);
   const displayName = name || (summary.kind === "fallback" ? "tool" : summary.kind);
@@ -40,7 +44,7 @@ export function StreamingToolCallCard({
         {path && <span className="pi-tool-detail pi-tool-detail-path">{path}</span>}
         <span className="pi-tool-meta">{metaLabel}</span>
         {isRunning ? liveTimer : null}
-        <ToolRouteIndicator status="streaming" />
+        <ToolRouteIndicator status="streaming" onInspect={onInspect} />
       </summary>
       <div className="pi-entry-body pi-tool-body">
         {summary.kind === "bash" ? (
@@ -51,7 +55,7 @@ export function StreamingToolCallCard({
               content={summary.content}
               filePath={path}
               maxChars={8_000}
-              autoFollow={isRunning}
+              autoFollow={autoFollow && isRunning}
             />
           ) : (
             <div className="pi-entry pi-entry-status">

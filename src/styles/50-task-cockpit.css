@@ -1040,6 +1040,13 @@ button.task-inline-link {
   overflow: auto;
 }
 
+.task-cockpit-tool-call-input-scroll .pi-code-preview,
+.task-cockpit-tool-call-input-scroll .pi-entry-pre,
+.task-cockpit-tool-call-input-scroll .pi-static-diff {
+  max-height: none;
+  overflow: visible;
+}
+
 .task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result {
   flex: 1 1 auto;
   min-height: 0;
