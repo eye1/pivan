@@ -595,6 +595,7 @@ export type CockpitDiffSelection = {
 // render branches.
 
 type BaseTab = {
+  sourceCheckout?: string;
   id: string;
   path: string;
   name: string;

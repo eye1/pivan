@@ -27,6 +27,7 @@ import { groupSidebarEpics } from "../lib/sidebarTaskGroups";
 import { EmptyState } from "../sharedComponents";
 import { FileSearchResults } from "../components/FileSearchResults";
 import { ProjectTreePanel } from "../components/ProjectTreePanel";
+import { SourcesTreePanel } from "../components/SourcesTreePanel";
 import { EpicTaskGroup } from "../components/EpicTaskGroup";
 import { DiffRepoGroup } from "../components/DiffRepoGroup";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
@@ -58,6 +59,7 @@ export function Sidebar({
   fileSearchInputRef: RefObject<HTMLInputElement | null>;
 }) {
   const dispatch = useAppDispatch();
+  const [workspaceTreeOpen, setWorkspaceTreeOpen] = useState(true);
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
@@ -322,7 +324,7 @@ export function Sidebar({
                           className="sidebar-search-input"
                           value={fileSearchQuery}
                           onChange={(event) => setFileSearchQuery(event.target.value)}
-                          placeholder="Search filenames"
+                          placeholder="Search workspace filenames"
                           aria-label="Search filenames"
                           autoCorrect="off"
                           autoComplete="off"
@@ -377,21 +379,33 @@ export function Sidebar({
                     fileContextMenuHandlers={fileContextMenuHandlers!}
                   />
                 ) : (
-                  <ProjectTreePanel
-                    treeRef={projectTreeRef}
-                    data={projectTreeData}
-                    rootPath={workspaceRoot!}
-                    expandedPaths={expandedPaths}
-                    loadingDirectories={loadingDirectories}
-                    onToggleDirectory={handleToggleProjectDirectory}
-                    onOpenFile={handleOpenProjectFile}
-                    onOpenWithSystemApp={handleOpenWithSystemApp}
-                    onCreateDirectory={handleCreateDirectory}
-                    onCreateMarkdownFile={handleCreateMarkdownFile}
-                    onCreateTextFile={handleCreateTextFile}
-                    onDeleteEntry={handleDeleteEntry}
-                    projectSelectedPath={treeSelection}
-                  />
+                  <>
+                    <button
+                      className="tree-button"
+                      aria-expanded={workspaceTreeOpen}
+                      onClick={() => setWorkspaceTreeOpen((open) => !open)}
+                    >
+                      📁 Workspace
+                    </button>
+                    {workspaceTreeOpen && (
+                      <ProjectTreePanel
+                        treeRef={projectTreeRef}
+                        data={projectTreeData}
+                        rootPath={workspaceRoot!}
+                        expandedPaths={expandedPaths}
+                        loadingDirectories={loadingDirectories}
+                        onToggleDirectory={handleToggleProjectDirectory}
+                        onOpenFile={handleOpenProjectFile}
+                        onOpenWithSystemApp={handleOpenWithSystemApp}
+                        onCreateDirectory={handleCreateDirectory}
+                        onCreateMarkdownFile={handleCreateMarkdownFile}
+                        onCreateTextFile={handleCreateTextFile}
+                        onDeleteEntry={handleDeleteEntry}
+                        projectSelectedPath={treeSelection}
+                      />
+                    )}
+                    <SourcesTreePanel />
+                  </>
                 )}
               </section>
             ) : (

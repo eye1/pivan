@@ -899,7 +899,7 @@ fn should_skip_search_directory(name: &str) -> bool {
     )
 }
 
-fn infer_asset_mime_type(path: &Path) -> &'static str {
+pub(crate) fn infer_asset_mime_type(path: &Path) -> &'static str {
     match path
         .extension()
         .and_then(|value| value.to_str())
@@ -2079,7 +2079,7 @@ fn read_task_lock(lock_path: &Path) -> Option<LockInfo> {
     serde_json::from_str::<LockInfo>(&content).ok()
 }
 
-fn validate_new_entry_name(name: &str) -> Result<&str, String> {
+pub(crate) fn validate_new_entry_name(name: &str) -> Result<&str, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         return Err("Name cannot be empty".to_string());

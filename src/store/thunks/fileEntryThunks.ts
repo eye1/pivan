@@ -1,4 +1,7 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import { createSourceEntry, deleteSourceEntry } from "../../services/sourceBrowser";
+import { loadSourceDirectory } from "./sourceBrowserThunks";
+import { sourceBrowserSlice } from "../slices/sourceBrowserSlice";
 import type { RootState } from "../store";
 import {
   createWorkspaceDirectory,
@@ -23,14 +26,14 @@ import { selectOpenTabs } from "../selectors/tabsSelectors";
  * Tree selection after creation is dispatched to Redux (projectSelectedPathSet)
  * — the ProjectTreePanel useEffect syncs it to react-arborist.
  */
-export const createEntry = createAsyncThunk<void, void>(
+export const createEntry = createAsyncThunk<void, void, { state: RootState }>(
   "modal/createEntry",
   async (_unused, { dispatch, getState }) => {
     const state = getState() as RootState;
     const request = state.modal.createEntryRequest;
     if (!request) return;
 
-    const { parentPath, kind, value } = request;
+    const { parentPath, kind, value, sourceCheckout } = request;
     const trimmedValue = value.trim();
     if (!trimmedValue) {
       dispatch(
@@ -42,7 +45,23 @@ export const createEntry = createAsyncThunk<void, void>(
     }
 
     try {
-      if (kind === "directory") {
+      if (sourceCheckout) {
+        const name = kind === "directory" ? trimmedValue : normalizeNewFileName(trimmedValue, kind);
+        if (!name) throw new Error("Please enter a file name.");
+        const createdPath = await createSourceEntry(
+          sourceCheckout,
+          parentPath,
+          name,
+          kind === "directory",
+        );
+        await dispatch(loadSourceDirectory({ path: parentPath, checkout: sourceCheckout }));
+        dispatch(sourceBrowserSlice.actions.expansionChanged({ path: parentPath, open: true }));
+        dispatch(sourceBrowserSlice.actions.selectionChanged(createdPath));
+        if (kind !== "directory")
+          await dispatch(
+            openFile({ path: createdPath, source: "project", sourceCheckout }),
+          ).unwrap();
+      } else if (kind === "directory") {
         const createdPath = await createWorkspaceDirectory(parentPath, trimmedValue);
         await dispatch(ensureDirectoryLoaded({ path: parentPath, forceRefresh: true })).unwrap();
         const current = state.workspace.expandedPaths;
@@ -87,17 +106,23 @@ export const createEntry = createAsyncThunk<void, void>(
  * Reads the delete request from `state.modal.deleteEntryRequest`.
  * No non-serializable arguments required — everything comes from Redux state.
  */
-export const deleteEntry = createAsyncThunk<void, void>(
+export const deleteEntry = createAsyncThunk<void, void, { state: RootState }>(
   "modal/deleteEntry",
   async (_, { dispatch, getState }) => {
     const state = getState() as RootState;
     const request = state.modal.deleteEntryRequest;
     if (!request) return;
 
-    const { parentPath, targetPath, kind } = request;
+    const { parentPath, targetPath, kind, sourceCheckout } = request;
     try {
-      await deleteWorkspaceEntry(targetPath);
-      await dispatch(ensureDirectoryLoaded({ path: parentPath, forceRefresh: true })).unwrap();
+      if (sourceCheckout) {
+        await deleteSourceEntry(sourceCheckout, targetPath);
+        dispatch(sourceBrowserSlice.actions.entryRemoved(targetPath));
+        await dispatch(loadSourceDirectory({ path: parentPath, checkout: sourceCheckout }));
+      } else {
+        await deleteWorkspaceEntry(targetPath);
+        await dispatch(ensureDirectoryLoaded({ path: parentPath, forceRefresh: true })).unwrap();
+      }
 
       const appTabs = selectOpenTabs(state);
       const tabsToClose = appTabs.filter(

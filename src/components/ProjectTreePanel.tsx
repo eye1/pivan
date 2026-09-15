@@ -27,6 +27,8 @@ type ProjectTreePanelProps = {
   onCreateTextFile: (parentPath: string) => void;
   onDeleteEntry: (parentPath: string, targetPath: string, kind: "file" | "directory") => void;
   projectSelectedPath: string | null;
+  protectedPaths?: string[];
+  contextMenuDisabledPaths?: string[];
 };
 
 function ProjectTreeNodeRow({
@@ -126,6 +128,8 @@ function ProjectTreePanelComponent({
   onCreateTextFile,
   onDeleteEntry,
   projectSelectedPath,
+  protectedPaths = [],
+  contextMenuDisabledPaths = [],
 }: ProjectTreePanelProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 280, height: 320 });
@@ -140,7 +144,11 @@ function ProjectTreePanelComponent({
     targetKind: "file" | "directory";
     canDelete?: boolean;
   }) {
-    openFileContextMenu(menu);
+    if (contextMenuDisabledPaths.includes(menu.targetPath)) return;
+    openFileContextMenu({
+      ...menu,
+      canDelete: menu.canDelete !== false && !protectedPaths.includes(menu.targetPath),
+    });
   }
 
   useEffect(() => {
