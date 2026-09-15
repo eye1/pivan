@@ -41,6 +41,34 @@ runtime healthy. After runtime recovery, subsequent task-associated Bash calls l
 metadata/aliases without a Pi restart solely for source setup. Missing task metadata or aliases
 still omit source facts; multiple repositories still omit ambiguous defaults.
 
+## Session Python defaults and project overrides
+
+New Pi sessions launched by the updated app put a session-owned, `python3`-only
+adapter ahead of ambient system/CLT Python. It forwards to the stable managed
+3.12.x entrypoint, validates it on every invocation, and is removed with the
+session context. No `python` or `pip` alias, global PATH/profile edit, package
+installation, or managed-bin-directory exposure is performed.
+
+Explicit project activation retains normal PATH precedence, including nested
+Bash calls and deactivation; an absolute project interpreter or command-specific
+PATH override remains available. Pivan-owned helpers instead select managed
+Python explicitly, so activating a project does not redirect harness, native
+Git/gh policy, launcher, bridge, or capture Python execution.
+
+Missing, non-executable, broken or unsupported managed Python fails with repair
+instructions rather than falling through to ambient Python, including runtime
+loss after startup. **Continue anyway** still allows non-Python work and explicit
+project Python; it does not make Python-dependent owned operations healthy.
+Repair/reinstall **Install Pivan.pkg**, then retry readiness. Existing running
+sessions are not retrofitted; packaged changes reach operators through a later
+authorized installer upgrade and newly launched sessions.
+
+Source dev/smoke helpers share preparation's interpreter contract:
+`PIVAN_HARNESS_PYTHON`, when supplied, must be an absolute executable Python
+3.12.x path (spaces supported). Without it, standalone contributors/CI use
+supported PATH Python >=3.9, without requiring the macOS installation. Bridge
+JSON failures propagate nonzero rather than reporting a successful empty request.
+
 ## Installer-managed pytest
 
 The unified installer and support prerequisite PKG share the same helper and

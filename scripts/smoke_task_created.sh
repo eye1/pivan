@@ -5,6 +5,7 @@
 set -euo pipefail
 ROOT="${1:?absolute disposable smoke root required}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+. "$REPO/scripts/python_runtime.sh"
 DRIVER="$REPO/tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py"
 bridge() {
   if "$REPO/scripts/dev_bridge.sh" "$@"; then return 0; fi
@@ -45,13 +46,13 @@ bridge click-selector '.pi-session-tab-button' 0
 bridge wait-for-text 'T0001 — smoke-created' 15000 '.task-cockpit-title'
 bridge click-selector '.task-cockpit-tab' 2
 bridge wait-for-text 'Finalized T0001 via receipt smoke' 15000
-python3 "$DRIVER" --verify "$ROOT"
+pivan_python "$DRIVER" --verify "$ROOT"
 # Replay the same retained receipt; no publication or task fact is synthesized.
 bridge click-selector '.task-cockpit-tab' 0
 bridge send-pi-input replay
 bridge assert-text 'T0001 — smoke-created' '.task-cockpit-title'
 # Close the originating actor, then use the real preselected Resume UI.
-SESSION_PATH="$(python3 "$DRIVER" --session-path "$ROOT" T0001)"
+SESSION_PATH="$(pivan_python "$DRIVER" --session-path "$ROOT" T0001)"
 bridge close-pi-session
 bridge click-selector '[aria-label="New Pi Session"]'
 bridge click-selector 'input[value="resume"]'
@@ -62,7 +63,7 @@ bridge click-selector '.new-pi-session-mode-dialog .primary-button'
 bridge wait-for-text 'T0001 — smoke-created' 15000 '.task-cockpit-title'
 bridge click-selector '.task-cockpit-tab' 2
 bridge wait-for-text 'Finalized T0001 via receipt smoke' 15000
-python3 "$DRIVER" --verify "$ROOT"
+pivan_python "$DRIVER" --verify "$ROOT"
 capture() {
   PIVAN_CAPTURE_BRIDGE_PORT="${PIVAN_DEV_BRIDGE_PORT:?}" "$REPO/scripts/capture_app_window.sh" "$ROOT/screenshots/resumed-assignment.png"
 }

@@ -62,28 +62,8 @@ need_command() {
 }
 
 info "Repo root: $ROOT_DIR"
-PYTHON=python3
-PYTHON_REQUIREMENT="python3 in PATH must be Python 3.9 or newer; select a supported contributor environment"
-if [ "${PIVAN_HARNESS_PYTHON+x}" = x ]; then
-  PYTHON=$PIVAN_HARNESS_PYTHON
-  PYTHON_REQUIREMENT="PIVAN_HARNESS_PYTHON must select usable Python 3.12.x; repair Install Pivan.pkg or correct the explicit executable path: $PYTHON"
-  case "$PYTHON" in
-    /*) ;;
-    *) fail "$PYTHON_REQUIREMENT (absolute executable path required)" ;;
-  esac
-  [ -f "$PYTHON" ] && [ -x "$PYTHON" ] || fail "$PYTHON_REQUIREMENT"
-else
-  command -v "$PYTHON" >/dev/null 2>&1 || fail "$PYTHON_REQUIREMENT"
-fi
-if ! PYTHON_VERSION=$("$PYTHON" -B -c 'import sys; print(".".join(map(str, sys.version_info[:3]))); sys.exit(sys.version_info < (3, 9))' 2>/dev/null); then
-  fail "$PYTHON_REQUIREMENT (reported version: ${PYTHON_VERSION:-unavailable})"
-fi
-if [ "${PIVAN_HARNESS_PYTHON+x}" = x ]; then
-  case "$PYTHON_VERSION" in
-    3.12.*) ;;
-    *) fail "$PYTHON_REQUIREMENT (reported version: $PYTHON_VERSION)" ;;
-  esac
-fi
+. "$ROOT_DIR/scripts/python_runtime.sh"
+pivan_select_python || exit $?
 info "Python: $PYTHON ($PYTHON_VERSION)"
 
 PRIMARY_REPO=${PIVAN_PRIMARY_REPO_PATH:-}

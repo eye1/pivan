@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-set -eu
+set -euo pipefail
+
+. "$(cd "$(dirname "$0")" && pwd -P)/python_runtime.sh"
 
 PORT=${PIVAN_DEV_BRIDGE_PORT:-${PIVAN_SMOKE_BRIDGE_PORT:-17654}}
 URL="http://127.0.0.1:${PORT}"
@@ -125,44 +127,44 @@ wait_health() {
 }
 
 json_type() {
-  python3 -c 'import json,sys; print(json.dumps({"type":sys.argv[1]}))' "$1"
+  pivan_python -c 'import json,sys; print(json.dumps({"type":sys.argv[1]}))' "$1"
 }
 
 json_capture_self() {
-  python3 -c 'import json,os,sys
+  pivan_python -c 'import json,os,sys
 payload={"type":"capture-self","out":os.path.abspath(sys.argv[1]),"responseTimeoutMs":30000}
 if len(sys.argv) > 2 and sys.argv[2]: payload["selector"] = sys.argv[2]
 print(json.dumps(payload))' "$1" "${2:-}"
 }
 
 json_with_path() {
-  python3 -c 'import json,sys; print(json.dumps({"type":sys.argv[1],"path":sys.argv[2]}))' "$1" "$2"
+  pivan_python -c 'import json,sys; print(json.dumps({"type":sys.argv[1],"path":sys.argv[2]}))' "$1" "$2"
 }
 
 json_selector() {
-  python3 -c 'import json,sys; print(json.dumps({"type":sys.argv[1],"selector":sys.argv[2],"index":int(sys.argv[3])}))' "$1" "$2" "$3"
+  pivan_python -c 'import json,sys; print(json.dumps({"type":sys.argv[1],"selector":sys.argv[2],"index":int(sys.argv[3])}))' "$1" "$2" "$3"
 }
 
 json_set_input_value() {
-  python3 -c 'import json,sys; print(json.dumps({"type":"set-input-value","selector":sys.argv[1],"value":sys.argv[2],"index":int(sys.argv[3])}))' "$1" "$2" "$3"
+  pivan_python -c 'import json,sys; print(json.dumps({"type":"set-input-value","selector":sys.argv[1],"value":sys.argv[2],"index":int(sys.argv[3])}))' "$1" "$2" "$3"
 }
 
 json_scroll_selector() {
-  python3 -c 'import json,sys; payload={"type":"scroll-selector","selector":sys.argv[1],"scrollTop":int(sys.argv[2]),"scrollLeft":int(sys.argv[3]),"index":int(sys.argv[4])}; print(json.dumps(payload))' "$1" "$2" "$3" "$4"
+  pivan_python -c 'import json,sys; payload={"type":"scroll-selector","selector":sys.argv[1],"scrollTop":int(sys.argv[2]),"scrollLeft":int(sys.argv[3]),"index":int(sys.argv[4])}; print(json.dumps(payload))' "$1" "$2" "$3" "$4"
 }
 
 json_wait_selector() {
-  python3 -c 'import json,sys; timeout=int(sys.argv[3]); print(json.dumps({"type":"wait-for-selector","selector":sys.argv[1],"timeoutMs":timeout,"responseTimeoutMs":timeout+1000,"index":int(sys.argv[2])}))' "$1" "$2" "$3"
+  pivan_python -c 'import json,sys; timeout=int(sys.argv[3]); print(json.dumps({"type":"wait-for-selector","selector":sys.argv[1],"timeoutMs":timeout,"responseTimeoutMs":timeout+1000,"index":int(sys.argv[2])}))' "$1" "$2" "$3"
 }
 
 json_text() {
-  python3 -c 'import json,sys; payload={"type":sys.argv[1],"text":sys.argv[2]};
+  pivan_python -c 'import json,sys; payload={"type":sys.argv[1],"text":sys.argv[2]};
 if len(sys.argv) > 3 and sys.argv[3]: payload["selector"] = sys.argv[3]
 print(json.dumps(payload))' "$1" "$2" "${3:-}"
 }
 
 json_wait_text() {
-  python3 -c 'import json,sys; timeout=int(sys.argv[2]); payload={"type":"wait-for-text","text":sys.argv[1],"timeoutMs":timeout,"responseTimeoutMs":timeout+1000};
+  pivan_python -c 'import json,sys; timeout=int(sys.argv[2]); payload={"type":"wait-for-text","text":sys.argv[1],"timeoutMs":timeout,"responseTimeoutMs":timeout+1000};
 if len(sys.argv) > 3 and sys.argv[3]: payload["selector"] = sys.argv[3]
 print(json.dumps(payload))' "$1" "$2" "${3:-}"
 }
@@ -181,14 +183,14 @@ case "${1:-}" in
     ;;
   memory-diagnostic-export)
     if [ $# -gt 2 ]; then usage >&2; exit 2; fi
-    python3 -c 'import json,sys; payload={"type":"memory-diagnostic-export","responseTimeoutMs":20000};
+    pivan_python -c 'import json,sys; payload={"type":"memory-diagnostic-export","responseTimeoutMs":20000};
 if len(sys.argv) > 1 and sys.argv[1]: payload["limit"] = int(sys.argv[1])
 print(json.dumps(payload))' "${2:-}" | while IFS= read -r json; do post_json "$json"; done
     ;;
   close-pi-session)
     if [ $# -gt 2 ]; then usage >&2; exit 2; fi
     if [ $# -eq 2 ]; then
-      python3 -c 'import json,sys; print(json.dumps({"type":"close-pi-session","sessionId":sys.argv[1]}))' "$2" | while IFS= read -r json; do post_json "$json"; done
+      pivan_python -c 'import json,sys; print(json.dumps({"type":"close-pi-session","sessionId":sys.argv[1]}))' "$2" | while IFS= read -r json; do post_json "$json"; done
     else
       json_type "$1" | while IFS= read -r json; do post_json "$json"; done
     fi
@@ -204,15 +206,15 @@ print(json.dumps(payload))' "${2:-}" | while IFS= read -r json; do post_json "$j
   send-pi-input)
     shift
     if [ $# -eq 0 ]; then usage >&2; exit 2; fi
-    python3 -c 'import json,sys; print(json.dumps({"type":"send-pi-input","text":" ".join(sys.argv[1:])}))' "$@" | while IFS= read -r json; do post_json "$json"; done
+    pivan_python -c 'import json,sys; print(json.dumps({"type":"send-pi-input","text":" ".join(sys.argv[1:])}))' "$@" | while IFS= read -r json; do post_json "$json"; done
     ;;
   dispatch)
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi
-    python3 -c 'import json,sys; print(json.dumps({"type":"dispatch","action":json.loads(sys.argv[1])}))' "$2" | while IFS= read -r json; do post_json "$json"; done
+    pivan_python -c 'import json,sys; print(json.dumps({"type":"dispatch","action":json.loads(sys.argv[1])}))' "$2" | while IFS= read -r json; do post_json "$json"; done
     ;;
   focus-selector|press-escape-selector)
     if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage >&2; exit 2; fi
-    json=$(python3 -c 'import json,re,sys
+    json=$(pivan_python -c 'import json,re,sys
 command,selector,index=sys.argv[1:]
 if not selector.strip():
     sys.exit(command + " requires a nonempty selector")

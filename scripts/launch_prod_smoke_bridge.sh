@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+. "./scripts/python_runtime.sh"
 
 APP_NAME="Pivan.app"
 HOST_HOME="$HOME"
@@ -70,7 +71,7 @@ smoke_home_for_run() {
 seed_workspace_selection() {
   smoke_home="$1"
   workspace_root="$2"
-  python3 - "$smoke_home" "$workspace_root" <<'PY'
+  pivan_python - "$smoke_home" "$workspace_root" <<'PY'
 import json
 import sys
 from pathlib import Path

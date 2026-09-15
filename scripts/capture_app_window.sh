@@ -14,6 +14,8 @@ URL="http://127.0.0.1:${PORT}/command"
 HEALTH_URL="http://127.0.0.1:${PORT}/health"
 
 cd "$ROOT_DIR"
+. "$ROOT_DIR/scripts/python_runtime.sh"
+pivan_select_python || exit $?
 
 health_payload=$(curl -fsS "$HEALTH_URL" 2>/dev/null || true)
 if [ -z "$health_payload" ]; then
@@ -23,7 +25,7 @@ if [ -z "$health_payload" ]; then
   exit 1
 fi
 
-capture_self_enabled=$(printf '%s' "$health_payload" | python3 -c 'import json,sys; print("yes" if json.load(sys.stdin).get("captureSelf") else "no")' 2>/dev/null || echo no)
+capture_self_enabled=$(printf '%s' "$health_payload" | "$PYTHON" -c 'import json,sys; print("yes" if json.load(sys.stdin).get("captureSelf") else "no")' 2>/dev/null || echo no)
 if [ "$capture_self_enabled" != "yes" ]; then
   echo "Pivan bridge on port $PORT is healthy but does not advertise capture-self support." >&2
   echo "health=$health_payload" >&2
@@ -31,17 +33,17 @@ if [ "$capture_self_enabled" != "yes" ]; then
   exit 1
 fi
 
-OUT_ABS=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$OUT")
+OUT_ABS=$("$PYTHON" -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$OUT")
 mkdir -p "$(dirname "$OUT_ABS")"
 
-PAYLOAD=$(python3 -c 'import json,sys
+PAYLOAD=$("$PYTHON" -c 'import json,sys
 payload={"type":"capture-self","out":sys.argv[1],"responseTimeoutMs":30000}
 if len(sys.argv) > 2 and sys.argv[2]: payload["selector"] = sys.argv[2]
 print(json.dumps(payload))
 ' "$OUT_ABS" "$SELECTOR")
 RESPONSE=$(curl -sS -X POST "$URL" -H 'Content-Type: application/json' --data-binary "$PAYLOAD")
 
-python3 -c 'import json,sys
+"$PYTHON" -c 'import json,sys
 payload=json.loads(sys.stdin.read())
 if not payload.get("ok"):
     print(json.dumps(payload, indent=2), file=sys.stderr)
@@ -60,4 +62,4 @@ print(json.dumps(result, indent=2), file=sys.stderr)
 ' <<EOF
 $RESPONSE
 EOF
-printf 'captureBridgeMode=%s\n' "$(printf '%s' "$health_payload" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("mode") or "unknown")' 2>/dev/null || echo unknown)" >&2
+printf 'captureBridgeMode=%s\n' "$(printf '%s' "$health_payload" | "$PYTHON" -c 'import json,sys; print(json.load(sys.stdin).get("mode") or "unknown")' 2>/dev/null || echo unknown)" >&2

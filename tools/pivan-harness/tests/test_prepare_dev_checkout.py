@@ -22,6 +22,7 @@ def checkout(tmp_path):
     repo = tmp_path / "checkout with spaces"
     (repo / "scripts").mkdir(parents=True)
     shutil.copy2(ROOT / "scripts/prepare_dev_checkout.sh", repo / "scripts")
+    shutil.copy2(ROOT / "scripts/python_runtime.sh", repo / "scripts")
     runtime = repo / "tools/pivan-harness/runtime"
     runtime.mkdir(parents=True)
     for name in ("repository_paths.py", "worktree_paths.py"):
