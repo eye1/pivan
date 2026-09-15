@@ -34,13 +34,27 @@ impl Selection {
     }
 }
 
-fn python() -> Result<String, String> {
-    let installed = "/Library/Pivan/python/bin/python3";
-    if std::path::Path::new(installed).is_file() {
-        return Ok(installed.to_string());
+fn python() -> Result<(String, bool), String> {
+    let installed = crate::harness_runtime::INSTALLED_HARNESS_PYTHON;
+    if cfg!(debug_assertions) {
+        if let Ok(selected) = std::env::var("PIVAN_HARNESS_PYTHON") {
+            return Ok((selected, true));
+        }
+        // Portable contributor/CI builds do not require the macOS installation.
+        if !std::path::Path::new(installed).is_file() {
+            return crate::exec_env::resolved_path("python3")
+                .map(|path| (path, false))
+                .ok_or_else(|| {
+                    "Git/gh policy requires Python; repair Install Pivan.pkg".to_string()
+                });
+        }
     }
-    crate::exec_env::resolved_path("python3")
-        .ok_or_else(|| "Git/gh policy requires Python; repair Install Pivan.pkg".to_string())
+    Ok((installed.to_string(), true))
+}
+
+fn python_command() -> Result<Command, String> {
+    let (interpreter, managed) = python()?;
+    Ok(crate::managed_python::owned_command(&interpreter, managed))
 }
 
 fn managed_root() -> PathBuf {
@@ -110,7 +124,7 @@ pub(crate) fn select(tool: &str) -> Result<Selection, String> {
             }
         }
     }
-    let output = Command::new(python()?)
+    let output = python_command()?
         .args(["-I", "-B", "-c", SOURCE, "select", tool, "--managed-root"])
         .arg(&root)
         .env("PATH", path)
@@ -143,7 +157,7 @@ pub(crate) fn select(tool: &str) -> Result<Selection, String> {
 /// About uses the same policy without caching or an unbounded outer process.
 pub(crate) fn select_for_diagnostics(tool: &str) -> Result<Selection, String> {
     let output = crate::diagnostic_probe::output(
-        Command::new(python()?)
+        python_command()?
             .args(["-I", "-B", "-c", SOURCE, "select", tool, "--managed-root"])
             .arg(managed_root())
             .env("PATH", crate::exec_env::startup_safe_augmented_path()),
@@ -156,7 +170,7 @@ fn adapters() -> Result<PathBuf, String> {
     type AdapterCache = HashMap<(PathBuf, String), tempfile::TempDir>;
     static ADAPTERS: OnceLock<Mutex<AdapterCache>> = OnceLock::new();
     let root = managed_root();
-    let interpreter = python()?;
+    let (interpreter, managed) = python()?;
     let key = (root.clone(), interpreter.clone());
     let mut cache = ADAPTERS
         .get_or_init(|| Mutex::new(HashMap::new()))
@@ -180,11 +194,11 @@ fn adapters() -> Result<PathBuf, String> {
         for tool in ["git", "gh"] {
             let wrapper = directory.path().join(tool);
             let content = format!(
-                    "#!/bin/sh\n# Pivan Git/gh adapter\nexec {} -I -B {} run {tool} --managed-root {} -- \"$@\"\n",
-                    quote(&interpreter),
-                    quote(&module.to_string_lossy()),
-                    quote(&root.to_string_lossy())
-                );
+                "#!/bin/sh\n# Pivan Git/gh adapter\nset -- -I -B {} run {tool} --managed-root {} -- \"$@\"\n{}",
+                quote(&module.to_string_lossy()),
+                quote(&root.to_string_lossy()),
+                crate::managed_python::owned_script(&interpreter, managed)
+            );
             fs::write(&wrapper, content).map_err(|error| error.to_string())?;
             #[cfg(unix)]
             {

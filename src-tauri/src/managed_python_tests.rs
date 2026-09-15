@@ -1,0 +1,212 @@
+// Keep the test-only boundary visible to the production-source guardrail scanner.
+#[cfg(test)]
+mod contracts {
+    use super::super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::{Command, Output};
+
+    struct Fixture {
+        root: PathBuf,
+        context: PathBuf,
+        runtime: PathBuf,
+        path: String,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let root = std::env::temp_dir().join(format!(
+                "pivan python {} {}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            fs::create_dir_all(root.join("ambient")).unwrap();
+            let runtime = root.join("managed python");
+            executable(
+                &runtime,
+                "if [ \"$1\" = -B ]; then echo 3.12.99; else printf 'managed:%s\\n' \"$*\"; fi\n",
+            );
+            executable(
+                &root.join("ambient/python3"),
+                "echo ambient-called >&2; exit 89\n",
+            );
+            executable(&root.join("ambient/node"), "echo original-node\n");
+            let context = root.join("session.sh");
+            materialize(&context, &runtime.to_string_lossy()).unwrap();
+            fs::write(&context, shell_context(&context)).unwrap();
+            let path = format!("{}:/usr/bin:/bin", root.join("ambient").display());
+            Self {
+                root,
+                context,
+                runtime,
+                path,
+            }
+        }
+
+        fn run(&self, script: &str) -> Output {
+            Command::new("/bin/bash")
+                .args(["-ec", script])
+                .env_remove("VIRTUAL_ENV")
+                .env("BASH_ENV", &self.context)
+                .env("PATH", &self.path)
+                .env("FIXTURE", &self.root)
+                .output()
+                .unwrap()
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.root).unwrap();
+        }
+    }
+
+    fn executable(path: &Path, body: &str) {
+        fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn passed(output: Output) -> String {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    #[test]
+    fn session_default_nested_shells_and_unrelated_tools() {
+        let f = Fixture::new();
+        let output = passed(f.run("python3 'space argument'; /bin/bash -ec 'python3 nested'; node; command python3 explicit-command; before=$PATH; . \"$BASH_ENV\"; test \"$before\" = \"$PATH\"; test ! -e \"${BASH_ENV%.sh}.python-bin/python\"; test ! -e \"${BASH_ENV%.sh}.python-bin/pip\""));
+        assert_eq!(
+            output,
+            "managed:space argument\nmanaged:nested\noriginal-node\nmanaged:explicit-command\n"
+        );
+        // The child process starts with a Python-only adapter, independently of Bash.
+        let output = Command::new("/bin/sh")
+            .args(["-c", "python3 child"])
+            .env("PATH", child_path(&f.context, &f.path))
+            .output()
+            .unwrap();
+        assert_eq!(passed(output), "managed:child\n");
+    }
+
+    #[test]
+    fn activation_deactivation_explicit_interpreter_and_owned_helper() {
+        let f = Fixture::new();
+        fs::create_dir_all(f.root.join("project env/bin")).unwrap();
+        executable(&f.root.join("project env/bin/python3"), "echo project\n");
+        let script = format!(
+            r#"
+old_path=$PATH
+export VIRTUAL_ENV="$FIXTURE/project env"
+export PATH="$VIRTUAL_ENV/bin:$PATH"
+python3
+export EXPECTED_PATH=$PATH
+/bin/bash -ec 'python3; test "$PATH" = "$EXPECTED_PATH"'
+"$VIRTUAL_ENV/bin/python3"
+{}
+PIVAN_HARNESS_PYTHON="$FIXTURE/managed python" pivan_python owned
+export PATH=$old_path
+unset VIRTUAL_ENV
+hash -r
+python3 deactivated
+/bin/bash -ec 'python3 nested-deactivated'
+"#,
+            SELECTOR
+        );
+        assert_eq!(passed(f.run(&script)), "project\nproject\nproject\nmanaged:owned\nmanaged:deactivated\nmanaged:nested-deactivated\n");
+    }
+
+    #[test]
+    fn failures_never_fall_back_and_non_python_and_project_recover() {
+        for failure in ["missing", "nonexecutable", "broken", "unsupported"] {
+            let f = Fixture::new();
+            // Prove the same session works before runtime loss, not just fresh startup.
+            assert_eq!(passed(f.run("python3 before")), "managed:before\n");
+            match failure {
+                "missing" => fs::remove_file(&f.runtime).unwrap(),
+                "nonexecutable" => {
+                    fs::set_permissions(&f.runtime, fs::Permissions::from_mode(0o644)).unwrap()
+                }
+                "broken" => executable(&f.runtime, "exit 37\n"),
+                _ => executable(&f.runtime, "echo 3.11.0\n"),
+            }
+            let output = f.run("python3 fail");
+            assert!(!output.status.success(), "{failure}");
+            let error = String::from_utf8(output.stderr).unwrap();
+            assert!(error.contains("Install Pivan.pkg"), "{failure}: {error}");
+            assert!(error.contains("/Library/Pivan/python/bin/python3"));
+            assert!(!error.contains("ambient-called"));
+            assert_eq!(
+                passed(f.run("printf 'continue anyway'; node >/dev/null")),
+                "continue anyway"
+            );
+            executable(&f.root.join("project-python"), "echo independent-project\n");
+            assert_eq!(
+                passed(f.run("\"$FIXTURE/project-python\"")),
+                "independent-project\n"
+            );
+            executable(
+                &f.runtime,
+                "if [ \"$1\" = -B ]; then echo 3.12.99; else echo repaired; fi\n",
+            );
+            assert_eq!(passed(f.run("python3")), "repaired\n");
+        }
+    }
+
+    #[test]
+    fn real_venv_activation_nested_bash_and_deactivation() {
+        let f = Fixture::new();
+        let python = std::env::var("PIVAN_HARNESS_PYTHON").unwrap_or_else(|_| "python3".into());
+        let project = f.root.join("real project env");
+        passed(
+            Command::new(python)
+                .args(["-m", "venv", "--without-pip"])
+                .arg(&project)
+                .env_remove("BASH_ENV")
+                .output()
+                .unwrap(),
+        );
+        let output = passed(f.run(r#"
+. "$FIXTURE/real project env/bin/activate"
+python3 -c 'import sys; assert sys.prefix.endswith("real project env"); print("project")'
+/bin/bash -ec 'python3 -c '\''import sys; assert sys.prefix.endswith("real project env"); print("nested project")'\'''
+deactivate
+python3 deactivated
+"#));
+        assert_eq!(output, "project\nnested project\nmanaged:deactivated\n");
+    }
+
+    #[test]
+    fn native_owned_command_ignores_project_and_reports_runtime_failure() {
+        let f = Fixture::new();
+        let output = owned_command(&f.runtime.to_string_lossy(), true)
+            .arg("native")
+            .env("PATH", &f.path)
+            .output()
+            .unwrap();
+        assert_eq!(passed(output), "managed:native\n");
+        fs::remove_file(&f.runtime).unwrap();
+        let output = owned_command(&f.runtime.to_string_lossy(), true)
+            .arg("native")
+            .env("PATH", &f.path)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Install Pivan.pkg"));
+    }
+
+    #[test]
+    fn cleanup_removes_only_owned_adapter() {
+        let f = Fixture::new();
+        assert!(adapter_dir(&f.context).join("python3").is_file());
+        cleanup(&f.context);
+        assert!(!adapter_dir(&f.context).exists());
+        assert!(f.context.is_file());
+        assert!(f.runtime.is_file());
+    }
+}

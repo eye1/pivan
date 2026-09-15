@@ -9,6 +9,7 @@ mod git_ops;
 mod harness_runtime;
 mod local_ci_history;
 mod managed_git_tools;
+mod managed_python;
 mod memory_ops;
 mod pi_auth_ops;
 mod pi_rpc_diff;

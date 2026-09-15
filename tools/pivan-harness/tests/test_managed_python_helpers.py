@@ -1,0 +1,124 @@
+"""Execute owned dev helper boundaries without network, app launches or host repair."""
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def executable(path, body):
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(0o755)
+    return path
+
+
+@pytest.fixture
+def fixture(tmp_path):
+    repo = tmp_path / "checkout with spaces"
+    (repo / "scripts").mkdir(parents=True)
+    for name in ("python_runtime.sh", "dev_bridge.sh", "capture_app_window.sh"):
+        shutil.copy2(ROOT / "scripts" / name, repo / "scripts" / name)
+    shutil.copy2(ROOT / "launch-dev.sh", repo)
+    runtime = repo / "tools/pivan-harness/runtime"
+    runtime.mkdir(parents=True)
+    for name in ("repository_paths.py", "worktree_paths.py"):
+        shutil.copy2(ROOT / "tools/pivan-harness/runtime" / name, runtime / name)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    selected = executable(tmp_path / "managed Python", f'''
+if [ "$1" = -B ]; then echo 3.12.99; exit 0; fi
+echo managed >> "$INVOCATIONS"
+exec {shlex.quote(sys.executable)} "$@"
+''')
+    executable(bin_dir / "python3", 'echo ambient >> "$INVOCATIONS"; exit 89\n')
+    executable(bin_dir / "npm", 'echo npm >> "$INVOCATIONS"; exit 47\n')
+    # Minimal HTTP transport double: preserve exact JSON and return a body.
+    executable(bin_dir / "curl", '''
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) shift; output=$1 ;;
+    --data-binary) shift; printf '%s' "$1" > "$PAYLOAD" ;;
+  esac
+  shift
+done
+printf '{"ok":true}' > "$output"
+printf 200
+''')
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("PIVAN_", "GIT_")) and k != "BASH_ENV"}
+    env.update(PATH=f"{bin_dir}:{env['PATH']}", PIVAN_HARNESS_PYTHON=str(selected),
+               PIVAN_WORKSPACE_ROOT=str(tmp_path), PIVAN_REPOSITORIES_ROOT=str(tmp_path / "repos"),
+               HOME=str(tmp_path), INVOCATIONS=str(tmp_path / "invocations"),
+               PAYLOAD=str(tmp_path / "payload"))
+    return repo, env, selected
+
+
+def run(fixture, script, *args):
+    repo, env, _ = fixture
+    return subprocess.run(["/bin/bash", str(repo / script), *args], env=env,
+                          text=True, capture_output=True, timeout=15)
+
+
+@pytest.mark.parametrize("args,expected", [
+    (("get-state",), {"type": "get-state"}),
+    (("dispatch", '{"type":"test/value","payload":"with spaces"}'),
+     {"type": "dispatch", "action": {"type": "test/value", "payload": "with spaces"}}),
+    (("set-input-value", "input", "a'b spaced", "2"),
+     {"type": "set-input-value", "selector": "input", "value": "a'b spaced", "index": 2}),
+])
+def test_bridge_managed_json_under_hostile_project_path(fixture, args, expected):
+    _, env, _ = fixture
+    env["VIRTUAL_ENV"] = str(Path(env["HOME"]) / "project env")
+    result = run(fixture, "scripts/dev_bridge.sh", *args)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(Path(env["PAYLOAD"]).read_text()) == expected
+    assert Path(env["INVOCATIONS"]).read_text() == "managed\n"
+
+
+def test_launcher_resolves_repo_with_selected_python_before_preparation(fixture):
+    result = run(fixture, "launch-dev.sh")
+    assert result.returncode == 47, result.stdout + result.stderr
+    assert Path(fixture[1]["INVOCATIONS"]).read_text() == "managed\nnpm\n"
+    assert "launching" not in result.stdout
+
+
+@pytest.mark.parametrize("kind", ["missing", "nonexecutable", "broken", "unsupported", "empty", "relative"])
+@pytest.mark.parametrize("script,args", [("launch-dev.sh", ()), ("scripts/dev_bridge.sh", ("get-state",)),
+                                         ("scripts/capture_app_window.sh", ())])
+def test_owned_helpers_fail_without_ambient_or_launch_side_effects(fixture, kind, script, args):
+    _, env, selected = fixture
+    if kind == "missing":
+        selected.unlink()
+    elif kind == "nonexecutable":
+        selected.chmod(0o644)
+    elif kind == "broken":
+        executable(selected, "exit 37\n")
+    elif kind == "unsupported":
+        executable(selected, "echo 3.11.0\n")
+    else:
+        env["PIVAN_HARNESS_PYTHON"] = "" if kind == "empty" else "python3"
+    result = run(fixture, script, *args)
+    assert result.returncode != 0
+    assert "Install Pivan.pkg" in result.stderr
+    assert not Path(env["INVOCATIONS"]).exists()
+    assert not Path(env["PAYLOAD"]).exists()
+
+
+def test_bridge_payload_failure_is_not_false_success(fixture):
+    result = run(fixture, "scripts/dev_bridge.sh", "dispatch", "not-json")
+    assert result.returncode != 0
+    assert not Path(fixture[1]["PAYLOAD"]).exists()
+
+
+def test_standalone_contributor_bridge(fixture):
+    _, env, _ = fixture
+    del env["PIVAN_HARNESS_PYTHON"]
+    executable(Path(env["HOME"]) / "bin/python3", f'exec {shlex.quote(sys.executable)} "$@"\n')
+    result = run(fixture, "scripts/dev_bridge.sh", "get-state")
+    assert result.returncode == 0, result.stderr

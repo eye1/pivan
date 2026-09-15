@@ -285,6 +285,7 @@ impl Drop for PiRpcSessionHandle {
     fn drop(&mut self) {
         if let Some(path) = &self.shell_context_path {
             let _ = fs::remove_file(path);
+            crate::managed_python::cleanup(path);
         }
     }
 }
@@ -1439,7 +1440,10 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     let mut command = Command::new(&pi_command.program);
     command
         .args(&full_args)
-        .env("PATH", pi_rpc_child_path()?)
+        .env(
+            "PATH",
+            crate::managed_python::child_path(&shell_context_path, &pi_rpc_child_path()?),
+        )
         .env("PIVAN_WORKSPACE_ROOT", &workspace_root)
         .env("PIVAN_REPOSITORIES_ROOT", &repositories_root)
         .env("PIVAN_WORKTREE_ROOT", &worktree_root)
@@ -1632,6 +1636,8 @@ fn write_pi_rpc_shell_context_file(
         context.as_ref(),
     );
     content.push_str(&crate::managed_git_tools::shell_context()?);
+    crate::managed_python::materialize(path, installed_harness_python())?;
+    content.push_str(&crate::managed_python::shell_context(path));
     fs::write(path, content).map_err(|error| {
         format!(
             "Failed to write Pi RPC shell context {}: {error}",
@@ -3857,6 +3863,59 @@ mod tests {
             let result = write_pi_rpc_shell_context_file(&output, root, root, root, &context);
             assert!(result.unwrap_err().contains("migration required"));
             assert!(!output.exists());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pi_rpc_written_context_defaults_python_for_task_and_no_task() {
+        use std::os::unix::fs::PermissionsExt;
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path();
+        let runtime = root.join("managed Python");
+        fs::write(
+            &runtime,
+            "#!/bin/sh\nif [ \"$1\" = -B ]; then echo 3.12.99; else echo managed-default; fi\n",
+        )
+        .unwrap();
+        fs::set_permissions(&runtime, fs::Permissions::from_mode(0o755)).unwrap();
+        for context in [
+            None,
+            Some(PiRpcShellContextInput {
+                task_path: Some(
+                    root.join("epics/E0005-demo/T0926-test")
+                        .to_string_lossy()
+                        .into(),
+                ),
+                ..Default::default()
+            }),
+        ] {
+            let path = root.join("context.sh");
+            write_pi_rpc_shell_context_file(&path, root, root, root, &context).unwrap();
+            let adapter = crate::managed_python::adapter_dir(&path).join("python3");
+            assert!(fs::read_to_string(&adapter)
+                .unwrap()
+                .contains(installed_harness_python()));
+            crate::managed_python::materialize(&path, &runtime.to_string_lossy()).unwrap();
+            let output = std::process::Command::new("/bin/bash")
+                .args([
+                    "-ec",
+                    "python3; /bin/bash -ec 'python3'; test -n \"$PIVAN_WORKSPACE_ROOT\"",
+                ])
+                .env("BASH_ENV", &path)
+                .env("PATH", "/usr/bin:/bin")
+                .env_remove("VIRTUAL_ENV")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert_eq!(
+                String::from_utf8_lossy(&output.stdout),
+                "managed-default\nmanaged-default\n"
+            );
         }
     }
 
