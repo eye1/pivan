@@ -233,6 +233,24 @@ function renderPanel(opts: RenderOptions = {}) {
 }
 
 describe("tool badge navigation intent", () => {
+  it.each([true, false])("only a live session forwards message inspection (live=%s)", (live) => {
+    const store = createPanelStore({});
+    store.dispatch(
+      piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: live ? "s1" : "other" }),
+    );
+    store.dispatch(userLiveSessionChanged(7));
+    renderWithProviders(<PiHarnessPanel sessionId="s1" />, { store });
+    const calls = vi.mocked(ActivityFeed).mock.calls;
+    act(() =>
+      calls[calls.length - 1][0].onInspectMessage?.({
+        itemId: "assistant:exact",
+        category: "assistant",
+      }),
+    );
+    expect(store.getState().uiPrefs.cockpitAiSelection).toEqual(
+      live ? { sessionId: "s1", sessionPath: null, itemId: "assistant:exact" } : null,
+    );
+  });
   it.each([true, false])(
     "only active live Session forwards its exact tool identity (active=%s)",
     (isActive) => {

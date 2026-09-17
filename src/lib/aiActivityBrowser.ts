@@ -1,3 +1,4 @@
+import { aiActivityMessageTarget } from "./aiActivityMessageIdentity";
 import type { PiRpcActivityEntry, PiRpcActivityHydrateRef } from "../store/slices/piRpcSlice";
 import { toolKeyFromCompact } from "./piToolIdentity";
 
@@ -126,7 +127,7 @@ function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiActivityM
     return {
       kind: "message",
       category: "assistant",
-      id: `assistant:${entry.ts}:${index}`,
+      id: aiActivityMessageTarget(entry)?.itemId ?? `assistant:${entry.ts}:${index}`,
       label: "Assistant",
       body: entry.delta,
       preview: previewText(entry.delta),
@@ -139,7 +140,7 @@ function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiActivityM
     return {
       kind: "message",
       category: "thinking",
-      id: `thinking:${entry.ts}:${index}`,
+      id: aiActivityMessageTarget(entry)?.itemId ?? `thinking:${entry.ts}:${index}`,
       label: entry.complete ? "Thinking" : "Thinking · live",
       body: entry.delta,
       preview: previewText(entry.delta),
@@ -163,7 +164,7 @@ function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiActivityM
     return {
       kind: "message",
       category,
-      id: `${category}:compact:${entry.id}:${index}`,
+      id: aiActivityMessageTarget(entry)?.itemId ?? `${category}:compact:${entry.id}:${index}`,
       label: category === "assistant" ? "Assistant" : "Thinking",
       body,
       preview: previewText(body),

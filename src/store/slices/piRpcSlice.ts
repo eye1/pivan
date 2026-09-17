@@ -36,6 +36,8 @@ interface PiRpcAssistantMessageBoundary {
 export type PiRpcHydratableActivityEntry =
   | {
       type: "text";
+      /** Frontend retention identity; never a wire/storage identifier. */
+      traceId?: string;
       delta: string;
       ts: number;
       hydrateRef?: PiRpcActivityHydrateRef;
@@ -43,6 +45,7 @@ export type PiRpcHydratableActivityEntry =
     }
   | {
       type: "thinking";
+      traceId?: string;
       delta: string;
       ts: number;
       complete?: boolean;
@@ -110,6 +113,7 @@ export type PiRpcActivityEntry =
     }
   | {
       type: "compact";
+      traceId?: string;
       id: string;
       title: string;
       detail?: string;
@@ -152,6 +156,8 @@ export type PiRpcSessionState = {
   turnCount?: number;
   sessionCost?: number;
   activityLog: PiRpcActivityEntry[];
+  /** Monotonic across history reloads/clears so stale inspection pins never alias. */
+  nextTraceId?: number;
   activeQuestion: { id: string; method: string; params: unknown } | null;
   error: string | null;
   activeSessionPath?: string | null;
@@ -190,8 +196,19 @@ const initialState: PiRpcState = {
 const STREAMING_TOOL_ARGS_PREVIEW_CHARS = 8_000;
 const STREAMING_TOOL_OUTPUT_PREVIEW_CHARS = 8_000;
 
+function identifyMessage(
+  session: PiRpcSessionState,
+  entry: PiRpcActivityEntry,
+): PiRpcActivityEntry {
+  if (entry.type !== "text" && entry.type !== "thinking" && entry.type !== "compact") return entry;
+  if (entry.traceId) return entry;
+  const sequence = session.nextTraceId ?? 0;
+  session.nextTraceId = sequence + 1;
+  return { ...entry, traceId: `entry-${sequence}` };
+}
+
 function addActivity(session: PiRpcSessionState, entry: PiRpcActivityEntry): void {
-  session.activityLog.push(entry);
+  session.activityLog.push(identifyMessage(session, entry));
   session.activityLog = trimAndCompactActivity(session.activityLog);
 }
 
@@ -387,7 +404,7 @@ export const piRpcSlice = createSlice({
         session.activityLog,
         action.payload,
         Date.now(),
-      );
+      ).map((entry) => identifyMessage(session, entry));
     },
 
     toolCallUpdate(
@@ -734,11 +751,16 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, entries, sessionPath } = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].activityLog = trimAndCompactActivity(
-        entries.map((entry) =>
-          entry.type === "text" || entry.type === "thinking"
-            ? { ...entry, assistantMessage: { finalized: true } }
-            : entry,
-        ),
+        entries.map((entry) => {
+          if (entry.type === "text" || entry.type === "thinking" || entry.type === "compact") {
+            return identifyMessage(state.sessions[sid], {
+              ...entry,
+              traceId: undefined,
+              ...(entry.type !== "compact" ? { assistantMessage: { finalized: true } } : {}),
+            });
+          }
+          return entry;
+        }),
       );
       state.sessions[sid].error = null;
       if (sessionPath) state.sessions[sid].activeSessionPath = sessionPath;

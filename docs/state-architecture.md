@@ -84,7 +84,7 @@ User gestures own UI intent:
 - active/open tabs and markdown mode: `tabsSlice` user actions;
 - live session: `harnessSlice.liveCockpitSessionId` via `userLiveSessionChanged`;
 - cockpit visibility and rail panel: `uiPrefsSlice` user actions.
-- AI Trace inspection: `uiPrefsSlice` owns one nonpersisted session/item pin (null means Latest). Session tool-badge activation atomically opens AI Trace, enables only Tool Calls, and pins its canonical ID. The browser hook derives live content from that pin without shadow state or navigation effects; missing/foreign-session pins show unavailable rather than selecting another record. Browse/filter/Latest gestures update the same owner.
+- AI Trace inspection: `uiPrefsSlice` owns one nonpersisted session/item pin (null means Latest). Session tool-badge and Assistant/Thinking control activation atomically opens AI Trace, enables only the target category, and pins its canonical ID. Message identity is assigned at frontend activity ingestion and preserved through finalization/compaction; replacing history invalidates old pins. The Session dock stays mounted while hidden across cockpit tab switches so navigation does not remount native/lazy disclosure state. The browser hook derives live content from that pin without shadow state or navigation effects; missing/foreign-session pins show unavailable rather than selecting another record. Browse/filter/Latest gestures update the same owner.
 
 External events may keep data warm in the background. They must not open, hide, retarget, or activate a UI surface. When the user opens the cockpit, selectors derive current content from the live session and task artifacts.
 
