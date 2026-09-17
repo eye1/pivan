@@ -113,6 +113,9 @@ export function finalizeAssistantMessage(
         : undefined;
     const entry: PiRpcActivityEntry = {
       ...(hydrateRef ? { hydrateRef } : {}),
+      ...(original && assistantEntry(original) && original.traceId
+        ? { traceId: original.traceId }
+        : {}),
       type,
       delta: content,
       ts: first === undefined ? now : log[first].ts,

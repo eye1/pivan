@@ -436,12 +436,38 @@
   text-transform: uppercase;
 }
 
-.pi-tool-route-inspect {
+.pi-trace-control {
   font-family: inherit;
   cursor: pointer;
 }
 
-.pi-tool-route-inspect:focus-visible {
+.pi-trace-control:hover {
+  border-color: currentColor;
+  background: var(--bg-surface-2);
+}
+
+.pi-message-trace-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  float: right;
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.pi-trace-navigation-icon {
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1;
+}
+
+.pi-trace-control:focus-visible {
   outline: 2px solid var(--accent-strong);
   outline-offset: 2px;
 }

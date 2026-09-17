@@ -1,4 +1,6 @@
 import React from "react";
+import type { AiActivityMessageTarget } from "../lib/aiActivityMessageIdentity";
+import { MessageTraceControl } from "./MessageTraceControl";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
@@ -33,6 +35,7 @@ export interface EntryProps {
   defaultExpandedToolContent?: boolean;
   sessionOutputPreview?: boolean;
   onInspectTool?: (toolId: string) => void;
+  onInspectMessage?: (target: AiActivityMessageTarget) => void;
   autoFollowToolContent?: boolean;
   isPendingTool?: boolean;
   isRunning?: boolean;
@@ -53,6 +56,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   defaultExpandedToolContent = false,
   sessionOutputPreview = false,
   onInspectTool,
+  onInspectMessage,
   autoFollowToolContent = true,
   isPendingTool,
   isRunning,
@@ -70,12 +74,15 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         ? entry.toolUseId
         : null;
   const onInspect = onInspectTool && toolId ? () => onInspectTool(toolId) : undefined;
+  const messageControl = <MessageTraceControl entry={entry} onInspect={onInspectMessage} />;
+  const assistantSummary = <>💬 Assistant{messageControl}</>;
+  const thinkingSummary = <>💭 Thinking{messageControl}</>;
   switch (entry.type) {
     case "text":
       if (isStreaming) {
         return (
           <details open={!collapsed} className="pi-entry-collapsible pi-entry-assistant">
-            <summary className="pi-entry-summary">💬 Assistant</summary>
+            <summary className="pi-entry-summary">{assistantSummary}</summary>
             <div className="pi-entry-body">
               <pre className="pi-entry-pre">{entry.delta}</pre>
             </div>
@@ -87,7 +94,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           <LazyActivityDetails
             className="pi-entry-collapsible pi-entry-assistant"
             summaryClassName="pi-entry-summary"
-            summary="💬 Assistant"
+            summary={assistantSummary}
           >
             <PiTextBody
               text={entry.delta}
@@ -100,7 +107,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       }
       return (
         <details open className="pi-entry-collapsible pi-entry-assistant">
-          <summary className="pi-entry-summary">💬 Assistant</summary>
+          <summary className="pi-entry-summary">{assistantSummary}</summary>
           <PiTextBody
             text={entry.delta}
             renderMarkdown={renderMarkdown}
@@ -114,7 +121,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       if (isStreaming) {
         return (
           <details open={!collapsed} className="pi-entry-collapsible pi-entry-thinking">
-            <summary className="pi-entry-summary">💭 Thinking</summary>
+            <summary className="pi-entry-summary">{thinkingSummary}</summary>
             <div className="pi-entry-body">
               <pre className="pi-entry-pre">{entry.delta}</pre>
             </div>
@@ -126,7 +133,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           <LazyActivityDetails
             className="pi-entry-collapsible pi-entry-thinking"
             summaryClassName="pi-entry-summary"
-            summary="💭 Thinking"
+            summary={thinkingSummary}
           >
             <PiTextBody
               text={entry.delta}
@@ -139,7 +146,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       }
       return (
         <details open className="pi-entry-collapsible pi-entry-thinking">
-          <summary className="pi-entry-summary">💭 Thinking</summary>
+          <summary className="pi-entry-summary">{thinkingSummary}</summary>
           <PiTextBody
             text={entry.delta}
             renderMarkdown={renderMarkdown}
@@ -430,6 +437,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                 <span className="pi-tool-detail pi-tool-detail-text">{entry.detail}</span>
               ) : null}
               {entry.meta ? <span className="pi-tool-meta">{entry.meta}</span> : null}
+              {messageControl}
             </>
           }
         >

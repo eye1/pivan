@@ -10,6 +10,7 @@ import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   cockpitAiActivityCategoryEnabledSet,
   cockpitAiToolInspected,
+  cockpitAiMessageInspected,
 } from "../store/slices/uiPrefsSlice";
 import {
   sessionConnecting,
@@ -67,6 +68,45 @@ function inspect(store: ReturnType<typeof createTestStore>, toolId: string) {
 }
 
 describe("Session tool inspection", () => {
+  it.each(["text", "thinking"] as const)(
+    "pins exact %s through stream updates and rejects missing/foreign targets",
+    (type) => {
+      const store = createTestStore();
+      const category = type === "text" ? "assistant" : "thinking";
+      const log: PiRpcActivityEntry[] = [
+        { type, traceId: "exact", delta: "same", ts: 1 },
+        { type, traceId: "other", delta: "same", ts: 1 },
+      ];
+      const view = renderWithProviders(<Browser log={log} />, { store });
+      act(() => {
+        store.dispatch(
+          cockpitAiMessageInspected({
+            sessionId: "s1",
+            sessionPath: null,
+            itemId: `${category}:exact`,
+            category,
+          }),
+        );
+      });
+      expect(view.container.querySelector("[data-ai-item-id]")).toHaveAttribute(
+        "data-ai-item-id",
+        `${category}:exact`,
+      );
+      const updated: PiRpcActivityEntry[] = [
+        { type, traceId: "exact", delta: "updated exact", ts: 1 },
+        log[1],
+        { type: "text", traceId: "newest", delta: "unrelated newest", ts: 2 },
+      ];
+      view.rerender(<Browser log={updated} />);
+      expect(screen.getByText("updated exact")).toBeInTheDocument();
+      view.rerender(<Browser log={updated} sessionId="foreign" />);
+      expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+      view.rerender(<Browser log={updated.slice(1)} />);
+      expect(screen.getByText(/Selected activity is unavailable/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Show latest AI message" }));
+      expect(screen.getByText("unrelated newest")).toBeInTheDocument();
+    },
+  );
   it.each<ToolRouteStatus>(["streaming", "running", "done", "error", "stale"])(
     "makes %s a native focusable button without disclosure activation",
     (status) => {

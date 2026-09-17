@@ -202,6 +202,16 @@ export const uiPrefsSlice = createSlice({
       state.cockpitAiActivityEnabledCategories.tool = true;
       state.activeCockpitRailPanel = "ai";
     },
+    cockpitAiMessageInspected(
+      state,
+      action: PayloadAction<CockpitAiSelection & { category: "assistant" | "thinking" }>,
+    ) {
+      const { sessionId, sessionPath, itemId, category } = action.payload;
+      if (!sessionId || !itemId.startsWith(`${category}:`)) return;
+      state.cockpitAiSelection = { sessionId, sessionPath, itemId };
+      state.cockpitAiActivityEnabledCategories[category] = true;
+      state.activeCockpitRailPanel = "ai";
+    },
     cockpitAiSelectionChanged(state, action: PayloadAction<CockpitAiSelection | null>) {
       state.cockpitAiSelection = action.payload;
     },
@@ -270,6 +280,7 @@ export const {
   recentsPickerHidden: userRecentsPickerHidden,
   cockpitAiActivityCategoryEnabledSet,
   cockpitAiToolInspected,
+  cockpitAiMessageInspected,
   cockpitAiSelectionChanged,
   notificationPush,
   notificationDismiss,

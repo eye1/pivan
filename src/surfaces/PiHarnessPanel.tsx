@@ -48,7 +48,12 @@ import { deriveSessionElapsed } from "../lib/piSessionStatus";
 import { restoreHydrateRefsFromDurableActivity } from "../lib/piRpcActivityLog";
 import { derivePromptHistoryEntriesFromActivityLog } from "../lib/piPromptHistory";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
-import { cockpitAiToolInspected, workspaceErrorSet } from "../store/slices/uiPrefsSlice";
+import type { AiActivityMessageTarget } from "../lib/aiActivityMessageIdentity";
+import {
+  cockpitAiMessageInspected,
+  cockpitAiToolInspected,
+  workspaceErrorSet,
+} from "../store/slices/uiPrefsSlice";
 import { selectLivePiRpcSessionId } from "../store/selectors/harnessSelectors";
 import { loadSelectedResumeSessionState } from "../store/thunks/piResumeSessionThunks";
 import { openFile } from "../store/thunks/tabsThunks";
@@ -131,6 +136,15 @@ export function PiHarnessPanel({
     (toolId: string) => {
       if (!isActive || livePiRpcSessionId !== sessionId) return;
       dispatch(cockpitAiToolInspected({ sessionId, sessionPath: inspectionSessionPath, toolId }));
+    },
+    [dispatch, isActive, livePiRpcSessionId, sessionId, inspectionSessionPath],
+  );
+  const handleInspectMessage = useCallback(
+    (target: AiActivityMessageTarget) => {
+      if (!isActive || livePiRpcSessionId !== sessionId) return;
+      dispatch(
+        cockpitAiMessageInspected({ sessionId, sessionPath: inspectionSessionPath, ...target }),
+      );
     },
     [dispatch, isActive, livePiRpcSessionId, sessionId, inspectionSessionPath],
   );
@@ -728,6 +742,7 @@ export function PiHarnessPanel({
             </div>
           )}
           <ActivityFeed
+            onInspectMessage={handleInspectMessage}
             onInspectTool={handleInspectTool}
             activityLog={activityLog}
             isRunning={isRunning}
