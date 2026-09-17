@@ -489,7 +489,7 @@ export function TaskCockpitPane() {
   function renderActiveTab() {
     switch (activeCockpitTab) {
       case "session":
-        return renderSessionTab();
+        return null;
       case "checklist":
         return (
           <TaskCockpitChecklistTab
@@ -597,9 +597,20 @@ export function TaskCockpitPane() {
         onSelectTab={(tabId) => dispatch(cockpitRailPanelSet(tabId))}
       />
 
-      <section className={`task-cockpit-tab-panel tab-${activeCockpitTab}`}>
-        {renderActiveTab()}
+      {/* Keep the portal destination stable: tab navigation must not remount
+          native disclosures, lazy bodies or questionnaire drafts in Session. */}
+      <section
+        className="task-cockpit-tab-panel tab-session"
+        hidden={activeCockpitTab !== "session"}
+        style={activeCockpitTab !== "session" ? { display: "none" } : undefined}
+      >
+        {renderSessionTab()}
       </section>
+      {activeCockpitTab !== "session" && (
+        <section className={`task-cockpit-tab-panel tab-${activeCockpitTab}`}>
+          {renderActiveTab()}
+        </section>
+      )}
     </div>
   );
 }
