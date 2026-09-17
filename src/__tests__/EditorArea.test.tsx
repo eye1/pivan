@@ -1218,13 +1218,13 @@ describe("EditorArea component", () => {
     expect(roughIdeaInput).toHaveClass("guided-create-task-idea");
     expect(categoryHelp).not.toBeNull();
     expect(
-      taskTypeInput.compareDocumentPosition(epicInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+      epicInput.compareDocumentPosition(taskTypeInput) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      categoryHelp!.compareDocumentPosition(epicInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+      taskTypeInput.compareDocumentPosition(categoryHelp!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      epicInput.compareDocumentPosition(roughIdeaInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+      categoryHelp!.compareDocumentPosition(roughIdeaInput) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       within(dialog).getByRole("group", { name: "Optional AI session overrides" }),
@@ -1271,6 +1271,22 @@ describe("EditorArea component", () => {
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     fireEvent.change(epicInput, { target: { value: "repohub" } });
     fireEvent.click(within(epicList).getByRole("option", { name: "E0007 — repohub-gui" }));
+    expect(within(dialog).queryByLabelText("Recent AI session lookback")).toBeNull();
+    fireEvent.click(taskTypeInput);
+    fireEvent.click(await screen.findByRole("option", { name: "friction scan" }));
+    const lookbackInput = within(dialog).getByLabelText("Recent AI session lookback");
+    expect(
+      epicInput.compareDocumentPosition(taskTypeInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      taskTypeInput.compareDocumentPosition(categoryHelp!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      categoryHelp!.compareDocumentPosition(lookbackInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      lookbackInput.compareDocumentPosition(roughIdeaInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     const actualGetComputedStyle = window.getComputedStyle;
     const getComputedStyleSpy = vi
       .spyOn(window, "getComputedStyle")
@@ -1343,6 +1359,19 @@ describe("EditorArea component", () => {
     fireEvent.click(within(epicList).getByRole("option", { name: "New epic — clarify with AI" }));
 
     expect(epicInput).toHaveValue("New epic — clarify with AI");
+    const taskTypeInput = within(dialog).getByLabelText("Task type");
+    const categoryHelp = dialog.querySelector(".guided-create-task-category-help");
+    const roughIdeaInput = within(dialog).getByLabelText("Rough idea");
+    expect(categoryHelp).not.toBeNull();
+    expect(
+      epicInput.compareDocumentPosition(taskTypeInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      taskTypeInput.compareDocumentPosition(categoryHelp!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      categoryHelp!.compareDocumentPosition(roughIdeaInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(within(dialog).queryByLabelText("Proposed new epic name")).toBeNull();
     expect(within(dialog).getByText(/New epic requests start as clarification/)).toBeTruthy();
 
