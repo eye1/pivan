@@ -6,6 +6,9 @@ const { reducer, actions } = uiPrefsSlice;
 
 function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
   return {
+    toolBoundaryGuardEnabled: true,
+    toolBoundaryGuardApplying: false,
+    toolBoundaryGuardError: null,
     sidebarView: "tasks",
     sidebarWidth: 310,
     hideDone: false,

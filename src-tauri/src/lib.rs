@@ -28,6 +28,7 @@ mod state_log;
 mod task_created;
 mod task_identity;
 mod task_metadata;
+mod tool_boundary_guard;
 mod webview_origin;
 mod workspace_ops;
 mod workspace_selection_diagnostics;
@@ -881,6 +882,16 @@ fn stop_remote_ci_monitor_scheduler(
 
 // ── Pi RPC commands ──
 
+#[tauri::command]
+fn set_tool_boundary_guard_enabled(
+    enabled: bool,
+    app: AppHandle,
+    state: State<tool_boundary_guard::ToolBoundaryGuardState>,
+) -> Result<(), String> {
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    state.publish(&cache, enabled)
+}
+
 fn pi_rpc_start_session_inner<R: Runtime>(
     session_id: String,
     session_prompt: Option<String>,
@@ -1224,6 +1235,7 @@ pub fn run() {
         .manage(Arc::new(LocalCiHistory::default()))
         .manage(RpcGlobalState::new())
         .manage(pi_auth_ops::PiAuthOperationRegistry::default())
+        .manage(tool_boundary_guard::ToolBoundaryGuardState::default())
         .setup(|app| setup_app_runtime(app))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -1294,6 +1306,7 @@ pub fn run() {
             request_remote_ci_monitor_run,
             stop_remote_ci_monitor_scheduler,
             pi_rpc_start_session,
+            set_tool_boundary_guard_enabled,
             pi_rpc_update_session_shell_context,
             pi_rpc_task_created_snapshot,
             pi_rpc_build_kanban_session_path,
@@ -1477,7 +1490,10 @@ mod tests {
     }
 
     fn test_app() -> tauri::App<MockRuntime> {
+        let guard = tool_boundary_guard::ToolBoundaryGuardState::default();
+        guard.publish(&std::env::temp_dir(), true).unwrap();
         mock_builder()
+            .manage(guard)
             .manage(SessionIdState::default())
             .manage(RpcGlobalState::new())
             .build(mock_context(noop_assets()))
@@ -1843,7 +1859,7 @@ mod tests {
         let env_capture_path = dir.path().join("shell-context.txt");
         std::fs::write(
             &fake_pi,
-            "#!/bin/sh\nset -eu\nprompt_capture=${PIVAN_TEST_PROMPT_CAPTURE:?}\nenv_capture=${PIVAN_TEST_ENV_CAPTURE:?}\nbash_env=${BASH_ENV:-}\n{\n  printf '%s\\n---\\n' \"$bash_env\"\n  if [ -n \"$bash_env\" ] && [ -f \"$bash_env\" ]; then\n    cat \"$bash_env\"\n  fi\n} > \"$env_capture\"\ncat > \"$prompt_capture\"\n",
+            "#!/bin/sh\nset -eu\nprompt_capture=${PIVAN_TEST_PROMPT_CAPTURE:?}\nenv_capture=${PIVAN_TEST_ENV_CAPTURE:?}\nbash_env=${BASH_ENV:-}\n{\n  printf '%s\\n' \"${PIVAN_TOOL_BOUNDARY_GUARD_CONFIG:?}\"\n  cat \"$PIVAN_TOOL_BOUNDARY_GUARD_CONFIG\"\n  printf '%s\\n---\\n' \"$bash_env\"\n  if [ -n \"$bash_env\" ] && [ -f \"$bash_env\" ]; then\n    cat \"$bash_env\"\n  fi\n} > \"$env_capture\"\ncat > \"$prompt_capture\"\n",
         )
         .unwrap();
         #[cfg(unix)]
@@ -1864,6 +1880,9 @@ mod tests {
         let _env_capture = EnvVarGuard::set("PIVAN_TEST_ENV_CAPTURE", &env_capture_path);
         let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));
         let app = test_app();
+        app.state::<tool_boundary_guard::ToolBoundaryGuardState>()
+            .publish(dir.path(), false)
+            .unwrap();
 
         let numeric_id = pi_rpc_start_session_inner(
             "s-start".to_string(),
@@ -1918,6 +1937,8 @@ mod tests {
                 env_capture_path.display()
             )
         });
+        assert!(shell_context.contains("\"enabled\":false"));
+        assert!(shell_context.contains("\"schemaVersion\":1"));
         assert!(shell_context.contains("pi-rpc-shell-contexts"));
         assert!(shell_context.contains("export PIVAN_WORKSPACE_ROOT='"));
         assert!(shell_context.contains("unset PIVAN_TASK_PATH"));
