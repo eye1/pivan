@@ -115,7 +115,7 @@ export function decideBashCommand(command: string, roots: AllowedRoots): Boundar
     if (pattern.test(command)) return block(label);
   }
 
-  if (/\b(?:find|rg|grep|ls)\b[^\n;|&]*?(?:^|\s)\/(?:\s|$)/.test(command)) return block("/");
+  if (/\b(?:find|rg|grep|ls)\b[^\n;|&]*?(?:^|\s)\/(?=\s|[;|&]|$)/.test(command)) return block("/");
 
   for (const candidate of extractBashPathCandidates(command)) {
     const decision = decidePathCandidate(candidate, roots);
@@ -222,7 +222,10 @@ function isConcreteChildOrInside(path: string, root: string, minimumSegments: nu
 }
 
 function extractBashPathCandidates(command: string): string[] {
-  const normalizedCommand = command.replace(/\\ /g, " ");
+  const normalizedCommand = scrubTextSpans(command, findPrintfDisplaySpans(command)).replace(
+    /\\ /g,
+    " ",
+  );
   const candidates: string[] = [];
   const grepLikeSearchPatternSpans = findGrepLikeSearchPatternSpans(normalizedCommand);
   const commandWithoutGrepLikePatterns = scrubTextSpans(
@@ -330,6 +333,85 @@ function extractPatternSpans(
     spans.push({ candidate, start, end: start + raw.length });
   }
   return spans;
+}
+
+// Only simple, top-level printf statements qualify. This is deliberately not a shell
+// parser: uncertain quoting, evaluation, compound syntax and redirections disable
+// the exemption, leaving the original command visible to the existing checks.
+function findPrintfDisplaySpans(command: string): Array<{ start: number; end: number }> {
+  const segments: Array<{ start: number; end: number; piped: boolean }> = [];
+  let start = 0;
+  let quote: string | undefined;
+  let afterPipe = false;
+  for (let index = 0; index <= command.length; index += 1) {
+    const char = command[index];
+    if (quote) {
+      if (char === quote) quote = undefined;
+      else if (quote === '"') {
+        if (char === "`" || (char === "$" && command[index + 1] === "(")) return [];
+        // Do not reinterpret escaped quotes, delimiters or line continuations.
+        if (char === "\\" && !/[nrt]/.test(command[index + 1] ?? "")) return [];
+      }
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      continue;
+    }
+    if (char && /[(){}<>\\#$`&]/.test(char)) return [];
+    if (char === undefined || char === "\n" || char === ";" || char === "|") {
+      if (command.slice(start, index).trim()) {
+        segments.push({ start, end: index, piped: afterPipe });
+        afterPipe = false;
+      }
+      if (char === "|") {
+        const previous = segments[segments.length - 1];
+        if (previous) previous.piped = true;
+        afterPipe = true;
+      }
+      start = index + 1;
+    }
+  }
+  if (quote) return [];
+  // A printf inside a shell compound command is not a standalone display.
+  if (
+    segments.some((segment) =>
+      /^\s*(?:if|then|else|elif|fi|for|while|until|do|done|case|esac|function|select|coproc|time)(?:\s|$)/.test(
+        command.slice(segment.start, segment.end),
+      ),
+    )
+  )
+    return [];
+
+  return segments.flatMap((segment) => {
+    if (segment.piped) return [];
+    const text = command.slice(segment.start, segment.end);
+    const prefix = /^[ \t]*printf[ \t]+/.exec(text);
+    if (!prefix) return [];
+    const argsText = text.slice(prefix[0].length);
+    // Whole, non-concatenated words only. No options, dynamic formats, or escapes
+    // outside quotes; unsupported shapes receive no display exemption.
+    const wordPattern = /(?:'([^'\n]*)'|"([^"\n]*)"|([A-Za-z0-9_./:%+,=-]+))(?=[ \t]|$)[ \t]*/y;
+    const values: string[] = [];
+    while (wordPattern.lastIndex < argsText.length) {
+      const word = wordPattern.exec(argsText);
+      if (!word) return [];
+      values.push(word[1] ?? word[2] ?? word[3] ?? "");
+    }
+    const format = values[0];
+    if (!format || format.startsWith("-") || /[$`]/.test(format)) return [];
+    if (format.replace(/%%|%[-0-9.]*s/g, "").includes("%")) return [];
+    if (
+      values.some((value) => {
+        const literal = value
+          .replace(PIVAN_REPOSITORIES_ROOT_DEFAULT_PREFIX, "")
+          .replace(/\$HOME\b|\$\{HOME\}/g, "");
+        return /[$`]/.test(literal);
+      })
+    )
+      return [];
+    return [{ start: segment.start + prefix[0].length, end: segment.end }];
+  });
 }
 
 function findGrepLikeSearchPatternSpans(command: string): Array<{ start: number; end: number }> {

@@ -142,6 +142,104 @@ describe("pivanToolBoundaryGuard", () => {
     ).toEqual({ action: "allow" });
   });
 
+  it("allows the reported printf path display beside concrete repository operations", () => {
+    // Inert incident fixture: never execute these filesystem operations.
+    const command = [
+      "printf 'Repository: %s/ai-garmin-connect-trainer\\n' \"${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}\"",
+      'repo="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/ai-garmin-connect-trainer"',
+      'ls -ld "$repo"',
+      "rg --files --hidden -g AGENTS.md -g README.md -g package.json -g '*server*' -g '!node_modules' -g '!.git' -g '!.next' \"$repo\" | head -n 45",
+    ].join("\n");
+
+    expect(decideBashCommand(command, roots)).toEqual({ action: "allow" });
+  });
+
+  it.each([
+    "printf 'Repository: %s/another-repo\\n' \"${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}\"",
+    "printf '%s\\n' \"${PIVAN_REPOSITORIES_ROOT:-${HOME}/Library/Application Support/com.pivan.app/repositories}\"",
+    "printf '%s\\n' \"${PIVAN_REPOSITORIES_ROOT:-~/Library/Application Support/com.pivan.app/repositories}\"",
+    "printf '%s\\n' '/Users/eyeone/Library/Application Support'",
+    'printf "%s\\n" "$HOME/Library/Messages"',
+    "printf %s /Users",
+    "printf 'Path: /Users\\n'",
+    "  printf\t'%20.10s %%\\n'\t\"$HOME\"  ",
+    "printf '%s %s\\n' \"$HOME\" '/Users'; printf '%s\\n' \"${HOME}/Library\"",
+    'printf \'%s\\n\' "$HOME"; ls "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/another-repo"',
+    'ls "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/another-repo"; printf \'%s\\n\' "$HOME"',
+  ])("allows standalone literal printf display: %s", (command) => {
+    expect(decideBashCommand(command, roots)).toEqual({ action: "allow" });
+  });
+
+  it.each([
+    "printf -v target '%s' \"$HOME\"",
+    'printf "$FORMAT" "$HOME"',
+    '"printf" \'%s\' "$HOME"',
+    "command printf '%s' \"$HOME\"",
+    "myprintf '%s' \"$HOME\"",
+    "printf '%n' \"$HOME\"",
+    "printf '%b' \"$HOME\"",
+    'printf \'%s\' "$(ls "$HOME")"',
+    "printf '%s' \"`ls /Users`\"",
+    "printf '%s' <(ls /Users)",
+    "printf '%s' \"${value:-$(ls /Users)}\"",
+    "printf '%s' \"${value:=$HOME}\"",
+    'printf \'%s\' "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/$UNSUPPORTED" "$HOME"',
+    "printf '%s' \"$HOME\" | sh",
+    "printf '%s' \"$HOME\" |\n sh",
+    "true |\n printf '%s' \"$HOME\"",
+    "printf '%s' \"$HOME\" > output.txt",
+    "printf '%s' safe > \"$HOME/Library/Messages/out\"",
+    "printf '%s' \"$HOME\" 2>&1",
+    'bash -c \'printf "%s" "$HOME"\'',
+    'bash -c \'\nprintf "%s" "$HOME"\n\'',
+    'eval \'printf "%s" "$HOME"\'',
+    "f() { printf '%s' \"$HOME\"; }",
+    "(printf '%s' \"$HOME\")",
+    "if true; then\nprintf '%s' \"$HOME\"; fi",
+    "printf '%s' \"$HOME",
+    'printf \'%s\' "$HOME""suffix"',
+    "printf '%s' \"$HOME\"\\; ls scoped",
+    'printf \'%s\' "$HOME\\"; ls /Users"',
+    "printf '%s' /Users/eyeone/Library/*",
+    "printf '%s' /Users/eyeone/Library/?",
+    "printf '%s' /Users/eyeone/Library/[ab]",
+    "printf '%s' \"$HOME\" &",
+    "printf '%s' \"$HOME\" # unsupported comment",
+    'python3 - <<\'PY\'\nprintf "%s" "/Users"\nPY',
+  ])("does not exempt unsupported printf shell context: %s", (command) => {
+    expect(decideBashCommand(command, roots).action).toBe("block");
+  });
+
+  it.each([
+    'ls "$HOME"',
+    "find /Users -name something",
+    'rg --files "$HOME/Library/Application Support"',
+    'grep -R -e safe "$HOME/Library/Messages"',
+    'ls "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"',
+    'find "$HOME/Library/Application Support/com.pivan.app/worktrees"',
+    'ls "$HOME/Library/Application Support/com.pivan.app/worktrees/pivan"',
+    'ls "$HOME/Library/Containers"',
+    'ls "$HOME/Library/Group Containers"',
+    'ls "$HOME/Library/Mobile Documents"',
+    "ls /",
+  ])("preserves adjacent filesystem checks: %s", (filesystemCommand) => {
+    const display = "printf '%s\\n' \"$HOME\"";
+    for (const separator of ["; ", "\n"]) {
+      for (const command of [
+        `${display}${separator}${filesystemCommand}`,
+        `${filesystemCommand}${separator}${display}`,
+      ]) {
+        const decision = decideBashCommand(command, roots);
+        expect(decision).toEqual(decideBashCommand(filesystemCommand, roots));
+        expect(decision.action).toBe("block");
+      }
+    }
+  });
+
+  it("keeps global script-home protection even inside display text", () => {
+    expect(decideBashCommand("printf 'Path.home()'", roots).action).toBe("block");
+  });
+
   it("allows helper commands with exact Pivan paths embedded in quoted evidence", () => {
     expect(
       decideBashCommand(
