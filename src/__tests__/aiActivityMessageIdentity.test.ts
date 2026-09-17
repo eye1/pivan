@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import { createTestStore } from "./factories";
+import {
+  activityLoaded,
+  sessionConnecting,
+  textReceived,
+  thinkingReceived,
+  messageFinalized,
+  type PiRpcActivityEntry,
+} from "../store/slices/piRpcSlice";
+import { aiActivityMessageTarget } from "../lib/aiActivityMessageIdentity";
+import { deriveAiActivityBrowser } from "../lib/aiActivityBrowser";
+import { trimAndCompactActivity } from "../lib/piRpcActivityLog";
+import {
+  cockpitAiMessageInspected,
+  cockpitAiActivityCategoryEnabledSet,
+} from "../store/slices/uiPrefsSlice";
+
+function setup() {
+  const store = createTestStore();
+  store.dispatch(sessionConnecting("s"));
+  return store;
+}
+
+describe("exact message identity", () => {
+  it("distinguishes identical siblings and invalidates stale identities on reload", () => {
+    const store = setup();
+    const entries: PiRpcActivityEntry[] = [
+      { type: "text", delta: "same", ts: 1 },
+      { type: "text", delta: "same", ts: 1 },
+    ];
+    store.dispatch(activityLoaded({ sessionId: "s", entries }));
+    const log = store.getState().piRpc.sessions.s.activityLog;
+    const ids = log.map((entry) => aiActivityMessageTarget(entry)!.itemId);
+    expect(new Set(ids).size).toBe(2);
+    expect(
+      deriveAiActivityBrowser(log)
+        .items.map((item) => item.id)
+        .sort(),
+    ).toEqual([...ids].sort());
+    store.dispatch(activityLoaded({ sessionId: "s", entries }));
+    expect(
+      deriveAiActivityBrowser(store.getState().piRpc.sessions.s.activityLog).items.every(
+        (item) => !ids.includes(item.id),
+      ),
+    ).toBe(true);
+  });
+
+  it("preserves the first streamed identity through finalization/index shifts and compaction", () => {
+    const store = setup();
+    store.dispatch(textReceived({ sessionId: "s", delta: "first" }));
+    const target = aiActivityMessageTarget(store.getState().piRpc.sessions.s.activityLog[0])!;
+    store.dispatch(thinkingReceived({ sessionId: "s", delta: "reason" }));
+    store.dispatch(textReceived({ sessionId: "s", delta: "second" }));
+    store.dispatch(
+      messageFinalized({
+        sessionId: "s",
+        text: "firstsecond",
+        thinking: "reason",
+        messageId: "durable",
+      }),
+    );
+    const finalized = store.getState().piRpc.sessions.s.activityLog;
+    expect(finalized).toHaveLength(2);
+    expect(aiActivityMessageTarget(finalized[0])).toEqual(target);
+    const compact = trimAndCompactActivity([
+      ...finalized,
+      ...Array.from(
+        { length: 201 },
+        (_, i): PiRpcActivityEntry => ({
+          type: "text",
+          traceId: `later-${i}`,
+          delta: "later",
+          ts: i + 10,
+        }),
+      ),
+    ]);
+    expect(compact[0].type).toBe("compact");
+    expect(aiActivityMessageTarget(compact[0])).toEqual(target);
+    const hydrated = compact.map(
+      (entry, i): PiRpcActivityEntry =>
+        i === 0 && entry.type === "compact"
+          ? { ...entry, hydratedEntry: { type: "text", delta: "original", ts: 1 } }
+          : entry,
+    );
+    expect(
+      deriveAiActivityBrowser(hydrated).items.find((item) => item.id === target.itemId),
+    ).toMatchObject({ body: "original", category: "assistant" });
+  });
+
+  it("pins the exact category atomically without altering unrelated choices or following new activity", () => {
+    const store = setup();
+    store.dispatch(cockpitAiActivityCategoryEnabledSet({ category: "thinking", enabled: false }));
+    store.dispatch(cockpitAiActivityCategoryEnabledSet({ category: "tool", enabled: false }));
+    store.dispatch(
+      cockpitAiMessageInspected({
+        sessionId: "s",
+        sessionPath: "/s",
+        itemId: "thinking:entry-0",
+        category: "thinking",
+      }),
+    );
+    store.dispatch(textReceived({ sessionId: "s", delta: "unrelated" }));
+    expect(store.getState().uiPrefs.cockpitAiSelection).toEqual({
+      sessionId: "s",
+      sessionPath: "/s",
+      itemId: "thinking:entry-0",
+    });
+    expect(store.getState().uiPrefs.cockpitAiActivityEnabledCategories).toEqual({
+      assistant: true,
+      thinking: true,
+      tool: false,
+    });
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("ai");
+  });
+});

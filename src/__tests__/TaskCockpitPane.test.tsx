@@ -428,6 +428,20 @@ describe("TaskCockpitPane — smoke", () => {
     },
   );
 
+  it("keeps the Session portal destination mounted across AI Trace and General round trips", () => {
+    renderCockpit();
+    const dock = screen.getByTestId("pi-session-harness-dock");
+    const panel = dock.closest(".tab-session")!;
+    for (const name of [/AI Trace/i, /General/i]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(screen.getByTestId("pi-session-harness-dock")).toBe(dock);
+      expect(panel).not.toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: /Session/i }));
+      expect(screen.getByTestId("pi-session-harness-dock")).toBe(dock);
+      expect(panel).toBeVisible();
+    }
+  });
+
   it("renders the cockpit task tabs", () => {
     renderCockpit();
 

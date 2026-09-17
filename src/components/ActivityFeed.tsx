@@ -5,6 +5,8 @@
  * streaming indicators, and special-case rendering for edit/write tools.
  */
 import React, { useEffect, useMemo, useRef } from "react";
+import type { AiActivityMessageTarget } from "../lib/aiActivityMessageIdentity";
+import { MessageTraceControl } from "./MessageTraceControl";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { PiToolOutput } from "./PiToolOutput";
 import { ActivityEntry, PiTextBody } from "./PiActivityEntry";
@@ -36,6 +38,7 @@ import { buildActivityFeedRenderPlan } from "../lib/piRpcActivityFeedPlan";
 interface ActivityFeedProps {
   activityLog: PiRpcActivityEntry[];
   onInspectTool?: (toolId: string) => void;
+  onInspectMessage?: (target: AiActivityMessageTarget) => void;
   isRunning: boolean;
   hideThinking?: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
@@ -90,6 +93,7 @@ function questionnaireProtocolInstanceKey(
 function QuestionnaireProtocolDetails({
   instanceKey,
   payload,
+  summaryControl,
   defaultOpen,
   isRunning,
   onSubmitQuestionnaireAnswers,
@@ -99,6 +103,7 @@ function QuestionnaireProtocolDetails({
 }: {
   instanceKey: string;
   payload: QuestionnairePayload;
+  summaryControl?: React.ReactNode;
   defaultOpen: boolean;
   isRunning: boolean;
   onSubmitQuestionnaireAnswers?: (message: string) => void;
@@ -134,6 +139,7 @@ function QuestionnaireProtocolDetails({
           <span className="pi-tool-icon">❔</span>
           <strong>{label}</strong>
           <span className="pi-tool-meta">{meta}</span>
+          {summaryControl}
         </>
       }
     >
@@ -158,6 +164,7 @@ function QuestionnaireProtocolDetails({
 export function ActivityFeed({
   activityLog,
   onInspectTool,
+  onInspectMessage,
   isRunning,
   hideThinking,
   onOpenMarkdownLink,
@@ -438,6 +445,7 @@ export function ActivityFeed({
               key={i}
               instanceKey={questionnaireKeys[0] ?? questionnaireProtocolInstanceKey(entry, i, 0)}
               payload={questionnaireParts[0].payload}
+              summaryControl={<MessageTraceControl entry={entry} onInspect={onInspectMessage} />}
               defaultOpen={!collapseQuestionnaire}
               isRunning={isRunning}
               onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
@@ -461,7 +469,12 @@ export function ActivityFeed({
                 for (const key of questionnaireKeys) onClearQuestionnaireDraft?.(key);
               }
             }}
-            summary="💬 Assistant"
+            summary={
+              <>
+                💬 Assistant
+                <MessageTraceControl entry={entry} onInspect={onInspectMessage} />
+              </>
+            }
           >
             {protocolParts.map((part, partIndex) => {
               if (part.type === "text") {
@@ -535,6 +548,7 @@ export function ActivityFeed({
         entry={entry}
         sessionOutputPreview
         onInspectTool={onInspectTool}
+        onInspectMessage={onInspectMessage}
         isStreaming={isStreaming}
         collapsed={collapse}
         isPendingTool={isPendingTool}

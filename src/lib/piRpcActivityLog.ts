@@ -124,7 +124,8 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
     case "text":
       return {
         type: "compact",
-        id: `text:${entry.ts}`,
+        id: `text:${entry.traceId ?? entry.ts}`,
+        traceId: entry.traceId,
         title: "Assistant",
         assistantMessage: entry.assistantMessage,
         detail: textSummary(entry.delta),
@@ -136,7 +137,8 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
     case "thinking":
       return {
         type: "compact",
-        id: `thinking:${entry.ts}`,
+        id: `thinking:${entry.traceId ?? entry.ts}`,
+        traceId: entry.traceId,
         title: "Thinking",
         assistantMessage: entry.assistantMessage,
         detail: textSummary(entry.delta),

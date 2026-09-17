@@ -1,4 +1,5 @@
 import React from "react";
+import { AiTraceControl } from "./AiTraceControl";
 import { pendingToolElapsedSeconds } from "../lib/pendingToolElapsed";
 
 export type ToolRouteStatus = "streaming" | "running" | "done" | "error" | "stale";
@@ -93,19 +94,14 @@ export function ToolRouteIndicator({
     </>
   );
   return onInspect ? (
-    <button
-      type="button"
+    <AiTraceControl
       className={`pi-tool-route-slot ${model.className} pi-tool-route-inspect`}
-      aria-label={`${model.label}. Inspect tool call in AI Trace`}
+      label={`${model.label}. Inspect tool call in AI Trace`}
       title={`${model.title} Inspect this tool call in AI Trace.`}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        onInspect();
-      }}
+      onInspect={onInspect}
     >
       {content}
-    </button>
+    </AiTraceControl>
   ) : (
     <span
       className={`pi-tool-route-slot ${model.className}`}
