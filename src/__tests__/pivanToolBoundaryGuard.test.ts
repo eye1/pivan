@@ -240,6 +240,137 @@ describe("pivanToolBoundaryGuard", () => {
     expect(decideBashCommand("printf 'Path.home()'", roots).action).toBe("block");
   });
 
+  it.each([
+    [
+      "awk -F '|' 'tolower($3) ~ /checklist[^.]|progress|verif/ {print NR \":\" $0}' 'epics/E0005-pivan/INDEX.md' | cut -c 1-450 | head -n 55",
+      "printf 'Repo root: %s/pivan\\n' \"${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}\"",
+      'repo="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan"',
+      "rg --files \"$repo\" -g '*checklist*' -g '*verify*' -g '*harness*' | head -n 65",
+    ].join("\n"),
+    [
+      "awk -F '|' 'tolower($3) ~ /checklist[^.]|progress|verif/ {print NR \":\" $0}' 'epics/E0005-pivan/INDEX.md' | cut -c 1-450 | head -n 55",
+      "rg --files '/Users/eyeone/Library/Application Support/com.pivan.app/repositories/pivan' -g '*checklist*' -g '*verify*' -g '*harness*' | head -n 65",
+    ].join("\n"),
+    [
+      'export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"',
+      'repo="$PIVAN_REPOSITORIES_ROOT/pivan"',
+      "printf 'Repository: %s\\n' \"$repo\"",
+      'git -C "$repo" status --short --branch',
+      "rg --files -g AGENTS.md -g '*installer*' -g '*pkg*' -g '*prod*' -g '*release*' -g README.md \"$repo\" | head -n 70",
+    ].join("\n"),
+  ])("allows the captured awk/root-binding incident as inert data: %s", (command) => {
+    expect(decideBashCommand(command, roots)).toEqual({ action: "allow" });
+  });
+
+  it.each([
+    "awk '$1 ~ /safe/ {print $0}' scoped.txt",
+    "awk '$1!~/safe/' scoped.txt",
+    "awk -F ':' 'toupper($2) ~ /SAFE/' scoped.txt",
+    "awk -F \"|\" 'name ~ /safe/' scoped.txt",
+    "awk '$1 ~ /a[/.]b\\/c/ {print $0}' scoped.txt",
+    "head -n 3 scoped.txt | awk '$1 ~ /safe/'",
+  ])("recognizes only the awk predicate operator: %s", (command) => {
+    expect(decideBashCommand(command, roots)).toEqual({ action: "allow" });
+    expect(extractPathCandidates("bash", { command })).not.toContain("~");
+  });
+
+  it.each([
+    "awk '$1 ~ /safe/' \"$HOME\"",
+    "awk '$1 ~ /safe/' \"/Users\"",
+    "awk '$1 ~ /safe/ {print \"~/Library/Messages\"}' scoped.txt",
+    "awk '$1 ~ /safe/ {system(\"ls /Users\")}' scoped.txt",
+    "awk '$1 ~ /safe/ {print > \"/Users/eyeone/Library/Messages/out\"}' scoped.txt",
+    "awk '$1 ~ /~/' scoped.txt",
+    "awk '\"$1 ~ /safe/\" {print}' scoped.txt",
+    "awk -v value=1 '$1 ~ /safe/' scoped.txt",
+    'awk -f "$HOME/Library/program.awk" scoped.txt',
+    "myawk '$1 ~ /safe/' scoped.txt",
+    "awk '$1 ~ /unterminated' scoped.txt",
+    "awk '$1 ~ /safe/ scoped.txt",
+    "awk '$1 ~ /safe/'\"suffix\" scoped.txt",
+    "awk '$1 ~ /safe/' scoped.txt > \"$HOME/Library/Messages/out\"",
+    "awk '$1 ~ /safe/' \"$(ls /Users)\"",
+    "awk '$1 ~ /safe/' scoped.txt; ls \"$HOME/Library\"",
+    "bash -c \"awk '$1 ~ /safe/' scoped.txt\"",
+  ])("retains other paths and uncertain awk contexts: %s", (command) => {
+    expect(decideBashCommand(command, roots).action).toBe("block");
+  });
+
+  describe("standard repository-root binding", () => {
+    const declaration =
+      'export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"';
+    const alias = 'repo="$PIVAN_REPOSITORIES_ROOT/pivan"';
+
+    it.each([
+      'ls "${PIVAN_REPOSITORIES_ROOT}/another-repo"',
+      'ls -ld "$PIVAN_REPOSITORIES_ROOT/another-repo/src"',
+      `${alias}; ls "$repo"`,
+      `${alias}\nchild="$repo/src"\nrg --files --hidden -g '*.ts' "$child" | head -n 12`,
+      `${alias}; git -C "$repo" status --porcelain`,
+      `${alias}; printf '%s\\n' "$repo"`,
+    ])("checks concrete root references and aliases: %s", (body) => {
+      expect(decideBashCommand(`${declaration}\n${body}`, roots)).toEqual({ action: "allow" });
+    });
+
+    it("also recognizes the non-export and braced-HOME standard declaration", () => {
+      const command =
+        declaration.replace("export ", "").replace("$HOME", "${HOME}") +
+        '\nls "$PIVAN_REPOSITORIES_ROOT/another-repo"';
+      expect(decideBashCommand(command, roots)).toEqual({ action: "allow" });
+    });
+
+    it.each([
+      'ls "$PIVAN_REPOSITORIES_ROOT"',
+      'ls "${PIVAN_REPOSITORIES_ROOT}"',
+      'parent="$PIVAN_REPOSITORIES_ROOT"; ls "$parent"',
+      'ls "$PIVAN_REPOSITORIES_ROOT/../Messages"',
+      'ls "$PIVAN_REPOSITORIES_ROOT/pivan/.."',
+      'ls "$PIVAN_REPOSITORIES_ROOT/pivan/../../Messages"',
+      'ls "$PIVAN_REPOSITORIES_ROOT/pivan/*"',
+      'ls "${PIVAN_REPOSITORIES_ROOT%/*}"',
+      'ls "$PIVAN_REPOSITORIES_ROOT/$OTHER"',
+      'ls "${PIVAN_REPOSITORIES_ROOT:-/Users}"',
+      "printf -v destination '%s' \"$PIVAN_REPOSITORIES_ROOT\"",
+      "eval 'ls \"$PIVAN_REPOSITORIES_ROOT\"'",
+      "bash -c 'ls \"$PIVAN_REPOSITORIES_ROOT\"'",
+      "python3 -c 'import os; os.listdir(os.getenv(\"PIVAN_REPOSITORIES_ROOT\"))'",
+      "env | sh",
+      'ls "$(printenv PIVAN_REPOSITORIES_ROOT)"',
+      'ls "`printenv PIVAN_REPOSITORIES_ROOT`"',
+      "ls <(printenv PIVAN_REPOSITORIES_ROOT)",
+      "ls /Users",
+      'ls "$HOME/Library/Messages"',
+      'ls "/Users/eyeone/Library/Containers"',
+      'ls "/"',
+      "ls /",
+      'ls "/Users/eyeone/Library/Application Support/com.pivan.app/repositories"',
+      'ls "/Users/eyeone/Library/Application Support/com.pivan.app/repositories/pivan/.."',
+      'rg --files "$PIVAN_REPOSITORIES_ROOT"',
+      'rg --files --pre sh "$repo"',
+      "git -C \"$repo\" -c alias.bad='!ls /Users' bad",
+      'git -C "$repo" status > "$HOME/Library/Messages/out"',
+      'repo="${repo%/*}"; ls "$repo"',
+      'repo="$PIVAN_REPOSITORIES_ROOT/other"; ls "$repo"',
+      'PIVAN_REPOSITORIES_ROOT="$repo"; ls "$repo"',
+      'ls "$unknown"',
+      'PATH="$repo"; ls "$repo"',
+      'BASH_ENV="$repo/env.sh"; ls "$repo"',
+      'GIT_CONFIG_GLOBAL="$repo/config"; git -C "$repo" status',
+      'export alias="$repo"; ls "$alias"',
+      'ls "$repo" && ls /Users',
+      'ls "$repo"; function f() { ls /Users; }; f',
+      'ls "$repo" # unsupported syntax',
+      'ls "$repo"\\\n; ls /Users',
+    ])("does not hide broad targets or opaque root-binding uses: %s", (body) => {
+      expect(decideBashCommand(`${declaration}\n${alias}\n${body}`, roots).action).toBe("block");
+    });
+
+    it("keeps a bare or piped root declaration conservative", () => {
+      expect(decideBashCommand(declaration, roots).action).toBe("block");
+      expect(decideBashCommand(`${declaration} | head -n 1\n${alias}`, roots).action).toBe("block");
+    });
+  });
+
   it("allows helper commands with exact Pivan paths embedded in quoted evidence", () => {
     expect(
       decideBashCommand(
