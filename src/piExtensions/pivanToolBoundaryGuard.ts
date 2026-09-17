@@ -222,10 +222,11 @@ function isConcreteChildOrInside(path: string, root: string, minimumSegments: nu
 }
 
 function extractBashPathCandidates(command: string): string[] {
-  const normalizedCommand = scrubTextSpans(command, findPrintfDisplaySpans(command)).replace(
-    /\\ /g,
-    " ",
-  );
+  const withRootBinding = normalizeScopedRepositoryRootBinding(command);
+  const normalizedCommand = scrubTextSpans(withRootBinding, [
+    ...findPrintfDisplaySpans(withRootBinding),
+    ...findAwkMatchOperatorSpans(withRootBinding),
+  ]).replace(/\\ /g, " ");
   const candidates: string[] = [];
   const grepLikeSearchPatternSpans = findGrepLikeSearchPatternSpans(normalizedCommand);
   const commandWithoutGrepLikePatterns = scrubTextSpans(
@@ -335,10 +336,11 @@ function extractPatternSpans(
   return spans;
 }
 
-// Only simple, top-level printf statements qualify. This is deliberately not a shell
-// parser: uncertain quoting, evaluation, compound syntax and redirections disable
-// the exemption, leaving the original command visible to the existing checks.
-function findPrintfDisplaySpans(command: string): Array<{ start: number; end: number }> {
+// This is deliberately not a shell parser: uncertain quoting, evaluation, compound
+// syntax and redirections disable recognition, leaving the original text visible.
+function findSimpleShellSegments(
+  command: string,
+): Array<{ start: number; end: number; piped: boolean }> {
   const segments: Array<{ start: number; end: number; piped: boolean }> = [];
   let start = 0;
   let quote: string | undefined;
@@ -373,7 +375,7 @@ function findPrintfDisplaySpans(command: string): Array<{ start: number; end: nu
     }
   }
   if (quote) return [];
-  // A printf inside a shell compound command is not a standalone display.
+  // Do not interpret commands nested inside shell compound syntax.
   if (
     segments.some((segment) =>
       /^\s*(?:if|then|else|elif|fi|for|while|until|do|done|case|esac|function|select|coproc|time)(?:\s|$)/.test(
@@ -383,7 +385,11 @@ function findPrintfDisplaySpans(command: string): Array<{ start: number; end: nu
   )
     return [];
 
-  return segments.flatMap((segment) => {
+  return segments;
+}
+
+function findPrintfDisplaySpans(command: string): Array<{ start: number; end: number }> {
+  return findSimpleShellSegments(command).flatMap((segment) => {
     if (segment.piped) return [];
     const text = command.slice(segment.start, segment.end);
     const prefix = /^[ \t]*printf[ \t]+/.exec(text);
@@ -391,16 +397,10 @@ function findPrintfDisplaySpans(command: string): Array<{ start: number; end: nu
     const argsText = text.slice(prefix[0].length);
     // Whole, non-concatenated words only. No options, dynamic formats, or escapes
     // outside quotes; unsupported shapes receive no display exemption.
-    const wordPattern = /(?:'([^'\n]*)'|"([^"\n]*)"|([A-Za-z0-9_./:%+,=-]+))(?=[ \t]|$)[ \t]*/y;
-    const values: string[] = [];
-    while (wordPattern.lastIndex < argsText.length) {
-      const word = wordPattern.exec(argsText);
-      if (!word) return [];
-      values.push(word[1] ?? word[2] ?? word[3] ?? "");
-    }
-    const format = values[0];
-    if (!format || format.startsWith("-") || /[$`]/.test(format)) return [];
-    if (format.replace(/%%|%[-0-9.]*s/g, "").includes("%")) return [];
+    const words = parseWholeShellWords(argsText);
+    if (!words) return [];
+    const values = words.map((word) => word.text);
+    if (!isLiteralStringFormat(values[0])) return [];
     if (
       values.some((value) => {
         const literal = value
@@ -412,6 +412,197 @@ function findPrintfDisplaySpans(command: string): Array<{ start: number; end: nu
       return [];
     return [{ start: segment.start + prefix[0].length, end: segment.end }];
   });
+}
+
+type WholeShellWord = { text: string; raw: string; start: number };
+
+function parseWholeShellWords(text: string): WholeShellWord[] | undefined {
+  const pattern = /(?:'([^'\n]*)'|"([^"\n]*)"|([A-Za-z0-9_./:%+,=-]+))(?=[ \t]|$)/y;
+  const words: WholeShellWord[] = [];
+  let offset = 0;
+  while (offset < text.length) {
+    while (/[ \t]/.test(text[offset] ?? "")) offset += 1;
+    if (offset === text.length) break;
+    pattern.lastIndex = offset;
+    const match = pattern.exec(text);
+    if (!match) return undefined;
+    words.push({ text: match[1] ?? match[2] ?? match[3] ?? "", raw: match[0], start: offset });
+    offset = pattern.lastIndex;
+  }
+  return words;
+}
+
+function isLiteralStringFormat(format: string | undefined): boolean {
+  return (
+    !!format &&
+    !format.startsWith("-") &&
+    !/[$`]/.test(format) &&
+    !format.replace(/%%|%[-0-9.]*s/g, "").includes("%")
+  );
+}
+
+function findAwkMatchOperatorSpans(command: string): Array<{ start: number; end: number }> {
+  return findSimpleShellSegments(command).flatMap((segment) => {
+    const words = parseWholeShellWords(command.slice(segment.start, segment.end));
+    if (!words || words[0]?.raw !== "awk") return [];
+    // Only the direct, single-quoted program (optionally after -F separator).
+    const program = words[words[1]?.raw === "-F" ? 3 : 1];
+    if (!program?.raw.startsWith("'")) return [];
+    // Recognize one initial predicate, never arbitrary program text. In particular,
+    // a tilde in an awk string, regex literal, system() call or file operand stays.
+    const predicate =
+      /^\s*(?:\$\d+|(?:tolower|toupper)\(\s*\$\d+\s*\)|[A-Za-z_]\w*)\s*(!?~)\s*\//.exec(
+        program.text,
+      );
+    if (!predicate || !hasClosingAwkRegex(program.text, predicate[0].length)) return [];
+    const start = segment.start + program.start + 1 + predicate[0].lastIndexOf("~");
+    return [{ start, end: start + 1 }];
+  });
+}
+
+function hasClosingAwkRegex(program: string, start: number): boolean {
+  let inClass = false;
+  for (let index = start; index < program.length; index += 1) {
+    const char = program[index];
+    if (char === "\\") index += 1;
+    else if (char === "[") inClass = true;
+    else if (char === "]") inClass = false;
+    else if (char === "/" && !inClass) return true;
+  }
+  return false;
+}
+
+// A bounded convenience idiom, not general shell dataflow. Only the standard
+// root declaration followed by concrete aliases and known non-evaluating command
+// shapes qualifies. Any uncertainty retains the original blocked declaration.
+function normalizeScopedRepositoryRootBinding(command: string): string {
+  const segments = findSimpleShellSegments(command);
+  const first = segments[0];
+  if (!first || first.piped) return command;
+  const declaration = /^[ \t]*(?:export[ \t]+)?PIVAN_REPOSITORIES_ROOT="([^"\n]+)"[ \t]*$/.exec(
+    command.slice(first.start, first.end),
+  );
+  const root = declaration?.[1];
+  if (!root || PIVAN_REPOSITORIES_ROOT_DEFAULT_PREFIX.exec(root)?.[0] !== root) return command;
+  const bindings = new Map([["PIVAN_REPOSITORIES_ROOT", root]]);
+  const replacements = [{ ...first, text: " ".repeat(first.end - first.start) }];
+  let scopedReferences = 0;
+  for (const segment of segments.slice(1)) {
+    const text = command.slice(segment.start, segment.end);
+    // Limit aliases to ordinary lower-case local names, not PATH, BASH_ENV,
+    // GIT_CONFIG_* or other executable/configuration environment bindings.
+    const assignment = /^[ \t]*([a-z][a-z0-9_]*)="([^"\n]+)"[ \t]*$/.exec(text);
+    if (assignment) {
+      if (segment.piped || bindings.has(assignment[1])) return command;
+      const value = resolveConcreteRootReference(assignment[2], bindings, root);
+      if (!value) return command;
+      bindings.set(assignment[1], value);
+      replacements.push({ ...segment, text: `${assignment[1]}="${value}"` });
+      scopedReferences += 1;
+      continue;
+    }
+    const words = parseWholeShellWords(text);
+    if (!words?.length) return command;
+    const normalized: string[] = [];
+    const values: string[] = [];
+    for (const word of words) {
+      if (word.text.includes("$")) {
+        if (!word.raw.startsWith('"')) return command;
+        const value = resolveConcreteRootReference(word.text, bindings, root);
+        if (!value) return command;
+        normalized.push(`"${value}"`);
+        values.push(value);
+        scopedReferences += 1;
+      } else {
+        // Bare variable names can expose the exported root through env/interpreters.
+        if (word.text.includes("PIVAN_REPOSITORIES_ROOT") || word.text.includes("`"))
+          return command;
+        normalized.push(word.raw);
+        values.push(word.text);
+      }
+    }
+    if (!isRootBindingReadCommand(values, root)) return command;
+    replacements.push({ ...segment, text: normalized.join(" ") });
+  }
+  if (!scopedReferences) return command;
+  let normalized = command;
+  for (const replacement of replacements.reverse()) {
+    normalized =
+      normalized.slice(0, replacement.start) + replacement.text + normalized.slice(replacement.end);
+  }
+  return normalized;
+}
+
+function resolveConcreteRootReference(
+  value: string,
+  bindings: Map<string, string>,
+  root: string,
+): string | undefined {
+  const reference = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))((?:\/[A-Za-z0-9_.@+-]+)*)$/.exec(
+    value,
+  );
+  if (!reference) return undefined;
+  const bound = bindings.get(reference[1] ?? reference[2]);
+  if (!bound) return undefined;
+  const resolved = bound + reference[3];
+  const suffix = resolved.slice(root.length);
+  if (
+    !suffix.startsWith("/") ||
+    suffix
+      .split("/")
+      .slice(1)
+      .some((part) => !part || part === "." || part === "..")
+  )
+    return undefined;
+  return resolved;
+}
+
+function isRootBindingReadCommand(words: string[], root: string): boolean {
+  // Do not let removal of the declaration expose literal slash/traversal gaps
+  // in the older heuristic extractor (which is not a canonical-path resolver).
+  if (words.some((word) => word === "/" || /(?:^|\/)\.\.?(?:\/|$)/.test(word))) return false;
+  switch (words[0]) {
+    case "printf":
+      return isLiteralStringFormat(words[1]);
+    case "git":
+      return (
+        words[1] === "-C" &&
+        words[2]?.startsWith(`${root}/`) === true &&
+        words[3] === "status" &&
+        words.slice(4).every((word) => ["--short", "--branch", "--porcelain"].includes(word))
+      );
+    case "head":
+      return words.length === 3 && words[1] === "-n" && /^\d+$/.test(words[2]);
+    case "ls":
+      return (
+        words.length > 1 &&
+        words
+          .slice(1)
+          .every((word) => !word.startsWith("-") || /^-[aldh]+$/.test(word) || word === "--")
+      );
+    case "rg": {
+      if (words[1] !== "--files") return false;
+      let afterOptions = false;
+      let paths = 0;
+      for (let index = 2; index < words.length; index += 1) {
+        const word = words[index];
+        if (!afterOptions && word === "--") {
+          afterOptions = true;
+          continue;
+        }
+        if (!afterOptions && word === "--hidden") continue;
+        if (!afterOptions && word === "-g") {
+          if (!words[++index]) return false;
+          continue;
+        }
+        if (!afterOptions && word.startsWith("-")) return false;
+        paths += 1;
+      }
+      return paths > 0;
+    }
+    default:
+      return false;
+  }
 }
 
 function findGrepLikeSearchPatternSpans(command: string): Array<{ start: number; end: number }> {
