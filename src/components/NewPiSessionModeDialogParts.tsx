@@ -211,6 +211,22 @@ export function NewPiSessionCreateTaskFields({
         creating any task ticket.
       </p>
 
+      <FilterableSingleSelectField<CreateTaskEpicPickerItem>
+        label="Epic"
+        items={epicPickerItems}
+        selectedKey={selectedEpicPickerKey}
+        getKey={getCreateTaskEpicPickerKey}
+        getLabel={formatCreateTaskEpicPickerLabel}
+        getFilterText={getCreateTaskEpicPickerFilterText}
+        onChange={chooseEpicTarget}
+        disabled={starting}
+        placeholder="Search by epic ID, slug, or New epic…"
+        className="guided-create-task-epic-field"
+        emptyText="No epic targets are available."
+        noMatchesText="No epic targets match the current filter."
+        onOpenChange={onPickerOpenChange}
+      />
+
       <FilterableSingleSelectField<TaskTypeOption>
         label="Task type"
         items={taskTypeOptions}
@@ -250,22 +266,6 @@ export function NewPiSessionCreateTaskFields({
           </select>
         </label>
       ) : null}
-
-      <FilterableSingleSelectField<CreateTaskEpicPickerItem>
-        label="Epic"
-        items={epicPickerItems}
-        selectedKey={selectedEpicPickerKey}
-        getKey={getCreateTaskEpicPickerKey}
-        getLabel={formatCreateTaskEpicPickerLabel}
-        getFilterText={getCreateTaskEpicPickerFilterText}
-        onChange={chooseEpicTarget}
-        disabled={starting}
-        placeholder="Search by epic ID, slug, or New epic…"
-        className="guided-create-task-epic-field"
-        emptyText="No epic targets are available."
-        noMatchesText="No epic targets match the current filter."
-        onOpenChange={onPickerOpenChange}
-      />
 
       <div className="guided-create-task-rough-idea-field">
         <label className="modal-label" htmlFor="guided-task-idea">
