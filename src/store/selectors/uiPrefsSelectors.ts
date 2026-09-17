@@ -9,6 +9,11 @@ export function selectNewSessionEpicId(s: RootState, workspace: WorkspaceSummary
   return epicId && workspace.epics.some((epic) => epic.id === epicId) ? epicId : "";
 }
 
+export const selectToolBoundaryGuardEnabled = (s: RootState) => s.uiPrefs.toolBoundaryGuardEnabled;
+export const selectToolBoundaryGuardApplying = (s: RootState) =>
+  s.uiPrefs.toolBoundaryGuardApplying;
+export const selectToolBoundaryGuardError = (s: RootState) => s.uiPrefs.toolBoundaryGuardError;
+
 export const selectWorkspaceError = (s: RootState) => s.uiPrefs.workspaceError;
 export const selectSidebarHidden = (s: RootState) => s.uiPrefs.sidebarHidden;
 export const selectCockpitVisible = (s: RootState) => s.uiPrefs.cockpitVisible;

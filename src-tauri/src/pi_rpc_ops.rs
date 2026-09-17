@@ -9,7 +9,7 @@ use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, SystemTime};
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::pi_rpc_diff::{diff_payload_from_pi_tool_diff, file_edit_payload, PiRpcDiffPayload};
 use crate::pi_runtime;
@@ -1395,6 +1395,9 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     if !crate::task_identity::runtime_supports_ids(&harness_runtime_root) {
         return Err("Incompatible Pivan harness: install/rebuild the app and four-digit task-ID runtime together before starting a writer. For contributor verification select the matching PIVAN_HARNESS_RUNTIME_ROOT.".into());
     }
+    let guard_config = app_handle
+        .state::<crate::tool_boundary_guard::ToolBoundaryGuardState>()
+        .config_path()?;
     let guard_path = materialize_pivan_tool_boundary_guard()?;
     let task_created_channel = if session_file_path.is_some()
         || crate::task_created::producer_supports_receipts(&harness_runtime_root)
@@ -1444,6 +1447,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
             "PATH",
             crate::managed_python::child_path(&shell_context_path, &pi_rpc_child_path()?),
         )
+        .env("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG", &guard_config)
         .env("PIVAN_WORKSPACE_ROOT", &workspace_root)
         .env("PIVAN_REPOSITORIES_ROOT", &repositories_root)
         .env("PIVAN_WORKTREE_ROOT", &worktree_root)

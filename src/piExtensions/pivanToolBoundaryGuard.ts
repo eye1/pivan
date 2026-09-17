@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 type ToolCallEvent = {
   toolName: string;
   input: unknown;
@@ -875,8 +877,28 @@ function block(matchedRoot: string): BoundaryDecision {
   };
 }
 
+function guardEnabled(): boolean {
+  const path = process.env.PIVAN_TOOL_BOUNDARY_GUARD_CONFIG;
+  if (!path) return true;
+  try {
+    // No cache/watcher: an acknowledged atomic publication affects the next call.
+    const config: unknown = JSON.parse(readFileSync(path, "utf8"));
+    return !(
+      config !== null &&
+      typeof config === "object" &&
+      "schemaVersion" in config &&
+      config.schemaVersion === 1 &&
+      "enabled" in config &&
+      config.enabled === false
+    );
+  } catch {
+    return true;
+  }
+}
+
 export default function pivanToolBoundaryGuard(pi: PiLikeApi) {
   pi.on("tool_call", (event, ctx) => {
+    if (!guardEnabled()) return undefined;
     const roots = resolveAllowedRoots({ cwd: ctx.cwd });
     const decision = decideToolCall(event.toolName, event.input, roots);
     if (decision.action === "allow") return undefined;

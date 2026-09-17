@@ -41,6 +41,9 @@ export interface Notification {
 
 /** @public */
 export interface UiPrefsState {
+  toolBoundaryGuardEnabled: boolean;
+  toolBoundaryGuardApplying: boolean;
+  toolBoundaryGuardError: string | null;
   sidebarView: SidebarView;
   sidebarWidth: number;
   hideDone: boolean;
@@ -96,6 +99,9 @@ function persistPref<T>(key: string, value: T) {
 }
 
 const initialState: UiPrefsState = {
+  toolBoundaryGuardEnabled: true,
+  toolBoundaryGuardApplying: false,
+  toolBoundaryGuardError: null,
   kanbanStayInKanbanByWorkspace: {},
   newSessionEpicByWorkspace: {},
   sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
@@ -120,9 +126,24 @@ export const uiPrefsSlice = createSlice({
   name: "uiPrefs",
   initialState: () => ({
     ...initialState,
+    toolBoundaryGuardEnabled: loadPref<unknown>("tool-boundary-guard-enabled", true) !== false,
     kanbanStayInKanbanByWorkspace: loadKanbanStayPreferences(),
   }),
   reducers: {
+    toolBoundaryGuardApplyStarted(state) {
+      state.toolBoundaryGuardApplying = true;
+      state.toolBoundaryGuardError = null;
+    },
+    toolBoundaryGuardApplied(state, action: PayloadAction<boolean>) {
+      state.toolBoundaryGuardApplying = false;
+      state.toolBoundaryGuardError = null;
+      state.toolBoundaryGuardEnabled = action.payload;
+      persistPref("tool-boundary-guard-enabled", action.payload);
+    },
+    toolBoundaryGuardApplyFailed(state, action: PayloadAction<string>) {
+      state.toolBoundaryGuardApplying = false;
+      state.toolBoundaryGuardError = action.payload;
+    },
     newSessionEpicChosen(state, action: PayloadAction<{ workspaceRoot: string; epicId: string }>) {
       const { workspaceRoot, epicId } = action.payload;
       if (!workspaceRoot || !epicId) return;
@@ -254,6 +275,9 @@ export const uiPrefsSlice = createSlice({
 });
 
 export const {
+  toolBoundaryGuardApplyStarted,
+  toolBoundaryGuardApplied,
+  toolBoundaryGuardApplyFailed,
   newSessionEpicChosen,
   sidebarViewChanged,
   sidebarWidthChanged,
