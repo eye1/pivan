@@ -22,7 +22,11 @@ impl ToolBoundaryGuardState {
         } else {
             None
         };
-        let root = directory.as_ref().or(fresh.as_ref()).unwrap().path();
+        let root = directory
+            .as_ref()
+            .or(fresh.as_ref())
+            .ok_or("Tool-boundary runtime directory unavailable")?
+            .path();
         let mut staged = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
         write!(
             staged,
