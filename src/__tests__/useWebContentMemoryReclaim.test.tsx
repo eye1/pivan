@@ -27,7 +27,15 @@ const staleSnapshot = memorySnapshot({
   processes: {
     ...snapshot.processes,
     directPiChildren: [
-      { pid: 777, ppid: 1234, elapsedSeconds: 300, stat: "S", commandBasename: "node" },
+      {
+        pid: 777,
+        ppid: 1234,
+        footprintKb: null,
+        processIdentity: "777:birth",
+        elapsedSeconds: 300,
+        stat: "S",
+        commandBasename: "node",
+      },
     ],
   },
 });
