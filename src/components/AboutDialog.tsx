@@ -1,18 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useStore } from "react-redux";
-import type { RootState } from "../store/store";
+import { useEffect, useMemo, useState } from "react";
 import {
   getAboutInfo,
   getRuntimeCliTools,
   type AboutInfo,
   type RuntimeToolDiagnostic,
 } from "../services/about";
-import {
-  cleanupStalePiRpcChildren,
-  getMemorySnapshot,
-  openWorkspacePathInDefaultApp,
-  restartAppForMemoryReclaim,
-} from "../services/workspace";
+import { getMemorySnapshot, openWorkspacePathInDefaultApp } from "../services/workspace";
 import { getLatestStartupDiagnostics } from "../lib/startupDiagnostics";
 import { formatWorkspaceSelectionDiagnostics } from "../lib/workspaceSelectionDiagnostics";
 import {
@@ -24,12 +17,8 @@ import { getUiResponsivenessProfilerSummary } from "../lib/uiResponsivenessProfi
 import { getWebviewOriginIdentity } from "../lib/webviewOrigin";
 import type { StartupReadinessWarning } from "../lib/startupReadiness";
 import { useAppSelector } from "../store/hooks";
-import { selectOpenTabs } from "../store/selectors/tabsSelectors";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
-import {
-  classifyWebContentMemoryPressure,
-  type WebContentMemoryPressure,
-} from "../lib/webContentMemoryPressure";
+import { useWebContentMemoryReclaim } from "../hooks/useWebContentMemoryReclaim";
 
 const APP_SHORTCUTS = [
   { keys: "⌘1", action: "Toggle Sidebar Tasks" },
@@ -102,21 +91,15 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const [memoryCopyStatus, setMemoryCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
-  const [memoryReclaimStatus, setMemoryReclaimStatus] = useState<
-    "idle" | "confirming" | "checking" | "blocked" | "restarting" | "failed"
-  >("idle");
-  const store = useStore<RootState>();
-  const reclaimAttempt = useRef(0);
-  const reclaimInFlight = useRef(false);
-  const [memoryReclaimError, setMemoryReclaimError] = useState<string | null>(null);
-  useEffect(
-    () => () => {
-      reclaimAttempt.current += 1;
-    },
-    [],
-  );
-  const [memoryPressure, setMemoryPressure] = useState<WebContentMemoryPressure | null>(null);
-  const [stalePiCleanupSummary, setStalePiCleanupSummary] = useState<string | null>(null);
+  const {
+    status: memoryReclaimStatus,
+    error: memoryReclaimError,
+    pressure: memoryPressure,
+    stalePiCleanupSummary,
+    requestConfirmation,
+    cancel: cancelReclaim,
+    confirm: reclaimWebContentMemory,
+  } = useWebContentMemoryReclaim(aboutInfo !== null);
   const startupDiagnostics = getLatestStartupDiagnostics();
   const startupWarnings = startupDiagnostics.warnings;
   const workspaceSummary = useAppSelector((s) => s.workspace.summary);
@@ -222,68 +205,9 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  function cancelReclaim() {
-    reclaimAttempt.current += 1;
-    reclaimInFlight.current = false;
-    setMemoryReclaimStatus("idle");
-  }
-
   function closeDialog() {
     cancelReclaim();
     onClose();
-  }
-
-  function currentPressure(snapshot: Awaited<ReturnType<typeof getMemorySnapshot>>) {
-    const state = store.getState();
-    return classifyWebContentMemoryPressure({
-      snapshot,
-      piRpcSessions: state.piRpc.sessions,
-      registeredCockpitSessionIds: state.harness.piRpcSessionIds,
-      openTabs: selectOpenTabs(state),
-    });
-  }
-
-  async function reclaimWebContentMemory() {
-    if (memoryReclaimStatus !== "confirming" || reclaimInFlight.current) return;
-    if (!aboutInfo) {
-      setMemoryReclaimStatus("failed");
-      return;
-    }
-    reclaimInFlight.current = true;
-    const attempt = ++reclaimAttempt.current;
-    setMemoryReclaimStatus("checking");
-    setMemoryReclaimError(null);
-    setStalePiCleanupSummary(null);
-    try {
-      let snapshot = await getMemorySnapshot();
-      if (attempt !== reclaimAttempt.current) return;
-      let pressure = currentPressure(snapshot);
-      if (!pressure.safeToRestart && pressure.stalePiChildCleanupCandidateCount > 0) {
-        const cleanup = await cleanupStalePiRpcChildren(
-          snapshot.processes.directPiChildren.map((summary) => summary.pid),
-        );
-        if (attempt !== reclaimAttempt.current) return;
-        snapshot = await getMemorySnapshot();
-        if (attempt !== reclaimAttempt.current) return;
-        pressure = currentPressure(snapshot);
-        setStalePiCleanupSummary(
-          `Stale Pi child cleanup signaled ${cleanup.signaledCount}; ${cleanup.remainingCount} still present after resnapshot.`,
-        );
-      }
-      setMemoryPressure(pressure);
-      if (!pressure.safeToRestart) {
-        setMemoryReclaimStatus("blocked");
-        return;
-      }
-      setMemoryReclaimStatus("restarting");
-      await restartAppForMemoryReclaim();
-    } catch (error) {
-      if (attempt !== reclaimAttempt.current) return;
-      setMemoryReclaimError(error instanceof Error ? error.message : String(error));
-      setMemoryReclaimStatus("failed");
-    } finally {
-      if (attempt === reclaimAttempt.current) reclaimInFlight.current = false;
-    }
   }
 
   function openLocalPath(path: string | null | undefined) {
@@ -551,7 +475,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
               memoryReclaimStatus === "checking" ||
               memoryReclaimStatus === "restarting"
             }
-            onClick={() => setMemoryReclaimStatus("confirming")}
+            onClick={requestConfirmation}
             title="Restart Pivan only when no sessions, dirty tabs, or live Pi children are active. This releases the old WebContent process."
           >
             Free WebContent memory

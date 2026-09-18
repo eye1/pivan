@@ -606,6 +606,50 @@ describe("AboutDialog", () => {
     },
   );
 
+  it("gates the reclaim button on readiness and confirmation, then enables it after cancel", async () => {
+    const { unmount } = renderAboutDialog();
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Free WebContent memory",
+    });
+    expect(button.disabled).toBe(true);
+    await screen.findByText("0.1.0");
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel restart" }));
+    expect(button.disabled).toBe(false);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    unmount();
+  });
+
+  it("prioritizes reclaim status over copied diagnostics and memory export", async () => {
+    renderAboutDialog((store) => {
+      store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s7" }));
+    });
+    await screen.findByText("0.1.0");
+    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
+    await screen.findByText("Copied diagnostics");
+    fireEvent.click(screen.getByRole("button", { name: "Copy memory export" }));
+    await screen.findByText("Copied memory export");
+    let resolve!: (snapshot: typeof MEMORY_SNAPSHOT) => void;
+    mockGetMemorySnapshot.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Free WebContent memory",
+    });
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
+    expect(screen.getByRole("status").textContent).toBe("Checking reclaim safety…");
+    expect(button.disabled).toBe(true);
+    await act(async () => resolve(MEMORY_SNAPSHOT));
+    expect(screen.getByRole("status").textContent).toContain("1 displayed Pi tab");
+    expect(button.disabled).toBe(false);
+    expect(mockRestartApp).not.toHaveBeenCalled();
+  });
+
   it("keeps the existing close actions in a sticky footer", () => {
     renderAboutDialog();
 
