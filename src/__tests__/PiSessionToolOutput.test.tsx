@@ -171,15 +171,16 @@ it("preserves a wrapped retained anchor rather than assuming fixed-height lines"
 });
 
 function Transcript({ count }: { count: number }) {
-  const follow = useActivityAutoScroll({ activityVersion: count });
+  const { activityFeedRef, activityFeedContentRef, handleScroll, handleActivityWheel } =
+    useActivityAutoScroll({ activityVersion: count });
   return (
     <div
       data-testid="transcript"
-      ref={follow.activityFeedRef}
-      onScroll={follow.handleScroll}
-      onWheel={follow.handleActivityWheel}
+      ref={activityFeedRef}
+      onScroll={handleScroll}
+      onWheel={handleActivityWheel}
     >
-      <div ref={follow.activityFeedContentRef}>{output(count)}</div>
+      <div ref={activityFeedContentRef}>{output(count)}</div>
     </div>
   );
 }
