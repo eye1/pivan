@@ -215,6 +215,23 @@ it("retains meaningful final blank lines within the 1000-span boundary", () => {
   );
 });
 
+it("does not resume when a shrinking layout clamps paused scrollback to bottom", () => {
+  const { container, rerender } = render(output(1000));
+  const viewport = geometry(container);
+  frame();
+  viewport.scrollTop = 800;
+  fireEvent.scroll(viewport);
+  rerender(output(10));
+  geometry(container, 200);
+  viewport.scrollTop = 0;
+  fireEvent.scroll(viewport);
+  frame();
+  rerender(output(1000));
+  geometry(container);
+  frame();
+  expect(viewport.scrollTop).toBe(0);
+});
+
 it("initializes completed hidden bodies on opening and resets only on reopen", () => {
   const { container, rerender } = render(<details>{output(1005)}</details>);
   const viewport = geometry(container);

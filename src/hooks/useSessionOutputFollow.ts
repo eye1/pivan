@@ -36,7 +36,13 @@ export function useSessionOutputFollow(renderedContent: string, firstLine: numbe
     if (!viewport || viewport.scrollTop === lastTop.current) return;
     // Programmatic compensation updates lastTop synchronously, so its later scroll
     // event cannot accidentally resume a paused reader at an eviction-clamped bottom.
-    following.current = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 4;
+    const maxTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+    if (!following.current && lastTop.current > maxTop && viewport.scrollTop >= maxTop - 4) {
+      // Reflow can clamp a paused reader to bottom without a user gesture.
+      lastTop.current = viewport.scrollTop;
+      return;
+    }
+    following.current = maxTop - viewport.scrollTop <= 4;
     lastTop.current = viewport.scrollTop;
     rememberAnchor();
   }, [rememberAnchor]);
@@ -57,7 +63,12 @@ export function useSessionOutputFollow(renderedContent: string, firstLine: numbe
         const line = content.querySelector<HTMLElement>(
           `[data-output-line="${anchor.current.line}"]`,
         );
-        viewport.scrollTop = line ? Math.max(0, line.offsetTop + anchor.current.inset) : 0;
+        viewport.scrollTop = line
+          ? Math.min(
+              Math.max(0, viewport.scrollHeight - viewport.clientHeight),
+              Math.max(0, line.offsetTop + anchor.current.inset),
+            )
+          : 0;
       }
       initialized.current = true;
       lastTop.current = viewport.scrollTop;
