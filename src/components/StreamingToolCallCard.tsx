@@ -66,7 +66,11 @@ export function StreamingToolCallCard({
           )
         ) : summary.kind === "edit" ? (
           summary.edits.length > 0 ? (
-            <PiStaticDiffViewer input={editInput} filePath={path} />
+            <PiStaticDiffViewer
+              input={editInput}
+              filePath={path}
+              autoFollow={autoFollow && isRunning}
+            />
           ) : (
             <div className="pi-entry pi-entry-status">
               <span className="pi-entry-body muted">

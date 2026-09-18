@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useToolPreviewFollow } from "../hooks/useToolPreviewFollow";
 import type { PiRpcDiffPayload } from "../types";
 import { buildEditDiffModels } from "../lib/pi";
-import { buildHunkDiffRows, buildPreviewRows } from "../lib/diffRows";
+import { buildHunkDiffRows, buildPreviewRows, type DiffRow } from "../lib/diffRows";
 import { inferLanguage } from "../parsers";
 import { DiffTable } from "./DiffTable";
 
@@ -57,83 +57,7 @@ export function PiCodePreview({
 }) {
   const { text, truncated } = truncateContent(content, maxChars);
   const language = filePath ? inferLanguage(filePath) : "text";
-  const previewRef = useRef<HTMLDivElement | null>(null);
-  const contentRef = useRef<HTMLPreElement | null>(null);
-  const autoFollowRef = useRef(autoFollow);
-  const previousTextLengthRef = useRef(text.length);
-  const lastScrollTopRef = useRef(0);
-  const programmaticScrollRef = useRef(false);
-  const pendingFrameRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    autoFollowRef.current = autoFollow;
-  }, [autoFollow]);
-
-  useEffect(() => {
-    if (text.length < previousTextLengthRef.current) {
-      autoFollowRef.current = autoFollow;
-    }
-    previousTextLengthRef.current = text.length;
-  }, [autoFollow, text.length]);
-
-  const scrollToBottom = useCallback(() => {
-    const el = previewRef.current;
-    if (!el) return;
-    const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
-    programmaticScrollRef.current = true;
-    el.scrollTop = maxScrollTop;
-    lastScrollTopRef.current = el.scrollTop;
-    window.requestAnimationFrame(() => {
-      programmaticScrollRef.current = false;
-    });
-  }, []);
-
-  const scheduleFollow = useCallback(() => {
-    if (!autoFollowRef.current || pendingFrameRef.current !== null) return;
-    pendingFrameRef.current = window.requestAnimationFrame(() => {
-      pendingFrameRef.current = null;
-      if (autoFollowRef.current) scrollToBottom();
-    });
-  }, [scrollToBottom]);
-
-  useEffect(() => {
-    if (autoFollow) scheduleFollow();
-  }, [autoFollow, text, truncated, scheduleFollow]);
-
-  useEffect(() => {
-    const contentEl = contentRef.current;
-    if (!contentEl || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      scheduleFollow();
-    });
-    observer.observe(contentEl);
-    return () => observer.disconnect();
-  }, [scheduleFollow]);
-
-  useEffect(() => {
-    return () => {
-      if (pendingFrameRef.current !== null) window.cancelAnimationFrame(pendingFrameRef.current);
-    };
-  }, []);
-
-  const handleScroll = useCallback(() => {
-    const el = previewRef.current;
-    if (!el) return;
-    const previousTop = lastScrollTopRef.current;
-    const currentTop = el.scrollTop;
-    lastScrollTopRef.current = currentTop;
-    if (programmaticScrollRef.current) return;
-
-    const distanceFromBottom = el.scrollHeight - currentTop - el.clientHeight;
-    const scrolledUp = currentTop < previousTop - 1;
-    if (scrolledUp) {
-      autoFollowRef.current = false;
-      return;
-    }
-    if (distanceFromBottom <= 4) {
-      autoFollowRef.current = autoFollow;
-    }
-  }, [autoFollow]);
+  const { previewRef, contentRef, handleScroll } = useToolPreviewFollow(autoFollow, text);
 
   return (
     <div
@@ -143,14 +67,14 @@ export function PiCodePreview({
       ref={previewRef}
       onScroll={handleScroll}
     >
-      <pre className="pi-code-preview-pre" ref={contentRef}>
-        {text}
-      </pre>
-      {truncated && (
-        <div className="pi-code-preview-truncated">
-          Preview truncated at {maxChars.toLocaleString()} characters.
-        </div>
-      )}
+      <div ref={contentRef}>
+        <pre className="pi-code-preview-pre">{text}</pre>
+        {truncated && (
+          <div className="pi-code-preview-truncated">
+            Preview truncated at {maxChars.toLocaleString()} characters.
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -165,10 +89,12 @@ export function PiStaticDiffViewer({
   input,
   filePath,
   diffPayload,
+  autoFollow = false,
 }: {
   input: unknown;
   filePath: string;
   diffPayload?: PiRpcDiffPayload;
+  autoFollow?: boolean;
 }) {
   const fallbackModels = buildInputDiffModels(input);
   const original = diffPayload?.before ?? fallbackModels.original;
@@ -181,17 +107,47 @@ export function PiStaticDiffViewer({
   const truncated = fullRows.length > rows.length;
 
   if (rows.length === 0) {
-    return <PiCodePreview content={modified || original} filePath={filePath} />;
+    return (
+      <PiCodePreview content={modified || original} filePath={filePath} autoFollow={autoFollow} />
+    );
   }
 
   return (
-    <div className="pi-static-diff" data-testid="pi-static-diff" data-language={language}>
-      <DiffTable rows={rows} mode="compact" />
-      {truncated && (
-        <div className="pi-static-diff-truncated">
-          Diff preview truncated at {MAX_DIFF_LINES} lines.
-        </div>
-      )}
+    <DiffPreview rows={rows} language={language} truncated={truncated} autoFollow={autoFollow} />
+  );
+}
+
+function DiffPreview({
+  rows,
+  language,
+  truncated,
+  autoFollow,
+}: {
+  rows: DiffRow[];
+  language: string;
+  truncated: boolean;
+  autoFollow: boolean;
+}) {
+  const { previewRef, contentRef, handleScroll } = useToolPreviewFollow(
+    autoFollow,
+    JSON.stringify(rows),
+  );
+  return (
+    <div
+      className="pi-static-diff"
+      data-testid="pi-static-diff"
+      data-language={language}
+      ref={previewRef}
+      onScroll={handleScroll}
+    >
+      <div ref={contentRef}>
+        <DiffTable rows={rows} mode="compact" />
+        {truncated && (
+          <div className="pi-static-diff-truncated">
+            Diff preview truncated at {MAX_DIFF_LINES} lines.
+          </div>
+        )}
+      </div>
     </div>
   );
 }
