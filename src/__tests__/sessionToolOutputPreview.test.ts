@@ -4,31 +4,35 @@ import { sessionToolOutputPreview } from "../lib/sessionToolOutputPreview";
 const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`);
 
 describe("sessionToolOutputPreview", () => {
-  it.each([0, 1, 9, 10, 11, 25, 1000])("previews %i logical lines", (count) => {
-    const content = lines(count).join("\n");
-    expect(sessionToolOutputPreview(content)).toEqual({
-      preview: lines(Math.min(count, 10)).join("\n"),
-      omittedLineCount: Math.max(0, count - 10),
-    });
-  });
+  it.each([0, 1, 999, 1000, 1001, 1005, 5000])(
+    "retains the latest of %i logical lines",
+    (count) => {
+      const content = lines(count).join("\n");
+      expect(sessionToolOutputPreview(content)).toEqual({
+        preview: lines(count).slice(-1000).join("\n"),
+        omittedLineCount: Math.max(0, count - 1000),
+      });
+      expect(content).toBe(lines(count).join("\n"));
+    },
+  );
 
   it.each(["\n", "\r\n"])("ignores only the terminal %j segment", (newline) => {
-    const content = lines(10).join(newline) + newline;
+    const content = lines(1000).join(newline) + newline;
     expect(sessionToolOutputPreview(content)).toEqual({ preview: content, omittedLineCount: 0 });
     expect(sessionToolOutputPreview(content + newline)).toEqual({
-      preview: lines(10).join("\n"),
+      preview: [...lines(1000).slice(1), ""].join("\n") + "\n",
       omittedLineCount: 1,
     });
-    expect(sessionToolOutputPreview(lines(25).join(newline) + newline).omittedLineCount).toBe(15);
+    expect(sessionToolOutputPreview(lines(1005).join(newline) + newline).omittedLineCount).toBe(5);
   });
 
-  it("retains internal and trailing blank lines and counts a streaming partial line", () => {
-    const firstTen = ["first", "", ...lines(8)].join("\n");
-    expect(sessionToolOutputPreview(firstTen + "\npartial")).toEqual({
-      preview: firstTen,
+  it("retains meaningful blank lines and partial final lines", () => {
+    const prefix = ["first", "", ...lines(998)];
+    expect(sessionToolOutputPreview(prefix.join("\n") + "\npartial")).toEqual({
+      preview: [...prefix.slice(1), "partial"].join("\n"),
       omittedLineCount: 1,
     });
-    expect(sessionToolOutputPreview(firstTen + "\n\n\n").omittedLineCount).toBe(2);
+    expect(sessionToolOutputPreview(prefix.join("\n") + "\n\n\n").omittedLineCount).toBe(2);
     expect(sessionToolOutputPreview("\n")).toEqual({ preview: "\n", omittedLineCount: 0 });
   });
 

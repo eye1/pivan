@@ -8,7 +8,7 @@ const output = (count: number) =>
   Array.from({ length: count }, (_, i) => `output ${i + 1}`).join("\n");
 const result = (
   toolName?: string,
-  count = 25,
+  count = 1005,
   isError = false,
 ): Extract<PiRpcActivityEntry, { type: "tool-result" }> => ({
   type: "tool-result",
@@ -25,110 +25,112 @@ const use = (name: string): Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
   input: { command: "print all output" },
   ts: 1,
 });
-const streaming = (count: number, toolName = "bash"): PiRpcActivityEntry => ({
+const streaming = (
+  count: number,
+  toolName = "bash",
+): Extract<PiRpcActivityEntry, { type: "tool-output-streaming" }> => ({
   type: "tool-output-streaming",
   toolUseId: "tool-1",
   toolName,
   content: output(count),
   ts: 2,
 });
-
-function expectCapped(container: HTMLElement, omitted = 15) {
-  expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(10));
-  expect(container.querySelector(".pi-tool-output-omitted")?.textContent).toBe(
-    `${omitted} more ${omitted === 1 ? "line" : "lines"} · Full output in AI Trace`,
+function expectTail(container: HTMLElement, count = 1005) {
+  expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(
+    output(count).split("\n").slice(-1000).join("\n"),
   );
-  expect(container.textContent).not.toContain("output 11");
+  const omitted = count - 1000;
+  expect(container.querySelector(".pi-tool-output-omitted")?.textContent).toBe(
+    `${omitted} older ${omitted === 1 ? "line" : "lines"} trimmed · Available output in AI Trace`,
+  );
+  expect(container.querySelector(".pi-session-tool-output")).not.toBeNull();
 }
-
 function toggle(details: HTMLDetailsElement, open: boolean) {
   details.open = open;
   fireEvent(details, new Event("toggle"));
 }
 
 describe("Session tool output", () => {
-  it("does not infer empty provenance from historical strings or suppress completed empty results", () => {
+  it("does not infer empty provenance or suppress completed empty results", () => {
     const entry = { ...streaming(1), content: '{"content":[]}' };
     const { container, rerender } = render(<ActivityFeed activityLog={[entry]} isRunning />);
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe('{"content":[]}');
+    rerender(<ActivityFeed activityLog={[{ ...entry, sessionContent: "" }]} isRunning />);
+    expect(container.querySelector(".pi-entry-body")).toBeNull();
     for (const isError of [false, true]) {
       rerender(
-        <ActivityFeed
-          activityLog={[{ ...result("custom_tool", 0, isError), content: "" }]}
-          isRunning={false}
-        />,
+        <ActivityFeed activityLog={[result("custom_tool", 0, isError)]} isRunning={false} />,
       );
       expect(container.querySelector(".pi-entry-body")).not.toBeNull();
       expect(container.querySelector(".pi-entry-pre")).not.toBeNull();
     }
   });
 
-  it("keeps retained meaningful streaming output capped in Session but not in diagnostics", () => {
+  it("uses retained meaningful streaming text only in Session", () => {
     const entry: PiRpcActivityEntry = {
-      type: "tool-output-streaming",
-      toolUseId: "tool-1",
-      toolName: "bash",
+      ...streaming(1005),
+      sessionContent: output(1005),
       content: '{"content":[]}',
-      sessionContent: output(25),
-      ts: 1,
     };
     const { container, rerender } = render(<ActivityFeed activityLog={[entry]} isRunning />);
-    expectCapped(container);
+    expectTail(container);
     rerender(<ActivityEntry entry={entry} isStreaming />);
     expect(container.querySelector(".pi-entry-pre")?.textContent).toBe('{"content":[]}');
   });
 
   it.each(["bash", "custom_search"])(
-    "caps paired %s success and error without mutating results",
+    "tails paired %s success and error without mutating results",
     (name) => {
       const entry = result(name);
       const { container, rerender } = render(
         <ActivityFeed activityLog={[use(name), entry]} isRunning={false} />,
       );
-      expectCapped(container);
-      expect(entry.type === "tool-result" && entry.content).toBe(output(25));
+      expectTail(container);
+      expect(entry.content).toBe(output(1005));
       if (name === "bash")
         expect(container.querySelector(".pi-bash-command")?.textContent).toBe("$ print all output");
       rerender(
-        <ActivityFeed activityLog={[use(name), result(name, 25, true)]} isRunning={false} />,
+        <ActivityFeed activityLog={[use(name), result(name, 1005, true)]} isRunning={false} />,
       );
-      expectCapped(container);
+      expectTail(container);
       expect(container.querySelector(".pi-tool-error")).not.toBeNull();
       const details = container.querySelector("details")!;
       toggle(details, false);
       toggle(details, true);
-      expectCapped(container);
-      expect(container.querySelector("button")).toBeNull();
+      expectTail(container);
     },
   );
 
-  it("updates streaming counts at the boundary and preserves the cap on completion", () => {
+  it("updates streaming boundaries and retains the tail on completion", () => {
     const { container, rerender } = render(
-      <ActivityFeed activityLog={[use("bash"), streaming(10)]} isRunning />,
+      <ActivityFeed activityLog={[use("bash"), streaming(1000)]} isRunning />,
     );
     expect(container.querySelector(".pi-tool-output-omitted")).toBeNull();
-    rerender(<ActivityFeed activityLog={[use("bash"), streaming(11)]} isRunning />);
-    expectCapped(container, 1);
-    rerender(<ActivityFeed activityLog={[use("bash"), streaming(25)]} isRunning />);
-    expectCapped(container);
+    for (const count of [1001, 1005]) {
+      rerender(<ActivityFeed activityLog={[use("bash"), streaming(count)]} isRunning />);
+      expectTail(container, count);
+    }
     rerender(
-      <ActivityFeed activityLog={[use("bash"), streaming(25), result("bash")]} isRunning={false} />,
+      <ActivityFeed
+        activityLog={[use("bash"), streaming(1005), result("bash")]}
+        isRunning={false}
+      />,
     );
-    expectCapped(container);
+    expectTail(container);
     expect(container.querySelectorAll(".pi-tool-output-omitted")).toHaveLength(1);
   });
 
-  it.each([undefined, "bash", "custom_tool"])("caps unpaired %s results and errors", (name) => {
+  it.each([undefined, "bash", "custom_tool"])("tails unpaired %s results and errors", (name) => {
     const { container, rerender } = render(
       <ActivityFeed activityLog={[result(name)]} isRunning={false} />,
     );
-    expectCapped(container);
-    rerender(<ActivityFeed activityLog={[result(name, 25, true)]} isRunning={false} />);
-    expectCapped(container);
+    expectTail(container);
+    rerender(<ActivityFeed activityLog={[result(name, 1005, true)]} isRunning={false} />);
+    expectTail(container);
     expect(container.querySelector(".pi-tool-meta")?.textContent).toBe("error");
   });
 
-  it("keeps an aged result capped after lazy manual reopening", () => {
+  it("keeps an aged result lazy until reopening", () => {
     const { container } = render(
       <ActivityFeed
         activityLog={[
@@ -144,10 +146,10 @@ describe("Session tool output", () => {
     expect(details.open).toBe(false);
     expect(details.querySelector(".pi-entry-pre")).toBeNull();
     toggle(details, true);
-    expectCapped(details);
+    expectTail(details);
   });
 
-  it("propagates Session policy through hydration while shared callers remain full", () => {
+  it("propagates Session policy through hydration while diagnostics retain all output", () => {
     const compact: PiRpcActivityEntry = {
       type: "compact",
       id: "old",
@@ -161,22 +163,19 @@ describe("Session tool output", () => {
     expect(container.querySelector(".pi-tool-output-omitted")).toBeNull();
     const hydrated = { ...compact, hydratedEntry: result("custom_tool") };
     rerender(<ActivityFeed activityLog={[hydrated]} isRunning={false} />);
-    expectCapped(container);
+    expectTail(container);
     rerender(<ActivityEntry entry={hydrated} isStreaming={false} />);
-    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(25));
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(1005));
     expect(container.querySelector(".pi-tool-output-omitted")).toBeNull();
   });
 
-  it.each(["read", "Read", "write", "edit"])(
-    "exempts %s ordinary fallback and streaming output",
-    (name) => {
-      const { container, rerender } = render(
-        <ActivityFeed activityLog={[result(name)]} isRunning={false} />,
-      );
-      expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(25));
-      rerender(<ActivityFeed activityLog={[streaming(25, name)]} isRunning />);
-      expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(25));
-      expect(container.querySelector(".pi-tool-output-omitted")).toBeNull();
-    },
-  );
+  it.each(["read", "Read", "write", "edit"])("exempts %s fallback and streaming output", (name) => {
+    const { container, rerender } = render(
+      <ActivityFeed activityLog={[result(name)]} isRunning={false} />,
+    );
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(1005));
+    rerender(<ActivityFeed activityLog={[streaming(1005, name)]} isRunning />);
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(output(1005));
+    expect(container.querySelector(".pi-session-tool-output")).toBeNull();
+  });
 });

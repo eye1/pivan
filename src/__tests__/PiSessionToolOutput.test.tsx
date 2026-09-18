@@ -1,0 +1,204 @@
+import { act, fireEvent, render } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PiToolOutput } from "../components/PiToolOutput";
+
+let frames: Map<number, FrameRequestCallback>;
+let resize: () => void;
+let disconnect: ReturnType<typeof vi.fn>;
+const text = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n");
+const output = (count: number, id = "one") => (
+  <PiToolOutput key={id} content={text(count)} sessionPreview />
+);
+function frame() {
+  act(() => {
+    const pending = [...frames.values()];
+    frames.clear();
+    pending.forEach((callback) => callback(0));
+  });
+}
+function geometry(container: HTMLElement, height = 20000) {
+  const viewport = container.querySelector<HTMLElement>(".pi-session-tool-output")!;
+  Object.defineProperty(viewport, "scrollHeight", { configurable: true, value: height });
+  Object.defineProperty(viewport, "clientHeight", { configurable: true, value: 360 });
+  container.querySelectorAll<HTMLElement>("[data-output-line]").forEach((line, i) => {
+    Object.defineProperty(line, "offsetTop", { configurable: true, value: i * 20 });
+  });
+  return viewport;
+}
+beforeEach(() => {
+  frames = new Map();
+  let id = 0;
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.set(++id, callback);
+    return id;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  disconnect = vi.fn();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resize = callback;
+      }
+      observe() {}
+      disconnect = disconnect;
+    },
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it("renders only the retained tail; shared and specialized callers remain full", () => {
+  const { container, rerender } = render(output(1005));
+  expect(container.querySelector("pre")?.textContent).toBe(
+    text(1005).split("\n").slice(5).join("\n"),
+  );
+  expect(container.textContent).toContain("5 older lines trimmed");
+  expect(container.querySelectorAll("[data-output-line]")).toHaveLength(1000);
+  for (const toolName of ["read", "write", "edit"]) {
+    rerender(<PiToolOutput content={text(1005)} toolName={toolName} sessionPreview />);
+    expect(container.querySelector(".pi-session-tool-output")).toBeNull();
+    expect(container.querySelector("pre")?.textContent).toBe(text(1005));
+  }
+  rerender(<PiToolOutput content={text(1005)} />);
+  expect(container.querySelector("pre")?.textContent).toBe(text(1005));
+});
+
+it("follows growth, pauses through eviction, resumes only on user bottom return, and isolates identity", () => {
+  const { container, rerender } = render(output(1000));
+  const viewport = geometry(container);
+  viewport.scrollLeft = 12;
+  container.scrollTop = 43;
+  frame();
+  expect(viewport.scrollTop).toBe(19640);
+  viewport.scrollTop = 405;
+  fireEvent.scroll(viewport);
+  rerender(output(1005));
+  geometry(container);
+  frame();
+  expect(viewport.scrollTop).toBe(305);
+  rerender(output(1030));
+  geometry(container);
+  frame();
+  expect(viewport.scrollTop).toBe(0);
+  rerender(output(1035));
+  geometry(container);
+  frame();
+  expect(viewport.scrollTop).toBe(0);
+  viewport.scrollTop = 19640;
+  fireEvent.scroll(viewport);
+  rerender(output(1040));
+  geometry(container);
+  frame();
+  expect(viewport.scrollTop).toBe(19640);
+  expect(viewport.scrollLeft).toBe(12);
+  expect(container.scrollTop).toBe(43);
+  viewport.scrollTop = 100;
+  fireEvent.scroll(viewport);
+  rerender(output(1000, "two"));
+  const second = geometry(container);
+  frame();
+  expect(second.scrollTop).toBe(19640);
+});
+
+it("honors gestures during queued frames, coalesces resize, and disposes observers", () => {
+  const { container, rerender, unmount } = render(output(50));
+  const viewport = geometry(container, 1000);
+  frame();
+  expect(viewport.scrollTop).toBe(640);
+  rerender(output(60));
+  geometry(container, 1200);
+  viewport.scrollTop = 100;
+  frame();
+  expect(viewport.scrollTop).toBe(100);
+  rerender(output(60));
+  expect(frames.size).toBe(0);
+  act(() => {
+    resize();
+    resize();
+  });
+  expect(frames.size).toBe(1);
+  frame();
+  expect(viewport.scrollTop).toBe(100);
+  act(() => resize());
+  unmount();
+  expect(frames.size).toBe(0);
+  expect(disconnect).toHaveBeenCalled();
+});
+
+it("follows first overflow, same-size replacements and delayed visible geometry", () => {
+  const { container, rerender } = render(output(1));
+  const viewport = geometry(container, 20);
+  Object.defineProperty(viewport, "clientHeight", { configurable: true, value: 0 });
+  frame();
+  expect(viewport.scrollTop).toBe(0);
+  geometry(container, 20);
+  act(() => resize());
+  frame();
+  rerender(output(50));
+  geometry(container, 1000);
+  frame();
+  expect(viewport.scrollTop).toBe(640);
+  rerender(<PiToolOutput key="one" content={text(50).replace(/line/g, "wide")} sessionPreview />);
+  geometry(container, 1200);
+  frame();
+  expect(viewport.scrollTop).toBe(840);
+});
+
+it("preserves a wrapped retained anchor rather than assuming fixed-height lines", () => {
+  const { container, rerender } = render(output(1000));
+  const viewport = geometry(container);
+  frame();
+  // The first twenty logical lines wrap to twice their normal height.
+  container.querySelectorAll<HTMLElement>("[data-output-line]").forEach((line, i) => {
+    Object.defineProperty(line, "offsetTop", {
+      configurable: true,
+      value: i * 20 + Math.min(i, 20) * 20,
+    });
+  });
+  viewport.scrollTop = 805;
+  fireEvent.scroll(viewport);
+  rerender(output(1005));
+  geometry(container);
+  container.querySelectorAll<HTMLElement>("[data-output-line]").forEach((line, i) => {
+    Object.defineProperty(line, "offsetTop", {
+      configurable: true,
+      value: i * 20 + Math.min(i, 15) * 20,
+    });
+  });
+  frame();
+  expect(viewport.scrollTop).toBe(605);
+});
+
+it("retains meaningful final blank lines within the 1000-span boundary", () => {
+  const content = text(1000) + "\n\n";
+  const { container } = render(<PiToolOutput content={content} sessionPreview />);
+  expect(container.querySelectorAll("[data-output-line]")).toHaveLength(1000);
+  expect(container.querySelector("pre")?.textContent).toBe(
+    text(1000).split("\n").slice(1).join("\n") + "\n\n",
+  );
+});
+
+it("initializes completed hidden bodies on opening and resets only on reopen", () => {
+  const { container, rerender } = render(<details>{output(1005)}</details>);
+  const viewport = geometry(container);
+  const details = container.querySelector("details")!;
+  frame();
+  expect(viewport.scrollTop).toBe(0);
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  frame();
+  expect(viewport.scrollTop).toBe(19640);
+  viewport.scrollTop = 405;
+  fireEvent.scroll(viewport);
+  rerender(<details open>{output(1005)}</details>);
+  frame();
+  expect(viewport.scrollTop).toBe(405);
+  details.open = false;
+  fireEvent(details, new Event("toggle"));
+  rerender(<details>{output(1010)}</details>);
+  geometry(container);
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  frame();
+  expect(viewport.scrollTop).toBe(19640);
+});

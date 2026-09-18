@@ -408,10 +408,15 @@ export function ActivityFeed({
                 <div className="pi-bash-result">
                   {toolDetail && <pre className="pi-bash-command">$ {toolDetail}</pre>}
                   <div className="pi-tool-result-label">Result · {resultMeta}</div>
-                  <PiToolOutput content={tr.content} toolName={tu.name} sessionPreview />
+                  <PiToolOutput
+                    key={tu.id}
+                    content={tr.content}
+                    toolName={tu.name}
+                    sessionPreview
+                  />
                 </div>
               ) : (
-                <PiToolOutput content={tr.content} toolName={tu.name} sessionPreview />
+                <PiToolOutput key={tu.id} content={tr.content} toolName={tu.name} sessionPreview />
               )}
             </div>
           </LazyActivityDetails>,

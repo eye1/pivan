@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { useSessionOutputFollow } from "../hooks/useSessionOutputFollow";
 import { isReadEquivalentTool } from "../lib/pi";
 import { sessionToolOutputPreview } from "../lib/sessionToolOutputPreview";
 
@@ -16,16 +18,44 @@ export function PiToolOutput({
     toolName !== "write" &&
     toolName !== "edit" &&
     !isReadEquivalentTool(toolName);
-  const { preview, omittedLineCount } = eligible
-    ? sessionToolOutputPreview(content)
-    : { preview: content, omittedLineCount: 0 };
+  return eligible ? (
+    <SessionToolOutput content={content} />
+  ) : (
+    <pre className="pi-entry-pre">{content}</pre>
+  );
+}
+
+function SessionToolOutput({ content }: { content: string }) {
+  const { preview, omittedLineCount } = useMemo(() => sessionToolOutputPreview(content), [content]);
+  const { viewportRef, contentRef, handleScroll } = useSessionOutputFollow(
+    preview,
+    omittedLineCount,
+  );
+  // Keep the original terminators when no trimming was needed. Each span includes
+  // its separator so selection/copy and pre.textContent remain ordinary output text.
+  const lines = useMemo(() => preview.match(/[^\n]*\n|[^\n]+$/g) ?? [], [preview]);
   return (
     <>
-      <pre className="pi-entry-pre">{preview}</pre>
+      <div
+        className="pi-session-tool-output"
+        ref={viewportRef}
+        onScroll={handleScroll}
+        tabIndex={0}
+        role="region"
+        aria-label="Tool output"
+      >
+        <pre className="pi-entry-pre" ref={contentRef}>
+          {lines.map((line, index) => (
+            <span key={omittedLineCount + index} data-output-line={omittedLineCount + index}>
+              {line}
+            </span>
+          ))}
+        </pre>
+      </div>
       {omittedLineCount > 0 && (
         <div className="pi-tool-output-omitted muted">
-          {omittedLineCount} more {omittedLineCount === 1 ? "line" : "lines"} · Full output in AI
-          Trace
+          {omittedLineCount} older {omittedLineCount === 1 ? "line" : "lines"} trimmed · Available
+          output in AI Trace
         </div>
       )}
     </>

@@ -250,6 +250,15 @@ function getDomStats(lifecycle: ReturnType<typeof getLifecycleStats>) {
       diffPane: countVisible(".task-cockpit-diff-pane"),
     },
     piSessions: countVisible(".pi-session"),
+    toolOutputViewports: Array.from(
+      document.querySelectorAll<HTMLElement>(".pi-session-tool-output"),
+    ).map((element) => ({
+      ...elementBox(element),
+      retainedLines: element.querySelectorAll("[data-output-line]").length,
+      firstLine: element.querySelector<HTMLElement>("[data-output-line]")?.dataset.outputLine,
+      lastLine: element.querySelector<HTMLElement>("[data-output-line]:last-child")?.dataset
+        .outputLine,
+    })),
     readOnlyDiffViewers: document.querySelectorAll("[data-testid$='read-only-diff-viewer']").length,
     gitDiffViewers: document.querySelectorAll("[data-testid='git-read-only-diff-viewer']").length,
     agentDiffViewers: document.querySelectorAll("[data-testid='agent-read-only-diff-viewer']")
