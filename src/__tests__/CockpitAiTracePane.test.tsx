@@ -50,9 +50,9 @@ function renderAiTracePane({
 
 describe("CockpitAiTracePane", () => {
   it.each(["bash", "custom_tool"])(
-    "retains all 25 %s output lines without the Session notice",
+    "retains all 1005 %s output lines without the Session notice",
     (toolName) => {
-      const content = Array.from({ length: 25 }, (_, i) => `output ${i + 1}`).join("\n");
+      const content = Array.from({ length: 1005 }, (_, i) => `output ${i + 1}`).join("\n");
       const { container } = renderAiTracePane({
         activityLog: [
           { type: "tool-use", id: "full", name: toolName, input: {}, ts: 1 },

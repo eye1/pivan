@@ -1197,6 +1197,18 @@
   color: inherit;
 }
 
+/* Session-only output: native wrapping, local scroll intent, no browser anchoring. */
+.pi-session-tool-output {
+  max-height: 360px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+
+.pi-session-tool-output > pre {
+  position: relative;
+}
+
 /* ── Placeholder ── */
 
 .pi-placeholder {

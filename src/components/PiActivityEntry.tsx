@@ -307,6 +307,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               />
             ) : (
               <PiToolOutput
+                key={entry.toolUseId}
                 content={entry.content}
                 toolName={entry.toolName}
                 sessionPreview={sessionOutputPreview}
@@ -520,6 +521,7 @@ function StreamingToolOutputEntry({
       {!hideEmptyBody && (
         <div className="pi-entry-body pi-tool-body">
           <PiToolOutput
+            key={entry.toolUseId}
             content={content}
             toolName={entry.toolName}
             sessionPreview={sessionOutputPreview}
