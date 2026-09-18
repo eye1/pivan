@@ -1,5 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { AppDispatch } from "../store/store";
+import { assistantOutcome, sanitizePiDiagnostic } from "../lib/piDiagnostic";
 import type { PiRpcDiffPayload } from "../types";
 import type {
   PiRpcCompactionEndPayload,
@@ -37,6 +38,7 @@ import {
   sessionConnected,
   sessionDisconnected,
   sessionError,
+  sessionDiagnostic,
   textReceived,
   thinkingEnded,
   thinkingReceived,
@@ -264,10 +266,11 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
         runGitSync("start");
         refreshPiRpcSessionSnapshot(payload.sessionId);
       } else if (status === "disconnected") {
+        const wasActive = state.turnActiveRef.current || !state.turnIdleSettledRef.current;
         state.turnActiveRef.current = false;
         state.turnIdleSettledRef.current = true;
         resetCompactionUi();
-        runGitSync("turn-done");
+        if (wasActive) runGitSync("turn-done");
         dispatch(sessionDisconnected(payload.sessionId));
         clearCockpitSession();
       } else if (status === "idle") {
@@ -305,9 +308,15 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
     handleMessageEnd(payload: PiRpcMessageEndPayload) {
       if (!shouldHandle(payload.sessionId)) return;
       const finalParts = finalMessageTextParts(payload.data);
-      if (finalParts) {
+      const outcome = assistantOutcome(payload.data);
+      if (finalParts || outcome) {
         dispatch(
-          messageFinalized({ sessionId: payload.sessionId, ...finalParts, appendIfMissing: true }),
+          messageFinalized({
+            sessionId: payload.sessionId,
+            ...finalParts,
+            ...outcome,
+            appendIfMissing: true,
+          }),
         );
       }
       refreshPiRpcStats(sessionId);
@@ -365,8 +374,13 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
 
     handleProgress(payload: PiRpcProgressPayload) {
       if (!shouldHandle(payload.sessionId)) return;
-      ensureTurnRunning();
-      const parts = [payload.message ?? payload.eventType ?? "Pi progress"];
+      const diagnosticOnly =
+        payload.eventType === "extension_error" ||
+        payload.eventType === "extension_ui_request" ||
+        payload.eventType === "diagnostic" ||
+        payload.eventType === "stderr_error";
+      if (!diagnosticOnly) ensureTurnRunning();
+      const parts = [sanitizePiDiagnostic(payload.message ?? payload.eventType ?? "Pi progress")];
       if (typeof payload.attempt === "number") {
         parts.push(
           typeof payload.maxAttempts === "number"
@@ -375,9 +389,24 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
         );
       }
       if (typeof payload.delayMs === "number") parts.push(`delay ${payload.delayMs}ms`);
-      dispatch(
-        statusReceived({ sessionId: payload.sessionId, status: parts.join(" · "), running: true }),
-      );
+      if (diagnosticOnly || payload.eventType === "auto_retry_failed") {
+        dispatch(
+          sessionDiagnostic({
+            sessionId: payload.sessionId,
+            message: parts.join(" · "),
+            affectsOutcome:
+              payload.eventType === "auto_retry_failed" || payload.eventType === "stderr_error",
+          }),
+        );
+      } else {
+        dispatch(
+          statusReceived({
+            sessionId: payload.sessionId,
+            status: parts.join(" · "),
+            running: true,
+          }),
+        );
+      }
     },
 
     handleQueueUpdate(payload: PiRpcProgressPayload) {
@@ -517,9 +546,10 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
     handleDone(payload: PiRpcDonePayload) {
       if (!shouldHandle(payload.sessionId)) return;
       state.pendingKanbanCostRefreshRef.current = true;
+      const wasActive = state.turnActiveRef.current || !state.turnIdleSettledRef.current;
       settleTurnDone(payload.sessionId);
       refreshPiRpcStats(payload.sessionId);
-      runGitSync("turn-done");
+      if (wasActive) runGitSync("turn-done");
     },
 
     handleCompactionStart(payload: PiRpcCompactionStartPayload) {
@@ -546,10 +576,12 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
           reason: payload.reason,
           aborted: payload.aborted,
           willRetry: payload.willRetry,
-          errorMessage: payload.errorMessage,
+          errorMessage: payload.errorMessage
+            ? sanitizePiDiagnostic(payload.errorMessage)
+            : undefined,
         }),
       );
-      if (payload.errorMessage || payload.aborted) {
+      if (payload.aborted && !payload.willRetry) {
         state.turnActiveRef.current = false;
         state.turnIdleSettledRef.current = true;
         markCockpitIdle();
@@ -559,8 +591,9 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
 
     handleResponse(payload: PiRpcResponsePayload) {
       if (!shouldHandle(payload.sessionId)) return;
-      const terminalFailure = isTerminalPiRpcResponseFailure(payload);
-      handlePiRpcResponse({ payload, sessionId, dispatch, setters, setRpcCommands });
+      const runActive = state.turnActiveRef.current;
+      const terminalFailure = isTerminalPiRpcResponseFailure(payload, runActive);
+      handlePiRpcResponse({ payload, sessionId, dispatch, setters, setRpcCommands, runActive });
       if (terminalFailure) {
         state.turnActiveRef.current = false;
         state.turnIdleSettledRef.current = true;
@@ -594,6 +627,12 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
     handleError(payload: PiRpcErrorPayload) {
       if (!shouldHandle(payload.sessionId)) return;
       if (payload.isContextOverflow) {
+        dispatch(
+          sessionDiagnostic({
+            sessionId: payload.sessionId,
+            message: sanitizePiDiagnostic(payload.message),
+          }),
+        );
         const label = compactionLabel("overflow");
         setters.setCompactionLabel(label);
         setters.setIsCompacting(true);
@@ -604,12 +643,18 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
         }
         return;
       }
+      const wasActive = state.turnActiveRef.current || !state.turnIdleSettledRef.current;
       state.turnActiveRef.current = false;
       state.turnIdleSettledRef.current = true;
       resetCompactionUi();
       markCockpitIdle();
-      runGitSync("turn-done");
-      dispatch(sessionError({ sessionId: payload.sessionId, message: payload.message }));
+      if (wasActive) runGitSync("turn-done");
+      dispatch(
+        sessionError({
+          sessionId: payload.sessionId,
+          message: sanitizePiDiagnostic(payload.message),
+        }),
+      );
     },
 
     handleWorkspaceCommands(payload: PiRpcWorkspaceCommandsPayload) {

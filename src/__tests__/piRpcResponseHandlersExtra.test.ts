@@ -1,5 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { clearActivity, sessionError, statusReceived, turnIdle } from "../store/slices/piRpcSlice";
+import {
+  clearActivity,
+  sessionError,
+  sessionDiagnostic,
+  turnIdle,
+} from "../store/slices/piRpcSlice";
 import { handlePiRpcResponse } from "../hooks/piRpcResponseHandlers";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { refreshPiRpcCommands, refreshPiRpcSessionSnapshot } from "../services/piRpcRefresh";
@@ -60,7 +65,7 @@ describe("handlePiRpcResponse extra branches", () => {
     );
   });
 
-  it("routes provider-shaped failed non-prompt responses to visible terminal errors", () => {
+  it("routes provider-shaped failed non-prompt responses to visible nonterminal diagnostics", () => {
     const examples = [
       "WebSocket error",
       "Codex error: Invalid prompt: your prompt was flagged as potentially violating our usage policy.",
@@ -83,7 +88,10 @@ describe("handlePiRpcResponse extra branches", () => {
         setRpcCommands: vi.fn(),
       });
 
-      expect(dispatch).toHaveBeenCalledWith(sessionError({ sessionId: "sid-1", message }));
+      expect(dispatch).toHaveBeenCalledWith(
+        sessionDiagnostic({ sessionId: "sid-1", message: `submit_follow_up: ${message}` }),
+      );
+      expect(dispatch).not.toHaveBeenCalledWith(sessionError(expect.anything()));
     }
   });
 
@@ -103,7 +111,7 @@ describe("handlePiRpcResponse extra branches", () => {
     });
 
     expect(dispatch).toHaveBeenCalledWith(
-      statusReceived({ sessionId: "sid-1", status: "get_state: state probe failed" }),
+      sessionDiagnostic({ sessionId: "sid-1", message: "get_state: state probe failed" }),
     );
     expect(dispatch).not.toHaveBeenCalledWith(
       sessionError({ sessionId: "sid-1", message: "state probe failed" }),

@@ -430,6 +430,7 @@ export function usePiRpcEvents(
         return;
       }
       if (payload.success === false) {
+        router.handleResponse(payload);
         dispatch(
           statusReceived({
             sessionId: payload.sessionId,

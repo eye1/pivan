@@ -45,6 +45,47 @@ Pi session naming follows the RPC state contract: `set_session_name` persists a 
 | `pi-rpc:file-editing`                                                                                          | `tool_execution_start` for `edit` / `write`                                    | Sets cockpit `editingNowPath` for the numeric Pi RPC cockpit session.                                                                                                                                                                                               |
 | `pi-rpc:file-edited`                                                                                           | `tool_execution_end` for successful `edit` / `write`                           | Records deterministic before/after diff models plus hunk metadata, refreshes touched open tabs, and rereads matching task artifacts for the exact originating cockpit session.                                                                                      |
 
+### Error visibility and run settlement
+
+Assistant `stopReason: error` is projected from authoritative message, turn and
+agent envelopes, including empty content. The native boundary preserves partial
+content and sanitizes diagnostic detail; Redux coalesces repeated envelopes with
+the same Pi message/response/timestamp identity, but retains distinct attempts.
+Missing identity does not authorize text-only deduplication. A successful later
+assistant attempt clears the current failure while retaining its activity.
+`agent_settled` ends the run and preserves its final error across idle/stat refresh.
+History loading reconstructs retained assistant failures as activity only, without
+live settlement, git sync or marking an old recovered error as currently failed.
+
+| Error ingress                                                               | Disposition                                                                                                                                                                                          |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Assistant failure; retry start/exhaustion                                   | Visible immediately; await authoritative settlement/recovery. Retry reasons and attempt counts survive.                                                                                              |
+| Failed prompt before a run starts                                           | Visible terminal rejection; acceptance is never mistaken for completion.                                                                                                                             |
+| Failed prompt while a run is active; metadata/other command failures        | Visible command diagnostic; do not terminate unrelated accepted work, regardless of provider wording. Failed stats/tree responses retain failure and correlation metadata.                           |
+| Explicit runtime error; malformed transport; unexpected process/stream exit | Visible terminal failure (context overflow retains the established compaction-recovery path). Malformed records never echo raw input.                                                                |
+| Recognized stderr errors; unknown structured errors                         | Visible diagnostic, not proof of terminality. Ordinary unknown prose is not scanned for error words. Stderr failure remains available for final settlement; successful assistant recovery clears it. |
+| Compaction failure                                                          | Visible diagnostic; await settlement or authoritative quiet-state reconciliation rather than stopping continuing work.                                                                               |
+| Tool errors; extension exceptions; error-severity extension notify          | Existing recoverable tool/status activity; no focus change or global notification.                                                                                                                   |
+
+Diagnostic text is capped at 600 characters, strips control/ANSI sequences and
+redacts credential-bearing suffixes. Arbitrary provider metadata is not serialized
+into the UI. Assistant/tool content remains owned by the existing transcript
+projection; failed tool diagnostic content uses the same bounded display rule.
+
+For deterministic integration evidence, `src-tauri/test-fixtures/pi_error_rpc_driver.py`
+replaces only the Pi subprocess. Prepare a **new** task-scratch root with
+`--prepare <root>`, then launch the task dev app with isolated `HOME=<root>/home`,
+`PIVAN_WORKSPACE_ROOT=<root>/workspace`, repository/worktree roots under that root,
+`PATH=<root>/bin:$PATH` and `PIVAN_PI_RPC_SOURCE=system`. Preserve resolved Cargo and
+Rustup homes for building. Use the normal [dev bridge](dev-bridge.md) to open a Pi
+session and send `quota`, `auth` or `retry`. The fixture emits raw JSONL before
+native mapping and writes normal Pi session entries; it never dispatches normalized
+GUI errors or calls a provider. During `retry`, assert the session remains running,
+then create `<root>/release-retry` to permit recovery. Reopen the recorded
+`<root>/last-session-path` through the normal Resume UI and verify retained error
+activity without a current failure. Capture and inspect the app screenshot.
+This is protocol-fixture evidence, not a reconstruction of an unavailable incident log.
+
 ### Pi 0.85.1 RPC conformance matrix
 
 Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 0.85.1. GUI RPC sessions execute that bundle with an external Node.js runtime; Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
@@ -58,8 +99,8 @@ Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 0.85.1. 
 | `tool_execution_start`, `tool_execution_update`, `tool_execution_end`       | Tool start records authoritative name/args and edit/write preimage routing; accumulated `partialResult` replaces the live tool-output preview; final result/diff authority comes from `tool_execution_end` and remains non-terminal even when `isError` is true.                                                                                                                                                             |
 | `bash_execution_update`                                                     | Routed through the same bounded live tool-output projection for direct-bash transport coverage.                                                                                                                                                                                                                                                                                                                              |
 | `queue_update`, automatic retry, summarization retry, extension diagnostics | Stored as bounded status/progress facts and keep the run active. Queue status stores counts, not queued prompt bodies. Pi 0.85.0's `ui_prompt_start` / `ui_prompt_end` prompt-state events are covered by the same non-terminal progress handling unless a future Pivan-owned surface consumes them directly.                                                                                                                |
-| `compaction_start`, `compaction_end`                                        | Compaction status is visible. End events clear the compacting subphase but await settlement unless they carry an explicit error/abort.                                                                                                                                                                                                                                                                                       |
-| Extension UI requests                                                       | `select`, `confirm`, `input`, and `editor` remain interactive question events. Fire-and-forget extension UI methods are intentional no-ops unless Pivan has a durable surface owner.                                                                                                                                                                                                                                         |
+| `compaction_start`, `compaction_end`                                        | Compaction status is visible. End events clear the compacting subphase; failures remain visible while awaiting settlement. Deliberate abort retains its cancellation handling.                                                                                                                                                                                                                                               |
+| Extension UI requests                                                       | `select`, `confirm`, `input`, and `editor` remain interactive question events. Error-severity `notify` requests become recoverable activity diagnostics; other fire-and-forget methods remain intentional no-ops unless Pivan has a durable surface owner.                                                                                                                                                                   |
 | `response`                                                                  | Preserves `id`, `command`, `success`, `data`, and `error` for correlated diagnostics. `get_available_thinking_levels` is consumed only as selected-model capability data and never overwrites Pi's effective current thinking level. `get_state` uses `isStreaming`, `isCompacting`, and `pendingMessageCount` as active liveness facts.                                                                                     |
 | JSONL framing                                                               | Records split on LF, strip at most one preceding CR, and preserve other whitespace/Unicode separators inside JSON strings.                                                                                                                                                                                                                                                                                                   |
 | Unknown events                                                              | Bounded non-terminal progress diagnostic; never inferred as Idle.                                                                                                                                                                                                                                                                                                                                                            |

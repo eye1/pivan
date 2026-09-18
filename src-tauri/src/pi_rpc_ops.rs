@@ -501,6 +501,10 @@ pub(crate) enum PiRpcEvent {
     MessageEnd {
         message: Option<serde_json::Value>,
     },
+    AssistantBoundary {
+        message: serde_json::Value,
+        will_retry: bool,
+    },
     ToolUse {
         id: String,
         name: String,
@@ -621,14 +625,24 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
 
     match val["type"].as_str().unwrap_or("") {
         "agent_start" => PiRpcEvent::AgentStart,
-        "agent_end" => PiRpcEvent::AgentEnd {
-            will_retry: val
-                .get("willRetry")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false),
-        },
+        "agent_end" => {
+            let will_retry = val["willRetry"].as_bool().unwrap_or(false);
+            match val["messages"].as_array().and_then(|messages| {
+                messages
+                    .iter()
+                    .rev()
+                    .find(|message| message["role"] == "assistant")
+            }) {
+                Some(message) => PiRpcEvent::AssistantBoundary {
+                    message: project_assistant_message(message),
+                    will_retry,
+                },
+                None => PiRpcEvent::AgentEnd { will_retry },
+            }
+        }
         "agent_settled" => PiRpcEvent::AgentSettled,
         "turn_start" => PiRpcEvent::TurnStart,
+        "turn_end" if val["message"]["role"] == "assistant" => map_message_end_event(&val),
         "turn_end" => PiRpcEvent::TurnEnd,
         "message_start" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
         "message_update" => map_message_update_event(&val),
@@ -654,10 +668,13 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
         "response" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
         _ => {
             if let Some(message) = unknown_event_error_message_from_value(&val) {
-                return PiRpcEvent::Error {
-                    is_context_overflow: text_mentions_context_overflow(&message)
-                        || json_mentions_context_overflow(&val),
-                    message,
+                return PiRpcEvent::Progress {
+                    event_type: "diagnostic".to_string(),
+                    message: sanitize_diagnostic(&message),
+                    attempt: None,
+                    max_attempts: None,
+                    delay_ms: None,
+                    will_retry: None,
                 };
             }
             PiRpcEvent::Progress {
@@ -677,9 +694,9 @@ fn jsonl_record_without_delimiter(raw: &str) -> &str {
     without_lf.strip_suffix('\r').unwrap_or(without_lf)
 }
 
-fn map_json_parse_error(raw: &str) -> PiRpcEvent {
+fn map_json_parse_error(_raw: &str) -> PiRpcEvent {
     PiRpcEvent::Error {
-        message: format!("Failed to parse JSONL: {raw}"),
+        message: "Failed to parse JSONL record from Pi RPC".to_string(),
         is_context_overflow: false,
     }
 }
@@ -844,7 +861,7 @@ fn message_tool_use_at_content_index(
 
 fn map_message_end_event(val: &serde_json::Value) -> PiRpcEvent {
     PiRpcEvent::MessageEnd {
-        message: val.get("message").cloned(),
+        message: val.get("message").map(project_assistant_message),
     }
 }
 
@@ -888,17 +905,16 @@ fn map_bash_execution_update_event(val: &serde_json::Value) -> PiRpcEvent {
 }
 
 fn map_tool_execution_end_event(val: &serde_json::Value) -> PiRpcEvent {
+    let is_error = val["isError"].as_bool().unwrap_or(false);
+    let content = message_content_text(&val["result"]["content"]);
     PiRpcEvent::ToolResult {
         tool_use_id: val["toolCallId"].as_str().unwrap_or("").to_string(),
-        content: val["result"]
-            .get("content")
-            .and_then(|c| c.as_array())
-            .and_then(|arr| arr.first())
-            .and_then(|block| block.get("text"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string(),
-        is_error: val["isError"].as_bool().unwrap_or(false),
+        content: if is_error {
+            tool_failure_detail(&content)
+        } else {
+            content
+        },
+        is_error,
         details: val
             .get("result")
             .and_then(|result| result.get("details"))
@@ -934,9 +950,15 @@ fn map_queue_update_event(val: &serde_json::Value) -> PiRpcEvent {
 }
 
 fn map_progress_event(val: &serde_json::Value) -> PiRpcEvent {
-    let event_type = val["type"].as_str().unwrap_or("progress").to_string();
+    let event_type = if val["type"] == "auto_retry_end" && val["success"] == false {
+        "auto_retry_failed".to_string()
+    } else {
+        val["type"].as_str().unwrap_or("progress").to_string()
+    };
     let message = val
-        .get("message")
+        .get("errorMessage")
+        .or_else(|| val.get("finalError"))
+        .or_else(|| val.get("message"))
         .and_then(|v| v.as_str())
         .or_else(|| val.get("reason").and_then(|v| v.as_str()))
         .or_else(|| {
@@ -951,7 +973,7 @@ fn map_progress_event(val: &serde_json::Value) -> PiRpcEvent {
         .to_string();
     PiRpcEvent::Progress {
         event_type,
-        message,
+        message: sanitize_diagnostic(&message),
         attempt: val
             .get("attempt")
             .and_then(|v| v.as_u64())
@@ -993,6 +1015,7 @@ fn map_extension_ui_request_event(val: &serde_json::Value) -> PiRpcEvent {
             options: None,
             message: val["placeholder"].as_str().map(|s| s.to_string()),
         },
+        "notify" if val["notifyType"] == "error" => map_progress_event(val),
         _ => PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget),
     }
 }
@@ -1080,13 +1103,90 @@ fn text_mentions_provider_rate_limit_error(message: &str) -> bool {
         || lower.contains("429:")
 }
 
-fn truncate_error_detail(message: String) -> String {
-    const MAX_ERROR_DETAIL_CHARS: usize = 600;
-    if message.chars().count() <= MAX_ERROR_DETAIL_CHARS {
-        return message;
+/// Only diagnostic text crosses this boundary, never arbitrary provider metadata.
+fn sanitize_diagnostic(message: &str) -> String {
+    let mut clean = String::new();
+    let mut escape = false;
+    for ch in message.chars().take(8192) {
+        if ch == '\u{1b}' {
+            escape = true;
+            continue;
+        }
+        if escape {
+            if ch.is_ascii_alphabetic() {
+                escape = false;
+            }
+            continue;
+        }
+        if !ch.is_control() || ch == '\n' || ch == '\t' {
+            clean.push(ch);
+        }
     }
-    let truncated: String = message.chars().take(MAX_ERROR_DETAIL_CHARS).collect();
-    format!("{truncated}…")
+    let lower = clean.to_ascii_lowercase();
+    // Fail closed on credential-bearing suffixes, including JSON/header samples.
+    let secret_start = [
+        "bearer ",
+        "authorization",
+        "api_key",
+        "api-key",
+        "apikey",
+        "access_token",
+        "refresh_token",
+        "token=",
+        "token\":",
+        "password=",
+        "password\":",
+        "password:",
+        "secret=",
+        "secret\":",
+        "secret:",
+        "sk-",
+        "ghp_",
+        "github_pat_",
+    ]
+    .iter()
+    .filter_map(|marker| lower.find(marker))
+    .chain(["token", "password", "secret"].iter().flat_map(|key| {
+        lower.match_indices(key).filter_map(|(index, _)| {
+            let suffix = lower[index + key.len()..].trim_start_matches([' ', '\t', '\"', '\'']);
+            suffix.starts_with([':', '=']).then_some(index)
+        })
+    }))
+    .min();
+    if let Some(index) = secret_start {
+        clean.truncate(index);
+        clean.push_str("[redacted]");
+    }
+    let truncated: String = clean.chars().take(600).collect();
+    if clean.chars().count() > 600 {
+        format!("{truncated}…")
+    } else {
+        truncated
+    }
+}
+
+fn truncate_error_detail(message: String) -> String {
+    sanitize_diagnostic(&message)
+}
+
+fn assistant_failure(message: &JsonValue) -> Option<String> {
+    (message["role"] == "assistant" && message["stopReason"] == "error")
+        .then(|| error_message_from_value(message))
+}
+
+fn project_assistant_message(message: &JsonValue) -> JsonValue {
+    if message["role"] != "assistant" {
+        return message.clone();
+    }
+    let mut projected = serde_json::json!({
+        "role": "assistant", "content": message["content"],
+        "timestamp": message["timestamp"], "stopReason": message["stopReason"],
+        "id": message["id"], "responseId": message["responseId"],
+    });
+    if let Some(error) = assistant_failure(message) {
+        projected["errorMessage"] = error.into();
+    }
+    projected
 }
 
 fn compose_provider_error_message(
@@ -1114,7 +1214,7 @@ fn compose_provider_error_message(
 
 fn message_from_error_like(value: &serde_json::Value) -> Option<String> {
     if let Some(message) = non_empty_string(value) {
-        return Some(message);
+        return Some(sanitize_diagnostic(&message));
     }
     let base_message = value
         .get("message")
@@ -1138,10 +1238,10 @@ fn message_from_error_like(value: &serde_json::Value) -> Option<String> {
                 raw_detail.as_deref(),
             ));
         }
-        return Some(message);
+        return Some(sanitize_diagnostic(&message));
     }
 
-    if has_provider_signal {
+    if has_provider_signal || value.is_object() {
         let fallback = code
             .as_deref()
             .map(|code| format!("Provider error {code}"))
@@ -1175,36 +1275,37 @@ fn unknown_event_error_message_from_value(val: &serde_json::Value) -> Option<Str
         .and_then(message_from_error_like)
         .or_else(|| val.get("errorMessage").and_then(non_empty_string))
         .or_else(|| {
-            val.get("message")
-                .and_then(non_empty_string)
-                .filter(|message| text_looks_like_error(message))
-        })
-        .or_else(|| {
             let data = val.get("data")?;
             data.get("error")
                 .and_then(message_from_error_like)
                 .or_else(|| data.get("errorMessage").and_then(non_empty_string))
-                .or_else(|| {
-                    data.get("message")
-                        .and_then(non_empty_string)
-                        .filter(|message| text_looks_like_error(message))
+        })
+        .or_else(|| {
+            [val, &val["data"]]
+                .iter()
+                .any(|value| {
+                    value
+                        .get("error")
+                        .is_some_and(|error| !error.is_null() && error != false)
+                        || value.get("errorMessage").is_some()
                 })
+                .then(|| "Pi reported a failure without details".to_string())
         })
 }
 
-fn text_looks_like_error(message: &str) -> bool {
-    let lower = message.to_ascii_lowercase();
-    lower.contains("error")
-        || lower.contains("failed")
-        || lower.contains("failure")
-        || lower.contains("usage limit")
-        || lower.contains("insufficient balance")
-        || lower.contains("codex")
-        || text_mentions_provider_rate_limit_error(message)
+fn tool_failure_detail(content: &str) -> String {
+    if content.trim().is_empty() {
+        "Pi tool failed without details".to_string()
+    } else {
+        sanitize_diagnostic(content)
+    }
 }
 
 fn error_message_from_value(val: &serde_json::Value) -> String {
-    error_message_candidate_from_value(val).unwrap_or_else(|| "Unknown error".to_string())
+    sanitize_diagnostic(
+        &error_message_candidate_from_value(val)
+            .unwrap_or_else(|| "Pi reported a failure without details".to_string()),
+    )
 }
 
 fn terminal_error_message_from_stderr_line(line: &str) -> Option<String> {
@@ -1227,7 +1328,7 @@ fn terminal_error_message_from_stderr_line(line: &str) -> Option<String> {
         || lower.contains("402 insufficient")
         || lower.contains("402: insufficient")
         || text_mentions_provider_rate_limit_error(trimmed))
-    .then(|| trimmed.to_string())
+    .then(|| sanitize_diagnostic(trimmed))
 }
 
 fn is_skipped_event(event: &PiRpcEvent) -> bool {
@@ -2627,6 +2728,11 @@ fn append_assistant_activity(
     line_number: usize,
     ts: u64,
 ) {
+    if let Some(error) = assistant_failure(message) {
+        entries.push(
+            serde_json::json!({ "type": "status", "status": format!("error: {error}"), "ts": ts }),
+        );
+    }
     let Some(blocks) = message.get("content").and_then(|v| v.as_array()) else {
         return;
     };
@@ -2788,6 +2894,11 @@ fn append_tool_result_activity(
     ts: u64,
 ) {
     let content = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
+    let content = if message["isError"] == true {
+        tool_failure_detail(&content)
+    } else {
+        content
+    };
     let tool_call_id = message
         .get("toolCallId")
         .or_else(|| message.get("toolUseId"))
@@ -3079,6 +3190,20 @@ impl<R: Runtime> EventLoopEmitter<R> {
                     ..Default::default()
                 },
             ),
+            PiRpcEvent::AssistantBoundary {
+                message,
+                will_retry,
+            } => {
+                self.emit(
+                    "pi-rpc:message-end",
+                    PiRpcEventPayload {
+                        session_id: self.sid.clone(),
+                        data: Some(message),
+                        ..Default::default()
+                    },
+                );
+                self.handle_agent_end(will_retry);
+            }
             PiRpcEvent::ToolUse { id, name, input } => {
                 self.handle_tool_use(id, name, input, pending_file_edits);
             }
@@ -3394,6 +3519,25 @@ impl<R: Runtime> EventLoopEmitter<R> {
         success: bool,
         error: Option<serde_json::Value>,
     ) {
+        if !success {
+            self.emit(
+                "pi-rpc:response",
+                PiRpcEventPayload {
+                    session_id: self.sid.clone(),
+                    command: Some(command),
+                    success: Some(false),
+                    response_id: id,
+                    error: Some(
+                        error_message_from_value(
+                            &serde_json::json!({"error": error, "data": data}),
+                        )
+                        .into(),
+                    ),
+                    ..Default::default()
+                },
+            );
+            return;
+        }
         match command.as_str() {
             "get_fork_messages" => self.emit_session_tree_response(data),
             "get_session_stats" => self.emit_session_stats_response(data),
@@ -3560,7 +3704,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 result,
                 aborted: Some(aborted),
                 will_retry: Some(will_retry),
-                error_message,
+                error_message: error_message.map(|message| sanitize_diagnostic(&message)),
                 ..Default::default()
             },
         );
@@ -3571,7 +3715,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
             "pi-rpc:error",
             PiRpcEventPayload {
                 session_id: self.sid.clone(),
-                message: Some(message),
+                message: Some(sanitize_diagnostic(&message)),
                 is_context_overflow: Some(is_context_overflow),
                 ..Default::default()
             },
@@ -3614,7 +3758,7 @@ fn run_stderr_event_loop<R: Runtime>(stderr: impl BufRead, emitter: EventLoopEmi
             Ok(0) => break,
             Ok(_) => {
                 if let Some(message) = terminal_error_message_from_stderr_line(&line) {
-                    emitter.handle_error(message, false);
+                    emitter.handle_progress("stderr_error".into(), message, None, None, None, None);
                 }
             }
             Err(_) => break,
@@ -3640,6 +3784,20 @@ fn run_stdout_event_loop<R: Runtime>(
         line.clear();
         match reader.read_line(&mut line) {
             Ok(0) => {
+                let registered = state
+                    .lock()
+                    .map(|sessions| sessions.contains_key(&emitter.sid))
+                    .unwrap_or(false);
+                if registered {
+                    let exit = child.try_wait().ok().flatten();
+                    if !exit.is_some_and(|status| status.success()) {
+                        emitter.handle_error(
+                            exit.map(|status| format!("Pi RPC process exited: {status}"))
+                                .unwrap_or_else(|| "Pi RPC output closed unexpectedly".to_string()),
+                            false,
+                        );
+                    }
+                }
                 emitter.emit_status("disconnected");
                 remove_session_handle(&state, &emitter.sid);
                 stop_child(child);
@@ -4316,9 +4474,173 @@ mod tests {
     fn test_map_agent_end_is_non_terminal() {
         let raw = r#"{"type":"agent_end","willRetry":true,"messages":[{"role":"assistant","content":[{"type":"text","text":"Done"}]}]}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::AgentEnd { will_retry } => assert!(will_retry),
+            PiRpcEvent::AssistantBoundary { will_retry, .. } => assert!(will_retry),
             other => panic!("Expected AgentEnd, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn assistant_failures_survive_raw_boundaries_and_history() {
+        for error in [
+            "You have hit your ChatGPT usage limit (plus plan). Try again in ~2624 min.",
+            "Provided authentication token is expired.",
+            "Unfamiliar provider rejection",
+            "",
+        ] {
+            let message = serde_json::json!({"role":"assistant", "content":[], "stopReason":"error", "errorMessage":error, "timestamp":42});
+            let expected = if error.is_empty() {
+                "Pi reported a failure without details"
+            } else {
+                error
+            };
+            for boundary in ["message_end", "turn_end", "agent_end"] {
+                let raw = serde_json::json!({"type":boundary, "message":message, "messages":[message], "willRetry":true}).to_string();
+                let projected = match map_raw_event(&raw) {
+                    PiRpcEvent::MessageEnd {
+                        message: Some(message),
+                    }
+                    | PiRpcEvent::AssistantBoundary { message, .. } => message,
+                    other => panic!("unexpected projection: {other:?}"),
+                };
+                assert_eq!(projected["errorMessage"], expected);
+                assert_eq!(projected["timestamp"], 42);
+            }
+            let dir = tempdir().unwrap();
+            let path = dir.path().join("session.jsonl");
+            fs::write(
+                &path,
+                serde_json::json!({"type":"message", "id":"attempt", "message":message})
+                    .to_string(),
+            )
+            .unwrap();
+            let history = load_session_activity(&path, 20, None).unwrap();
+            assert_eq!(
+                history["entries"][0]["status"],
+                format!("error: {expected}")
+            );
+        }
+    }
+
+    #[test]
+    fn raw_diagnostic_matrix_preserves_visibility_without_inventing_terminality() {
+        for (raw, kind, expected) in [
+            (
+                r#"{"type":"auto_retry_start","errorMessage":"Temporary refusal","attempt":1}"#,
+                "auto_retry_start",
+                "Temporary refusal",
+            ),
+            (
+                r#"{"type":"auto_retry_end","success":false,"finalError":"Final refusal"}"#,
+                "auto_retry_failed",
+                "Final refusal",
+            ),
+            (
+                r#"{"type":"summarization_retry_scheduled","errorMessage":"Summary refusal"}"#,
+                "summarization_retry_scheduled",
+                "Summary refusal",
+            ),
+            (
+                r#"{"type":"extension_error","error":"Extension failed"}"#,
+                "extension_error",
+                "Extension failed",
+            ),
+            (
+                r#"{"type":"extension_ui_request","method":"notify","notifyType":"error","message":"Notify failure"}"#,
+                "extension_ui_request",
+                "Notify failure",
+            ),
+            (
+                r#"{"type":"future","error":{}}"#,
+                "diagnostic",
+                "Provider error",
+            ),
+            (
+                r#"{"type":"future","errorMessage":""}"#,
+                "diagnostic",
+                "Pi reported a failure without details",
+            ),
+            (
+                r#"{"type":"future","message":"A prose discussion of errors and failure"}"#,
+                "future",
+                "Unknown Pi RPC event ignored",
+            ),
+        ] {
+            match map_raw_event(raw) {
+                PiRpcEvent::Progress {
+                    event_type,
+                    message,
+                    ..
+                } => {
+                    assert_eq!(event_type, kind);
+                    assert_eq!(message, expected);
+                }
+                other => panic!("unexpected diagnostic: {other:?}"),
+            }
+        }
+        for stop in ["stop", "aborted"] {
+            assert!(assistant_failure(&serde_json::json!({"role":"assistant", "stopReason":stop, "errorMessage":"not a failure"})).is_none());
+        }
+        assert!(
+            matches!(map_raw_event(r#"{"type":"tool_execution_end","isError":true,"result":{"content":[]}}"#), PiRpcEvent::ToolResult { is_error:true, content, .. } if content == "Pi tool failed without details")
+        );
+    }
+
+    #[test]
+    fn diagnostics_are_bounded_and_do_not_serialize_secrets() {
+        for detail in [
+            "Failure Authorization: Bearer fake-secret",
+            "Failure api_key=fake-secret",
+            "Failure token=sample",
+            "Failure access_token=sample",
+        ] {
+            let clean = sanitize_diagnostic(detail);
+            assert!(clean.contains("[redacted]"));
+            assert!(!clean.contains("fake-secret"));
+            assert!(!clean.contains("sample"));
+        }
+        assert_eq!(
+            sanitize_diagnostic("\u{1b}[31mFailure\u{1b}[0m\0"),
+            "Failure"
+        );
+        assert!(sanitize_diagnostic(&"é".repeat(9000)).chars().count() <= 601);
+        match map_raw_event("not json Authorization: Bearer sample") {
+            PiRpcEvent::Error { message, .. } => assert!(!message.contains("sample")),
+            other => panic!("expected framing error: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn failed_metadata_responses_and_stderr_reach_native_consumers() {
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        use tauri::Listener;
+        let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+        let emitter = EventLoopEmitter::new(app.handle().clone(), "fixture".into(), 1);
+        let events = Arc::new(Mutex::new(Vec::new()));
+        for name in ["pi-rpc:response", "pi-rpc:progress", "pi-rpc:error"] {
+            let events = events.clone();
+            app.listen(name, move |event| {
+                events.lock().unwrap().push((
+                    name,
+                    serde_json::from_str::<JsonValue>(event.payload()).unwrap(),
+                ));
+            });
+        }
+        for command in ["get_session_stats", "get_fork_messages", "get_state"] {
+            handle_stdout_line(&serde_json::json!({"type":"response", "command":command, "id":"request", "success":false, "error":{"message":"Unfamiliar failure", "metadata":{"api_key":"sample"}}}).to_string(), &emitter, &mut HashMap::new(), &mut HashMap::new());
+        }
+        run_stderr_event_loop(
+            std::io::Cursor::new("Error: Provided authentication token is expired.\n"),
+            emitter,
+        );
+        let events = events.lock().unwrap();
+        assert_eq!(events.len(), 4);
+        for (_, response) in &events[..3] {
+            assert_eq!(response["success"], false);
+            assert_eq!(response["responseId"], "request");
+            assert_eq!(response["error"], "Unfamiliar failure");
+        }
+        assert_eq!(events[3].0, "pi-rpc:progress");
+        assert_eq!(events[3].1["eventType"], "stderr_error");
     }
 
     #[test]
@@ -4402,32 +4724,34 @@ mod tests {
     }
 
     #[test]
-    fn test_unknown_error_shaped_event_falls_back_to_error() {
+    fn test_unknown_error_shaped_event_is_nonterminal_diagnostic() {
         let raw = r#"{"type":"future_provider_event","errorMessage":"Codex error: The usage limit has been reached"}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::Error {
+            PiRpcEvent::Progress {
                 message,
-                is_context_overflow,
+                event_type,
+                ..
             } => {
                 assert_eq!(message, "Codex error: The usage limit has been reached");
-                assert!(!is_context_overflow);
+                assert_eq!(event_type, "diagnostic");
             }
             other => panic!("Expected Error, got {:?}", other),
         }
     }
 
     #[test]
-    fn test_unknown_provider_rate_limit_event_falls_back_to_error() {
+    fn test_unknown_provider_rate_limit_event_is_nonterminal_diagnostic() {
         let raw = r#"{"type":"future_provider_event","error":{"message":"Provider returned error","code":429,"metadata":{"raw":"stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly.","provider_name":"Stealth","limit_source":"upstream_provider_shared_pool"}}}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::Error {
+            PiRpcEvent::Progress {
                 message,
-                is_context_overflow,
+                event_type,
+                ..
             } => {
                 assert!(message.contains("Provider returned error"));
                 assert!(message.contains("code 429"));
                 assert!(message.contains("rate-limited upstream"));
-                assert!(!is_context_overflow);
+                assert_eq!(event_type, "diagnostic");
             }
             other => panic!("Expected Error, got {:?}", other),
         }

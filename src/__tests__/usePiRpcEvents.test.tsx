@@ -9,6 +9,8 @@ import {
   sessionConnected,
   sessionDisconnected,
   sessionError,
+  sessionDiagnostic,
+  activityLoaded,
   statusReceived,
   textReceived,
   thinkingReceived,
@@ -264,7 +266,7 @@ describe("usePiRpcEvents", () => {
     expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
   });
 
-  it("settles non-prompt 429 provider responses as visible idle cockpit errors", async () => {
+  it("keeps non-prompt provider failures visible without settling an unrelated run", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
@@ -290,15 +292,166 @@ describe("usePiRpcEvents", () => {
     const expectedMessage =
       "Provider returned error (code 429): stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly.";
     expect(dispatch).toHaveBeenCalledWith(
-      sessionError({ sessionId: "sid-1", message: expectedMessage }),
+      sessionDiagnostic({ sessionId: "sid-1", message: `resume: ${expectedMessage}` }),
     );
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "git/flushPendingGitSync",
-      payload: { sessionId: "sid-1" },
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "You have hit your ChatGPT usage limit (plus plan). Try again in ~2624 min.",
+    "Provided authentication token is expired.",
+    "An unfamiliar provider refused this attempt",
+  ])(
+    "projects assistant failure, deduplicates boundaries and settles once: %s",
+    async (message) => {
+      const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+      store.dispatch(sessionConnecting("sid-1"));
+      store.dispatch(sessionConnecting("sid-2"));
+      renderHook(() =>
+        usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
+      );
+      await flush();
+      const data = {
+        role: "assistant",
+        content: [{ type: "text", text: "partial answer" }],
+        stopReason: "error",
+        errorMessage: message,
+        timestamp: 100,
+      };
+      act(() => {
+        handlers.response?.({ sessionId: "sid-1", command: "prompt", success: true });
+        handlers.agentStart?.({ sessionId: "sid-1" });
+        handlers.messageEnd?.({ sessionId: "sid-1", data });
+        handlers.messageEnd?.({ sessionId: "sid-1", data });
+        handlers.agentEnd?.({ sessionId: "sid-1", willRetry: false });
+        handlers.messageEnd?.({ sessionId: "sid-2", data });
+      });
+      expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+      expect(store.getState().piRpc.sessions["sid-1"].error).toBe(message);
+      expect(store.getState().piRpc.sessions["sid-2"].error).toBeNull();
+      expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
+      act(() => {
+        handlers.done?.({ sessionId: "sid-1" });
+        handlers.status?.({ sessionId: "sid-1", status: "idle" });
+        handlers.response?.({
+          sessionId: "sid-1",
+          command: "get_state",
+          success: true,
+          data: { isStreaming: false },
+        });
+        handlers.done?.({ sessionId: "sid-1" });
+      });
+      const session = store.getState().piRpc.sessions["sid-1"];
+      expect(session.isRunning).toBe(false);
+      expect(session.status).toBe("error");
+      expect(session.error).toBe(message);
+      expect(
+        session.activityLog.filter(
+          (entry) => entry.type === "status" && entry.status === `error: ${message}`,
+        ),
+      ).toHaveLength(1);
+      expect(
+        session.activityLog.some(
+          (entry) => entry.type === "text" && entry.delta === "partial answer",
+        ),
+      ).toBe(true);
+      expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("retains distinct failed attempts through recovery and replays history without live effects", async () => {
+    const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+    store.dispatch(sessionConnecting("sid-1"));
+    renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
+    );
+    await flush();
+    act(() => {
+      handlers.agentStart?.({ sessionId: "sid-1" });
+      for (const timestamp of [1, 2]) {
+        handlers.messageEnd?.({
+          sessionId: "sid-1",
+          data: {
+            role: "assistant",
+            content: [],
+            stopReason: "error",
+            errorMessage: "Temporary refusal",
+            timestamp,
+          },
+        });
+        handlers.agentEnd?.({ sessionId: "sid-1", willRetry: true });
+        handlers.progress?.({
+          sessionId: "sid-1",
+          eventType: "auto_retry_start",
+          message: "Temporary refusal",
+          attempt: timestamp,
+          maxAttempts: 3,
+        });
+      }
+      handlers.response?.({
+        sessionId: "sid-1",
+        command: "prompt",
+        success: false,
+        error: "Cannot queue this prompt",
+      });
     });
-    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
-    expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
+    act(() => {
+      handlers.messageEnd?.({
+        sessionId: "sid-1",
+        data: {
+          role: "assistant",
+          content: [{ type: "text", text: "Recovered" }],
+          stopReason: "stop",
+          timestamp: 3,
+        },
+      });
+      handlers.done?.({ sessionId: "sid-1" });
+    });
+    const session = store.getState().piRpc.sessions["sid-1"];
+    expect(session.error).toBeNull();
+    expect(session.status).toBe("idle");
+    expect(
+      session.activityLog.filter(
+        (entry) => entry.type === "status" && entry.status === "error: Temporary refusal",
+      ),
+    ).toHaveLength(2);
+    const syncs = mockFlushPendingGitSync.mock.calls.length;
+    store.dispatch(activityLoaded({ sessionId: "sid-1", entries: session.activityLog }));
+    expect(store.getState().piRpc.sessions["sid-1"].error).toBeNull();
+    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(syncs);
+  });
+
+  it("keeps extension diagnostics idle and preserves retry exhaustion through settlement", async () => {
+    const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+    store.dispatch(sessionConnecting("sid-1"));
+    renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
+    );
+    await flush();
+    act(() =>
+      handlers.progress?.({
+        sessionId: "sid-1",
+        eventType: "extension_ui_request",
+        message: "Extension refused",
+      }),
+    );
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    act(() => {
+      handlers.agentStart?.({ sessionId: "sid-1" });
+      handlers.progress?.({
+        sessionId: "sid-1",
+        eventType: "auto_retry_failed",
+        message: "Retry exhausted",
+        attempt: 3,
+      });
+    });
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    act(() => handlers.done?.({ sessionId: "sid-1" }));
+    expect(store.getState().piRpc.sessions["sid-1"].error).toContain("Retry exhausted");
+    expect(store.getState().piRpc.sessions["sid-1"].status).toBe("error");
   });
 
   it("keeps benign non-prompt response failures visible but non-terminal", async () => {
@@ -318,9 +471,9 @@ describe("usePiRpcEvents", () => {
     });
 
     expect(dispatch).toHaveBeenCalledWith(
-      statusReceived({
+      sessionDiagnostic({
         sessionId: "sid-1",
-        status: "get_available_models: model catalog retry scheduled",
+        message: "get_available_models: model catalog retry scheduled",
       }),
     );
     expect(dispatch).not.toHaveBeenCalledWith(sessionError(expect.anything()));
@@ -416,7 +569,7 @@ describe("usePiRpcEvents", () => {
     await flush();
 
     expect(mockSyncOnStart).toHaveBeenCalledTimes(1);
-    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(3);
+    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
     expect(mockFlushPendingGitSync).toHaveBeenCalledWith({ sessionId: "sid-1" });
     expect(dispatch).toHaveBeenCalledWith(sessionConnected("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));

@@ -2,6 +2,8 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiRpcDiffPayload } from "../../types";
 import type { PiSessionStatusSnapshot } from "../../lib/piSessionStatus";
 import { finalizeAssistantMessage } from "../../lib/piRpcAssistantMessage";
+import { sanitizePiDiagnostic } from "../../lib/piDiagnostic";
+import { applyPiRpcStatusSnapshot } from "./piRpcStatusSnapshot";
 import {
   compactionStatusLabel,
   measureExactResultBytes,
@@ -160,6 +162,7 @@ export type PiRpcSessionState = {
   nextTraceId?: number;
   activeQuestion: { id: string; method: string; params: unknown } | null;
   error: string | null;
+  lastAssistantOutcomeKey?: string;
   activeSessionPath?: string | null;
 };
 
@@ -245,23 +248,8 @@ export const piRpcSlice = createSlice({
       >,
     ) {
       const { sessionId: sid, ...snapshot } = action.payload;
-      if (!state.sessions[sid]) {
-        state.sessions[sid] = createInitialSessionState(sid);
-      }
-      const session = state.sessions[sid];
-      if ("currentModel" in snapshot) {
-        const nextModel = snapshot.currentModel ?? null;
-        if (session.currentModel !== nextModel) {
-          session.thinkingCapabilities = null;
-        }
-        session.currentModel = nextModel;
-      }
-      if ("currentThinkingLevel" in snapshot) {
-        session.currentThinkingLevel = snapshot.currentThinkingLevel ?? null;
-      }
-      if ("contextPct" in snapshot) session.contextPct = snapshot.contextPct ?? 0;
-      if ("turnCount" in snapshot) session.turnCount = snapshot.turnCount ?? 0;
-      if ("sessionCost" in snapshot) session.sessionCost = snapshot.sessionCost ?? 0;
+      state.sessions[sid] ??= createInitialSessionState(sid);
+      applyPiRpcStatusSnapshot(state.sessions[sid], snapshot);
     },
 
     sessionConnected(state, action: PayloadAction<string>) {
@@ -276,7 +264,7 @@ export const piRpcSlice = createSlice({
       const sid = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].isConnected = false;
-      state.sessions[sid].status = "disconnected";
+      state.sessions[sid].status = state.sessions[sid].error ? "error" : "disconnected";
       state.sessions[sid].isRunning = false;
       state.sessions[sid].thinkingCapabilities = null;
       addActivity(state.sessions[sid], { type: "status", status: "disconnected", ts: Date.now() });
@@ -286,12 +274,16 @@ export const piRpcSlice = createSlice({
       state,
       action: PayloadAction<{ sessionId: string; message: string; quiet?: boolean }>,
     ) {
-      const { sessionId: sid, message, quiet } = action.payload;
+      const { sessionId: sid, quiet } = action.payload;
+      const message = sanitizePiDiagnostic(action.payload.message);
       if (!state.sessions[sid]) return;
+      const duplicate =
+        state.sessions[sid].error?.replace(/^Error:\s*/i, "") ===
+        message.replace(/^Error:\s*/i, "");
       state.sessions[sid].status = "error";
       state.sessions[sid].error = message;
       state.sessions[sid].isRunning = false;
-      if (!quiet) {
+      if (!quiet && !duplicate) {
         addActivity(state.sessions[sid], {
           type: "status",
           status: `error: ${message}`,
@@ -300,11 +292,29 @@ export const piRpcSlice = createSlice({
       }
     },
 
+    sessionDiagnostic(
+      state,
+      action: PayloadAction<{ sessionId: string; message: string; affectsOutcome?: boolean }>,
+    ) {
+      const session = state.sessions[action.payload.sessionId];
+      if (!session) return;
+      const { affectsOutcome } = action.payload;
+      const message = sanitizePiDiagnostic(action.payload.message);
+      const duplicate =
+        affectsOutcome &&
+        session.error?.replace(/^Error:\s*/i, "") === message.replace(/^Error:\s*/i, "");
+      if (affectsOutcome) session.error = message;
+      if (!duplicate)
+        addActivity(session, { type: "status", status: `error: ${message}`, ts: Date.now() });
+    },
+
     turnRunning(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].isRunning = true;
       state.sessions[sid].status = "running";
+      state.sessions[sid].error = null;
+      state.sessions[sid].lastAssistantOutcomeKey = undefined;
       state.sessions[sid].activeQuestion = null;
     },
 
@@ -312,7 +322,7 @@ export const piRpcSlice = createSlice({
       const sid = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].isRunning = false;
-      state.sessions[sid].status = "idle";
+      state.sessions[sid].status = state.sessions[sid].error ? "error" : "idle";
     },
 
     turnAborted(state, action: PayloadAction<string>) {
@@ -396,15 +406,30 @@ export const piRpcSlice = createSlice({
         thinking?: string;
         appendIfMissing?: boolean;
         messageId?: string;
+        failure?: string | null;
+        outcomeKey?: string;
       }>,
     ) {
       const session = state.sessions[action.payload.sessionId];
       if (!session) return;
+      const { outcomeKey, failure } = action.payload;
+      if (outcomeKey && outcomeKey === session.lastAssistantOutcomeKey) return;
+      const duplicateDiagnostic =
+        !session.lastAssistantOutcomeKey &&
+        failure &&
+        session.error?.replace(/^Error:\s*/i, "") === failure.replace(/^Error:\s*/i, "");
+      if (outcomeKey) session.lastAssistantOutcomeKey = outcomeKey;
       session.activityLog = finalizeAssistantMessage(
         session.activityLog,
         action.payload,
         Date.now(),
       ).map((entry) => identifyMessage(session, entry));
+      if (failure !== undefined) {
+        session.error = failure;
+        if (!session.isRunning) session.status = failure ? "error" : "idle";
+        if (failure && !duplicateDiagnostic)
+          addActivity(session, { type: "status", status: `error: ${failure}`, ts: Date.now() });
+      }
     },
 
     toolCallUpdate(
@@ -701,9 +726,9 @@ export const piRpcSlice = createSlice({
       if (!session) return;
 
       if (errorMessage) {
-        session.status = "error";
         session.error = errorMessage;
-        session.isRunning = false;
+        // Compaction failure is diagnostic until Pi's authoritative settlement.
+        session.status = session.isRunning ? "running" : "error";
         addActivity(session, { type: "status", status: `error: ${errorMessage}`, ts: Date.now() });
         return;
       }
@@ -915,6 +940,7 @@ export const {
   sessionConnected,
   sessionDisconnected,
   sessionError,
+  sessionDiagnostic,
   turnRunning,
   turnIdle,
   turnAborted,
