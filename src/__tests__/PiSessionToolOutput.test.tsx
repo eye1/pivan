@@ -1,6 +1,7 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PiToolOutput } from "../components/PiToolOutput";
+import { useActivityAutoScroll } from "../hooks/useActivityAutoScroll";
 
 let frames: Map<number, FrameRequestCallback>;
 let resize: () => void;
@@ -167,6 +168,41 @@ it("preserves a wrapped retained anchor rather than assuming fixed-height lines"
   });
   frame();
   expect(viewport.scrollTop).toBe(605);
+});
+
+function Transcript({ count }: { count: number }) {
+  const follow = useActivityAutoScroll({ activityVersion: count });
+  return (
+    <div
+      data-testid="transcript"
+      ref={follow.activityFeedRef}
+      onScroll={follow.handleScroll}
+      onWheel={follow.handleActivityWheel}
+    >
+      <div ref={follow.activityFeedContentRef}>{output(count)}</div>
+    </div>
+  );
+}
+
+it("preserves outer user scroll-away through inner follow and tail eviction", () => {
+  const { container, getByTestId, rerender } = render(<Transcript count={1000} />);
+  const outer = getByTestId("transcript");
+  Object.defineProperty(outer, "scrollHeight", { configurable: true, value: 3000 });
+  Object.defineProperty(outer, "clientHeight", { configurable: true, value: 600 });
+  const inner = geometry(container);
+  frame();
+  frame();
+  frame();
+  expect(outer.scrollTop).toBe(2400);
+  fireEvent.wheel(outer, { deltaY: -120 });
+  outer.scrollTop = 100;
+  fireEvent.scroll(outer);
+  rerender(<Transcript count={1005} />);
+  geometry(container);
+  frame();
+  frame();
+  expect(inner.scrollTop).toBe(19640);
+  expect(outer.scrollTop).toBe(100);
 });
 
 it("retains meaningful final blank lines within the 1000-span boundary", () => {
