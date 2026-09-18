@@ -1,7 +1,9 @@
 import type { AppDispatch } from "../store/store";
+import { sanitizePiDiagnostic } from "../lib/piDiagnostic";
 import {
   clearActivity,
   sessionError,
+  sessionDiagnostic,
   sessionPathUpdated,
   statusReceived,
   turnIdle,
@@ -95,9 +97,11 @@ function messageFromErrorLike(value: unknown): string | null {
     (rawDetail ? textMentionsProviderRateLimitError(rawDetail) : false);
 
   if (message) {
-    return hasProviderSignal ? composeProviderErrorMessage(message, code, rawDetail) : message;
+    return sanitizePiDiagnostic(
+      hasProviderSignal ? composeProviderErrorMessage(message, code, rawDetail) : message,
+    );
   }
-  if (!hasProviderSignal) return null;
+  if (!hasProviderSignal && !code) return "Pi reported a failure without details";
   return composeProviderErrorMessage(
     code ? `Provider error ${code}` : "Provider error",
     null,
@@ -106,34 +110,21 @@ function messageFromErrorLike(value: unknown): string | null {
 }
 
 function piRpcResponseErrorMessage(payload: PiRpcResponsePayload): string {
-  return (
+  return sanitizePiDiagnostic(
     messageFromErrorLike(payload.error) ??
-    stringField(payload.data, "message") ??
-    stringField(payload.data, "errorMessage") ??
-    messageFromErrorLike(isRecord(payload.data) ? payload.data.error : null) ??
-    "RPC command failed"
+      stringField(payload.data, "message") ??
+      stringField(payload.data, "errorMessage") ??
+      messageFromErrorLike(isRecord(payload.data) ? payload.data.error : null) ??
+      "RPC command failed",
   );
 }
 
-function messageLooksLikeTerminalProviderError(message: string): boolean {
-  const lower = message.toLowerCase();
-  return (
-    lower.includes("codex error") ||
-    lower.includes("websocket error") ||
-    lower.includes("usage limit") ||
-    lower.includes("insufficient balance") ||
-    lower.includes("invalid prompt") ||
-    lower.includes("usage policy") ||
-    lower.includes("servers are currently overloaded") ||
-    lower.includes("retry failed after") ||
-    textMentionsProviderRateLimitError(message)
-  );
-}
-
-export function isTerminalPiRpcResponseFailure(payload: PiRpcResponsePayload): boolean {
-  if (payload.success !== false) return false;
-  if (payload.command === "prompt") return true;
-  return messageLooksLikeTerminalProviderError(piRpcResponseErrorMessage(payload));
+export function isTerminalPiRpcResponseFailure(
+  payload: PiRpcResponsePayload,
+  runActive = false,
+): boolean {
+  // Provider wording is not evidence that a metadata command owns the active run.
+  return payload.success === false && payload.command === "prompt" && !runActive;
 }
 
 function normalizeRpcCommands(
@@ -160,21 +151,23 @@ export function handlePiRpcResponse({
   dispatch,
   setters,
   setRpcCommands,
+  runActive = false,
 }: {
   payload: PiRpcResponsePayload;
   sessionId: string;
   dispatch: AppDispatch;
   setters: PiRpcEventSetters;
   setRpcCommands: SetRpcCommands;
+  runActive?: boolean;
 }): void {
   const { command, data } = payload;
 
   if (payload.success === false) {
     const message = piRpcResponseErrorMessage(payload);
-    if (isTerminalPiRpcResponseFailure(payload)) {
+    if (isTerminalPiRpcResponseFailure(payload, runActive)) {
       dispatch(sessionError({ sessionId, message }));
     } else {
-      dispatch(statusReceived({ sessionId, status: `${command}: ${message}` }));
+      dispatch(sessionDiagnostic({ sessionId, message: `${command}: ${message}` }));
     }
     return;
   }

@@ -1058,7 +1058,7 @@ describe("piRpcSlice — compaction lifecycle", () => {
     );
   });
 
-  it("surfaces terminal compaction failure as an error", () => {
+  it("shows compaction failure without settling before the authoritative boundary", () => {
     let state = withSession({ s1: { ...emptySession(), status: "running", isRunning: true } });
 
     state = reduce(
@@ -1070,9 +1070,12 @@ describe("piRpcSlice — compaction lifecycle", () => {
       }),
     );
 
+    expect(state.sessions["s1"].status).toBe("running");
+    expect(state.sessions["s1"].isRunning).toBe(true);
+    expect(state.sessions["s1"].error).toBe("Context overflow recovery failed");
+    state = reduce(state, turnIdle("s1"));
     expect(state.sessions["s1"].status).toBe("error");
     expect(state.sessions["s1"].isRunning).toBe(false);
-    expect(state.sessions["s1"].error).toBe("Context overflow recovery failed");
   });
 });
 
