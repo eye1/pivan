@@ -376,6 +376,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     case "tool-call-streaming":
       return (
         <StreamingToolCallCard
+          key={entry.id}
           name={entry.name}
           partialArgs={entry.partialArgs}
           onInspect={onInspect}
