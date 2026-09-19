@@ -101,6 +101,37 @@ describe.each(["kanban", "cockpit"] as const)("%s direct Details inventory", (mo
     expect(store.getState().git.detailsConsumers).toBe(0);
   });
 
+  it("preserves the compact refresh action and disables it while refreshing", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+      { store },
+    );
+    await screen.findByText("Working tree clean");
+    const button = screen.getByRole("button", { name: "Refresh workspace Git context" });
+    expect(button).toHaveTextContent("Refresh Git context");
+    expect(button).toHaveAttribute("type", "button");
+    expect(button).toHaveClass("secondary-button", "compact-button", "kanban-git-context-refresh");
+    expect(button).toBeEnabled();
+    button.focus();
+    expect(button).toHaveFocus();
+
+    let finish!: (statuses: GitRepoStatus[]) => void;
+    vi.mocked(listAllGitChanges).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    fireEvent.click(button);
+    expect(listAllGitChanges).toHaveBeenCalledTimes(2);
+    await act(async () => finish([root]));
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(button).toHaveTextContent("Refresh Git context");
+  });
+
   it("marks retained clean data unknown after a failed refresh", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
