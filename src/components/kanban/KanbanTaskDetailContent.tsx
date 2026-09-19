@@ -407,7 +407,7 @@ export function KanbanTaskDetailContent({
         <h3>Workspace context</h3>
         <button
           type="button"
-          className="secondary-button compact-button"
+          className="secondary-button compact-button kanban-git-context-refresh"
           onClick={refresh}
           disabled={inventory.phase === "loading"}
           aria-label="Refresh workspace Git context"
