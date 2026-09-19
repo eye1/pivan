@@ -202,13 +202,14 @@ Do not use `build-prod.sh` plus direct target-bundle launch as the normal produc
 
 ## Release maintainer setup
 
-Follow the [four-step release runbook](docs/release-notes.md#releaseversion-cut-runbook): **green exact-main GitHub Actions CI → version/notes PR and green merged-main CI → build/sign/package → verify/publish**.
+Follow the [four-step release runbook](docs/release-notes.md#releaseversion-cut-runbook): **exact-source/signing readiness → version/notes checked PR → build/sign/package → verify/publish and authorized task close**.
 
 - Required app identity: **Codexa Pivan**, with its pinned certificate from the runbook already usable in macOS Keychain. Stop if unavailable; do not silently choose another identity or sign ad-hoc.
 - Standard artifact: `Install.Pivan_<version>_<arch>.pkg`, containing the **self-signed app inside an unsigned PKG; not notarized**. Gatekeeper warnings remain.
 - Routine release cuts do **not** require local CI-suite reruns. Production build and artifact signature/version/payload/checksum checks still apply.
 - Leave the local app and installation untouched: **no quit/restart/install, app launch, or automatic installer opening**. The contributor install commands above are not release steps.
-- Worktree/PR, protected-branch and explicit publication approval gates remain.
+- Hosted CI is task-linked asynchronous hygiene, not a green prerequisite. Pending/unavailable observations alone do not require Pi waits or operator resume; a pending-required-check merge refusal uses runner-owned merge pending without bypass or claiming unfinished release work complete.
+- Worktree/PR, known-failure, protected-branch/review/conflict and explicit publication/HITL gates remain. An authorized full-release run finishes cleanup and evidence-backed lifecycle finalization without an extra release-only close question; task close never means closing the running app.
 
 Use the runbook's payload-signing/repack commands: existing helpers otherwise propagate the app identity to installer signing, which this certificate cannot satisfy. Do not publish a plain `--no-sign` staging artifact or invoke `release_full.py publish` for the mixed-signing profile.
 

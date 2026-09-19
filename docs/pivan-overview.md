@@ -4,7 +4,7 @@ This is the required E0007 pre-read for Pivan tasks. It is intentionally short: 
 
 ## Routine releases
 
-Use the [four-step release runbook](release-notes.md#releaseversion-cut-runbook) for version/notes-only releases: exact-main green GitHub Actions CI, PR-based cut and green merged-main CI, build with the pinned **Codexa Pivan** app signature inside an unsigned PKG, then artifact verification/publication. No local CI-suite prerequisite, local app launch/quit/restart/install, or automatic installer opening. Artifact-only smoke replaces app-window smoke for this release-only path; normal implementation tasks still follow the workflow below.
+Use the [four-step release runbook](release-notes.md#releaseversion-cut-runbook) for version/notes-only releases: record exact-main source/signing readiness, cut and merge through a normal checked PR, build with the pinned **Codexa Pivan** app signature inside an unsigned, non-notarized PKG, then verify/publish. Hosted CI is task-linked asynchronous hygiene, not a green prerequisite; pending/unavailable observations alone do not require Pi waits or operator resume. Known failures, actual merge/protection refusals and explicit human gates still stop; pending-required-check refusals route to runner-owned merge pending without claiming release completion. No local CI-suite prerequisite, local app launch/quit/restart/install, or automatic installer opening. Artifact-only smoke replaces app-window smoke. Finish cleanup and evidence-backed task close when the active run authorizes it, without an extra release-only close question; normal implementation tasks still follow the workflow below.
 
 ## Five-minute task path
 
