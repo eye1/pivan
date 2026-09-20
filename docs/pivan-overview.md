@@ -36,6 +36,8 @@ The normal operator flow is: select a task, manage AI sessions from the Sidebar 
 
 For the public product overview (positioning, the five-step product loop, operator UI flow, and the local-first data-trust boundary), see [`product-overview.md`](product-overview.md).
 
+For a whole-system Mermaid diagram and the boundaries between the desktop, Pi, operational CLI, files, and external services, see [`components-overview.md`](components-overview.md).
+
 ## Read-on-demand map
 
 | If you are touching / verifying...                                                                               | Read                                                                                                |
