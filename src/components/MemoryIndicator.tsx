@@ -5,12 +5,7 @@ import {
   formatMeasurementAge,
 } from "../lib/memoryDisplay";
 import { memorySparklinePoints } from "../lib/memorySparkline";
-import {
-  MEMORY_TREND_CONSTANTS,
-  classifyMemoryTrend,
-  emptyMemoryTrendState,
-  formatMemoryKb,
-} from "../lib/memoryTrend";
+import { MEMORY_TREND_CONSTANTS, formatMemoryKb } from "../lib/memoryTrend";
 import { getMemorySnapshot } from "../services/workspace";
 import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
 
@@ -53,15 +48,12 @@ export function MemoryIndicator() {
       ageMs > MEMORY_TREND_CONSTANTS.pollMs + MEMORY_TREND_CONSTANTS.footprintCacheMs),
   );
   const loading = !memory.settled && !display;
-  const trend = classifyMemoryTrend(stale ? emptyMemoryTrendState() : memory.trend);
-  const state = display ? (stale ? "stale" : trend.level) : loading ? "loading" : "unknown";
+  const state = display ? (stale ? "stale" : "neutral") : loading ? "loading" : "unknown";
   const stateClass = {
     stale: "memory-indicator--stale",
     loading: "memory-indicator--loading",
     unknown: "memory-indicator--unknown",
     neutral: "memory-indicator--neutral",
-    amber: "memory-indicator--amber",
-    red: "memory-indicator--red",
   }[state];
   const formatPart = (kb: number | undefined) => (kb === 0 ? "0M" : formatMemoryKb(kb));
   const backend = formatPart(display?.backendKb);
@@ -98,7 +90,7 @@ export function MemoryIndicator() {
             </span>
           </span>
           <svg
-            className={`memory-sparkline ${{ neutral: "", amber: "memory-sparkline--amber", red: "memory-sparkline--red" }[trend.level]}`}
+            className="memory-sparkline"
             viewBox="0 0 42 20"
             aria-hidden="true"
             focusable="false"

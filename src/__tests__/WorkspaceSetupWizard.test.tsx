@@ -357,7 +357,7 @@ describe("WorkspaceSetupWizard", () => {
     );
 
     expect(await screen.findByLabelText("Startup blockers")).toBeTruthy();
-    expect(screen.getByText(/Startup blocker:/)).toBeTruthy();
+    expect(screen.getByText("Startup blocker: Workspace")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
     await screen.findByText("Workspace markers look good. You can connect this folder.");
