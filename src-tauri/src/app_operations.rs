@@ -1,0 +1,513 @@
+//! Typed native adapter for the independent, versioned app operational contract.
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
+
+pub(crate) enum Operation<'a> {
+    Validate,
+    VerifyTaskReady(&'a Path),
+    CheckAndRepair,
+    ObserveRemoteCi,
+    ExecuteDelegation(&'a Value),
+    Regenerate { epic: &'a str, task: &'a str },
+    CleanupSafe,
+}
+
+impl Operation<'_> {
+    fn contract(&self) -> (&'static str, Value, Duration) {
+        let (name, payload, seconds) = match self {
+            Self::Validate => ("workspace.validate", json!({}), 10),
+            Self::VerifyTaskReady(task) => ("task.ready-verify", json!({"taskPath": task}), 10),
+            Self::CheckAndRepair => ("workspace.check-and-repair", json!({}), 120),
+            Self::ObserveRemoteCi => ("remote-ci.observe", json!({}), 180),
+            Self::ExecuteDelegation(identity) => {
+                ("remote-ci.execute-delegation", (*identity).clone(), 180)
+            }
+            Self::Regenerate { epic, task } => (
+                "summaries.regenerate",
+                json!({"epic": epic, "task": task}),
+                120,
+            ),
+            Self::CleanupSafe => ("processes.cleanup-safe", json!({}), 120),
+        };
+        (name, payload, Duration::from_secs(seconds))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Response {
+    version: u32,
+    id: String,
+    operation: String,
+    ok: bool,
+    result: Value,
+    effects: Vec<String>,
+    error: Option<OperationError>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OperationError {
+    category: String,
+    message: String,
+    next_action: String,
+}
+
+pub(crate) fn executable(workspace: &Path) -> Option<PathBuf> {
+    #[cfg(test)]
+    {
+        let fixture = workspace.join(".test-bin/pivan-harness");
+        if fixture.is_file() {
+            return Some(fixture);
+        }
+    }
+    #[cfg(not(test))]
+    let _ = workspace;
+    #[cfg(debug_assertions)]
+    if let Some(path) = std::env::var_os("PIVAN_APP_OPERATIONS_CLI") {
+        let path = PathBuf::from(path);
+        if path.is_absolute() && path.is_file() {
+            return Some(path);
+        }
+        return None;
+    }
+    crate::exec_env::resolved_path("pivan-harness").map(PathBuf::from)
+}
+
+fn bounded_read(mut stream: impl Read) -> Result<Vec<u8>, String> {
+    let mut output = Vec::new();
+    let mut buffer = [0; 8192];
+    let mut exceeded = false;
+    loop {
+        let count = stream.read(&mut buffer).map_err(|err| err.to_string())?;
+        if count == 0 {
+            break;
+        }
+        let remaining = OUTPUT_LIMIT.saturating_sub(output.len());
+        output.extend_from_slice(&buffer[..count.min(remaining)]);
+        exceeded |= count > remaining;
+    }
+    if exceeded {
+        Err("App operation output exceeded 4 MiB; reconcile effects before retry".to_string())
+    } else {
+        Ok(output)
+    }
+}
+
+fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
+    let response: Response = serde_json::from_slice(raw).map_err(|err| {
+        format!("Incompatible app operation response: {err}. Reinstall a compatible Pivan.pkg; no agent CLI fallback")
+    })?;
+    if response.version != 1 || response.id != id || response.operation != operation {
+        return Err(
+            "Incompatible or uncorrelated app operation response; reinstall compatible Pivan.pkg"
+                .to_string(),
+        );
+    }
+    let expected_effects: &[&str] = match operation {
+        "workspace.validate" | "task.ready-verify" => &[],
+        "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
+        "remote-ci.observe" => &["local-ci-evidence"],
+        "remote-ci.execute-delegation" => &["checked-pr-merge", "local-ci-evidence"],
+        "processes.cleanup-safe" => &["safe-stale-process-termination"],
+        _ => return Err("Unknown native app operation".to_string()),
+    };
+    if response.ok && response.effects != expected_effects {
+        return Err(
+            "Incompatible app operation effects; reinstall a compatible Pivan.pkg".to_string(),
+        );
+    }
+    if !response.ok {
+        return Err(match response.error {
+            Some(error) => format!(
+                "{}: {}\n{}",
+                error.category, error.message, error.next_action
+            ),
+            None => {
+                "App operation failed without structured error; reconcile before retry".to_string()
+            }
+        });
+    }
+    if response.error.is_some() || !response.result.is_object() {
+        return Err("Malformed app operation success result".to_string());
+    }
+    validate_result(operation, &response.result)?;
+    Ok(response.result)
+}
+
+fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
+    let counts = |item: &Value| {
+        [
+            "active",
+            "resolved",
+            "failed",
+            "unavailable",
+            "mergePending",
+        ]
+        .iter()
+        .all(|key| item.get(key).and_then(Value::as_u64).is_some())
+    };
+    let item = |item: &Value| {
+        counts(item)
+            && item.get("path").and_then(Value::as_str).is_some()
+            && item.get("changed").and_then(Value::as_bool).is_some()
+    };
+    let valid = match operation {
+        "task.ready-verify" => value
+            .get("digest")
+            .and_then(Value::as_str)
+            .is_some_and(|digest| {
+                digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }),
+        "workspace.validate" | "workspace.check-and-repair" | "summaries.regenerate" => {
+            value.get("exitCode").and_then(Value::as_i64).is_some()
+                && value.get("stdout").and_then(Value::as_str).is_some()
+                && value.get("stderr").and_then(Value::as_str).is_some()
+        }
+        "remote-ci.observe" => {
+            counts(value)
+                && value.get("changed").and_then(Value::as_u64).is_some()
+                && value.get("tasks").and_then(Value::as_u64).is_some()
+                && value.get("workspace").and_then(Value::as_str).is_some()
+                && value
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .is_some_and(|items| items.iter().all(item))
+                && value
+                    .get("delegations")
+                    .and_then(Value::as_array)
+                    .is_some_and(|items| {
+                        items.iter().all(|identity| {
+                            identity.as_object().is_some_and(|object| object.len() == 3)
+                                && ["taskPath", "requestId", "expectedHead"].iter().all(|key| {
+                                    identity
+                                        .get(key)
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|value| !value.is_empty())
+                                })
+                        })
+                    })
+        }
+        "remote-ci.execute-delegation" => item(value),
+        "processes.cleanup-safe" => {
+            value.get("errors").and_then(Value::as_array).is_some()
+                && value.get("groups").and_then(Value::as_array).is_some()
+                && value.get("apply").is_some_and(|applied| {
+                    ["stopped_groups", "skipped_groups", "errors"]
+                        .iter()
+                        .all(|key| applied.get(key).and_then(Value::as_array).is_some())
+                        && applied
+                            .get("reclaimed_rss_kb")
+                            .and_then(Value::as_u64)
+                            .is_some()
+                })
+        }
+        _ => false,
+    };
+    if valid {
+        Ok(())
+    } else {
+        Err(format!(
+            "Malformed {operation} result; reconcile effects before retry"
+        ))
+    }
+}
+
+pub(crate) fn call(workspace: &Path, operation: Operation<'_>) -> Result<Value, String> {
+    call_cancellable(workspace, operation, None)
+}
+
+pub(crate) fn call_cancellable(
+    workspace: &Path,
+    operation: Operation<'_>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<Value, String> {
+    call_with_deadline(workspace, operation, cancelled, None)
+}
+
+fn call_with_deadline(
+    workspace: &Path,
+    operation: Operation<'_>,
+    cancelled: Option<&AtomicBool>,
+    budget: Option<Duration>,
+) -> Result<Value, String> {
+    let path = executable(workspace).ok_or_else(|| {
+        "Required installed command is missing: pivan-harness; reinstall compatible Pivan.pkg"
+            .to_string()
+    })?;
+    let (name, payload, timeout) = operation.contract();
+    let timeout = budget.unwrap_or(timeout);
+    let id = format!(
+        "app-{}-{}",
+        std::process::id(),
+        NEXT_ID.fetch_add(1, Ordering::Relaxed)
+    );
+    let request = json!({"version": 1, "id": id, "operation": name,
+        "workspace": workspace, "payload": payload});
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err("App operation cancelled before execution".to_string());
+    }
+    let input = serde_json::to_vec(&request).map_err(|err| err.to_string())?;
+    if input.len() > 8192 {
+        return Err("App request exceeds native identity budget".to_string());
+    }
+    let mut command = Command::new(path);
+    command
+        .arg("app")
+        .current_dir(workspace)
+        .env("PATH", crate::exec_env::startup_safe_augmented_path())
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|err| format!("Failed to start app operation {name}: {err}"))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or("App operation stdin unavailable")?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or("App operation stdout unavailable")?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or("App operation stderr unavailable")?;
+    let (output_tx, output_rx) = std::sync::mpsc::channel();
+    let error_tx = output_tx.clone();
+    let input_tx = output_tx.clone();
+    thread::spawn(move || {
+        let written = stdin
+            .write_all(&input)
+            .map(|()| Vec::new())
+            .map_err(|err| format!("App input write failed: {err}"));
+        drop(stdin);
+        let _ = input_tx.send((0, written));
+    });
+    thread::spawn(move || {
+        let _ = output_tx.send((1, bounded_read(stdout)));
+    });
+    thread::spawn(move || {
+        let _ = error_tx.send((2, bounded_read(stderr)));
+    });
+    let started = Instant::now();
+    let mut interrupted = None;
+    let status = loop {
+        if started.elapsed() >= timeout
+            || cancelled.is_some_and(|flag| flag.load(Ordering::Acquire))
+        {
+            interrupted = Some(if started.elapsed() >= timeout {
+                "timed out"
+            } else {
+                "cancelled"
+            });
+            #[cfg(unix)]
+            unsafe {
+                libc::kill(-(child.id() as i32), libc::SIGKILL);
+            }
+            let _ = child.kill();
+            break child.wait();
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) => thread::sleep(Duration::from_millis(20)),
+            Err(err) => {
+                let _ = child.kill();
+                break Err(err);
+            }
+        }
+    };
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let mut received = 0;
+    let mut output_error = None;
+    while received < 3 && interrupted.is_none() {
+        if started.elapsed() >= timeout
+            || cancelled.is_some_and(|flag| flag.load(Ordering::Acquire))
+        {
+            interrupted = Some(if started.elapsed() >= timeout {
+                "timed out"
+            } else {
+                "cancelled"
+            });
+            break;
+        }
+        match output_rx.recv_timeout(Duration::from_millis(20)) {
+            Ok((stream, bytes)) => {
+                match bytes {
+                    Ok(bytes) => match stream {
+                        1 => stdout = bytes,
+                        2 => stderr = bytes,
+                        _ => {}
+                    },
+                    Err(error) => {
+                        output_error.get_or_insert(error);
+                    }
+                }
+                received += 1;
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => return Err("App output readers disconnected".to_string()),
+        }
+    }
+    if interrupted.is_some() {
+        #[cfg(unix)]
+        unsafe {
+            libc::kill(-(child.id() as i32), libc::SIGKILL);
+        }
+    }
+    if let Some(reason) = interrupted {
+        return Err(format!("App operation {name} {reason}; effects may be unknown. Reconcile persisted/remote state before retry"));
+    }
+    if let Some(error) = output_error {
+        return Err(error);
+    }
+    let result = decode(&stdout, &id, name)?;
+    if !status.map_err(|err| err.to_string())?.success() {
+        return Err(format!(
+            "App operation process failed: {}",
+            String::from_utf8_lossy(&stderr)
+                .chars()
+                .take(4000)
+                .collect::<String>()
+        ));
+    }
+    Ok(result)
+}
+
+pub(crate) fn require_validation_success(result: &Value) -> Result<(), String> {
+    match result.get("exitCode").and_then(Value::as_i64) {
+        Some(0) => Ok(()),
+        Some(code) => {
+            let output = format!(
+                "{}{}",
+                result.get("stdout").and_then(Value::as_str).unwrap_or(""),
+                result.get("stderr").and_then(Value::as_str).unwrap_or("")
+            );
+            let tail: String = output
+                .chars()
+                .rev()
+                .take(4000)
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect();
+            Err(format!("Harness validation exited with {code}: {tail}"))
+        }
+        None => Err("Malformed validation result: missing exitCode".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rejects_skew_malformed_and_uncorrelated_responses() {
+        assert!(validate_result("task.ready-verify", &json!({"digest": "invalid"})).is_err());
+        assert!(validate_result("task.ready-verify", &json!({"digest": "a".repeat(64)})).is_ok());
+        assert!(decode(b"legacy CLI output", "x", "workspace.validate").is_err());
+        let mut value = json!({"version": 1, "id": "x", "operation": "workspace.validate", "ok": true,
+            "result": {"exitCode": 0, "stdout": "", "stderr": ""}, "effects": [], "error": null});
+        assert!(decode(
+            &serde_json::to_vec(&value).unwrap(),
+            "x",
+            "workspace.validate"
+        )
+        .is_ok());
+        value["version"] = json!(2);
+        assert!(decode(
+            &serde_json::to_vec(&value).unwrap(),
+            "x",
+            "workspace.validate"
+        )
+        .is_err());
+        value["version"] = json!(1);
+        assert!(decode(
+            &serde_json::to_vec(&value).unwrap(),
+            "y",
+            "workspace.validate"
+        )
+        .is_err());
+        assert!(require_validation_success(&json!({})).is_err());
+        for operation in [
+            "workspace.validate",
+            "workspace.check-and-repair",
+            "summaries.regenerate",
+            "remote-ci.observe",
+            "remote-ci.execute-delegation",
+            "processes.cleanup-safe",
+        ] {
+            assert!(validate_result(operation, &json!({})).is_err());
+        }
+        value["effects"] = json!(["checked-pr-merge"]);
+        assert!(decode(
+            &serde_json::to_vec(&value).unwrap(),
+            "x",
+            "workspace.validate"
+        )
+        .is_err());
+    }
+    #[test]
+    fn process_timeout_cancellation_and_inherited_pipe_are_bounded() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join(".test-bin")).unwrap();
+        let fixture = root.path().join(".test-bin/pivan-harness");
+        std::fs::write(&fixture, "#!/bin/sh\n/bin/sleep 10 &\nexit 0\n").unwrap();
+        std::fs::set_permissions(&fixture, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let started = Instant::now();
+        let result = call_with_deadline(
+            root.path(),
+            Operation::CleanupSafe,
+            None,
+            Some(Duration::from_millis(100)),
+        );
+        assert!(result.unwrap_err().contains("timed out"));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let cancelled = AtomicBool::new(true);
+        assert!(
+            call_cancellable(root.path(), Operation::CleanupSafe, Some(&cancelled))
+                .unwrap_err()
+                .contains("before execution")
+        );
+        std::fs::write(&fixture, "#!/bin/sh\n/bin/sleep 10\n").unwrap();
+        let cancelled = std::sync::Arc::new(AtomicBool::new(false));
+        let signal = cancelled.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(100));
+            signal.store(true, Ordering::Release);
+        });
+        assert!(
+            call_cancellable(root.path(), Operation::CleanupSafe, Some(&cancelled))
+                .unwrap_err()
+                .contains("cancelled")
+        );
+    }
+
+    #[test]
+    fn operations_express_mutation_intent_and_deadlines() {
+        assert_eq!(
+            Operation::CheckAndRepair.contract().0,
+            "workspace.check-and-repair"
+        );
+        assert_eq!(Operation::ObserveRemoteCi.contract().0, "remote-ci.observe");
+        assert_eq!(Operation::Validate.contract().2, Duration::from_secs(10));
+    }
+}

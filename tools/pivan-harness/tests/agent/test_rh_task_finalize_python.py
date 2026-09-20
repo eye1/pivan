@@ -73,8 +73,8 @@ def package_root(tmp_path, layout):
     package = tmp_path / "installed package with spaces"
     shutil.copytree(HARNESS_ROOT / "runtime", package / "runtime",
                     ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy2(HARNESS_ROOT / "cli.py", package / "cli.py")
-    shutil.copy2(HARNESS_ROOT / "managed_tools.py", package / "managed_tools.py")
+    for module in HARNESS_ROOT.glob("*.py"):
+        shutil.copy2(module, package / module.name)
     (package / "VERSION").write_text("9.9.9\n")
     return package
 

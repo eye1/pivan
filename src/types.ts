@@ -354,6 +354,7 @@ export type WorkspaceCiMonitorRecord = {
 };
 
 export type CiMonitorSnapshot = {
+  workspaceRoot: string;
   checkedAt: string;
   prRecords: CiMonitorRecord[];
   workspaceHealth: WorkspaceCiMonitorRecord;

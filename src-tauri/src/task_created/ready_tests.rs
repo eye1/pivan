@@ -131,6 +131,14 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     let workspace = temp.path().join("workspace");
     fs::create_dir(&workspace).unwrap();
     let workspace = workspace.canonicalize().unwrap();
+    fs::write(workspace.join("AGENTS.md"), "Fixture workspace").unwrap();
+    fs::write(workspace.join("README.md"), "# Fixture workspace").unwrap();
+    fs::create_dir(workspace.join(".test-bin")).unwrap();
+    std::os::unix::fs::symlink(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/cli.py"),
+        workspace.join(".test-bin/pivan-harness"),
+    )
+    .unwrap();
     assert!(crate::managed_git_tools::command("git")
         .arg("init")
         .arg(&workspace)

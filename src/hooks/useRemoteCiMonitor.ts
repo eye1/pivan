@@ -39,6 +39,7 @@ export function useRemoteCiMonitor() {
 
     dispatch(remoteCiMonitorSweepStarted());
     onRemoteCiMonitorSnapshot((snapshot) => {
+      if (cancelled || snapshot.workspaceRoot !== workspaceRoot) return;
       dispatch(remoteCiMonitorSnapshotReceived(snapshot));
     })
       .then((fn) => {

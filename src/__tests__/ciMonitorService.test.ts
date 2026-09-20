@@ -113,6 +113,7 @@ describe("ciMonitor service wrappers", () => {
     expect(mockListen).toHaveBeenCalledWith("ci-monitor:snapshot", expect.any(Function));
 
     const snapshot: CiMonitorSnapshot = {
+      workspaceRoot: "/ws",
       checkedAt: "2026-06-19T00:00:00Z",
       prRecords: [],
       workspaceHealth: {

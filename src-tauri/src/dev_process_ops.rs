@@ -1,7 +1,6 @@
 use serde::Serialize;
 use serde_json::Value as JsonValue;
 use std::path::Path;
-use std::process::Command;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -41,7 +40,7 @@ pub(crate) fn cleanup_stale_dev_processes(
         });
     }
 
-    let Some(cli) = crate::exec_env::resolved_path("pivan-harness") else {
+    let Some(_cli) = crate::app_operations::executable(root) else {
         return Ok(DevProcessCleanupResult {
             disabled: false,
             stopped_group_count: 0,
@@ -52,37 +51,8 @@ pub(crate) fn cleanup_stale_dev_processes(
         });
     };
 
-    let workspace_text = root.to_string_lossy().to_string();
-    let output = Command::new(cli)
-        .args([
-            "--workspace",
-            &workspace_text,
-            "dev-process-audit",
-            "--apply",
-            "--safe-only",
-            "--json",
-        ])
-        .current_dir(root)
-        .env("PATH", crate::exec_env::augmented_path())
-        .env("PIVAN_WORKSPACE_ROOT", root)
-        .output()
-        .map_err(|err| format!("failed to run stale dev-process cleanup: {err}"))?;
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let mut result = parse_cleanup_json(&stdout)?;
-    if !output.status.success() && result.errors.is_empty() {
-        result.errors.push(format!(
-            "dev-process cleanup exited with status {}{}",
-            output.status,
-            if stderr.trim().is_empty() {
-                "".to_string()
-            } else {
-                format!(": {}", stderr.trim())
-            }
-        ));
-    }
-    Ok(result)
+    let value = crate::app_operations::call(root, crate::app_operations::Operation::CleanupSafe)?;
+    Ok(cleanup_result_from_value(&value))
 }
 
 fn cleanup_disabled_by_env() -> bool {
@@ -107,6 +77,7 @@ fn env_truthy(name: &str) -> bool {
         .unwrap_or(false)
 }
 
+#[cfg(test)]
 fn parse_cleanup_json(raw: &str) -> Result<DevProcessCleanupResult, String> {
     let value: JsonValue = serde_json::from_str(raw.trim())
         .map_err(|err| format!("failed to parse stale dev-process cleanup JSON: {err}"))?;
@@ -189,6 +160,24 @@ fn json_string_array(values: &[JsonValue]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabled_and_unresolved_workspace_skip_without_starting_adapter() {
+        let _guard = crate::test_support::env_guard();
+        let key = "PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP";
+        let previous = std::env::var_os(key);
+        std::env::set_var(key, "true");
+        let disabled = cleanup_stale_dev_processes(String::new()).unwrap();
+        assert!(disabled.disabled);
+        match previous {
+            Some(value) => std::env::set_var(key, value),
+            None => std::env::remove_var(key),
+        }
+        // An unresolved root never starts cleanup, independent of runtime presence.
+        let skipped = cleanup_stale_dev_processes(String::new()).unwrap();
+        assert_eq!(skipped.stopped_group_count, 0);
+        assert!(skipped.summary.contains("skipped") || skipped.disabled);
+    }
 
     #[test]
     fn parse_cleanup_json_summarizes_stopped_and_reclaimed_groups() {

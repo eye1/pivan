@@ -5,6 +5,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -64,7 +65,12 @@ function unifiedInstallerFixture() {
     '[[package]]\nname = "pivan"\nversion = "1.2.3"\n',
   );
   writeExecutable(resolve(root, "scripts/pivan_prereq_setup.sh"), "#!/bin/sh\nexit 0\n");
-  for (const path of ["scripts/pivan_git_tools_setup.sh", "tools/pivan-harness/managed_tools.py"]) {
+  for (const path of [
+    "scripts/pivan_git_tools_setup.sh",
+    "tools/pivan-harness/managed_tools.py",
+    "tools/pivan-harness/app_interface.py",
+    "tools/pivan-harness/runtime_context.py",
+  ]) {
     copyFileSync(resolve(repoRoot, path), resolve(root, path));
   }
   copyFileSync(
@@ -437,7 +443,31 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(launcher).not.toContain("/usr/local/share/pivan-harness");
     expect(launcher).not.toContain("/opt/homebrew/bin/python3");
     expect(launcher).not.toContain("command -v python3");
+    for (const module of ["app_interface.py", "runtime_context.py"]) {
+      expect(
+        readFileSync(
+          resolve(root, "tmp/unified-installer-pkg/payload/Library/Pivan/harness", module),
+          "utf8",
+        ),
+      ).toBe(readFileSync(resolve(repoRoot, "tools/pivan-harness", module), "utf8"));
+    }
   });
+
+  it.each(["app_interface.py", "runtime_context.py"])(
+    "rejects a package missing the shared/app module %s",
+    (module) => {
+      const root = unifiedInstallerFixture();
+      rmSync(resolve(root, "tools/pivan-harness", module));
+      const { result } = runUnifiedInstallerFixture(root, [
+        "--no-sign",
+        "--skip-build",
+        "--output-dir",
+        resolve(root, "output"),
+      ]);
+      expect(result.status).not.toBe(0);
+      expect(`${result.stdout}\n${result.stderr}`).toContain("Pivan harness package is incomplete");
+    },
+  );
 
   it("preserves seeded selected-workspace state while staging the unified installer payload", () => {
     const root = unifiedInstallerFixture();

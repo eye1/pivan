@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -50,6 +51,7 @@ pub(crate) enum RemoteCiMonitorSchedulerCommand {
 #[derive(Default)]
 pub(crate) struct RemoteCiMonitorScheduler {
     command_tx: Option<Sender<RemoteCiMonitorSchedulerCommand>>,
+    cancelled: Arc<AtomicBool>,
 }
 
 pub(crate) type RemoteCiMonitorSchedulerState = Mutex<RemoteCiMonitorScheduler>;
@@ -62,6 +64,7 @@ const CONCURRENT_KANBAN_OVERWRITE_MARKER: &str =
 
 impl RemoteCiMonitorScheduler {
     pub(crate) fn stop(&mut self) {
+        self.cancelled.store(true, Ordering::Release);
         if let Some(command_tx) = self.command_tx.take() {
             let _ = command_tx.send(RemoteCiMonitorSchedulerCommand::Stop);
         }
@@ -69,7 +72,12 @@ impl RemoteCiMonitorScheduler {
 
     pub(crate) fn replace(&mut self, command_tx: Sender<RemoteCiMonitorSchedulerCommand>) {
         self.stop();
+        self.cancelled = Arc::new(AtomicBool::new(false));
         self.command_tx = Some(command_tx);
+    }
+
+    pub(crate) fn cancellation(&self) -> Arc<AtomicBool> {
+        self.cancelled.clone()
     }
 
     pub(crate) fn request_run(&self) -> Result<(), String> {
@@ -96,17 +104,6 @@ fn now_iso_string() -> String {
         })
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "unknown".to_string())
-}
-
-fn pivan_harness_cli(_workspace_path: &Path) -> Option<PathBuf> {
-    #[cfg(test)]
-    {
-        let fixture = _workspace_path.join(".test-bin/pivan-harness");
-        if fixture.is_file() {
-            return Some(fixture);
-        }
-    }
-    crate::exec_env::resolved_path("pivan-harness").map(PathBuf::from)
 }
 
 fn unavailable_snapshot(
@@ -165,36 +162,66 @@ fn observer_error_message(output: &RemoteCiCommandResult) -> String {
 }
 
 fn run_remote_ci_observer(
-    path: &Path,
-    request: &RemoteCiMonitorStartRequest,
     workspace_path: &Path,
+    cancelled: Option<&AtomicBool>,
 ) -> Result<RemoteCiCommandResult, String> {
-    Command::new(path)
-        .args([
-            "--workspace",
-            &request.workspace_root,
-            "kanban-remote-ci",
-            "observe",
-            "--workspace",
-            &request.workspace_root,
-        ])
-        .current_dir(workspace_path)
-        .env(
-            "PATH",
-            crate::managed_git_tools::child_path(&crate::exec_env::augmented_path())?,
-        )
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map(|output| RemoteCiCommandResult {
-            success: output.status.success(),
-            stdout: output.stdout,
-            stderr: output.stderr,
-        })
-        .map_err(|error| format!("Failed to start remote CI observer: {error}"))
+    use crate::app_operations::{call_cancellable, Operation};
+    let mut observed = call_cancellable(workspace_path, Operation::ObserveRemoteCi, cancelled)?;
+    // Explicit app-owned handoff, not an observation side effect. Every identity
+    // is revalidated against persisted policy and current GitHub state by producer.
+    let delegations = observed
+        .get("delegations")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for identity in delegations {
+        let mut result = call_cancellable(
+            workspace_path,
+            Operation::ExecuteDelegation(&identity),
+            cancelled,
+        )?;
+        if let Some(items) = observed.get_mut("items").and_then(Value::as_array_mut) {
+            if let Some(item) = items
+                .iter_mut()
+                .find(|item| item.get("path") == result.get("path"))
+            {
+                result["changed"] = Value::Bool(
+                    item.get("changed")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
+                        || result
+                            .get("changed")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                );
+                result["resolved"] =
+                    Value::from(value_u64(item, "resolved") + value_u64(&result, "resolved"));
+                *item = result;
+            }
+        }
+    }
+    if let Some(items) = observed.get("items").and_then(Value::as_array).cloned() {
+        for key in [
+            "active",
+            "resolved",
+            "failed",
+            "unavailable",
+            "mergePending",
+        ] {
+            observed[key] = Value::from(items.iter().map(|item| value_u64(item, key)).sum::<u64>());
+        }
+        observed["changed"] = Value::from(
+            items
+                .iter()
+                .filter(|item| item.get("changed").and_then(Value::as_bool) == Some(true))
+                .count(),
+        );
+    }
+    Ok(RemoteCiCommandResult {
+        success: true,
+        stdout: serde_json::to_vec(&observed).map_err(|err| err.to_string())?,
+        stderr: Vec::new(),
+    })
 }
 
 fn snapshot_from_raw(
@@ -262,13 +289,11 @@ where
     for attempt in 1..=REMOTE_CI_OBSERVER_MAX_ATTEMPTS {
         let output = match run_observer() {
             Ok(output) => output,
-            Err(error) => {
-                return RemoteCiMonitorObservation::Snapshot(unavailable_snapshot(
-                    request.workspace_root,
-                    checked_at,
-                    error,
-                ));
-            }
+            Err(error) => RemoteCiCommandResult {
+                success: false,
+                stdout: Vec::new(),
+                stderr: error.into_bytes(),
+            },
         };
 
         if !output.success {
@@ -313,6 +338,13 @@ where
 pub(crate) fn query_remote_ci_monitor_observation(
     request: RemoteCiMonitorStartRequest,
 ) -> RemoteCiMonitorObservation {
+    query_remote_ci_monitor_observation_cancellable(request, None)
+}
+
+pub(crate) fn query_remote_ci_monitor_observation_cancellable(
+    request: RemoteCiMonitorStartRequest,
+    cancelled: Option<&AtomicBool>,
+) -> RemoteCiMonitorObservation {
     let checked_at = now_iso_string();
     let workspace_path = PathBuf::from(request.workspace_root.trim());
     if !workspace_path.is_dir() {
@@ -325,18 +357,17 @@ pub(crate) fn query_remote_ci_monitor_observation(
             ),
         ));
     }
-    let Some(path) = pivan_harness_cli(&workspace_path) else {
+    let Some(_path) = crate::app_operations::executable(&workspace_path) else {
         return RemoteCiMonitorObservation::Snapshot(unavailable_snapshot(
             request.workspace_root,
             checked_at,
             "Required installed command is missing: pivan-harness".to_string(),
         ));
     };
-    let request_for_runner = request.clone();
     let workspace_path_for_runner = workspace_path.clone();
     query_remote_ci_monitor_observation_with_runner(
         request,
-        move || run_remote_ci_observer(&path, &request_for_runner, &workspace_path_for_runner),
+        move || run_remote_ci_observer(&workspace_path_for_runner, cancelled),
         Duration::from_millis(REMOTE_CI_OBSERVER_TRANSIENT_RETRY_DELAY_MS),
     )
 }
@@ -448,6 +479,44 @@ pub(crate) fn scheduler_channel() -> (
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scheduler_replacement_revokes_old_workspace_operation() {
+        let mut scheduler = RemoteCiMonitorScheduler::default();
+        let (first, _) = scheduler_channel();
+        scheduler.replace(first);
+        let old = scheduler.cancellation();
+        let (second, _) = scheduler_channel();
+        scheduler.replace(second);
+        assert!(old.load(Ordering::Acquire));
+        let current = scheduler.cancellation();
+        assert!(!current.load(Ordering::Acquire));
+        scheduler.stop();
+        assert!(current.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn structured_app_contention_retains_bounded_retry_and_suppression() {
+        let workspace = tempfile::tempdir().unwrap();
+        let request = RemoteCiMonitorStartRequest {
+            workspace_root: workspace.path().display().to_string(),
+            interval_ms: None,
+        };
+        let mut calls = 0;
+        let observation = query_remote_ci_monitor_observation_with_runner(
+            request,
+            || {
+                calls += 1;
+                Err(format!("conflict: refusing to overwrite concurrently changed kanban.json: {}/kanban.json", workspace.path().display()))
+            },
+            Duration::ZERO,
+        );
+        assert_eq!(calls, REMOTE_CI_OBSERVER_MAX_ATTEMPTS);
+        assert!(matches!(
+            observation,
+            RemoteCiMonitorObservation::SuppressedTransient { .. }
+        ));
+    }
 
     fn request_with_interval(interval_ms: Option<u64>) -> RemoteCiMonitorStartRequest {
         RemoteCiMonitorStartRequest {

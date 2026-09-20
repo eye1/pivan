@@ -42,6 +42,7 @@ export function makeCiMonitorSnapshot(
   overrides: Partial<CiMonitorSnapshot> = {},
 ): CiMonitorSnapshot {
   return {
+    workspaceRoot: "/ws",
     checkedAt: "2026-06-19T00:00:00Z",
     prRecords: [],
     workspaceHealth: makeWorkspaceCiMonitorRecord(),

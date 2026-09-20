@@ -1429,8 +1429,9 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
         );
     };
 
-    let resolution = crate::exec_env::resolve_executable("pivan-harness");
-    let Some(harness_path) = resolution.path().map(str::to_string) else {
+    let Some(harness_path) =
+        crate::app_operations::executable(workspace_path).map(|path| path.display().to_string())
+    else {
         return result!(
             "harness-validation",
             "Harness validation",
@@ -1445,13 +1446,23 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
         );
     };
 
-    let workspace_text = workspace_path.display().to_string();
-    let run = run_command(
-        &harness_path,
-        &["--workspace", &workspace_text, "validate-harness-core"],
-        Some(workspace_path),
-        Duration::from_secs(10),
-    );
+    let outcome =
+        crate::app_operations::call(workspace_path, crate::app_operations::Operation::Validate)
+            .and_then(|value| {
+                crate::app_operations::require_validation_success(&value).map(|()| value)
+            });
+    let run = CommandRun {
+        command: format!("{harness_path} app: workspace.validate"),
+        exit_code: Some(if outcome.is_ok() { 0 } else { 1 }),
+        stdout: outcome
+            .as_ref()
+            .ok()
+            .map(|value| value.to_string())
+            .unwrap_or_default(),
+        stderr: outcome.err().unwrap_or_default(),
+        timed_out: false,
+        spawn_error: None,
+    };
     if run.success() {
         result!(
             "harness-validation",

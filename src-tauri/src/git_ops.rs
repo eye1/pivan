@@ -1,7 +1,9 @@
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Output};
+#[cfg(test)]
+use std::process::Command;
+use std::process::Output;
 use std::sync::{Mutex, OnceLock};
 
 use rayon::prelude::*;
@@ -1847,48 +1849,15 @@ fn task_dir_has_root_checklist(task_dir: &Path) -> Result<bool, String> {
     Ok(task_dir.join("checklist.md").is_file())
 }
 
-fn pivan_harness_cli(_repo_root: &Path) -> Option<PathBuf> {
-    #[cfg(test)]
-    {
-        let fixture = _repo_root.join(".test-bin/pivan-harness");
-        if fixture.is_file() {
-            return Some(fixture);
-        }
-    }
-    crate::exec_env::resolved_path("pivan-harness").map(PathBuf::from)
-}
-
 fn run_sync_progress(repo_root: &Path, epic_slug: &str, task_id: &str) -> Result<(), String> {
-    let Some(cli) = pivan_harness_cli(repo_root) else {
-        return Err("Cannot regenerate generated conflict paths because the installed pivan-harness CLI is missing".to_string());
-    };
-    let workspace = repo_root.display().to_string();
-    let output = Command::new(cli)
-        .current_dir(repo_root)
-        .env(
-            "PATH",
-            crate::managed_git_tools::child_path(&crate::exec_env::augmented_path())?,
-        )
-        .args([
-            "--workspace",
-            &workspace,
-            "sync-progress",
-            epic_slug,
-            task_id,
-        ])
-        .output()
-        .map_err(|err| {
-            format!("Failed to run pivan-harness sync-progress for {epic_slug} {task_id}: {err}")
-        })?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "pivan-harness sync-progress failed for {epic_slug} {task_id}: {}{}",
-            String::from_utf8_lossy(&output.stderr).trim(),
-            String::from_utf8_lossy(&output.stdout).trim()
-        ))
-    }
+    let value = crate::app_operations::call(
+        repo_root,
+        crate::app_operations::Operation::Regenerate {
+            epic: epic_slug,
+            task: task_id,
+        },
+    )?;
+    crate::app_operations::require_validation_success(&value)
 }
 
 fn checkout_ours(repo_root: &Path, paths: &[String]) -> Result<(), String> {
@@ -3776,12 +3745,15 @@ mod tests {
 import sys
 from pathlib import Path
 root = Path.cwd()
-epic, task = sys.argv[-2], sys.argv[-1]
+import json
+request = json.load(sys.stdin)
+assert request['operation'] == 'summaries.regenerate'
+epic, task = request['payload']['epic'], request['payload']['task']
 epic_dir = root / "epics" / epic
 (root / "README.md").write_text(f"# Workspace\n\nsynced {epic} {task}\n")
 (epic_dir / "INDEX.md").write_text("# Index\n\n<<<<<<< ours\nstale generated row\n=======\nnew generated row\n>>>>>>> theirs\n")
 (epic_dir / "epic.md").write_text("# Epic\n\n**Status:** 🟡 In progress\n\nBody preserved by fake sync.\n")
-print(f"synced {epic} {task}")
+print(json.dumps(dict(version=1, id=request['id'], operation=request['operation'], ok=True, result=dict(exitCode=0, stdout='', stderr=''), effects=['generated-summaries'], error=None)))
 "##,
         )
         .unwrap();
@@ -4383,12 +4355,15 @@ print(f"synced {epic} {task}")
 import sys
 from pathlib import Path
 root = Path.cwd()
-epic, task = sys.argv[-2], sys.argv[-1]
+import json
+request = json.load(sys.stdin)
+assert request['operation'] == 'summaries.regenerate'
+epic, task = request['payload']['epic'], request['payload']['task']
 epic_dir = root / "epics" / epic
 (root / "README.md").write_text(f"# Workspace\n\nsynced {epic} {task}\n")
 (epic_dir / "INDEX.md").write_text(f"# Index\n\nsynced {epic} {task}\n")
 (epic_dir / "epic.md").write_text("# Epic\n\n**Status:** 🟡 In progress\n\nBody preserved by fake sync.\n")
-print(f"synced {epic} {task}")
+print(json.dumps(dict(version=1, id=request['id'], operation=request['operation'], ok=True, result=dict(exitCode=0, stdout='', stderr=''), effects=['generated-summaries'], error=None)))
 "##,
         )
         .unwrap();
