@@ -1,5 +1,5 @@
 import type { WorkspaceCiMonitorRecord } from "../types";
-import { localHarnessCheckDiagnosticExcerpt } from "./localHarnessCheckDiagnostics";
+import { localHarnessCheckSummary } from "./localHarnessCheckSummary";
 import { classifyLocalHarnessCheck } from "./localCiHistoryPolicy";
 
 type WorkspaceCiIndicatorNavigationTarget = {
@@ -20,6 +20,7 @@ export type WorkspaceCiIndicatorView = {
   tone: "success" | "pending" | "danger" | "warning" | "unknown";
   ariaLabel: string;
   tooltip: string;
+  localSummary: string | null;
   clickable: boolean;
   navigationTarget: WorkspaceCiIndicatorNavigationTarget | null;
   repairTarget: WorkspaceCiIndicatorRepairTarget | null;
@@ -139,11 +140,8 @@ export function describeWorkspaceCiIndicator(
     : "Navigation: No navigation target available";
   const repairLine = repair ? "Click to start local Check repair." : null;
   const statusLine = `${sourceLabel} ${source.state}: ${source.summary}`;
-  const localHarnessDiagnosticLines =
-    source.source === "local-harness" &&
-    (source.state === "failed" || source.state === "unavailable")
-      ? localHarnessCheckDiagnosticExcerpt(source)
-      : [];
+  const localSummary =
+    source.source === "local-harness" && problemState ? localHarnessCheckSummary(source) : null;
   const tooltip =
     source.source === "local-harness" &&
     (source.state === "failed" || source.state === "unavailable")
@@ -153,11 +151,13 @@ export function describeWorkspaceCiIndicator(
             ? `Category: ${classification.severity} · ${classification.signature}`
             : null,
           classification ? `Action: ${classification.operatorAction}` : null,
+          locationLine,
           detailsLine,
-          ...localHarnessDiagnosticLines.map((line, index) =>
-            index === 0 ? `Diagnostic: ${line}` : `Diagnostic detail: ${line}`,
+          ...[...source.failingChecks, ...source.pendingChecks].map(
+            (check) =>
+              `Check: ${check.name} · ${check.status ?? "unknown"} · ${check.conclusion ?? "no conclusion"}${check.detailsUrl ? ` · ${check.detailsUrl}` : ""}`,
           ),
-          repairLine,
+          `Diagnostic: ${source.error?.trim() ? source.error : "No diagnostic captured in the Check snapshot."}`,
           `Checked: ${source.checkedAt || "not checked yet"}`,
         ]
           .filter((line): line is string => Boolean(line))
@@ -186,6 +186,7 @@ export function describeWorkspaceCiIndicator(
     tone: toneByState[source.state],
     ariaLabel: `${statusLine}${categoryAria}`,
     tooltip,
+    localSummary,
     clickable: visible && Boolean(target || repair),
     navigationTarget: visible ? target : null,
     repairTarget: visible ? repair : null,
