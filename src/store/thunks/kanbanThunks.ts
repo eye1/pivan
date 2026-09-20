@@ -72,10 +72,6 @@ function formatTimestamp(date = new Date()) {
   )}:${pad(date.getMinutes())}`;
 }
 
-function formatDeadline(date = new Date()) {
-  return formatTimestamp(new Date(date.getTime() + 30 * 60 * 1000));
-}
-
 function kanbanPiSessionName(task: TaskSummary, _runId: string) {
   return formatTaskPiSessionLabel(task);
 }
@@ -244,7 +240,6 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       const existingTraceContent = await readWorkspaceFile(tracePath);
       const timestamp = formatTimestamp();
-      const deadline = formatDeadline();
       const runId = `${createSchedulerRunId()}-${task.id}-${crypto.randomUUID().slice(0, 8)}`;
       const attempt = (task.kanban?.scheduler?.attempt ?? 0) + 1;
       const controller = "gui-kanban-one-click";
@@ -265,7 +260,6 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           attempt,
           controller,
           taskPath: task.path,
-          deadline,
           nextAction: "One-click task run is starting an AI session.",
           resumePrompt: await buildWorkspaceKanbanPreflightResumePrompt({ taskId: task.id, runId }),
           evidence: `One-click task run preflight passed for ${task.id}.`,
@@ -290,7 +284,6 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         task,
         metadata: task.kanban ?? null,
         runId,
-        deadline,
         hitlGates: selectedHitlGates,
       });
       dispatch(sessionConnecting(rpcSessionId));
@@ -429,7 +422,6 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           piSession: `${rpcSessionId} cockpit:${cockpitSessionId}`,
           piSessionName: sessionName,
           piSessionPath: persistedSessionPath,
-          deadline,
           executionModel,
           lastOutcome:
             overrideWarnings.length > 0
@@ -525,7 +517,6 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       const existingTraceContent = await readWorkspaceFile(tracePath);
       const timestamp = formatTimestamp();
-      const deadline = formatDeadline();
       const runId = scheduler.runId;
       const attempt = scheduler.attempt ?? 1;
       const controller = scheduler.controller ?? "gui-kanban-one-click";
@@ -620,7 +611,6 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
           piSessionPath: sessionPath,
           continuationOf: previousPiSession,
           executionModel: scheduler.executionModel,
-          deadline,
           stopReason: reconciliationRequest?.lastOutcome ?? scheduler.stopReason,
           lastOutcome: autoPromptDecision.shouldSend
             ? `Resumed preserved AI session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} and sent \`${resumeInput}\`.`

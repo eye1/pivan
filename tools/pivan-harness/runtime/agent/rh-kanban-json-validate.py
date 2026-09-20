@@ -414,7 +414,7 @@ def validate(
     scheduler_keys = {
         "runState", "runId", "attempt", "controller", "taskPath", "version", "piSession",
         "piSessionName", "piSessionPath", "continuationOf", "executionModel", "sessionCostUsd",
-        "started", "deadline", "lastHeartbeat", "pauseRequested", "stopRequested", "stopReason",
+        "started", "lastHeartbeat", "pauseRequested", "stopRequested", "stopReason",
         "lastOutcome",
     }
     scheduler_states = {
@@ -423,6 +423,9 @@ def validate(
         "cancelled",
     }
     if scheduler is not None:
+        # Legacy task deadlines accept any JSON value but never affect validation or execution.
+        if isinstance(scheduler, dict):
+            scheduler = {key: value for key, value in scheduler.items() if key != "deadline"}
         scheduler = exact_object(scheduler, scheduler_keys, "scheduler")
         if scheduler["runState"] not in scheduler_states:
             raise ValidationError("scheduler.runState is invalid")
@@ -438,7 +441,7 @@ def validate(
         ):
             raise ValidationError("scheduler.attempt must be a non-negative integer or null")
         nullable_non_negative_number(scheduler["sessionCostUsd"], "scheduler.sessionCostUsd")
-        for key in ("started", "deadline", "lastHeartbeat"):
+        for key in ("started", "lastHeartbeat"):
             nullable_timestamp(scheduler[key], f"scheduler.{key}")
         for key in ("pauseRequested", "stopRequested"):
             if scheduler[key] is not None and not isinstance(scheduler[key], bool):

@@ -248,6 +248,8 @@ def upsert_kanban(task_path: Path, *, repo: str, base: str, branch: str) -> bool
                 "pullRequests": [],
             }
         )
+    if isinstance(data.get("scheduler"), dict):
+        data["scheduler"].pop("deadline", None)
     data["lastUpdated"] = timestamp()
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return True

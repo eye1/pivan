@@ -70,7 +70,6 @@ const SCHEDULER_KEYS = [
   "executionModel",
   "sessionCostUsd",
   "started",
-  "deadline",
   "lastHeartbeat",
   "pauseRequested",
   "stopRequested",
@@ -518,7 +517,10 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
   const scheduler =
     item.scheduler === null ? null : record(item.scheduler, "kanban.json.scheduler");
   if (scheduler) {
-    exactKeys(scheduler, SCHEDULER_KEYS, "kanban.json.scheduler");
+    // Legacy task deadlines are inert input, never part of the active read/write model.
+    const currentScheduler = { ...scheduler };
+    delete currentScheduler.deadline;
+    exactKeys(currentScheduler, SCHEDULER_KEYS, "kanban.json.scheduler");
     const runState = nullableString(scheduler.runState, "kanban.json.scheduler.runState");
     if (runState !== null && !RUN_STATES.has(runState as KanbanSchedulerRunState)) {
       throw new Error("kanban.json scheduler.runState is invalid.");
@@ -640,7 +642,6 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
           sessionCostUsd:
             scheduler.sessionCostUsd === null ? null : Number(scheduler.sessionCostUsd),
           started: timestamp(scheduler.started, "kanban.json.scheduler.started"),
-          deadline: timestamp(scheduler.deadline, "kanban.json.scheduler.deadline"),
           lastHeartbeat: timestamp(scheduler.lastHeartbeat, "kanban.json.scheduler.lastHeartbeat"),
           pauseRequested: scheduler.pauseRequested as boolean | null,
           stopRequested: scheduler.stopRequested as boolean | null,
