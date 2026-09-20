@@ -8,6 +8,7 @@ mod file_watcher;
 mod git_image;
 mod git_ops;
 mod harness_runtime;
+mod kanban_start;
 mod local_ci_history;
 mod managed_git_tools;
 mod managed_python;
@@ -983,6 +984,55 @@ async fn pi_rpc_task_created_snapshot(
 }
 
 #[tauri::command]
+async fn pi_rpc_task_ready(
+    session_id: String,
+    operation: String,
+    event_id: Option<String>,
+    enabled: Option<bool>,
+    outcome: Option<String>,
+    state: State<'_, RpcGlobalState>,
+) -> Result<serde_json::Value, String> {
+    let sessions = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let workspace = workspace_ops::current_workspace_root()?;
+        let channel = sessions
+            .lock()
+            .map_err(|e| e.to_string())?
+            .get(&session_id)
+            .ok_or("session-unavailable")?
+            .task_created_channel
+            .clone()
+            .ok_or("task-ready capability unavailable")?;
+        let result = channel.lock().map_err(|e| e.to_string())?.ready_operation(
+            &workspace,
+            &operation,
+            event_id.as_deref(),
+            enabled,
+            outcome.as_deref(),
+        );
+        result
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn kanban_start_claim(
+    task_path: String,
+    release_token: Option<String>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        kanban_start::claim(
+            &workspace_ops::current_workspace_root()?,
+            &task_path,
+            release_token.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn pi_rpc_update_session_shell_context(
     session_id: String,
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
@@ -1325,6 +1375,8 @@ pub fn run() {
             set_tool_boundary_guard_enabled,
             pi_rpc_update_session_shell_context,
             pi_rpc_task_created_snapshot,
+            pi_rpc_task_ready,
+            kanban_start_claim,
             pi_rpc_build_kanban_session_path,
             pi_rpc_get_available_models_snapshot,
             pi_rpc_get_settings_snapshot,

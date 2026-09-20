@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { configureTaskAutostart } from "../services/taskReady";
+import { guidedCreateAutostartChosen } from "../store/slices/uiPrefsSlice";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
@@ -22,6 +24,10 @@ const piRpcSendRawAndWaitForResponseMock = vi.hoisted(() => vi.fn());
 const piRpcSendInputMock = vi.hoisted(() => vi.fn());
 const piRpcGetAvailableModelsSnapshotMock = vi.hoisted(() => vi.fn());
 const piRpcGetSettingsSnapshotMock = vi.hoisted(() => vi.fn());
+
+vi.mock("../services/taskReady", () => ({
+  configureTaskAutostart: vi.fn(async () => ({ status: "configured" })),
+}));
 
 vi.mock("../services/promptTemplates", () => ({
   readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
@@ -86,6 +92,37 @@ afterEach(() => {
 });
 
 describe("startGuidedCreateTaskSession", () => {
+  it("captures session consent before the prompt, independently of later workspace preferences", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const payload = await store
+      .dispatch(
+        startGuidedCreateTaskSession({ intake: { ...intake, autostartImplementation: true } }),
+      )
+      .unwrap();
+    expect(configureTaskAutostart).toHaveBeenCalledWith(payload.rpcSessionId, true);
+    expect(vi.mocked(configureTaskAutostart).mock.invocationCallOrder[0]).toBeLessThan(
+      piRpcSendInputMock.mock.invocationCallOrder[0],
+    );
+    store.dispatch(guidedCreateAutostartChosen({ workspaceRoot: workspace.root, enabled: false }));
+    expect(configureTaskAutostart).toHaveBeenCalledTimes(1);
+    expect(payload.prompt).toContain("pivan-harness task-ready");
+    expect(payload.prompt).toContain("stop writing that ticket");
+  });
+
+  it("preserves ticket creation and exposes manual recovery on incompatible app/runtime", async () => {
+    vi.mocked(configureTaskAutostart).mockRejectedValueOnce(new Error("unsupported"));
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    await store
+      .dispatch(
+        startGuidedCreateTaskSession({ intake: { ...intake, autostartImplementation: true } }),
+      )
+      .unwrap();
+    expect(piRpcSendInputMock).toHaveBeenCalledTimes(1);
+    expect(store.getState().uiPrefs.workspaceError).toContain("manual Kanban Start");
+  });
+
   it("starts a Pi RPC session, registers it, names it, and selects the live session", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
@@ -99,6 +136,8 @@ describe("startGuidedCreateTaskSession", () => {
       cockpitSessionId: 42,
     });
     expect(payload.prompt).toContain("Task template: increase test coverage");
+    expect(payload.prompt).not.toContain("pivan-harness task-ready");
+    expect(configureTaskAutostart).not.toHaveBeenCalled();
     expect(payload.prompt).toContain("Existing epic E0007-repohub-gui");
 
     expect(piRpcStartSessionMock).toHaveBeenCalledWith("guided-create-task-20260615-230000Z");

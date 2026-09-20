@@ -92,6 +92,7 @@ export const GUIDED_CREATE_TASK_CATEGORIES = [
 export const GUIDED_CREATE_TASK_FRICTION_LOOKBACKS = [5, 10, 20] as const;
 
 export type GuidedCreateTaskIntake = {
+  autostartImplementation?: boolean;
   idea: string;
   category: GuidedCreateTaskTemplateId;
   frictionLookbackSessions?: number;

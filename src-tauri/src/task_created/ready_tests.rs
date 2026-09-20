@@ -1,0 +1,249 @@
+use super::*;
+use crate::task_created::{now, Receipt};
+
+#[test]
+fn consent_is_captured_once_and_not_restored_from_disk() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().canonicalize().unwrap();
+    let mut channel = Channel::provision(
+        &workspace.join("channels"),
+        &workspace.join("sessions"),
+        &workspace,
+        "guided-create-task-test",
+        None,
+    )
+    .unwrap()
+    .unwrap();
+    channel
+        .ready_operation(&workspace, "configure", None, Some(true), None)
+        .unwrap();
+    assert!(channel
+        .ready_operation(&workspace, "configure", None, Some(false), None)
+        .is_err());
+    assert_eq!(channel.ready_consent, Some(true));
+    assert!(channel
+        .ready_operation(&workspace, "claim", Some("foreign"), None, None)
+        .is_err());
+    assert!(channel
+        .ready_operation(&workspace.join("foreign"), "pending", None, None, None)
+        .is_err());
+    let session = channel.session_path.clone();
+    drop(channel);
+    let mut resumed = Channel::provision(
+        &workspace.join("channels"),
+        &workspace.join("sessions"),
+        &workspace,
+        "resumed",
+        session.to_str(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(resumed.ready_consent, None);
+    assert_eq!(
+        resumed
+            .ready_operation(&workspace, "pending", None, None, None)
+            .unwrap(),
+        json!([])
+    );
+    assert_eq!(
+        resumed
+            .ready_operation(&workspace, "claim", Some("foreign"), None, None)
+            .unwrap()["status"],
+        "rejected"
+    );
+    resumed.invalidate();
+    assert!(resumed
+        .ready_operation(&workspace, "pending", None, None, None)
+        .is_err());
+}
+
+fn publication_fixture(workspace: &Path, channel: &Channel, epic: &str, sequence: u64) -> Receipt {
+    let task_path = format!("epics/{epic}/T0001-ready");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let output = std::process::Command::new("python3")
+        .args(["-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from test_rh_task_ready import finalize; finalize(Path(sys.argv[2]))"])
+        .arg(repo.join("tools/pivan-harness/tests/agent"))
+        .arg(workspace.join(&task_path)).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for args in [
+        vec!["add", "."],
+        vec![
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.test",
+            "commit",
+            "-m",
+            "Publish ready fixture",
+        ],
+    ] {
+        let result = crate::managed_git_tools::command("git")
+            .arg("-C")
+            .arg(workspace)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    let output = crate::managed_git_tools::command("git")
+        .arg("-C")
+        .arg(workspace)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    let commit = String::from_utf8(output.stdout).unwrap().trim().to_owned();
+    let receipt = Receipt {
+        schema_version: 1,
+        kind: "task-created".into(),
+        event_id: commit.clone(),
+        origin: channel.context.origin.clone(),
+        workspace_root: workspace.to_path_buf(),
+        task_path,
+        task_id: "T0001".into(),
+        commit,
+        sequence,
+        published_at: now(),
+    };
+    fs::write(
+        channel
+            .directory
+            .join(format!("receipt-{sequence:020}.json")),
+        serde_json::to_vec(&receipt).unwrap(),
+    )
+    .unwrap();
+    let digest = verified_digest(&workspace.join(&receipt.task_path), workspace).unwrap();
+    write_json(&channel.directory.join(format!("ready-{}.json", receipt.event_id)), &json!({"schemaVersion":1,"publicationId":receipt.event_id,"taskPath":receipt.task_path,"digest":digest})).unwrap();
+    receipt
+}
+
+#[test]
+fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().join("workspace");
+    fs::create_dir(&workspace).unwrap();
+    let workspace = workspace.canonicalize().unwrap();
+    assert!(crate::managed_git_tools::command("git")
+        .arg("init")
+        .arg(&workspace)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let mut channel = Channel::provision(
+        &temp.path().join("channels"),
+        &temp.path().join("sessions"),
+        &workspace,
+        "guided-create-task-test",
+        None,
+    )
+    .unwrap()
+    .unwrap();
+    channel
+        .ready_operation(&workspace, "configure", None, Some(true), None)
+        .unwrap();
+    let first = publication_fixture(&workspace, &channel, "E0005-first", 1);
+    let second = publication_fixture(&workspace, &channel, "E0006-changed", 2);
+    assert_eq!(channel.snapshot(&workspace).receipts.len(), 2);
+    channel.acknowledge(&second.event_id).unwrap();
+    assert_eq!(channel.snapshot(&workspace).receipts.len(), 2);
+    assert_eq!(
+        channel
+            .ready_operation(&workspace, "pending", None, None, None)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        channel
+            .ready_operation(&workspace, "claim", Some(&first.event_id), None, None)
+            .unwrap()["status"],
+        "claimed"
+    );
+    assert_eq!(
+        channel
+            .ready_operation(&workspace, "claim", Some(&first.event_id), None, None)
+            .unwrap()["status"],
+        "already-consumed"
+    );
+    let plan = workspace.join(&first.task_path).join("plan.md");
+    fs::write(
+        &plan,
+        format!("{}\nScope changed.\n", fs::read_to_string(&plan).unwrap()),
+    )
+    .unwrap();
+    assert_eq!(
+        channel
+            .ready_operation(&workspace, "verify", Some(&first.event_id), None, None)
+            .unwrap()["status"],
+        "rejected"
+    );
+    assert_eq!(
+        channel
+            .ready_operation(&workspace, "claim", Some(&second.event_id), None, None)
+            .unwrap()["status"],
+        "claimed"
+    );
+    assert_eq!(
+        channel
+            .ready_operation(&workspace, "verify", Some(&second.event_id), None, None)
+            .unwrap()["status"],
+        "claimed"
+    );
+    assert_eq!(
+        channel
+            .ready_operation(
+                &workspace,
+                "finish",
+                Some(&second.event_id),
+                None,
+                Some("started")
+            )
+            .unwrap()["status"],
+        "started"
+    );
+    assert_eq!(
+        channel
+            .ready_operation(
+                &workspace,
+                "finish",
+                Some(&second.event_id),
+                None,
+                Some("uncertain")
+            )
+            .unwrap()["status"],
+        "started"
+    );
+    assert_eq!(
+        channel
+            .ready_operation(&workspace, "pending", None, None, None)
+            .unwrap(),
+        json!([])
+    );
+}
+
+#[test]
+fn records_are_bounded_and_schema_is_strict() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("request.json");
+    fs::write(&path, vec![b' '; 16385]).unwrap();
+    assert!(read_json(&path).is_err());
+    assert!(serde_json::from_value::<Request>(
+        json!({"schemaVersion":1,"publicationId":"p","taskPath":"t","digest":"d","trusted":true})
+    )
+    .is_err());
+    let record: Request = serde_json::from_str(include_str!(
+        "../../../tools/pivan-harness/tests/fixtures/task-ready-v1.json"
+    ))
+    .unwrap();
+    assert_eq!(record.schema_version, 1);
+}

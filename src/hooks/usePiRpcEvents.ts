@@ -48,6 +48,7 @@ import { TURN_DONE_GIT_SYNC_RETRY_DELAY_MS } from "./piRpcEventRouting";
 import { createPiRpcEventRouter } from "./piRpcEventRouter";
 import { profileUiEventHandler } from "../lib/uiResponsivenessProfiler";
 import { reconcileTaskCreatedReceipts } from "../store/thunks/harnessThunks";
+import { reconcileTaskReady } from "../store/thunks/taskReadyThunks";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 
 const QUIET_RUN_RECONCILE_AFTER_MS = 20_000;
@@ -182,6 +183,7 @@ export function usePiRpcEvents(
         receiptUnsupported = !(await dispatch(
           reconcileTaskCreatedReceipts({ sessionId: cockpitSid, rpcSessionId: sid }),
         ).unwrap());
+        if (!receiptUnsupported) await dispatch(reconcileTaskReady({ rpcSessionId: sid })).unwrap();
         receiptFailures = 0;
       } catch {
         receiptFailures += 1;

@@ -183,6 +183,37 @@ const workspace: WorkspaceSummary = {
 };
 
 describe("guided task creation prompt", () => {
+  it("adds captured handoff guidance for every template and both target modes only when opted in", async () => {
+    for (const category of [
+      "general" as const,
+      ...GUIDED_CREATE_TASK_CATEGORIES.map((item) => item.id),
+    ]) {
+      for (const target of [
+        { mode: "existing" as const, epicId: workspace.epics[0].id },
+        { mode: "new" as const },
+      ]) {
+        const intake: GuidedCreateTaskIntake = {
+          idea: "Build verified behavior",
+          category,
+          target,
+          frictionLookbackSessions: 10,
+          autostartImplementation: true,
+        };
+        expect(buildGuidedCreateTaskPrompt({ workspace, intake })).toContain(
+          "pivan-harness task-ready",
+        );
+        expect(await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake })).toContain(
+          "pivan-harness task-ready",
+        );
+        expect(
+          buildGuidedCreateTaskPrompt({
+            workspace,
+            intake: { ...intake, autostartImplementation: false },
+          }),
+        ).not.toContain("pivan-harness task-ready");
+      }
+    }
+  });
   it("validates idea and existing epic selection", () => {
     const intake: GuidedCreateTaskIntake = {
       idea: "   ",
