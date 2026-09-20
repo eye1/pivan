@@ -57,6 +57,28 @@ function setup(workspace: WorkspaceSummary | null = workspaceA) {
 }
 
 describe("New AI Session epic memory", () => {
+  it("remembers Create autostart immediately per workspace, captures it, and resets in a new app store", async () => {
+    const { rerender, dialog, onStart } = setup();
+    const checkbox = () => screen.getByRole("checkbox", { name: "Autostart implementation" });
+    expect(checkbox()).not.toBeChecked();
+    fireEvent.click(checkbox());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    rerender(dialog());
+    expect(checkbox()).toBeChecked();
+    rerender(dialog(workspaceB));
+    expect(checkbox()).not.toBeChecked();
+    rerender(dialog(workspaceA));
+    expect(checkbox()).toBeChecked();
+    switchMode("Epic assistant");
+    expect(screen.queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
+    switchMode("Create task");
+    chooseEpic("E0001 — first");
+    fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "Background work" } });
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    await waitFor(() => expect(onStart).toHaveBeenCalled());
+    expect(onStart.mock.calls[0][0].guidedCreateTaskIntake.autostartImplementation).toBe(true);
+    expect(createTestStore().getState().uiPrefs.guidedCreateAutostartByWorkspace).toEqual({});
+  });
   it("starts blank in both modes regardless of global selection and shares explicit choices", async () => {
     const { store, onStart } = setup();
     act(() => store.dispatch(selectionSlice.actions.epicSelected("E0002")));

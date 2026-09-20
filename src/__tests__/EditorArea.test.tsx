@@ -1387,6 +1387,7 @@ describe("EditorArea component", () => {
         mode: "create-task",
         guidedCreateTaskIntake: {
           idea: "Start a new automation initiative.",
+          autostartImplementation: false,
           category: "general",
           frictionLookbackSessions: undefined,
           target: { mode: "new" },

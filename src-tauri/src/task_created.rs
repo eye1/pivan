@@ -10,6 +10,8 @@ use std::{
 #[cfg(test)]
 use std::process::Command;
 
+mod ready;
+
 const RETENTION_SECONDS: u64 = 24 * 60 * 60;
 const MAX_RECEIPTS: usize = 64;
 
@@ -68,6 +70,7 @@ pub(crate) struct Channel {
     attempts: std::collections::HashMap<PathBuf, u8>,
     acknowledged_sequence: u64,
     invalidated: bool,
+    ready_consent: Option<bool>,
 }
 
 fn now() -> u64 {
@@ -172,6 +175,7 @@ impl Channel {
                     attempts: Default::default(),
                     acknowledged_sequence,
                     invalidated: false,
+                    ready_consent: None,
                 }));
             }
         }
@@ -221,6 +225,7 @@ impl Channel {
             attempts: Default::default(),
             acknowledged_sequence: 0,
             invalidated: false,
+            ready_consent: None,
         }))
     }
 
@@ -346,6 +351,9 @@ impl Channel {
             .map_err(|e| e.to_string())?;
         self.acknowledged_sequence = sequence;
         // Retain the latest assignment for explicit resume, not all consumed intermediates.
+        if self.ready_consent == Some(true) {
+            return Ok(()); // Per-ticket handoff still needs every publication, not just latest assignment.
+        }
         let older: Vec<_> = self
             .accepted
             .iter()

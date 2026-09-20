@@ -74,6 +74,8 @@ export interface UiPrefsState {
   kanbanStayInKanbanByWorkspace: Record<string, boolean>;
   /** Explicit existing-epic choices for this app run only; never persisted. */
   newSessionEpicByWorkspace: Record<string, string>;
+  /** Guided Create consent preference for this app run only. */
+  guidedCreateAutostartByWorkspace: Record<string, boolean>;
 }
 
 function loadPref<T>(key: string, fallback: T): T {
@@ -104,6 +106,7 @@ const initialState: UiPrefsState = {
   toolBoundaryGuardError: null,
   kanbanStayInKanbanByWorkspace: {},
   newSessionEpicByWorkspace: {},
+  guidedCreateAutostartByWorkspace: {},
   sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
   sidebarWidth: loadPref<number>("sidebar-width", 310),
   hideDone: loadPref<boolean>("hide-done", false),
@@ -143,6 +146,14 @@ export const uiPrefsSlice = createSlice({
     toolBoundaryGuardApplyFailed(state, action: PayloadAction<string>) {
       state.toolBoundaryGuardApplying = false;
       state.toolBoundaryGuardError = action.payload;
+    },
+    guidedCreateAutostartChosen(
+      state,
+      action: PayloadAction<{ workspaceRoot: string; enabled: boolean }>,
+    ) {
+      if (action.payload.workspaceRoot)
+        state.guidedCreateAutostartByWorkspace[action.payload.workspaceRoot] =
+          action.payload.enabled;
     },
     newSessionEpicChosen(state, action: PayloadAction<{ workspaceRoot: string; epicId: string }>) {
       const { workspaceRoot, epicId } = action.payload;
@@ -289,6 +300,7 @@ export const {
   toolBoundaryGuardApplied,
   toolBoundaryGuardApplyFailed,
   newSessionEpicChosen,
+  guidedCreateAutostartChosen,
   sidebarViewChanged,
   sidebarWidthChanged,
   hideDoneToggled,

@@ -23,6 +23,7 @@ COMMANDS = {
     "checklist": "agent/rh-checklist.py",
     "create-epic": "agent/rh-create-epic.py",
     "create-task-stub": "agent/rh-create-task-stub.py",
+    "task-ready": "agent/rh-task-ready.py",
     "index-audit": "agent/rh-index-audit.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
     "kanban-remote-ci": "agent/rh-kanban-remote-ci.py",
