@@ -57,6 +57,42 @@ function setup(workspace: WorkspaceSummary | null = workspaceA) {
 }
 
 describe("New AI Session epic memory", () => {
+  it("disables footer autostart without a workspace", () => {
+    setup(null);
+    expect(screen.getByRole("checkbox", { name: "Autostart implementation" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+  });
+
+  it("disables footer controls during startup and restores them below a start error", async () => {
+    const { onStart } = setup();
+    let rejectStart!: (reason: Error) => void;
+    onStart.mockImplementation(
+      () =>
+        new Promise<void>((_, reject) => {
+          rejectStart = reject;
+        }),
+    );
+    chooseEpic("E0001 — first");
+    fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "Footer smoke" } });
+    const checkbox = screen.getByRole("checkbox", { name: "Autostart implementation" });
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    expect(checkbox).toBeDisabled();
+    expect(cancel).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+    expect(onStart.mock.calls[0][0].guidedCreateTaskIntake.autostartImplementation).toBe(false);
+
+    await act(async () => rejectStart(new Error("Safe test startup failure")));
+    const error = screen.getByRole("alert");
+    const footer = checkbox.closest(".new-pi-session-mode-actions");
+    expect(error).toHaveTextContent("Safe test startup failure");
+    expect(error.nextElementSibling).toBe(footer);
+    expect(screen.getByRole("dialog").lastElementChild).toBe(footer);
+    expect(checkbox).toBeEnabled();
+    expect(cancel).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
+  });
+
   it("remembers Create autostart immediately per workspace, captures it, and resets in a new app store", async () => {
     const { rerender, dialog, onStart } = setup();
     const checkbox = () => screen.getByRole("checkbox", { name: "Autostart implementation" });
