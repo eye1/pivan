@@ -34,6 +34,7 @@ import {
 } from "../slices/uiPrefsSlice";
 import type { RootState } from "../store";
 import { rememberAutomaticSessionName } from "../piSessionNaming";
+import { configureTaskAutostart } from "../../services/taskReady";
 
 function sessionNameFor(intake: GuidedCreateTaskIntake) {
   const target =
@@ -61,6 +62,15 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
 
       dispatch(sessionConnecting(rpcSessionId));
       const cockpitSessionId = await piRpcStartSession(rpcSessionId);
+      // Capture consent once at the native origin, before any creator can publish.
+      const autostartWarning = intake.autostartImplementation
+        ? await configureTaskAutostart(rpcSessionId, true)
+            .then(() => null)
+            .catch(
+              () =>
+                "Autostart unavailable: upgrade app/runtime together; created tickets require manual Kanban Start.",
+            )
+        : null;
       await piRpcSendRawAndWaitForResponse(
         rpcSessionId,
         JSON.stringify({ type: "set_session_name", name: sessionName }),
@@ -75,7 +85,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       // default model/thinking level (matching Kanban Start precedence). Any
       // apply/default failure is non-fatal: collect a warning and proceed with
       // Pi defaults so Create task is not blocked.
-      const overrideWarnings: string[] = [];
+      const overrideWarnings: string[] = autostartWarning ? [autostartWarning] : [];
       if (sessionOverrides?.model) {
         try {
           await piRpcSendRawAndWaitForResponse(

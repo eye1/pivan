@@ -170,11 +170,13 @@ export async function buildWorkspaceGuidedCreateTaskPrompt({
 }): Promise<string> {
   const values = buildGuidedCreateTaskPromptValues({ intake, workspace, now });
   const template = await readWorkspacePromptTemplate("guided-create-task");
-  return renderWorkspacePromptTemplate(
-    template,
-    GUIDED_CREATE_TEMPLATE_KEYS,
-    GUIDED_CREATE_TEMPLATE_KEYS,
-    values,
+  return (
+    renderWorkspacePromptTemplate(
+      template,
+      GUIDED_CREATE_TEMPLATE_KEYS,
+      GUIDED_CREATE_TEMPLATE_KEYS,
+      values,
+    ) + autostartHandoffPrompt(intake)
   );
 }
 
@@ -188,13 +190,26 @@ export function buildGuidedCreateTaskPrompt({
   now?: Date;
 }): string {
   const values = buildGuidedCreateTaskPromptValues({ intake, workspace, now });
-  return renderGuidedCreateTaskPrompt({
-    startedIso: values.startedIso,
-    templateSummary: values.templateSummary,
-    frictionLookbackLine: values.frictionLookbackLine,
-    targetSummary: values.targetSummary,
-    workspaceContext: values.workspaceContext,
-    idea: values.idea,
-    categoryGuidance: values.categoryGuidanceBlock.trim(),
-  });
+  return (
+    renderGuidedCreateTaskPrompt({
+      startedIso: values.startedIso,
+      templateSummary: values.templateSummary,
+      frictionLookbackLine: values.frictionLookbackLine,
+      targetSummary: values.targetSummary,
+      workspaceContext: values.workspaceContext,
+      idea: values.idea,
+      categoryGuidance: values.categoryGuidanceBlock.trim(),
+    }) + autostartHandoffPrompt(intake)
+  );
+}
+
+function autostartHandoffPrompt(intake: GuidedCreateTaskIntake): string {
+  if (!intake.autostartImplementation) return "";
+  return `\n\nAutostart implementation — captured operator opt-in for this creation session:
+- For EACH eligible ticket published by this session, finish all creator-owned writes, applicable tech spec, explicit finalized creation state, checklist verification, plan/checklist lint, navigation checks, progress sync and final creation sweep BEFORE handoff.
+- Then call: pivan-harness task-ready "<absolute-created-task-path>". This separate verified helper/native handoff is not stub publication. Never republish a ticket to request launch.
+- The app uses normal Kanban Start in a separate background session with saved HITL gates and app-default model/thinking. Do not implement in this clarification session or weaken task/epic gates.
+- Once requested, stop writing that ticket, including later sweeps: an implementation worker may already own it. Complete any other tickets independently, then summarize without rewriting handed-off task state.
+- Report the helper's actual per-ticket disposition. Submitted/claimed/unknown is NOT started; never blindly retry an uncertain launch. Preserve created tickets on skipped/rejected/failed/unavailable outcomes and point to normal Kanban Start or Resume after inspecting recorded scheduler/session evidence.
+- Proposed, blocked, incomplete, cancelled, terminal, already-running or foreign tickets must not auto-start. An unavailable helper/app capability requires a coordinated upgrade or manual Kanban recovery, not an alternative control API.\n`;
 }

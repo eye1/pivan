@@ -8,7 +8,7 @@ import type { NewPiSessionMode } from "../lib/newPiSessionModes";
 import { piRpcListSessionsSnapshot } from "../services/piRpc";
 import type { EpicSummary, WorkspaceSummary } from "../types";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
+import { guidedCreateAutostartChosen, newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
 import { selectNewSessionEpicId } from "../store/selectors/uiPrefsSelectors";
 import type { PiResumeSessionSummary } from "../types/piRpc";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
@@ -79,6 +79,9 @@ export function NewPiSessionModeDialog({
   );
   const dispatch = useAppDispatch();
   const existingEpicId = useAppSelector((state) => selectNewSessionEpicId(state, workspace));
+  const autostartImplementation = useAppSelector((state) =>
+    workspace ? state.uiPrefs.guidedCreateAutostartByWorkspace[workspace.root] === true : false,
+  );
   const [mode, setMode] = useState<NewPiSessionMode>("create-task");
   const [createTaskIdea, setCreateTaskIdea] = useState("");
   const [createTaskCategory, setCreateTaskCategory] =
@@ -124,13 +127,21 @@ export function NewPiSessionModeDialog({
   const createTaskIntake: GuidedCreateTaskIntake = useMemo(
     () => ({
       idea: createTaskIdea,
+      autostartImplementation,
       category: createTaskCategory,
       frictionLookbackSessions:
         createTaskCategory === "friction-scan" ? frictionLookbackSessions : undefined,
       target:
         targetMode === "existing" ? { mode: "existing", epicId: existingEpicId } : { mode: "new" },
     }),
-    [createTaskCategory, existingEpicId, createTaskIdea, frictionLookbackSessions, targetMode],
+    [
+      autostartImplementation,
+      createTaskCategory,
+      existingEpicId,
+      createTaskIdea,
+      frictionLookbackSessions,
+      targetMode,
+    ],
   );
   const createTaskValidation = validateGuidedCreateTaskIntake(createTaskIntake, workspace);
   const modeValidationErrors =
@@ -299,6 +310,26 @@ export function NewPiSessionModeDialog({
             onTargetModeChange={setTargetMode}
             onPickerOpenChange={handleFilterablePickerOpenChange}
           />
+        ) : null}
+
+        {mode === "create-task" ? (
+          <label className="kanban-start-stay-choice">
+            <input
+              type="checkbox"
+              checked={autostartImplementation}
+              disabled={starting || !workspace}
+              onChange={(event) => {
+                if (workspace)
+                  dispatch(
+                    guidedCreateAutostartChosen({
+                      workspaceRoot: workspace.root,
+                      enabled: event.target.checked,
+                    }),
+                  );
+              }}
+            />
+            Autostart implementation
+          </label>
         ) : null}
 
         {mode === "resume" ? (
