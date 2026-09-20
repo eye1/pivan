@@ -19,6 +19,8 @@ Pivan is the product/operator layer for agentic coding. Agents operate in the co
 
 For the operator UI flow (select a task on the board and choose autonomy/HITL), see [`docs/product-overview.md`](docs/product-overview.md).
 
+For the whole-system Mermaid diagram and component responsibilities, see [`docs/components-overview.md`](docs/components-overview.md).
+
 ## Topology
 
 Pivan source lives in this dedicated repo. The harness/control workspace is a separate checkout that owns `epics/`, task state, slash commands, and operational auto-sync.
@@ -322,6 +324,7 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [SETUP.md](SETUP.md)                                                   | Canonical normal-operator install, GUI contributor setup, and release maintainer setup guide     |
 | [docs/product-overview.md](docs/product-overview.md)                   | Product positioning, the five-step product loop, features, data-trust boundary, operator UI flow |
+| [docs/components-overview.md](docs/components-overview.md) | Whole-system component diagram, responsibilities, and local/external boundaries |
 | [docs/pivan-overview.md](docs/pivan-overview.md)                       | Compact required agent quickstart and read-on-demand router                                      |
 | [docs/agent-codebase-guide.md](docs/agent-codebase-guide.md)           | Codebase map, ownership rules, app surfaces, and runtime model                                   |
 | [docs/agent-task-workflow.md](docs/agent-task-workflow.md)             | Worktree, validation, PR, release-note, and smoke evidence workflow                              |
