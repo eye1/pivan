@@ -61,41 +61,15 @@ fn write_json(path: &Path, value: &Value) -> Result<(), String> {
 }
 
 fn verified_digest(task: &Path, workspace: &Path) -> Result<String, String> {
-    let interpreter = if cfg!(debug_assertions) {
-        std::env::var("PIVAN_HARNESS_PYTHON")
-            .unwrap_or_else(|_| crate::harness_runtime::INSTALLED_HARNESS_PYTHON.into())
-    } else {
-        crate::harness_runtime::INSTALLED_HARNESS_PYTHON.into()
-    };
-    let (interpreter, managed) = if cfg!(debug_assertions)
-        && std::env::var_os("PIVAN_HARNESS_PYTHON").is_none()
-        && !Path::new(&interpreter).is_file()
-    {
-        (
-            crate::exec_env::resolved_path("python3").ok_or("Python verifier unavailable")?,
-            false,
-        )
-    } else {
-        (interpreter, true)
-    };
-    let output = crate::managed_python::owned_command(&interpreter, managed)
-        .arg(runtime().join("agent/rh-task-ready.py"))
-        .arg(task)
-        .arg("--verify-only")
-        .arg(workspace)
-        .env("PIVAN_WORKSPACE_ROOT", workspace)
-        .output()
-        .map_err(|e| format!("readiness verifier unavailable: {e}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "readiness rejected: {}",
-            String::from_utf8_lossy(&output.stdout)
-                .chars()
-                .take(600)
-                .collect::<String>()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    let result = crate::app_operations::call(
+        workspace,
+        crate::app_operations::Operation::VerifyTaskReady(task),
+    )
+    .map_err(|error| format!("readiness rejected: {error}"))?;
+    result["digest"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| "readiness verifier returned no digest".to_string())
 }
 
 impl Channel {

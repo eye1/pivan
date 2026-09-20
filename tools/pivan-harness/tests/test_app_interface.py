@@ -51,6 +51,8 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
     payload = {"epic": epic.name, "task": "T0001"} if operation == "summaries.regenerate" else {}
     if operation == "remote-ci.execute-delegation":
         payload = {"taskPath": str(task), "requestId": "r", "expectedHead": "a"}
+    if operation == "task.ready-verify":
+        payload = {"taskPath": str(task)}
     domain_result = {"exitCode": 3, "errors": ["partial failure"], "active": 2}
     with patch.object(app, "execute", return_value=domain_result) as execute:
         result = app.respond(request(root, operation, payload), "test")
@@ -80,14 +82,34 @@ def test_native_callers_cannot_bypass_app_contract():
     source = PACKAGE.parents[1] / "src-tauri/src"
     commands = ("validate-harness", "validate-harness-core", "kanban-remote-ci", "dev-process-audit", "sync-progress")
     import re
-    for path in source.glob("*.rs"):
+    for path in source.rglob("*.rs"):
+        if path.name.endswith("tests.rs"):
+            continue
         production = path.read_text().split("#[cfg(test)]\nmod tests", 1)[0]
+        assert not re.search(r'\.arg\s*\([^\n]*rh-[a-z-]+\.py', production), path
         # Operator-facing diagnostic text is allowed, command arguments are not.
         if path.name != "app_operations.rs":
             assert not re.search(r'(?:resolve_executable|resolved_path|Command::new)\("pivan-harness"\)', production), path
         for command in commands:
             assert not re.search(r'(?:\.arg\(\s*|[\[,]\s*)"' + re.escape(command) + r'"\s*[,\)\]]', production), (path, command)
     assert re.search(r'command\s*\.arg\("app"\)', (source / "app_operations.rs").read_text())
+
+
+def test_ready_digest_shared_with_legacy_verifier_and_read_only(tmp_path):
+    root = workspace(tmp_path)
+    fixture = fixture_module("agent/test_rh_task_ready.py")
+    task = fixture.finalize(root / "epics/E9999-demo/T0001-ready")
+    before = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+    result = app.respond(request(root, "task.ready-verify", {"taskPath": str(task)}), "test")
+    assert result["ok"] and result["effects"] == []
+    assert result["result"]["digest"] == fixture.ready.verify(task, root)
+    legacy = subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(root), "task-ready", str(task), "--verify-only", str(root)], capture_output=True, text=True, timeout=20)
+    assert legacy.returncode == 0, legacy.stderr
+    assert legacy.stdout.strip() == result["result"]["digest"]
+    assert before == {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+    (task / ".lock").write_text("locked")
+    rejected = app.respond(request(root, "task.ready-verify", {"taskPath": str(task)}), "test")
+    assert not rejected["ok"] and "locked" in rejected["error"]["message"]
 
 
 def fixture_module(relative):

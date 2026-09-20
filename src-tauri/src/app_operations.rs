@@ -13,6 +13,7 @@ const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 
 pub(crate) enum Operation<'a> {
     Validate,
+    VerifyTaskReady(&'a Path),
     CheckAndRepair,
     ObserveRemoteCi,
     ExecuteDelegation(&'a Value),
@@ -24,6 +25,7 @@ impl Operation<'_> {
     fn contract(&self) -> (&'static str, Value, Duration) {
         let (name, payload, seconds) = match self {
             Self::Validate => ("workspace.validate", json!({}), 10),
+            Self::VerifyTaskReady(task) => ("task.ready-verify", json!({"taskPath": task}), 10),
             Self::CheckAndRepair => ("workspace.check-and-repair", json!({}), 120),
             Self::ObserveRemoteCi => ("remote-ci.observe", json!({}), 180),
             Self::ExecuteDelegation(identity) => {
@@ -112,7 +114,7 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         );
     }
     let expected_effects: &[&str] = match operation {
-        "workspace.validate" => &[],
+        "workspace.validate" | "task.ready-verify" => &[],
         "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
         "remote-ci.observe" => &["local-ci-evidence"],
         "remote-ci.execute-delegation" => &["checked-pr-merge", "local-ci-evidence"],
@@ -160,6 +162,12 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
             && item.get("changed").and_then(Value::as_bool).is_some()
     };
     let valid = match operation {
+        "task.ready-verify" => value
+            .get("digest")
+            .and_then(Value::as_str)
+            .is_some_and(|digest| {
+                digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }),
         "workspace.validate" | "workspace.check-and-repair" | "summaries.regenerate" => {
             value.get("exitCode").and_then(Value::as_i64).is_some()
                 && value.get("stdout").and_then(Value::as_str).is_some()
@@ -412,6 +420,8 @@ mod tests {
     use super::*;
     #[test]
     fn rejects_skew_malformed_and_uncorrelated_responses() {
+        assert!(validate_result("task.ready-verify", &json!({"digest": "invalid"})).is_err());
+        assert!(validate_result("task.ready-verify", &json!({"digest": "a".repeat(64)})).is_ok());
         assert!(decode(b"legacy CLI output", "x", "workspace.validate").is_err());
         let mut value = json!({"version": 1, "id": "x", "operation": "workspace.validate", "ok": true,
             "result": {"exitCode": 0, "stdout": "", "stderr": ""}, "effects": [], "error": null});

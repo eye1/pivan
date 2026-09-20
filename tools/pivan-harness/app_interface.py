@@ -19,6 +19,7 @@ VERSION = 1
 LIMIT = 1024 * 1024
 OPERATIONS = {
     "workspace.validate": [],
+    "task.ready-verify": [],
     "workspace.check-and-repair": ["generated-summaries"],
     "remote-ci.observe": ["local-ci-evidence"],
     "remote-ci.execute-delegation": ["checked-pr-merge", "local-ci-evidence"],
@@ -26,6 +27,7 @@ OPERATIONS = {
     "processes.cleanup-safe": ["safe-stale-process-termination"],
 }
 PAYLOAD_KEYS = {
+    "task.ready-verify": {"taskPath"},
     "summaries.regenerate": {"epic", "task"},
     "remote-ci.execute-delegation": {"taskPath", "requestId", "expectedHead"},
 }
@@ -79,12 +81,12 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         epic = workspace / "epics" / payload["epic"]
         if not epic.is_dir() or epic.resolve().parent != workspace / "epics":
             raise ContractError("invalid-request", "Epic is outside the selected workspace or missing")
-    if operation == "remote-ci.execute-delegation":
+    if operation in ("remote-ci.execute-delegation", "task.ready-verify"):
         task = Path(payload["taskPath"])
         if not task.is_absolute() or task.resolve().parent.parent != workspace / "epics":
-            raise ContractError("invalid-request", "Delegation task must belong to the selected workspace")
+            raise ContractError("invalid-request", "Task must belong to the selected workspace")
         if not re.fullmatch(r"T(?!0000)[0-9]{4}-.+", task.name):
-            raise ContractError("invalid-request", "Invalid delegation task identity")
+            raise ContractError("invalid-request", "Invalid task identity")
     return operation, workspace, payload
 
 
@@ -104,6 +106,8 @@ def validation_pipeline(workspace: Path, repair: bool) -> dict:
 
 
 def execute(operation: str, workspace: Path, payload: dict) -> dict:
+    if operation == "task.ready-verify":
+        return {"digest": load_domain("agent/rh-task-ready.py").verify(Path(payload["taskPath"]), workspace)}
     if operation.startswith("workspace."):
         return validation_pipeline(workspace, operation == "workspace.check-and-repair")
     if operation.startswith("remote-ci."):
@@ -149,7 +153,7 @@ def respond(request: object, version: str) -> dict:
                     os.environ.clear()
                     os.environ.update(env)
                     os.chdir(workspace)
-                    if operation != "processes.cleanup-safe":
+                    if operation not in ("processes.cleanup-safe", "task.ready-verify"):
                         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
                         from task_ids import validate_workspace_ids
                         validate_workspace_ids(workspace)

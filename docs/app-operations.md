@@ -14,6 +14,7 @@ Both adapters use the packaged operational implementation and managed tools.
 | `remote_ci_ops` observation                                 | `remote-ci.observe`            | GitHub reads and local evidence writes only; never merge/dispatch/finalize/cleanup. Returns exact delegation identities.                                 | Remote CI tests, observation-no-mutation contract                 |
 | `remote_ci_ops` delegated execution                         | `remote-ci.execute-delegation` | Checked PR merge only for persisted merge-pending identity and current authority; local evidence and base-CI enrollment.                                 | Identity/gates/head-match/reconciliation tests                    |
 | `git_ops::run_sync_progress`                                | `summaries.regenerate`         | Generated README/INDEX/epic status only, for explicit epic/task. Native conflict allowlist and marker checks remain upstream.                            | Native sync conflict tests; sync-progress tests                   |
+| `task_created::ready::verified_digest`                      | `task.ready-verify`            | Read finalized artifacts and return their SHA-256 digest; no publication, consent, claim or launch mutation.                                             | Shared verifier/legacy parity and guided-create claim tests       |
 | `dev_process_ops`                                           | `processes.cleanup-safe`       | Existing safe-only process termination policy; explicit mutation intent. Native disabled/missing-workspace/runtime skips and partial errors retained.    | Cleanup parser, safe-only and app contract tests                  |
 | `managed_git_tools`, `runtime_cli_tools`, `harness_runtime` | Already separated              | Managed tool selection, runtime constants and readiness are typed internal contracts, not agent command invocations.                                     | Existing managed-tool/runtime tests                               |
 | Pi startup `task_scratch`, task identity/created protocols  | Already separated              | Embedded pure path/protocol resources; Pi RPC remains independent.                                                                                       | Existing scratch/protocol/package tests                           |
@@ -45,7 +46,13 @@ persist `merge-refused` observation diagnostics. Interrupted native calls report
 cancelled/timed-out with unknown effects; reconcile before retry. Malformed
 operation-specific results and unexpected effect declarations are rejected.
 
-Payloads are empty except `summaries.regenerate` (`epic`, `task`) and
+`task.ready-verify` accepts only `taskPath` and returns `digest`. It shares the
+legacy task-ready verifier without publishing or authorizing a launch. The
+originating native channel still owns consent, immutable publication identity,
+digest comparison, claims and launch-time revalidation. Verification remains
+task-scoped, not a new workspace-wide readiness gate.
+
+Other payloads are empty except `summaries.regenerate` (`epic`, `task`) and
 `remote-ci.execute-delegation` (`taskPath`, `requestId`, `expectedHead`). The
 latter is a reference, not permission: current persisted identity, autonomy,
 HITL/stop/guardrail state and authoritative GitHub PR identity are rechecked.
@@ -60,7 +67,7 @@ through the same merge implementation and safety checks.
 ## Lifecycle, delivery and rollback
 
 The native boundary owns bounded subprocess lifetime and bounded diagnostics.
-Readiness retains 10 seconds; local Check/summary regeneration/cleanup use 120
+Workspace and task readiness use 10 seconds; local Check/summary regeneration/cleanup use 120
 seconds; remote sweeps/delegation use 180 seconds. A timeout terminates the owned
 process group and reports an unknown effect for mutations, never success.
 Scheduling remains serial and rate-conscious. Stop/workspace replacement must
