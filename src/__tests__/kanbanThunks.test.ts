@@ -2,14 +2,26 @@ import { describe, expect, it, beforeEach, vi } from "vitest";
 import { LIVE_COCKPIT_TAB_ID, type KanbanMetadata, type TaskSummary } from "../types";
 import type { AppDispatch } from "../store/store";
 import { createTestStore } from "./factories/store";
-import { makeKanbanMetadata, makeTaskSummary } from "./factories";
+import { kanbanStartClaim } from "../services/taskReady";
+import {
+  makeKanbanMetadata,
+  makeTaskSummary,
+  makeWorkspaceSummary,
+  makeEpicSummary,
+} from "./factories";
+import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
 import { persistGuidedCreatePlanningSessionCost } from "../store/thunks/kanbanCostThunks";
 import {
   persistKanbanSchedulerSessionCost,
   resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,
 } from "../store/thunks/kanbanThunks";
-import { createWorkspaceFile, readWorkspaceFile, writeWorkspaceFile } from "../services/workspace";
+import {
+  createWorkspaceFile,
+  readWorkspaceFile,
+  writeWorkspaceFile,
+  scanCurrentWorkspace,
+} from "../services/workspace";
 import {
   piRpcBuildKanbanSessionPath,
   piRpcGetAvailableModelsSnapshot,
@@ -31,6 +43,11 @@ import {
   defaultPiThinkingLevelSet,
   sidebarViewChanged,
 } from "../store/slices/uiPrefsSlice";
+
+vi.mock("../services/taskReady", () => ({
+  kanbanStartClaim: vi.fn(async () => "claim-token"),
+  taskReadyOperation: vi.fn(async () => ({ status: "claimed" })),
+}));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -164,6 +181,16 @@ function latestKanbanMetadata() {
 
 describe("kanbanThunks — scheduler dispatchers", () => {
   beforeEach(() => {
+    vi.mocked(scanCurrentWorkspace).mockResolvedValue(
+      makeWorkspaceSummary({
+        root: "/ws",
+        epics: [
+          makeEpicSummary({
+            tasks: [task({ kanban: metadata({ scheduler: null, substate: "Ready" }) })],
+          }),
+        ],
+      }),
+    );
     vi.clearAllMocks();
     vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
       if (path.endsWith("trace.md")) return "# Trace\n";
@@ -199,6 +226,44 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       entries: [],
     });
     mockProcessTaskActivatedForLivePiRpcSession.mockClear();
+  });
+
+  it("refuses a concurrent or uncertain native startup claim before creating a worker", async () => {
+    vi.mocked(kanbanStartClaim).mockRejectedValueOnce(new Error("Startup already claimed"));
+    const store = createTestStore();
+    await expect(
+      store.dispatch(startKanbanSchedulerDispatcher({ task: task() })).unwrap(),
+    ).rejects.toContain("Startup already claimed");
+    expect(piRpcStartSession).not.toHaveBeenCalled();
+    expect(kanbanStartClaim).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not mistake a superseded UI refresh for a missing task", async () => {
+    const store = createTestStore();
+    const snapshot = await scanCurrentWorkspace();
+    vi.mocked(scanCurrentWorkspace).mockImplementationOnce(async () => {
+      // Simulate a file-watch refresh completing during transactional eligibility.
+      await store.dispatch(refreshWorkspaceSummary()).unwrap();
+      return snapshot;
+    });
+    await store.dispatch(startKanbanSchedulerDispatcher({ task: task() })).unwrap();
+    expect(piRpcStartSession).toHaveBeenCalledTimes(1);
+    expect(piRpcSendInput).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains the shared claim and deterministic session evidence after partial startup", async () => {
+    vi.mocked(piRpcSendInput).mockRejectedValueOnce(new Error("transport outcome unknown"));
+    const store = createTestStore();
+    await expect(
+      store.dispatch(startKanbanSchedulerDispatcher({ task: task() })).unwrap(),
+    ).rejects.toContain("transport outcome unknown");
+    expect(piRpcStartSession).toHaveBeenCalledTimes(1);
+    expect(kanbanStartClaim).toHaveBeenCalledTimes(1);
+    expect(latestKanbanCreateContent()).toContain("kanban-workflow-1-epic.md.jsonl");
+    expect(writeWorkspaceFile).toHaveBeenCalledWith(
+      expect.stringContaining("kanban.json"),
+      expect.stringContaining("cockpit:12"),
+    );
   });
 
   it("persists dispatcher session cost to kanban.json without appending trace.md", async () => {

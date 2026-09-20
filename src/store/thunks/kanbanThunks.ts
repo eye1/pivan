@@ -1,7 +1,9 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { LIVE_COCKPIT_TAB_ID, type TaskSummary } from "../../types";
+import { kanbanStartClaim, taskReadyOperation } from "../../services/taskReady";
+import { LIVE_COCKPIT_TAB_ID, type KanbanMetadata, type TaskSummary } from "../../types";
 import {
   createWorkspaceFile,
+  scanCurrentWorkspace,
   readWorkspaceFile,
   writeWorkspaceFile,
 } from "../../services/workspace";
@@ -199,28 +201,51 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
     hitlGates?: Partial<KanbanStartHitlGates> | null;
     sessionOverrides?: KanbanStartSessionOverrides | null;
     navigation?: KanbanStartNavigationOptions;
+    guidedReady?: { rpcSessionId: string; eventId: string };
   }
 >(
   "kanban/startSchedulerDispatcher",
   async (
-    { task, hitlGates, sessionOverrides, navigation },
+    { task, hitlGates, sessionOverrides, navigation, guidedReady },
     { dispatch, getState, rejectWithValue },
   ) => {
+    let claimToken: string | undefined;
+    let launchAttempted = false;
     try {
+      claimToken = await kanbanStartClaim(task.path);
+      // Transactional eligibility cannot use the coalesced UI refresh result: a
+      // competing file-watch refresh deliberately returns null for superseded scans.
+      const workspace = await scanCurrentWorkspace();
+      const fresh = workspace?.epics
+        .flatMap((epic) => epic.tasks)
+        .find((candidate) => candidate.path === task.path);
+      if (!fresh) throw new Error("Task no longer exists in the selected workspace.");
+      task = fresh;
       const eligibility = deriveSingleCardDispatcherEligibility(task);
       if (!eligibility.eligible) {
         throw new Error(eligibility.reasons.join(" "));
       }
 
+      if (guidedReady) {
+        const ready = await taskReadyOperation(
+          guidedReady.rpcSessionId,
+          guidedReady.eventId,
+          "verify",
+        );
+        if (ready.status !== "claimed")
+          throw new Error(ready.message ?? "Readiness changed before launch.");
+      }
       const kanbanPath = taskFilePath(task, "kanban.json");
       const tracePath = taskFilePath(task, "trace.md");
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       const existingTraceContent = await readWorkspaceFile(tracePath);
       const timestamp = formatTimestamp();
-      const runId = createSchedulerRunId();
+      const runId = `${createSchedulerRunId()}-${task.id}-${crypto.randomUUID().slice(0, 8)}`;
       const attempt = (task.kanban?.scheduler?.attempt ?? 0) + 1;
       const controller = "gui-kanban-one-click";
       const selectedHitlGates = normalizeKanbanStartHitlGates(hitlGates);
+      const rpcSessionId = `kanban-task-${runId}`;
+      const deterministicSessionPath = await piRpcBuildKanbanSessionPath(task.path, runId, attempt);
 
       const starting = buildKanbanSchedulerFiles({
         task,
@@ -229,6 +254,8 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         timestamp,
         request: {
           runState: "preflight",
+          piSession: rpcSessionId,
+          piSessionPath: deterministicSessionPath,
           runId,
           attempt,
           controller,
@@ -251,7 +278,6 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
       });
       await dispatch(refreshWorkspaceSummary()).unwrap();
 
-      const rpcSessionId = `kanban-task-${runId}`;
       const sessionName = kanbanPiSessionName(task, runId);
       const sessionLabel = sessionName;
       const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
@@ -260,13 +286,19 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         runId,
         hitlGates: selectedHitlGates,
       });
-      const deterministicSessionPath = await piRpcBuildKanbanSessionPath(task.path, runId, attempt);
-
       dispatch(sessionConnecting(rpcSessionId));
+      launchAttempted = true;
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
         sessionPath: deterministicSessionPath,
         sessionContext: buildTaskPiRpcShellContext(task),
       });
+      // Preserve the numeric session link before any prompt can be accepted. If a later
+      // RPC result is uncertain, normal Resume must still recognize a live worker.
+      const linkedStartup = JSON.parse(starting.kanbanContent) as KanbanMetadata;
+      if (!linkedStartup.scheduler) throw new Error("Startup scheduler record is missing.");
+      linkedStartup.scheduler.piSession = `${rpcSessionId} cockpit:${cockpitSessionId}`;
+      await writeWorkspaceFile(kanbanPath, `${JSON.stringify(linkedStartup, null, 2)}\n`);
+      await dispatch(refreshWorkspaceSummary()).unwrap();
       await piRpcSendRawAndWaitForResponse(
         rpcSessionId,
         JSON.stringify({ type: "set_session_name", name: sessionName }),
@@ -421,11 +453,23 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         traceContent: running.traceContent,
       });
       await dispatch(refreshWorkspaceSummary()).unwrap();
+      await kanbanStartClaim(task.path, claimToken);
+      claimToken = undefined;
       dispatch(workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null));
     } catch (error) {
       const message = formatError(error, "start Kanban task run");
+      if (guidedReady)
+        await taskReadyOperation(
+          guidedReady.rpcSessionId,
+          guidedReady.eventId,
+          "finish",
+          launchAttempted ? "uncertain" : "skipped",
+        ).catch(() => {});
       dispatch(workspaceErrorSet(message));
       return rejectWithValue(message);
+    } finally {
+      // Once RPC startup was attempted, an error is uncertain: never auto-release/retry.
+      if (claimToken && !launchAttempted) await kanbanStartClaim(task.path, claimToken);
     }
   },
 );
