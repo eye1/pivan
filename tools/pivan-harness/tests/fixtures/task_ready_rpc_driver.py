@@ -11,6 +11,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from task_created_rpc_driver import prepare, REPO
+from task_ready_fixture import finalize
 
 
 def append(path, value):
@@ -28,8 +29,6 @@ def persist_fixture(workspace):
 
 
 def create_tickets(workspace, root, message):
-    sys.path.insert(0, str(REPO / "tools/pivan-harness/tests/agent"))
-    from test_rh_task_ready import finalize
     enabled = "Autostart implementation — captured" in message
     idea = message.split("Operator's rough idea:\n", 1)[-1].split("\n\n", 1)[0] if "Operator's rough idea:" in message else message
     env = {**os.environ, "PIVAN_HARNESS_RUNTIME_ROOT": str(REPO / "tools/pivan-harness/runtime")}
