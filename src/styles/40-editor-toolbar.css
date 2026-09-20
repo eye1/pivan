@@ -267,29 +267,9 @@ button.workspace-ci-indicator--repair:focus-visible {
   line-height: 1.2;
 }
 
-.memory-sparkline--amber {
-  color: var(--warning-fg, #f59e0b);
-}
-
-.memory-sparkline--red {
-  color: var(--danger-fg, #ef4444);
-}
-
 .memory-indicator--stale,
 .memory-indicator--neutral {
   color: var(--text-dim);
-}
-
-.memory-indicator--amber {
-  border-color: rgba(244, 174, 60, 0.58);
-  color: var(--warning-fg, #f59e0b);
-  background: rgba(244, 174, 60, 0.14);
-}
-
-.memory-indicator--red {
-  border-color: rgba(244, 94, 94, 0.58);
-  color: var(--danger-fg, #ef4444);
-  background: rgba(244, 94, 94, 0.14);
 }
 
 .memory-indicator--unknown {

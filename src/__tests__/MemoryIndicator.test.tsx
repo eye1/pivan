@@ -73,6 +73,7 @@ describe("MemoryIndicator", () => {
     mockGetMemorySnapshot.mockResolvedValue(snapshot());
     render(<MemoryIndicator />);
     expect(indicator()).toHaveTextContent("—");
+    expect(indicator()).toHaveAttribute("data-memory-state", "loading");
     await act(async () => {});
     expect(indicator()).toHaveTextContent(/^96M$/);
     expect(indicator().querySelector("svg")).toBeNull();
@@ -101,6 +102,7 @@ describe("MemoryIndicator", () => {
       render(<MemoryIndicator />);
       await act(async () => {});
       expect(indicator()).toHaveTextContent(/^\?$/);
+      expect(indicator()).toHaveAttribute("data-memory-state", "unknown");
       expect(details()).toHaveTextContent("Backend—Frontend—");
       expect(indicator().getAttribute("aria-label")).not.toMatch(/rss/i);
       expect(details()).toHaveTextContent("Memory unknown; incomplete footprint.");
@@ -108,7 +110,7 @@ describe("MemoryIndicator", () => {
     },
   );
   it.each(["rejection", "partial"])(
-    "retains stale footprint, increasing age and neutral trend after %s and through a pending request",
+    "retains stale footprint, increasing age and suppressed graph after %s and through a pending request",
     async (failure) => {
       mockGetMemorySnapshot.mockResolvedValueOnce(snapshot());
       if (failure === "rejection")
@@ -174,29 +176,65 @@ describe("MemoryIndicator", () => {
     await advance();
     expect(indicator()).toHaveClass("memory-indicator--stale");
   });
-  it("preserves helper independence and sustained growth thresholds for fresh samples", async () => {
-    let i = 0;
-    mockGetMemorySnapshot.mockImplementation(() =>
-      Promise.resolve(
-        snapshot({
-          appFootprintKb: (500 + i++ * 70) * 1024,
-          webContentCount: 0,
-          webContentFootprint: footprintBucket(0, 0),
-          diagnosticFootprintStatus: "unavailable",
-        }),
-      ),
+  it("rejects out-of-order samples without changing values or graph history", async () => {
+    const first = snapshot();
+    mockGetMemorySnapshot.mockResolvedValueOnce(first).mockResolvedValueOnce(
+      snapshot({
+        appFootprintKb: 900 * 1024,
+        sampleId: "older-sample",
+        measuredAtMs: first.measuredAtMs! - 60_000,
+      }),
     );
     render(<MemoryIndicator />);
     await act(async () => {});
-    for (let n = 0; n < 3; n++) await advance();
-    expect(indicator()).toHaveClass("memory-indicator--amber");
-    expect(details().querySelector(".memory-sparkline--amber polyline")).not.toBeNull();
-    await expectCompactDetails();
-    for (let n = 0; n < 2; n++) await advance();
-    expect(indicator()).toHaveClass("memory-indicator--red");
-    expect(details().querySelector(".memory-sparkline--red polyline")).not.toBeNull();
-    await expectCompactDetails();
+    details();
+    await advance();
+    expect(indicator()).toHaveTextContent(/^96M$/);
+    expect(indicator()).toHaveAttribute("data-memory-state", "neutral");
+    expect(details()).toHaveTextContent("Backend32MFrontend64M");
+    expect(details()).toHaveTextContent("measured 1m 0s ago");
+    expect(details().querySelectorAll("circle")).toHaveLength(1);
+    expect(details().querySelector("polyline")).toBeNull();
   });
+  it.each([
+    { history: "stable", values: [500, 500, 500, 500, 500, 500] },
+    { history: "falling", values: [850, 780, 710, 640, 570, 500] },
+    { history: "isolated spike", values: [500, 500, 780, 501, 500, 502] },
+    { history: "formerly amber growth", values: [500, 540, 580, 620] },
+    { history: "formerly red growth", values: [500, 570, 640, 710, 780, 850] },
+  ])(
+    "keeps $history neutral while preserving fresh values and graph points",
+    async ({ values }) => {
+      let i = 0;
+      mockGetMemorySnapshot.mockImplementation(() =>
+        Promise.resolve(
+          snapshot({
+            appFootprintKb: values[i++] * 1024,
+            webContentCount: 0,
+            webContentFootprint: footprintBucket(0, 0),
+            diagnosticFootprintStatus: "unavailable",
+          }),
+        ),
+      );
+      render(<MemoryIndicator />);
+      await act(async () => {});
+      for (let n = 0; n < values.length; n++) {
+        if (n > 0) await advance();
+        expect(indicator()).toHaveAttribute("data-memory-state", "neutral");
+        expect(indicator()).toHaveAttribute("class", "memory-indicator memory-indicator--neutral");
+        expect(indicator()).toHaveTextContent(`${values[n]}M`);
+        const graph = details().querySelector(".memory-sparkline")!;
+        expect(graph).toHaveAttribute("class", "memory-sparkline");
+        expect(graph.querySelectorAll("circle")).toHaveLength(1);
+        if (n === 0) expect(graph.querySelector("polyline")).toBeNull();
+        else
+          expect(graph.querySelector("polyline")!.getAttribute("points")!.split(" ")).toHaveLength(
+            n + 1,
+          );
+      }
+      await expectCompactDetails();
+    },
+  );
   it("copies the same compact stale age and values exposed to accessibility; Escape closes details", async () => {
     const writeText = navigator.clipboard.writeText;
     mockGetMemorySnapshot
