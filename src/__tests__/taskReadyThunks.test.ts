@@ -11,9 +11,10 @@ vi.mock("../services/taskReady", () => ({
   pendingTaskReady: vi.fn(),
   taskReadyOperation: vi.fn(),
 }));
+const { launch } = vi.hoisted(() => ({ launch: vi.fn<() => Promise<void>>() }));
 vi.mock("../store/thunks/kanbanThunks", () => ({
   startKanbanSchedulerDispatcher: vi.fn(
-    () => () => Object.assign(Promise.resolve(), { unwrap: () => Promise.resolve() }),
+    () => () => Object.assign(Promise.resolve(), { unwrap: launch }),
   ),
 }));
 const tasks = ["T0001", "T0002"].map((id) =>
@@ -24,9 +25,7 @@ vi.mock("../services/workspace", () => ({ scanCurrentWorkspace: vi.fn(async () =
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(startKanbanSchedulerDispatcher).mockImplementation(
-    () => () => Object.assign(Promise.resolve(), { unwrap: () => Promise.resolve() }),
-  );
+  launch.mockReset().mockResolvedValue(undefined);
   vi.mocked(pendingTaskReady).mockResolvedValue(
     tasks.map((task) => ({ eventId: task.id, workspaceRoot: "/ws", taskPath: task.path.slice(4) })),
   );
@@ -114,12 +113,7 @@ describe("verified background handoff", () => {
       const store = createTestStore();
       store.dispatch(workspaceLoaded(workspace));
       if (failure === "dispatcher") {
-        vi.mocked(startKanbanSchedulerDispatcher).mockImplementationOnce(
-          () => () =>
-            Object.assign(Promise.resolve(), {
-              unwrap: () => Promise.reject(new Error("Dispatcher failed")),
-            }),
-        );
+        launch.mockRejectedValueOnce(new Error("Dispatcher failed"));
       } else {
         vi.mocked(taskReadyOperation)
           .mockResolvedValueOnce({ status: "claimed" })
