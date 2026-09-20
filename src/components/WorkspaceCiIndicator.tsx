@@ -51,6 +51,18 @@ function DelayedWorkspaceCiIndicatorView({
 
   if (!admitted) return null;
 
+  const content = view.localSummary ? (
+    <span className="local-check-details">
+      <strong>Local Check {view.state}</strong>
+      <span>{view.localSummary}</span>
+      <details className="local-check-technical">
+        <summary>Technical details</summary>
+        <span className="local-check-technical-text" tabIndex={0}>
+          {view.tooltip}
+        </span>
+      </details>
+    </span>
+  ) : undefined;
   const canRequestRepair = Boolean(view.repairTarget && onRequestRepairSession);
   const className = `workspace-ci-indicator ${TONE_CLASS[view.tone]}${canRequestRepair ? " workspace-ci-indicator--repair" : ""}`;
 
@@ -58,6 +70,7 @@ function DelayedWorkspaceCiIndicatorView({
     return (
       <CopyableStatusTooltip
         tooltip={view.tooltip}
+        content={content}
         footerAction={{ label: "Start repair session…", onClick: onRequestRepairSession }}
       >
         <button
@@ -88,7 +101,7 @@ function DelayedWorkspaceCiIndicatorView({
   }
 
   return (
-    <CopyableStatusTooltip tooltip={view.tooltip}>
+    <CopyableStatusTooltip tooltip={view.tooltip} content={content}>
       <span
         className={className}
         role="status"

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
 import type { WorkspaceCiMonitorRecord } from "../types";
+import { describeWorkspaceCiIndicator } from "../lib/workspaceCiIndicator";
 
 const { mockOpenUrl } = vi.hoisted(() => ({
   mockOpenUrl: vi.fn(() => Promise.resolve()),
@@ -291,9 +292,64 @@ describe("WorkspaceCiIndicator", () => {
     fireEvent.mouseEnter(button);
     const diagnosticDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(diagnosticDetails?.textContent).toContain(
-      "Diagnostic: ERROR: epics/E0005-pivan/T0123/kanban.json: Expecting ',' delimiter",
+      "ERROR: epics/E0005-pivan/T0123/kanban.json: Expecting ',' delimiter",
     );
-    expect(diagnosticDetails?.textContent).not.toContain("Diagnostic: Harness validation exited");
+    expect(diagnosticDetails?.textContent).toContain("Diagnostic: Harness validation exited");
+  });
+
+  it("collapses technical evidence by default and copies the current exact payload in either state without repairing", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const repair = vi.fn();
+    const record = localRecord({
+      error: `ERROR: epics/E0007-trainer/T0186-task/kanban.json: unsafe active task lock at /${"long-path/".repeat(40)}.lock: status=🔴 Blocked, runState=failed`,
+    });
+    const { rerender } = render(
+      <WorkspaceCiIndicator record={record} onRequestRepairSession={repair} />,
+    );
+    advanceWorkspaceCiDelay();
+    const trigger = screen.getByRole("button", { name: /click to start local Check repair/i });
+    act(() => trigger.focus());
+    const disclosure = screen.getByText("Technical details");
+    const details = disclosure.closest("details")!;
+    expect(details.open).toBe(false);
+    expect(
+      screen.getByText("E0007/T0186 — Task lock remains on a blocked task (run failed)."),
+    ).toBeVisible();
+    expect(document.querySelector(".local-check-technical-text")).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
+    await act(async () => {});
+    expect(writeText).toHaveBeenLastCalledWith(describeWorkspaceCiIndicator(record).tooltip);
+    act(() => disclosure.focus());
+    expect(disclosure).toHaveFocus();
+    fireEvent.click(disclosure);
+    expect(details.open).toBe(true);
+    expect(document.querySelector(".local-check-technical-text")).toBeVisible();
+    fireEvent.mouseLeave(trigger);
+    fireEvent.mouseEnter(disclosure);
+    advanceWorkspaceCiDelay(2000);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
+    await act(async () => {});
+    expect(writeText).toHaveBeenLastCalledWith(describeWorkspaceCiIndicator(record).tooltip);
+    const fresh = localRecord({
+      error: "ERROR: New diagnostic",
+      checkedAt: "2026-09-20T10:00:00Z",
+    });
+    rerender(<WorkspaceCiIndicator record={fresh} onRequestRepairSession={repair} />);
+    expect(document.querySelector(".local-check-technical-text")?.textContent).toBe(
+      describeWorkspaceCiIndicator(fresh).tooltip,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Copied" }));
+    await act(async () => {});
+    expect(writeText).toHaveBeenLastCalledWith(describeWorkspaceCiIndicator(fresh).tooltip);
+    fireEvent.click(disclosure);
+    expect(details.open).toBe(false);
+    fireEvent.keyDown(disclosure, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(repair).not.toHaveBeenCalled();
+    expect(mockOpenUrl).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
   });
 
   it("suppresses recoverable local Check warnings from the toolbar", () => {

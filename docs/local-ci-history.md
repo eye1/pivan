@@ -2,6 +2,12 @@
 
 Pivan retains bounded local evidence for the Editor toolbar's `local-harness` Check so repeated failures can be analysed after the current Redux snapshot changes.
 
+## Toolbar diagnostics
+
+Actionable local Check failures show a compact reason and task identity when the captured diagnostic supports them. **Technical details** is collapsed initially and reveals the full diagnostic already available in the bounded monitor snapshot, category, check metadata and checked time. **Copy details** copies that same technical payload whether expanded or collapsed. Unknown diagnostics use conservative summary text rather than guessing a cause or recovery.
+
+The repair badge and **Start repair session…** footer still open the existing confirmation flow; expanding or copying never starts repair. Failure classification, the 60-second persistence delay, immediate clearing on recovery and warning suppression are unchanged. Details do not fetch additional logs or imply that an unsafe lock is stale or safe to remove.
+
 ## Storage and retention
 
 - Path: `<selected-workspace>/.pivan-state-log/local-ci-history/YYYY-MM-DD.jsonl`
@@ -44,17 +50,17 @@ After this app session successfully writes one or more local errors for a worksp
 
 Retained records and current local Check diagnostics are classified with stable, bounded signatures so the toolbar and repair prompt can separate real task-state corruption from recoverable local noise.
 
-| Category | Severity | Typical signature | Operator semantics |
-| --- | --- | --- | --- |
-| `actionable-failure` | Actionable failure | `local-check-failure` | Start a bounded local harness Check repair session if the live failure remains. |
-| `generated-progress-drift` | Actionable failure | `generated-progress-drift` | Generated summaries/checklist progress drift still needs repair or inspection when it was not repaired in the same run. |
-| `repaired-generated-progress` | Recoverable warning | `generated-progress-repaired` | The local Check repaired generated progress before continuing; rerun/observe rather than treating the retained line as an actionable task-state failure. |
-| `active-task-lock-warning` | Recoverable warning | `active-task-lock-warning` | Normal dispatcher-managed active task locks are in-flight evidence, not local Check failure. Terminal verification, finalization, and non-local-check validation still fail unsafe lock states. |
-| `active-schema-drift-warning` | Recoverable warning | `active-repository-worktree-field-drift`, `active-pull-request-field-drift`, or `active-last-updated-drift` | Bounded to active/in-flight local Check noise. Terminal verification, finalization, and strict validators still fail canonical terminal schema drift. |
-| `local-check-runtime-skew` | Recoverable warning | `local-check-runtime-skew` | The installed `pivan-harness` runtime is too old to accept/pass the local-check noise-policy flag; update/install the bundled runtime rather than repairing task state. |
-| `ignored-scratch-kanban` | Ignored scratch | `scratch-kanban-schema-drift` | `kanban.json` under task-local `tmp/**`, `smoke-workspace`, or equivalent scratch trees is excluded from local-check canonical validation. Canonical `epics/**/T*/v*/kanban.json` remains strict. |
-| `scheduler-unavailable` | Recoverable warning | `scheduler-request-unavailable` | The GUI requested a local Check before the scheduler was running; wait for startup or request another run. |
-| `history-integrity` | History integrity | `malformed-jsonl-record` or `concatenated-jsonl-records` | Preserve for diagnostics; do not present as task-state corruption. |
-| `recovery` | Recovery | `local-check-passed` | Same-session local Check recovery evidence; no repair needed. |
+| Category                      | Severity            | Typical signature                                                                                           | Operator semantics                                                                                                                                                                                |
+| ----------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `actionable-failure`          | Actionable failure  | `local-check-failure`                                                                                       | Start a bounded local harness Check repair session if the live failure remains.                                                                                                                   |
+| `generated-progress-drift`    | Actionable failure  | `generated-progress-drift`                                                                                  | Generated summaries/checklist progress drift still needs repair or inspection when it was not repaired in the same run.                                                                           |
+| `repaired-generated-progress` | Recoverable warning | `generated-progress-repaired`                                                                               | The local Check repaired generated progress before continuing; rerun/observe rather than treating the retained line as an actionable task-state failure.                                          |
+| `active-task-lock-warning`    | Recoverable warning | `active-task-lock-warning`                                                                                  | Normal dispatcher-managed active task locks are in-flight evidence, not local Check failure. Terminal verification, finalization, and non-local-check validation still fail unsafe lock states.   |
+| `active-schema-drift-warning` | Recoverable warning | `active-repository-worktree-field-drift`, `active-pull-request-field-drift`, or `active-last-updated-drift` | Bounded to active/in-flight local Check noise. Terminal verification, finalization, and strict validators still fail canonical terminal schema drift.                                             |
+| `local-check-runtime-skew`    | Recoverable warning | `local-check-runtime-skew`                                                                                  | The installed `pivan-harness` runtime is too old to accept/pass the local-check noise-policy flag; update/install the bundled runtime rather than repairing task state.                           |
+| `ignored-scratch-kanban`      | Ignored scratch     | `scratch-kanban-schema-drift`                                                                               | `kanban.json` under task-local `tmp/**`, `smoke-workspace`, or equivalent scratch trees is excluded from local-check canonical validation. Canonical `epics/**/T*/v*/kanban.json` remains strict. |
+| `scheduler-unavailable`       | Recoverable warning | `scheduler-request-unavailable`                                                                             | The GUI requested a local Check before the scheduler was running; wait for startup or request another run.                                                                                        |
+| `history-integrity`           | History integrity   | `malformed-jsonl-record` or `concatenated-jsonl-records`                                                    | Preserve for diagnostics; do not present as task-state corruption.                                                                                                                                |
+| `recovery`                    | Recovery            | `local-check-passed`                                                                                        | Same-session local Check recovery evidence; no repair needed.                                                                                                                                     |
 
 The local Check validator applies the scratch exclusion plus active-lock, active-repository metadata, and active-PR metadata demotion only through its local-check noise policy. It does not relax terminal verifier, task finalizer, or explicit strict validation semantics.
