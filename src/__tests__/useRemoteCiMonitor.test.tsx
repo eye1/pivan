@@ -197,6 +197,23 @@ describe("useRemoteCiMonitor", () => {
     });
   });
 
+  it("ignores foreign-workspace and cancelled listener snapshots", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspaceWithActiveRequests()));
+    let callback!: (snapshot: RemoteCiMonitorSnapshot) => void;
+    mockOnRemoteCiMonitorSnapshot.mockImplementation((cb: typeof callback) => {
+      callback = cb;
+      return Promise.resolve(vi.fn());
+    });
+    const { unmount } = renderHookWithProviders(() => useRemoteCiMonitor(), { store });
+    await flush();
+    act(() => callback(remoteSnapshot({ workspaceRoot: "/other-workspace" })));
+    expect(store.getState().remoteCiMonitor.snapshot).toBeNull();
+    unmount();
+    act(() => callback(remoteSnapshot()));
+    expect(store.getState().remoteCiMonitor.snapshot).toBeNull();
+  });
+
   it("records a listener failure as a sweep error and does not start the scheduler", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspaceWithActiveRequests()));

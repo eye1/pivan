@@ -4,6 +4,10 @@ Pivan owns and distributes the operational harness implementation. Workspaces ow
 
 Task IDs use the strict **T0001–T9999** contract. See [four-digit identity](task-id-migration.md) for compatibility and retained evidence. The existing workspace conversion is a task-owned one-time operation, not a packaged CLI command.
 
+## Independent application contract
+
+Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON interface, rather than agent command arguments or private script paths. See [App operational interface](app-operations.md) for the complete caller/effect matrix, wire schema, deadlines, cancellation and installer compatibility. Existing agent commands, help, exits and diagnostics remain supported. Legacy `kanban-remote-ci observe` retains combined delegation behavior; the new app uses separate observation and explicit delegated execution operations over shared domain logic.
+
 ## Installed command
 
 `pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/Library/Pivan/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths.

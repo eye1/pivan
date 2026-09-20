@@ -1,3 +1,4 @@
+mod app_operations;
 mod ci_monitor_ops;
 mod dev_bridge;
 mod dev_process_ops;
@@ -781,16 +782,23 @@ fn start_ci_monitor_scheduler(
 ) -> Result<(), String> {
     let (command_tx, command_rx) = ci_monitor_ops::scheduler_channel();
     let interval = ci_monitor_ops::scheduler_interval(&request);
-    {
+    let cancelled = {
         let mut scheduler = state
             .lock()
             .map_err(|err| format!("Failed to lock CI monitor scheduler: {err}"))?;
         scheduler.replace(command_tx);
-    }
+        scheduler.cancellation()
+    };
 
     tauri::async_runtime::spawn_blocking(move || {
         ci_monitor_ops::run_ci_monitor_scheduler(command_rx, interval, || {
-            let snapshot = ci_monitor_ops::query_ci_monitor_snapshot(request.clone());
+            let snapshot = ci_monitor_ops::query_ci_monitor_snapshot_cancellable(
+                request.clone(),
+                Some(&cancelled),
+            );
+            if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+                return;
+            }
             let history = app.state::<LocalCiHistoryState>();
             if let Some(observation) = ci_monitor_ops::local_history_observation(
                 &request.workspace_root,
@@ -840,16 +848,24 @@ fn start_remote_ci_monitor_scheduler(
 ) -> Result<(), String> {
     let (command_tx, command_rx) = remote_ci_ops::scheduler_channel();
     let interval = remote_ci_ops::scheduler_interval(&request);
-    {
+    let cancelled = {
         let mut scheduler = state
             .lock()
             .map_err(|err| format!("Failed to lock remote CI monitor scheduler: {err}"))?;
         scheduler.replace(command_tx);
-    }
+        scheduler.cancellation()
+    };
 
     tauri::async_runtime::spawn_blocking(move || {
         remote_ci_ops::run_remote_ci_monitor_scheduler(command_rx, interval, || {
-            match remote_ci_ops::query_remote_ci_monitor_observation(request.clone()) {
+            let observation = remote_ci_ops::query_remote_ci_monitor_observation_cancellable(
+                request.clone(),
+                Some(&cancelled),
+            );
+            if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+                return;
+            }
+            match observation {
                 remote_ci_ops::RemoteCiMonitorObservation::Snapshot(snapshot) => {
                     let _ = app.emit("remote-ci-monitor:snapshot", snapshot);
                 }

@@ -492,12 +492,8 @@ def build_counter(done: int, active: int, not_started: int, proposed: int) -> st
     return " · ".join(parts)
 
 
-def main() -> None:
-    if len(sys.argv) != 3:
-        print("Usage: rh-sync-progress.py <epic-slug> <task-id>", file=sys.stderr)
-        sys.exit(1)
-
-    epic_slug, task_id = sys.argv[1], sys.argv[2]
+def sync_progress(epic_slug: str, task_id: str) -> None:
+    """Shared domain operation; CLI and app adapters own input decoding."""
     epic_dir = WORKSPACE / "epics" / epic_slug
     if not epic_dir.is_dir():
         print(f"Error: epic dir not found: {epic_dir}", file=sys.stderr)
@@ -611,6 +607,13 @@ def main() -> None:
     if sync_status_line(epic_md_path, new_status, insert_if_missing=True):
         print(f"  epic.md: {new_status}")
     print("epic.md ✅")
+
+
+def main() -> None:
+    if len(sys.argv) != 3:
+        print("Usage: rh-sync-progress.py <epic-slug> <task-id>", file=sys.stderr)
+        sys.exit(1)
+    sync_progress(sys.argv[1], sys.argv[2])
 
 
 if __name__ == "__main__":

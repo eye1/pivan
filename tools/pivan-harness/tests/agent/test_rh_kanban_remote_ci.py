@@ -447,6 +447,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 state="merge-pending",
             )
             metadata = canonical()
+            metadata["handoffEvidence"] = "Local validation passed; final smoke passed; Release notes: fragment added."
             metadata["remoteCi"] = {"activeRequests": [request], "runHistory": []}
             (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
             bin_dir = root / "bin"

@@ -49,6 +49,7 @@ function workspaceHealth(
 
 function snapshot(overrides: Partial<CiMonitorSnapshot> = {}): CiMonitorSnapshot {
   return {
+    workspaceRoot: "/ws",
     checkedAt: "2026-06-19T00:01:00Z",
     prRecords: [],
     workspaceHealth: workspaceHealth(),

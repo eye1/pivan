@@ -3,8 +3,9 @@ use crate::local_ci_history::{LocalCiHistoryCheck, LocalCiHistoryObservation};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Serialize)]
@@ -84,6 +85,7 @@ pub(crate) struct HarnessCiStatus {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CiMonitorSnapshot {
+    workspace_root: String,
     checked_at: String,
     pr_records: Vec<CiMonitorPrRecord>,
     pub(crate) workspace_health: HarnessCiStatus,
@@ -98,6 +100,7 @@ pub(crate) enum CiMonitorSchedulerCommand {
 #[derive(Default)]
 pub(crate) struct CiMonitorScheduler {
     command_tx: Option<Sender<CiMonitorSchedulerCommand>>,
+    cancelled: Arc<AtomicBool>,
 }
 
 pub(crate) type CiMonitorSchedulerState = Mutex<CiMonitorScheduler>;
@@ -107,6 +110,7 @@ const GH_AUTH_COMMAND: &str = "gh auth login";
 
 impl CiMonitorScheduler {
     pub(crate) fn stop(&mut self) {
+        self.cancelled.store(true, Ordering::Release);
         if let Some(command_tx) = self.command_tx.take() {
             let _ = command_tx.send(CiMonitorSchedulerCommand::Stop);
         }
@@ -114,7 +118,12 @@ impl CiMonitorScheduler {
 
     pub(crate) fn replace(&mut self, command_tx: Sender<CiMonitorSchedulerCommand>) {
         self.stop();
+        self.cancelled = Arc::new(AtomicBool::new(false));
         self.command_tx = Some(command_tx);
+    }
+
+    pub(crate) fn cancellation(&self) -> Arc<AtomicBool> {
+        self.cancelled.clone()
     }
 
     pub(crate) fn request_run(&self) -> Result<(), String> {
@@ -412,30 +421,6 @@ fn query_pr_ci_record(candidate: &CiMonitorTaskCandidate) -> CiMonitorPrRecord {
 const LOCAL_CHECK_SOURCE: &str = "local-harness";
 const LOCAL_CHECK_BRANCH: &str = "selected workspace";
 const MIN_LOCAL_CHECK_INTERVAL_MS: u64 = 60_000;
-const MAX_LOCAL_CHECK_OUTPUT_CHARS: usize = 4_000;
-
-fn bounded_command_output(output: &Output) -> String {
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    let combined = match (stdout.is_empty(), stderr.is_empty()) {
-        (true, true) => "<no output>".to_string(),
-        (false, true) => stdout,
-        (true, false) => stderr,
-        (false, false) => format!("stdout:\n{stdout}\nstderr:\n{stderr}"),
-    };
-    if combined.chars().count() <= MAX_LOCAL_CHECK_OUTPUT_CHARS {
-        return combined;
-    }
-    let tail = combined
-        .chars()
-        .rev()
-        .take(MAX_LOCAL_CHECK_OUTPUT_CHARS)
-        .collect::<String>()
-        .chars()
-        .rev()
-        .collect::<String>();
-    format!("… output truncated to last {MAX_LOCAL_CHECK_OUTPUT_CHARS} characters …\n{tail}")
-}
 
 fn local_check_status(name: &str, success: bool) -> CiCheckStatus {
     CiCheckStatus {
@@ -470,17 +455,6 @@ fn unavailable_local_harness_status(
     }
 }
 
-fn local_harness_cli(_workspace_path: &Path) -> Option<PathBuf> {
-    #[cfg(test)]
-    {
-        let fixture = _workspace_path.join(".test-bin/pivan-harness");
-        if fixture.is_file() {
-            return Some(fixture);
-        }
-    }
-    crate::exec_env::resolved_path("pivan-harness").map(PathBuf::from)
-}
-
 fn local_check_error_stage(error: &str) -> &'static str {
     if error.starts_with("Required installed command is missing") {
         "command-prerequisite"
@@ -491,42 +465,27 @@ fn local_check_error_stage(error: &str) -> &'static str {
     }
 }
 
-fn run_local_check_command(workspace_path: &Path, name: &str, args: &[&str]) -> Result<(), String> {
-    let Some(path) = local_harness_cli(workspace_path) else {
-        return Err("Required installed command is missing: pivan-harness".to_string());
-    };
-    let workspace = workspace_path.display().to_string();
-    let output = Command::new(path)
-        .args(["--workspace", &workspace, "validate-harness"])
-        .args(args)
-        .current_dir(workspace_path)
-        .env(
-            "PATH",
-            crate::managed_git_tools::child_path(&crate::exec_env::augmented_path())?,
-        )
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|error| format!("Failed to start {name}: {error}"))?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        let code = output
-            .status
-            .code()
-            .map(|code| code.to_string())
-            .unwrap_or_else(|| "signal".to_string());
-        Err(format!(
-            "{name} exited with {code}: {}",
-            bounded_command_output(&output)
-        ))
-    }
+fn run_local_check_command(
+    workspace_path: &Path,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(), String> {
+    let value = crate::app_operations::call_cancellable(
+        workspace_path,
+        crate::app_operations::Operation::CheckAndRepair,
+        cancelled,
+    )?;
+    crate::app_operations::require_validation_success(&value)
 }
 
+#[cfg(test)]
 pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus {
+    query_harness_ci_status_cancellable(workspace_root, None)
+}
+
+fn query_harness_ci_status_cancellable(
+    workspace_root: String,
+    cancelled: Option<&AtomicBool>,
+) -> HarnessCiStatus {
     let checked_at = now_iso_string();
     let workspace_path = PathBuf::from(workspace_root.trim());
     if !workspace_path.is_dir() {
@@ -541,15 +500,12 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
         );
     }
 
-    let checks: [(&str, &[&str]); 1] = [(
-        "Harness validation",
-        &["--repair-generated-progress", "--local-check-noise-policy"],
-    )];
+    let checks = ["Harness validation"];
     let mut passed_checks = Vec::new();
     let mut failing_checks = Vec::new();
     let mut errors = Vec::new();
-    for (name, args) in checks {
-        match run_local_check_command(&workspace_path, name, args) {
+    for name in checks {
+        match run_local_check_command(&workspace_path, cancelled) {
             Ok(()) => passed_checks.push(local_check_status(name, true)),
             Err(error) => {
                 failing_checks.push(local_check_status(name, false));
@@ -607,13 +563,22 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
 }
 
 pub(crate) fn query_ci_monitor_snapshot(request: CiMonitorStartRequest) -> CiMonitorSnapshot {
+    query_ci_monitor_snapshot_cancellable(request, None)
+}
+
+pub(crate) fn query_ci_monitor_snapshot_cancellable(
+    request: CiMonitorStartRequest,
+    cancelled: Option<&AtomicBool>,
+) -> CiMonitorSnapshot {
     let pr_records = request
         .tracked_pr_tasks
         .iter()
         .map(query_pr_ci_record)
         .collect::<Vec<_>>();
-    let workspace_health = query_harness_ci_status(request.workspace_root);
+    let workspace_health =
+        query_harness_ci_status_cancellable(request.workspace_root.clone(), cancelled);
     CiMonitorSnapshot {
+        workspace_root: request.workspace_root,
         checked_at: now_iso_string(),
         pr_records,
         workspace_health,
@@ -809,13 +774,35 @@ mod tests {
         assert_eq!(passed.state, "passed");
     }
 
+    #[test]
+    fn replacing_local_scheduler_revokes_old_workspace_operation() {
+        let mut scheduler = CiMonitorScheduler::default();
+        let (first, _) = scheduler_channel();
+        scheduler.replace(first);
+        let old = scheduler.cancellation();
+        let (second, _) = scheduler_channel();
+        scheduler.replace(second);
+        assert!(old.load(Ordering::Acquire));
+        assert!(!scheduler.cancellation().load(Ordering::Acquire));
+        scheduler.stop();
+        assert!(scheduler.cancellation().load(Ordering::Acquire));
+    }
+
     fn write_local_check_scripts(root: &Path, validate_body: &str, _tests_body: &str) {
         fs::create_dir_all(root.join(".test-bin")).unwrap();
         let script = root.join(".test-bin/pivan-harness");
         let body = validate_body
             .strip_prefix("#!/usr/bin/env bash\n")
             .unwrap_or(validate_body);
-        fs::write(&script, format!("#!/usr/bin/env bash\nshift 3\n{body}")).unwrap();
+        fs::write(root.join(".test-bin/validation.sh"), body).unwrap();
+        fs::write(&script, r#"#!/usr/bin/env python3
+import json, subprocess, sys
+request = json.load(sys.stdin)
+assert sys.argv[1:] == ['app']
+assert request['operation'] == 'workspace.check-and-repair'
+result = subprocess.run(['/bin/bash', '.test-bin/validation.sh', '--repair-generated-progress', '--local-check-noise-policy'], capture_output=True, text=True)
+print(json.dumps(dict(version=1, id=request['id'], operation=request['operation'], ok=True, result=dict(exitCode=result.returncode, stdout=result.stdout, stderr=result.stderr), effects=['generated-summaries'], error=None)))
+"#).unwrap();
         let mut permissions = fs::metadata(&script).unwrap().permissions();
         std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
         fs::set_permissions(&script, permissions).unwrap();

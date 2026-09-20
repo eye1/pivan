@@ -72,6 +72,7 @@ export function useCiFailureMonitor() {
 
     dispatch(ciMonitorSweepStarted());
     onCiMonitorSnapshot((snapshot) => {
+      if (cancelled || snapshot.workspaceRoot !== workspace.root) return;
       dispatch(ciMonitorSnapshotReceived(snapshot));
       const networkError = [
         ...(snapshot.workspaceHealth.source === "harness-control"

@@ -174,6 +174,23 @@ describe("useCiFailureMonitor", () => {
     expect(store.getState().ciMonitor.workspaceHealth?.repository).toBe("acme/pivan-workspace");
   });
 
+  it("ignores foreign-workspace and cancelled listener snapshots", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspaceWithTrackedPr()));
+    let callback!: (snapshot: CiMonitorSnapshot) => void;
+    mockOnCiMonitorSnapshot.mockImplementation((cb: typeof callback) => {
+      callback = cb;
+      return Promise.resolve(vi.fn());
+    });
+    const { unmount } = renderHookWithProviders(() => useCiFailureMonitor(), { store });
+    await flush();
+    act(() => callback(makeCiMonitorSnapshot({ workspaceRoot: "/other-workspace" })));
+    expect(store.getState().ciMonitor.inFlight).toBe(true);
+    unmount();
+    act(() => callback(snapshot()));
+    expect(store.getState().ciMonitor.inFlight).toBe(true);
+  });
+
   it("records a listener failure as a sweep error", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspaceWithTrackedPr()));

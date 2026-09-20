@@ -7,11 +7,11 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 # Source and installed package both carry this narrow execution policy.
 import managed_tools
+from runtime_context import execution_environment
 
 CLI_NAME = "pivan-harness"
 PYTHON_MINIMUM = (3, 9)
@@ -195,6 +195,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     command = args.pop(0)
+    if command == "app":
+        # A separate public adapter, not a route through COMMANDS or `run`.
+        import app_interface
+        return app_interface.main(args, version())
     if command == "doctor":
         workspace = None
         try:
@@ -245,19 +249,7 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"{CLI_NAME}: {exc}", file=sys.stderr)
             return 1
-    env = os.environ.copy()
-    env.update(
-        {
-            "PIVAN_WORKSPACE_ROOT": str(workspace),
-            "PIVAN_HARNESS_RUNTIME_ROOT": str(RUNTIME_ROOT),
-            "PIVAN_HARNESS_PACKAGE_ROOT": str(PACKAGE_ROOT),
-            "PIVAN_HARNESS_VERSION": version(),
-            "PIVAN_HARNESS_PYTHON": sys.executable,
-        }
-    )
-    with tempfile.TemporaryDirectory(prefix="pivan-git-tools-") as temporary:
-        managed_tools.write_adapters(Path(temporary), PACKAGE_ROOT / "managed_tools.py", sys.executable)
-        env["PATH"] = temporary + os.pathsep + env.get("PATH", "")
+    with execution_environment(workspace, version()) as env:
         completed = subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False)
         return completed.returncode
 
