@@ -314,6 +314,7 @@ def set_kanban_done(path: Path, *, hosted_ci_override_used: bool = False) -> boo
     metadata["substate"] = "Complete"
     metadata["handoffNextAction"] = "Task closed; no further action."
     metadata["handoffEvidence"] = append_evidence_note(metadata.get("handoffEvidence"), note)
+    scheduler.pop("deadline", None)
     scheduler["runState"] = "succeeded"
     scheduler["lastOutcome"] = append_evidence_note(scheduler.get("lastOutcome"), "task finalized and closed by pivan-harness task-finalize")
     new_text = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"

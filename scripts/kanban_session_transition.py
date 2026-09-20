@@ -70,7 +70,6 @@ def empty_scheduler() -> dict[str, Any]:
         "executionModel": None,
         "sessionCostUsd": None,
         "started": None,
-        "deadline": None,
         "lastHeartbeat": None,
         "pauseRequested": None,
         "stopRequested": None,
@@ -164,9 +163,12 @@ def normalize_metadata(raw: Any) -> dict[str, Any]:
         if not isinstance(metadata[key], list):
             raise SystemExit(f"kanban.json {key} must be an array")
     if metadata["scheduler"] is not None:
-        if not isinstance(metadata["scheduler"], dict) or set(metadata["scheduler"]) != set(empty_scheduler()):
+        if not isinstance(metadata["scheduler"], dict):
             raise SystemExit("kanban.json scheduler does not match schemaVersion 1")
         metadata["scheduler"] = dict(metadata["scheduler"])
+        metadata["scheduler"].pop("deadline", None)  # Inert legacy input; omit on normal writes.
+        if set(metadata["scheduler"]) != set(empty_scheduler()):
+            raise SystemExit("kanban.json scheduler does not match schemaVersion 1")
     return metadata
 
 

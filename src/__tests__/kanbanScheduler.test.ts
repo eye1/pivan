@@ -53,7 +53,6 @@ function scheduler(
     executionModel: null,
     sessionCostUsd: null,
     started: null,
-    deadline: null,
     lastHeartbeat: null,
     pauseRequested: null,
     stopRequested: null,
@@ -311,9 +310,9 @@ describe("kanbanScheduler", () => {
       task: task(),
       metadata: metadata(),
       runId: "workflow-1",
-      deadline: "2026-06-05 10:30",
     });
 
+    expect(prompt).not.toMatch(/deadline/i);
     expect(prompt).toContain("single Pivan Kanban task-run session");
     expect(prompt).toContain("Run contract:");
     expect(prompt).toContain("HITL gate selection:");
@@ -336,7 +335,6 @@ describe("kanbanScheduler", () => {
       task: task(),
       metadata: metadata(),
       runId: "workflow-1",
-      deadline: "2026-06-05 10:30",
     });
 
     expect(prompt).toContain("Keep validation, CI, and log output bounded");
@@ -389,7 +387,6 @@ describe("kanbanScheduler", () => {
       task: task(),
       metadata: metadata(),
       runId: "workflow-1",
-      deadline: "2026-06-05 10:30",
     });
     const scaffoldPrompt = readFileSync(
       "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
@@ -412,7 +409,6 @@ describe("kanbanScheduler", () => {
       task: task(),
       metadata: metadata(),
       runId: "workflow-1",
-      deadline: "2026-06-05 10:30",
     });
 
     expect(prompt).toContain("For workspace-repo (`pivan-workspace`) source changes");
@@ -429,7 +425,6 @@ describe("kanbanScheduler", () => {
       task: task(),
       metadata: metadata(),
       runId: "workflow-20260605-101500",
-      deadline: "2026-06-05 10:45",
     });
 
     expect(prompt).toContain("single Pivan Kanban task-run session");
@@ -595,7 +590,6 @@ describe("kanbanScheduler", () => {
       task: task(),
       metadata: metadata(),
       runId: "workflow-20260605-101500",
-      deadline: "2026-06-05 10:45",
       hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
     });
 
@@ -638,7 +632,6 @@ describe("kanbanScheduler", () => {
         controller: "gui-kanban-dispatcher",
         piSession: "rpc-1 cockpit:7",
         executionModel: "openai/gpt-5 (explicit Start override)",
-        deadline: "2026-06-05 10:45",
         lastOutcome: "Pi RPC session started",
         nextAction: "Observe run.",
         resumePrompt: "Resume run.",
@@ -972,7 +965,6 @@ describe("kanbanScheduler", () => {
           runId: "workflow-20260624-104134",
           piSession: "kanban-task-workflow-20260624-104134 cockpit:13",
           started: "2026-06-24T10:41:00Z",
-          deadline: "2026-06-24T11:11:00Z",
           lastHeartbeat: "2026-06-24T13:05:00Z",
           lastOutcome:
             "PR #353 green; terminal verifier RESULT: needs-operator because PR is open.",
@@ -1118,7 +1110,6 @@ describe("kanbanScheduler", () => {
         scheduler: scheduler({
           piSession: "kanban-task-workflow-1 cockpit:7",
           started: "2026-06-05T10:15:00Z",
-          deadline: "2026-06-05T10:45:00Z",
           lastHeartbeat: "2026-06-05T10:20:00Z",
           pauseRequested: false,
           stopRequested: false,

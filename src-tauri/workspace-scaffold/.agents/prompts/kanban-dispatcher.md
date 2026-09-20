@@ -6,7 +6,6 @@ Task-state path: {{taskStatePath}}
 Run ID: {{runId}}
 Lane: {{lane}}
 Session model: one Pi RPC session for this task
-Deadline: {{deadline}}
 
 Policy summary:
 {{policySummary}}

@@ -58,7 +58,6 @@ describe("kanbanWorkflow", () => {
               executionModel: null,
               sessionCostUsd: null,
               started: null,
-              deadline: null,
               lastHeartbeat: null,
               pauseRequested: null,
               stopRequested: null,

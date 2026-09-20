@@ -107,9 +107,12 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
   });
 }
 
+// Keep historical board fixtures as legacy input; production metadata has no task clock.
+type LegacySchedulerFixture = NonNullable<KanbanMetadata["scheduler"]> & { deadline?: unknown };
+
 function schedulerMetadata(
-  overrides: Partial<NonNullable<KanbanMetadata["scheduler"]>> = {},
-): NonNullable<KanbanMetadata["scheduler"]> {
+  overrides: Partial<LegacySchedulerFixture> = {},
+): LegacySchedulerFixture {
   return {
     runState: "running",
     runId: "workflow-1",

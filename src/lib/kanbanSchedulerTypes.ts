@@ -49,7 +49,6 @@ export type KanbanSchedulerUpdateRequest = {
   piSessionPath?: string | null;
   continuationOf?: string | null;
   executionModel?: string | null;
-  deadline?: string | null;
   lastHeartbeat?: string | null;
   pauseRequested?: boolean;
   stopRequested?: boolean;

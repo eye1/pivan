@@ -161,7 +161,10 @@ export function deriveKanbanSessionTraceability(
     !liveLinkedSession &&
     !terminalLifecycleStatus &&
     !nonResumableTerminalRun &&
-    (activeRecordedRun || OPERATOR_GATE_STATES.has(runState) || explicitInterrupted),
+    (activeRecordedRun ||
+      OPERATOR_GATE_STATES.has(runState) ||
+      runState === "timeout" || // Historical outcomes remain explicitly resumable, never auto-restarted.
+      explicitInterrupted),
   );
   const localSessionPath = localAvailability.localSessionPath ?? null;
   const resumeAvailable = closedRecordedRunCanResume && Boolean(localSessionPath);
@@ -188,23 +191,19 @@ export function deriveKanbanSessionTraceability(
 export function buildMissingSessionReconciliationRequest({
   task,
   timestamp,
-  deadlineExceeded = false,
   resumePrompt,
 }: {
   task: TaskSummary;
   timestamp: string;
-  deadlineExceeded?: boolean;
   resumePrompt?: string;
 }) {
   const scheduler = task.kanban?.scheduler;
   if (!scheduler?.runId || !scheduler.piSession) return null;
   const runState = normalizeSingleLine(scheduler.runState) as KanbanSchedulerRunState;
   if (!ACTIVE_DISPATCHER_STATES.has(runState)) return null;
-  const outcome = deadlineExceeded
-    ? `Recorded Pi RPC session ${scheduler.piSession} missed its deadline; resume requires operator review.`
-    : `Recorded Pi RPC session ${scheduler.piSession} is not live in the GUI; resume available by opening a clean AI session and resuming the preserved AI session file.`;
+  const outcome = `Recorded Pi RPC session ${scheduler.piSession} is not live in the GUI; resume available by opening a clean AI session and resuming the preserved AI session file.`;
   return {
-    runState: deadlineExceeded ? "timeout" : "needs-operator",
+    runState: "needs-operator",
     runId: scheduler.runId,
     attempt: scheduler.attempt ?? 1,
     controller: scheduler.controller ?? "gui-kanban-one-click",
@@ -213,7 +212,6 @@ export function buildMissingSessionReconciliationRequest({
     piSession: scheduler.piSession,
     piSessionName: scheduler.piSessionName,
     piSessionPath: scheduler.piSessionPath,
-    deadline: scheduler.deadline,
     lastHeartbeat: timestamp,
     stopReason: outcome,
     lastOutcome: outcome,
@@ -223,7 +221,7 @@ export function buildMissingSessionReconciliationRequest({
       resumePrompt ??
       buildKanbanInterruptedResumePrompt({ taskId: task.id, runId: scheduler.runId }),
     evidence: outcome,
-    traceSummary: `Kanban reconciliation marked run ${scheduler.runId} as ${deadlineExceeded ? "timeout" : "interrupted"}: ${outcome}`,
+    traceSummary: `Kanban reconciliation marked run ${scheduler.runId} as interrupted: ${outcome}`,
   };
 }
 

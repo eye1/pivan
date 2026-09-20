@@ -200,7 +200,6 @@ describe("kanbanBoard derivation", () => {
                 executionModel: null,
                 sessionCostUsd: null,
                 started: "2026-06-08T12:00:00Z",
-                deadline: "2026-06-08T12:30:00Z",
                 lastHeartbeat: "2026-06-08T12:20:00Z",
                 pauseRequested: false,
                 stopRequested: false,
