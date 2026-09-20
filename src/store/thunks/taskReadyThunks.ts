@@ -55,13 +55,15 @@ export const reconcileTaskReady = createAsyncThunk<void, { rpcSessionId: string 
           };
         }
       }
-      dispatch(
-        notificationPush({
-          id: `task-ready-${request.eventId}`,
-          type: result.status === "started" ? "info" : "warning",
-          message: `${request.taskPath}: autostart ${result.status}. ${result.message ?? "Implementation started in a separate background session."}`,
-        }),
-      );
+      if (result.status !== "started") {
+        dispatch(
+          notificationPush({
+            id: `task-ready-${request.eventId}`,
+            type: "warning",
+            message: `${request.taskPath}: autostart ${result.status}. ${result.message ?? "Implementation started in a separate background session."}`,
+          }),
+        );
+      }
     }
   },
 );
