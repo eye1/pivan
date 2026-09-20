@@ -61,8 +61,9 @@ fn publication_fixture(workspace: &Path, channel: &Channel, epic: &str, sequence
     let task_path = format!("epics/{epic}/T0001-ready");
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let output = std::process::Command::new("python3")
-        .args(["-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from test_rh_task_ready import finalize; finalize(Path(sys.argv[2]))"])
-        .arg(repo.join("tools/pivan-harness/tests/agent"))
+        // The Rust CI job does not install pytest; keep this fixture usable without site packages.
+        .args(["-S", "-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from task_ready_fixture import finalize; finalize(Path(sys.argv[2]))"])
+        .arg(repo.join("tools/pivan-harness/tests/fixtures"))
         .arg(workspace.join(&task_path)).output().unwrap();
     assert!(
         output.status.success(),
