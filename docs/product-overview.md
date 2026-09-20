@@ -46,12 +46,13 @@ Built with Tauri 2 + React 19 + Rust. The supported agent runtime is `pi --mode 
 Pivan is local-first:
 
 - **No database** — task state lives in human-readable, versioned files under your workspace, not a black-box database.
-- **Local-first** — agent logs, workspace context, and repo state stay on the operator's machine.
-- **No cloud, no telemetry** — Pivan does not phone home. State syncs only through git when the team chooses to push.
+- **Local-first** — agent logs, workspace context, and repo working copies have local storage owners. Configured model requests may send context to providers; Git/gh workflows communicate with configured remotes.
+- **No Pivan-hosted task cloud or telemetry** — durable task state does not require a Pivan cloud service. Workspace Git sync can push eligible operational state when enabled; source changes follow the task/repo PR policy.
 - **Inspectable by default** — if the app is closed, the work remains readable in plain files. Operators can inspect, diff, repair, and audit state directly.
 
 ## Where to go next
 
 - Install and contribute: [`README.md`](../README.md).
+- Whole-system diagram, component responsibilities, and network boundaries: [`components-overview.md`](components-overview.md).
 - Agent quickstart and read-on-demand map: [`pivan-overview.md`](pivan-overview.md).
 - Release-note workflow: [`release-notes.md`](release-notes.md).
