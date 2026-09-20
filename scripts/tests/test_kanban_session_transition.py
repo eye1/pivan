@@ -111,6 +111,24 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(kanban["scheduler"]["runState"], "running")
             self.assertEqual(kanban["transitions"][-1]["toLane"], "Coding")
 
+    def test_legacy_deadline_round_trip_omits_only_obsolete_field(self):
+        fixture = json.loads((SCRIPT.parents[1] / "src/__tests__/fixtures/task-run-legacy.json").read_text())
+        for value in (None, "2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", "bad", 42, {"invalid": True}):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp:
+                task = self.make_workspace(Path(tmp))
+                data = json.loads(json.dumps(fixture))
+                data["scheduler"]["deadline"] = value
+                (task / "kanban.json").write_text(json.dumps(data))
+                result = self.run_transition(task, "needs-operator")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                output = json.loads((task / "kanban.json").read_text())
+                self.assertNotIn("deadline", output["scheduler"])
+                for key in ("hitlGates", "repositories", "historicalExecutionEvidence", "forbiddenActions"):
+                    self.assertEqual(output[key], fixture[key])
+                # New-format writes remain valid on the next normal update.
+                result = self.run_transition(task, "needs-operator")
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_transition_preserves_optional_planning_session_cost(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = self.make_workspace(Path(tmp))
@@ -209,20 +227,25 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(repository["featureBranch"], "e0007-t0542")
             self.assertEqual([pr["number"] for pr in repository["pullRequests"]], [410, 411])
 
-    def test_done_transition_syncs_index_row_and_is_idempotent(self):
+    def test_done_handoff_leaves_lifecycle_and_index_for_finalizer(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            v1 = self.make_workspace(root)
+            task = self.make_workspace(root)
+            checklist = task / "checklist.md"
+            checklist.write_text("# Task T0999 — Fixture\n\n## Status: 🟡 In progress\n**Progress:** ███████░░░ 70%\n")
             index = root / "epics" / "E9999-fixture" / "INDEX.md"
-            first = self.run_transition(v1, "done")
-            self.assertEqual(first.returncode, 0, first.stderr)
-            self.assertIn("task: T0999", first.stdout)
-            self.assertIn("INDEX.md ✅", first.stdout)
-            first_index = index.read_text()
-            self.assertIn("■■■■■■■■■■ 100% | ✅ Done", first_index)
-            second = self.run_transition(v1, "done")
-            self.assertEqual(second.returncode, 0, second.stderr)
-            self.assertEqual(index.read_text(), first_index)
+            original_index = index.read_text()
+            original_checklist = checklist.read_text()
+            for _ in range(2):
+                result = self.run_transition(task, "done")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Review/PR / Done evidence pending (succeeded)", result.stdout)
+                metadata = json.loads((task / "kanban.json").read_text())
+                self.assertEqual(metadata["currentLane"], "Review/PR")
+                self.assertEqual(metadata["substate"], "Done evidence pending")
+                self.assertEqual(metadata["scheduler"]["runState"], "succeeded")
+                self.assertEqual(index.read_text(), original_index)
+                self.assertEqual(checklist.read_text(), original_checklist)
 
     def test_rejects_legacy_json_shape(self):
         with tempfile.TemporaryDirectory() as tmp:

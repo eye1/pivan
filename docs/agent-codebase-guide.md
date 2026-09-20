@@ -127,6 +127,14 @@ Do not maintain an exhaustive per-file Kanban inventory in this guide; it drifts
 
 Recent shared Kanban/Cockpit detail work illustrates why category routing is safer than a file table: `src/components/kanban/KanbanTaskDetailContent.tsx` may be extracted or reshaped without changing the durable ownership rule. Inspect `components/kanban/` and `lib/kanban*.ts` before editing, and use [`state-architecture.md`](state-architecture.md) for slice/state rules.
 
+### Task-run duration and legacy compatibility
+
+Task runs have no Pivan-imposed wall-clock deadline. Start and explicit Resume are governed by unfinished work, real interruption/recovery, Stop/Pause and policy gates, not elapsed task duration. Request, process, network, bridge and CI-probe timeouts remain technical safeguards.
+
+Schema-v1 `scheduler.deadline` is optional inert legacy input (including malformed values), never an active metadata field. Normal frontend, native and helper metadata serialization omits it; validation does not mutate files. Historical timeout outcomes, traces and execution evidence remain unchanged and readable, and stopped tasks require explicit Resume rather than automatic restart.
+
+The dispatcher renderer removes the exact old stock `Deadline: {{deadline}}` template line in memory while preserving other customization. Other customized deadline instructions fail with an explicit alignment diagnostic instead of being silently deleted or passed to a new run. Align the selected workspace template/schema through the source-first workflow; do not rewrite already-delivered session prompts or bulk migrate tasks. Operators receive packaged behavior through a subsequent app/runtime update.
+
 ## Guided Create and questionnaire source routing
 
 Guided task creation is the **New AI Session → Create task** path. Do not confuse it with `src/components/CreateEntryModal.tsx`, which owns file/folder creation in the workspace tree.

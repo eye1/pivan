@@ -113,6 +113,22 @@ class ValidationTests(unittest.TestCase):
     def test_canonical_schema_v1_is_valid(self):
         mod.validate(canonical(), profile="active")
 
+    def test_legacy_deadline_is_optional_inert_input_in_all_profiles(self):
+        fixture = json.loads((ROOT / "src/__tests__/fixtures/task-run-legacy.json").read_text())
+        for value in (None, "2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", "bad", 42, {"invalid": True}):
+            with self.subTest(value=value):
+                data = copy.deepcopy(fixture)
+                data["scheduler"]["deadline"] = value
+                before = copy.deepcopy(data)
+                for profile in ("active", "terminal"):
+                    mod.validate(data, profile=profile)
+                self.assertEqual(data, before)  # Validation itself never migrates or restarts.
+                del data["scheduler"]["deadline"]
+                mod.validate(data, profile="terminal")
+                data["scheduler"]["lastHeartbeat"] = "bad"
+                with self.assertRaises(mod.ValidationError):
+                    mod.validate(data, profile="terminal")
+
     def test_optional_planning_session_cost_is_valid_and_backward_compatible(self):
         mod.validate(canonical(), profile="active")
         mod.validate(canonical(planningSessionCostUsd=0.012345), profile="terminal")

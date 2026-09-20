@@ -307,7 +307,6 @@ type KanbanSchedulerMetadata = {
   executionModel: string | null;
   sessionCostUsd: number | null;
   started: string | null;
-  deadline: string | null;
   lastHeartbeat: string | null;
   pauseRequested: boolean | null;
   stopRequested: boolean | null;

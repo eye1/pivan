@@ -77,7 +77,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
           executionModel: null,
           sessionCostUsd: null,
           started: null,
-          deadline: null,
           lastHeartbeat: null,
           pauseRequested: null,
           stopRequested: null,

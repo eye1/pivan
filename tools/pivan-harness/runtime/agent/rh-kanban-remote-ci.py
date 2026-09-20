@@ -160,6 +160,8 @@ def build_request(
 
 
 def atomic_write_if_changed(path: Path, original_text: str, metadata: dict[str, Any]) -> bool:
+    if isinstance(metadata.get("scheduler"), dict):
+        metadata["scheduler"].pop("deadline", None)
     rendered = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
     if rendered == original_text:
         return False

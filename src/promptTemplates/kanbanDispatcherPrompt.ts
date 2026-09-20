@@ -1,4 +1,7 @@
-import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
+import {
+  PromptTemplateRenderError,
+  renderWorkspacePromptTemplate,
+} from "../lib/workspacePromptRenderer";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import type { KanbanMetadata, TaskSummary } from "../types";
 import { formatKanbanLane } from "../lib/kanbanBoard";
@@ -18,13 +21,11 @@ function buildDispatcherPromptContext({
   task,
   metadata,
   runId,
-  deadline,
   hitlGates = DEFAULT_HITL_GATES,
 }: {
   task: TaskSummary;
   metadata: KanbanMetadata | null | undefined;
   runId: string;
-  deadline: string;
   hitlGates?: Partial<KanbanStartHitlGates> | null;
 }) {
   const policySummary = formatPolicyExceptions(metadata);
@@ -63,7 +64,6 @@ function buildDispatcherPromptContext({
     taskStatePath,
     runId,
     lane: formatKanbanLane(metadata?.currentLane),
-    deadline,
     policySummary,
     hitlGateSummary,
     executionNotesBlock,
@@ -76,26 +76,32 @@ export async function renderWorkspaceSingleCardDispatcherPrompt(input: {
   task: TaskSummary;
   metadata: KanbanMetadata | null | undefined;
   runId: string;
-  deadline: string;
   hitlGates?: Partial<KanbanStartHitlGates> | null;
 }) {
   const template = await readWorkspacePromptTemplate("kanban-dispatcher");
+  // Upgrade the exact old scaffold field in memory without rewriting custom content.
+  const content = template.content.replace(/^Deadline: {{\s*deadline\s*}}\r?\n/gm, "");
+  if (/\bdeadline\b/i.test(content)) {
+    throw new PromptTemplateRenderError(
+      "custom deadline instructions require explicit workspace template alignment; remove the obsolete task-run constraint",
+      template.id,
+      template.relativePath,
+    );
+  }
   const values = buildDispatcherPromptContext(input);
   const keys = Object.keys(values);
-  return renderWorkspacePromptTemplate(template, keys, keys, values);
+  return renderWorkspacePromptTemplate({ ...template, content }, keys, keys, values);
 }
 
 export function renderSingleCardDispatcherPrompt({
   task,
   metadata,
   runId,
-  deadline,
   hitlGates = DEFAULT_HITL_GATES,
 }: {
   task: TaskSummary;
   metadata: KanbanMetadata | null | undefined;
   runId: string;
-  deadline: string;
   hitlGates?: Partial<KanbanStartHitlGates> | null;
 }) {
   const policySummary = formatPolicyExceptions(metadata);
@@ -119,7 +125,6 @@ Task-state path: ${taskStatePath}
 Run ID: ${runId}
 Lane: ${formatKanbanLane(metadata?.currentLane)}
 Session model: one Pi RPC session for this task
-Deadline: ${deadline}
 
 Policy summary:
 ${policySummary}
