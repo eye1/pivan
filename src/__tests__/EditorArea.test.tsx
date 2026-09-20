@@ -1115,6 +1115,15 @@ describe("EditorArea component", () => {
     expect(actionRow).toBeInTheDocument();
     expect(actionRow?.parentElement).toBe(dialog);
     expect(dialog.lastElementChild).toBe(actionRow);
+    const autostart = within(dialog).getByRole("checkbox", { name: "Autostart implementation" });
+    expect(
+      within(dialog).getAllByRole("checkbox", { name: "Autostart implementation" }),
+    ).toHaveLength(1);
+    expect(Array.from(actionRow!.querySelectorAll("input, button"))).toEqual([
+      autostart,
+      within(dialog).getByRole("button", { name: "Cancel" }),
+      within(dialog).getByRole("button", { name: "Proceed" }),
+    ]);
     expect(within(dialog).getByLabelText("Task type")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Rough idea")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Proceed" })).toBeDisabled();
@@ -1124,18 +1133,21 @@ describe("EditorArea component", () => {
     fireEvent.click(within(modeGroup).getByLabelText(/Resume existing session/));
     expect(within(modeGroup).getByLabelText(/Resume existing session/)).toBeChecked();
     expect(dialog).toHaveAttribute("data-mode", "resume");
+    expect(within(dialog).queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
     expect(dialog.querySelector(".new-pi-session-mode-actions")?.parentElement).toBe(dialog);
     expect(dialog.lastElementChild).toBe(dialog.querySelector(".new-pi-session-mode-actions"));
 
     fireEvent.click(within(modeGroup).getByLabelText(/Epic assistant/));
     expect(within(modeGroup).getByLabelText(/Epic assistant/)).toBeChecked();
     expect(dialog).toHaveAttribute("data-mode", "epic-assistant");
+    expect(within(dialog).queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
     expect(dialog.querySelector(".new-pi-session-mode-actions")?.parentElement).toBe(dialog);
     expect(dialog.lastElementChild).toBe(dialog.querySelector(".new-pi-session-mode-actions"));
 
     fireEvent.click(within(modeGroup).getByLabelText(/Plain session/));
     expect(within(modeGroup).getByLabelText(/Plain session/)).toBeChecked();
     expect(dialog).toHaveAttribute("data-mode", "plain");
+    expect(within(dialog).queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
     expect(dialog.querySelector(".new-pi-session-mode-actions")?.parentElement).toBe(dialog);
     expect(dialog.lastElementChild).toBe(dialog.querySelector(".new-pi-session-mode-actions"));
     fireEvent.click(screen.getByText("Cancel"));

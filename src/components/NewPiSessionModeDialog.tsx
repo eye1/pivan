@@ -312,26 +312,6 @@ export function NewPiSessionModeDialog({
           />
         ) : null}
 
-        {mode === "create-task" ? (
-          <label className="kanban-start-stay-choice">
-            <input
-              type="checkbox"
-              checked={autostartImplementation}
-              disabled={starting || !workspace}
-              onChange={(event) => {
-                if (workspace)
-                  dispatch(
-                    guidedCreateAutostartChosen({
-                      workspaceRoot: workspace.root,
-                      enabled: event.target.checked,
-                    }),
-                  );
-              }}
-            />
-            Autostart implementation
-          </label>
-        ) : null}
-
         {mode === "resume" ? (
           <NewPiSessionResumeFields
             resumeSessions={resumeSessions}
@@ -404,6 +384,25 @@ export function NewPiSessionModeDialog({
         ) : null}
 
         <div className="modal-actions new-pi-session-mode-actions">
+          {mode === "create-task" ? (
+            <label className="kanban-start-stay-choice">
+              <input
+                type="checkbox"
+                checked={autostartImplementation}
+                disabled={starting || !workspace}
+                onChange={(event) => {
+                  if (workspace)
+                    dispatch(
+                      guidedCreateAutostartChosen({
+                        workspaceRoot: workspace.root,
+                        enabled: event.target.checked,
+                      }),
+                    );
+                }}
+              />
+              Autostart implementation
+            </label>
+          ) : null}
           <button type="button" className="secondary-button" onClick={onCancel} disabled={starting}>
             Cancel
           </button>
