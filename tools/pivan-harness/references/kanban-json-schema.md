@@ -1,6 +1,6 @@
 # Kanban JSON schema v1
 
-The packaged [`kanban.schema.json`](kanban.schema.json) is the authoritative structural contract; resolve it with `pivan-harness docs path kanban.schema.json`. Each task stores active Kanban run state in its root `kanban.json` with `schemaVersion: 1`, rejects unknown fields, uses JSON-native null/boolean/number values, and nests branch/deploy/PR state under `repositories[]`. Existing records may omit the optional top-level `planningSessionCostUsd` and `remoteCi` domains; planning cost is added only after validated guided Create task association, while remote CI is added only for eligible Kanban tasks that register asynchronous task-linked remote-CI hygiene.
+The packaged [`kanban.schema.json`](kanban.schema.json) is the authoritative structural contract; resolve it with `pivan-harness docs path kanban.schema.json`. Each task stores active Kanban run state in its root `kanban.json` with `schemaVersion: 1`, rejects unknown fields, uses JSON-native null/boolean/number values, and nests branch/deploy/PR state under `repositories[]`. Existing records may omit the optional top-level `successor`, `planningSessionCostUsd` and `remoteCi` domains; `successor` is a single canonical workspace-relative `epics/E000N-slug/TNNNN-slug` path, omitted at chain end (never null), and is declaration rather than launch consent; planning cost is added only after validated guided Create task association, while remote CI is added only for eligible Kanban tasks that register asynchronous task-linked remote-CI hygiene.
 
 Validate a workspace, task subtree, or individual file with the stable read-only command:
 
@@ -39,6 +39,10 @@ Validation never writes task state. It prints bounded file, valid, warning, and 
 | `historicalExecutionEvidence[]`                        | retained schema-v1 history                   | reviewers/audit only                       | exact `{field,value,reason}` records; active lifecycle tooling must not infer current state from them                                     |
 | `remoteCi.activeRequests[]`                            | PR handoff/finalizer/remote-CI worker        | terminal verifier, remote-CI worker/UI     | optional exact records for registered pending/failed/unavailable feature/base CI requests with task/epic/repo/workflow/ref/SHA provenance |
 | `remoteCi.runHistory[]`                                | remote-CI worker                             | remote-CI UI/repair prompts/audit          | optional bounded exact run evidence; success clears active requests but retains task-linked history                                       |
+
+## Successor declarations
+
+The optional `successor` string is preserved by all schema-v1 writers. Absolute paths, traversal, null, malformed IDs/slugs and whitespace are invalid. Native chain resolution additionally rejects missing/replaced directories, cycles and foreign-workspace targets. Approval is separately bound to the exact links and directory identities; writing metadata or a blocker does not authorize a start. Task readiness and saved HITL gates are evaluated again at execution.
 
 ## Lifecycle-aware validation
 

@@ -32,6 +32,8 @@ mod task_identity;
 mod task_metadata;
 mod task_resource_fence;
 mod task_retention_ops;
+mod task_start;
+mod task_start_ops;
 mod task_successor;
 mod tool_boundary_guard;
 mod webview_origin;
@@ -599,8 +601,12 @@ async fn search_workspace_files(
 }
 
 #[tauri::command]
-fn write_workspace_file(path: String, content: String) -> Result<(), String> {
-    workspace_ops::write_workspace_file(path, content)
+fn write_workspace_file(
+    path: String,
+    content: String,
+    expected_content: Option<String>,
+) -> Result<(), String> {
+    workspace_ops::write_workspace_file(path, content, expected_content)
 }
 
 #[tauri::command]
@@ -938,7 +944,7 @@ fn pi_rpc_start_session_inner<R: Runtime>(
     session_prompt: Option<String>,
     session_path: Option<String>,
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
-    successor_request_id: Option<String>,
+    authority: task_start_ops::StartAuthority,
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -951,7 +957,8 @@ fn pi_rpc_start_session_inner<R: Runtime>(
         session_prompt.as_deref(),
         pi_rpc_ops::PiRpcStartup {
             session_file_path: session_path.as_deref(),
-            successor_request_id: successor_request_id.as_deref(),
+            successor_request_id: authority.successor_request_id.as_deref(),
+            task_start_claim: authority.task_start_claim.as_ref(),
         },
         session_context,
         app,
@@ -967,7 +974,7 @@ fn pi_rpc_start_session(
     session_prompt: Option<String>,
     session_path: Option<String>,
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
-    successor_request_id: Option<String>,
+    start_authority: Option<task_start_ops::StartAuthority>,
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -976,7 +983,7 @@ fn pi_rpc_start_session(
         session_prompt,
         session_path,
         session_context,
-        successor_request_id,
+        start_authority.unwrap_or_default(),
         app,
         state,
     )
@@ -1153,6 +1160,7 @@ fn pi_rpc_send_input(
     session_id: String,
     message: String,
     images: Option<Vec<pi_rpc_ops::PiRpcPromptImageInput>>,
+    operator_input: Option<bool>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
     let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
@@ -1160,6 +1168,14 @@ fn pi_rpc_send_input(
         .get_mut(&session_id)
         .ok_or_else(|| format!("Session {session_id} not found"))?;
     let images = images.unwrap_or_default();
+    if operator_input == Some(true) {
+        if let Some(channel) = &handle.start_channel {
+            channel
+                .lock()
+                .map_err(|e| e.to_string())?
+                .operator_input(&message)?;
+        }
+    }
     handle.send_prompt(&message, &images)
 }
 
@@ -1174,6 +1190,12 @@ fn pi_rpc_send_answer(
     let handle = sessions
         .get_mut(&session_id)
         .ok_or_else(|| format!("Session {session_id} not found"))?;
+    if let Some(channel) = &handle.start_channel {
+        channel
+            .lock()
+            .map_err(|e| e.to_string())?
+            .operator_input(&format!("Question {question_id}: {value}"))?;
+    }
     handle.send_answer(&question_id, &value)
 }
 
@@ -1446,6 +1468,11 @@ pub fn run() {
             kanban_start_claim,
             task_successor_operation,
             task_successor_configure,
+            task_start_ops::task_start_pending,
+            task_start_ops::task_start_operation,
+            task_start_ops::task_chain_snapshot,
+            task_start_ops::task_chain_approve,
+            task_start_ops::task_chain_configure,
             pi_rpc_build_kanban_session_path,
             pi_rpc_get_available_models_snapshot,
             pi_rpc_get_settings_snapshot,
@@ -1671,6 +1698,7 @@ mod tests {
                 task_created_channel: None,
                 resource_lease: None,
                 successor_channel: None,
+                start_channel: None,
                 task_path: None,
             },
         );
@@ -1715,6 +1743,7 @@ mod tests {
             "s1".to_string(),
             "hello".to_string(),
             None,
+            None,
             app.state::<RpcGlobalState>(),
         )
         .unwrap();
@@ -1731,6 +1760,7 @@ mod tests {
                 temp_path: attachment.temp_path.clone(),
                 mime_type: attachment.mime_type.clone(),
             }]),
+            None,
             app.state::<RpcGlobalState>(),
         )
         .unwrap();
@@ -1779,6 +1809,7 @@ mod tests {
         let err = pi_rpc_send_input(
             "missing".to_string(),
             "hello".to_string(),
+            None,
             None,
             app.state::<RpcGlobalState>(),
         )
@@ -2029,7 +2060,7 @@ mod tests {
             Some("hello from start".to_string()),
             None,
             None,
-            None,
+            task_start_ops::StartAuthority::default(),
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )
@@ -2124,7 +2155,7 @@ mod tests {
             Some("x".repeat(2 * 1024 * 1024)),
             None,
             None,
-            None,
+            task_start_ops::StartAuthority::default(),
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )

@@ -281,6 +281,7 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) task_created_channel: Option<Arc<Mutex<crate::task_created::Channel>>>,
     pub(crate) resource_lease: Option<crate::task_resource_fence::AdmissionLease>,
     pub(crate) successor_channel: Option<PathBuf>,
+    pub(crate) start_channel: Option<Arc<Mutex<crate::task_start::Channel>>>,
     pub(crate) task_path: Option<String>,
 }
 
@@ -295,6 +296,11 @@ impl Drop for PiRpcSessionHandle {
 
 impl PiRpcSessionHandle {
     pub(crate) fn terminate_child(&self) {
+        if let Some(channel) = &self.start_channel {
+            if let Ok(mut channel) = channel.lock() {
+                channel.invalidate();
+            }
+        }
         if let Some(channel) = &self.successor_channel {
             let _ = crate::task_successor::settle(channel, None, true);
         }
@@ -347,6 +353,9 @@ impl PiRpcSessionHandle {
                 | "fork"
                 | "session_branch"
         ) {
+            if let Some(channel) = &self.start_channel {
+                channel.lock().map_err(|e| e.to_string())?.invalidate();
+            }
             if let Some(channel) = &self.task_created_channel {
                 channel.lock().map_err(|e| e.to_string())?.invalidate();
             }
@@ -1503,6 +1512,7 @@ fn finalize_pending_file_edit(pending: PendingFileEdit) -> Result<PiRpcDiffPaylo
 pub(crate) struct PiRpcStartup<'a> {
     pub(crate) session_file_path: Option<&'a str>,
     pub(crate) successor_request_id: Option<&'a str>,
+    pub(crate) task_start_claim: Option<&'a crate::task_start_ops::StartClaim>,
 }
 
 /// Spawn a pi session via native pi --mode rpc --no-extensions with Pivan's explicit tool-boundary guard.
@@ -1518,19 +1528,30 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     let PiRpcStartup {
         session_file_path,
         successor_request_id,
+        task_start_claim,
     } = startup;
     let workspace_root = current_workspace_root()?;
-    if successor_request_id.is_some() {
+    if successor_request_id.is_some() || task_start_claim.is_some() {
         let task = shell_context
             .as_ref()
             .and_then(|context| context.task_path.as_deref())
             .ok_or("Missing successor task context")?;
-        if state
+        let owners: Vec<_> = state
             .lock()
             .map_err(|e| e.to_string())?
             .values()
-            .any(|handle| handle.task_path.as_deref() == Some(task))
-        {
+            .filter(|handle| handle.task_path.as_deref() == Some(task))
+            .map(|handle| handle.task_created_channel.clone())
+            .collect();
+        // Publication assignment/cost ownership is not an implementation worker.
+        // Inspect native creator authority without holding the global session lock.
+        if owners.iter().any(|channel| {
+            !channel.as_ref().is_some_and(|channel| {
+                channel
+                    .lock()
+                    .is_ok_and(|channel| channel.is_live_planner())
+            })
+        }) {
             return Err(
                 "Successor already has a live app session; inspect it and use normal Resume".into(),
             );
@@ -1586,6 +1607,14 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         )?,
         _ => None,
     };
+    let start_channel = crate::task_start::Channel::provision(
+        &pivan_app_support_root().join("task-start-channels"),
+        &workspace_root,
+        session_id,
+        shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
+        session_file_path,
+        &harness_runtime_root,
+    )?;
     let retained_session_path = task_created_channel
         .as_ref()
         .map(|c| c.session_path.to_string_lossy().into_owned());
@@ -1644,6 +1673,12 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         command.env_remove("PIVAN_TASK_SUCCESSOR_CHANNEL");
     }
 
+    if let Some(channel) = &start_channel {
+        command.env("PIVAN_TASK_START_CHANNEL", &channel.directory);
+    } else {
+        command.env_remove("PIVAN_TASK_START_CHANNEL");
+    }
+
     // RPC-mode sessions emit all cockpit facts through internal Tauri events;
     // no embedded-terminal HTTP event-ingestion environment is injected.
 
@@ -1659,7 +1694,21 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         }
         Ok(child)
     };
-    let child = if let Some(request) = successor_request_id {
+    let child = if let Some(claim) = task_start_claim {
+        let channel =
+            crate::task_start_ops::channel(&RpcGlobalState(state.clone()), &claim.session_id)?;
+        let result = channel.lock().map_err(|e| e.to_string())?.launch(
+            &claim.request_id,
+            shell_context
+                .as_ref()
+                .and_then(|c| c.task_path.as_deref())
+                .ok_or("Missing task-start target")?,
+            session_id,
+            session_file_path.ok_or("Missing task-start session identity")?,
+            spawn,
+        );
+        result?
+    } else if let Some(request) = successor_request_id {
         crate::task_successor::launch(
             &workspace_root,
             request,
@@ -1689,6 +1738,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         handle.task_created_channel =
             task_created_channel.map(|channel| Arc::new(Mutex::new(channel)));
         handle.successor_channel = successor_channel;
+        handle.start_channel = start_channel.map(|channel| Arc::new(Mutex::new(channel)));
         handle.task_path = shell_context
             .as_ref()
             .and_then(|context| context.task_path.clone());
@@ -3878,6 +3928,7 @@ fn register_session_handle(
             task_created_channel: None,
             resource_lease: None,
             successor_channel: None,
+            start_channel: None,
             task_path: None,
         },
     );
@@ -3942,6 +3993,21 @@ fn run_stdout_event_loop<R: Runtime>(
                 if let Some(cancelled) =
                     handle_stdout_line(&line, &emitter, &mut tool_call_acc, &mut pending_file_edits)
                 {
+                    let start_channel = state.lock().ok().and_then(|sessions| {
+                        sessions
+                            .get(&emitter.sid)
+                            .and_then(|h| h.start_channel.clone())
+                    });
+                    if let Some(channel) = start_channel {
+                        if channel
+                            .lock()
+                            .map_err(|e| e.to_string())
+                            .and_then(|mut c| c.settle(cancelled))
+                            .is_err()
+                        {
+                            emitter.handle_error("Automatic chain completion could not be verified; inspect retained evidence before manual recovery".into(), false);
+                        }
+                    }
                     let channel = state.lock().ok().and_then(|sessions| {
                         sessions
                             .get(&emitter.sid)
@@ -4129,6 +4195,7 @@ mod tests {
                 task_created_channel: None,
                 resource_lease: None,
                 successor_channel: None,
+                start_channel: None,
                 task_path: None,
             };
             f(&mut handle)
@@ -5889,6 +5956,7 @@ mod tests {
                 task_created_channel: None,
                 resource_lease: None,
                 successor_channel: None,
+                start_channel: None,
                 task_path: None,
             };
             assert!(handle

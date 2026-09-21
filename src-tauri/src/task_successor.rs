@@ -1,4 +1,9 @@
 //! Explicit single-edge consent and durable run-bound continuation. Never a second scheduler.
+mod chain;
+pub(crate) use chain::{
+    approve_chain, chain_snapshot, complete_session, configure_declared, ChainNode,
+};
+
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -31,6 +36,8 @@ struct Edge {
     predecessor_identity: String,
     successor_identity: String,
     enabled: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    declared: bool,
 }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -86,7 +93,7 @@ fn read_binding(path: &Path) -> Result<Binding, String> {
     }
     serde_json::from_slice(&raw).map_err(|_| "Invalid successor binding schema".into())
 }
-fn directory_identity(path: &Path) -> Result<String, String> {
+pub(crate) fn directory_identity(path: &Path) -> Result<String, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -208,6 +215,7 @@ fn authorized(ledger: &Ledger, binding: &Binding) -> bool {
             && edge.predecessor == binding.predecessor
             && edge.successor == binding.successor
             && edge.revision == binding.revision
+            && (!edge.declared || chain::declaration_matches(edge))
     })
 }
 fn completed(binding: &Binding) -> Result<(), String> {
@@ -234,6 +242,10 @@ fn completed(binding: &Binding) -> Result<(), String> {
     }
     Ok(())
 }
+pub(crate) fn verify_unattempted(successor: &str) -> Result<(), String> {
+    unattempted_successor(Path::new(successor))
+}
+
 fn unattempted_successor(successor: &Path) -> Result<(), String> {
     let path = successor.join("kanban.json");
     if path.exists() {
@@ -348,6 +360,7 @@ pub(crate) fn configure(
                 predecessor_identity: directory_identity(&predecessor_path)?,
                 successor_identity: directory_identity(Path::new(successor))?,
                 enabled: true,
+                declared: false,
             });
         } else {
             for edge in &mut ledger.edges {
@@ -374,10 +387,19 @@ pub(crate) fn provision(
         return Ok(None);
     }
     transaction(workspace, |root, ledger| {
+        if ledger
+            .edges
+            .iter()
+            .any(|edge| edge.enabled && edge.declared && edge.predecessor == predecessor)
+            && read::<Value>(&runtime.join("task-start-protocol.json")).ok()
+                != Some(json!({"taskStart":1}))
+        {
+            return Err("Declared chains require compatible app/task-start runtime; upgrade together before Start".into());
+        }
         let Some(edge) = ledger
             .edges
             .iter()
-            .find(|edge| edge.enabled && edge.predecessor == predecessor)
+            .find(|edge| edge.enabled && !edge.declared && edge.predecessor == predecessor)
             .cloned()
         else {
             return Ok(None);
@@ -434,6 +456,7 @@ pub(crate) fn provision(
             session_path: session.into(),
         };
         write(&channel.join("context.json"), &binding)?;
+        write(&channel.join("request.json"), &binding)?;
         ledger.runs.push(Run {
             binding,
             channel: channel.to_string_lossy().into_owned(),
@@ -612,7 +635,7 @@ pub(crate) fn operation(
                 }
                 records(run)?;
                 if operation != "begin" {
-                    unattempted_successor(Path::new(&run.binding.successor))?;
+                    verify_unattempted(&run.binding.successor)?;
                     crate::app_operations::call(
                         workspace,
                         crate::app_operations::Operation::VerifyTaskReady(Path::new(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseKanbanJsonContent, stringifyKanbanMetadata } from "../lib/kanbanJson";
 import { makeKanbanMetadata } from "./factories";
+import chainWire from "../../tools/pivan-harness/tests/fixtures/task-chain-v1.json";
 
 function validate(value: unknown) {
   return stringifyKanbanMetadata(value as Parameters<typeof stringifyKanbanMetadata>[0]);
@@ -59,6 +60,13 @@ describe("kanban JSON schema v1", () => {
     },
   );
 
+  it.each(chainWire.valid)("preserves declared successor %s", (successor) => {
+    const metadata = makeKanbanMetadata({ successor });
+    expect(parseKanbanJsonContent(stringifyKanbanMetadata(metadata))).toEqual(metadata);
+  });
+  it.each(chainWire.invalid)("rejects malformed successor %j", (successor) => {
+    expect(() => validate({ ...makeKanbanMetadata(), successor })).toThrow(/successor/);
+  });
   it("round-trips nested multi-repository and multi-PR records", () => {
     const metadata = makeKanbanMetadata({ repositories });
     const rendered = stringifyKanbanMetadata(metadata);

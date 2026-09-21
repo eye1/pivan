@@ -47,6 +47,7 @@ const OPTIONAL_KANBAN_KEYS = [
   "planningSessionCostUsd",
   "remoteCi",
   "implementationStartedAt",
+  "successor",
 ] as const;
 
 const REPOSITORY_KEYS = ["name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"];
@@ -475,6 +476,17 @@ function transition(value: unknown, path: string): KanbanTransition {
   };
 }
 
+function successorReference(value: unknown): string {
+  if (
+    typeof value !== "string" ||
+    value.trim() !== value ||
+    value.includes("/T0000-") ||
+    !/^epics\/E[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*\/T[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
+  )
+    throw new Error("kanban.json.successor must be a canonical workspace-relative task path.");
+  return value;
+}
+
 function validateKanbanMetadata(value: unknown): KanbanMetadata {
   const item = record(value, "kanban.json");
   const missingTopLevel = (REQUIRED_KANBAN_KEYS as readonly string[]).filter(
@@ -667,6 +679,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
     ...(item.implementationStartedAt === undefined
       ? {}
       : { implementationStartedAt: implementationTimestamp(item.implementationStartedAt) }),
+    ...(item.successor === undefined ? {} : { successor: successorReference(item.successor) }),
     ...(item.planningSessionCostUsd === undefined
       ? {}
       : {

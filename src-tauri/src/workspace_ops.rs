@@ -450,7 +450,11 @@ pub(crate) fn search_workspace_files(
     Ok(results)
 }
 
-pub(crate) fn write_workspace_file(path: String, content: String) -> Result<(), String> {
+pub(crate) fn write_workspace_file(
+    path: String,
+    content: String,
+    expected_content: Option<String>,
+) -> Result<(), String> {
     let workspace_root = current_workspace_root()?;
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     let file_path = ensure_workspace_path(&workspace_root, &path)?;
@@ -469,6 +473,14 @@ pub(crate) fn write_workspace_file(path: String, content: String) -> Result<(), 
     }
 
     _resource_lease.record_write(&workspace_root, &file_path)?;
+    // Admission invalidation may perform fsyncs. Compare after that work, directly
+    // at the write boundary, rather than leaving a stale-write window across it.
+    if let Some(expected) = expected_content {
+        let current = fs::read_to_string(&file_path).map_err(|error| error.to_string())?;
+        if current != expected {
+            return Err("Workspace file changed since read; discard this stale write and reread current state".into());
+        }
+    }
     fs::write(&file_path, content)
         .map_err(|err| format!("Failed to write {}: {}", file_path.display(), err))
 }
@@ -2453,7 +2465,30 @@ mod tests {
         set_runtime_workspace_root(workspace_root);
         let content = "a".repeat(MAX_PREVIEW_FILE_SIZE as usize + 1);
 
-        write_workspace_file("large-edit.txt".to_string(), content).unwrap();
+        write_workspace_file("large-edit.txt".to_string(), content, None).unwrap();
+    }
+
+    #[test]
+    fn stale_cost_write_cannot_replace_changed_successor() {
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        create_current_harness_root(workspace.path());
+        let root = workspace.path().canonicalize().unwrap();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &root);
+        set_runtime_workspace_root(root.clone());
+        let old = r#"{"successor":"old","planningSessionCostUsd":0}"#;
+        let changed = r#"{"successor":"new","planningSessionCostUsd":0}"#;
+        fs::write(root.join("kanban.json"), changed).unwrap();
+        let error =
+            write_workspace_file("kanban.json".into(), old.into(), Some(old.into())).unwrap_err();
+        assert!(error.contains("changed since read"));
+        assert_eq!(
+            fs::read_to_string(root.join("kanban.json")).unwrap(),
+            changed
+        );
+        let next = changed.replace(":0", ":1");
+        write_workspace_file("kanban.json".into(), next.clone(), Some(changed.into())).unwrap();
+        assert_eq!(fs::read_to_string(root.join("kanban.json")).unwrap(), next);
     }
 
     #[test]

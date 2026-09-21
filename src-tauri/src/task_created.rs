@@ -368,6 +368,10 @@ impl Channel {
         Ok(())
     }
 
+    pub(crate) fn is_live_planner(&self) -> bool {
+        !self.invalidated
+    }
+
     pub(crate) fn invalidate(&mut self) {
         self.invalidated = true;
     }
@@ -834,7 +838,9 @@ mod tests {
                 Err("outside-workspace")
             );
         }
+        assert!(channel.is_live_planner());
         channel.invalidate();
+        assert!(!channel.is_live_planner());
         assert!(channel.snapshot(&workspace).receipts.is_empty());
     }
 

@@ -600,7 +600,7 @@ export function PiHarnessPanel({
       pendingCockpitPromptRef.current = text;
       dispatch(userInputSent({ sessionId, text }));
       dispatch(turnRunning(sessionId));
-      void piRpcSendInput(sessionId, text);
+      void piRpcSendInput(sessionId, text, undefined, true);
     },
     [dispatch, isCompacting, isRunning, pendingCockpitPromptRef, sessionId],
   );

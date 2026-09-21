@@ -377,6 +377,8 @@ export type RemoteCiMonitorSnapshot = {
 
 export type KanbanMetadata = {
   schemaVersion: 1;
+  /** Workspace-relative declaration only; native consent is separate. */
+  successor?: string;
   modeType: string | null;
   autonomyLevel: string | null;
   ownerSession: string | null;

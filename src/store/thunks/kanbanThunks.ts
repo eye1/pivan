@@ -1,6 +1,7 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { kanbanStartClaim, taskReadyOperation } from "../../services/taskReady";
 import { taskSuccessorOperation } from "../../services/taskSuccessor";
+import { taskStartOperation, type TaskStartClaim } from "../../services/taskStart";
 import { LIVE_COCKPIT_TAB_ID, type KanbanMetadata, type TaskSummary } from "../../types";
 import {
   createWorkspaceFile,
@@ -198,6 +199,15 @@ async function writeKanbanAndTrace({
   }
 }
 
+async function verifyAutomaticStart(task: TaskSummary, origin: TaskStartClaim | string) {
+  const ready =
+    typeof origin === "string"
+      ? await taskSuccessorOperation(origin, "verify")
+      : await taskStartOperation(origin, "verify");
+  if (ready.status !== "claimed" || ready.taskPath !== task.path)
+    throw new Error(ready.message ?? "Requested task no longer authorized or ready.");
+}
+
 export const startKanbanSchedulerDispatcher = createAsyncThunk<
   void,
   {
@@ -207,11 +217,20 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
     navigation?: KanbanStartNavigationOptions;
     guidedReady?: { rpcSessionId: string; eventId: string };
     successorRequestId?: string;
+    taskStartClaim?: TaskStartClaim;
   }
 >(
   "kanban/startSchedulerDispatcher",
   async (
-    { task, hitlGates, sessionOverrides, navigation, guidedReady, successorRequestId },
+    {
+      task,
+      hitlGates,
+      sessionOverrides,
+      navigation,
+      guidedReady,
+      successorRequestId,
+      taskStartClaim,
+    },
     { dispatch, getState, rejectWithValue },
   ) => {
     let claimToken: string | undefined;
@@ -240,10 +259,9 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         if (ready.status !== "claimed")
           throw new Error(ready.message ?? "Readiness changed before launch.");
       }
-      if (successorRequestId) {
-        const ready = await taskSuccessorOperation(successorRequestId, "verify");
-        if (ready.status !== "claimed" || ready.taskPath !== task.path)
-          throw new Error(ready.message ?? "Successor no longer authorized or ready.");
+      const automaticOrigin = taskStartClaim ?? successorRequestId;
+      if (automaticOrigin) {
+        await verifyAutomaticStart(task, automaticOrigin);
         hitlGates = task.kanban?.hitlGates ?? hitlGates;
         sessionOverrides = undefined;
         navigation = { stayInKanban: true };
@@ -310,6 +328,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         sessionPath: deterministicSessionPath,
         sessionContext: buildTaskPiRpcShellContext(task),
         ...(successorRequestId ? { successorRequestId } : {}),
+        ...(taskStartClaim ? { taskStartClaim } : {}),
       });
       // Preserve the numeric session link before any prompt can be accepted. If a later
       // RPC result is uncertain, normal Resume must still recognize a live worker.
@@ -528,7 +547,8 @@ export const persistKanbanSchedulerSessionCost = createAsyncThunk<
     });
     if (nextKanbanContent === existingKanbanContent) return;
 
-    await writeWorkspaceFile(kanbanPath, nextKanbanContent);
+    // Cost observations must not overwrite a model's intervening link/packet edits.
+    await writeWorkspaceFile(kanbanPath, nextKanbanContent, existingKanbanContent);
     await dispatch(refreshWorkspaceSummary()).unwrap();
     dispatch(workspaceErrorSet(null));
   },

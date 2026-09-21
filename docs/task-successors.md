@@ -1,41 +1,62 @@
-# Authorized task successors
+# Task chains and shared session starts
 
-Automatic continuation is **off by default**. A dependency line is never launch permission. This is a single explicitly authorized edge, not a DAG scheduler or a task-creation channel.
+A declaration describes intent, **not permission**. Linear chains stay inside one workspace (cross-epic links are allowed). They never bypass task readiness, saved HITL gates, canonical completion or exclusive Start ownership.
 
-## Operator setup
+## Declare and start a chain
 
-1. Use compatible app and packaged harness versions declaring `task-successor-protocol.json` with `taskSuccessor: 1`. A source merge alone does not upgrade the installed application. Coordinate installation separately; never restart active workers to acquire this feature.
-2. In the predecessor's existing Kanban detail, enter the exact canonical successor task path and select **Authorize successor**. Both tasks must be in this workspace. The predecessor must be unstarted and unlocked. Cycles/self-links are refused. One edge replaces the previous edge with a new consent revision; no fan-out is inferred.
-3. Before starting the predecessor, put this final actionable item in its task packet: `pivan-harness task-successor <absolute-successor-task-path>`. Keep all normal validation, PR, smoke and human gates. An already-running predecessor needs coordination, not an in-place consent upgrade. Never edit another worker's packet or restart a finished predecessor to manufacture completion.
-4. Start the predecessor normally. Its worker registers the handoff before checking that final item and invoking the ordinary finalizer. `registered` does **not** mean started. At chain end, record that there is no successor; do not call the helper.
+Each task may declare one successor in canonical `kanban.json`:
 
-Kanban and Cockpit show **Automatic successor** only while a non-Done task has a successor ready now, or when retained authorization/configuration/outcomes need inspection. A task still blocked on its predecessor does not count as ready. Revoked configuration and retained history remain visible even on Done tasks. Loading and read failures remain explicit; **Refresh handoff** retries display reads. These checks use canonical artifact verification and existing dispatcher rules, never grant consent or reserve a launch. A compatible packaged harness supporting read-only `task.ready-inspect` is required; an older runtime produces a visible capability diagnostic, not a false absence.
+```json
+{ "successor": "epics/E0005-product/T0124-next-task" }
+```
 
-**Revoke successor** disables pending continuation, including a claim not yet at its final launch check. Stop/Pause/error invalidation also prevents pending launch. Revocation does not terminate a successor that has already started; use that task's ordinary Stop control.
+This is a field added to the full schema-v1 record, not a replacement for that record. Omit it at chain end; null, absolute paths, malformed references, missing tasks and cycles are rejected. Normal frontend/native/helper writes preserve it.
 
-## Completion and startup contract
+Manual **Start** previews the whole reachable chain. Choose **Approve this chain and start**, **Start this task only**, or Cancel. Task-only revokes pending continuation from the initial task without killing an already-started successor. Approval binds the displayed links and directory identities; changed snapshots require renewed approval. Blocked downstream tasks may be approved in advance, but only actually eligible tasks can launch.
 
-The native app provisions a separate private worker channel, never guided-creation credentials. Registration binds schema version, canonical workspace/tasks, directory identities, operator revision, immutable request ID, predecessor run/RPC ID and deterministic session path. Helpers must not print the channel or its context in task artifacts/prompts.
+An opted-in planner uses `pivan-harness task-start <absolute-created-task-path>` after its final creation sweep. This retains the existing publication, artifact digest, cost attribution and autostart opt-in checks, adding a chain snapshot to the request. No second dialog is needed. Planner opt-out is not launch permission. `task-ready` remains a compatible planner-only alias; it is not coding-session authority.
 
-The canonical finalizer writes an immutable completion acknowledgment **after** dependent blocker removal/verification, dependent and predecessor progress sync, and predecessor lock removal. Dry-run or a failed tail publishes none. Native reconciliation additionally requires authoritative predecessor Pi settlement. Bare Done text, a removed lock, stdout, or a forged task-ready receipt is insufficient.
+Kanban and Cockpit retain conditional **Automatic successor** visibility: show a ready candidate or retained authorization/configuration/outcomes, not irrelevant terminal controls. Read-only `task.ready-inspect` checks never grant consent or reserve launch. Loading/capability errors remain visible and **Refresh handoff** retries display reads. Whole-chain approval belongs to Start even when later links remain blocked on earlier members.
 
-The app reconciles the bounded native ledger independently of any creator or worker view. It revalidates current consent, completion/run/release, successor readiness and normal dispatcher eligibility under the shared manual/automatic startup claim. The dispatcher preserves fresh successor HITL gates, app-default model/thinking and background navigation. It records a distinct deterministic run/session before attempting RPC startup. No HTTP or smoke-bridge production launch API is involved.
+## Operator-directed coding requests
 
-## Outcomes and recovery
+The coding model is trusted to interpret **explicit operator chat**, not arbitrary task documents, generated prompts, tools or model-selected work. No fixed chat grammar is required. The app records operator-message provenance separately from generated prompts; the helper cites that live session's message:
 
-The bounded `.pivan/task-successors/ledger.json` owns authorization and outcomes; per-run directories contain immutable context/request/completion records. It is local operational evidence, not a distributed queue. Do not copy it between workspaces, edit it to grant authority, or delete it to retry. Directory replacement invalidates old task bindings. Kernel locking serializes ledger mutations across app instances; manual and automatic starts share `.pivan/kanban-start-claims`.
+```bash
+pivan-harness task-start /absolute/workspace/epics/E0005-product/T0124-next-task --operator-message latest
+```
 
-- **awaiting-registration / registered:** no launch is claimed. Finish normal work; inspect missing completion/settlement if the predecessor exited.
-- **eligible:** verified completion and release permit a fresh readiness evaluation.
-- **claimed:** an attempt is durably reserved. A crash here is uncertain, not permission to replay.
-- **launching:** native code durably committed the RPC/session identity before spawning, under the same lock as consent revocation. This is an attempt, not confirmed startup; never replay it automatically.
-- **started:** the dispatcher confirmed its normal startup. Review the successor's own Kanban/session evidence.
-- **rejected / skipped / uncertain:** preserve evidence and inspect the exact task/session/claim. Use normal Resume for a preserved session. Never blindly retry Start or repeat the predecessor. Normal Resume does not acquire new successor authority.
+A specific native message ID may replace `latest`. The request binds that message, exact target, task directory identity, action and immutable request ID. A helper-supplied Boolean, copied evidence file or foreign channel cannot create native operator-message provenance; reopening or switching a session does not reuse earlier grants. Native code enforces provenance and execution gates; it does **not** independently determine the natural-language meaning. The model must not use an unrelated message to authorize another target. Only the most recent 64 operator-message references remain live; older records remain evidence, not renewed permission. Session switching invalidates the old channel without blocking ordinary chat.
 
-A successor failure never rolls back the predecessor's completed delivery. A crash before settlement acknowledgment leaves registration retained for manual recovery. After restart, a provably released, unattempted eligible request may reconcile; claimed/attempted requests do not replay. Capacity is 128 edges / 256 retained runs; exhaustion fails closed and requires reviewed evidence retention/cleanup, not silent pruning. No automatic expiry or catch-up start of terminal predecessors is implemented.
+The target starts through the ordinary dispatcher in a separate background session, retaining its saved gates and app-default model/thinking. The caller may continue; navigation stays unchanged. Starting an existing ticket does not require a creator publication receipt and does not implicitly approve new chain links.
 
-## Evidence and compatibility
+## Running links and revocation
 
-`task-successor` is a worker registration command, **not** an approval command. Missing/incompatible capability rejects with coordinated app/runtime upgrade or manual-recovery guidance. Workspaces without configured edges and guided `task-ready` receipts keep their prior behavior. No new Kanban schema keys are introduced.
+For an explicitly requested link change, update the named predecessor's `successor` declaration through ordinary canonical metadata editing, then approve its exact current reachable snapshot:
 
-Regression fixtures share `tools/pivan-harness/tests/fixtures/task-successor-v1.json`. The isolated `task_successor_rpc_driver.py --prepare <new-task-scratch-root>` prepares a disposable local-remote workspace and substitutes only Pi/provider execution. The real source helper, finalizer, native ledger and ordinary dispatcher still run. Inspect screenshots and retained helper/worker/ledger evidence; never use a live task chain as a scheduler test.
+```bash
+pivan-harness task-start /absolute/predecessor --approve-chain --operator-message latest
+pivan-harness task-start /absolute/predecessor --revoke --operator-message latest
+```
+
+The existing detail control can also authorize a single link; this does not newly approve its descendants. Compatible running predecessors, including those started without an edge, need no restart or environment reinjection. Unchanged links retain revisions; new/changed links require renewed dialog or chat consent. Metadata edits alone never expand authority. Explicit revocation disables pending continuation even after claim but before native launch commitment; it does not kill a successor already committed/started. Ordinary task Stop remains available.
+
+## Automatic completion
+
+No per-task `task-successor` registration item is needed. Fresh compatible task runs receive a native session-bound channel. The successful canonical finalizer tail acknowledges completion only after dependent unblock/verification, dependent and predecessor progress sync, and predecessor lock removal. Authoritative Pi settlement then registers the approved current link automatically. Bare Done text, filesystem edits or an incomplete finalizer tail cannot trigger this path.
+
+Native reconciliation rechecks declaration/revision, task directory identities, completion/run/release, target readiness and normal dispatcher eligibility. Manual, planner, coding and successor starts share `.pivan/kanban-start-claims` and deterministic session identities. Final RPC commitment is serialized with revocation; startup submission is never reported as confirmed success.
+
+## Retained outcomes and compatibility
+
+- **Requested/unknown:** helper request retained, not proof of startup.
+- **Claimed / launching:** attempt reserved/committed, not confirmed startup. Never blindly replay.
+- **Started:** ordinary dispatcher session linkage confirmed.
+- **Applied:** a link approval/revocation was applied; no worker launch is implied.
+- **Rejected / skipped / uncertain:** inspect retained request, target Kanban, session and startup claim. Use normal Resume for a preserved session. Do not republish, purge ledgers or restart completed predecessors to force continuation.
+
+The successor ledger retains legacy v1 edge/run evidence. New edges additionally bind declarations; old consent is not silently converted to changed-link approval. Legacy fresh-run channels now receive registration automatically, and legacy helper entry points remain readable. New session channels retain native operator-message and request/outcome evidence under app-owned `task-start-channels`. Limits are explicit: 128 edges, 256 successor runs, 256 session channels and 64 messages/attempts per channel. Capacity exhaustion requires reviewed evidence retention/recovery, never silent pruning.
+
+Install/rebuild the app and packaged runtime together (`task-start-protocol.json` declares `taskStart: 1`). Older apps reject new metadata/ledger shapes rather than silently launching. Unsupported runtimes reject new chain approval/start; no terminal catch-up, legacy-session authority backfill, channel copying or alternate HTTP/smoke launch API exists. A crash before authoritative settlement leaves completion evidence for manual recovery; committed/uncertain attempts never auto-replay. Source merge is not installation, app restart or permission to adopt live chains.
+
+Tests cover shared schema fixtures, native provenance/approval/launch/completion, helper/finalizer ordering and frontend UI/navigation. Isolated dev-app fixtures substitute only Pi/provider execution; actual helpers, native authority and dispatcher still execute. Never test against operator task chains.

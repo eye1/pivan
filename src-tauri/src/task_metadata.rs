@@ -190,6 +190,12 @@ pub(crate) struct KanbanRemoteCi {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct KanbanMetadata {
     schema_version: u32,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_successor"
+    )]
+    successor: Option<String>,
     mode_type: Option<String>,
     autonomy_level: Option<String>,
     owner_session: Option<String>,
@@ -222,10 +228,23 @@ pub(crate) struct KanbanMetadata {
     remote_ci: Option<KanbanRemoteCi>,
 }
 
+fn deserialize_successor<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    let value = String::deserialize(deserializer)?;
+    if !crate::task_identity::valid_task_reference(&value) {
+        return Err(serde::de::Error::custom(
+            "successor must be a canonical workspace-relative task path",
+        ));
+    }
+    Ok(Some(value))
+}
+
 impl KanbanMetadata {
     fn empty() -> Self {
         Self {
             schema_version: 1,
+            successor: None,
             mode_type: None,
             autonomy_level: None,
             owner_session: None,
@@ -831,6 +850,31 @@ mod tests {
             input["implementationStartedAt"] = serde_json::json!(start);
             let metadata: KanbanMetadata = serde_json::from_value(input).unwrap();
             assert!(metadata.validate_schema_v1().is_err());
+        }
+    }
+
+    #[test]
+    fn shared_successor_declaration_round_trip() {
+        let wire: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tools/pivan-harness/tests/fixtures/task-chain-v1.json"
+        ))
+        .unwrap();
+        for value in wire["valid"].as_array().unwrap() {
+            let mut metadata: serde_json::Value =
+                serde_json::from_str(&canonical_kanban(serde_json::json!([]))).unwrap();
+            metadata["successor"] = value.clone();
+            let parsed: KanbanMetadata = serde_json::from_value(metadata).unwrap();
+            parsed.validate_schema_v1().unwrap();
+            assert_eq!(serde_json::to_value(parsed).unwrap()["successor"], *value);
+        }
+        for value in wire["invalid"].as_array().unwrap() {
+            let mut metadata: serde_json::Value =
+                serde_json::from_str(&canonical_kanban(serde_json::json!([]))).unwrap();
+            metadata["successor"] = value.clone();
+            assert!(
+                serde_json::from_value::<KanbanMetadata>(metadata).is_err(),
+                "{value}"
+            );
         }
     }
 

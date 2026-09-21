@@ -218,8 +218,8 @@ describe("usePiHarnessInputController", () => {
       result.current.handleKeyDown(makeKeyboardEvent("ArrowUp"));
     });
 
-    expect(mockSendInput).toHaveBeenNthCalledWith(1, "s1", "original prompt");
-    expect(mockSendInput).toHaveBeenNthCalledWith(2, "s1", "edited prompt");
+    expect(mockSendInput).toHaveBeenNthCalledWith(1, "s1", "original prompt", undefined, true);
+    expect(mockSendInput).toHaveBeenNthCalledWith(2, "s1", "edited prompt", undefined, true);
     expect(result.current.inputText).toBe("edited prompt");
   });
 
@@ -365,9 +365,12 @@ describe("usePiHarnessInputController", () => {
       result.current.handleSend();
     });
     await waitFor(() =>
-      expect(mockSendInput).toHaveBeenCalledWith("s1", "", [
-        { tempPath: "/tmp/pivan/clip.png", mimeType: "image/png" },
-      ]),
+      expect(mockSendInput).toHaveBeenCalledWith(
+        "s1",
+        "",
+        [{ tempPath: "/tmp/pivan/clip.png", mimeType: "image/png" }],
+        true,
+      ),
     );
     await waitFor(() =>
       expect(mockDeleteTempImageAttachment).toHaveBeenCalledWith("/tmp/pivan/clip.png"),

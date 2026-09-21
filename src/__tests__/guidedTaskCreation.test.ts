@@ -200,17 +200,17 @@ describe("guided task creation prompt", () => {
           autostartImplementation: true,
         };
         expect(buildGuidedCreateTaskPrompt({ workspace, intake })).toContain(
-          "pivan-harness task-ready",
+          "pivan-harness task-start",
         );
         expect(await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake })).toContain(
-          "pivan-harness task-ready",
+          "pivan-harness task-start",
         );
         expect(
           buildGuidedCreateTaskPrompt({
             workspace,
             intake: { ...intake, autostartImplementation: false },
           }),
-        ).not.toContain("pivan-harness task-ready");
+        ).not.toContain("pivan-harness task-start");
       }
     }
   });

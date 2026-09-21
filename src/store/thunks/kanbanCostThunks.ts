@@ -57,7 +57,7 @@ export const persistGuidedCreatePlanningSessionCost = createAsyncThunk<
     if (existingKanbanContent === null) {
       await createWorkspaceFile(targetTaskPath, "kanban.json", nextKanbanContent);
     } else {
-      await writeWorkspaceFile(kanbanPath, nextKanbanContent);
+      await writeWorkspaceFile(kanbanPath, nextKanbanContent, existingKanbanContent);
     }
     await dispatch(refreshWorkspaceSummary()).unwrap();
     dispatch(workspaceErrorSet(null));

@@ -15,6 +15,8 @@ struct Request {
     publication_id: String,
     task_path: String,
     digest: String,
+    #[serde(default)]
+    chain_snapshot: Option<Vec<crate::task_successor::ChainNode>>,
 }
 
 fn runtime() -> PathBuf {
@@ -31,7 +33,7 @@ fn runtime() -> PathBuf {
 
 fn read_json(path: &Path) -> Result<Value, String> {
     let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if !metadata.is_file() || metadata.len() > 16384 {
+    if !metadata.is_file() || metadata.len() > 262144 {
         return Err("invalid ready record size/type".into());
     }
     let mut options = fs::OpenOptions::new();
@@ -45,7 +47,7 @@ fn read_json(path: &Path) -> Result<Value, String> {
     options
         .open(path)
         .map_err(|e| e.to_string())?
-        .take(16385)
+        .take(262145)
         .read_to_end(&mut raw)
         .map_err(|e| e.to_string())?;
     serde_json::from_slice(&raw).map_err(|_| "invalid ready record".into())
@@ -163,6 +165,21 @@ impl Channel {
             self.validate(receipt, workspace).map_err(str::to_string)?;
             if verified_digest(&workspace.join(&receipt.task_path), workspace)? != request.digest {
                 return Err("task artifacts changed since verification".into());
+            }
+            let chain = crate::task_successor::chain_snapshot(
+                workspace,
+                &workspace.join(&receipt.task_path).to_string_lossy(),
+            )?;
+            if request
+                .chain_snapshot
+                .as_ref()
+                .is_some_and(|snapshot| snapshot != &chain)
+                || (chain.len() > 1 && request.chain_snapshot.is_none())
+            {
+                return Err("Declared chain changed or runtime lacks snapshot support; renew the authorized planner handoff".into());
+            }
+            if chain.len() > 1 {
+                crate::task_successor::approve_chain(workspace, &chain)?;
             }
             Ok(())
         })();
