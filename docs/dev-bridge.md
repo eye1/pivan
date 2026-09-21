@@ -62,6 +62,71 @@ Feature worktrees get isolated Vite/bridge ports and a unique dev app id. Use th
 
 Use `wait-health` immediately after launch. It waits for `/health` and for the frontend bridge handler to complete a safe `get-state`; this avoids the startup window where Rust is listening but the UI has not subscribed yet.
 
+### Disposable development smoke (recommended for task fixtures)
+
+Port/app labels alone do **not** isolate HOME or override persisted workspace selection.
+Use the explicit disposable launcher when smoke must never select the operator workspace:
+
+```bash
+# Prepare dependencies in the source worktree first; no host tool installation is automatic.
+scripts/prepare_dev_checkout.sh
+SCRATCH=$(pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create)
+# Create your compatible disposable fixture at "$SCRATCH/fixture" first.
+# Required markers: README.md, AGENTS.md, epics/, .agents/skills/.
+env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
+  --scratch "$SCRATCH" --workspace "$SCRATCH/fixture" --instance t0123smoke \
+  --port 15123 --hmr-port 15124 --bridge-port 18123 --timeout 180
+
+# start returns zero only after both bridge layers and matching workspace/app identity.
+PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh get-about-info
+PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh capture-self \
+  "$SCRATCH/t0123smoke/tmp/screenshots/fixture.png"
+
+# Stop through the live supervisor; never pkill by app/config name.
+env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
+  --run-dir "$SCRATCH/t0123smoke"
+```
+
+The fixture must resolve strictly inside the declared existing scratch root. It must
+contain no symlinks; a symlink alias **to** a scratch/fixture root is canonicalized.
+The alphanumeric instance name selects a **fresh** scratch child, separate from the
+fixture. Reusing a run directory or any of the three occupied/duplicate ports fails
+rather than killing occupants or silently selecting another port. Use different
+instance names, fixtures and ports for independent runs.
+
+The launcher creates a fresh HOME, persisted `workspace.json`, config, temp files,
+state logs, repository/worktree roots and a `receipt.json` under that instance.
+No operator settings, Pi sessions or credentials are copied. Child environment is
+allowlisted: executable PATH, locale and selected Apple SDK settings are retained;
+Cargo/Rustup roots are resolved before HOME changes, and a python3-only adapter
+retains the interpreter selected by `python_runtime.sh`. Checkout build/dependency
+caches and those explicit toolchain roots remain shared prerequisites. Missing tools
+fail with diagnostics; prepare dependencies first. This is routing/state isolation,
+**not a security sandbox** for arbitrary fixture code, toolchain config or executables.
+Never supply live task content for execution or interact with the operator app.
+
+Inherited shell hooks, stale `TAURI_CONFIG`, task/epic/source/GUI routing and provider
+credentials are not forwarded. The `env -u` entry prevents BASH_ENV/ENV hooks before
+the wrapper starts; no launcher can undo a hook already run by the calling shell.
+Ordinary `launch-dev.sh` defaults, bundled-Pi preparation and production selection
+are unchanged. A failed bundled-Pi preparation retains its exit code and launch log.
+
+`receipt.json` distinguishes `starting`, `ready`, `stopped` and `failed`, recording
+absolute workspace/HOME/log paths, instance, ports and supervisor/launch/app PIDs.
+Readiness reuses `wait-health`, then checks `get-about-info.result.about` for the
+exact workspace, development mode, instance/ports and an app PID in the supervisor's
+owned process group. Logs (`launch.log`, `readiness.log`, `supervisor.log`) and
+`about.json` remain in the run directory on failure. A bounded timeout is not success.
+
+`stop` requests shutdown via a run-owned file. Only the live supervisor signals its
+own process group (including Vite); stored PIDs never authorize process kills. It
+retains evidence and reports incomplete cleanup/remaining PIDs rather than using a
+broad kill or force-deleting directories. If the supervisor is externally killed,
+inspect the receipt and process ownership manually; a stale receipt is not safe
+kill authority. Do not start Pi/provider workers in this launch-isolation smoke.
+DOM capture proves the targeted fixture UI, not native keyboard/Accessibility/TCC
+certification. Inspect captured PNGs and promote them with `pr_smoke_assets.sh`.
+
 ### Production build
 
 Normal production exposes capture-only screenshot support by default. For rebuild/restart tasks, install to the stable app path and launch the installed binary directly so bridge environment is inherited:
