@@ -24,6 +24,8 @@ paths and runtime references. CLI examples in diagnostics and conflict previews
 are intentional operator guidance, not app execution. Test fixtures are not
 production callers. Native Git/file operations remain native.
 
+`task_retention_ops` additionally owns `retention.sweep` (`task-local-resource-deletion` effects), with `retention.inspect` as a read-only domain operation. They resolve candidates only from the selected workspace, never frontend-supplied deletion paths. See [terminal-task retention](task-scratch.md#automatic-terminal-task-retention) for eligibility, admission, ownership and evidence-expiry rules. Scheduling is independent of Pi and Remote CI.
+
 ## Wire contract v1
 
 One request on stdin and one response on stdout. Request fields are `version: 1`,
@@ -52,6 +54,8 @@ originating native channel still owns consent, immutable publication identity,
 digest comparison, claims and launch-time revalidation. Verification remains
 task-scoped, not a new workspace-wide readiness gate.
 
+`retention.sweep` requires `parentPid`, a string generated from the native process ID, which must match a bounded live ancestor chain (Python launchers may intervene). Native retention uses `app --parent-stream`: one newline-terminated JSON request, with stdin kept open as a parent-lifetime capability. EOF requests cancellation and parent loss stops subsequent destructive operations; no guessed launcher/Python PID is signalled. Older runtimes reject the unsupported transport rather than receiving a fallback mutation. `retention.inspect` has an empty payload and neither persists grace nor deletes resources. Both return bounded counts/items; age eligibility is not advance deletion permission.
+
 Other payloads are empty except `summaries.regenerate` (`epic`, `task`) and
 `remote-ci.execute-delegation` (`taskPath`, `requestId`, `expectedHead`). The
 latter is a reference, not permission: current persisted identity, autonomy,
@@ -70,7 +74,7 @@ The native boundary owns bounded subprocess lifetime and bounded diagnostics.
 Workspace and task readiness use 10 seconds; local Check/summary regeneration/cleanup use 120
 seconds; remote sweeps/delegation use 180 seconds. A timeout terminates the owned
 process group and reports an unknown effect for mutations, never success.
-Scheduling remains serial and rate-conscious. Stop/workspace replacement must
+Retention sweeps have a 1,800-second outer safety deadline, with shorter per-probe/Git deadlines. Ordinary retention cancellation closes the parent's request stream without signalling processes: already-started work finishes/reports, and EOF is checked before each subsequent mutation. Hard timeout still reports uncertain partial effects requiring reconciliation. Scheduling remains serial and rate-conscious. Stop/workspace replacement must
 suppress stale publication. Local and remote snapshot events carry workspace
 identity and their frontend listeners reject foreign/cancelled results; no
 global worker or Pi polling loop is introduced.

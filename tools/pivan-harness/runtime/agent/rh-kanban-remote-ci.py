@@ -1046,21 +1046,43 @@ def operation_lock(path: Path):
     # a live lock inode; all peers use the canonical workspace/task scratch path.
     path = path.resolve()
     epic_id, _, task_id, _ = task_identity(path)
-    scratch = path.parents[3] / "tmp" / epic_id / task_id
-    scratch.mkdir(parents=True, exist_ok=True)
-    with (scratch / "remote-ci-operation.lock").open("a+") as handle:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise RuntimeError("remote CI operation already in progress; retry observation before mutation") from exc
-        try:
-            yield
-        finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from task_resource_fence import admission
+    from task_scratch import no_symlink_components
+    root = path.parents[3]
+    with admission(root):
+        scratch = root / "tmp" / epic_id / task_id
+        no_symlink_components(scratch, root)
+        scratch.mkdir(parents=True, exist_ok=True)
+        no_symlink_components(scratch, root)
+        with (scratch / "remote-ci-operation.lock").open("a+") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise RuntimeError("remote CI operation already in progress; retry observation before mutation") from exc
+            try:
+                yield
+            finally:
+                fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def observe_kanban(path: Path, *, allow_merge: bool = True, request_id: str | None = None,
                    expected_head: str | None = None) -> dict[str, Any]:
+    # Idle observation is read-only: do not allocate scratch or a lock inode.
+    # Validation still runs for empty/history-only records, and explicit stale
+    # delegations must retain their refusal rather than taking this shortcut.
+    original = path.read_text()
+    try:
+        metadata = json.loads(original)
+    except json.JSONDecodeError as exc:
+        return malformed_kanban_result(path, exc)
+    load_validator().validate(metadata, profile="active")
+    remote_ci = metadata.get("remoteCi") or {}
+    if request_id is None and not remote_ci.get("activeRequests"):
+        return {"path": str(path), "changed": False, "active": 0, "resolved": 0,
+                "failed": 0, "unavailable": 0, "mergePending": 0}
+    # The preflight is not mutation authority. Real work reloads and validates
+    # authoritative metadata after acquiring the existing operation lock.
     with operation_lock(path):
         return _observe_kanban(path, allow_merge=allow_merge, request_id=request_id, expected_head=expected_head)
 

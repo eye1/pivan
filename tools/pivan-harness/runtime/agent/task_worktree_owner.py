@@ -1,0 +1,94 @@
+"""Retention ownership receipts bound to Git's registered worktree identity.
+
+Only newly created worktrees may acquire a receipt. Legacy/unowned worktrees are
+preserved; an alias or a branch-name match alone cannot establish exclusive owner.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+
+from task_scratch import path_identity, task_workspace
+
+
+NAME = "pivan-task-owner-v1.json"
+
+
+def git(path, *args):
+    result = subprocess.run(["git", "-C", str(path), *args], text=True, capture_output=True,
+                            check=False, timeout=30)
+    if result.returncode:
+        raise ValueError("Git ownership probe failed: " + result.stderr.strip()[:500])
+    return result.stdout.strip()
+
+
+def registration(worktree):
+    worktree = Path(worktree)
+    if worktree.is_symlink() or not (worktree / ".git").is_file() or (worktree / ".git").is_symlink():
+        raise ValueError("not a physical linked worktree")
+    admin = Path(git(worktree, "rev-parse", "--absolute-git-dir"))
+    common = Path(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    if admin.parent != common / "worktrees" or admin.is_symlink():
+        raise ValueError("worktree is not in the repository registration directory")
+    registered = Path((admin / "gitdir").read_text().strip())
+    if registered != worktree / ".git":
+        raise ValueError("Git worktree registration identity conflict")
+    return admin
+
+
+def owner(worktree):
+    admin = registration(worktree)
+    path = admin / NAME
+    if path.is_symlink():
+        raise ValueError("redirected worktree ownership receipt")
+    data = json.loads(path.read_text())
+    if not isinstance(data, dict) or data.get("schemaVersion") != 1:
+        raise ValueError("malformed worktree ownership receipt")
+    if data.get("identity") != path_identity(worktree) or data.get("registration") != path_identity(admin):
+        raise ValueError("worktree ownership identity changed")
+    return data
+
+
+def bind(worktree, workspace, task, *, created):
+    worktree, workspace = Path(worktree), Path(workspace)
+    task = Path(task) if task else None
+    if task is not None:
+        task_workspace(task, workspace)
+    admin = registration(worktree)
+    path = admin / NAME
+    data = {"schemaVersion": 1, "workspace": str(workspace),
+            "task": str(task.relative_to(workspace)) if task else None,
+            "workspaceIdentity": path_identity(workspace),
+            "taskIdentity": path_identity(task) if task else None,
+            "exclusive": bool(created and task), "identity": path_identity(worktree),
+            "registration": path_identity(admin)}
+    # A reuser encountering an unowned worktree writes a nonexclusive receipt.
+    # O_EXCL arbitrates with a concurrent creator: ownership can never be upgraded
+    # after another caller was admitted. An incomplete receipt fails closed.
+    try:
+        with path.open("x") as handle:
+            json.dump(data, handle, sort_keys=True)
+            handle.write("\n")
+    except FileExistsError:
+        existing = owner(worktree)
+        if existing.get("exclusive") and any(existing.get(key) != data[key] for key in ("workspace", "task", "workspaceIdentity", "taskIdentity")):
+            raise ValueError("worktree already belongs to another workspace/task; reuse refused")
+
+
+def claim_new(worktree, task, *, created):
+    bind(worktree, task_workspace(task), task, created=created)
+
+
+if __name__ == "__main__":
+    import sys
+    worktree, workspace, task_input, created = sys.argv[1:]
+    workspace = Path(workspace).resolve()
+    task = None
+    if task_input:
+        candidate = Path(task_input)
+        matches = [candidate] if candidate.is_absolute() else list((workspace / "epics").glob("*/" + task_input))
+        if len(matches) == 1 and (matches[0] / "checklist.md").is_file():
+            task = matches[0]
+    bind(worktree, workspace, task, created=created == "yes")

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Create or verify a Pivan task-scoped source worktree from the harness root.
 set -eu
+original_args=("$@")
 
 TASK_INPUT=""
 BRANCH=""
@@ -358,6 +359,14 @@ if [ -z "$HARNESS_ROOT" ]; then
     fail "harness root could not be inferred; pass --harness-root /path/to/workspace or set PIVAN_WORKSPACE_ROOT"
   fi
 fi
+# Direct compatibility-wrapper calls participate too, not only CLI dispatch.
+# The inherited descriptor is checked against the stable inode, not a bool flag.
+if [ "$DRY_RUN" -eq 0 ] && [ "$CHECK_ONLY" -eq 0 ]; then
+  if ! python3 "$SCRIPT_DIR/task_resource_fence.py" check "$HARNESS_ROOT"; then
+    exec python3 "$SCRIPT_DIR/task_resource_fence.py" run "$HARNESS_ROOT" /bin/bash "$0" "${original_args[@]}"
+  fi
+fi
+
 if [ -z "$REPO_NAME" ] && [ -n "$PRIMARY_REPO" ]; then
   REPO_NAME=$(basename "$PRIMARY_REPO")
 fi
@@ -499,6 +508,7 @@ if [ "$CHECK_ONLY" -eq 0 ] && [ "$WORKTREE_ROOT_EXPLICIT" -eq 0 ]; then
   ensure_spotlight_marker "$WORKTREE_ROOT"
 fi
 
+worktree_created=no
 if [ -e "$WORKTREE_PATH" ]; then
   [ -d "$WORKTREE_PATH" ] || fail "worktree path exists but is not a directory: $WORKTREE_PATH"
   if ! git -C "$WORKTREE_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -520,6 +530,12 @@ else
     info "Creating task worktree from $BASE_REF ($base_sha)"
     git -C "$PRIMARY_REPO" worktree add -b "$BRANCH" "$WORKTREE_PATH" "$BASE_REF"
   fi
+  worktree_created=yes
+fi
+
+if [ "$CHECK_ONLY" -eq 0 ]; then
+  owner_task=${TASK_INPUT:-${PIVAN_TASK_PATH:-}}
+  python3 "$SCRIPT_DIR/task_worktree_owner.py" "$WORKTREE_PATH" "$HARNESS_ROOT" "$owner_task" "$worktree_created"
 fi
 
 head_sha=$(git -C "$WORKTREE_PATH" rev-parse --short HEAD)
@@ -531,6 +547,7 @@ Pivan task worktree ready.
   Branch:        $BRANCH
   Base:          $BASE_REF ($base_sha)
   Worktree:      $WORKTREE_PATH
+  Created:       $worktree_created
   HEAD:          $head_sha
   Status:        $status_line
   Primary repo:  $PRIMARY_REPO (branch: $primary_branch, $([ -z "$primary_status" ] && printf clean || printf 'explained dirt accepted'))

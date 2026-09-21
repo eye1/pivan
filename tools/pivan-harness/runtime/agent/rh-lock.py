@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
+from pathlib import Path
 
 
 def main() -> int:
@@ -111,6 +112,20 @@ def _get_owner() -> str:
 
 
 def _write_lock(lock_path: str, owner: str, started: str) -> None:
+    """Record canonical admission before the atomic execution-lock write."""
+    path = Path(lock_path).absolute()
+    if len(path.parents) >= 4 and path.parents[2].name == "epics":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from task_resource_fence import admission, invalidate
+        with admission(path.parents[3]):
+            if (path.parent / "checklist.md").is_file():
+                invalidate(path.parents[3], path.parent)
+            _atomic_write_lock(lock_path, owner, started)
+    else:
+        _atomic_write_lock(lock_path, owner, started)
+
+
+def _atomic_write_lock(lock_path: str, owner: str, started: str) -> None:
     """Atomically write lock file via temp + os.replace."""
     payload = {"owner": owner, "started": started}
     dir_name = os.path.dirname(lock_path)

@@ -19,6 +19,7 @@ pub(crate) enum Operation<'a> {
     ExecuteDelegation(&'a Value),
     Regenerate { epic: &'a str, task: &'a str },
     CleanupSafe,
+    RetentionSweep,
 }
 
 impl Operation<'_> {
@@ -37,6 +38,11 @@ impl Operation<'_> {
                 120,
             ),
             Self::CleanupSafe => ("processes.cleanup-safe", json!({}), 120),
+            Self::RetentionSweep => (
+                "retention.sweep",
+                json!({"parentPid": std::process::id().to_string()}),
+                1800,
+            ),
         };
         (name, payload, Duration::from_secs(seconds))
     }
@@ -114,7 +120,8 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         );
     }
     let expected_effects: &[&str] = match operation {
-        "workspace.validate" | "task.ready-verify" => &[],
+        "workspace.validate" | "task.ready-verify" | "retention.inspect" => &[],
+        "retention.sweep" => &["task-local-resource-deletion"],
         "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
         "remote-ci.observe" => &["local-ci-evidence"],
         "remote-ci.execute-delegation" => &["checked-pr-merge", "local-ci-evidence"],
@@ -198,6 +205,28 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                     })
         }
         "remote-ci.execute-delegation" => item(value),
+        "retention.inspect" | "retention.sweep" => {
+            value.get("schemaVersion").and_then(Value::as_u64) == Some(1)
+                && value.get("workspace").and_then(Value::as_str).is_some()
+                && value.get("applied").and_then(Value::as_bool).is_some()
+                && value
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .is_some_and(|items| items.len() <= 200)
+                && value.get("counts").is_some_and(|counts| {
+                    [
+                        "deleted",
+                        "skipped",
+                        "failed",
+                        "cancelled",
+                        "eligible",
+                        "retained",
+                        "nonterminal",
+                    ]
+                    .iter()
+                    .all(|key| counts.get(key).and_then(Value::as_u64).is_some())
+                })
+        }
         "processes.cleanup-safe" => {
             value.get("errors").and_then(Value::as_array).is_some()
                 && value.get("groups").and_then(Value::as_array).is_some()
@@ -246,6 +275,7 @@ fn call_with_deadline(
     })?;
     let (name, payload, timeout) = operation.contract();
     let timeout = budget.unwrap_or(timeout);
+    let graceful_cancellation = name == "retention.sweep";
     let id = format!(
         "app-{}-{}",
         std::process::id(),
@@ -256,13 +286,19 @@ fn call_with_deadline(
     if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
         return Err("App operation cancelled before execution".to_string());
     }
-    let input = serde_json::to_vec(&request).map_err(|err| err.to_string())?;
+    let mut input = serde_json::to_vec(&request).map_err(|err| err.to_string())?;
+    if graceful_cancellation {
+        input.push(b'\n');
+    }
     if input.len() > 8192 {
         return Err("App request exceeds native identity budget".to_string());
     }
     let mut command = Command::new(path);
+    command.arg("app");
+    if graceful_cancellation {
+        command.arg("--parent-stream");
+    }
     command
-        .arg("app")
         .current_dir(workspace)
         .env("PATH", crate::exec_env::startup_safe_augmented_path())
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -293,12 +329,20 @@ fn call_with_deadline(
     let (output_tx, output_rx) = std::sync::mpsc::channel();
     let error_tx = output_tx.clone();
     let input_tx = output_tx.clone();
+    // The writer endpoint is the parent's lifetime capability. Closing it
+    // requests cancellation through EOF, even with intervening launchers.
+    let (parent_tx, parent_rx) = std::sync::mpsc::channel();
+    let mut parent_stream = Some(parent_rx);
     thread::spawn(move || {
         let written = stdin
             .write_all(&input)
             .map(|()| Vec::new())
             .map_err(|err| format!("App input write failed: {err}"));
-        drop(stdin);
+        if graceful_cancellation {
+            let _ = parent_tx.send(stdin);
+        } else {
+            drop(stdin);
+        }
         let _ = input_tx.send((0, written));
     });
     thread::spawn(move || {
@@ -309,10 +353,16 @@ fn call_with_deadline(
     });
     let started = Instant::now();
     let mut interrupted = None;
+    let mut cancellation_sent = false;
     let status = loop {
-        if started.elapsed() >= timeout
-            || cancelled.is_some_and(|flag| flag.load(Ordering::Acquire))
-        {
+        let cancel_requested = cancelled.is_some_and(|flag| flag.load(Ordering::Acquire));
+        if graceful_cancellation && cancel_requested && !cancellation_sent {
+            // Never signal a guessed Python PID: launchers may remain its parent.
+            // EOF lets an in-flight operation finish, then refuses new mutations.
+            parent_stream.take();
+            cancellation_sent = true;
+        }
+        if started.elapsed() >= timeout || (cancel_requested && !graceful_cancellation) {
             interrupted = Some(if started.elapsed() >= timeout {
                 "timed out"
             } else {
@@ -340,7 +390,8 @@ fn call_with_deadline(
     let mut output_error = None;
     while received < 3 && interrupted.is_none() {
         if started.elapsed() >= timeout
-            || cancelled.is_some_and(|flag| flag.load(Ordering::Acquire))
+            || (!graceful_cancellation
+                && cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)))
         {
             interrupted = Some(if started.elapsed() >= timeout {
                 "timed out"
@@ -380,9 +431,11 @@ fn call_with_deadline(
         return Err(error);
     }
     let result = decode(&stdout, &id, name)?;
-    if !status.map_err(|err| err.to_string())?.success() {
+    let status = status.map_err(|err| err.to_string())?;
+    if !status.success() {
         return Err(format!(
-            "App operation process failed: {}",
+            "App operation process failed ({status}, pid {}): {}",
+            child.id(),
             String::from_utf8_lossy(&stderr)
                 .chars()
                 .take(4000)
@@ -499,6 +552,53 @@ mod tests {
                 .unwrap_err()
                 .contains("cancelled")
         );
+    }
+
+    #[test]
+    fn retention_cancellation_finishes_in_flight_child_and_returns_truthful_report() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join(".test-bin")).unwrap();
+        let fixture = root.path().join(".test-bin/pivan-harness");
+        std::fs::write(&fixture, r#"#!/usr/bin/env python3
+import json, os, pathlib, select, subprocess, sys
+request = json.loads(sys.stdin.readline())
+root = pathlib.Path(request['workspace'])
+(root / 'started').write_text(f'{os.getpid()} parent {os.getppid()}')
+subprocess.run([sys.executable, '-c', 'import time; time.sleep(0.2)'], check=True)
+(root / 'finished').write_text('finished')
+counts = dict.fromkeys(['deleted', 'skipped', 'failed', 'cancelled', 'eligible', 'retained', 'nonterminal'], 0)
+counts['cancelled'] = int(bool(select.select([sys.stdin], [], [], 0)[0]))
+result = {'schemaVersion': 1, 'workspace': str(root), 'applied': True, 'counts': counts, 'items': []}
+print(json.dumps({'version': 1, 'id': request['id'], 'operation': request['operation'], 'ok': True, 'result': result, 'effects': ['task-local-resource-deletion'], 'error': None}))
+"#).unwrap();
+        std::fs::set_permissions(&fixture, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let cancelled = std::sync::Arc::new(AtomicBool::new(false));
+        let signal = cancelled.clone();
+        let marker = root.path().join("started");
+        let trigger = thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !marker.exists() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(2));
+            }
+            assert!(marker.exists());
+            signal.store(true, Ordering::Release);
+        });
+        let result = call_with_deadline(
+            root.path(),
+            Operation::RetentionSweep,
+            Some(&cancelled),
+            Some(Duration::from_secs(3)),
+        )
+        .unwrap_or_else(|error| {
+            panic!(
+                "{error}; owner {}",
+                std::fs::read_to_string(root.path().join("started")).unwrap_or_default()
+            )
+        });
+        trigger.join().unwrap();
+        assert_eq!(result["counts"]["cancelled"], 1);
+        assert!(root.path().join("finished").exists());
     }
 
     #[test]

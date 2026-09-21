@@ -6,10 +6,11 @@ import io
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import nullcontext, redirect_stdout, redirect_stderr
 from dataclasses import asdict
 from pathlib import Path
 
@@ -25,8 +26,11 @@ OPERATIONS = {
     "remote-ci.execute-delegation": ["checked-pr-merge", "local-ci-evidence"],
     "summaries.regenerate": ["generated-summaries"],
     "processes.cleanup-safe": ["safe-stale-process-termination"],
+    "retention.inspect": [],
+    "retention.sweep": ["task-local-resource-deletion"],
 }
 PAYLOAD_KEYS = {
+    "retention.sweep": {"parentPid"},
     "task.ready-verify": {"taskPath"},
     "summaries.regenerate": {"epic", "task"},
     "remote-ci.execute-delegation": {"taskPath", "requestId", "expectedHead"},
@@ -52,6 +56,25 @@ def load_domain(relative: str):
     return module
 
 
+def parent_owns_request(pid: int) -> bool:
+    """Bounded ancestry proof tolerates Python launchers, not unrelated apps."""
+    cursor = os.getppid()
+    for _ in range(8):
+        if cursor == pid:
+            return True
+        if cursor <= 1:
+            return False
+        try:
+            result = subprocess.run(["ps", "-p", str(cursor), "-o", "ppid="],
+                                    capture_output=True, text=True, timeout=2, check=False)
+            if result.returncode or result.stderr.strip():
+                return False
+            cursor = int(result.stdout.strip())
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return False
+    return False
+
+
 def validate_request(request: object) -> tuple[str, Path | None, dict]:
     if not isinstance(request, dict) or set(request) != {"version", "id", "operation", "workspace", "payload"}:
         raise ContractError("invalid-request", "Expected only version, id, operation, workspace, payload")
@@ -67,6 +90,9 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         raise ContractError("invalid-request", "Unexpected or missing operation payload fields")
     if any(not isinstance(value, str) or not value or len(value) > 4096 for value in payload.values()):
         raise ContractError("invalid-request", "Operation identity fields must be bounded nonempty strings")
+    if operation == "retention.sweep" and (not payload["parentPid"].isdigit()
+            or int(payload["parentPid"]) <= 1 or not parent_owns_request(int(payload["parentPid"]))):
+        raise ContractError("invalid-request", "Retention parent process identity changed; no automatic work after app exit")
     if operation == "capabilities":
         return operation, None, payload
     raw = request["workspace"]
@@ -105,7 +131,16 @@ def validation_pipeline(workspace: Path, repair: bool) -> dict:
         return {"exitCode": completed.returncode, "stdout": tail(out), "stderr": tail(err)}
 
 
-def execute(operation: str, workspace: Path, payload: dict) -> dict:
+def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) -> dict:
+    if operation.startswith("retention."):
+        domain = load_domain("agent/task_retention.py")
+        previous = signal.signal(signal.SIGTERM, domain.cancel)
+        try:
+            return domain.sweep(workspace, apply=operation == "retention.sweep",
+                                app_pid=int(payload["parentPid"]) if operation == "retention.sweep" else None,
+                                parent_stream=parent_stream)
+        finally:
+            signal.signal(signal.SIGTERM, previous)
     if operation == "task.ready-verify":
         return {"digest": load_domain("agent/rh-task-ready.py").verify(Path(payload["taskPath"]), workspace)}
     if operation.startswith("workspace."):
@@ -132,7 +167,7 @@ def execute(operation: str, workspace: Path, payload: dict) -> dict:
     return {"errors": errors, "groups": [asdict(group) for group in groups], "apply": asdict(applied)}
 
 
-def respond(request: object, version: str) -> dict:
+def respond(request: object, version: str, parent_stream=None) -> dict:
     envelope = {"version": VERSION, "id": request.get("id") if isinstance(request, dict) else None,
                 "operation": request.get("operation") if isinstance(request, dict) else None,
                 "ok": False, "result": None, "effects": [], "error": None}
@@ -158,7 +193,13 @@ def respond(request: object, version: str) -> dict:
                         from task_ids import validate_workspace_ids
                         validate_workspace_ids(workspace)
                     envelope["effects"] = OPERATIONS[operation]
-                    result = execute(operation, workspace, payload)
+                    sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
+                    from task_resource_fence import admission
+                    # Directory-inode admission does not allocate files for probes.
+                    lease = admission(workspace) if operation != "retention.sweep" else nullcontext()
+                    with lease:
+                        result = (execute(operation, workspace, payload, parent_stream=parent_stream)
+                                  if parent_stream is not None else execute(operation, workspace, payload))
             finally:
                 os.environ.clear()
                 os.environ.update(previous_env)
@@ -175,13 +216,16 @@ def respond(request: object, version: str) -> dict:
 def main(args: list[str], version: str) -> int:
     request = None
     try:
-        if args:
-            raise ValueError("app accepts only one JSON request on stdin")
-        raw = sys.stdin.read(LIMIT + 1)
+        streaming = args == ["--parent-stream"]
+        if args and not streaming:
+            raise ValueError("app accepts one JSON request; only retention supports --parent-stream")
+        raw = sys.stdin.readline(LIMIT + 1) if streaming else sys.stdin.read(LIMIT + 1)
         if len(raw) > LIMIT:
             raise ValueError("app request exceeds 1 MiB")
         request = json.loads(raw)
-        response = respond(request, version)
+        if streaming and (not isinstance(request, dict) or request.get("operation") != "retention.sweep"):
+            raise ValueError("parent stream is reserved for retention.sweep")
+        response = respond(request, version, parent_stream=sys.stdin.fileno() if streaming else None)
     except (ValueError, OSError) as exc:
         response = {"version": VERSION, "id": None, "operation": None, "ok": False,
                     "result": None, "effects": [], "error": {"category": "invalid-request", "message": str(exc), "nextAction": "Send a v1 app request"}}
