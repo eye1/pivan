@@ -389,10 +389,16 @@ cp scripts/pivan_prereq_setup.sh "$INSTALL_DIR/pivan_prereq_setup.sh"
 cp scripts/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"
 chmod 0644 "$INSTALL_DIR/pivan-python-requirements.txt"
 chmod 0755 "$INSTALL_DIR/pivan_prereq_setup.sh"
-if [ ! -f "$HARNESS_SOURCE/cli.py" ] || [ ! -f "$HARNESS_SOURCE/app_interface.py" ] || [ ! -f "$HARNESS_SOURCE/runtime_context.py" ] || [ ! -d "$HARNESS_SOURCE/runtime" ]; then
+if [ ! -f "$HARNESS_SOURCE/cli.py" ] || [ ! -f "$HARNESS_SOURCE/app_interface.py" ] || [ ! -f "$HARNESS_SOURCE/runtime_context.py" ] || [ ! -f "$HARNESS_SOURCE/reference_docs.py" ] || [ ! -d "$HARNESS_SOURCE/runtime" ]; then
   echo "❌ Pivan harness package is incomplete: $HARNESS_SOURCE" >&2
   exit 1
 fi
+for reference in checklist-schema.md kanban-json-schema.md kanban.schema.json workspace-hygiene.md; do
+  if [ ! -s "$HARNESS_SOURCE/references/$reference" ]; then
+    echo "❌ Pivan harness reference payload is incomplete: $reference" >&2
+    exit 1
+  fi
+done
 if command -v ditto >/dev/null 2>&1; then
   ditto --norsrc "$HARNESS_SOURCE" "$HARNESS_PAYLOAD_DIR"
 else

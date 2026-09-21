@@ -12,13 +12,13 @@ Audit task worktrees and localhost dev-processes, then report safe cleanup optio
 
 ## Source of truth
 
-Read `docs/workspace-hygiene.md` first. It owns the detailed cleanup policy, bucket meanings, and safety rules for both hygiene scripts. This command is only the operator-facing entry point.
+Run `pivan-harness docs path workspace-hygiene.md` and read the returned absolute path first (or use `pivan-harness docs show workspace-hygiene.md`). It owns the detailed cleanup policy, bucket meanings, and safety rules for both hygiene scripts. This command is only the operator-facing entry point.
 
 ## Workflow
 
 ### Step 1 — Read the hygiene policy
 
-Review `docs/workspace-hygiene.md`, especially:
+Review the packaged `workspace-hygiene.md` reference, especially:
 - use `git worktree remove`-based cleanup, not `rm -rf`, for registered worktrees;
 - never use broad `pkill -f node`, `pkill -f npm`, or repo-name process-kill patterns;
 - treat review/unknown buckets as manual-inspection items, not automatic cleanup.

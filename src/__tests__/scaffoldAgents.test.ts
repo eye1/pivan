@@ -17,7 +17,6 @@ const bashCliSkill = readFileSync(
   resolve(scaffoldRoot, ".agents/skills/bash-cli/SKILL.md"),
   "utf8",
 );
-const checklistSchemaReference = "../../../docs/checklist-schema.md";
 const epicSkill = readFileSync(resolve(scaffoldRoot, ".agents/skills/rh-epic/SKILL.md"), "utf8");
 const kanbanPrompt = readFileSync(
   resolve(scaffoldRoot, ".agents/prompts/kanban-dispatcher.md"),
@@ -41,11 +40,12 @@ describe("workspace scaffold AGENTS.md skill read guidance", () => {
     expect(scaffoldAgents).toContain("`.agents/skills/rh-task/task-state.md`");
   });
 
-  it("links checklist schema from the installed skill directory to the workspace root", () => {
-    expect(taskSkill).toContain("[`docs/checklist-schema.md`](../../../docs/checklist-schema.md)");
-    expect(resolve(".agents/skills/rh-task", checklistSchemaReference)).toBe(
-      resolve("docs/checklist-schema.md"),
-    );
+  it("resolves canonical references through the installed harness, not workspace copies", () => {
+    expect(taskSkill).toContain("pivan-harness docs path checklist-schema.md");
+    expect(taskSkill).not.toContain("../../../docs/checklist-schema.md");
+    const hygiene = readFileSync(resolve(scaffoldRoot, ".agents/commands/rh-hygiene.md"), "utf8");
+    expect(hygiene).toContain("pivan-harness docs path workspace-hygiene.md");
+    expect(scaffoldOwnership.files.some((file) => file.path.startsWith("docs/"))).toBe(false);
   });
 
   it("keeps helper reads scoped instead of loading every skill", () => {

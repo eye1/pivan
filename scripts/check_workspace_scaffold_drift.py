@@ -16,8 +16,6 @@ from pathlib import Path, PurePosixPath
 INSPECTED_EXTRA_PREFIXES = (
     ".agents",
     ".githooks",
-    "docs/kanban.schema.json",
-    "docs/kanban-json-schema.md",
 )
 INTENTIONAL_TEMPLATE_VARIANCE = (
     "README.md",

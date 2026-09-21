@@ -43,6 +43,8 @@ For dev launch, bridge control, screenshots, and targeted cleanup, use the [work
 
 ## Read on demand
 
+Checklist, Kanban and hygiene contracts are [packaged offline references](docs/pivan-harness-cli.md#offline-reference-documents), discoverable with `pivan-harness docs list`.
+
 | Need                                                          | Guide                                                          |
 | ------------------------------------------------------------- | -------------------------------------------------------------- |
 | Install, prerequisites, contributor setup, migration cautions | [SETUP](SETUP.md)                                              |
