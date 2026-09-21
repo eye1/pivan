@@ -498,7 +498,20 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       expect(JSON.parse(content).scheduler).not.toHaveProperty("deadline");
     }
     const latestKanbanWrite = kanbanWrites[kanbanWrites.length - 1];
-    expect(JSON.parse(latestKanbanWrite?.[2] ?? "{}").hitlGates).toEqual({
+    const persisted = JSON.parse(latestKanbanWrite?.[2] ?? "{}");
+    expect(persisted.transitions).toContainEqual(
+      expect.objectContaining({
+        phase: "implementation",
+        toLane: "Coding",
+        at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
+      }),
+    );
+    const start = persisted.transitions.find(
+      (entry: { phase?: string }) => entry.phase === "implementation",
+    );
+    expect(Math.abs(Date.now() - Date.parse(start.at))).toBeLessThan(5000);
+    expect(persisted).not.toHaveProperty("implementationStartedAt");
+    expect(persisted.hitlGates).toEqual({
       qaManualSmoke: true,
       reviewPr: true,
       deployRelease: true,

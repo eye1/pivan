@@ -91,6 +91,7 @@ describe("kanban_session_transition.py", () => {
     expect(output).toContain("Implementation -> Implementation / Running (running)");
     expect(content.currentLane).toBe("Coding");
     expect(content.transitions.at(-1)).toMatchObject({
+      phase: "implementation",
       fromLane: "Coding",
       toLane: "Coding",
       reason: "Implementation is active.",
@@ -136,6 +137,7 @@ describe("kanban_session_transition.py", () => {
     ]);
     expect(content.transitions).toContainEqual({
       at: "2026-06-08T19:12:00Z",
+      phase: "qa",
       fromLane: "Coding",
       toLane: "QA",
       reason: "Implementation complete; validation started.",
