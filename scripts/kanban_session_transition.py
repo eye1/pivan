@@ -316,7 +316,8 @@ def mark_runner_merge_pending_requests(metadata: dict[str, Any]) -> None:
 
 def main() -> int:
     args = build_parser().parse_args()
-    kanban_path = resolve_kanban_path(args.path)
+    parse_transition(args)  # Reject malformed input before admission bookkeeping.
+    kanban_path = resolve_kanban_path(args.path).resolve()
     runtime = Path(__file__).resolve().parents[1] / "tools/pivan-harness/runtime/agent"
     sys.path.insert(0, str(runtime))
     from task_resource_fence import admission, invalidate

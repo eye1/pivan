@@ -157,7 +157,7 @@ describe("Pivan task helper scripts", () => {
 
     const appRoot = resolve(homeRoot, "Library/Application Support/com.pivan.app/worktrees");
     const repoRoot = resolve(appRoot, "pivan");
-    expect(result.status).toBe(0);
+    expect(result.status, result.stderr).toBe(0);
     expect(existsSync(resolve(appRoot, ".metadata_never_index"))).toBe(true);
     expect(existsSync(resolve(repoRoot, ".metadata_never_index"))).toBe(true);
     expect(result.stdout).toContain(`${repoRoot}/e0007-t0531-spotlight-safe-app-support-worktrees`);

@@ -33,7 +33,12 @@ def registration(worktree):
     if admin.parent != common / "worktrees" or admin.is_symlink():
         raise ValueError("worktree is not in the repository registration directory")
     registered = Path((admin / "gitdir").read_text().strip())
-    if registered != worktree / ".git":
+    # Git may record macOS /var while callers use /private/var. Compare the
+    # registered physical directory/file, not spelling; this reference is never
+    # a deletion target, and retention separately rejects candidate aliases.
+    if (registered.name != ".git" or registered.is_symlink()
+            or not registered.parent.samefile(worktree)
+            or not registered.samefile(worktree / ".git")):
         raise ValueError("Git worktree registration identity conflict")
     return admin
 

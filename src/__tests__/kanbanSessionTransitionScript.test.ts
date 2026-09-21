@@ -10,6 +10,16 @@ const scriptPath = resolve(
   "../../scripts/kanban_session_transition.py",
 );
 
+function fixtureTask(prefix: string) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  const task = join(root, "epics", "E9999-fixture", "T0999-fixture");
+  mkdirSync(task, { recursive: true });
+  writeFileSync(join(root, "AGENTS.md"), "# rules\n");
+  writeFileSync(join(root, "README.md"), "# workspace\n");
+  writeFileSync(join(task, "checklist.md"), "## Status: 🟡 In progress\n");
+  return task;
+}
+
 function writeFixtureKanban(dir: string) {
   const kanbanPath = join(dir, "kanban.json");
   writeFileSync(
@@ -71,7 +81,7 @@ function writeFixtureKanban(dir: string) {
 
 describe("kanban_session_transition.py", () => {
   it("accepts implementation as the preferred display phase alias while writing Coding", () => {
-    const dir = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-implementation-"));
+    const dir = fixtureTask("pivan-kanban-transition-implementation-");
     const kanbanPath = writeFixtureKanban(dir);
 
     const output = execFileSync("python3", [
@@ -99,7 +109,7 @@ describe("kanban_session_transition.py", () => {
   });
 
   it("updates parser-compatible one-session phase fields and transition history", () => {
-    const dir = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-"));
+    const dir = fixtureTask("pivan-kanban-transition-");
     const kanbanPath = writeFixtureKanban(dir);
 
     execFileSync("python3", [
@@ -179,7 +189,7 @@ describe("kanban_session_transition.py", () => {
   });
 
   it("rejects explicit transitions with missing lane/substate/run-state fields", () => {
-    const dir = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-invalid-"));
+    const dir = fixtureTask("pivan-kanban-transition-invalid-");
     writeFixtureKanban(dir);
 
     const result = spawnSync(
