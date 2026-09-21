@@ -33,7 +33,7 @@ export const reconcileTaskReady = createAsyncThunk<void, { rpcSessionId: string 
             startKanbanSchedulerDispatcher({
               task,
               guidedReady: { rpcSessionId, eventId: request.eventId },
-              hitlGates: {
+              hitlGates: task.kanban?.hitlGates ?? {
                 qaManualSmoke: prefs.defaultKanbanQaSmokeGate,
                 reviewPr: prefs.defaultKanbanReviewPrGate,
                 deployRelease: prefs.defaultKanbanDeployReleaseGate,

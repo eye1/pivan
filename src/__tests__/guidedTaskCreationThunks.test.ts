@@ -106,7 +106,7 @@ describe("startGuidedCreateTaskSession", () => {
     );
     store.dispatch(guidedCreateAutostartChosen(false));
     expect(configureTaskAutostart).toHaveBeenCalledTimes(1);
-    expect(payload.prompt).toContain("pivan-harness task-ready");
+    expect(payload.prompt).toContain("pivan-harness task-start");
     expect(payload.prompt).toContain("stop writing that ticket");
   });
 
@@ -136,7 +136,7 @@ describe("startGuidedCreateTaskSession", () => {
       cockpitSessionId: 42,
     });
     expect(payload.prompt).toContain("Task template: increase test coverage");
-    expect(payload.prompt).not.toContain("pivan-harness task-ready");
+    expect(payload.prompt).not.toContain("pivan-harness task-start");
     expect(configureTaskAutostart).not.toHaveBeenCalled();
     expect(payload.prompt).toContain("Existing epic E0007-repohub-gui");
 

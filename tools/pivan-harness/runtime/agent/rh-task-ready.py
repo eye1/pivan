@@ -120,7 +120,8 @@ def handoff(task):
             # task files after an earlier request could have launched implementation.
             subprocess.run([sys.executable, str(AGENT / "rh-sync-progress.py"), task.parent.name, task.name.split("-", 1)[0]], cwd=workspace, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, env={**os.environ, "PIVAN_WORKSPACE_ROOT": str(workspace)})
             digest = verify(task, workspace)
-            payload = {"schemaVersion": 1, "publicationId": event, "taskPath": relative, "digest": digest}
+            payload = {"schemaVersion": 1, "publicationId": event, "taskPath": relative, "digest": digest,
+                       "chainSnapshot": load("task-start").snapshot(task, workspace)}
             temporary = channel / f".ready-{os.getpid()}.tmp"
             with temporary.open("w") as stream:
                 json.dump(payload, stream)

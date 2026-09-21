@@ -628,8 +628,10 @@ def finalize(
         return result
 
     remove_lock(ctx, result)
-    if os.environ.get("PIVAN_TASK_SUCCESSOR_CHANNEL"):
-        spec = importlib.util.spec_from_file_location("task_successor", Path(__file__).with_name("rh-task-successor.py"))
+    for variable, helper in (("PIVAN_TASK_SUCCESSOR_CHANNEL", "task-successor"), ("PIVAN_TASK_START_CHANNEL", "task-start")):
+        if not os.environ.get(variable):
+            continue
+        spec = importlib.util.spec_from_file_location(helper.replace("-", "_"), Path(__file__).with_name(f"rh-{helper}.py"))
         successor = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(successor)
         try:

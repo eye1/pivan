@@ -1,0 +1,17 @@
+{
+  "valid": ["epics/E0005-test/T0001-first", "epics/E9999-other-epic/T9999-last-task"],
+  "invalid": [
+    null,
+    "",
+    false,
+    {},
+    "/ws/epics/E0005-test/T0001-first",
+    "epics/E0005-test/T0000-invalid",
+    "epics/E0005-test/T001-old",
+    "epics/E0005-test/../T0001-first",
+    "epics/E0005-test/T0001-first/",
+    "epics/E0005-test/T0001-first\n",
+    "epics/E0005-Test/T0001-first",
+    "epics/E0005-test/T0001-two--hyphens"
+  ]
+}

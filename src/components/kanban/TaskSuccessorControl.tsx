@@ -99,7 +99,7 @@ function SuccessorControl({ taskPath, statusText }: Props) {
       if (!mounted.current) return;
       setNotice(
         result.status === "authorized"
-          ? "Authorized for the next fresh Start. The worker must register before finalizing; all successor gates remain."
+          ? "Authorized link. Continuation is automatic after verified completion; all successor gates remain."
           : "Pending automatic continuation revoked. Existing workers are not stopped.",
       );
       setRefresh((value) => value + 1);

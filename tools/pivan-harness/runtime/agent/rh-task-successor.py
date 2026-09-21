@@ -11,10 +11,10 @@ import tempfile
 FIELDS = {"schemaVersion", "workspaceRoot", "predecessor", "successor", "revision", "requestId", "predecessorIdentity", "successorIdentity", "runId", "rpcSessionId", "sessionPath"}
 
 
-def read_record(path):
+def read_record(path, *, limit=16384):
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW)) as stream:
         metadata = os.fstat(stream.fileno())
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 16384:
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > limit:
             raise ValueError("invalid successor record type/size")
         return json.load(stream)
 
@@ -34,7 +34,7 @@ def channel_context():
     return channel, context
 
 
-def publish(path, context):
+def publish(path, context, *, limit=16384):
     """Immutable atomic publication; replay cannot overwrite a different run."""
     fd, temporary = tempfile.mkstemp(prefix=".successor-", dir=path.parent)
     try:
@@ -45,7 +45,7 @@ def publish(path, context):
         try:
             os.link(temporary, path)
         except FileExistsError:
-            if read_record(path) != context:
+            if read_record(path, limit=limit) != context:
                 raise ValueError("successor record conflicts; inspect retained outcome before recovery")
         directory = os.open(path.parent, os.O_RDONLY)
         try:

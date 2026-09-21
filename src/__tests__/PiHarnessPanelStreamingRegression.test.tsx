@@ -325,6 +325,8 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     expect(piRpcSendInput).toHaveBeenCalledWith(
       "s1",
       "Questionnaire answers: stream integrity confirmed",
+      undefined,
+      true,
     );
   });
 });

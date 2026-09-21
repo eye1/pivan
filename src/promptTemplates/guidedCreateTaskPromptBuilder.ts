@@ -207,7 +207,8 @@ function autostartHandoffPrompt(intake: GuidedCreateTaskIntake): string {
   if (!intake.autostartImplementation) return "";
   return `\n\nAutostart implementation — captured operator opt-in for this creation session:
 - For EACH eligible ticket published by this session, finish all creator-owned writes, applicable tech spec, explicit finalized creation state, checklist verification, plan/checklist lint, navigation checks, progress sync and final creation sweep BEFORE handoff.
-- Then call: pivan-harness task-ready "<absolute-created-task-path>". This separate verified helper/native handoff is not stub publication. Never republish a ticket to request launch.
+- Then call: pivan-harness task-start "<absolute-created-task-path>". This separate verified helper/native handoff is not stub publication. Never republish a ticket to request launch.
+- To prepare a linear chain, set each optional kanban.json successor to its full workspace-relative epics/E000N-slug/TNNNN-slug path; omit successor at chain end. Declarations alone grant no authority. This opted-in initial start approves the unchanged declared snapshot once; successors wait for authoritative finalization and settlement, with no manual registration steps.
 - The app uses normal Kanban Start in a separate background session with saved HITL gates and app-default model/thinking. Do not implement in this clarification session or weaken task/epic gates.
 - Once requested, stop writing that ticket, including later sweeps: an implementation worker may already own it. Complete any other tickets independently, then summarize without rewriting handed-off task state.
 - Report the helper's actual per-ticket disposition. Submitted/claimed/unknown is NOT started; never blindly retry an uncertain launch. Preserve created tickets on skipped/rejected/failed/unavailable outcomes and point to normal Kanban Start or Resume after inspecting recorded scheduler/session evidence.

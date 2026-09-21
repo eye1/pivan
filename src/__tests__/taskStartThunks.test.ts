@@ -1,0 +1,93 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { createTestStore } from "./factories/store";
+import {
+  makeWorkspaceSummary,
+  makeEpicSummary,
+  makeTaskSummary,
+  makeKanbanMetadata,
+} from "./factories";
+import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { reconcileTaskStarts } from "../store/thunks/taskStartThunks";
+import { pendingTaskStarts, taskStartOperation } from "../services/taskStart";
+import { startKanbanSchedulerDispatcher } from "../store/thunks/kanbanThunks";
+vi.mock("../services/taskStart", () => ({
+  pendingTaskStarts: vi.fn(),
+  taskStartOperation: vi.fn(),
+}));
+const { launch } = vi.hoisted(() => ({ launch: vi.fn<() => Promise<void>>() }));
+vi.mock("../store/thunks/kanbanThunks", () => ({
+  startKanbanSchedulerDispatcher: vi.fn(
+    () => () => Object.assign(Promise.resolve(), { unwrap: launch }),
+  ),
+}));
+const gates = { qaManualSmoke: true, reviewPr: true, deployRelease: true };
+const task = makeTaskSummary({
+  path: "/ws/epics/E0005-test/T0002-target",
+  kanban: makeKanbanMetadata({ hitlGates: gates }),
+});
+const workspace = makeWorkspaceSummary({
+  root: "/ws",
+  epics: [makeEpicSummary({ tasks: [task] })],
+});
+vi.mock("../services/workspace", () => ({ scanCurrentWorkspace: vi.fn(async () => workspace) }));
+beforeEach(() => {
+  vi.clearAllMocks();
+  launch.mockReset().mockResolvedValue(undefined);
+  vi.mocked(pendingTaskStarts).mockResolvedValue([
+    { id: "request-1", workspaceRoot: "/ws", rpcSessionId: "caller" },
+  ]);
+  vi.mocked(taskStartOperation).mockImplementation(async (_claim, operation, outcome) => ({
+    status: operation === "finish" ? outcome! : "claimed",
+    taskPath: task.path,
+  }));
+});
+it("launches a named target independently with its saved gates and no navigation or creator receipt", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  const before = store.getState();
+  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
+  expect(startKanbanSchedulerDispatcher).toHaveBeenCalledExactlyOnceWith({
+    task,
+    taskStartClaim: { sessionId: "caller", requestId: "request-1" },
+    hitlGates: gates,
+    navigation: { stayInKanban: true },
+  });
+  expect(taskStartOperation).toHaveBeenLastCalledWith(
+    { sessionId: "caller", requestId: "request-1" },
+    "finish",
+    "started",
+  );
+  expect(store.getState().selection).toEqual(before.selection);
+  expect(store.getState().tabs).toEqual(before.tabs);
+  expect(store.getState().harness.liveCockpitSessionId).toEqual(
+    before.harness.liveCockpitSessionId,
+  );
+});
+it.each(["applied", "rejected", "already-consumed", "uncertain"])(
+  "does not start an %s request",
+  async (status) => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    vi.mocked(taskStartOperation).mockResolvedValue({ status });
+    await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
+    expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+  },
+);
+it("never claims foreign workspace requests", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/other" })).unwrap();
+  expect(taskStartOperation).not.toHaveBeenCalled();
+});
+it("records unknown startup without replay or affecting the calling worker", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  launch.mockRejectedValue(new Error("RPC outcome unknown"));
+  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
+  expect(taskStartOperation).toHaveBeenLastCalledWith(
+    { sessionId: "caller", requestId: "request-1" },
+    "finish",
+    "uncertain",
+  );
+  expect(startKanbanSchedulerDispatcher).toHaveBeenCalledOnce();
+});

@@ -72,6 +72,10 @@ fn path_parts(value: &str) -> Option<(&str, &str)> {
     Some((parts[1], parts[2]))
 }
 
+pub(crate) fn valid_task_reference(value: &str) -> bool {
+    path_parts(value).is_some_and(|(_, task)| task_parts(task).is_some())
+}
+
 pub(crate) fn read_historical_paths(workspace: &Path) -> Result<BTreeMap<String, String>, String> {
     let file = workspace.join(ASSOCIATIONS_FILE);
     if !file.try_exists().map_err(|error| error.to_string())? {

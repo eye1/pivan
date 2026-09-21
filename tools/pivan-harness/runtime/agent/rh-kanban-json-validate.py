@@ -22,7 +22,7 @@ TOP_LEVEL_FIELDS = {
     "handoffResumePrompt", "handoffEvidence", "transitions", "pushback",
     "scheduler", "warnings", "historicalExecutionEvidence",
 }
-OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt"}
+OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor"}
 ACTIVE_REPOSITORY_EXTRA_FIELDS = {
     "path", "repoPath", "worktree", "worktreePath", "baseRef", "baseRefName",
     "baseSha", "headRef", "headRefName", "headSha", "upstream",
@@ -251,6 +251,10 @@ def validate(
                 datetime.fromisoformat(start.replace("Z", "+00:00"))
             except ValueError as error:
                 raise ValidationError("implementationStartedAt must be a valid calendar instant") from error
+    if "successor" in data:
+        reference = data["successor"]
+        if not isinstance(reference, str) or "/T0000-" in reference or not re.fullmatch(r"epics/E[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*/T[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*", reference):
+            raise ValidationError("successor must be a canonical workspace-relative task path")
     if "planningSessionCostUsd" in data:
         nullable_non_negative_number(data["planningSessionCostUsd"], "planningSessionCostUsd")
     if "remoteCi" in data:

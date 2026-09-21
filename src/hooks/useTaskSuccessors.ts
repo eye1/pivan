@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { reconcileTaskSuccessors } from "../store/thunks/taskSuccessorThunks";
+import { reconcileTaskStarts } from "../store/thunks/taskStartThunks";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 
 export function useTaskSuccessors() {
@@ -15,6 +16,7 @@ export function useTaskSuccessors() {
       if (disposed || inFlight) return;
       inFlight = true;
       try {
+        await dispatch(reconcileTaskStarts({ workspaceRoot })).unwrap();
         await dispatch(reconcileTaskSuccessors({ workspaceRoot })).unwrap();
       } catch {
         if (!disposed && !notified) {

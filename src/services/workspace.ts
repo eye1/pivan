@@ -189,6 +189,10 @@ export function readWorkspaceAssetDataUrl(path: string) {
   return invoke<string>("read_workspace_asset_data_url", { path });
 }
 
-export function writeWorkspaceFile(path: string, content: string) {
-  return invoke<void>("write_workspace_file", { path, content });
+export function writeWorkspaceFile(path: string, content: string, expectedContent?: string) {
+  return invoke<void>("write_workspace_file", {
+    path,
+    content,
+    ...(expectedContent !== undefined ? { expectedContent } : {}),
+  });
 }

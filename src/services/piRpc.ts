@@ -48,6 +48,7 @@ export function piRpcStartSession(
     sessionPath?: string | null;
     sessionContext?: PiRpcShellContext | null;
     successorRequestId?: string;
+    taskStartClaim?: { sessionId: string; requestId: string };
   },
 ): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
@@ -55,7 +56,14 @@ export function piRpcStartSession(
     sessionPrompt: sessionPrompt ?? null,
     sessionPath: options?.sessionPath ?? null,
     sessionContext: options?.sessionContext ?? null,
-    ...(options?.successorRequestId ? { successorRequestId: options.successorRequestId } : {}),
+    ...(options?.successorRequestId || options?.taskStartClaim
+      ? {
+          startAuthority: {
+            successorRequestId: options.successorRequestId,
+            taskStartClaim: options.taskStartClaim,
+          },
+        }
+      : {}),
   });
 }
 
@@ -103,11 +111,13 @@ export function piRpcSendInput(
   sessionId: string,
   message: string,
   images?: readonly PiRpcImageAttachmentRef[],
+  operatorInput = false,
 ): Promise<void> {
   return invoke<void>("pi_rpc_send_input", {
     sessionId,
     message,
     images: images && images.length > 0 ? images : null,
+    ...(operatorInput ? { operatorInput: true } : {}),
   });
 }
 

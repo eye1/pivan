@@ -10,7 +10,7 @@ export type SuccessorSnapshot = {
 };
 
 export function configureTaskSuccessor(predecessor: string, successor: string | null) {
-  return invoke<SuccessorOutcome>("task_successor_configure", { predecessor, successor });
+  return invoke<SuccessorOutcome>("task_chain_configure", { predecessor, successor });
 }
 export function taskSuccessorSnapshot(predecessor: string) {
   return invoke<SuccessorSnapshot>("task_successor_operation", {

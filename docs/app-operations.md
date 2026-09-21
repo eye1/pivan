@@ -52,7 +52,11 @@ operation-specific results and unexpected effect declarations are rejected.
 legacy task-ready verifier without publishing or authorizing a launch. The
 originating native channel still owns consent, immutable publication identity,
 digest comparison, claims and launch-time revalidation. Verification remains
-task-scoped, not a new workspace-wide readiness gate.
+task-scoped, not a new workspace-wide readiness gate. The shared session-facing
+`task-start` API is separate: native session/message or planner publication
+provenance authorizes requests and the normal dispatcher owns launch. Coding
+models may interpret explicit operator chat; a read-only readiness response is
+never consent. See [task chains and session starts](task-successors.md).
 
 `task.ready-inspect` accepts only `taskPath` and reuses the same verifier for display: `{ready: true}` or `{ready: false, reason}` for a completed readiness rejection. IO, unavailable capability and transport failures remain envelope errors, not false absence. Native successor inspection first checks canonical same-workspace paths and unattempted ownership without opening the ledger; frontend dispatcher prefiltering and serialized, debounced, short-circuit probes limit work. No digest/consent/claim is granted by inspection, and launch-time `task.ready-verify` is unchanged.
 

@@ -104,6 +104,7 @@ export function updateKanbanSchedulerSessionCostContent({
   if (!normalizeSingleLine(metadata.scheduler.piSession).split(/\s+/).includes(rpcSessionId)) {
     return existingKanbanContent;
   }
+  if (metadata.scheduler.sessionCostUsd === costValue) return existingKanbanContent;
   metadata.scheduler.sessionCostUsd = costValue;
   return stringifyKanbanMetadata(metadata);
 }
@@ -125,6 +126,8 @@ export function updateKanbanPlanningSessionCostContent({
   if (!parsedMetadata)
     throw new Error("Cannot update planning cost: kanban.json is not schemaVersion 1.");
   const metadata = ensurePlanningCostStartEligibility(parsedMetadata);
+  if (metadata === parsedMetadata && metadata.planningSessionCostUsd === costValue)
+    return existingKanbanContent;
   metadata.planningSessionCostUsd = costValue;
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
   return stringifyKanbanMetadata(metadata);

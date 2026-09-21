@@ -1,4 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { approveTaskChain, taskChainSnapshot, type ChainNode } from "../../services/taskStart";
+import { configureTaskSuccessor } from "../../services/taskSuccessor";
+import { formatError } from "../../lib/format";
 import type { TaskSummary } from "../../types";
 import type {
   KanbanStartHitlGates,
@@ -12,7 +15,7 @@ import {
 
 export function StartTaskConfirmationDialog({
   task,
-  saving,
+  saving: externalSaving,
   error,
   onCancel,
   onStart,
@@ -43,6 +46,50 @@ export function StartTaskConfirmationDialog({
   const [reviewPr, setReviewPr] = useState(defaultReviewPrGate);
   const [deployRelease, setDeployRelease] = useState(defaultDeployReleaseGate);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
+  const [chain, setChain] = useState<ChainNode[] | null>(null);
+  const [approveChain, setApproveChain] = useState(true);
+  const [preparing, setPreparing] = useState(false);
+  const [chainError, setChainError] = useState<string | null>(null);
+  const saving = externalSaving || preparing;
+  const declared = Boolean(task.kanban?.successor);
+  useEffect(() => {
+    if (!declared) return;
+    let stale = false;
+    void taskChainSnapshot(task.path)
+      .then((snapshot) => {
+        if (!stale) setChain(snapshot);
+      })
+      .catch((error: unknown) => {
+        if (!stale) setChainError(formatError(error, "resolve declared chain"));
+      });
+    return () => {
+      stale = true;
+    };
+  }, [declared, task.path]);
+  const start = async () => {
+    if (saving) return;
+    setPreparing(true);
+    try {
+      if (declared) {
+        if (approveChain) {
+          if (!chain)
+            throw new Error(
+              "The declared chain is not ready for approval. Review its error or start this task only.",
+            );
+          await approveTaskChain(chain);
+        } else {
+          await configureTaskSuccessor(task.path, null);
+        }
+      }
+      onStart({ qaManualSmoke, reviewPr, deployRelease }, overridesRef.current?.buildOverrides(), {
+        stayInKanban,
+      });
+    } catch (error) {
+      setChainError(formatError(error, "approve task start"));
+    } finally {
+      setPreparing(false);
+    }
+  };
 
   return (
     <div className="kanban-modal-backdrop" role="presentation">
@@ -51,12 +98,7 @@ export function StartTaskConfirmationDialog({
         aria-label="Kanban start task confirmation"
         onSubmit={(event) => {
           event.preventDefault();
-          if (saving) return;
-          onStart(
-            { qaManualSmoke, reviewPr, deployRelease },
-            overridesRef.current?.buildOverrides(),
-            { stayInKanban },
-          );
+          void start();
         }}
       >
         <header className="kanban-transition-header">
@@ -73,6 +115,45 @@ export function StartTaskConfirmationDialog({
           are selected, so the run may complete end-to-end when policy allows. Select a gate only
           when this run must stop for operator confirmation.
         </p>
+
+        {declared ? (
+          <fieldset className="kanban-pushback-fields">
+            <legend>Declared task chain</legend>
+            <p>
+              Approve these links once. Each successor waits for verified completion and keeps its
+              own saved gates.
+            </p>
+            {chain ? (
+              <ol>
+                {chain.map((node) => (
+                  <li key={node.taskPath}>{node.taskPath.split("/").pop()}</li>
+                ))}
+              </ol>
+            ) : (
+              <p>Resolving declared chain…</p>
+            )}
+            <label>
+              <input
+                type="radio"
+                name="chain-start"
+                checked={approveChain}
+                disabled={saving}
+                onChange={() => setApproveChain(true)}
+              />
+              Approve this chain and start
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="chain-start"
+                checked={!approveChain}
+                disabled={saving}
+                onChange={() => setApproveChain(false)}
+              />
+              Start this task only (revoke pending continuation)
+            </label>
+          </fieldset>
+        ) : null}
 
         <PiSessionOverridesFieldset
           ref={overridesRef}
@@ -113,7 +194,9 @@ export function StartTaskConfirmationDialog({
           </label>
         </fieldset>
 
-        {error ? <div className="kanban-transition-error">{error}</div> : null}
+        {error || chainError ? (
+          <div className="kanban-transition-error">{error || chainError}</div>
+        ) : null}
 
         <div className="kanban-transition-actions modal-actions">
           <label className="kanban-start-stay-choice">

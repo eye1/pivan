@@ -73,6 +73,10 @@ def run():
     def execute(message):
         try:
             emit({"type":"agent_start"})
+            if (root / "chain-v2").exists():
+                from task_chain_fixture import execute as execute_chain
+                execute_chain(workspace, root, session, message)
+                return
             task = Path(re.search(r"^Task path: (.+)$", message, re.M)[1])
             assert task.is_relative_to(workspace)
             append(root / "workers.jsonl", {"task":str(task),"session":str(session),"pid":os.getpid()})

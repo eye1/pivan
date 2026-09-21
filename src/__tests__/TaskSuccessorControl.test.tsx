@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.mocked(invoke).mockImplementation(async (_command, args) => {
     if (argument(args, "operation") === "snapshot") return snapshot;
     if (argument(args, "operation") === "readiness") return { ready };
-    if (_command === "task_successor_configure") {
+    if (_command === "task_chain_configure") {
       snapshot = { successor: candidate.path, enabled: argument(args, "successor") !== null };
       return { status: argument(args, "successor") === null ? "revoked" : "authorized" };
     }
@@ -151,7 +151,7 @@ it("preserves evidence on refresh failure and revocation remains explicit", asyn
   renderControl([current]);
   fireEvent.click(await screen.findByRole("button", { name: "Revoke successor" }));
   await waitFor(() =>
-    expect(invoke).toHaveBeenCalledWith("task_successor_configure", {
+    expect(invoke).toHaveBeenCalledWith("task_chain_configure", {
       predecessor: current.path,
       successor: null,
     }),
@@ -171,7 +171,7 @@ it("authorizes only on the existing explicit gesture", async () => {
   fireEvent.change(screen.getByLabelText("Successor task"), { target: { value: candidate.path } });
   fireEvent.click(screen.getByRole("button", { name: "Authorize successor" }));
   await waitFor(() =>
-    expect(invoke).toHaveBeenCalledWith("task_successor_configure", {
+    expect(invoke).toHaveBeenCalledWith("task_chain_configure", {
       predecessor: current.path,
       successor: candidate.path,
     }),

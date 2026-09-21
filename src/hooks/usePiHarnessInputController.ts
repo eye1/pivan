@@ -355,8 +355,8 @@ export function usePiHarnessInputController({
       dispatch(userInputSent({ sessionId, text: displayText }));
       dispatch(turnRunning(sessionId));
       const sendPromise = hasAttachments
-        ? piRpcSendInput(sessionId, text, piImageAttachmentRefs(attachments))
-        : piRpcSendInput(sessionId, text);
+        ? piRpcSendInput(sessionId, text, piImageAttachmentRefs(attachments), true)
+        : piRpcSendInput(sessionId, text, undefined, true);
       void Promise.resolve(sendPromise)
         .catch((error: unknown) => {
           surfaceRpcSendFailure(error, "send Pi input");
