@@ -54,7 +54,7 @@ struct WorkspaceScaffoldFile {
 include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"));
 
 const TEMPLATE_REQUIRED_ROOT_FILES: &[&str] = &["AGENTS.md", ".gitignore"];
-const TEMPLATE_REQUIRED_PREFIXES: &[&str] = &[".agents/", "docs/"];
+const TEMPLATE_REQUIRED_PREFIXES: &[&str] = &[".agents/"];
 const TEMPLATE_EXTRA_INFO_PREFIXES: &[&str] = &[".agents", ".githooks"];
 
 #[derive(Clone, Serialize)]
@@ -3224,8 +3224,6 @@ mod tests {
             vec![
                 ".agents/local-extra.md".to_string(),
                 ".githooks/pre-push".to_string(),
-                "docs/kanban.schema.json".to_string(),
-                "docs/project.md".to_string(),
             ]
         );
         assert_eq!(
