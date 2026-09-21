@@ -20,8 +20,9 @@ Usage:
   pivan-harness task-pr --repo <source-worktree> --view-only [--head <branch>]
 
 Creates a PR in the explicitly selected repository with the gh-compatible sequence:
-  1. gh pr create --base <base> --head <head> --title ... --body-file ...
-  2. gh pr view <head> --json number,url,state,mergeStateStatus,headRefName,baseRefName,isDraft
+  1. Query matching repository/head/base history; reuse a current OPEN PR.
+  2. gh pr create --base <base> --head <head> --title ... --body-file ...
+  3. gh pr view <created-url> --json number,url,state,mergeStateStatus,headRefName,baseRefName,isDraft
 
 Options:
   --repo <path>         Source repository/worktree (required)
@@ -37,9 +38,13 @@ Options:
   --dry-run             Print the commands without executing GitHub mutations
   -h, --help
 
-The helper never passes --json to gh pr create. It detects an existing PR before
-creation and always uses a separate gh pr view metadata query. Update an existing
-PR with gh pr edit when its title or body must change.
+The helper never passes --json to gh pr create. MERGED history permits a follow-up;
+CLOSED-unmerged, ambiguous metadata and query errors stop before creation.
+View-only can report historical PRs but never registers merged history.
+Recognized non-enrolled CI skips warn successfully unless an enrollment/hosted-CI
+contract requires registration. Other registration failures preserve the PR identity
+and fail: inspect/update that PR rather than blindly creating another.
+Update an existing PR with gh pr edit when its title or body must change.
 USAGE
 }
 
@@ -184,7 +189,7 @@ canonicalize_task_path() {
     if ! resolved_task_dir=$(cd "$task_file_dir" 2>/dev/null && pwd -P); then
       fail "could not resolve task file directory: $input_path"
     fi
-    printf '%s/%s\n' "$resolved_task_dir" "$task_file_name"
+    printf '%s\n' "$resolved_task_dir"
     return 0
   fi
   fail "task path does not exist: $input_path"
@@ -197,10 +202,13 @@ fi
 if [ "$DRY_RUN" -eq 1 ]; then
   info "Selected repository: $REPO"
   info "Dry run only; no GitHub commands will be executed."
-  printf 'Would run from %s: gh pr view %s --json %s\n' \
-    "$(quote_for_display "$REPO")" "$(quote_for_display "$HEAD")" "$PR_JSON_FIELDS"
-  if [ "$VIEW_ONLY" -eq 0 ]; then
+  if [ "$VIEW_ONLY" -eq 1 ]; then
+    printf 'Would run from %s: gh pr view %s --json %s\n' \
+      "$(quote_for_display "$REPO")" "$(quote_for_display "$HEAD")" "$PR_JSON_FIELDS"
+  else
     [ -n "$TITLE" ] || fail "--title is required to create a new PR"
+    printf 'Would query matching OPEN/history via gh pr list --state all --head %s --base %s; create only if absent or MERGED.\n' \
+      "$(quote_for_display "$HEAD")" "$(quote_for_display "$BASE")"
     printf 'Would run from %s: gh pr create --base %s --head %s --title %s' \
       "$(quote_for_display "$REPO")" "$(quote_for_display "$BASE")" \
       "$(quote_for_display "$HEAD")" "$(quote_for_display "$TITLE")"
@@ -214,12 +222,15 @@ if [ "$DRY_RUN" -eq 1 ]; then
     fi
     printf '\n'
     printf 'Would run from %s: gh pr view %s --json %s\n' \
-      "$(quote_for_display "$REPO")" "$(quote_for_display "$HEAD")" "$PR_JSON_FIELDS"
+      "$(quote_for_display "$REPO")" "'<created-url>'" "$PR_JSON_FIELDS"
   fi
   exit 0
 fi
 
 command -v gh >/dev/null 2>&1 || fail "gh is required but was not found in PATH"
+command -v python3 >/dev/null 2>&1 || fail "python3 is required but was not found in PATH"
+RUNTIME_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+OUTCOMES="$RUNTIME_DIR/rh-task-pr-outcomes.py"
 info "Selected repository: $REPO"
 info "Current git status (manual commit boundary check):"
 git -C "$REPO" status --short --branch
@@ -232,11 +243,11 @@ register_feature_remote_ci() {
     printf 'WARNING: task path %s is not eligible for feature remote CI registration: remote CI enrollment is Kanban-only; PR metadata above remains authoritative.\n' "$TASK_PATH" >&2
     return 0
   fi
-  task_scratch=$(python3 "$(dirname "$0")/rh-task-scratch.py" path "$TASK_PATH" --create) || fail "could not resolve root task scratch"
+  task_scratch=$(python3 "$RUNTIME_DIR/rh-task-scratch.py" path "$TASK_PATH" --create) || fail "could not resolve root task scratch"
   tmp_json=$(mktemp "$task_scratch/pivan-task-pr.XXXXXX") || fail "could not create temporary PR metadata file"
   printf '%s\n' "$json_payload" >"$tmp_json"
   info "Registering feature remote CI request for task metadata"
-  if registration_output=$(python3 "$(dirname "$0")/rh-kanban-remote-ci.py" register-pr-json \
+  if registration_output=$(python3 "$RUNTIME_DIR/rh-kanban-remote-ci.py" register-pr-json \
     --task "$TASK_PATH" \
     --pr-json "$tmp_json" \
     --kind feature \
@@ -246,36 +257,43 @@ register_feature_remote_ci() {
   else
     registration_status=$?
     rm -f "$tmp_json"
-    if printf '%s\n' "$registration_output" | grep -q 'missing existing kanban.json under .*remote CI enrollment is Kanban-only'; then
-      printf 'WARNING: task path %s is not eligible for feature remote CI registration: remote CI enrollment is Kanban-only; PR metadata above remains authoritative.\n' "$TASK_PATH" >&2
-      printf '%s\n' "$registration_output" >&2
-      return 0
-    fi
     printf '%s\n' "$registration_output" >&2
-    fail "feature remote-CI registration failed with exit $registration_status"
+    fail "PR exists; feature remote-CI registration failed with exit $registration_status. PR metadata above remains authoritative; inspect/update that PR, do not blindly repeat creation."
   fi
   printf '%s\n' "$registration_output"
-  if printf '%s\n' "$registration_output" | grep -q '"skipped": true'; then
-    fail "feature remote-CI registration was skipped; ensure task context and workflow identity are available"
+  if ! printf '%s\n' "$registration_output" | python3 "$OUTCOMES" registration "$json_payload" "$TASK_PATH" "$REPO"; then
+    fail "PR exists; feature remote-CI registration failed validation. PR metadata above remains authoritative; inspect/update that PR, do not blindly repeat creation."
   fi
 }
 
 cd "$REPO"
-existing_json=$(gh pr view "$HEAD" --json "$PR_JSON_FIELDS" 2>/dev/null || true)
+# The explicit worktree, not inherited gh routing, owns repository selection.
+unset GH_REPO
+repo_url=$(gh repo view --json url --jq .url) || fail "repository query failed; no PR mutation attempted"
+REPOSITORY_URL=$(printf '%s\n' "$repo_url" | python3 "$OUTCOMES" repository) || fail "invalid repository identity"
+
+if [ "$VIEW_ONLY" -eq 1 ]; then
+  viewed_json=$(gh pr view "$HEAD" --repo "$REPOSITORY_URL" --json "$PR_JSON_FIELDS") || fail "no existing PR found or query failed for $HEAD"
+  existing_json=$(printf '%s\n' "$viewed_json" | python3 "$OUTCOMES" view "$REPOSITORY_URL" "$HEAD" "$BASE") || fail "invalid PR metadata"
+  printf '%s\n' "$existing_json"
+  pr_state=$(printf '%s\n' "$existing_json" | python3 "$OUTCOMES" state "$REPOSITORY_URL" "$HEAD" "$BASE")
+  if [ "$pr_state" = OPEN ]; then register_feature_remote_ci "$existing_json"; fi
+  exit 0
+fi
+
+history_json=$(gh pr list --repo "$REPOSITORY_URL" --state all --head "$HEAD" --base "$BASE" --limit 100 --json "$PR_JSON_FIELDS") || fail "PR query failed; no PR mutation attempted"
+existing_json=$(printf '%s\n' "$history_json" | python3 "$OUTCOMES" select "$REPOSITORY_URL" "$HEAD" "$BASE") || fail "unsafe PR selection; no PR mutation attempted"
 if [ -n "$existing_json" ]; then
   info "Existing PR found for $HEAD"
   printf '%s\n' "$existing_json"
   register_feature_remote_ci "$existing_json"
-  if [ "$VIEW_ONLY" -eq 0 ]; then
-    info "Update the existing PR body/title with gh pr edit if needed; not creating another PR."
-  fi
+  info "Update the existing PR body/title with gh pr edit if needed; not creating another PR."
   exit 0
 fi
 
-[ "$VIEW_ONLY" -eq 0 ] || fail "no existing PR found for $HEAD"
 [ -n "$TITLE" ] || fail "--title is required to create a new PR"
 
-create_args=(pr create --base "$BASE" --head "$HEAD" --title "$TITLE")
+create_args=(pr create --repo "$REPOSITORY_URL" --base "$BASE" --head "$HEAD" --title "$TITLE")
 if [ "$DRAFT" -eq 1 ]; then create_args=("${create_args[@]}" --draft); fi
 if [ -n "$BODY_FILE" ]; then
   create_args=("${create_args[@]}" --body-file "$BODY_FILE")
@@ -286,8 +304,15 @@ else
 fi
 
 info "Creating PR without gh pr create --json"
-gh "${create_args[@]}"
-info "Querying PR metadata"
-created_json=$(gh pr view "$HEAD" --json "$PR_JSON_FIELDS")
+if create_output=$(gh "${create_args[@]}"); then
+  printf '%s\n' "$create_output"
+else
+  printf '%s\n' "$create_output"
+  fail "PR creation failed or outcome is uncertain; inspect matching PRs before retrying. No second create attempted."
+fi
+created_url=$(printf '%s\n' "$create_output" | python3 "$OUTCOMES" created-url "$REPOSITORY_URL") || fail "PR creation returned an uncertain identity; inspect output above before retrying"
+info "Querying PR metadata by created URL: $created_url"
+created_payload=$(gh pr view "$created_url" --repo "$REPOSITORY_URL" --json "$PR_JSON_FIELDS") || fail "PR exists at $created_url; metadata query failed. Inspect that PR; do not repeat creation."
+created_json=$(printf '%s\n' "$created_payload" | python3 "$OUTCOMES" created "$REPOSITORY_URL" "$HEAD" "$BASE" "$created_url") || fail "PR exists at $created_url; invalid metadata. Inspect that PR; do not repeat creation."
 printf '%s\n' "$created_json"
 register_feature_remote_ci "$created_json"
