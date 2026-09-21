@@ -4,6 +4,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
@@ -59,7 +61,7 @@ def write_checklist(epic: Path, task_dir: str, epic_slug: str, status: str, prog
     version_dir.joinpath("trace.md").write_text(f"{LEFT} [checklist](checklist.md)\n\n# Trace\n")
 
 
-def write_kanban(task: Path, *, lane: str = "Coding", run_state: str = "running") -> None:
+def write_kanban(task: Path, *, lane: str = "Coding", run_state: str = "running", substate: str = "Running") -> None:
     task.joinpath("kanban.json").write_text(
         json.dumps(
             {
@@ -75,7 +77,7 @@ def write_kanban(task: Path, *, lane: str = "Coding", run_state: str = "running"
                 "lanePersona": None,
                 "hitlGates": {"qaManualSmoke": False, "reviewPr": False, "deployRelease": False},
                 "currentLane": lane,
-                "substate": "Running",
+                "substate": substate,
                 "returnCount": 0,
                 "targetReturnLane": None,
                 "repositories": [],
@@ -211,7 +213,7 @@ def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path):
     selected = ws / "epics" / "E9999-test-epic" / "T0001-one"
     stale = ws / "epics" / "E9998-other-epic" / "T0001-other"
     write_kanban(selected)
-    write_kanban(stale)
+    write_kanban(stale, run_state="failed")
     stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"], cwd=ws)
@@ -222,20 +224,58 @@ def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path):
     assert "failures: 0" in result.stdout
 
 
-def test_unscoped_validation_preserves_task_lock_strictness(tmp_path):
+@pytest.mark.parametrize("noise_policy", [False, True])
+@pytest.mark.parametrize("scoped", [False, True])
+@pytest.mark.parametrize("run_state,substate", [("running", "Running"), ("needs-operator", "Needs operator"), ("needs-operator", "PR open")])
+def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_policy, scoped, run_state, substate):
     ws = prepare_workspace(tmp_path)
     stale = ws / "epics" / "E9998-other-epic" / "T0001-other"
     write_index(
         stale.parent,
         [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
     )
-    write_kanban(stale)
+    write_kanban(stale, lane="Review/PR", run_state=run_state, substate=substate)
     stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
+    before = {p.name: p.read_bytes() for p in stale.iterdir()}
+    args = ["bash", "scripts/ci/validate-harness.sh"]
+    if noise_policy:
+        args.append("--local-check-noise-policy")
+    if scoped:
+        args.extend(["--scope", "E9998-other-epic"])
 
-    result = run(["bash", "scripts/ci/validate-harness.sh"], cwd=ws)
+    result = run(args, cwd=ws)
 
-    assert result.returncode == 1
-    assert "unsafe active task lock" in result.stdout
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "active-task-lock-warning" in result.stdout
+    assert "no lock action required" in result.stdout
+    assert "failures: 0" in result.stdout
+    assert {p.name: p.read_bytes() for p in stale.iterdir()} == before
+
+
+@pytest.mark.parametrize("noise_policy", [False, True])
+@pytest.mark.parametrize("scoped", [False, True])
+@pytest.mark.parametrize("malformed", [False, True])
+def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scoped, malformed):
+    ws = prepare_workspace(tmp_path)
+    task = ws / "epics/E9999-test-epic/T0001-one"
+    write_index(
+        ws / "epics/E9998-other-epic",
+        [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
+    )
+    write_kanban(task, run_state="running" if malformed else "failed")
+    task.joinpath(".lock").write_text("{bad json}" if malformed else '{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
+    before = {p.name: p.read_bytes() for p in task.iterdir()}
+    args = ["bash", "scripts/ci/validate-harness.sh"]
+    if noise_policy:
+        args.append("--local-check-noise-policy")
+    if scoped:
+        args.extend(["--scope", "E9999-test-epic"])
+
+    result = run(args, cwd=ws)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert ("malformed task lock" if malformed else "unsafe active task lock") in result.stdout
+    assert {p.name: p.read_bytes() for p in task.iterdir()} == before
 
 
 def test_active_progress_drift_warns_without_failing_or_rewriting(tmp_path):
