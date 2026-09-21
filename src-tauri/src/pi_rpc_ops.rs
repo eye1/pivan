@@ -279,6 +279,8 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) child_pid: u32,
     pub(crate) shell_context_path: Option<PathBuf>,
     pub(crate) task_created_channel: Option<Arc<Mutex<crate::task_created::Channel>>>,
+    pub(crate) successor_channel: Option<PathBuf>,
+    pub(crate) task_path: Option<String>,
 }
 
 impl Drop for PiRpcSessionHandle {
@@ -292,6 +294,9 @@ impl Drop for PiRpcSessionHandle {
 
 impl PiRpcSessionHandle {
     pub(crate) fn terminate_child(&self) {
+        if let Some(channel) = &self.successor_channel {
+            let _ = crate::task_successor::settle(channel, None, true);
+        }
         signal_child_process(self.child_pid);
     }
 
@@ -317,6 +322,21 @@ impl PiRpcSessionHandle {
         let val: JsonValue =
             serde_json::from_str(json).map_err(|e| format!("Invalid JSON: {e}"))?;
         let cmd_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        if matches!(
+            cmd_type,
+            "abort"
+                | "new_session"
+                | "clone"
+                | "switch_session"
+                | "resume_session"
+                | "fork"
+                | "session_branch"
+        ) {
+            if let Some(channel) = &self.successor_channel {
+                // Broken continuation evidence must never prevent Stop/session recovery.
+                let _ = crate::task_successor::settle(channel, None, true);
+            }
+        }
         if matches!(
             cmd_type,
             "new_session"
@@ -461,6 +481,10 @@ impl PiRpcSessionHandle {
     }
 
     pub(crate) fn send_abort(&mut self) -> Result<(), String> {
+        if let Some(channel) = &self.successor_channel {
+            // Missing/corrupt handoff evidence is fail-closed for launch, not for cancellation.
+            let _ = crate::task_successor::settle(channel, None, true);
+        }
         let payload = serde_json::json!({"type": "abort"});
         writeln!(
             self.stdin,
@@ -1475,17 +1499,42 @@ fn finalize_pending_file_edit(pending: PendingFileEdit) -> Result<PiRpcDiffPaylo
 
 // ── Spawn + event loop ──
 
+pub(crate) struct PiRpcStartup<'a> {
+    pub(crate) session_file_path: Option<&'a str>,
+    pub(crate) successor_request_id: Option<&'a str>,
+}
+
 /// Spawn a pi session via native pi --mode rpc --no-extensions with Pivan's explicit tool-boundary guard.
 pub(crate) fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
-    session_file_path: Option<&str>,
+    startup: PiRpcStartup<'_>,
     shell_context: Option<PiRpcShellContextInput>,
     app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
 ) -> Result<(), String> {
+    let PiRpcStartup {
+        session_file_path,
+        successor_request_id,
+    } = startup;
     let workspace_root = current_workspace_root()?;
+    if successor_request_id.is_some() {
+        let task = shell_context
+            .as_ref()
+            .and_then(|context| context.task_path.as_deref())
+            .ok_or("Missing successor task context")?;
+        if state
+            .lock()
+            .map_err(|e| e.to_string())?
+            .values()
+            .any(|handle| handle.task_path.as_deref() == Some(task))
+        {
+            return Err(
+                "Successor already has a live app session; inspect it and use normal Resume".into(),
+            );
+        }
+    }
 
     let resource_dir = pi_runtime::resource_dir_for_app(&app_handle);
     let pi_command = pi_runtime::resolve_pi_command(resource_dir.as_deref())?;
@@ -1512,6 +1561,19 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         )?
     } else {
         None
+    };
+    let successor_channel = match (
+        shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
+        session_file_path,
+    ) {
+        (Some(task), Some(session)) => crate::task_successor::provision(
+            &workspace_root,
+            task,
+            session_id,
+            session,
+            &harness_runtime_root,
+        )?,
+        _ => None,
     };
     let retained_session_path = task_created_channel
         .as_ref()
@@ -1565,10 +1627,30 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         command.env_remove("PIVAN_TASK_CREATED_CHANNEL");
     }
 
+    if let Some(channel) = &successor_channel {
+        command.env("PIVAN_TASK_SUCCESSOR_CHANNEL", channel);
+    } else {
+        command.env_remove("PIVAN_TASK_SUCCESSOR_CHANNEL");
+    }
+
     // RPC-mode sessions emit all cockpit facts through internal Tauri events;
     // no embedded-terminal HTTP event-ingestion environment is injected.
 
-    let child = command.spawn().map_err(format_pi_spawn_error)?;
+    let child = if let Some(request) = successor_request_id {
+        crate::task_successor::launch(
+            &workspace_root,
+            request,
+            shell_context
+                .as_ref()
+                .and_then(|context| context.task_path.as_deref())
+                .ok_or("Missing successor task context")?,
+            session_id,
+            session_file_path.ok_or("Missing successor session identity")?,
+            || command.spawn().map_err(format_pi_spawn_error),
+        )?
+    } else {
+        command.spawn().map_err(format_pi_spawn_error)?
+    };
 
     run_event_loop(
         session_id,
@@ -1582,6 +1664,10 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     if let Some(handle) = state.lock().map_err(|e| e.to_string())?.get_mut(session_id) {
         handle.task_created_channel =
             task_created_channel.map(|channel| Arc::new(Mutex::new(channel)));
+        handle.successor_channel = successor_channel;
+        handle.task_path = shell_context
+            .as_ref()
+            .and_then(|context| context.task_path.clone());
     }
     Ok(())
 }
@@ -1703,7 +1789,29 @@ pub(crate) fn update_pi_rpc_shell_context(
         &repositories_root,
         &worktree_root,
         &context,
-    )
+    )?;
+    let new_task = context
+        .as_ref()
+        .and_then(|context| context.task_path.clone());
+    let invalidate = {
+        let mut sessions = state
+            .lock()
+            .map_err(|error| format!("Lock error: {error}"))?;
+        let handle = sessions
+            .get_mut(session_id)
+            .ok_or("Session disappeared during context update")?;
+        let invalidate = if handle.task_path != new_task {
+            handle.successor_channel.clone()
+        } else {
+            None
+        };
+        handle.task_path = new_task;
+        invalidate
+    };
+    if let Some(channel) = invalidate {
+        crate::task_successor::settle(&channel, None, true)?;
+    }
+    Ok(())
 }
 
 fn write_pi_rpc_shell_context_file(
@@ -3744,6 +3852,8 @@ fn register_session_handle(
             child_pid,
             shell_context_path,
             task_created_channel: None,
+            successor_channel: None,
+            task_path: None,
         },
     );
     Ok(())
@@ -3804,7 +3914,22 @@ fn run_stdout_event_loop<R: Runtime>(
                 break;
             }
             Ok(_) => {
-                handle_stdout_line(&line, &emitter, &mut tool_call_acc, &mut pending_file_edits)
+                if let Some(cancelled) =
+                    handle_stdout_line(&line, &emitter, &mut tool_call_acc, &mut pending_file_edits)
+                {
+                    let channel = state.lock().ok().and_then(|sessions| {
+                        sessions
+                            .get(&emitter.sid)
+                            .and_then(|handle| handle.successor_channel.clone())
+                    });
+                    if let Some(channel) = channel {
+                        if crate::task_successor::settle(&channel, Some(&emitter.sid), cancelled)
+                            .is_err()
+                        {
+                            emitter.handle_error("Successor release could not be verified; inspect retained handoff evidence before manual recovery".into(), false);
+                        }
+                    }
+                }
             }
             Err(error) => {
                 emitter.handle_error(format!("Event loop error: {error}"), false);
@@ -3821,18 +3946,23 @@ fn handle_stdout_line<R: Runtime>(
     emitter: &EventLoopEmitter<R>,
     tool_call_acc: &mut ToolCallAccumulator,
     pending_file_edits: &mut PendingFileEditMap,
-) {
+) -> Option<bool> {
     let record = jsonl_record_without_delimiter(line);
     if record.is_empty() {
-        return;
+        return None;
     }
 
     let event = map_raw_event(line);
     if is_skipped_event(&event) {
-        return;
+        return None;
     }
-
+    let boundary = match &event {
+        PiRpcEvent::AgentSettled => Some(false),
+        PiRpcEvent::Error { .. } => Some(true),
+        _ => None,
+    };
     emitter.handle_event(event, tool_call_acc, pending_file_edits);
+    boundary
 }
 
 fn remove_session_handle(
@@ -3972,6 +4102,8 @@ mod tests {
                 child_pid: child.id(),
                 shell_context_path: None,
                 task_created_channel: None,
+                successor_channel: None,
+                task_path: None,
             };
             f(&mut handle)
         };
@@ -3980,6 +4112,24 @@ mod tests {
         assert!(status.success());
         result?;
         Ok(fs::read_to_string(output_path).unwrap())
+    }
+
+    #[test]
+    fn broken_successor_evidence_does_not_prevent_abort() {
+        let dir = tempdir().unwrap();
+        let output = capture_handle_output(|handle| {
+            handle.successor_channel = Some(dir.path().join("missing-channel"));
+            handle.send_abort()?;
+            handle.send_raw(r#"{"type":"abort"}"#)
+        })
+        .unwrap();
+        assert_eq!(output.lines().count(), 2);
+        for line in output.lines() {
+            assert_eq!(
+                serde_json::from_str::<JsonValue>(line).unwrap()["type"],
+                "abort"
+            );
+        }
     }
 
     fn capture_send_raw_output(input: &str) -> Result<String, String> {
@@ -4626,7 +4776,7 @@ mod tests {
             });
         }
         for command in ["get_session_stats", "get_fork_messages", "get_state"] {
-            handle_stdout_line(&serde_json::json!({"type":"response", "command":command, "id":"request", "success":false, "error":{"message":"Unfamiliar failure", "metadata":{"api_key":"sample"}}}).to_string(), &emitter, &mut HashMap::new(), &mut HashMap::new());
+            let _ = handle_stdout_line(&serde_json::json!({"type":"response", "command":command, "id":"request", "success":false, "error":{"message":"Unfamiliar failure", "metadata":{"api_key":"sample"}}}).to_string(), &emitter, &mut HashMap::new(), &mut HashMap::new());
         }
         run_stderr_event_loop(
             std::io::Cursor::new("Error: Provided authentication token is expired.\n"),
@@ -5711,6 +5861,8 @@ mod tests {
                 child_pid: child.id(),
                 shell_context_path: None,
                 task_created_channel: None,
+                successor_channel: None,
+                task_path: None,
             };
             assert!(handle
                 .send_raw("not json")

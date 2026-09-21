@@ -11,6 +11,7 @@ sync helper, then removes the task lock only after a successful authorized close
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -627,6 +628,16 @@ def finalize(
         return result
 
     remove_lock(ctx, result)
+    if os.environ.get("PIVAN_TASK_SUCCESSOR_CHANNEL"):
+        spec = importlib.util.spec_from_file_location("task_successor", Path(__file__).with_name("rh-task-successor.py"))
+        successor = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(successor)
+        try:
+            successor.complete(ctx.task_dir)
+        except (OSError, ValueError, KeyError, TypeError):
+            result.blockers.append("Task close tail completed, but successor completion acknowledgment failed; no automatic launch authorized.")
+            result.next_action = "Inspect retained successor registration and closed predecessor evidence; coordinate manual recovery without restarting the predecessor."
+            return result
     result.outcome = "finalized"
     result.next_action = "Finalization complete."
     return result

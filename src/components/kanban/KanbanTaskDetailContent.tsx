@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { TaskSuccessorControl } from "./TaskSuccessorControl";
 import type { CiMonitorRecord, KanbanRemoteCiRequest, TaskSummary } from "../../types";
 import type { KanbanCard } from "../../lib/kanbanBoard";
 import { useTaskGitInventory } from "../../hooks/useTaskGitInventory";
@@ -183,6 +184,7 @@ export function KanbanTaskDetailContent({
         </dl>
       </section>
 
+      <TaskSuccessorControl key={task.path} taskPath={task.path} />
       <section className="kanban-detail-section kanban-task-files-section">
         <h3>Task files</h3>
         <p>

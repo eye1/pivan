@@ -1,5 +1,6 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { kanbanStartClaim, taskReadyOperation } from "../../services/taskReady";
+import { taskSuccessorOperation } from "../../services/taskSuccessor";
 import { LIVE_COCKPIT_TAB_ID, type KanbanMetadata, type TaskSummary } from "../../types";
 import {
   createWorkspaceFile,
@@ -202,11 +203,12 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
     sessionOverrides?: KanbanStartSessionOverrides | null;
     navigation?: KanbanStartNavigationOptions;
     guidedReady?: { rpcSessionId: string; eventId: string };
+    successorRequestId?: string;
   }
 >(
   "kanban/startSchedulerDispatcher",
   async (
-    { task, hitlGates, sessionOverrides, navigation, guidedReady },
+    { task, hitlGates, sessionOverrides, navigation, guidedReady, successorRequestId },
     { dispatch, getState, rejectWithValue },
   ) => {
     let claimToken: string | undefined;
@@ -234,6 +236,14 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         );
         if (ready.status !== "claimed")
           throw new Error(ready.message ?? "Readiness changed before launch.");
+      }
+      if (successorRequestId) {
+        const ready = await taskSuccessorOperation(successorRequestId, "verify");
+        if (ready.status !== "claimed" || ready.taskPath !== task.path)
+          throw new Error(ready.message ?? "Successor no longer authorized or ready.");
+        hitlGates = task.kanban?.hitlGates ?? hitlGates;
+        sessionOverrides = undefined;
+        navigation = { stayInKanban: true };
       }
       const kanbanPath = taskFilePath(task, "kanban.json");
       const tracePath = taskFilePath(task, "trace.md");
@@ -286,11 +296,17 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         runId,
         hitlGates: selectedHitlGates,
       });
+      if (successorRequestId) {
+        const ready = await taskSuccessorOperation(successorRequestId, "begin");
+        if (ready.status !== "claimed" || ready.taskPath !== task.path)
+          throw new Error(ready.message ?? "Successor authority revoked before RPC startup.");
+      }
       dispatch(sessionConnecting(rpcSessionId));
       launchAttempted = true;
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
         sessionPath: deterministicSessionPath,
         sessionContext: buildTaskPiRpcShellContext(task),
+        ...(successorRequestId ? { successorRequestId } : {}),
       });
       // Preserve the numeric session link before any prompt can be accepted. If a later
       // RPC result is uncertain, normal Resume must still recognize a live worker.
@@ -462,6 +478,12 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         await taskReadyOperation(
           guidedReady.rpcSessionId,
           guidedReady.eventId,
+          "finish",
+          launchAttempted ? "uncertain" : "skipped",
+        ).catch(() => {});
+      if (successorRequestId)
+        await taskSuccessorOperation(
+          successorRequestId,
           "finish",
           launchAttempted ? "uncertain" : "skipped",
         ).catch(() => {});

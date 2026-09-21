@@ -1,0 +1,21 @@
+{
+  "binding": {
+    "schemaVersion": 1,
+    "workspaceRoot": "/workspace",
+    "predecessor": "/workspace/epics/E0005-test/T0001-first",
+    "successor": "/workspace/epics/E0005-test/T0002-second",
+    "revision": "operator-revision",
+    "requestId": "native-request",
+    "predecessorIdentity": "1:100",
+    "successorIdentity": "1:101",
+    "runId": "run-1",
+    "rpcSessionId": "kanban-task-run-1",
+    "sessionPath": "/sessions/run-1.jsonl"
+  },
+  "request": {
+    "id": "native-request",
+    "taskPath": "/workspace/epics/E0005-test/T0002-second",
+    "workspaceRoot": "/workspace"
+  },
+  "outcomes": ["registered", "eligible", "claimed", "started", "skipped", "rejected", "uncertain"]
+}
