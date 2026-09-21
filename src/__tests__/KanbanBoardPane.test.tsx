@@ -2,11 +2,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { useState } from "react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
+import { workspaceLoaded, summaryRefreshed } from "../store/slices/workspaceSlice";
+import { useAppSelector } from "../store/hooks";
 import { gitSlice } from "../store/slices/gitSlice";
 import {
+  createTestStore,
   makeEpicSummary,
   makeKanbanGuardrail,
   makeKanbanMetadata,
@@ -49,7 +52,10 @@ type TestFilterToolbarState = {
   toggleFilters: () => void;
 } | null;
 
-function renderBoardWithEditorToolbar(props: Parameters<typeof KanbanBoardPane>[0]) {
+function renderBoardWithEditorToolbar(
+  props: Parameters<typeof KanbanBoardPane>[0],
+  store?: ReturnType<typeof createTestStore>,
+) {
   function BoardWithEditorToolbar() {
     const [filterToolbarState, setFilterToolbarState] = useState<TestFilterToolbarState>(null);
     return (
@@ -68,7 +74,7 @@ function renderBoardWithEditorToolbar(props: Parameters<typeof KanbanBoardPane>[
     );
   }
 
-  return renderWithProviders(<BoardWithEditorToolbar />);
+  return renderWithProviders(<BoardWithEditorToolbar />, { store });
 }
 
 function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
@@ -501,6 +507,83 @@ describe("KanbanBoardPane", () => {
     const cardButton = screen.getByTitle(/About \(checklist Goal\): Make the projection board/i);
     expect(cardButton.getAttribute("title")).toContain("Epic: E0007");
     expect(cardButton.getAttribute("title")).toContain("Lane:");
+  });
+
+  it("keeps pill-only colours through filtering, refresh, lane moves and board remount", () => {
+    const workspace = makePivanWorkspaceWithTasks(
+      [
+        makeTaskSummary({ id: "T0010", slug: "first", path: "/ws/first" }),
+        makeTaskSummary({ id: "T0011", slug: "second", path: "/ws/second" }),
+      ],
+      {
+        extraEpics: [
+          makeEpicSummary({
+            id: "E0008",
+            slug: "other",
+            path: "/ws/epics/E0008",
+            tasks: [makeTaskSummary({ id: "T0020", slug: "third", path: "/ws/third" })],
+          }),
+        ],
+      },
+    );
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const props = { workspace, selectedTaskPath: null, onOpenTask, onOpenArtifact };
+    const firstMount = renderBoardWithEditorToolbar(props, store);
+    const presentation = (label: string) =>
+      screen.getAllByLabelText(label).map((pill) => pill.getAttribute("style"));
+    const first = presentation("Epic E0007");
+    expect(first[0]).toBeTruthy();
+    expect(first[0]).toBe(first[1]);
+    expect(presentation("Epic E0008")[0]).not.toBe(first[0]);
+    for (const card of screen.getAllByTestId("kanban-card")) {
+      expect(card.getAttribute("style")).toBeNull();
+      expect(card.querySelector(".kanban-card-main")?.getAttribute("style")).toBeNull();
+      expect(card.querySelector(".kanban-card-overlays")?.getAttribute("style")).toBeNull();
+      expect(within(card).getByRole("button", { name: "Details" })).toBeEnabled();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByLabelText("Epic: E0007 — repohub-gui"));
+    expect(screen.queryByLabelText("Epic E0007")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Epic: E0007 — repohub-gui"));
+    expect(presentation("Epic E0007")).toEqual(first);
+    firstMount.unmount();
+
+    function LiveBoard() {
+      const summary = useAppSelector((state) => state.workspace.summary);
+      return <KanbanBoardPane {...props} workspace={summary} />;
+    }
+    const secondMount = renderWithProviders(<LiveBoard />, { store });
+    expect(presentation("Epic E0007")).toEqual(first);
+    const refreshed = {
+      ...workspace,
+      epics: [...workspace.epics].reverse().map((epic) => ({
+        ...epic,
+        tasks: [...epic.tasks]
+          .reverse()
+          .map((task) => ({ ...task, kanban: makeKanbanMetadata({ currentLane: "QA" }) })),
+      })),
+    };
+    act(() => {
+      store.dispatch(summaryRefreshed(refreshed));
+    });
+    expect(presentation("Epic E0007")).toEqual(first);
+    expect(
+      within(screen.getByRole("region", { name: "QA lane" })).getAllByTestId("kanban-card"),
+    ).toHaveLength(3);
+    act(() => {
+      store.dispatch(summaryRefreshed({ ...workspace, epics: [] }));
+    });
+    expect(screen.queryByLabelText("Epic E0007")).toBeNull();
+    act(() => {
+      store.dispatch(summaryRefreshed(workspace));
+    });
+    expect(presentation("Epic E0007")).toEqual(first);
+    fireEvent.click(
+      within(screen.getAllByTestId("kanban-card")[0]).getByRole("button", { name: "Details" }),
+    );
+    expect(screen.getByRole("button", { name: "Close Kanban detail" })).toBeEnabled();
+    secondMount.unmount();
   });
 
   it("shows a board-level empty state when epic filters hide every card", () => {
