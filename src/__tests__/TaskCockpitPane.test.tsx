@@ -1061,7 +1061,10 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).toContain("Live task detail should win.");
     expect(detail.textContent).not.toContain("Sidebar task detail should not render.");
     expect(screen.getByText("T0347 — live-cockpit-task")).toBeTruthy();
-    expect(screen.queryByText("T0999 — sidebar-selected-task")).toBeNull();
+    // Other tasks may appear as successor suggestions, never as the active task detail.
+    expect(
+      screen.queryByText("T0999 — sidebar-selected-task", { selector: ":not(option)" }),
+    ).toBeNull();
   });
 
   it("switches plan into the cockpit instead of opening a separate rail", () => {
