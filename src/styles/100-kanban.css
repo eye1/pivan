@@ -283,6 +283,18 @@
   flex-wrap: wrap;
 }
 
+.kanban-card .kanban-card-title-row {
+  flex-wrap: nowrap;
+}
+
+.kanban-card .kanban-card-title-row > * {
+  flex-shrink: 0;
+}
+
+.kanban-card > .kanban-card-overlays:empty {
+  display: none;
+}
+
 .kanban-card-task-id {
   color: var(--text-heading);
   font-weight: 700;
@@ -306,7 +318,7 @@
 }
 
 .kanban-card-title {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   color: var(--text-main);
   font-size: 12px;
@@ -497,6 +509,15 @@
   justify-content: flex-end;
   border-top: 1px solid var(--border-subtle);
   padding-top: 6px;
+}
+
+.kanban-card > .kanban-card-actions {
+  gap: 4px;
+  padding-top: 4px;
+}
+
+.kanban-card > .kanban-card-actions .compact-button {
+  padding: 3px 7px;
 }
 
 .kanban-card-actions .secondary-button,

@@ -83,14 +83,22 @@ function DispatcherSessionButton({
   );
 }
 
+function CardProgressBadge({ progress }: { progress: number | null | undefined }) {
+  return typeof progress === "number" ? (
+    <KanbanBadge className="kanban-progress-badge">{progress}%</KanbanBadge>
+  ) : null;
+}
+
 export function CardSignalBadges({
   card,
   liveCockpitSessionIds = [],
   localResumeSessionPath = null,
   ciMonitorRecord,
   interactiveDispatcher = false,
+  showProgress = true,
 }: {
   card: KanbanCard;
+  showProgress?: boolean;
   interactiveDispatcher?: boolean;
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
@@ -101,9 +109,7 @@ export function CardSignalBadges({
   });
   return (
     <>
-      {typeof card.task.progressPercent === "number" ? (
-        <KanbanBadge className="kanban-progress-badge">{card.task.progressPercent}%</KanbanBadge>
-      ) : null}
+      {showProgress ? <CardProgressBadge progress={card.task.progressPercent} /> : null}
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
       <DispatcherSessionDot
@@ -173,7 +179,7 @@ export function KanbanCardView({
           >
             {card.epicTag}
           </span>
-          <span className="kanban-card-title">{task.slug}</span>
+          <CardProgressBadge progress={task.progressPercent} />
           {card.overlays.locked ? (
             <span
               className="task-lock-indicator"
@@ -184,14 +190,18 @@ export function KanbanCardView({
             </span>
           ) : null}
         </span>
+        <span className="kanban-card-title" title={task.slug}>
+          {task.slug}
+        </span>
         <span className="kanban-card-summary">{card.summary}</span>
-        {card.showNextAction ? (
+        {card.laneId !== "done" && card.showNextAction ? (
           <span className="kanban-card-next-action">Next: {card.nextAction}</span>
         ) : null}
       </button>
 
       <div className="kanban-card-overlays" aria-label="Card overlays">
         <CardSignalBadges
+          showProgress={false}
           interactiveDispatcher
           card={card}
           liveCockpitSessionIds={liveCockpitSessionIds}
