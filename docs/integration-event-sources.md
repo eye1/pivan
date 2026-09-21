@@ -162,7 +162,7 @@ Accepted explicit assignment also updates a provably app-owned guided Create nam
 
 ### Opt-in verified implementation handoff
 
-Guided Create offers **Autostart implementation**, initially unchecked and remembered by full workspace root only for the current app run. Each launch captures its own consent in the native origin before the creator prompt. Later checkbox changes do not affect that session. Legacy or reopened channels without live captured consent cannot acquire new launch authority.
+Guided Create offers **Autostart implementation**, unchecked by default and remembered immediately as one app-wide local preference across workspaces and restarts. Only a stored literal Boolean `true` restores the checked choice; restoring the preference never launches work. Each launch captures its own consent in the native origin before the creator prompt. Later checkbox changes do not affect that session. Legacy or reopened channels without live captured consent cannot acquire new launch authority.
 
 `pivan-harness task-ready <absolute-task-path>` is a separate completion operation, not another publication. It finishes canonical progress sync, reruns checklist and plan/checklist validation, checks explicit finalized/Not started state, applicable spec or exemption, artifact navigation and current generated task row, then submits a digest-bound request referring to that origin's publication. Finish all creator writes and the creation sweep before calling it; afterward do not write the handed-off ticket. A bounded wait reports actual native outcome or unknown, never equating request submission with startup.
 

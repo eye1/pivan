@@ -80,7 +80,7 @@ export function NewPiSessionModeDialog({
   const dispatch = useAppDispatch();
   const existingEpicId = useAppSelector((state) => selectNewSessionEpicId(state, workspace));
   const autostartImplementation = useAppSelector((state) =>
-    workspace ? state.uiPrefs.guidedCreateAutostartByWorkspace[workspace.root] === true : false,
+    workspace ? state.uiPrefs.guidedCreateAutostart : false,
   );
   const [mode, setMode] = useState<NewPiSessionMode>("create-task");
   const [createTaskIdea, setCreateTaskIdea] = useState("");
@@ -391,13 +391,7 @@ export function NewPiSessionModeDialog({
                 checked={autostartImplementation}
                 disabled={starting || !workspace}
                 onChange={(event) => {
-                  if (workspace)
-                    dispatch(
-                      guidedCreateAutostartChosen({
-                        workspaceRoot: workspace.root,
-                        enabled: event.target.checked,
-                      }),
-                    );
+                  if (workspace) dispatch(guidedCreateAutostartChosen(event.target.checked));
                 }}
               />
               Autostart implementation

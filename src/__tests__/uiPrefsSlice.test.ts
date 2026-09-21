@@ -27,7 +27,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     defaultKanbanDeployReleaseGate: false,
     kanbanStayInKanbanByWorkspace: {},
     newSessionEpicByWorkspace: {},
-    guidedCreateAutostartByWorkspace: {},
+    guidedCreateAutostart: false,
     ...overrides,
   };
 }
@@ -43,6 +43,42 @@ beforeEach(() => {
       storage[key] = value;
     }),
     removeItem: vi.fn(),
+  });
+});
+
+describe("guided Create autostart persistence", () => {
+  it.each([true, false])("restores an explicit %s in fresh state", (enabled) => {
+    const state = reducer(undefined, actions.guidedCreateAutostartChosen(enabled));
+    expect(state.guidedCreateAutostart).toBe(enabled);
+    expect(storage["pivan.guided-create-autostart"]).toBe(JSON.stringify(enabled));
+    expect(reducer(undefined, { type: "@@INIT" }).guidedCreateAutostart).toBe(enabled);
+  });
+
+  it.each([undefined, "invalid", "null", '"true"', "1", "0", "[]", "{}", "[true]"])(
+    "does not enable autostart for stored %s",
+    (raw) => {
+      if (raw !== undefined) storage["pivan.guided-create-autostart"] = raw;
+      expect(reducer(undefined, { type: "@@INIT" }).guidedCreateAutostart).toBe(false);
+    },
+  );
+
+  it("defaults off when storage cannot be read", () => {
+    vi.mocked(localStorage.getItem).mockImplementation(() => {
+      throw new Error("Storage unavailable");
+    });
+    expect(reducer(undefined, { type: "@@INIT" }).guidedCreateAutostart).toBe(false);
+  });
+
+  it("keeps explicit choices session-local when storage cannot be written", () => {
+    vi.mocked(localStorage.setItem).mockImplementation(() => {
+      throw new Error("Quota exceeded");
+    });
+    const enabled = reducer(undefined, actions.guidedCreateAutostartChosen(true));
+    expect(enabled.guidedCreateAutostart).toBe(true);
+    expect(reducer(enabled, actions.guidedCreateAutostartChosen(false)).guidedCreateAutostart).toBe(
+      false,
+    );
+    expect(reducer(undefined, { type: "@@INIT" }).guidedCreateAutostart).toBe(false);
   });
 });
 
