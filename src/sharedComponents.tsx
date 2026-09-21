@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import type { Components } from "react-markdown";
+import { MermaidPreview } from "./components/MermaidPreview";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { OpenTab, TaskSummary } from "./types";
@@ -46,6 +48,22 @@ export function TaskProgressBar({
 
 // MarkdownContent + WorkspaceMarkdownImage
 
+const MarkdownPre: Components["pre"] = ({ node, children, ...props }) => {
+  const code = node?.children[0];
+  if (
+    code?.type === "element" &&
+    code.tagName === "code" &&
+    Array.isArray(code.properties.className) &&
+    code.properties.className.includes("language-mermaid")
+  ) {
+    const source = code.children
+      .map((child) => (child.type === "text" ? child.value : ""))
+      .join("");
+    return <MermaidPreview source={source} />;
+  }
+  return <pre {...props}>{children}</pre>;
+};
+
 export function MarkdownContent({
   tab,
   content,
@@ -59,6 +77,7 @@ export function MarkdownContent({
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
       components={{
+        pre: MarkdownPre,
         a: ({ href, children }) => (
           <button
             type="button"

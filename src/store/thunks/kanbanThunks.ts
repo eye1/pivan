@@ -419,6 +419,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         }),
       );
       dispatch(turnRunning(rpcSessionId));
+      const implementationStartedAt = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
       await piRpcSendInput(rpcSessionId, prompt);
 
       const persistedSessionPath = deterministicSessionPath;
@@ -438,6 +439,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           piSession: `${rpcSessionId} cockpit:${cockpitSessionId}`,
           piSessionName: sessionName,
           piSessionPath: persistedSessionPath,
+          implementationStartedAt,
           executionModel,
           lastOutcome:
             overrideWarnings.length > 0

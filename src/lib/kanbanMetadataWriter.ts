@@ -295,6 +295,22 @@ export function buildKanbanSchedulerFiles({
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
   metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates);
   applyPolicyExceptionFields(metadata, task);
+  // Only the explicit launch fact establishes entry. Generic running/resume
+  // updates and default Coding metadata are not implementation-start evidence.
+  if (
+    effectiveRequest.implementationStartedAt &&
+    effectiveRequest.runState === "running" &&
+    (metadata.scheduler?.runState !== "running" ||
+      metadata.scheduler?.runId !== effectiveRequest.runId)
+  ) {
+    metadata.transitions.push({
+      at: toKanbanTimestamp(effectiveRequest.implementationStartedAt),
+      phase: "implementation",
+      fromLane: metadata.currentLane,
+      toLane: "Coding",
+      reason: "One-click implementation session started",
+    });
+  }
   metadata.scheduler = {
     ...(metadata.scheduler ?? baseKanbanMetadata(task, timestamp).scheduler!),
     runState: effectiveRequest.runState,
