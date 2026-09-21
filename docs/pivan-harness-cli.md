@@ -48,6 +48,32 @@ a discrepancy does not fail verification, and even 100% does not authorize task 
 The command never updates task state. Invalid or unreadable inputs emit only the existing
 failure diagnostics, without the success summary or reminder.
 
+## Task PR selection and remote-CI outcomes
+
+`task-pr --repo <worktree>` scopes publication to that worktree's GitHub repository,
+head and base. It reuses one matching **OPEN** PR. If only **MERGED** predecessors
+exist, creation mode can create a follow-up and queries its returned URL rather
+than the historical branch selector. Closed-unmerged history without an open
+follow-up, ambiguous/truncated metadata, and authentication/query failures stop
+before mutation. Creation failures are never blindly retried.
+
+`--view-only` remains non-creating and may report historical PRs; merged/closed
+history is not registered as a new feature-CI request. `--dry-run` performs no
+GitHub calls. Relative task/body paths remain relative to the invocation directory;
+`--task` accepts either a task folder or its `kanban.json`.
+
+Authoritative PR metadata is printed before remote-CI registration. Non-Kanban
+tasks retain warning-success. For Kanban tasks, only the structured skip
+`workflow identity unavailable and repository is not enrolled` for the intended
+repository/task is warning-success, provided no existing enrollment/workflow
+contract or explicit structured hosted-CI gate requires registration. This means
+**PR operation succeeded; remote CI not enrolled/unavailable**, not CI passed.
+Other skips, malformed/mixed results, missing persisted request evidence, or a
+nonzero registrar exit remain hard failures. If registration fails after a PR
+exists, use the printed URL to inspect/update that PR; do not repeat creation
+blindly. The helper neither enrolls repositories automatically nor waives close,
+merge, or hosted-CI policy gates.
+
 ## Managed Python readiness and recovery
 
 The required **Pivan-managed Python** readiness card probes that same package-owned executable,
