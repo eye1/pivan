@@ -110,6 +110,35 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(kanban["substate"], "Running")
             self.assertEqual(kanban["scheduler"]["runState"], "running")
             self.assertEqual(kanban["transitions"][-1]["toLane"], "Coding")
+            self.assertEqual(kanban["implementationStartedAt"], "2026-06-24T10:05:00Z")
+
+    def test_single_start_field_preserved_across_retries_and_non_start_updates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = self.make_workspace(Path(tmp))
+            path = task / "kanban.json"
+            metadata = canonical_kanban()
+            metadata["transitions"] = [{"at": "2026-06-24T09:00:00Z", "fromLane": "Intake", "toLane": "Coding", "reason": "Started"}]
+            path.write_text(json.dumps(metadata))
+            for phase in ("implementation", "qa", "implementation", "needs-operator"):
+                result = self.run_transition(task, phase)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(path.read_text())["implementationStartedAt"], "2026-06-24T09:00:00Z")
+
+    def test_legacy_non_start_update_does_not_invent_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = self.make_workspace(Path(tmp))
+            result = self.run_transition(task, "needs-operator")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("implementationStartedAt", json.loads((task / "kanban.json").read_text()))
+
+    def test_new_start_rejects_timezone_less_and_invalid_instants(self):
+        for at in ("2026-06-24 10:00", "2026-02-30T10:00:00Z"):
+            with tempfile.TemporaryDirectory() as tmp:
+                task = self.make_workspace(Path(tmp))
+                before = (task / "kanban.json").read_bytes()
+                result = self.run_transition(task, "implementation", "--timestamp", at)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual((task / "kanban.json").read_bytes(), before)
 
     def test_legacy_deadline_round_trip_omits_only_obsolete_field(self):
         fixture = json.loads((SCRIPT.parents[1] / "src/__tests__/fixtures/task-run-legacy.json").read_text())

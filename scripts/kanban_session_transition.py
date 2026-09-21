@@ -149,7 +149,7 @@ def normalize_metadata(raw: Any) -> dict[str, Any]:
             "run pivan-harness kanban-json-validate for diagnostics"
         )
     expected = set(empty_metadata())
-    optional = {"planningSessionCostUsd", "remoteCi"}
+    optional = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt"}
     actual = set(raw)
     missing = expected - actual
     extra = actual - expected - optional
@@ -158,6 +158,8 @@ def normalize_metadata(raw: Any) -> dict[str, Any]:
             f"kanban.json schema drift: missing={sorted(missing)}, extra={sorted(extra)}"
         )
     metadata = dict(raw)
+    if metadata.get("implementationStartedAt") is not None:
+        implementation_instant(metadata["implementationStartedAt"])
     metadata["repositories"] = [normalize_repository(item) for item in raw["repositories"]]
     for key in ("guardrails", "transitions", "warnings", "historicalExecutionEvidence"):
         if not isinstance(metadata[key], list):
@@ -327,11 +329,47 @@ def main() -> int:
         return apply_transition(args, kanban_path)
 
 
+def implementation_instant(value):
+    if not isinstance(value, str) or not TIMESTAMP_RE.fullmatch(value):
+        raise SystemExit("implementationStartedAt requires a timestamp with timezone")
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise SystemExit("implementationStartedAt requires a valid calendar instant") from error
+
+
+def first_implementation_start(metadata, at):
+    launch = implementation_instant(at)
+    if metadata.get("implementationStartedAt") is not None:
+        first = metadata["implementationStartedAt"]
+    else:
+        candidates = [at]
+        for entry in metadata["transitions"]:
+            phase = (entry.get("phase") or "").strip().lower()
+            explicit = phase in {"implementation", "coding"}
+            lane = entry.get("toLane") == "Coding" and entry.get("fromLane") not in {None, "Coding"}
+            if not explicit and not lane:
+                continue
+            if (explicit and entry.get("toLane") not in {None, "Coding"}) or (lane and phase and not explicit):
+                raise SystemExit("Contradictory legacy implementation evidence; review before proceeding")
+            if implementation_instant(entry.get("at")) > launch:
+                raise SystemExit("Legacy implementation start is after this launch")
+            candidates.append(entry["at"])
+        first = min(candidates, key=implementation_instant)
+    if implementation_instant(first) > launch:
+        raise SystemExit("Preserved implementation start is after this launch")
+    return first
+
+
 def apply_transition(args, kanban_path) -> int:
     transition = parse_transition(args)
     metadata = read_metadata(kanban_path)
     previous_lane = metadata["currentLane"]
     at = canonical_timestamp(args.timestamp)
+    if args.phase in {"implementation", "coding"}:
+        # New execution facts may not reinterpret wall-clock input as UTC.
+        implementation_instant(args.timestamp)
+        metadata["implementationStartedAt"] = first_implementation_start(metadata, at)
     outcome = normalize_single_line(args.last_outcome or args.evidence)
 
     metadata["lastUpdated"] = at

@@ -194,6 +194,14 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     vi.clearAllMocks();
     vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
       if (path.endsWith("trace.md")) return "# Trace\n";
+      const content = latestKanbanCreateContent();
+      if (
+        path.endsWith("kanban.json") &&
+        content &&
+        JSON.parse(content).scheduler?.runState === "running"
+      ) {
+        return content;
+      }
       throw new Error(`missing ${path}`);
     });
     vi.mocked(writeWorkspaceFile).mockResolvedValue(undefined);
@@ -265,6 +273,60 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       expect.stringContaining("cockpit:12"),
     );
   });
+
+  it.each([false, true])("verifies persisted launch evidence for guided=%s", async (guided) => {
+    const store = createTestStore();
+    await store
+      .dispatch(
+        startKanbanSchedulerDispatcher({
+          task: task(),
+          ...(guided
+            ? {
+                guidedReady: { rpcSessionId: "creator", eventId: "published" },
+                navigation: { stayInKanban: true },
+              }
+            : {}),
+        }),
+      )
+      .unwrap();
+    expect(piRpcSendInput).toHaveBeenCalledTimes(1);
+    expect(latestKanbanMetadata().transitions).toContainEqual(
+      expect.objectContaining({ phase: "implementation" }),
+    );
+    expect(kanbanStartClaim).toHaveBeenLastCalledWith(task().path, "claim-token");
+  });
+
+  it.each(["missing", "invalid", "other-run", "write-failed"])(
+    "surfaces %s launch persistence without releasing ownership or retrying",
+    async (failure) => {
+      const defaultRead = vi.mocked(readWorkspaceFile).getMockImplementation()!;
+      vi.mocked(readWorkspaceFile).mockImplementation(async (path) => {
+        const content = await defaultRead(path);
+        if (!path.endsWith("kanban.json")) return content;
+        const persisted = JSON.parse(content);
+        if (failure === "missing") delete persisted.implementationStartedAt;
+        if (failure === "invalid") persisted.implementationStartedAt = "2026-02-30T12:00:00Z";
+        if (failure === "other-run") persisted.scheduler.runId = "competing-run";
+        return JSON.stringify(persisted);
+      });
+      if (failure === "write-failed") {
+        vi.mocked(createWorkspaceFile).mockImplementation(async (_parent, _name, content) => {
+          if (JSON.parse(content).scheduler?.runState === "running") throw new Error("disk full");
+          return "/ws/kanban.json";
+        });
+      }
+      const store = createTestStore();
+      await expect(
+        store.dispatch(startKanbanSchedulerDispatcher({ task: task() })).unwrap(),
+      ).rejects.toContain(
+        failure === "write-failed" ? "disk full" : "persistence invariant failed",
+      );
+      expect(piRpcStartSession).toHaveBeenCalledTimes(1);
+      expect(piRpcSendInput).toHaveBeenCalledTimes(1);
+      expect(kanbanStartClaim).toHaveBeenCalledTimes(1);
+      expect(store.getState().uiPrefs.workspaceError).toBeTruthy();
+    },
+  );
 
   it("persists dispatcher session cost to kanban.json without appending trace.md", async () => {
     const kanban = JSON.stringify(metadata());
@@ -510,7 +572,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       (entry: { phase?: string }) => entry.phase === "implementation",
     );
     expect(Math.abs(Date.now() - Date.parse(start.at))).toBeLessThan(5000);
-    expect(persisted).not.toHaveProperty("implementationStartedAt");
+    expect(persisted.implementationStartedAt).toBe(start.at);
     expect(persisted.hitlGates).toEqual({
       qaManualSmoke: true,
       reviewPr: true,

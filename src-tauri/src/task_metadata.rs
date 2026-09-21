@@ -214,6 +214,8 @@ pub(crate) struct KanbanMetadata {
     scheduler: Option<KanbanScheduler>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     planning_session_cost_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    implementation_started_at: Option<String>,
     warnings: Vec<String>,
     historical_execution_evidence: Vec<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -247,6 +249,7 @@ impl KanbanMetadata {
             pushback: None,
             scheduler: None,
             planning_session_cost_usd: None,
+            implementation_started_at: None,
             warnings: Vec::new(),
             historical_execution_evidence: Vec::new(),
             remote_ci: None,
@@ -276,6 +279,11 @@ impl KanbanMetadata {
             .is_some_and(|value| !is_kanban_timestamp(value))
         {
             return Err("lastUpdated is not a canonical ISO-8601 timestamp".to_string());
+        }
+        if let Some(start) = &self.implementation_started_at {
+            if !is_kanban_timestamp(start) || DateTime::parse_from_rfc3339(start).is_err() {
+                return Err("implementationStartedAt is not a valid canonical instant".to_string());
+            }
         }
         for repository in &self.repositories {
             if repository.name.trim().is_empty() {
@@ -792,6 +800,38 @@ mod tests {
         .unwrap();
         value["repositories"] = repositories;
         value.to_string()
+    }
+
+    #[test]
+    fn implementation_start_round_trips_and_legacy_absence_remains_valid() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../src/__tests__/fixtures/task-run-legacy.json"
+        ))
+        .unwrap();
+        for value in [
+            None,
+            Some(serde_json::Value::Null),
+            Some(serde_json::json!("2026-09-21T10:00:00Z")),
+            Some(serde_json::json!("2026-09-21T12:00:00+02:00")),
+        ] {
+            let mut input = fixture.clone();
+            if let Some(value) = value {
+                input["implementationStartedAt"] = value;
+            }
+            let metadata: KanbanMetadata = serde_json::from_value(input.clone()).unwrap();
+            metadata.validate_schema_v1().unwrap();
+            let output = serde_json::to_value(metadata).unwrap();
+            assert_eq!(
+                output["implementationStartedAt"],
+                input["implementationStartedAt"]
+            );
+        }
+        for start in ["2026-02-30T10:00:00Z", "2026-09-21", "2026-09-21T10:00:00"] {
+            let mut input = fixture.clone();
+            input["implementationStartedAt"] = serde_json::json!(start);
+            let metadata: KanbanMetadata = serde_json::from_value(input).unwrap();
+            assert!(metadata.validate_schema_v1().is_err());
+        }
     }
 
     #[test]

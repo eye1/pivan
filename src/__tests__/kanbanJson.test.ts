@@ -39,6 +39,26 @@ const repositories = [
 ];
 
 describe("kanban JSON schema v1", () => {
+  it.each([null, "2026-09-21T10:00:00Z", "2026-09-21T12:00:00+02:00"])(
+    "preserves the optional canonical start %s",
+    (implementationStartedAt) => {
+      const metadata = makeKanbanMetadata({ implementationStartedAt });
+      expect(parseKanbanJsonContent(validate(metadata))?.implementationStartedAt).toBe(
+        implementationStartedAt,
+      );
+      expect(
+        parseKanbanJsonContent(validate(makeKanbanMetadata()))?.implementationStartedAt,
+      ).toBeUndefined();
+    },
+  );
+
+  it.each(["2026-02-30T10:00:00Z", "2026-09-21", "2026-09-21T10:00:00", 5])(
+    "rejects invalid canonical start %s",
+    (implementationStartedAt) => {
+      expect(() => validate({ ...makeKanbanMetadata(), implementationStartedAt })).toThrow();
+    },
+  );
+
   it("round-trips nested multi-repository and multi-PR records", () => {
     const metadata = makeKanbanMetadata({ repositories });
     const rendered = stringifyKanbanMetadata(metadata);

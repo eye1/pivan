@@ -57,6 +57,7 @@
     "transitions": { "type": "array", "items": { "$ref": "#/$defs/transition" } },
     "pushback": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/pushback" }] },
     "scheduler": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/scheduler" }] },
+    "implementationStartedAt": { "$ref": "#/$defs/nullableTimestamp" },
     "planningSessionCostUsd": { "type": ["number", "null"], "minimum": 0 },
     "warnings": { "$ref": "#/$defs/stringArray" },
     "historicalExecutionEvidence": {
@@ -141,7 +142,10 @@
         "at": { "$ref": "#/$defs/nullableTimestamp" },
         "fromLane": { "type": ["string", "null"] },
         "toLane": { "type": ["string", "null"] },
-        "reason": { "type": "string" }
+        "reason": { "type": "string" },
+        "phase": { "type": ["string", "null"] },
+        "evidence": { "type": ["string", "null"] },
+        "nextAction": { "type": ["string", "null"] }
       }
     },
     "pushback": {

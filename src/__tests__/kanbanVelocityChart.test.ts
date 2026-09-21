@@ -6,8 +6,13 @@ import {
   makeEpicSummary,
   makeTaskSummary,
   makeWorkspaceSummary,
-  makeKanbanMetadata,
+  makeKanbanMetadata as makeMetadata,
 } from "./factories";
+
+// Historical chart fixtures explicitly carry the now-canonical persisted start.
+function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) {
+  return makeMetadata({ implementationStartedAt: overrides.transitions?.[0]?.at, ...overrides });
+}
 
 function chartWorkspace() {
   return makeWorkspaceSummary({

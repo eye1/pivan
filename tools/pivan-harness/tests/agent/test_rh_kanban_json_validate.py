@@ -110,6 +110,17 @@ def canonical(**overrides):
 
 
 class ValidationTests(unittest.TestCase):
+    def test_optional_implementation_start_is_validated_without_mutation(self):
+        for start in (None, "2026-07-10T08:00:00Z", "2026-07-10T10:00:00+02:00"):
+            data = canonical(implementationStartedAt=start)
+            before = copy.deepcopy(data)
+            for profile in ("active", "terminal", "strict"):
+                mod.validate(data, profile=profile)
+            self.assertEqual(data, before)
+        for start in ("2026-02-30T10:00:00Z", "2026-07-10", "2026-07-10T10:00:00", 42):
+            with self.subTest(start=start), self.assertRaisesRegex(mod.ValidationError, "implementationStartedAt"):
+                mod.validate(canonical(implementationStartedAt=start))
+
     def test_canonical_schema_v1_is_valid(self):
         mod.validate(canonical(), profile="active")
 

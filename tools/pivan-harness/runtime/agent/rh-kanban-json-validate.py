@@ -9,6 +9,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,7 @@ TOP_LEVEL_FIELDS = {
     "handoffResumePrompt", "handoffEvidence", "transitions", "pushback",
     "scheduler", "warnings", "historicalExecutionEvidence",
 }
-OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi"}
+OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt"}
 ACTIVE_REPOSITORY_EXTRA_FIELDS = {
     "path", "repoPath", "worktree", "worktreePath", "baseRef", "baseRefName",
     "baseSha", "headRef", "headRefName", "headSha", "upstream",
@@ -242,6 +243,14 @@ def validate(
         if not isinstance(value, (dict, list)):
             raise ValidationError(f"{path} active warning field must be an object or array")
 
+    if "implementationStartedAt" in data:
+        start = data["implementationStartedAt"]
+        nullable_timestamp(start, "implementationStartedAt")
+        if start is not None:
+            try:
+                datetime.fromisoformat(start.replace("Z", "+00:00"))
+            except ValueError as error:
+                raise ValidationError("implementationStartedAt must be a valid calendar instant") from error
     if "planningSessionCostUsd" in data:
         nullable_non_negative_number(data["planningSessionCostUsd"], "planningSessionCostUsd")
     if "remoteCi" in data:
