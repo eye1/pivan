@@ -185,6 +185,7 @@ Final operator-facing response:
 - Use truthful gated outcomes: PR open, Review/PR approval required, CI failed, validation/smoke failed, blocked, no-PR task, or merged/close-eligible as applicable. Do not claim Done while any preserved terminalization gate remains.
 
 Terminalization:
+- If this packet explicitly names an operator-authorized successor, register its final checklist step with pivan-harness task-successor <absolute-successor-path> before canonical finalization. Registered is not started: the app launches only after verified finalization and worker settlement. Do not infer successors from blockers, use creator-only task-ready, expose private channel context, or launch a worker yourself. Missing capability/consent requires truthful coordinated-upgrade/manual-recovery evidence; chain end has no successor.
 - Do not leave terminal states in Implementation and do not start another worker/session.
 - If a PR is open, first evaluate selected HITL gates and task/epic/repo safe-auto-merge policy; perform any allowed ordinary checked PR merge before terminal verifier close routing. An ordinary checked PR merge is not a protected-branch bypass/direct push.
 - Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the workspace terminal verifier and route by its printed RESULT:

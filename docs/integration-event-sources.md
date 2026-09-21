@@ -174,6 +174,10 @@ Native results and correlated notifications distinguish started, rejected/skippe
 
 `tools/pivan-harness/tests/fixtures/task_ready_rpc_driver.py --prepare <new-scratch-root>` extends the isolated receipt fixture with actual finalized helper handoff and normal dispatcher sessions. Only Pi transport/provider execution is substituted. Use rough ideas containing `multi` for two independent tickets or `incomplete` for rejection; every valid helper request is replayed to prove no second worker. The fixture records `handoff.jsonl`, `replay.jsonl` and `implementation.jsonl` under its disposable root, never the operator workspace.
 
+### Explicit successor continuation
+
+[Authorized task successors](task-successors.md) use separate native edge consent and run-bound worker channels. Successful finalizer-tail completion plus authoritative Pi settlement releases a pending handoff; app-level reconciliation reuses normal background Start and its exclusive claim. Creation receipts cannot grant this authority. Revoked/stopped/failed/uncertain requests fail closed, and source merge never implies installed-runtime activation.
+
 ### Executable isolated app smoke
 
 `tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py` replaces only Pi transport/model execution, not the producer, native consumer, workspace scan, Redux assignment, artifact watcher or Resume UI. It publishes through the actual source helper to a disposable local bare Git remote and emits **no Bash/tool metadata or publication output**. It never writes a receipt itself.

@@ -217,6 +217,10 @@ The PR body should include:
 
 Do not bypass protected branch rules, failed checks/guardrails, deployment/release gates, conflict resolution, or ambiguous scope decisions without operator approval. For eligible tasks that already have canonical `kanban.json`, PR handoff/finalization must register task-linked feature/base remote-CI requests by passing `--task` or by including the canonical PR backlink body. Registered pending remote CI remains asynchronous after local validation/smoke; local CI/build is the default LLM gate unless structured task/epic policy explicitly opts into hosted-CI gating. Pending or unavailable hosted checks alone are app/runner-owned async hygiene rather than a Pi/operator wait gate. Known failures, selected HITL gates, review/conflict/protection refusals that are not merely pending required checks, unregistered pending evidence, and all other gates remain blocking. Before claiming close readiness, task state must include branch/base/worktree, commit SHA(s), PR URL/number, validation, smoke evidence, release-note decision, CI/check state, merge state, registered remote hygiene state when applicable, and cleanup status.
 
+## Optional successor handoff
+
+Only an explicitly authorized packet may register a successor through `pivan-harness task-successor <absolute-successor-path>` before the normal finalizer. Registration does not mean startup. Native completion/settlement reconciliation preserves readiness, saved HITL gates, background navigation and ordinary exclusive Start ownership. See [authorized task successors](task-successors.md) for consent, revocation, upgrade and fail-closed recovery. Do not use creation-only `task-ready`, infer edges from blockers, or restart a completed predecessor.
+
 ## Cleanup pointers
 
 For stale dev processes or leftover worktree directories, prefer the repo helpers instead of broad process/file deletion:

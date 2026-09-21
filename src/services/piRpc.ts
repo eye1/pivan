@@ -44,13 +44,18 @@ export type PiRpcImageAttachmentRef = {
 export function piRpcStartSession(
   sessionId: string,
   sessionPrompt?: string,
-  options?: { sessionPath?: string | null; sessionContext?: PiRpcShellContext | null },
+  options?: {
+    sessionPath?: string | null;
+    sessionContext?: PiRpcShellContext | null;
+    successorRequestId?: string;
+  },
 ): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
     sessionId,
     sessionPrompt: sessionPrompt ?? null,
     sessionPath: options?.sessionPath ?? null,
     sessionContext: options?.sessionContext ?? null,
+    ...(options?.successorRequestId ? { successorRequestId: options.successorRequestId } : {}),
   });
 }
 
