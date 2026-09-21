@@ -1,5 +1,9 @@
 import type { KanbanLane, KanbanMetadata, TaskSummary } from "../types";
 import {
+  parseImplementationTimestamp,
+  resolveLegacyImplementationStart,
+} from "./kanbanImplementationTimestamp";
+import {
   DEFAULT_KANBAN_START_EVIDENCE,
   DEFAULT_KANBAN_START_NEXT_ACTION,
   DEFAULT_KANBAN_START_RESUME_PROMPT,
@@ -170,6 +174,23 @@ export function assertKanbanFinalizationState(kanbanContent: string) {
   }
 }
 
+export function assertKanbanImplementationStartPersisted(content: string, expectedContent: string) {
+  const actual = parseKanbanJsonContent(content);
+  const expected = parseKanbanJsonContent(expectedContent);
+  const expectedStart = expected?.implementationStartedAt;
+  if (
+    !actual ||
+    !expected?.scheduler?.runId ||
+    actual.scheduler?.runId !== expected.scheduler.runId ||
+    parseImplementationTimestamp(expectedStart) === null ||
+    actual.implementationStartedAt !== expectedStart
+  ) {
+    throw new Error(
+      "Implementation-start persistence invariant failed. Startup may already be active; preserve its claim and session and use Resume, never blind retry.",
+    );
+  }
+}
+
 function baseKanbanMetadata(task: TaskSummary, timestamp: string): KanbanMetadata {
   return {
     ...emptyKanbanMetadata(),
@@ -287,6 +308,13 @@ export function buildKanbanSchedulerFiles({
   if (!normalizeSingleLine(request.traceSummary)) throw new Error("Trace summary is required.");
 
   const effectiveRequest = effectiveSchedulerRequest(request);
+  if (
+    effectiveRequest.implementationStartedAt !== undefined &&
+    effectiveRequest.runState === "running" &&
+    parseImplementationTimestamp(effectiveRequest.implementationStartedAt) === null
+  ) {
+    throw new Error("Implementation-start invariant requires a valid timestamp with timezone.");
+  }
   assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
   const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
   metadata.modeType = "Dispatcher-managed";
@@ -295,6 +323,24 @@ export function buildKanbanSchedulerFiles({
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
   metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates);
   applyPolicyExceptionFields(metadata, task);
+  if (effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running") {
+    const first =
+      metadata.implementationStartedAt ??
+      resolveLegacyImplementationStart(
+        metadata.transitions,
+        Date.parse(effectiveRequest.implementationStartedAt),
+      ) ??
+      effectiveRequest.implementationStartedAt;
+    if (
+      parseImplementationTimestamp(first) === null ||
+      Date.parse(first) > Date.parse(effectiveRequest.implementationStartedAt)
+    ) {
+      throw new Error(
+        "Implementation-start invariant: preserved first start is invalid or after this launch.",
+      );
+    }
+    metadata.implementationStartedAt = first;
+  }
   // Only the explicit launch fact establishes entry. Generic running/resume
   // updates and default Coding metadata are not implementation-start evidence.
   if (
@@ -353,6 +399,9 @@ export function buildKanbanSchedulerFiles({
 
   const kanbanContent = stringifyKanbanMetadata(metadata);
   assertKanbanFinalizationState(kanbanContent);
+  if (effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running") {
+    assertKanbanImplementationStartPersisted(kanbanContent, kanbanContent);
+  }
 
   return {
     kanbanContent,

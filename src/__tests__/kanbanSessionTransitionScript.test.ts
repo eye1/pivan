@@ -94,12 +94,13 @@ describe("kanban_session_transition.py", () => {
       "--evidence",
       "Implementation is active.",
       "--timestamp",
-      "2026-06-08 19:10",
+      "2026-06-08T19:10:00Z",
     ]).toString();
 
     const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
     expect(output).toContain("Implementation -> Implementation / Running (running)");
     expect(content.currentLane).toBe("Coding");
+    expect(content.implementationStartedAt).toBe("2026-06-08T19:10:00Z");
     expect(content.transitions.at(-1)).toMatchObject({
       phase: "implementation",
       fromLane: "Coding",

@@ -8,7 +8,10 @@ import {
   readWorkspaceFile,
   writeWorkspaceFile,
 } from "../../services/workspace";
-import { updateKanbanSchedulerSessionCostContent } from "../../lib/kanbanMetadataWriter";
+import {
+  assertKanbanImplementationStartPersisted,
+  updateKanbanSchedulerSessionCostContent,
+} from "../../lib/kanbanMetadataWriter";
 import { formatError } from "../../lib/format";
 import { formatTaskPiSessionLabel } from "../../lib/piSessionTaskLabel";
 import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../lib/piSessionName";
@@ -470,6 +473,10 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         kanbanContent: running.kanbanContent,
         traceContent: running.traceContent,
       });
+      assertKanbanImplementationStartPersisted(
+        await readWorkspaceFile(kanbanPath),
+        running.kanbanContent,
+      );
       await dispatch(refreshWorkspaceSummary()).unwrap();
       await kanbanStartClaim(task.path, claimToken);
       claimToken = undefined;

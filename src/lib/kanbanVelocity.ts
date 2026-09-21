@@ -1,4 +1,5 @@
 import type { EpicSummary, TaskSummary, WorkspaceSummary } from "../types";
+import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 
 export type KanbanVelocityMode = "daily" | "weekly";
 
@@ -253,52 +254,11 @@ function parseCompletionDate(value: string | null | undefined): Date | null {
 }
 
 function deriveExecutionTimeDurationMs(task: TaskSummary, completedAt: Date): number | null {
-  let firstEntry: number | null = null;
-  for (const transition of task.kanban?.transitions ?? []) {
-    const phase = transition.phase?.trim().toLowerCase();
-    const explicitStart = phase === "implementation" || phase === "coding";
-    const laneEntry =
-      transition.toLane === "Coding" &&
-      transition.fromLane != null &&
-      transition.fromLane !== "Coding";
-    if (!explicitStart && !laneEntry) continue;
-
-    // Contradictory or undated entry evidence could hide the original start.
-    // Never rescue it by selecting a later retry or a generic scheduler timestamp.
-    if (
-      (explicitStart && transition.toLane != null && transition.toLane !== "Coding") ||
-      (laneEntry && phase && !explicitStart)
-    )
-      return null;
-    const at = parseImplementationTimestamp(transition.at);
-    if (at === null || at > completedAt.getTime()) return null;
-    firstEntry = firstEntry === null ? at : Math.min(firstEntry, at);
-  }
-  if (firstEntry === null) return null;
-  const durationMs = completedAt.getTime() - firstEntry;
+  // Recovery belongs to approved backfill/start writers, never chart rendering.
+  const start = parseImplementationTimestamp(task.kanban?.implementationStartedAt);
+  if (start === null) return null;
+  const durationMs = completedAt.getTime() - start;
   return Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null;
-}
-
-function parseImplementationTimestamp(value: string | null | undefined): number | null {
-  const trimmed = value?.trim();
-  const match = trimmed?.match(
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/,
-  );
-  if (!match || !trimmed) return null;
-  const [, year, month, day, hour, minute, second] = match;
-  // Date.parse normalizes some invalid calendar dates (for example February 30).
-  const calendar = new Date(`${year}-${month}-${day}T00:00:00Z`);
-  if (
-    calendar.getUTCFullYear() !== Number(year) ||
-    calendar.getUTCMonth() + 1 !== Number(month) ||
-    calendar.getUTCDate() !== Number(day) ||
-    Number(hour) > 23 ||
-    Number(minute) > 59 ||
-    Number(second) > 59
-  )
-    return null;
-  const at = Date.parse(trimmed);
-  return Number.isFinite(at) ? at : null;
 }
 
 function buildDailyBuckets(now: Date): BucketSeed[] {

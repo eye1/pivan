@@ -8,8 +8,15 @@ import {
   makeEpicSummary,
   makeTaskSummary,
   makeWorkspaceSummary,
-  makeKanbanMetadata,
+  makeKanbanMetadata as makeMetadata,
 } from "./factories";
+import { resolveLegacyImplementationStart } from "../lib/kanbanImplementationTimestamp";
+
+// These historical chart fixtures now carry an explicitly materialized start.
+// Raw legacy-only metadata is tested separately below using makeMetadata.
+function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) {
+  return makeMetadata({ implementationStartedAt: overrides.transitions?.[0]?.at, ...overrides });
+}
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -18,6 +25,15 @@ function executionStats(
   transitions: NonNullable<ReturnType<typeof makeTaskSummary>["kanban"]>["transitions"],
   completedAt = "2026-07-21T12:00:00Z",
 ) {
+  let implementationStartedAt: string | null = null;
+  try {
+    implementationStartedAt = resolveLegacyImplementationStart(
+      transitions,
+      Date.parse(completedAt),
+    );
+  } catch {
+    // Rejected recovery evidence is never persisted as a start.
+  }
   const model = deriveKanbanVelocity(
     makeWorkspaceSummary({
       epics: [
@@ -27,7 +43,7 @@ function executionStats(
               statusText: "✅ Done",
               createdDate: "2025-01-01T00:00:00Z",
               completedAt,
-              kanban: makeKanbanMetadata({ transitions }),
+              kanban: makeKanbanMetadata({ transitions, implementationStartedAt }),
             }),
           ],
         }),
@@ -47,7 +63,7 @@ const entry = (at: string | null) => ({
   reason: null,
 });
 
-describe("first Implementation execution boundary", () => {
+describe("legacy start resolution before canonical-field persistence", () => {
   it("recovers historical lane entries without mutation and retains the earliest instant across retries, ordering and waits", () => {
     const transitions = [
       entry("2026-07-21T11:30:00Z"),
@@ -134,6 +150,27 @@ describe("first Implementation execution boundary", () => {
 });
 
 describe("deriveKanbanVelocity", () => {
+  it("uses only the persisted field, never transitions, task creation or scheduler age", () => {
+    const kanban = makeMetadata({ transitions: [entry("2026-07-21T09:00:00Z")] });
+    const task = makeTaskSummary({
+      statusText: "✅ Done",
+      createdDate: "2026-07-21T08:00:00Z",
+      completedAt: "2026-07-21T12:00:00Z",
+      kanban,
+    });
+    const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] });
+    const now = new Date("2026-07-21T18:00:00Z");
+    expect(deriveKanbanVelocity(workspace, "daily", now).executionTime).toEqual({
+      medianMs: null,
+      includedCount: 0,
+      excludedCount: 1,
+    });
+    kanban.implementationStartedAt = "2026-07-21T11:00:00Z";
+    expect(deriveKanbanVelocity(workspace, "daily", now).executionTime.medianMs).toBe(HOUR_MS);
+    kanban.transitions = [entry("bad")];
+    expect(deriveKanbanVelocity(workspace, "daily", now).executionTime.medianMs).toBe(HOUR_MS);
+  });
+
   it("builds exactly 30 local daily buckets with zero filling, epic totals, slug detail, and execution-time stats", () => {
     const workspace = makeWorkspaceSummary({
       epics: [

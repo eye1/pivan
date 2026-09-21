@@ -1,0 +1,63 @@
+# Execution-time start evidence
+
+Velocity reads the optional top-level `implementationStartedAt` timestamp in
+`kanban.json` as its **only** start source. It subtracts that instant from the
+existing task completion timestamp. Missing, invalid or inverted starts exclude
+an execution-time sample without removing the task's completion bar. Daily/Weekly
+bucketing, minute units and the five-sample median floor are unchanged.
+
+The chart never resolves transitions, reads session stores or filesystem dates,
+or writes a migration. Exact and approved estimated timestamps are displayed
+identically; provenance is retained separately for review.
+
+## Writers and compatibility
+
+New manual and guided automatic launches persist a timezone-aware first-start
+instant and verify it by rereading metadata before releasing startup ownership.
+A valid existing field is preserved across retries. When a newly accepted launch
+has only legacy transition evidence, the writer can materialize its earliest
+valid start; invalid/contradictory evidence fails visibly rather than selecting a
+later retry. Normal legacy Resume without a new launch fact remains exempt and
+does not manufacture a timestamp.
+
+The explicit implementation/coding phase helper also establishes/preserves the
+field. Other phase and cost updates preserve it without synthesizing a start.
+After uncertain prompt submission or failed persistence, retain the existing
+session/claim and use normal recovery; never blindly launch a second worker.
+
+The field is optional for schema-v1 legacy compatibility in the **updated**
+TypeScript, Rust and packaged Python consumers. Older installed versions reject
+unknown top-level fields. Deliver compatible app and harness readers/writers
+before enabling new writes or merging a historical data patch into a workspace
+used by an older app. A source merge alone does not upgrade an installed app.
+Release/install authority remains separate; do not bypass an old validator.
+
+## Reviewed historical normalization
+
+T0969's one-workspace recovery is an explicit, approval-gated operation, not an
+application feature or a general migration framework. It preserves an existing
+valid field, otherwise resolves:
+
+1. Valid existing implementation transitions or explicit historical start markers.
+2. The first user prompt in a verifiably linked original implementation session.
+3. The original workspace file's filesystem Created/birth timestamp.
+4. The persisted `Created at` timestamp **inside** `checklist.md`, when file birth
+   is unavailable or later than completion.
+
+The last two are operator-selected estimates, not proof of execution launch.
+Creation can precede work and include planning/queue time. File copying,
+replacement and identity migrations can change filesystem birth time. Never use
+birth time from a fresh worktree or substitute mtime, ctime or Git timestamps.
+Do not replace contradictory explicit starts with an optimistic fallback. Reject
+unavailable or inverted final estimates; do not clamp negative durations. Zero
+recovery durations are unknown: leave `implementationStartedAt` absent/null and
+do not append a recovery event. These tasks retain completion bars but contribute
+no execution-time sample. Do not persist a zero-duration estimate as known work.
+
+The review binds input/evidence digests, original-file birth identity when used,
+source method and timestamp, proposed field/provenance, duration and output
+digest. Existing valid transition starts also need field materialization. Tasks
+without Kanban metadata and records incompatible with a consumer stay separate
+from accepted candidates. Apply only the approved, still-current manifest in an
+isolated worktree, with atomic per-file writes, backups/journal and idempotency.
+Preserve task status, lane, scheduler, completion derivation and trace history.

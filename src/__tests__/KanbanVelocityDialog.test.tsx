@@ -5,8 +5,13 @@ import {
   makeEpicSummary,
   makeTaskSummary,
   makeWorkspaceSummary,
-  makeKanbanMetadata,
+  makeKanbanMetadata as makeMetadata,
 } from "./factories";
+
+// Materialize the canonical field in historical display fixtures; the UI never resolves it.
+function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) {
+  return makeMetadata({ implementationStartedAt: overrides.transitions?.[0]?.at, ...overrides });
+}
 
 const echartsMock = vi.hoisted(() => ({
   dispatchAction: vi.fn(),

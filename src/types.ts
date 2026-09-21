@@ -399,6 +399,8 @@ export type KanbanMetadata = {
   transitions: KanbanTransition[];
   pushback: KanbanPushback | null;
   scheduler: KanbanSchedulerMetadata | null;
+  /** Sole persisted execution-start instant; absent/null means unknown legacy history. */
+  implementationStartedAt?: string | null;
   planningSessionCostUsd?: number | null;
   warnings: string[];
   historicalExecutionEvidence: KanbanHistoricalExecutionEvidence[];
