@@ -90,6 +90,65 @@
   overflow: visible;
 }
 
+/* Mermaid is scoped to shared file previews; chat Markdown is unchanged. */
+.mermaid-preview {
+  margin: 12px 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: 12px;
+  border: 1px solid #393b40;
+  border-radius: 8px;
+  background: #181a1f;
+}
+
+.mermaid-preview-scroll {
+  max-height: 75vh;
+  overflow: auto;
+}
+
+.mermaid-preview .mermaid-preview-scroll img {
+  display: block;
+  width: auto;
+  max-width: none;
+  margin: 0 auto;
+}
+
+.mermaid-preview summary {
+  cursor: pointer;
+  color: #b6bac5;
+  margin-top: 8px;
+  list-style: none;
+}
+
+.mermaid-preview summary::-webkit-details-marker {
+  display: none;
+}
+
+.mermaid-preview summary::before {
+  content: "▸ ";
+}
+
+.mermaid-preview details[open] summary::before {
+  content: "▾ ";
+}
+
+/* Explicit hiding also preserves closed-details layout in DOM screenshot capture. */
+.mermaid-preview details:not([open]) > pre {
+  display: none;
+}
+
+.mermaid-preview [role="alert"] {
+  color: #ffb4ab;
+}
+
+.mermaid-measurement {
+  position: fixed;
+  left: -100000px;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* ---- MD preview search bar ---- */
 
 .md-search-bar {
