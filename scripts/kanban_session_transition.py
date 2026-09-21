@@ -384,6 +384,7 @@ def main() -> int:
     note = normalize_single_line(args.transition_note or outcome)
     metadata["transitions"].append({
         "at": at,
+        "phase": args.phase,
         "fromLane": previous_lane,
         "toLane": transition.lane,
         "reason": note,

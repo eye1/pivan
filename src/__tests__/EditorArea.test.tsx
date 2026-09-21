@@ -2162,7 +2162,7 @@ describe("EditorArea component", () => {
     expect(screen.getByTestId("mock-kanban-filter-panel")).toBeTruthy();
 
     fireEvent.click(velocityButton);
-    expect(screen.getByRole("dialog", { name: "Velocity + Median Lead time" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Velocity + Median Execution time" })).toBeTruthy();
     await waitFor(() => expect(velocityButton).toHaveAttribute("aria-pressed", "true"));
   });
 

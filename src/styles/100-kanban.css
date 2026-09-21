@@ -934,7 +934,7 @@
   color: var(--text-soft);
 }
 
-.kanban-velocity-summary-lead-time {
+.kanban-velocity-summary-execution-time {
   color: var(--text-heading);
   font-weight: 700;
 }

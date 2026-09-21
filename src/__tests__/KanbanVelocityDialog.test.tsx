@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { KanbanVelocityDialog } from "../components/kanban/KanbanVelocityDialog";
-import { makeEpicSummary, makeTaskSummary, makeWorkspaceSummary } from "./factories";
+import {
+  makeEpicSummary,
+  makeTaskSummary,
+  makeWorkspaceSummary,
+  makeKanbanMetadata,
+} from "./factories";
 
 const echartsMock = vi.hoisted(() => ({
   dispatchAction: vi.fn(),
@@ -29,13 +34,23 @@ function velocityWorkspace() {
           makeTaskSummary({
             id: "T0001",
             statusText: "✅ Done",
-            createdDate: "2026-07-19T10:00:00Z",
+            createdDate: "2026-01-01T00:00:00Z",
+            kanban: makeKanbanMetadata({
+              transitions: [
+                { at: "2026-07-19T10:00:00Z", fromLane: "Intake", toLane: "Coding", reason: null },
+              ],
+            }),
             completedAt: "2026-07-20T10:00:00Z",
           }),
           makeTaskSummary({
             id: "T0002",
             statusText: "✅ Done",
-            createdDate: "2026-07-20T09:00:00Z",
+            createdDate: "2026-01-01T00:00:00Z",
+            kanban: makeKanbanMetadata({
+              transitions: [
+                { at: "2026-07-20T09:00:00Z", fromLane: "Intake", toLane: "Coding", reason: null },
+              ],
+            }),
             completedAt: "2026-07-21T09:00:00Z",
           }),
         ],
@@ -47,7 +62,12 @@ function velocityWorkspace() {
           makeTaskSummary({
             id: "T0003",
             statusText: "✅ Done",
-            createdDate: "2026-07-20T22:00:00Z",
+            createdDate: "2026-01-01T00:00:00Z",
+            kanban: makeKanbanMetadata({
+              transitions: [
+                { at: "2026-07-20T22:00:00Z", fromLane: "Intake", toLane: "Coding", reason: null },
+              ],
+            }),
             completedAt: "2026-07-21T10:00:00Z",
           }),
         ],
@@ -78,13 +98,15 @@ describe("KanbanVelocityDialog", () => {
     vi.clearAllMocks();
   });
 
-  it("renders daily velocity totals, lead-time summary, legend, and accessible bucket details by default", () => {
+  it("renders daily velocity totals, execution-time summary, legend, and accessible bucket details by default", () => {
     render(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
 
-    expect(screen.getByRole("dialog", { name: "Velocity + Median Lead time" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Velocity + Median Execution time" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Last 30 days")).toBeTruthy();
-    expect(screen.getByText(/Median lead time 1440 min · 3 tickets · 0 excluded/)).toBeTruthy();
+    expect(
+      screen.getByText(/Median execution time 1440 min · 3 tickets · 0 excluded/),
+    ).toBeTruthy();
     expect(screen.getByText("E0007")).toBeTruthy();
     expect(screen.getByText("E0001")).toBeTruthy();
     expect(screen.getByTitle("E0007 — repohub-gui: 2 completed tasks")).toHaveTextContent("E0007");
@@ -94,7 +116,7 @@ describe("KanbanVelocityDialog", () => {
     );
     expect(
       screen.getByRole("button", {
-        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*median lead time unavailable — fewer than 5 tickets \(2 tickets, 0 tickets excluded\)/,
+        name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1.*median execution time unavailable — fewer than 5 tickets \(2 tickets, 0 tickets excluded\)/,
       }),
     ).toBeTruthy();
   });
@@ -109,7 +131,17 @@ describe("KanbanVelocityDialog", () => {
             makeTaskSummary({
               id: `T10${index}`,
               statusText: "✅ Done",
-              createdDate: `2026-07-20T0${index}:00:00Z`,
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: `2026-07-20T0${index}:00:00Z`,
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
               completedAt: `2026-07-21T0${index}:00:00Z`,
             }),
           ),
@@ -121,7 +153,7 @@ describe("KanbanVelocityDialog", () => {
 
     expect(
       screen.getByRole("button", {
-        name: /5 tasks completed .* E0007 — repohub-gui 5.*median lead time 1440 min \(5 tickets, 0 tickets excluded\)/,
+        name: /5 tasks completed .* E0007 — repohub-gui 5.*median execution time 1440 min \(5 tickets, 0 tickets excluded\)/,
       }),
     ).toBeTruthy();
   });
@@ -133,13 +165,15 @@ describe("KanbanVelocityDialog", () => {
 
     expect(screen.getByRole("button", { name: "Weekly" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Last 12 weeks")).toBeTruthy();
-    expect(screen.getByText(/Median lead time 1440 min · 3 tickets · 0 excluded/)).toBeTruthy();
     expect(
-      screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
+      screen.getByText(/Median execution time 1440 min · 3 tickets · 0 excluded/),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("img", { name: "Velocity completion and median execution time chart" }),
     ).toHaveAttribute("data-latest-bucket-key", "2026-07-20");
     expect(
       screen.getByRole("button", {
-        name: /3 tasks completed .* E0007 — repohub-gui 2, E0001 — harness-improvements 1.*median lead time unavailable — fewer than 5 tickets \(3 tickets, 0 tickets excluded\)/,
+        name: /3 tasks completed .* E0007 — repohub-gui 2, E0001 — harness-improvements 1.*median execution time unavailable — fewer than 5 tickets \(3 tickets, 0 tickets excluded\)/,
       }),
     ).toBeTruthy();
   });
@@ -154,7 +188,7 @@ describe("KanbanVelocityDialog", () => {
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
 
     expect(screen.getByText("Last 30 days")).toBeTruthy();
-    expect(screen.getByText(/Median lead time 1440 min · 3 tickets/)).toBeTruthy();
+    expect(screen.getByText(/Median execution time 1440 min · 3 tickets/)).toBeTruthy();
     expect(
       screen.getByRole("button", {
         name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1/,
@@ -198,17 +232,19 @@ describe("KanbanVelocityDialog", () => {
       screen.queryByText("Scroll inside this panel to review the full chart and epic legend."),
     ).toBeNull();
     expect(
-      screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
+      screen.getByRole("img", { name: "Velocity completion and median execution time chart" }),
     ).toHaveAttribute("data-latest-bucket-key", "2026-07-21");
     expect(
-      screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
-    ).toHaveAttribute("data-lead-time-samples", "3");
+      screen.getByRole("img", { name: "Velocity completion and median execution time chart" }),
+    ).toHaveAttribute("data-execution-time-samples", "3");
     expect(container.querySelectorAll(".kanban-velocity-bucket-detail")).toHaveLength(30);
     expect(echartsMock.init).toHaveBeenCalledTimes(1);
     expect(echartsMock.setOption).toHaveBeenCalledWith(
       expect.objectContaining({
         dataZoom: [expect.objectContaining({ endValue: 29, type: "inside" })],
-        series: expect.arrayContaining([expect.objectContaining({ name: "Median lead time" })]),
+        series: expect.arrayContaining([
+          expect.objectContaining({ name: "Median execution time" }),
+        ]),
       }),
       true,
     );
@@ -225,7 +261,7 @@ describe("KanbanVelocityDialog", () => {
   });
 
   it.each(["Daily", "Weekly"])(
-    "shows a truthful no-lead-time state in %s while retaining completion bars",
+    "shows a truthful no-execution-time state in %s while retaining completion bars",
     (mode) => {
       const workspace = makeWorkspaceSummary({
         epics: [
@@ -234,7 +270,12 @@ describe("KanbanVelocityDialog", () => {
             tasks: [
               makeTaskSummary({
                 statusText: "✅ Done",
-                createdDate: "2026-07-21",
+                createdDate: "2026-01-01T00:00:00Z",
+                kanban: makeKanbanMetadata({
+                  transitions: [
+                    { at: "2026-07-21", fromLane: "Intake", toLane: "Coding", reason: null },
+                  ],
+                }),
                 completedAt: "2026-07-21T10:00:00Z",
               }),
             ],
@@ -246,16 +287,16 @@ describe("KanbanVelocityDialog", () => {
 
       fireEvent.click(screen.getByRole("button", { name: mode }));
       expect(
-        screen.getByText(/Median lead time unavailable · 0 tickets · 1 excluded/),
+        screen.getByText(/Median execution time unavailable · 0 tickets · 1 excluded/),
       ).toBeTruthy();
       expect(screen.getByRole("button", { name: /1 task completed/ })).toBeTruthy();
       expect(screen.getByRole("status")).toHaveTextContent(
-        `No eligible lead-time tickets were found for the completed tasks in this ${mode.toLowerCase()} range.`,
+        `No eligible execution-time tickets were found for the completed tasks in this ${mode.toLowerCase()} range.`,
       );
       expect(screen.getByRole("dialog").textContent).not.toMatch(/\bsamples?\b/i);
       expect(
-        screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
-      ).toHaveAttribute("data-lead-time-samples", "0");
+        screen.getByRole("img", { name: "Velocity completion and median execution time chart" }),
+      ).toHaveAttribute("data-execution-time-samples", "0");
     },
   );
 
@@ -268,7 +309,17 @@ describe("KanbanVelocityDialog", () => {
             tasks: [
               makeTaskSummary({
                 statusText: "✅ Done",
-                createdDate: "2026-07-20T10:00:00Z",
+                createdDate: "2026-01-01T00:00:00Z",
+                kanban: makeKanbanMetadata({
+                  transitions: [
+                    {
+                      at: "2026-07-20T10:00:00Z",
+                      fromLane: "Intake",
+                      toLane: "Coding",
+                      reason: null,
+                    },
+                  ],
+                }),
                 completedAt: "2026-07-21T10:00:00Z",
               }),
             ],
@@ -278,15 +329,17 @@ describe("KanbanVelocityDialog", () => {
       render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
       fireEvent.click(screen.getByRole("button", { name: mode }));
 
-      expect(screen.getByText("Median lead time 1440 min · 1 ticket · 0 excluded")).toBeTruthy();
+      expect(
+        screen.getByText("Median execution time 1440 min · 1 ticket · 0 excluded"),
+      ).toBeTruthy();
       expect(
         screen.getByRole("button", {
-          name: /1 task completed .*median lead time unavailable — fewer than 5 tickets \(1 ticket, 0 tickets excluded\)/,
+          name: /1 task completed .*median execution time unavailable — fewer than 5 tickets \(1 ticket, 0 tickets excluded\)/,
         }),
       ).toBeTruthy();
       expect(
-        screen.getByRole("img", { name: "Velocity completion and median lead time chart" }),
-      ).toHaveAttribute("data-lead-time-samples", "1");
+        screen.getByRole("img", { name: "Velocity completion and median execution time chart" }),
+      ).toHaveAttribute("data-execution-time-samples", "1");
       const dialog = screen.getByRole("dialog");
       expect(dialog.textContent).not.toMatch(/\bsamples?\b/i);
       for (const element of dialog.querySelectorAll("[aria-label], [title]")) {
@@ -303,7 +356,7 @@ describe("KanbanVelocityDialog", () => {
       <KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Close Velocity + Median Lead time" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close Velocity + Median Execution time" }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);

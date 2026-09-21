@@ -10,13 +10,13 @@ describe("Kanban Velocity dialog CSS", () => {
     const css = readFileSync(resolve(__dirname, "../styles/100-kanban.css"), "utf-8");
     const summaryRule = velocityRule(css, ".kanban-velocity-summary");
     const countRule = velocityRule(css, ".kanban-velocity-summary-completions");
-    const leadTimeRule = velocityRule(css, ".kanban-velocity-summary-lead-time");
+    const executionTimeRule = velocityRule(css, ".kanban-velocity-summary-execution-time");
     const chartRule = velocityRule(css, ".kanban-velocity-chart");
     const controlsRule = velocityRule(css, ".kanban-velocity-controls");
 
     expect(summaryRule).toContain("color: var(--text-soft);");
     expect(countRule).toContain("color: var(--text-soft);");
-    expect(leadTimeRule).toContain("color: var(--text-heading);");
+    expect(executionTimeRule).toContain("color: var(--text-heading);");
     expect(chartRule).toContain("background: var(--bg-surface);");
     expect(controlsRule).toContain("background: var(--bg-surface-soft);");
     expect(css).not.toMatch(/--(?:muted-text|text-color|surface(?:-muted)?)/);

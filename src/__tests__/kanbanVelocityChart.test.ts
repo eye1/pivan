@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { EChartsOption } from "echarts";
 import { deriveKanbanVelocity } from "../lib/kanbanVelocity";
 import { buildKanbanVelocityChartOption } from "../lib/kanbanVelocityChart";
-import { makeEpicSummary, makeTaskSummary, makeWorkspaceSummary } from "./factories";
+import {
+  makeEpicSummary,
+  makeTaskSummary,
+  makeWorkspaceSummary,
+  makeKanbanMetadata,
+} from "./factories";
 
 function chartWorkspace() {
   return makeWorkspaceSummary({
@@ -14,13 +19,23 @@ function chartWorkspace() {
           makeTaskSummary({
             id: "T0001",
             statusText: "✅ Done",
-            createdDate: "2026-07-20T09:00:00Z",
+            createdDate: "2026-01-01T00:00:00Z",
+            kanban: makeKanbanMetadata({
+              transitions: [
+                { at: "2026-07-20T09:00:00Z", fromLane: "Intake", toLane: "Coding", reason: null },
+              ],
+            }),
             completedAt: "2026-07-21T09:00:00Z",
           }),
           makeTaskSummary({
             id: "T0002",
             statusText: "✅ Done",
-            createdDate: "2026-07-14T00:00:00Z",
+            createdDate: "2026-01-01T00:00:00Z",
+            kanban: makeKanbanMetadata({
+              transitions: [
+                { at: "2026-07-14T00:00:00Z", fromLane: "Intake", toLane: "Coding", reason: null },
+              ],
+            }),
             completedAt: "2026-07-14T09:00:00Z",
           }),
         ],
@@ -32,7 +47,12 @@ function chartWorkspace() {
           makeTaskSummary({
             id: "T0003",
             statusText: "✅ Done",
-            createdDate: "2026-07-20T00:00:00Z",
+            createdDate: "2026-01-01T00:00:00Z",
+            kanban: makeKanbanMetadata({
+              transitions: [
+                { at: "2026-07-20T00:00:00Z", fromLane: "Intake", toLane: "Coding", reason: null },
+              ],
+            }),
             completedAt: "2026-07-20T10:00:00Z",
           }),
         ],
@@ -51,7 +71,17 @@ function atThresholdWorkspace() {
           makeTaskSummary({
             id: `T10${index}`,
             statusText: "✅ Done",
-            createdDate: `2026-07-20T0${index}:00:00Z`,
+            createdDate: "2026-01-01T00:00:00Z",
+            kanban: makeKanbanMetadata({
+              transitions: [
+                {
+                  at: `2026-07-20T0${index}:00:00Z`,
+                  fromLane: "Intake",
+                  toLane: "Coding",
+                  reason: null,
+                },
+              ],
+            }),
             completedAt: `2026-07-21T0${index}:00:00Z`,
           }),
         ),
@@ -108,7 +138,7 @@ describe("kanban velocity chart options", () => {
     );
   });
 
-  it("builds one stacked series per contributing epic plus one median lead-time line", () => {
+  it("builds one stacked series per contributing epic plus one median execution-time line", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
     const option = buildKanbanVelocityChartOption(model);
     const series = Array.isArray(option.series) ? option.series : [option.series];
@@ -117,7 +147,7 @@ describe("kanban velocity chart options", () => {
     expect(yAxes(option)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: "Completed", minInterval: 1, type: "value" }),
-        expect.objectContaining({ name: "Lead time", type: "value" }),
+        expect.objectContaining({ name: "Execution time", type: "value" }),
       ]),
     );
     expect(series).toEqual(
@@ -131,7 +161,7 @@ describe("kanban velocity chart options", () => {
             expect.objectContaining({
               value: 1,
               epicDetailLabel: "E0007 — repohub-gui",
-              leadTime: expect.objectContaining({ includedCount: 1 }),
+              executionTime: expect.objectContaining({ includedCount: 1 }),
             }),
           ]),
         }),
@@ -145,18 +175,18 @@ describe("kanban velocity chart options", () => {
           ]),
         }),
         expect.objectContaining({
-          name: "Median lead time",
+          name: "Median execution time",
           type: "line",
           yAxisIndex: 1,
           connectNulls: false,
           data: expect.arrayContaining([
             expect.objectContaining({
               value: null,
-              leadTime: expect.objectContaining({ medianMs: 86400000, includedCount: 1 }),
+              executionTime: expect.objectContaining({ medianMs: 86400000, includedCount: 1 }),
             }),
             expect.objectContaining({
               value: null,
-              leadTime: expect.objectContaining({ includedCount: 0 }),
+              executionTime: expect.objectContaining({ includedCount: 0 }),
             }),
           ]),
         }),
@@ -164,7 +194,7 @@ describe("kanban velocity chart options", () => {
     );
   });
 
-  it("plots at-threshold bucket medians while low-sample buckets do not scale the lead-time axis", () => {
+  it("plots at-threshold bucket medians while low-sample buckets do not scale the execution-time axis", () => {
     const belowFloor = buildKanbanVelocityChartOption(
       deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0)),
     );
@@ -172,7 +202,7 @@ describe("kanban velocity chart options", () => {
       ? belowFloor.series
       : [belowFloor.series];
     const belowFloorLine = belowFloorSeries.find(
-      (series) => (series as { name?: string })?.name === "Median lead time",
+      (series) => (series as { name?: string })?.name === "Median execution time",
     ) as {
       data?: Array<{ value?: number | null }>;
     };
@@ -188,7 +218,7 @@ describe("kanban velocity chart options", () => {
       ? atThreshold.series
       : [atThreshold.series];
     const atThresholdLine = atThresholdSeries.find(
-      (series) => (series as { name?: string })?.name === "Median lead time",
+      (series) => (series as { name?: string })?.name === "Median execution time",
     ) as {
       data?: Array<{ value?: number | null }>;
     };
@@ -197,13 +227,13 @@ describe("kanban velocity chart options", () => {
       expect.arrayContaining([
         expect.objectContaining({
           value: 24,
-          leadTime: expect.objectContaining({ includedCount: 5, medianMs: 86400000 }),
+          executionTime: expect.objectContaining({ includedCount: 5, medianMs: 86400000 }),
         }),
       ]),
     );
   });
 
-  it("formats chart hover details with compact bucket labels, epic slugs, lead time, and escaping", () => {
+  it("formats chart hover details with compact bucket labels, epic slugs, execution time, and escaping", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
     const option = buildKanbanVelocityChartOption(model);
     const tooltip = option.tooltip as { formatter?: (params: unknown) => string };
@@ -217,7 +247,7 @@ describe("kanban velocity chart options", () => {
           data: {
             value: 2,
             epicDetailLabel: "E0007 — repohub-gui<script>",
-            leadTime: { medianMs: 86400000, includedCount: 1, excludedCount: 1 },
+            executionTime: { medianMs: 86400000, includedCount: 1, excludedCount: 1 },
           },
         },
         {
@@ -228,8 +258,11 @@ describe("kanban velocity chart options", () => {
         },
         {
           axisValueLabel: "Jul 21",
-          seriesName: "Median lead time",
-          data: { value: 24, leadTime: { medianMs: 86400000, includedCount: 1, excludedCount: 1 } },
+          seriesName: "Median execution time",
+          data: {
+            value: 24,
+            executionTime: { medianMs: 86400000, includedCount: 1, excludedCount: 1 },
+          },
         },
       ]),
     ).toContain("E0007 — repohub-gui&lt;script&gt;: 2");
@@ -237,23 +270,26 @@ describe("kanban velocity chart options", () => {
       tooltip.formatter?.([
         {
           axisValueLabel: "Jul 21",
-          seriesName: "Median lead time",
+          seriesName: "Median execution time",
           data: {
             value: null,
-            leadTime: { medianMs: 86400000, includedCount: 1, excludedCount: 1 },
+            executionTime: { medianMs: 86400000, includedCount: 1, excludedCount: 1 },
           },
         },
       ]),
-    ).toContain("Median lead time: unavailable — fewer than 5 tickets (1 ticket, 1 excluded)");
+    ).toContain("Median execution time: unavailable — fewer than 5 tickets (1 ticket, 1 excluded)");
     expect(
       tooltip.formatter?.([
         {
           axisValueLabel: "Jul 21",
-          seriesName: "Median lead time",
-          data: { value: 24, leadTime: { medianMs: 86400000, includedCount: 5, excludedCount: 1 } },
+          seriesName: "Median execution time",
+          data: {
+            value: 24,
+            executionTime: { medianMs: 86400000, includedCount: 5, excludedCount: 1 },
+          },
         },
       ]),
-    ).toContain("Median lead time: 1440 min (5 tickets, 1 excluded)");
+    ).toContain("Median execution time: 1440 min (5 tickets, 1 excluded)");
     expect(
       tooltip.formatter?.([
         {
@@ -261,12 +297,12 @@ describe("kanban velocity chart options", () => {
           data: {
             value: 0,
             epicDetailLabel: "E0001 — harness-improvements",
-            leadTime: { medianMs: null, includedCount: 0, excludedCount: 2 },
+            executionTime: { medianMs: null, includedCount: 0, excludedCount: 2 },
           },
         },
       ]),
     ).toBe(
-      "Jul 21<br/>No completed tasks<br/>Median lead time: unavailable (0 tickets, 2 excluded)",
+      "Jul 21<br/>No completed tasks<br/>Median execution time: unavailable (0 tickets, 2 excluded)",
     );
   });
 
@@ -301,11 +337,11 @@ describe("kanban velocity chart options", () => {
         ],
       ] as const;
 
-      for (const [leadTime, expected] of cases) {
+      for (const [executionTime, expected] of cases) {
         const text = tooltip.formatter([
-          { axisValueLabel: "Bucket", data: { value: 0, leadTime } },
+          { axisValueLabel: "Bucket", data: { value: 0, executionTime } },
         ]);
-        expect(text).toBe(`Bucket<br/>No completed tasks<br/>Median lead time: ${expected}`);
+        expect(text).toBe(`Bucket<br/>No completed tasks<br/>Median execution time: ${expected}`);
         expect(text).not.toMatch(/\bsamples?\b/i);
       }
     },
