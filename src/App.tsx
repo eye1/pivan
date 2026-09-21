@@ -29,6 +29,7 @@ import { useDevBridge } from "./hooks/useDevBridge";
 import { useCiFailureMonitor } from "./hooks/useCiFailureMonitor";
 import { useRemoteCiMonitor } from "./hooks/useRemoteCiMonitor";
 import { useTaskRetention } from "./hooks/useTaskRetention";
+import { useTaskSuccessors } from "./hooks/useTaskSuccessors";
 import { useStartupGateState } from "./hooks/useStartupGateState";
 
 function App() {
@@ -67,6 +68,7 @@ function App() {
   useCiFailureMonitor();
   useRemoteCiMonitor();
   useTaskRetention();
+  useTaskSuccessors();
 
   const startWindowDrag = (event: MouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;

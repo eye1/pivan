@@ -32,6 +32,7 @@ mod task_identity;
 mod task_metadata;
 mod task_resource_fence;
 mod task_retention_ops;
+mod task_successor;
 mod tool_boundary_guard;
 mod webview_origin;
 mod workspace_ops;
@@ -937,6 +938,7 @@ fn pi_rpc_start_session_inner<R: Runtime>(
     session_prompt: Option<String>,
     session_path: Option<String>,
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
+    successor_request_id: Option<String>,
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -947,7 +949,10 @@ fn pi_rpc_start_session_inner<R: Runtime>(
     pi_rpc_ops::spawn_rpc_session(
         &session_id,
         session_prompt.as_deref(),
-        session_path.as_deref(),
+        pi_rpc_ops::PiRpcStartup {
+            session_file_path: session_path.as_deref(),
+            successor_request_id: successor_request_id.as_deref(),
+        },
         session_context,
         app,
         state.0.clone(),
@@ -962,6 +967,7 @@ fn pi_rpc_start_session(
     session_prompt: Option<String>,
     session_path: Option<String>,
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
+    successor_request_id: Option<String>,
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -970,6 +976,7 @@ fn pi_rpc_start_session(
         session_prompt,
         session_path,
         session_context,
+        successor_request_id,
         app,
         state,
     )
@@ -1034,6 +1041,40 @@ async fn pi_rpc_task_ready(
             outcome.as_deref(),
         );
         result
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn task_successor_operation(
+    operation: String,
+    id: Option<String>,
+    outcome: Option<String>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        task_successor::operation(
+            &workspace_ops::current_workspace_root()?,
+            &operation,
+            id.as_deref(),
+            outcome.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn task_successor_configure(
+    predecessor: String,
+    successor: Option<String>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        task_successor::configure(
+            &workspace_ops::current_workspace_root()?,
+            &predecessor,
+            successor.as_deref(),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1403,6 +1444,8 @@ pub fn run() {
             pi_rpc_task_created_snapshot,
             pi_rpc_task_ready,
             kanban_start_claim,
+            task_successor_operation,
+            task_successor_configure,
             pi_rpc_build_kanban_session_path,
             pi_rpc_get_available_models_snapshot,
             pi_rpc_get_settings_snapshot,
@@ -1627,6 +1670,8 @@ mod tests {
                 shell_context_path: None,
                 task_created_channel: None,
                 resource_lease: None,
+                successor_channel: None,
+                task_path: None,
             },
         );
 
@@ -1984,6 +2029,7 @@ mod tests {
             Some("hello from start".to_string()),
             None,
             None,
+            None,
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )
@@ -2076,6 +2122,7 @@ mod tests {
             // Exceed pipe capacity so this cannot falsely succeed if a cold
             // fixture starts after the sender's delay but before closing stdin.
             Some("x".repeat(2 * 1024 * 1024)),
+            None,
             None,
             None,
             app.handle().clone(),
