@@ -9,6 +9,8 @@ Automatic continuation is **off by default**. A dependency line is never launch 
 3. Before starting the predecessor, put this final actionable item in its task packet: `pivan-harness task-successor <absolute-successor-task-path>`. Keep all normal validation, PR, smoke and human gates. An already-running predecessor needs coordination, not an in-place consent upgrade. Never edit another worker's packet or restart a finished predecessor to manufacture completion.
 4. Start the predecessor normally. Its worker registers the handoff before checking that final item and invoking the ordinary finalizer. `registered` does **not** mean started. At chain end, record that there is no successor; do not call the helper.
 
+Kanban and Cockpit show **Automatic successor** only while a non-Done task has a successor ready now, or when retained authorization/configuration/outcomes need inspection. A task still blocked on its predecessor does not count as ready. Revoked configuration and retained history remain visible even on Done tasks. Loading and read failures remain explicit; **Refresh handoff** retries display reads. These checks use canonical artifact verification and existing dispatcher rules, never grant consent or reserve a launch. A compatible packaged harness supporting read-only `task.ready-inspect` is required; an older runtime produces a visible capability diagnostic, not a false absence.
+
 **Revoke successor** disables pending continuation, including a claim not yet at its final launch check. Stop/Pause/error invalidation also prevents pending launch. Revocation does not terminate a successor that has already started; use that task's ordinary Stop control.
 
 ## Completion and startup contract

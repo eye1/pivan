@@ -54,6 +54,8 @@ originating native channel still owns consent, immutable publication identity,
 digest comparison, claims and launch-time revalidation. Verification remains
 task-scoped, not a new workspace-wide readiness gate.
 
+`task.ready-inspect` accepts only `taskPath` and reuses the same verifier for display: `{ready: true}` or `{ready: false, reason}` for a completed readiness rejection. IO, unavailable capability and transport failures remain envelope errors, not false absence. Native successor inspection first checks canonical same-workspace paths and unattempted ownership without opening the ledger; frontend dispatcher prefiltering and serialized, debounced, short-circuit probes limit work. No digest/consent/claim is granted by inspection, and launch-time `task.ready-verify` is unchanged.
+
 `retention.sweep` requires `parentPid`, a string generated from the native process ID, which must match a bounded live ancestor chain (Python launchers may intervene). Native retention uses `app --parent-stream`: one newline-terminated JSON request, with stdin kept open as a parent-lifetime capability. EOF requests cancellation and parent loss stops subsequent destructive operations; no guessed launcher/Python PID is signalled. Older runtimes reject the unsupported transport rather than receiving a fallback mutation. `retention.inspect` has an empty payload and neither persists grace nor deletes resources. Both return bounded counts/items; age eligibility is not advance deletion permission.
 
 Other payloads are empty except `summaries.regenerate` (`epic`, `task`) and

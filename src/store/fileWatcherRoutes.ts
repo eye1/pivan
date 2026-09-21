@@ -55,13 +55,27 @@ function isTaskArtifact(relative: string, filenames: Set<string>): boolean {
   );
 }
 
-const SUMMARY_RELEVANT_TASK_FILES = new Set(["checklist.md", "kanban.json"]);
+// Successor display readiness also depends on canonical artifacts and lock ownership.
+// Use the existing coalesced summary refresh lane, never launch/consent actions.
+const SUMMARY_RELEVANT_TASK_FILES = new Set([
+  "checklist.md",
+  "kanban.json",
+  "plan.md",
+  "trace.md",
+  "tech-spec.md",
+  ".lock",
+]);
 const LOCAL_HARNESS_CHECK_TASK_FILES = new Set(["checklist.md"]);
 
 function isWorkspaceSummaryPath(path: string, root: string | null | undefined): boolean {
   const relative = relativeWorkspacePath(path, root);
   if (!relative) return false;
-  if (relative === "README.md" || relative === ".pivan/task-id-associations.json") return true;
+  if (
+    relative === "README.md" ||
+    relative === ".pivan/task-id-associations.json" ||
+    relative === ".pivan/task-successors/ledger.json"
+  )
+    return true;
   if (/^epics\/E\d{4}-[^/]+\/(INDEX\.md|epic\.md)$/.test(relative)) return true;
   return isTaskArtifact(relative, SUMMARY_RELEVANT_TASK_FILES);
 }

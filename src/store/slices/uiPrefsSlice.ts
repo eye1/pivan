@@ -74,8 +74,8 @@ export interface UiPrefsState {
   kanbanStayInKanbanByWorkspace: Record<string, boolean>;
   /** Explicit existing-epic choices for this app run only; never persisted. */
   newSessionEpicByWorkspace: Record<string, string>;
-  /** Guided Create consent preference for this app run only. */
-  guidedCreateAutostartByWorkspace: Record<string, boolean>;
+  /** App-wide persisted preference; each creation session captures its own consent. */
+  guidedCreateAutostart: boolean;
 }
 
 function loadPref<T>(key: string, fallback: T): T {
@@ -106,7 +106,7 @@ const initialState: UiPrefsState = {
   toolBoundaryGuardError: null,
   kanbanStayInKanbanByWorkspace: {},
   newSessionEpicByWorkspace: {},
-  guidedCreateAutostartByWorkspace: {},
+  guidedCreateAutostart: false,
   sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
   sidebarWidth: loadPref<number>("sidebar-width", 310),
   hideDone: loadPref<boolean>("hide-done", false),
@@ -131,6 +131,7 @@ export const uiPrefsSlice = createSlice({
     ...initialState,
     toolBoundaryGuardEnabled: loadPref<unknown>("tool-boundary-guard-enabled", true) !== false,
     kanbanStayInKanbanByWorkspace: loadKanbanStayPreferences(),
+    guidedCreateAutostart: loadPref<unknown>("guided-create-autostart", false) === true,
   }),
   reducers: {
     toolBoundaryGuardApplyStarted(state) {
@@ -147,13 +148,9 @@ export const uiPrefsSlice = createSlice({
       state.toolBoundaryGuardApplying = false;
       state.toolBoundaryGuardError = action.payload;
     },
-    guidedCreateAutostartChosen(
-      state,
-      action: PayloadAction<{ workspaceRoot: string; enabled: boolean }>,
-    ) {
-      if (action.payload.workspaceRoot)
-        state.guidedCreateAutostartByWorkspace[action.payload.workspaceRoot] =
-          action.payload.enabled;
+    guidedCreateAutostartChosen(state, action: PayloadAction<boolean>) {
+      state.guidedCreateAutostart = action.payload;
+      persistPref("guided-create-autostart", action.payload);
     },
     newSessionEpicChosen(state, action: PayloadAction<{ workspaceRoot: string; epicId: string }>) {
       const { workspaceRoot, epicId } = action.payload;

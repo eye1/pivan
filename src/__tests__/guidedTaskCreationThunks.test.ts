@@ -92,7 +92,7 @@ afterEach(() => {
 });
 
 describe("startGuidedCreateTaskSession", () => {
-  it("captures session consent before the prompt, independently of later workspace preferences", async () => {
+  it("captures session consent before the prompt, independently of later global preferences", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
     const payload = await store
@@ -104,7 +104,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(vi.mocked(configureTaskAutostart).mock.invocationCallOrder[0]).toBeLessThan(
       piRpcSendInputMock.mock.invocationCallOrder[0],
     );
-    store.dispatch(guidedCreateAutostartChosen({ workspaceRoot: workspace.root, enabled: false }));
+    store.dispatch(guidedCreateAutostartChosen(false));
     expect(configureTaskAutostart).toHaveBeenCalledTimes(1);
     expect(payload.prompt).toContain("pivan-harness task-ready");
     expect(payload.prompt).toContain("stop writing that ticket");
