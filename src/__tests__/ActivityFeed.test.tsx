@@ -762,8 +762,14 @@ describe("ActivityFeed", () => {
     fireEvent.change(screen.getByLabelText("Other answer for Scope"), {
       target: { value: "Remember this custom answer" },
     });
+    fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
+      target: { value: "Retain my general context\non two lines" },
+    });
     rerender(<ControlledFeed />);
 
+    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue(
+      "Retain my general context\non two lines",
+    );
     expect(screen.getByLabelText("Other answer for Scope")).toHaveValue(
       "Remember this custom answer",
     );
@@ -777,6 +783,7 @@ describe("ActivityFeed", () => {
     details.open = true;
     fireEvent(details, new Event("toggle", { bubbles: true }));
     expect(screen.getByLabelText("Other answer for Scope")).toHaveValue("");
+    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
   });
 
   it("clears controlled protocol questionnaire drafts when the entry becomes stale", () => {
@@ -823,12 +830,153 @@ describe("ActivityFeed", () => {
     fireEvent.change(screen.getByLabelText("Other answer for Scope"), {
       target: { value: "Stale should clear this" },
     });
+    fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
+      target: { value: "Stale context should clear too" },
+    });
     rerender(<ControlledFeed activityLog={staleLog} />);
 
     expect(clearDraft).toHaveBeenCalledWith("protocol:0:1:part:0");
     fireEvent.click(document.querySelector("details.pi-tool-questionnaire summary")!);
     expect(screen.getByLabelText("Other answer for Scope")).toHaveValue("");
+    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
   });
+
+  it.each(["manual", "stale"])(
+    "isolates mixed legacy questionnaire comments and clears on %s container collapse",
+    (collapse) => {
+      const payload = {
+        type: "repohub-questionnaire",
+        questions: [{ id: "scope", label: "Scope", prompt: "Choose scope", options: ["Minimal"] }],
+      };
+      const block = `~~~json\n${JSON.stringify(payload)}\n~~~`;
+      const log: PiRpcActivityEntry[] = [
+        {
+          type: "text",
+          delta: `Context before\n${block}\nBetween questionnaires\n${block}`,
+          ts: 1,
+        },
+      ];
+      function ControlledFeed({ activityLog }: { activityLog: PiRpcActivityEntry[] }) {
+        const [drafts, setDrafts] = useState<QuestionnaireDraftsByInstance>({});
+        return (
+          <ActivityFeed
+            activityLog={activityLog}
+            isRunning={false}
+            questionnaireDrafts={drafts}
+            onQuestionnaireDraftChange={(key, draft) =>
+              setDrafts((current) => ({ ...current, [key]: draft }))
+            }
+            onClearQuestionnaireDraft={(key) =>
+              setDrafts((current) => {
+                const next = { ...current };
+                delete next[key];
+                return next;
+              })
+            }
+          />
+        );
+      }
+      const { container, rerender } = renderWithProviders(<ControlledFeed activityLog={log} />, {
+        store: createTestStore(),
+      });
+      const comments = screen.getAllByLabelText("Additional comments (optional)");
+      fireEvent.change(comments[0], { target: { value: "First instance only" } });
+      expect(comments[1]).toHaveValue("");
+      fireEvent.change(comments[1], { target: { value: "Second instance only" } });
+      rerender(<ControlledFeed activityLog={log} />);
+      expect(screen.getAllByLabelText("Additional comments (optional)")[0]).toHaveValue(
+        "First instance only",
+      );
+      const outer = container.querySelector("details.pi-entry-assistant") as HTMLDetailsElement;
+      if (collapse === "manual") {
+        outer.open = false;
+        fireEvent(outer, new Event("toggle", { bubbles: true }));
+      } else {
+        const staleLog = [...log];
+        appendLaterCompactEntries(staleLog, 40);
+        rerender(<ControlledFeed activityLog={staleLog} />);
+      }
+      expect(outer.open).toBe(false);
+      fireEvent.click(outer.querySelector("summary")!);
+      for (const details of container.querySelectorAll<HTMLDetailsElement>(
+        "details.pi-tool-questionnaire",
+      )) {
+        if (!details.open) fireEvent.click(details.querySelector("summary")!);
+      }
+      for (const comment of screen.getAllByLabelText("Additional comments (optional)"))
+        expect(comment).toHaveValue("");
+    },
+  );
+
+  it.each(["manual", "stale"])(
+    "clears native fallback comment drafts on %s collapse",
+    (collapse) => {
+      const payload = {
+        questions: [{ id: "scope", label: "Scope", prompt: "Choose scope", options: ["Minimal"] }],
+      };
+      const log: PiRpcActivityEntry[] = [
+        {
+          type: "tool-use",
+          id: "native-questionnaire",
+          name: "questionnaire",
+          input: payload,
+          ts: 1,
+        },
+        {
+          type: "tool-result",
+          toolUseId: "native-questionnaire",
+          toolName: "questionnaire",
+          content: "cancelled",
+          isError: true,
+          ts: 2,
+        },
+      ];
+      function ControlledFeed({ activityLog }: { activityLog: PiRpcActivityEntry[] }) {
+        const [drafts, setDrafts] = useState<QuestionnaireDraftsByInstance>({});
+        return (
+          <ActivityFeed
+            activityLog={activityLog}
+            isRunning={false}
+            questionnaireDrafts={drafts}
+            onQuestionnaireDraftChange={(key, draft) =>
+              setDrafts((current) => ({ ...current, [key]: draft }))
+            }
+            onClearQuestionnaireDraft={(key) =>
+              setDrafts((current) => {
+                const next = { ...current };
+                delete next[key];
+                return next;
+              })
+            }
+          />
+        );
+      }
+      const { container, rerender } = renderWithProviders(<ControlledFeed activityLog={log} />, {
+        store: createTestStore(),
+      });
+      fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
+        target: { value: "Native fallback context" },
+      });
+      rerender(<ControlledFeed activityLog={log} />);
+      expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue(
+        "Native fallback context",
+      );
+      const details = container.querySelector(
+        "details.pi-tool-questionnaire",
+      ) as HTMLDetailsElement;
+      if (collapse === "manual") {
+        details.open = false;
+        fireEvent(details, new Event("toggle", { bubbles: true }));
+      } else {
+        const staleLog = [...log];
+        appendLaterCompactEntries(staleLog, 40);
+        rerender(<ControlledFeed activityLog={staleLog} />);
+      }
+      expect(details.open).toBe(false);
+      fireEvent.click(details.querySelector("summary")!);
+      expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
+    },
+  );
 
   it("collapses stale standalone questionnaire protocol messages until expanded", () => {
     const onSubmitAnswers = vi.fn();

@@ -23,6 +23,7 @@ export type QuestionnaireDraft = {
   answersByQuestionId: Record<string, QuestionnaireAnswer>;
   otherTextByQuestionId: Record<string, string>;
   confirmationComment: string;
+  generalComment: string;
   submitted: boolean;
 };
 
@@ -33,6 +34,7 @@ export function createEmptyQuestionnaireDraft(): QuestionnaireDraft {
     answersByQuestionId: {},
     otherTextByQuestionId: {},
     confirmationComment: "",
+    generalComment: "",
     submitted: false,
   };
 }
@@ -42,6 +44,7 @@ export function isEmptyQuestionnaireDraft(draft: QuestionnaireDraft): boolean {
     Object.keys(draft.answersByQuestionId).length === 0 &&
     Object.keys(draft.otherTextByQuestionId).length === 0 &&
     draft.confirmationComment === "" &&
+    (draft.generalComment ?? "") === "" &&
     !draft.submitted
   );
 }
@@ -247,6 +250,7 @@ export function isConfirmationQuestionnaire(
 export function formatQuestionnaireAnswers(
   payload: QuestionnairePayload,
   answers: QuestionnaireAnswer[],
+  generalComment = "",
 ): string {
   const answerById = new Map(answers.map((answer) => [answer.id, answer]));
   const lines = payload.questions.map((question) => {
@@ -255,5 +259,7 @@ export function formatQuestionnaireAnswers(
     const prefix = answer.wasCustom ? "user wrote" : "user selected";
     return `- ${question.label} (${question.id}): ${prefix}: ${answer.label} [${answer.value}]`;
   });
-  return `Questionnaire answers:\n${lines.join("\n")}`;
+  const comment = generalComment.trim();
+  const commentSection = comment ? `\n\nAdditional comments:\n${comment}` : "";
+  return `Questionnaire answers:\n${lines.join("\n")}${commentSection}`;
 }
