@@ -457,6 +457,58 @@ describe("PiSessionPanel", () => {
     );
   });
 
+  it("retains comment-only questionnaire drafts across rails, isolates sessions, and clears on close", async () => {
+    const { store } = renderPiSessionPanelWithDockToggle();
+    const delta = `~~~json\n${JSON.stringify({ type: "pivan-questionnaire", questions: [{ id: "scope", label: "Scope", prompt: "Choose scope", options: ["Minimal"] }] })}\n~~~`;
+    function register(sessionId: string, cockpitSessionId: number) {
+      act(() => {
+        store.dispatch(piRpcSlice.actions.sessionConnecting(sessionId));
+        store.dispatch(piRpcSlice.actions.sessionConnected(sessionId));
+        store.dispatch(
+          piRpcSlice.actions.activityLoaded({
+            sessionId,
+            entries: [{ type: "text", delta, ts: 1 }],
+          }),
+        );
+        store.dispatch(
+          harnessSlice.actions.piRpcSessionRegistered({
+            rpcSessionId: sessionId,
+            cockpitSessionId,
+            label: sessionId,
+          }),
+        );
+        store.dispatch(harnessSlice.actions.liveSessionChanged(cockpitSessionId));
+      });
+    }
+    register("comment-session-one", 41);
+    const comment = await screen.findByLabelText("Additional comments (optional)");
+    fireEvent.change(comment, { target: { value: "Only commentary\nNo answers yet" } });
+    expect(screen.getByRole("button", { name: "Send answers to Pi" })).toBeDisabled();
+    fireEvent.click(screen.getByText("General rail"));
+    fireEvent.click(screen.getByText("Session rail"));
+    expect(await screen.findByLabelText("Additional comments (optional)")).toHaveValue(
+      "Only commentary\nNo answers yet",
+    );
+    register("comment-session-two", 42);
+    fireEvent.click(await screen.findByRole("tab", { name: /comment-session-two/ }));
+    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
+      target: { value: "Second session context" },
+    });
+    fireEvent.click(screen.getByRole("tab", { name: /comment-session-one/ }));
+    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue(
+      "Only commentary\nNo answers yet",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close comment-session-one" }));
+    await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith("comment-session-one"));
+    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue(
+      "Second session context",
+    );
+    register("comment-session-one", 41);
+    fireEvent.click(await screen.findByRole("tab", { name: /comment-session-one/ }));
+    expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
+  });
+
   it("unmounts inactive session feed DOM while keeping session tabs mounted", async () => {
     mockPiRpcStartSession.mockResolvedValueOnce(7).mockResolvedValueOnce(8);
     renderPiSessionPanelWithDockToggle();

@@ -59,7 +59,9 @@ export function QuestionnaireToolWidget({
 
   function submit() {
     if (!canSubmit) return;
-    onSubmitAnswers?.(formatQuestionnaireAnswers(parsedPayload, Object.values(answers)));
+    onSubmitAnswers?.(
+      formatQuestionnaireAnswers(parsedPayload, Object.values(answers), activeDraft.generalComment),
+    );
     updateDraft((current) => ({ ...current, submitted: true }));
   }
 
@@ -123,14 +125,28 @@ export function QuestionnaireToolWidget({
           onSubmitComment={() => submitComment()}
         />
       ) : (
-        <QuestionnaireQuestionList
-          payload={parsedPayload}
-          answers={answers}
-          otherTextByQuestionId={activeDraft.otherTextByQuestionId}
-          disabled={submitted || disabled}
-          onAnswer={updateAnswer}
-          namePrefix={`${widgetId}-inline`}
-        />
+        <>
+          <QuestionnaireQuestionList
+            payload={parsedPayload}
+            answers={answers}
+            otherTextByQuestionId={activeDraft.otherTextByQuestionId}
+            disabled={submitted || disabled}
+            onAnswer={updateAnswer}
+            namePrefix={`${widgetId}-inline`}
+          />
+          <label className="pi-questionnaire-comment-label">
+            <span>Additional comments (optional)</span>
+            <textarea
+              className="modal-input pi-questionnaire-comment-input"
+              value={activeDraft.generalComment ?? ""}
+              disabled={submitted || disabled}
+              rows={3}
+              onChange={(event) =>
+                updateDraft((current) => ({ ...current, generalComment: event.target.value }))
+              }
+            />
+          </label>
+        </>
       )}
       <div className="pi-questionnaire-actions">
         {isConfirmation ? null : (

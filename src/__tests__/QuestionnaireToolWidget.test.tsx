@@ -81,6 +81,64 @@ describe("QuestionnaireToolWidget", () => {
     expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
   });
 
+  it.each([false, true])(
+    "sends optional comments once with required answers (controlled=%s)",
+    (controlled) => {
+      const onSubmitAnswers = vi.fn();
+      function Widget() {
+        const [draft, setDraft] = useState(createEmptyQuestionnaireDraft);
+        return (
+          <QuestionnaireToolWidget
+            input={input}
+            onSubmitAnswers={onSubmitAnswers}
+            {...(controlled ? { draft, onDraftChange: setDraft } : {})}
+          />
+        );
+      }
+      render(<Widget />);
+      const comment = screen.getByRole("textbox", { name: "Additional comments (optional)" });
+      const send = screen.getByRole("button", { name: "Send answers to Pi" });
+      fireEvent.change(comment, {
+        target: { value: "  Context **only**.\n→ Keep keyboard behavior.  " },
+      });
+      fireEvent.keyDown(comment, { key: "Enter", code: "Enter" });
+      expect(send).toBeDisabled();
+      expect(onSubmitAnswers).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByLabelText("Other"));
+      fireEvent.click(screen.getByLabelText(/Create and start immediately/));
+      fireEvent.change(screen.getByLabelText("Other answer for Shortcuts"), {
+        target: { value: "  " },
+      });
+      expect(send).toBeDisabled();
+      fireEvent.click(screen.getByLabelText(/Global app shortcuts only/));
+      fireEvent.click(send);
+      fireEvent.click(screen.getByRole("button", { name: "Answers sent" }));
+      expect(onSubmitAnswers).toHaveBeenCalledExactlyOnceWith(
+        "Questionnaire answers:\n- Shortcuts (shortcut_scope): user selected: Global app shortcuts only [global_only]\n- Execution (ticket_style): user selected: Create and start immediately [start_immediate]\n\nAdditional comments:\nContext **only**.\n→ Keep keyboard behavior.",
+      );
+      expect(comment).toBeDisabled();
+      expect(screen.getByLabelText(/Global app shortcuts only/)).toBeDisabled();
+    },
+  );
+
+  it("disables comments with the widget and omits whitespace-only comments", () => {
+    const onSubmitAnswers = vi.fn();
+    const { rerender } = render(
+      <QuestionnaireToolWidget input={input} disabled onSubmitAnswers={onSubmitAnswers} />,
+    );
+    expect(screen.getByRole("textbox", { name: "Additional comments (optional)" })).toBeDisabled();
+    rerender(<QuestionnaireToolWidget input={input} onSubmitAnswers={onSubmitAnswers} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Additional comments (optional)" }), {
+      target: { value: " \n\t " },
+    });
+    fireEvent.click(screen.getByLabelText(/Global app shortcuts only/));
+    fireEvent.click(screen.getByLabelText(/Create and start immediately/));
+    fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
+    expect(onSubmitAnswers).toHaveBeenCalledExactlyOnceWith(
+      "Questionnaire answers:\n- Shortcuts (shortcut_scope): user selected: Global app shortcuts only [global_only]\n- Execution (ticket_style): user selected: Create and start immediately [start_immediate]",
+    );
+  });
+
   it("supports custom other answers", () => {
     const onSubmitAnswers = vi.fn();
     render(<QuestionnaireToolWidget input={input} onSubmitAnswers={onSubmitAnswers} />);
@@ -175,6 +233,7 @@ describe("QuestionnaireToolWidget", () => {
     render(<QuestionnaireToolWidget input={confirmationInput} onSubmitAnswers={onSubmitAnswers} />);
 
     expect(screen.getByLabelText("Confirmation")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Additional comments (optional)")).not.toBeInTheDocument();
     expect(screen.getByText("Create the task ticket as drafted?")).toBeInTheDocument();
     expect(
       screen.getByText("Sends: Confirmation: create the task ticket as drafted."),
@@ -192,6 +251,7 @@ describe("QuestionnaireToolWidget", () => {
     const onSubmitAnswers = vi.fn();
     render(<QuestionnaireToolWidget input={confirmationInput} onSubmitAnswers={onSubmitAnswers} />);
 
+    expect(screen.queryByLabelText("Additional comments (optional)")).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("Type requested edits instead of confirming…"), {
       target: { value: "Please make the slug shorter before creating it." },
     });

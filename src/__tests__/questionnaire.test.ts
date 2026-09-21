@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  createEmptyQuestionnaireDraft,
+  isEmptyQuestionnaireDraft,
   formatQuestionnaireAnswers,
   parseQuestionnairePayload,
   parsePivanQuestionnaireMessageParts,
@@ -124,6 +126,29 @@ describe("questionnaire helpers", () => {
         },
       ],
     });
+  });
+
+  it("retains comment-only drafts, including whitespace while editing", () => {
+    const draft = createEmptyQuestionnaireDraft();
+    expect(draft.generalComment).toBe("");
+    expect(isEmptyQuestionnaireDraft(draft)).toBe(true);
+    for (const generalComment of ["Context only", "  \n"]) {
+      expect(isEmptyQuestionnaireDraft({ ...draft, generalComment })).toBe(false);
+    }
+  });
+
+  it.each([undefined, "", "  \n\t "])("omits blank comments (%j)", (comment) => {
+    const payload = parseQuestionnairePayload(tracePayload)!;
+    expect(formatQuestionnaireAnswers(payload, [], comment)).toBe(
+      "Questionnaire answers:\n- Shortcuts (shortcut_scope): unanswered",
+    );
+  });
+
+  it("appends a separate multiline comments section preserving Unicode and Markdown", () => {
+    const payload = parseQuestionnairePayload(tracePayload)!;
+    expect(formatQuestionnaireAnswers(payload, [], "  Keep **this**.\n\n  → Also this.  ")).toBe(
+      "Questionnaire answers:\n- Shortcuts (shortcut_scope): unanswered\n\nAdditional comments:\nKeep **this**.\n\n  → Also this.",
+    );
   });
 
   it("formats answers as a normal Pi message", () => {
