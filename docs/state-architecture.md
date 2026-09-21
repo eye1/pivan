@@ -22,17 +22,17 @@ This is the canonical agent-facing guide for Pivan Redux/state work. Read the qu
 
 ## Read-on-demand source map
 
-| Need                                   | Open                                                                                                       |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Registered slices / root state shape   | `src/store/store.ts`                                                                                       |
-| Exact fields, reducers, action names   | `src/store/slices/*Slice.ts`                                                                               |
-| Read models and derived state          | `src/store/selectors/*Selectors.ts`, plus local selectors near the surface when no dedicated module exists |
-| IO and multi-step transactions         | `src/store/thunks/*Thunks.ts`                                                                              |
-| File watcher routing/backpressure      | `src/store/fileWatcherListener.ts`, `src/store/fileWatcherRoutes.ts`                                       |
-| Pi RPC event routing                   | `src/hooks/usePiRpcEvents.ts`, `src/hooks/piRpcEventRouting.ts`, `src/services/piRpcEvents.ts`             |
-| Event-source catalog                   | [`integration-event-sources.md`](integration-event-sources.md)                                             |
-| Performance audit and watcher policies | [`event-performance-audit.md`](event-performance-audit.md)                                                 |
-| Codebase/surface ownership             | [`agent-codebase-guide.md`](agent-codebase-guide.md)                                                       |
+| Need                                         | Open                                                                                                                                                             |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Registered slices / root state shape         | `src/store/store.ts`                                                                                                                                             |
+| Exact fields, reducers, action names         | `src/store/slices/*Slice.ts`                                                                                                                                     |
+| Read models and derived state                | `src/store/selectors/*Selectors.ts`, plus local selectors near the surface when no dedicated module exists                                                       |
+| IO and multi-step transactions               | `src/store/thunks/*Thunks.ts`                                                                                                                                    |
+| File watcher routing/backpressure            | `src/store/fileWatcherListener.ts`, `src/store/fileWatcherRoutes.ts`                                                                                             |
+| Pi RPC event routing                         | `src/hooks/usePiRpcEvents.ts`, `src/hooks/piRpcEventRouting.ts`, `src/services/piRpcEvents.ts`                                                                   |
+| Event-source catalog                         | [`integration-event-sources.md`](integration-event-sources.md)                                                                                                   |
+| Performance diagnostics and watcher policies | [Backpressure](#side-effects-and-event-backpressure), [perf trace](#action-log-and-perf-trace), [UI-blocking profiler](dev-bridge.md#ui-blocking-profiler-smoke) |
+| Codebase/surface ownership                   | [`agent-codebase-guide.md`](agent-codebase-guide.md)                                                                                                             |
 
 ---
 
@@ -201,12 +201,14 @@ Do not add `extraReducers` to coordinate UI flows. Prefer selectors for invarian
 - Tauri `invoke` calls belong in thunks or typed service wrappers called by thunks/hooks.
 - Tauri event subscriptions belong in listener/hook modules (`fileWatcherListener.ts`, `usePiRpcEvents.ts`, service event wrappers), not in render components.
 - Reducers, selectors, and synchronous event handlers should stay within one UI frame (~16ms).
-- Backend commands expected to exceed ~50ms, traverse large trees, spawn processes, parse large files, or hit the network must be async and move blocking work off the UI thread.
-- Backend/file-watcher bursts require named backpressure: coalesce, debounce, throttle, latest-only cancellation, or a bounded queue.
-- Watcher-heavy routes must never dispatch unbounded expensive thunks directly.
+- Backend commands expected to exceed ~50ms, traverse large trees, spawn processes, parse large files, or hit the network must be async and run blocking work via `tauri::async_runtime::spawn_blocking`.
+- Backend/file-watcher bursts require named backpressure: coalesce, debounce, throttle, latest-only result publication, cancellation where supported, or a bounded queue.
+- Watcher-heavy routes must never dispatch unbounded expensive thunks directly; expensive routes need an explicit throttle/debounce policy and tests.
 - Manual user actions may be immediate but must still move long-running work to backend jobs or thunks with loading/error state.
 
-See [`event-performance-audit.md`](event-performance-audit.md) for the current audit and follow-up queue.
+For current event routing, see [integration event sources](integration-event-sources.md) and the source map above. Investigate measured stalls with [opt-in tracing](#action-log-and-perf-trace) or the [UI-blocking profiler](dev-bridge.md#ui-blocking-profiler-smoke), rather than treating historical audit candidates as an outstanding work queue.
+
+File search already runs recursive traversal through an async `search_workspace_files` command with `spawn_blocking`. `useFileSearch` debounces requests, limits results, and rejects stale completions by generation, query, visibility, and enabled state. This prevents stale UI publication; it does **not** abort backend traversal already in progress.
 
 ## File watcher facts
 
@@ -264,7 +266,9 @@ localStorage.setItem("pivan.state-log", "force-off");
 localStorage.setItem("pivan.perf-trace", "on");
 ```
 
-Use `node scripts/perf-trace-graph.mjs .` to summarize perf traces when investigating freezes or watcher/action storms.
+Use `node scripts/perf-trace-graph.mjs .` to summarize perf traces when investigating freezes or watcher/action storms. Perf tracing is permanent but opt-in: file writes of `perf/*` records require the flag and a workspace root, and the trace stall monitor does not start with tracing disabled. Full Redux logging has its separate override above; keep production diagnostics explicitly gated.
+
+For ranked event/action durations without browser devtools, use the [UI-blocking profiler](dev-bridge.md#ui-blocking-profiler-smoke). It is independently enabled and can aggregate timing points without enabling file-based perf tracing.
 
 ## Testing strategy
 
