@@ -577,7 +577,7 @@ def lock_details(lock_path: Path) -> tuple[str, str]:
     return owner.strip(), started.strip()
 
 
-ACTIVE_LOCK_RUN_STATES = {"queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing"}
+ACTIVE_LOCK_RUN_STATES = {"queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing", "needs-operator"}
 ACTIVE_LOCK_LANES = {"Intake", "Coding", "QA", "Review/PR", "Integrate"}
 
 
@@ -638,16 +638,15 @@ def lock_lifecycle_diagnostics(
         raise ValidationError(f"unsafe Done evidence pending task lock at {lock_path}: terminal verifier returned {terminal.outcome} ({finding_text})")
 
     if (
-        local_check_noise_policy
-        and profile == "active"
-        and status.startswith("🟡 In progress")
+        profile == "active"
+        and status == "🟡 In progress"
         and lane in ACTIVE_LOCK_LANES
         and run_state in ACTIVE_LOCK_RUN_STATES
     ):
         return [
             f"active-task-lock-warning: {label} owner={owner} started={started} "
             f"status={status} lane={display_lane(lane)} substate={substate or 'missing'} runState={run_state}; "
-            "local Check treats this as in-flight task activity; terminal validation remains strict"
+            "normal retained task activity (execution or operator wait); no lock action required; terminal validation remains strict"
         ]
 
     raise ValidationError(
