@@ -279,6 +279,7 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) child_pid: u32,
     pub(crate) shell_context_path: Option<PathBuf>,
     pub(crate) task_created_channel: Option<Arc<Mutex<crate::task_created::Channel>>>,
+    pub(crate) resource_lease: Option<crate::task_resource_fence::AdmissionLease>,
     pub(crate) successor_channel: Option<PathBuf>,
     pub(crate) task_path: Option<String>,
 }
@@ -1536,6 +1537,16 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         }
     }
 
+    // Keep admission through the entire process lifetime, including idle sessions
+    // whose cwd does not mention any particular task resource.
+    let resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
+    resource_lease.invalidate(
+        &workspace_root,
+        shell_context
+            .as_ref()
+            .and_then(|context| context.task_path.as_deref())
+            .map(Path::new),
+    )?;
     let resource_dir = pi_runtime::resource_dir_for_app(&app_handle);
     let pi_command = pi_runtime::resolve_pi_command(resource_dir.as_deref())?;
 
@@ -1636,6 +1647,18 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     // RPC-mode sessions emit all cockpit facts through internal Tauri events;
     // no embedded-terminal HTTP event-ingestion environment is injected.
 
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut spawn = || {
+        let mut child = command.spawn().map_err(format_pi_spawn_error)?;
+        if let Err(error) = resource_lease.record_process_group(child.id()) {
+            stop_child(&mut child);
+            return Err(error);
+        }
+        Ok(child)
+    };
     let child = if let Some(request) = successor_request_id {
         crate::task_successor::launch(
             &workspace_root,
@@ -1646,10 +1669,10 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
                 .ok_or("Missing successor task context")?,
             session_id,
             session_file_path.ok_or("Missing successor session identity")?,
-            || command.spawn().map_err(format_pi_spawn_error),
+            spawn,
         )?
     } else {
-        command.spawn().map_err(format_pi_spawn_error)?
+        spawn()?
     };
 
     run_event_loop(
@@ -1662,6 +1685,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         Some(shell_context_path),
     )?;
     if let Some(handle) = state.lock().map_err(|e| e.to_string())?.get_mut(session_id) {
+        handle.resource_lease = Some(resource_lease);
         handle.task_created_channel =
             task_created_channel.map(|channel| Arc::new(Mutex::new(channel)));
         handle.successor_channel = successor_channel;
@@ -3852,6 +3876,7 @@ fn register_session_handle(
             child_pid,
             shell_context_path,
             task_created_channel: None,
+            resource_lease: None,
             successor_channel: None,
             task_path: None,
         },
@@ -4102,6 +4127,7 @@ mod tests {
                 child_pid: child.id(),
                 shell_context_path: None,
                 task_created_channel: None,
+                resource_lease: None,
                 successor_channel: None,
                 task_path: None,
             };
@@ -5861,6 +5887,7 @@ mod tests {
                 child_pid: child.id(),
                 shell_context_path: None,
                 task_created_channel: None,
+                resource_lease: None,
                 successor_channel: None,
                 task_path: None,
             };

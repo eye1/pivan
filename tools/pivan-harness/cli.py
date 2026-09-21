@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 import json
 import os
 import subprocess
@@ -38,6 +39,7 @@ COMMANDS = {
     "task-pr": "agent/rh-task-pr.sh",
     "task-source-setup": "agent/rh-task-source-setup.py",
     "task-scratch": "agent/rh-task-scratch.py",
+    "task-retention": "agent/rh-task-retention.py",
     "task-worktree": "agent/rh-task-worktree.sh",
     "trace": "agent/rh-trace.py",
     "validate-harness-core": "agent/rh-validate-harness.py",
@@ -255,7 +257,13 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"{CLI_NAME}: {exc}", file=sys.stderr)
             return 1
-    with execution_environment(workspace, version()) as env:
+    sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
+    from task_resource_fence import admission
+    # Retention owns its exclusive lease internally; all other packaged command
+    # lifetimes participate, including nested source setup/worktree subprocesses.
+    # Directory-inode admission is itself read-only, including help/probes.
+    lease = nullcontext() if relative == "agent/rh-task-retention.py" else admission(workspace)
+    with lease, execution_environment(workspace, version()) as env:
         completed = subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False)
         return completed.returncode
 

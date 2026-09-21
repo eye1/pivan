@@ -452,6 +452,7 @@ pub(crate) fn search_workspace_files(
 
 pub(crate) fn write_workspace_file(path: String, content: String) -> Result<(), String> {
     let workspace_root = current_workspace_root()?;
+    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     let file_path = ensure_workspace_path(&workspace_root, &path)?;
 
     if !file_path.exists() {
@@ -467,6 +468,7 @@ pub(crate) fn write_workspace_file(path: String, content: String) -> Result<(), 
         ));
     }
 
+    _resource_lease.record_write(&workspace_root, &file_path)?;
     fs::write(&file_path, content)
         .map_err(|err| format!("Failed to write {}: {}", file_path.display(), err))
 }
@@ -476,6 +478,7 @@ pub(crate) fn create_workspace_directory(
     name: String,
 ) -> Result<String, String> {
     let workspace_root = current_workspace_root()?;
+    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     let parent_directory = ensure_workspace_path_allow_missing(&workspace_root, &parent_path)?;
     let validated_name = validate_new_entry_name(&name)?;
 
@@ -496,6 +499,7 @@ pub(crate) fn create_workspace_file(
     content: Option<String>,
 ) -> Result<String, String> {
     let workspace_root = current_workspace_root()?;
+    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     let parent_directory = ensure_workspace_path_allow_missing(&workspace_root, &parent_path)?;
     let validated_name = validate_new_entry_name(&name)?;
 
@@ -504,6 +508,7 @@ pub(crate) fn create_workspace_file(
     }
 
     let new_file = parent_directory.join(validated_name);
+    _resource_lease.record_write(&workspace_root, &new_file)?;
     OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -516,12 +521,14 @@ pub(crate) fn create_workspace_file(
 
 pub(crate) fn delete_workspace_entry(path: String) -> Result<(), String> {
     let workspace_root = current_workspace_root()?;
+    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     let target_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
 
     if target_path == workspace_root {
         return Err("Refusing to delete workspace root".to_string());
     }
 
+    _resource_lease.record_write(&workspace_root, &target_path)?;
     if target_path.is_dir() {
         fs::remove_dir_all(&target_path).map_err(|err| {
             format!(

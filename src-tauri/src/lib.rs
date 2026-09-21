@@ -30,6 +30,8 @@ mod state_log;
 mod task_created;
 mod task_identity;
 mod task_metadata;
+mod task_resource_fence;
+mod task_retention_ops;
 mod task_successor;
 mod tool_boundary_guard;
 mod webview_origin;
@@ -441,6 +443,7 @@ fn validate_workspace_root(path: String) -> workspace_ops::WorkspaceValidationRe
 #[tauri::command]
 fn select_workspace_root(app: AppHandle, path: String) -> Result<WorkspaceSummary, String> {
     let summary = workspace_ops::select_workspace_root(path)?;
+    task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
     start_workspace_runtime(&app, std::path::Path::new(&summary.root))?;
     Ok(summary)
 }
@@ -448,12 +451,14 @@ fn select_workspace_root(app: AppHandle, path: String) -> Result<WorkspaceSummar
 #[tauri::command]
 fn clear_workspace_selection(app: AppHandle) -> Result<(), String> {
     app.state::<file_watcher::FileWatcherState>().stop()?;
+    task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
     workspace_ops::clear_workspace_selection()
 }
 
 #[tauri::command]
 fn reset_workspace_and_restart(app: AppHandle) -> Result<(), String> {
     app.state::<file_watcher::FileWatcherState>().stop()?;
+    task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
     workspace_ops::clear_workspace_selection()?;
     app.restart();
 }
@@ -898,6 +903,24 @@ fn stop_remote_ci_monitor_scheduler(
     remote_ci_ops::stop_scheduler(&state)
 }
 
+#[tauri::command]
+fn start_task_retention_scheduler(
+    state: State<task_retention_ops::SchedulerState>,
+    workspace_root: String,
+    run_id: String,
+) -> Result<(), String> {
+    task_retention_ops::start(&state, workspace_root, run_id)
+}
+
+#[tauri::command]
+fn stop_task_retention_scheduler(
+    state: State<task_retention_ops::SchedulerState>,
+    workspace_root: String,
+    run_id: String,
+) -> Result<(), String> {
+    task_retention_ops::stop(&state, workspace_root, run_id)
+}
+
 // ── Pi RPC commands ──
 
 #[tauri::command]
@@ -1339,6 +1362,7 @@ pub fn run() {
         .manage(SessionIdState::default())
         .manage(CiMonitorSchedulerState::default())
         .manage(RemoteCiMonitorSchedulerState::default())
+        .manage(task_retention_ops::SchedulerState::default())
         .manage(Arc::new(LocalCiHistory::default()))
         .manage(RpcGlobalState::new())
         .manage(pi_auth_ops::PiAuthOperationRegistry::default())
@@ -1412,6 +1436,8 @@ pub fn run() {
             start_remote_ci_monitor_scheduler,
             request_remote_ci_monitor_run,
             stop_remote_ci_monitor_scheduler,
+            start_task_retention_scheduler,
+            stop_task_retention_scheduler,
             pi_rpc_start_session,
             set_tool_boundary_guard_enabled,
             pi_rpc_update_session_shell_context,
@@ -1643,6 +1669,7 @@ mod tests {
                 child_pid: child.id(),
                 shell_context_path: None,
                 task_created_channel: None,
+                resource_lease: None,
                 successor_channel: None,
                 task_path: None,
             },

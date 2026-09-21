@@ -53,12 +53,38 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
         payload = {"taskPath": str(task), "requestId": "r", "expectedHead": "a"}
     if operation == "task.ready-verify":
         payload = {"taskPath": str(task)}
+    if operation == "retention.sweep":
+        payload = {"parentPid": str(os.getppid())}
     domain_result = {"exitCode": 3, "errors": ["partial failure"], "active": 2}
     with patch.object(app, "execute", return_value=domain_result) as execute:
         result = app.respond(request(root, operation, payload), "test")
     assert result["ok"] and result["result"] == domain_result
     assert result["effects"] == effects
     assert execute.call_args.args == (operation, root, payload)
+
+
+def test_retention_parent_stream_reads_one_frame_without_waiting_for_eof(tmp_path, monkeypatch, capsys):
+    root = workspace(tmp_path)
+    reader, writer = os.pipe()
+    try:
+        frame = request(root, "retention.sweep", {"parentPid": str(os.getppid())})
+        os.write(writer, (json.dumps(frame) + "\n").encode())
+        with os.fdopen(reader) as stdin, patch.object(app, "execute", return_value={"counts": {}}) as execute:
+            monkeypatch.setattr(sys, "stdin", stdin)
+            assert app.main(["--parent-stream"], "test") == 0
+            assert execute.call_args.kwargs == {"parent_stream": stdin.fileno()}
+        assert json.loads(capsys.readouterr().out)["ok"]
+    finally:
+        os.close(writer)
+
+
+def test_parent_identity_allows_a_launcher_but_not_an_unrelated_pid(monkeypatch):
+    monkeypatch.setattr(app.os, "getppid", lambda: 99)
+    def parent(args, **_kwargs):
+        return subprocess.CompletedProcess(args, 0, "10\n" if args[2] == "99" else "1\n", "")
+    monkeypatch.setattr(app.subprocess, "run", parent)
+    assert app.parent_owns_request(10)
+    assert not app.parent_owns_request(88)
 
 
 def test_packaged_app_and_legacy_cli_without_source_checkout(tmp_path):

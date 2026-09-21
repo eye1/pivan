@@ -342,6 +342,7 @@ pub(crate) fn resolve_git_hub_url(path: String) -> Result<Option<String>, String
 
 pub(crate) fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, String> {
     let workspace_root = current_workspace_root()?;
+    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     let worktrees_root = pivan_worktrees_root();
     let target_path = ensure_git_diff_path_allow_missing_from_roots(
         &workspace_root,
@@ -391,6 +392,7 @@ pub(crate) fn commit_and_push_selected(
     message: Option<String>,
 ) -> Result<String, String> {
     let workspace_root = current_workspace_root()?;
+    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     let target_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
     let repo_root = match resolve_git_root(&target_path)? {
         Some(repo_root) => repo_root,
@@ -454,6 +456,7 @@ pub(crate) fn sync_workspace_on_pi_start() -> Result<String, String> {
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;
     let workspace_root = current_workspace_root()?;
+    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     sync_pull_rebase(&workspace_root)
 }
 
@@ -462,6 +465,7 @@ pub(crate) fn sync_workspace_on_pi_turn_done(pending_paths: Vec<String>) -> Resu
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;
     let workspace_root = current_workspace_root()?;
+    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     commit_and_push_workspace(&workspace_root, &pending_paths)
 }
 
@@ -470,6 +474,7 @@ pub(crate) fn sync_workspace_harness_changes() -> Result<String, String> {
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;
     let workspace_root = current_workspace_root()?;
+    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     commit_and_push_harness_changes(&workspace_root)
 }
 

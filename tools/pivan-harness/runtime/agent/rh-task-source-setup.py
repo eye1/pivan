@@ -19,7 +19,7 @@ CLI = "pivan-harness task-source-setup"
 TASK_RE = re.compile(r"^T(?!0000)[0-9]{4}-")
 EPIC_RE = re.compile(r"^E\d{4}-")
 REPO_ROW_RE = re.compile(r"\|\s*\*\*Repo\*\*\s*\|\s*`([^`]+)`")
-OUTPUT_FIELD_RE = re.compile(r"^\s*(Branch|Base|Worktree|HEAD):\s+(.+?)\s*$")
+OUTPUT_FIELD_RE = re.compile(r"^\s*(Branch|Base|Worktree|HEAD|Created):\s+(.+?)\s*$")
 
 
 class SetupError(ValueError):
@@ -134,7 +134,7 @@ def run_task_worktree(
     completed = subprocess.run(
         command,
         cwd=str(workspace),
-        env=os.environ.copy(),
+        env={**os.environ, "PIVAN_TASK_PATH": str(task_path), "PIVAN_WORKSPACE_ROOT": str(workspace)},
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -308,11 +308,13 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def setup(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
         workspace = workspace_root()
         task_path = resolve_task_path(args.task_path, workspace)
+        from task_resource_fence import invalidate
+        invalidate(workspace, task_path)
         repo = resolve_repo(task_path, args.repo)
         branch_override = args.branch
         associations_file = workspace / ".pivan/task-id-associations.json"
@@ -334,6 +336,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         branch = fields["branch"]
         base = fields["base"]
         worktree_path = Path(fields["worktree"])
+        if fields.get("created") in ("yes", "no"):
+            from task_worktree_owner import claim_new
+            claim_new(worktree_path, task_path, created=fields["created"] == "yes")
         default_alias_outcome, named_alias_outcome, named_alias = ensure_aliases(task_path, repo, worktree_path)
         kanban_updated = upsert_kanban(task_path, repo=repo, base=base, branch=branch)
         append_trace(
@@ -365,6 +370,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not os.environ.get("PIVAN_TASK_PATH"):
         print(f"  git -C {shlex.quote(str(named_alias))} status --short --branch")
     return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser().parse_args(argv)  # Help/argument errors retain their read-only behavior.
+    from task_resource_fence import admission
+    try:
+        with admission(workspace_root()):
+            return setup(argv)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"{CLI}: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

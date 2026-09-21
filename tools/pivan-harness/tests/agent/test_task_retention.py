@@ -1,0 +1,264 @@
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
+sys.path.insert(0, str(AGENT))
+SPEC = importlib.util.spec_from_file_location("task_retention", AGENT / "task_retention.py")
+retention = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(retention)
+NOW = datetime(2026, 9, 21, 12, tzinfo=timezone.utc)
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True,
+                          text=True, env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"}).stdout.strip()
+
+
+@pytest.fixture
+def workspace(tmp_path, monkeypatch):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    git(root, "init", "-b", "main")
+    git(root, "config", "user.name", "Retention test")
+    git(root, "config", "user.email", "retention@example.invalid")
+    (root / ".gitignore").write_text("tmp/\n.lock\n")
+    task = root / "epics/E0005-demo/T0001-example"
+    task.mkdir(parents=True)
+    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    git(root, "add", ".")
+    git(root, "commit", "-m", "terminal fixture")
+    scratch = root / "tmp/E0005/T0001"
+    scratch.mkdir(parents=True)
+    (scratch / "evidence.log").write_text("intentional temporary evidence")
+    monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
+    monkeypatch.setattr(retention, "live_use", lambda *_args: None)
+    monkeypatch.setattr(retention, "_CANCELLED", False)
+    return root, task, scratch
+
+
+def test_inspection_neither_persists_grace_nor_deletes(workspace):
+    root, _, scratch = workspace
+    result = retention.sweep(root, now=NOW)
+    assert result["counts"]["retained"] == 1
+    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert (scratch / "evidence.log").exists()
+
+
+def test_grace_then_expiry_preserves_durable_documents_and_branches(workspace):
+    root, task, scratch = workspace
+    branches = git(root, "show-ref")
+    retention.sweep(root, apply=True, now=NOW)
+    before = retention.sweep(root, apply=True, now=NOW + timedelta(days=7, microseconds=-1))
+    assert before["counts"]["deleted"] == 0
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
+    assert result["counts"]["deleted"] == 1
+    assert not scratch.exists()
+    assert (task / "checklist.md").is_file()
+    assert git(root, "show-ref") == branches
+    assert (root / "tmp/.pivan-maintenance/retention-v1.json").exists()
+    assert not (root / "tmp/.pivan-maintenance/admission-v1.lock").exists()
+
+
+def test_reopen_and_reclose_invalidates_grace(workspace):
+    root, task, scratch = workspace
+    retention.sweep(root, apply=True, now=NOW)
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    git(root, "add", ".")
+    git(root, "commit", "-m", "reopen")
+    retention.sweep(root, apply=True, now=NOW + timedelta(days=6))
+    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    git(root, "add", ".")
+    git(root, "commit", "-m", "reclose")
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert result["counts"]["deleted"] == 0
+    assert scratch.exists()
+
+
+def test_unobserved_reopen_reclose_changes_committed_generation(workspace):
+    root, task, scratch = workspace
+    retention.sweep(root, apply=True, now=NOW)
+    for status in ("🟡 In progress", "✅ Done"):
+        (task / "checklist.md").write_text(f"## Status: {status}\n")
+        git(root, "add", ".")
+        git(root, "commit", "-m", status)
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert result["counts"]["deleted"] == 0
+    assert scratch.exists()
+
+
+@pytest.mark.parametrize("protection", ["lock", "repository", "tracked", "live"])
+def test_expired_does_not_override_safety(workspace, monkeypatch, protection):
+    root, task, scratch = workspace
+    retention.sweep(root, apply=True, now=NOW)
+    if protection == "lock":
+        (task / ".lock").write_text("{}")
+    elif protection == "repository":
+        (scratch / ".git").write_text("protected repository")
+    elif protection == "tracked":
+        git(root, "add", "-f", str(scratch / "evidence.log"))
+        git(root, "commit", "-m", "durable evidence")
+    else:
+        monkeypatch.setattr(retention, "live_use", lambda *_args: "active process")
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
+    assert result["counts"]["skipped"] == 1
+    assert (scratch / "evidence.log").exists()
+
+
+def test_aliases_unlinked_without_following_targets(workspace):
+    root, _, scratch = workspace
+    outside = root / "outside"
+    outside.mkdir()
+    sentinel = outside / "sentinel"
+    sentinel.write_text("preserve")
+    (scratch / "temporary-alias").symlink_to(outside, target_is_directory=True)
+    retention.sweep(root, apply=True, now=NOW)
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
+    assert result["counts"]["deleted"] == 1
+    assert sentinel.read_text() == "preserve"
+
+
+def test_symlink_parent_swap_and_partial_failure_preserve_truth(workspace, monkeypatch):
+    root, _, scratch = workspace
+    safety = retention.legacy_safety()
+    identity, ancestors = retention.scratch_preflight(root, scratch, safety)
+    original = scratch.parent
+    moved = root / "tmp/moved"
+    original.rename(moved)
+    original.symlink_to(moved, target_is_directory=True)
+    with pytest.raises(OSError):
+        retention.remove_scratch(root, scratch, identity, ancestors, safety)
+    assert (moved / "T0001/evidence.log").exists()
+
+
+def test_corrupt_ledger_never_restarts_grace_or_deletes(workspace):
+    root, _, scratch = workspace
+    retention.sweep(root, apply=True, now=NOW)
+    path = root / "tmp/.pivan-maintenance/retention-v1.json"
+    path.write_text("{broken")
+    with pytest.raises(json.JSONDecodeError):
+        retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert scratch.exists()
+
+
+def test_cancellation_stops_before_mutation(workspace, monkeypatch):
+    root, _, scratch = workspace
+    retention.sweep(root, apply=True, now=NOW)
+    monkeypatch.setattr(retention, "_CANCELLED", True)
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert result["counts"]["cancelled"] == 1
+    assert scratch.exists()
+
+
+def test_old_transition_cannot_survive_a_reopen_before_first_observation(workspace):
+    from test_rh_kanban_remote_ci import canonical
+    root, task, scratch = workspace
+    metadata = canonical()
+    metadata["currentLane"] = "Done"
+    metadata["transitions"] = [{"at": retention.iso(NOW - timedelta(days=30)), "fromLane": "Coding", "toLane": "Done", "reason": "old close"}]
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    git(root, "add", ".")
+    git(root, "commit", "-m", "old terminal history")
+    for status in ("🟡 In progress", "✅ Done"):
+        (task / "checklist.md").write_text(f"## Status: {status}\n")
+        git(root, "add", ".")
+        git(root, "commit", "-m", status)
+    result = retention.sweep(root, apply=True, now=NOW)
+    assert result["counts"]["retained"] == 1, result
+    assert result["items"][0]["reason"] == "first-observed grace"
+    assert scratch.exists()
+
+
+def test_proven_terminal_boundary_uses_transition_not_git_commit_time(workspace):
+    from test_rh_kanban_remote_ci import canonical
+    root, task, scratch = workspace
+    metadata = canonical()
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    git(root, "add", ".")
+    git(root, "commit", "-m", "active fixture")
+    metadata["currentLane"] = "Done"
+    metadata["transitions"] = [{"at": retention.iso(NOW - timedelta(days=8)), "fromLane": "Coding", "toLane": "Done", "reason": "fixture close"}]
+    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    git(root, "add", ".")
+    git(root, "commit", "-m", "terminal transition")
+    result = retention.sweep(root, apply=True, now=NOW)
+    assert result["counts"]["deleted"] == 1, result
+    assert not scratch.exists()
+
+
+def test_corrupt_grace_record_cannot_expire_early(workspace):
+    root, _, scratch = workspace
+    retention.sweep(root, apply=True, now=NOW)
+    path = root / "tmp/.pivan-maintenance/retention-v1.json"
+    ledger = json.loads(path.read_text())
+    next(iter(ledger["tasks"].values()))["clockAt"] = retention.iso(NOW - timedelta(days=100))
+    path.write_text(json.dumps(ledger))
+    with pytest.raises(ValueError, match="corrupt retention generation"):
+        retention.sweep(root, apply=True, now=NOW + timedelta(days=1))
+    assert scratch.exists()
+
+
+def test_parent_loss_and_incompatible_participant_preserve_resources(workspace, monkeypatch):
+    root, _, scratch = workspace
+    monkeypatch.setattr(retention, "participant_conflict", lambda *_args: "older participant")
+    result = retention.sweep(root, apply=True, now=NOW)
+    assert result["counts"]["skipped"] == 1
+    assert not (root / "tmp/.pivan-maintenance/retention-v1.json").exists()
+    monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
+    monkeypatch.setattr(retention.os, "getppid", lambda: 42)
+    result = retention.sweep(root, apply=True, now=NOW, app_pid=43)
+    assert result["counts"]["cancelled"] == 1
+    assert scratch.exists()
+
+
+def test_observer_and_apply_coordinate_before_scratch_lock_allocation(workspace):
+    from test_rh_kanban_remote_ci import mod as remote, canonical
+    from task_resource_fence import admission
+    root, task, scratch = workspace
+    (task / "kanban.json").write_text(json.dumps(canonical()))
+    with admission(root, exclusive=True):
+        # Idle inspection remains non-mutating even during a sweep.
+        assert remote.observe_kanban(task / "kanban.json")["active"] == 0
+        with pytest.raises(RuntimeError, match="admission busy"):
+            with remote.operation_lock(task / "kanban.json"):
+                pytest.fail("real observation admitted during deletion")
+    assert not (scratch / "remote-ci-operation.lock").exists()
+    with remote.operation_lock(task / "kanban.json"):
+        result = retention.sweep(root, apply=True, now=NOW)
+        assert result["counts"]["skipped"] == 1
+        assert "admission busy" in result["items"][0]["reason"]
+    assert scratch.exists()
+
+
+def test_single_flight_does_not_exclude_writers_during_planning(workspace):
+    from task_resource_fence import admission, maintenance
+    root, _, scratch = workspace
+    with maintenance(root), admission(root):
+        result = retention.sweep(root, apply=True, now=NOW)
+        assert result["counts"]["skipped"] == 1
+        assert "already active" in result["items"][0]["reason"]
+    assert scratch.exists()
+
+
+def test_parent_stream_cancels_without_signalling_launchers(workspace):
+    root, _, scratch = workspace
+    reader, writer = os.pipe()
+    try:
+        assert not retention.cancelled(app_pid=123, parent_stream=reader)
+        os.close(writer)
+        writer = None
+        result = retention.sweep(root, apply=True, now=NOW, app_pid=123, parent_stream=reader)
+        assert result["counts"]["cancelled"] == 1
+        assert scratch.exists()
+    finally:
+        os.close(reader)
+        if writer is not None:
+            os.close(writer)

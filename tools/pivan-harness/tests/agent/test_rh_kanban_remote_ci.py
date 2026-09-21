@@ -118,6 +118,42 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             state=state,
         )
 
+    def test_idle_observation_does_not_allocate_scratch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = self.make_task(root)
+            for remote in (None, {"activeRequests": [], "runHistory": []}):
+                metadata = canonical()
+                if remote is not None:
+                    metadata["remoteCi"] = remote
+                (task / "kanban.json").write_text(json.dumps(metadata))
+                before = (task / "kanban.json").read_bytes()
+                result = mod.observe_kanban(task / "kanban.json")
+                self.assertEqual(result["active"], 0)
+                self.assertFalse(result["changed"])
+                self.assertFalse((root / "tmp").exists())
+                self.assertEqual((task / "kanban.json").read_bytes(), before)
+
+    def test_malformed_idle_observation_retains_diagnostics_without_scratch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = self.make_task(root)
+            (task / "kanban.json").write_text("{broken")
+            result = mod.observe_kanban(task / "kanban.json")
+            self.assertEqual(result["unavailable"], 1)
+            self.assertIn("error", result)
+            self.assertFalse((root / "tmp").exists())
+            (task / "kanban.json").write_text(json.dumps({"schemaVersion": 99}))
+            with self.assertRaises((ValueError, RuntimeError)):
+                mod.observe_kanban(task / "kanban.json")
+            self.assertFalse((root / "tmp").exists())
+
+    def test_explicit_idle_delegation_still_refuses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = self.make_task(Path(tmp))
+            with self.assertRaisesRegex(RuntimeError, "stale delegation"):
+                mod.observe_kanban(task / "kanban.json", request_id="stale", expected_head="abc")
+
     def test_register_is_idempotent_and_preserves_lifecycle_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
             task = self.make_task(Path(tmp))
