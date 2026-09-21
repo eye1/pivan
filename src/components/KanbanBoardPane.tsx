@@ -21,6 +21,7 @@ import {
   type KanbanStartNavigationOptions,
 } from "../lib/kanbanScheduler";
 import { KanbanCardView } from "./kanban/KanbanCardView";
+import { epicColourIdentity, epicPillColours } from "../lib/kanbanEpicColours";
 import { KanbanDetailRail } from "./kanban/KanbanDetailRail";
 import { KanbanFilterToggle } from "./kanban/KanbanFilters";
 import { StartTaskConfirmationDialog } from "./kanban/KanbanStartTaskDialog";
@@ -73,6 +74,7 @@ export function KanbanBoardPane({
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
 }) {
   const dispatch = useAppDispatch();
+  const epicColourAssignments = useAppSelector((state) => state.workspace.epicColourAssignments);
   const defaultStayInKanban = useAppSelector((state) =>
     workspace?.root ? state.uiPrefs.kanbanStayInKanbanByWorkspace[workspace.root] === true : false,
   );
@@ -481,6 +483,18 @@ export function KanbanBoardPane({
                       <KanbanCardView
                         key={card.task.path}
                         card={card}
+                        epicPillColours={
+                          workspace &&
+                          epicColourAssignments[
+                            epicColourIdentity(workspace.root, card.epicPath)
+                          ] !== undefined
+                            ? epicPillColours(
+                                epicColourAssignments[
+                                  epicColourIdentity(workspace.root, card.epicPath)
+                                ],
+                              )
+                            : undefined
+                        }
                         selected={selectedTaskPath === card.task.path}
                         onShowDetails={(nextCard) => setDetailTaskPath(nextCard.task.path)}
                         onStartDispatcher={
