@@ -443,7 +443,7 @@ describe("KanbanBoardPane", () => {
     ] as const) {
       const card = screen.getByText(slug).closest("article")!;
       const signals = within(card).getByLabelText("Card overlays");
-      const header = card.querySelector(".kanban-card-title-row")!;
+      const header = card.querySelector<HTMLElement>(".kanban-card-title-row")!;
       expect(within(header).getByText(progress).classList.contains("kanban-progress-badge")).toBe(
         true,
       );
@@ -469,7 +469,7 @@ describe("KanbanBoardPane", () => {
     ["🟡 In progress", "Done", false],
     ["✅ Done", "Coding", false],
     ["🟡 In progress", "Coding", true],
-  ])(
+  ] as const)(
     "keeps Next data but gates board visibility for %s in %s",
     (statusText, currentLane, visible) => {
       const nextAction = "Inspect the compact layout evidence before lifecycle close.";
