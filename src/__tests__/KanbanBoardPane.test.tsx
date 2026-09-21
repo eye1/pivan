@@ -397,7 +397,7 @@ describe("KanbanBoardPane", () => {
     expect(css).not.toContain(".kanban-card.is-running");
   });
 
-  it("shows canonical completion percentages in card signal rows and hides unavailable progress", () => {
+  it("shows canonical completion once in the metadata row, above the slug, and omits unknown progress", () => {
     const tasks = [
       makeTaskSummary({
         id: "T0010",
@@ -443,17 +443,74 @@ describe("KanbanBoardPane", () => {
     ] as const) {
       const card = screen.getByText(slug).closest("article")!;
       const signals = within(card).getByLabelText("Card overlays");
-      expect(within(signals).getByText(progress).classList.contains("kanban-progress-badge")).toBe(
+      const header = card.querySelector<HTMLElement>(".kanban-card-title-row")!;
+      expect(within(header).getByText(progress).classList.contains("kanban-progress-badge")).toBe(
         true,
       );
+      expect(within(card).getAllByText(progress)).toHaveLength(1);
+      expect(within(signals).queryByText(progress)).toBeNull();
+      expect(signals.children).toHaveLength(0);
+      expect([...header.children].map((child) => child.textContent)).toEqual([
+        tasks.find((task) => task.slug === slug)!.id,
+        "E0007",
+        progress,
+      ]);
+      expect(header.nextElementSibling).toBe(within(card).getByText(slug));
+      expect(within(card).getByText(slug).title).toBe(slug);
       expect(within(card).getByRole("button", { name: "Details" })).toBeDefined();
-      expect(
-        within(card.querySelector(".kanban-card-title-row")!).queryByText(progress),
-      ).toBeNull();
     }
 
     const unknownCard = screen.getByText("unknown-progress").closest("article")!;
     expect(within(unknownCard).queryByText(/%$/)).toBeNull();
+  });
+
+  it.each([
+    ["✅ Done", "Done", false],
+    ["🟡 In progress", "Done", false],
+    ["✅ Done", "Coding", false],
+    ["🟡 In progress", "Coding", true],
+  ] as const)(
+    "keeps Next data but gates board visibility for %s in %s",
+    (statusText, currentLane, visible) => {
+      const nextAction = "Inspect the compact layout evidence before lifecycle close.";
+      const task = makeTaskSummary({
+        slug: "enforce-feature-oriented-backend-layering",
+        statusText,
+        goalText: "Keep the existing description.",
+        kanban: makeKanbanMetadata({
+          currentLane,
+          substate: "Done evidence pending",
+          handoffNextAction: nextAction,
+        }),
+      });
+      renderBoardWithEditorToolbar({
+        workspace: makePivanWorkspaceWithTasks([task]),
+        selectedTaskPath: null,
+        onOpenTask,
+        onOpenArtifact,
+      });
+      const card = screen.getByText(task.slug).closest("article")!;
+      expect(Boolean(within(card).queryByText(`Next: ${nextAction}`))).toBe(visible);
+      expect(card.querySelector(".kanban-card-main")!.getAttribute("title")).toContain(nextAction);
+      expect(within(card).getByText(task.goalText!)).toBeDefined();
+      expect(task.kanban!.handoffNextAction).toBe(nextAction);
+      if (!visible) expect(screen.getByLabelText("Done lane").contains(card)).toBe(true);
+    },
+  );
+
+  it("scopes compact footer and empty signal styles to board cards", () => {
+    const css = readFileSync(resolve(__dirname, "../styles/100-kanban.css"), "utf-8");
+    expect(css).toMatch(/\.kanban-card \.kanban-card-title-row\s*\{[^}]*flex-wrap: nowrap;/);
+    expect(css).toMatch(/\.kanban-card > \.kanban-card-overlays:empty\s*\{[^}]*display: none;/);
+    expect(css).toMatch(
+      /\.kanban-card > \.kanban-card-actions\s*\{[^}]*gap: 4px;[^}]*padding-top: 4px;/,
+    );
+    expect(css).toMatch(
+      /\.kanban-card > \.kanban-card-actions \.compact-button\s*\{[^}]*padding: 3px 7px;/,
+    );
+    expect(css).toMatch(
+      /\.kanban-card-title\s*\{[^}]*width: 100%;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/,
+    );
   });
 
   it("does not render a board-level harness/control CI banner while preserving task PR CI badges", () => {

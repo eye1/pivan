@@ -49,6 +49,24 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     },
   );
 
+  it("retains progress signals and next-action data for Done cards", () => {
+    const task = makeTaskSummary({
+      progressPercent: 75,
+      kanban: makeKanbanMetadata({
+        currentLane: "Done",
+        handoffNextAction: "Review close evidence.",
+      }),
+    });
+    const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+    const { container } = renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    expect(
+      container.querySelector(".kanban-card-overlays .kanban-progress-badge")?.textContent,
+    ).toBe("75%");
+    expect(screen.getAllByText("Review close evidence.").length).toBeGreaterThan(0);
+  });
+
   it("omits Start for tasks without policy or session callbacks", () => {
     const task = makeTaskSummary({ kanban: null, statusText: "🟡 Not started" });
     const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
