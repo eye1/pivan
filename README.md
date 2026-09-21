@@ -331,7 +331,7 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 | [docs/state-architecture.md](docs/state-architecture.md)               | Redux slices, A10–A15 rules, selectors, testing, and the dev-only action/state log               |
 | [docs/integration-event-sources.md](docs/integration-event-sources.md) | Pi RPC, file-watcher, and native-git event sources                                               |
 | [docs/dev-bridge.md](docs/dev-bridge.md)                               | Debug-only HTTP bridge and screenshot smoke-test workflow                                        |
-| [docs/checklist-schema.md](docs/checklist-schema.md)                   | Checklist parsing schema; canonical copy will move to the harness repo during cutover            |
+| [Packaged references](docs/pivan-harness-cli.md#offline-reference-documents) | Checklist, Kanban and hygiene contracts; offline access through `pivan-harness docs` |
 | [docs/release-notes.md](docs/release-notes.md)                         | Release-note workflow, close-time checklist, and examples                                        |
 
 ## Stack
