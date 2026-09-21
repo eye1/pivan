@@ -67,6 +67,43 @@ mod contract {
         }
     }
     #[test]
+    fn display_readiness_is_canonical_read_only_and_preserves_errors() {
+        let f = Fixture::new();
+        let verifier = f.workspace.join(".test-bin/pivan-harness");
+        fs::write(&verifier, "#!/usr/bin/env python3\nimport json,sys\nr=json.load(sys.stdin)\nassert r['operation']=='task.ready-inspect'\nprint(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,result={'ready':True},effects=[],error=None)))\n").unwrap();
+        let ledger = f.workspace.join(".pivan/task-successors/ledger.json");
+        let before = fs::read(&ledger).unwrap();
+        assert_eq!(
+            operation(&f.workspace, "readiness", Some(&f.b), None).unwrap(),
+            json!({"ready":true})
+        );
+        assert_eq!(before, fs::read(&ledger).unwrap());
+        assert!(operation(
+            &f.workspace,
+            "readiness",
+            Some("/foreign/epics/E0001-x/T0001-x"),
+            None
+        )
+        .is_err());
+        let alias = f.workspace.join("alias");
+        symlink(&f.b, &alias).unwrap();
+        assert!(operation(&f.workspace, "readiness", alias.to_str(), None).is_err());
+        write(
+            &Path::new(&f.b).join("kanban.json"),
+            &json!({"scheduler":{"attempt":1}}),
+        )
+        .unwrap();
+        assert!(operation(&f.workspace, "readiness", Some(&f.b), None).is_err());
+        fs::remove_file(Path::new(&f.b).join("kanban.json")).unwrap();
+        fs::write(&verifier, "#!/bin/sh\nexit 1\n").unwrap();
+        assert!(operation(&f.workspace, "readiness", Some(&f.b), None).is_err());
+        assert_eq!(before, fs::read(&ledger).unwrap());
+        fs::remove_dir_all(f.workspace.join(".pivan")).unwrap();
+        assert!(operation(&f.workspace, "readiness", Some(&f.b), None).is_err());
+        assert!(!f.workspace.join(".pivan").exists());
+    }
+
+    #[test]
     fn shared_wire_contract_is_strict() {
         let fixture: Value = serde_json::from_str(include_str!(
             "../../tools/pivan-harness/tests/fixtures/task-successor-v1.json"

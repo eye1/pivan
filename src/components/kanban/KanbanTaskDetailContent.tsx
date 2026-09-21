@@ -184,7 +184,7 @@ export function KanbanTaskDetailContent({
         </dl>
       </section>
 
-      <TaskSuccessorControl key={task.path} taskPath={task.path} />
+      <TaskSuccessorControl taskPath={task.path} statusText={task.statusText} />
       <section className="kanban-detail-section kanban-task-files-section">
         <h3>Task files</h3>
         <p>

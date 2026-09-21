@@ -51,7 +51,7 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
     payload = {"epic": epic.name, "task": "T0001"} if operation == "summaries.regenerate" else {}
     if operation == "remote-ci.execute-delegation":
         payload = {"taskPath": str(task), "requestId": "r", "expectedHead": "a"}
-    if operation == "task.ready-verify":
+    if operation in ("task.ready-verify", "task.ready-inspect"):
         payload = {"taskPath": str(task)}
     if operation == "retention.sweep":
         payload = {"parentPid": str(os.getppid())}
@@ -136,6 +136,28 @@ def test_ready_digest_shared_with_legacy_verifier_and_read_only(tmp_path):
     (task / ".lock").write_text("locked")
     rejected = app.respond(request(root, "task.ready-verify", {"taskPath": str(task)}), "test")
     assert not rejected["ok"] and "locked" in rejected["error"]["message"]
+
+
+def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors(tmp_path):
+    root = workspace(tmp_path)
+    fixture = fixture_module("agent/test_rh_task_ready.py")
+    task = fixture.finalize(root / "epics/E9999-demo/T0001-ready")
+    def inspect():
+        return app.respond(request(root, "task.ready-inspect", {"taskPath": str(task)}), "test")
+    before = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+    assert inspect()["result"] == {"ready": True}
+    assert before == {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+    with (task / "checklist.md").open("a") as file:
+        file.write("\nBlocked by: E9999/T0002 — predecessor must finish first\n")
+    result = inspect()
+    assert result["ok"] and result["effects"] == [] and not result["result"]["ready"]
+    assert "unblocked" in result["result"]["reason"]
+    with patch.object(app, "load_domain") as load:
+        load.return_value.verify.side_effect = OSError("unreadable disk")
+        result = inspect()
+        assert not result["ok"] and "unreadable disk" in result["error"]["message"]
+    rejected = app.respond(request(root, "task.ready-inspect", {"taskPath": "/foreign/T0001-task"}), "test")
+    assert not rejected["ok"]
 
 
 def fixture_module(relative):

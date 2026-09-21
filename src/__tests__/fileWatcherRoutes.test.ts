@@ -191,11 +191,11 @@ describe("computeFileWatchRoutes", () => {
       expect(
         computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0002-sample/T0005-task/plan.md`), state())
           .refreshWorkspaceSummary,
-      ).toBe(false);
+      ).toBe(true);
       expect(
         computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0001-sample/T0001-task/trace.md`), state())
           .refreshWorkspaceSummary,
-      ).toBe(false);
+      ).toBe(true);
       expect(
         computeFileWatchRoutes(
           fileEvent(`${ROOT}/epics/E0001-sample/T0001-task/friction.md`),
@@ -203,6 +203,21 @@ describe("computeFileWatchRoutes", () => {
         ).refreshWorkspaceSummary,
       ).toBe(false);
     });
+
+    it.each(["changed", "deleted"] as const)(
+      "invalidates successor display inputs on %s without requesting local CI",
+      (kind) => {
+        for (const path of [
+          ".pivan/task-successors/ledger.json",
+          "epics/E0001-sample/T0001-task/.lock",
+          "epics/E0001-sample/T0001-task/tech-spec.md",
+        ]) {
+          const routes = computeFileWatchRoutes(fileEvent(`${ROOT}/${path}`, kind), state());
+          expect(routes.refreshWorkspaceSummary).toBe(true);
+          expect(routes.requestLocalHarnessCheck).toBe(false);
+        }
+      },
+    );
 
     it("requests a local harness check for harness-state, skill, and workflow files", () => {
       expect(

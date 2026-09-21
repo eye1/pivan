@@ -234,8 +234,8 @@ fn completed(binding: &Binding) -> Result<(), String> {
     }
     Ok(())
 }
-fn unattempted_successor(binding: &Binding) -> Result<(), String> {
-    let path = Path::new(&binding.successor).join("kanban.json");
+fn unattempted_successor(successor: &Path) -> Result<(), String> {
+    let path = successor.join("kanban.json");
     if path.exists() {
         let metadata: Value = read(&path)?;
         let scheduler = &metadata["scheduler"];
@@ -482,6 +482,18 @@ pub(crate) fn operation(
     id: Option<&str>,
     outcome: Option<&str>,
 ) -> Result<Value, String> {
+    // Display-only inspection never opens a ledger transaction, claims or grants an edge.
+    if operation == "readiness" {
+        if workspace.canonicalize().map_err(|e| e.to_string())? != workspace {
+            return Err("Noncanonical workspace".into());
+        }
+        let successor = task(workspace, id.ok_or("Missing successor task")?)?;
+        unattempted_successor(&successor)?;
+        return crate::app_operations::call(
+            workspace,
+            crate::app_operations::Operation::InspectTaskReady(&successor),
+        );
+    }
     if !workspace
         .join(".pivan/task-successors/ledger.json")
         .exists()
@@ -600,7 +612,7 @@ pub(crate) fn operation(
                 }
                 records(run)?;
                 if operation != "begin" {
-                    unattempted_successor(&run.binding)?;
+                    unattempted_successor(Path::new(&run.binding.successor))?;
                     crate::app_operations::call(
                         workspace,
                         crate::app_operations::Operation::VerifyTaskReady(Path::new(
