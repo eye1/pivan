@@ -18,6 +18,26 @@ export function taskSuccessorSnapshot(predecessor: string) {
     id: predecessor,
   });
 }
+// Serialize expensive canonical probes across mounted details. Obsolete queued work is skipped;
+// a started native call retains its existing ten-second deadline and never grants authority.
+let readinessQueue: Promise<unknown> = Promise.resolve();
+export async function hasReadyTaskSuccessor(paths: string[], cancelled: () => boolean) {
+  for (const id of paths) {
+    if (cancelled()) return false;
+    const probe = readinessQueue.then(() =>
+      cancelled()
+        ? { ready: false }
+        : invoke<{ ready: boolean; reason?: string }>("task_successor_operation", {
+            operation: "readiness",
+            id,
+          }),
+    );
+    readinessQueue = probe.catch(() => undefined);
+    if ((await probe).ready && !cancelled()) return true;
+  }
+  return false;
+}
+
 export function pendingTaskSuccessors() {
   return invoke<SuccessorRequest[]>("task_successor_operation", { operation: "pending" });
 }

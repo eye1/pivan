@@ -21,6 +21,7 @@ LIMIT = 1024 * 1024
 OPERATIONS = {
     "workspace.validate": [],
     "task.ready-verify": [],
+    "task.ready-inspect": [],
     "workspace.check-and-repair": ["generated-summaries"],
     "remote-ci.observe": ["local-ci-evidence"],
     "remote-ci.execute-delegation": ["checked-pr-merge", "local-ci-evidence"],
@@ -32,6 +33,7 @@ OPERATIONS = {
 PAYLOAD_KEYS = {
     "retention.sweep": {"parentPid"},
     "task.ready-verify": {"taskPath"},
+    "task.ready-inspect": {"taskPath"},
     "summaries.regenerate": {"epic", "task"},
     "remote-ci.execute-delegation": {"taskPath", "requestId", "expectedHead"},
 }
@@ -107,7 +109,7 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         epic = workspace / "epics" / payload["epic"]
         if not epic.is_dir() or epic.resolve().parent != workspace / "epics":
             raise ContractError("invalid-request", "Epic is outside the selected workspace or missing")
-    if operation in ("remote-ci.execute-delegation", "task.ready-verify"):
+    if operation in ("remote-ci.execute-delegation", "task.ready-verify", "task.ready-inspect"):
         task = Path(payload["taskPath"])
         if not task.is_absolute() or task.resolve().parent.parent != workspace / "epics":
             raise ContractError("invalid-request", "Task must belong to the selected workspace")
@@ -141,6 +143,13 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
                                 parent_stream=parent_stream)
         finally:
             signal.signal(signal.SIGTERM, previous)
+    if operation == "task.ready-inspect":
+        verifier = load_domain("agent/rh-task-ready.py")
+        try:
+            verifier.verify(Path(payload["taskPath"]), workspace)
+        except ValueError as exc:
+            return {"ready": False, "reason": str(exc)[:600]}
+        return {"ready": True}
     if operation == "task.ready-verify":
         return {"digest": load_domain("agent/rh-task-ready.py").verify(Path(payload["taskPath"]), workspace)}
     if operation.startswith("workspace."):
