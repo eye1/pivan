@@ -47,6 +47,16 @@ describe("Kanban epic colours", () => {
     expect(Object.values(allocated)).toEqual(colours.map((_, index) => index));
   });
 
+  it("splits hue gaps instead of generating near-collisions with the initial palette", () => {
+    for (const count of [8, 16, 32]) {
+      const hues = Array.from({ length: count }, (_, slot) =>
+        Number(epicPillColours(slot).color.match(/[\d.]+/)![0]),
+      ).sort((a, b) => a - b);
+      const gaps = hues.map((hue, index) => (hues[(index + 1) % count] - hue + 360) % 360);
+      expect(Math.min(...gaps)).toBe(360 / count);
+    }
+  });
+
   it("retains the app-session registry through load, refresh, empty summaries and workspace switches", () => {
     const epics = ["E0001", "E0002"].map((id) => makeEpicSummary({ id, path: `epics/${id}` }));
     const summary = makeWorkspaceSummary({ root: "/first", epics });

@@ -1,7 +1,8 @@
 /** Session-only slots: retained even when an epic or workspace temporarily disappears. */
 export type EpicColourAssignments = Record<string, number>;
 
-const INITIAL_HUES = [210, 35, 155, 280, 345, 65, 185, 310];
+// Eight evenly spaced anchors, ordered to separate the first few epics strongly.
+const INITIAL_HUES = [210, 30, 120, 300, 75, 255, 165, 345];
 
 export function epicColourIdentity(workspaceRoot: string, epicPath: string): string {
   return JSON.stringify([workspaceRoot, epicPath]);
@@ -23,9 +24,12 @@ export function assignEpicColours(
 }
 
 export function epicPillColours(slot: number) {
-  // Extend rather than wrap the seed palette. Golden-angle steps spread extra hues;
-  // labels remain authoritative as perceptual separation decreases on large boards.
-  const hue = INITIAL_HUES[slot] ?? (95 + (slot - INITIAL_HUES.length) * 137.50776405003785) % 360;
+  // Subdivide the gaps between the anchors, then subdivide those gaps again.
+  // This avoids near-collisions with seed hues without reseeding or wrapping.
+  // Labels remain authoritative as perceptual separation decreases on large boards.
+  const level = Math.floor(Math.log2(Math.max(1, slot / INITIAL_HUES.length)));
+  const gaps = INITIAL_HUES.length * 2 ** level;
+  const hue = INITIAL_HUES[slot] ?? (30 + (slot - gaps + 0.5) * (360 / gaps)) % 360;
   return {
     color: `hsl(${hue} 80% 85%)`,
     backgroundColor: `hsl(${hue} 45% 20%)`,
