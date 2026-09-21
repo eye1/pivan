@@ -12,7 +12,7 @@ import type { WorkspaceSummary } from "../../types";
 import {
   deriveKanbanVelocity,
   describeVelocityBucket,
-  formatLeadTimeDuration,
+  formatExecutionTimeDuration,
   type KanbanVelocityLegendEntry,
   type KanbanVelocityMode,
 } from "../../lib/kanbanVelocity";
@@ -50,7 +50,7 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
   const model = useMemo(() => deriveKanbanVelocity(workspace, mode), [workspace, mode]);
   const chartOption = useMemo(() => buildKanbanVelocityChartOption(model), [model]);
   const latestBucket = model.buckets[model.buckets.length - 1];
-  const rangeLeadTime = formatVelocityRangeLeadTime(model.leadTime);
+  const rangeExecutionTime = formatVelocityRangeExecutionTime(model.executionTime);
 
   useEffect(() => {
     chartStateRef.current = { mode, bucketCount: model.buckets.length };
@@ -120,13 +120,13 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
         <header className="kanban-velocity-header">
           <div>
             <p className="kanban-velocity-eyebrow">Kanban analytics</p>
-            <h2 id="kanban-velocity-title">Velocity + Median Lead time</h2>
+            <h2 id="kanban-velocity-title">Velocity + Median Execution time</h2>
           </div>
           <button
             type="button"
             className="modal-close"
             onClick={onClose}
-            aria-label="Close Velocity + Median Lead time"
+            aria-label="Close Velocity + Median Execution time"
           >
             ×
           </button>
@@ -163,7 +163,7 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               {model.grandTotal === 1 ? "task" : "tasks"}
             </span>
             <span>{mode === "daily" ? "Last 30 days" : "Last 12 weeks"}</span>
-            <span className="kanban-velocity-summary-lead-time">{rangeLeadTime}</span>
+            <span className="kanban-velocity-summary-execution-time">{rangeExecutionTime}</span>
           </div>
 
           {model.grandTotal === 0 ? (
@@ -172,10 +172,10 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
             </div>
           ) : null}
 
-          {model.grandTotal > 0 && model.leadTime.includedCount === 0 ? (
+          {model.grandTotal > 0 && model.executionTime.includedCount === 0 ? (
             <div className="kanban-velocity-empty" role="status">
-              No eligible lead-time tickets were found for the completed tasks in this {mode} range.
-              Completion bars remain visible, but median markers are omitted.
+              No eligible execution-time tickets were found for the completed tasks in this {mode}{" "}
+              range. Completion bars remain visible, but median markers are omitted.
             </div>
           ) : null}
 
@@ -184,12 +184,12 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               ref={chartContainerRef}
               className="kanban-velocity-echarts"
               role="img"
-              aria-label="Velocity completion and median lead time chart"
+              aria-label="Velocity completion and median execution time chart"
               data-velocity-mode={mode}
               data-latest-bucket-key={latestBucket?.key ?? ""}
               data-latest-bucket-label={latestBucket?.label ?? ""}
-              data-lead-time-samples={model.leadTime.includedCount}
-              data-lead-time-excluded={model.leadTime.excludedCount}
+              data-execution-time-samples={model.executionTime.includedCount}
+              data-execution-time-excluded={model.executionTime.excludedCount}
             />
           </div>
 
@@ -273,18 +273,18 @@ function clampChartZoomRange(
   return { startValue, endValue };
 }
 
-function formatVelocityRangeLeadTime(stats: {
+function formatVelocityRangeExecutionTime(stats: {
   medianMs: number | null;
   includedCount: number;
   excludedCount: number;
 }) {
   const sampleLabel = stats.includedCount === 1 ? "ticket" : "tickets";
   const excludedLabel = stats.excludedCount === 1 ? "excluded" : "excluded";
-  const median = formatLeadTimeDuration(stats.medianMs);
+  const median = formatExecutionTimeDuration(stats.medianMs);
   if (!median) {
-    return `Median lead time unavailable · ${stats.includedCount} ${sampleLabel} · ${stats.excludedCount} ${excludedLabel}`;
+    return `Median execution time unavailable · ${stats.includedCount} ${sampleLabel} · ${stats.excludedCount} ${excludedLabel}`;
   }
-  return `Median lead time ${median} · ${stats.includedCount} ${sampleLabel} · ${stats.excludedCount} ${excludedLabel}`;
+  return `Median execution time ${median} · ${stats.includedCount} ${sampleLabel} · ${stats.excludedCount} ${excludedLabel}`;
 }
 
 function formatVelocityLegendDetail(entry: KanbanVelocityLegendEntry): string {

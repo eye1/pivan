@@ -130,14 +130,6 @@
       "ownership": "workspace-mutable-seed"
     },
     {
-      "path": "docs/kanban-json-schema.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": "docs/kanban.schema.json",
-      "ownership": "scaffold-owned"
-    },
-    {
       "path": "epics/E0001-harness-improvements/INDEX.md",
       "ownership": "workspace-mutable-seed"
     },

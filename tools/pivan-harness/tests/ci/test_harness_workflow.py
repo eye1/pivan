@@ -317,8 +317,8 @@ def test_agent_docs_pin_single_publish_handoff_order_and_exception():
     overview = OVERVIEW_DOC.read_text()
     workflow = AGENT_WORKFLOW_DOC.read_text()
 
-    assert "one planned feature-branch publication plus one post-merge `main` CI run" in overview
-    assert "post-sync validation → final smoke → asset promotion → final local commit → single push → PR" in overview
+    assert "[single-publish handoff](agent-task-workflow.md#single-publish-pr-handoff)" in overview
+    assert "one complete feature-branch CI run plus one complete post-merge `main` CI run" in workflow
     assert "## Single-publish PR handoff" in workflow
     assert "Fetch and merge current `origin/main` before publication." in workflow
     assert "Run final applicable smoke against the synchronized branch." in workflow

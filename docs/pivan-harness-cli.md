@@ -4,6 +4,32 @@ Pivan owns and distributes the operational harness implementation. Workspaces ow
 
 Task IDs use the strict **T0001–T9999** contract. See [four-digit identity](task-id-migration.md) for compatibility and retained evidence. The existing workspace conversion is a task-owned one-time operation, not a packaged CLI command.
 
+## Offline reference documents
+
+Generic Pivan references ship in the harness package, not the workspace scaffold:
+`checklist-schema.md`, `kanban-json-schema.md`, `kanban.schema.json`, and `workspace-hygiene.md`.
+
+```bash
+pivan-harness docs list
+pivan-harness docs show checklist-schema.md
+pivan-harness docs path kanban.schema.json
+```
+
+`list` prints the four exact filenames; `show` prints UTF-8 content; `path` prints one
+absolute readable path for an agent's read tool. These read-only commands work offline,
+from any directory, without a workspace, source clone, Git or GitHub readiness.
+Only the listed filenames are accepted, never arbitrary paths. Missing/unreadable
+payload and unknown/unsafe names fail on stderr with nonzero status, with no fallback
+to workspace copies. `list` verifies the complete payload before printing.
+
+New scaffolds no longer seed these references or require them for drift checks.
+Existing workspace docs are not automatically deleted: compare each copy with the
+reviewed product baseline and preserve customized, uncertain and unrelated docs.
+Prepare cleanup in a separate workspace PR only after source delivery; hold it until
+an independently authorized runtime upgrade supports all three docs operations for
+all four files and the new scaffold baseline. A staged fixture is not installed-version
+proof. No source merge itself installs, upgrades or restarts the operator app.
+
 ## Independent application contract
 
 Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON interface, rather than agent command arguments or private script paths. See [App operational interface](app-operations.md) for the complete caller/effect matrix, wire schema, deadlines, cancellation and installer compatibility. Existing agent commands, help, exits and diagnostics remain supported. Legacy `kanban-remote-ci observe` retains combined delegation behavior; the new app uses separate observation and explicit delegated execution operations over shared domain logic.

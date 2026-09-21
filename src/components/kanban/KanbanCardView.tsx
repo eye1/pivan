@@ -128,6 +128,7 @@ export function CardSignalBadges({
 
 export function KanbanCardView({
   card,
+  epicPillColours,
   selected,
   onShowDetails,
   onStartDispatcher,
@@ -136,6 +137,7 @@ export function KanbanCardView({
   ciMonitorRecord,
 }: {
   card: KanbanCard;
+  epicPillColours?: { color: string; backgroundColor: string; borderColor: string };
   selected: boolean;
   onShowDetails: (card: KanbanCard) => void;
   onStartDispatcher?: StartDispatcherHandler;
@@ -164,7 +166,11 @@ export function KanbanCardView({
       >
         <span className="kanban-card-title-row">
           <span className="kanban-card-task-id">{task.id}</span>
-          <span className="kanban-card-epic-tag" aria-label={`Epic ${card.epicTag}`}>
+          <span
+            className="kanban-card-epic-tag"
+            style={epicPillColours}
+            aria-label={`Epic ${card.epicTag}`}
+          >
             {card.epicTag}
           </span>
           <span className="kanban-card-title">{task.slug}</span>

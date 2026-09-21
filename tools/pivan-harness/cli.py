@@ -110,6 +110,7 @@ def usage() -> str:
   {CLI_NAME} [--workspace PATH] <command> [args...]
   {CLI_NAME} [--workspace PATH] run <runtime-relative-path> [args...]
   {CLI_NAME} [--workspace PATH] doctor [--json]
+  {CLI_NAME} docs list|show <name>|path <name>
   {CLI_NAME} --version
 
 Commands:
@@ -198,6 +199,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     command = args.pop(0)
+    if command == "docs":
+        import reference_docs
+        return reference_docs.main(args)
     if command == "app":
         # A separate public adapter, not a route through COMMANDS or `run`.
         import app_interface

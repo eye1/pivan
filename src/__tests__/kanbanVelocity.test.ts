@@ -2,15 +2,139 @@ import { describe, expect, it } from "vitest";
 import {
   deriveKanbanVelocity,
   describeVelocityBucket,
-  formatLeadTimeDuration,
+  formatExecutionTimeDuration,
 } from "../lib/kanbanVelocity";
-import { makeEpicSummary, makeTaskSummary, makeWorkspaceSummary } from "./factories";
+import {
+  makeEpicSummary,
+  makeTaskSummary,
+  makeWorkspaceSummary,
+  makeKanbanMetadata,
+} from "./factories";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
+function executionStats(
+  transitions: NonNullable<ReturnType<typeof makeTaskSummary>["kanban"]>["transitions"],
+  completedAt = "2026-07-21T12:00:00Z",
+) {
+  const model = deriveKanbanVelocity(
+    makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          tasks: [
+            makeTaskSummary({
+              statusText: "✅ Done",
+              createdDate: "2025-01-01T00:00:00Z",
+              completedAt,
+              kanban: makeKanbanMetadata({ transitions }),
+            }),
+          ],
+        }),
+      ],
+    }),
+    "daily",
+    new Date(Date.parse(completedAt) + 6 * HOUR_MS),
+  );
+  expect(model.grandTotal).toBe(1);
+  return model.executionTime;
+}
+
+const entry = (at: string | null) => ({
+  at,
+  fromLane: "Intake" as const,
+  toLane: "Coding" as const,
+  reason: null,
+});
+
+describe("first Implementation execution boundary", () => {
+  it("recovers historical lane entries without mutation and retains the earliest instant across retries, ordering and waits", () => {
+    const transitions = [
+      entry("2026-07-21T11:30:00Z"),
+      { ...entry("2026-07-21T12:00:00+02:00"), fromLane: "QA" as const },
+      entry("2026-07-21T10:00:00Z"),
+      {
+        at: "2026-07-21T11:00:00Z",
+        fromLane: "Coding" as const,
+        toLane: "QA" as const,
+        reason: "review wait",
+      },
+    ];
+    const before = JSON.stringify(transitions);
+    expect(executionStats(transitions)).toEqual({
+      medianMs: 2 * HOUR_MS,
+      includedCount: 1,
+      excludedCount: 0,
+    });
+    expect(JSON.stringify(transitions)).toBe(before);
+  });
+
+  it.each(["implementation", "coding"])(
+    "uses explicit %s markers even from a default same lane",
+    (phase) => {
+      expect(
+        executionStats([{ ...entry("2026-07-21T12:00:00Z"), fromLane: "Coding", phase }]),
+      ).toEqual({ medianMs: 0, includedCount: 1, excludedCount: 0 });
+    },
+  );
+
+  it.each([
+    null,
+    "bad",
+    "2026-07-21",
+    "2026-07-21T10:00:00",
+    "2026-02-30T10:00:00Z",
+    "2026-07-21T24:00:00Z",
+    "2026-07-21T10:00:00+24:00",
+  ])("does not hide malformed/ambiguous original evidence %s behind a later entry", (at) => {
+    expect(executionStats([entry(at), entry("2026-07-21T11:00:00Z")])).toEqual({
+      medianMs: null,
+      includedCount: 0,
+      excludedCount: 1,
+    });
+  });
+
+  it("rejects missing, readiness-only, contradictory and inverted evidence", () => {
+    for (const history of [
+      [],
+      [{ ...entry("2026-07-21T10:00:00Z"), fromLane: "Coding" as const }],
+      [{ ...entry("2026-07-21T10:00:00Z"), phase: "planning" }],
+      [{ ...entry("2026-07-21T10:00:00Z"), phase: "implementation", toLane: "QA" as const }],
+      [entry("2026-07-21T13:00:00Z")],
+      [entry("2026-07-21T10:00:00Z"), entry("2026-07-21T13:00:00Z")],
+    ]) {
+      expect(executionStats(history)).toEqual({
+        medianMs: null,
+        includedCount: 0,
+        excludedCount: 1,
+      });
+    }
+  });
+
+  it("ignores default Coding and creation when no real entry exists", () => {
+    const task = makeTaskSummary({
+      statusText: "✅ Done",
+      createdDate: "2026-07-21T09:00:00Z",
+      completedAt: "2026-07-21T12:00:00Z",
+      kanban: makeKanbanMetadata(),
+    });
+    const model = deriveKanbanVelocity(
+      makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] }),
+      "daily",
+      new Date("2026-07-21T18:00:00Z"),
+    );
+    expect(model.executionTime).toEqual({ medianMs: null, includedCount: 0, excludedCount: 1 });
+  });
+
+  it("measures elapsed instants across DST offsets rather than wall-clock labels", () => {
+    expect(
+      executionStats([entry("2026-03-08T01:30:00-05:00")], "2026-03-08T04:00:00-04:00").medianMs,
+    ).toBe(1.5 * HOUR_MS);
+  });
+});
+
 describe("deriveKanbanVelocity", () => {
-  it("builds exactly 30 local daily buckets with zero filling, epic totals, slug detail, and lead-time stats", () => {
+  it("builds exactly 30 local daily buckets with zero filling, epic totals, slug detail, and execution-time stats", () => {
     const workspace = makeWorkspaceSummary({
       epics: [
         makeEpicSummary({
@@ -20,13 +144,33 @@ describe("deriveKanbanVelocity", () => {
             makeTaskSummary({
               id: "T0001",
               statusText: "✅ Done",
-              createdDate: "2026-07-19T10:00:00Z",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: "2026-07-19T10:00:00Z",
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
               completedAt: "2026-07-20T10:00:00Z",
             }),
             makeTaskSummary({
               id: "T0002",
               statusText: "✅ Done",
-              createdDate: "2026-07-20T00:00:00Z",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: "2026-07-20T00:00:00Z",
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
               completedAt: "2026-07-20T12:00:00Z",
             }),
           ],
@@ -38,7 +182,17 @@ describe("deriveKanbanVelocity", () => {
             makeTaskSummary({
               id: "T0003",
               statusText: "✅ Done",
-              createdDate: "2026-07-20T09:30:00Z",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: "2026-07-20T09:30:00Z",
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
               completedAt: "2026-07-21T09:30:00Z",
             }),
           ],
@@ -53,7 +207,7 @@ describe("deriveKanbanVelocity", () => {
     expect(model.buckets[model.buckets.length - 1]?.key).toBe("2026-07-21");
     expect(model.buckets.filter((bucket) => bucket.total === 0).length).toBeGreaterThan(20);
     expect(model.grandTotal).toBe(3);
-    expect(model.leadTime).toEqual({ medianMs: DAY_MS, includedCount: 3, excludedCount: 0 });
+    expect(model.executionTime).toEqual({ medianMs: DAY_MS, includedCount: 3, excludedCount: 0 });
     expect(
       model.legend.map((entry) => [
         entry.epicId,
@@ -76,7 +230,7 @@ describe("deriveKanbanVelocity", () => {
         color: "#7c3aed",
       },
     ]);
-    expect(model.buckets.find((bucket) => bucket.key === "2026-07-20")?.leadTime).toEqual({
+    expect(model.buckets.find((bucket) => bucket.key === "2026-07-20")?.executionTime).toEqual({
       medianMs: 18 * HOUR_MS,
       includedCount: 2,
       excludedCount: 0,
@@ -214,13 +368,33 @@ describe("deriveKanbanVelocity", () => {
             makeTaskSummary({
               id: "T0001",
               statusText: "✅ Done",
-              createdDate: "2026-07-20T00:00:00Z",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: "2026-07-20T00:00:00Z",
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
               completedAt: "2026-07-21T00:00:00Z",
             }),
             makeTaskSummary({
               id: "T0002",
               statusText: "✅ Done",
-              createdDate: "2026-07-20T00:00:00Z",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: "2026-07-20T00:00:00Z",
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
               completedAt: "2026-07-21T12:00:00Z",
             }),
           ],
@@ -231,13 +405,28 @@ describe("deriveKanbanVelocity", () => {
             makeTaskSummary({
               id: "T0003",
               statusText: "✅ Done",
-              createdDate: "2026-07-20T00:00:00Z",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: "2026-07-20T00:00:00Z",
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
               completedAt: "2026-07-21T06:00:00Z",
             }),
             makeTaskSummary({
               id: "T0004",
               statusText: "✅ Done",
-              createdDate: "2026-07-21",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  { at: "2026-07-21", fromLane: "Intake", toLane: "Coding", reason: null },
+                ],
+              }),
               completedAt: "2026-07-21T07:00:00Z",
             }),
           ],
@@ -249,19 +438,19 @@ describe("deriveKanbanVelocity", () => {
     const bucket = model.buckets[model.buckets.length - 1]!;
 
     expect(bucket.total).toBe(4);
-    expect(bucket.leadTime).toEqual({
+    expect(bucket.executionTime).toEqual({
       medianMs: 30 * HOUR_MS,
       includedCount: 3,
       excludedCount: 1,
     });
-    expect(model.leadTime).toEqual(bucket.leadTime);
+    expect(model.executionTime).toEqual(bucket.executionTime);
     expect(describeVelocityBucket(bucket)).toContain(
-      "median lead time unavailable — fewer than 5 tickets (3 tickets, 1 ticket excluded)",
+      "median execution time unavailable — fewer than 5 tickets (3 tickets, 1 ticket excluded)",
     );
-    expect(describeVelocityBucket(bucket)).not.toContain("median lead time 1800 min");
+    expect(describeVelocityBucket(bucket)).not.toContain("median execution time 1800 min");
   });
 
-  it("displays bucket median lead time once the bucket has five eligible samples", () => {
+  it("displays bucket median execution time once the bucket has five eligible samples", () => {
     const workspace = makeWorkspaceSummary({
       epics: [
         makeEpicSummary({
@@ -270,7 +459,17 @@ describe("deriveKanbanVelocity", () => {
             makeTaskSummary({
               id: `T00${index + 1}`,
               statusText: "✅ Done",
-              createdDate: `2026-07-20T0${index}:00:00Z`,
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: `2026-07-20T0${index}:00:00Z`,
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
               completedAt: `2026-07-21T0${index}:00:00Z`,
             }),
           ),
@@ -282,13 +481,13 @@ describe("deriveKanbanVelocity", () => {
     const bucket = model.buckets[model.buckets.length - 1]!;
 
     expect(bucket.total).toBe(5);
-    expect(bucket.leadTime).toEqual({
+    expect(bucket.executionTime).toEqual({
       medianMs: DAY_MS,
       includedCount: 5,
       excludedCount: 0,
     });
     expect(describeVelocityBucket(bucket)).toContain(
-      "median lead time 1440 min (5 tickets, 0 tickets excluded)",
+      "median execution time 1440 min (5 tickets, 0 tickets excluded)",
     );
   });
 
@@ -312,15 +511,15 @@ describe("deriveKanbanVelocity", () => {
       for (const [includedCount, excludedCount, expected] of cases) {
         const text = describeVelocityBucket({
           ...bucket,
-          leadTime: { medianMs: includedCount ? DAY_MS : null, includedCount, excludedCount },
+          executionTime: { medianMs: includedCount ? DAY_MS : null, includedCount, excludedCount },
         });
-        expect(text).toContain(`median lead time ${expected}`);
+        expect(text).toContain(`median execution time ${expected}`);
         expect(text).not.toMatch(/\bsamples?\b/i);
       }
     },
   );
 
-  it("excludes missing, malformed, date-only, and inverted creation values while retaining bars", () => {
+  it("excludes missing, malformed, date-only, and inverted implementation values while retaining bars", () => {
     const workspace = makeWorkspaceSummary({
       epics: [
         makeEpicSummary({
@@ -328,25 +527,48 @@ describe("deriveKanbanVelocity", () => {
             makeTaskSummary({
               id: "T0001",
               statusText: "✅ Done",
-              createdDate: null,
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [{ at: null, fromLane: "Intake", toLane: "Coding", reason: null }],
+              }),
               completedAt: "2026-07-21T09:00:00Z",
             }),
             makeTaskSummary({
               id: "T0002",
               statusText: "✅ Done",
-              createdDate: "not-a-date",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  { at: "not-a-date", fromLane: "Intake", toLane: "Coding", reason: null },
+                ],
+              }),
               completedAt: "2026-07-21T10:00:00Z",
             }),
             makeTaskSummary({
               id: "T0003",
               statusText: "✅ Done",
-              createdDate: "2026-07-21",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  { at: "2026-07-21", fromLane: "Intake", toLane: "Coding", reason: null },
+                ],
+              }),
               completedAt: "2026-07-21T11:00:00Z",
             }),
             makeTaskSummary({
               id: "T0004",
               statusText: "✅ Done",
-              createdDate: "2026-07-22T00:00:00Z",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: "2026-07-22T00:00:00Z",
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
               completedAt: "2026-07-21T12:00:00Z",
             }),
           ],
@@ -358,8 +580,8 @@ describe("deriveKanbanVelocity", () => {
     const bucket = model.buckets[model.buckets.length - 1]!;
 
     expect(bucket.total).toBe(4);
-    expect(bucket.leadTime).toEqual({ medianMs: null, includedCount: 0, excludedCount: 4 });
-    expect(model.leadTime).toEqual({ medianMs: null, includedCount: 0, excludedCount: 4 });
+    expect(bucket.executionTime).toEqual({ medianMs: null, includedCount: 0, excludedCount: 4 });
+    expect(model.executionTime).toEqual({ medianMs: null, includedCount: 0, excludedCount: 4 });
   });
 
   it("keeps colors stable across mode changes and omits zero-contribution epics from the legend", () => {
@@ -385,17 +607,17 @@ describe("deriveKanbanVelocity", () => {
 
     expect(model.buckets).toHaveLength(30);
     expect(model.grandTotal).toBe(0);
-    expect(model.leadTime).toEqual({ medianMs: null, includedCount: 0, excludedCount: 0 });
+    expect(model.executionTime).toEqual({ medianMs: null, includedCount: 0, excludedCount: 0 });
     expect(model.legend).toEqual([]);
   });
 
-  it("formats lead-time durations as rounded whole minutes", () => {
-    expect(formatLeadTimeDuration(0)).toBe("0 min");
-    expect(formatLeadTimeDuration(90 * 1000)).toBe("2 min");
-    expect(formatLeadTimeDuration(90 * 60 * 1000)).toBe("90 min");
-    expect(formatLeadTimeDuration(12 * HOUR_MS)).toBe("720 min");
-    expect(formatLeadTimeDuration(DAY_MS)).toBe("1440 min");
-    expect(formatLeadTimeDuration(36 * HOUR_MS)).toBe("2160 min");
-    expect(formatLeadTimeDuration(null)).toBeNull();
+  it("formats execution-time durations as rounded whole minutes", () => {
+    expect(formatExecutionTimeDuration(0)).toBe("0 min");
+    expect(formatExecutionTimeDuration(90 * 1000)).toBe("2 min");
+    expect(formatExecutionTimeDuration(90 * 60 * 1000)).toBe("90 min");
+    expect(formatExecutionTimeDuration(12 * HOUR_MS)).toBe("720 min");
+    expect(formatExecutionTimeDuration(DAY_MS)).toBe("1440 min");
+    expect(formatExecutionTimeDuration(36 * HOUR_MS)).toBe("2160 min");
+    expect(formatExecutionTimeDuration(null)).toBeNull();
   });
 });

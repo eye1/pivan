@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
 import type { WorkspaceState } from "../store/slices/workspaceSlice";
+import { makeWorkspaceSummary } from "./factories";
 
 const { reducer, actions } = workspaceSlice;
 
@@ -24,8 +25,8 @@ describe("workspaceSlice — initial state", () => {
 
 describe("workspaceSlice — workspaceLoaded", () => {
   it("sets the workspace summary", () => {
-    const summary = { rootPath: "/ws", taskCount: 5, epicCount: 2 };
-    const state = reducer(undefined, actions.workspaceLoaded(summary as any));
+    const summary = makeWorkspaceSummary({ root: "/ws" });
+    const state = reducer(undefined, actions.workspaceLoaded(summary));
     expect(state.summary).toEqual(summary);
   });
 });
@@ -36,10 +37,10 @@ describe("workspaceSlice — workspaceLoaded", () => {
 
 describe("workspaceSlice — summaryRefreshed", () => {
   it("replaces the summary", () => {
-    const initial = { rootPath: "/ws", taskCount: 5, epicCount: 2 };
-    const updated = { rootPath: "/ws", taskCount: 10, epicCount: 3 };
-    const prev = reducer(undefined, actions.workspaceLoaded(initial as any));
-    const state = reducer(prev, actions.summaryRefreshed(updated as any));
+    const initial = makeWorkspaceSummary({ root: "/ws" });
+    const updated = makeWorkspaceSummary({ root: "/ws", epics: [] });
+    const prev = reducer(undefined, actions.workspaceLoaded(initial));
+    const state = reducer(prev, actions.summaryRefreshed(updated));
     expect(state.summary).toEqual(updated);
   });
 });
@@ -51,6 +52,7 @@ describe("workspaceSlice — summaryRefreshed", () => {
 describe("workspaceSlice — directoryLoaded", () => {
   it("stores directory entries and removes from loading list", () => {
     const prev: WorkspaceState = {
+      ...workspaceSlice.getInitialState(),
       summary: null,
       directoryEntries: {},
       expandedPaths: [],
@@ -72,6 +74,7 @@ describe("workspaceSlice — directoryLoaded", () => {
       { name: "lib", path: "/src/lib", isDirectory: true, isFile: false },
     ];
     const prev: WorkspaceState = {
+      ...workspaceSlice.getInitialState(),
       summary: null,
       directoryEntries: { "/src": entries },
       expandedPaths: [],
@@ -93,6 +96,7 @@ describe("workspaceSlice — directoryLoaded", () => {
       { name: "index.ts", path: "/src/index.ts", isDirectory: false, isFile: true },
     ];
     const prev: WorkspaceState = {
+      ...workspaceSlice.getInitialState(),
       summary: null,
       directoryEntries: { "/src": original },
       expandedPaths: [],
@@ -110,6 +114,7 @@ describe("workspaceSlice — directoryLoaded", () => {
 
   it("overwrites existing entries for the same path", () => {
     const prev: WorkspaceState = {
+      ...workspaceSlice.getInitialState(),
       summary: null,
       directoryEntries: {
         "/src": [{ name: "old.ts", path: "/src/old.ts", isDirectory: false, isFile: true }],
@@ -136,6 +141,7 @@ describe("workspaceSlice — directoryLoadStarted", () => {
 
   it("does not duplicate if already loading", () => {
     const prev: WorkspaceState = {
+      ...workspaceSlice.getInitialState(),
       summary: null,
       directoryEntries: {},
       expandedPaths: [],
@@ -154,6 +160,7 @@ describe("workspaceSlice — directoryLoadStarted", () => {
 describe("workspaceSlice — expandedPathsSet", () => {
   it("replaces expandedPaths entirely", () => {
     const prev: WorkspaceState = {
+      ...workspaceSlice.getInitialState(),
       summary: null,
       directoryEntries: {},
       expandedPaths: ["/old"],

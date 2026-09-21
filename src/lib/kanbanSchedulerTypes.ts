@@ -45,6 +45,8 @@ export type KanbanSchedulerUpdateRequest = {
   taskPath?: string | null;
   version?: string | null;
   piSession?: string | null;
+  /** Explicit launch fact, not a generic scheduler update or session resume. */
+  implementationStartedAt?: string;
   piSessionName?: string | null;
   piSessionPath?: string | null;
   continuationOf?: string | null;

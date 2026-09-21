@@ -1,10 +1,10 @@
 import type { EChartsOption } from "echarts";
-import type { KanbanLeadTimeStats, KanbanVelocityModel } from "./kanbanVelocity";
+import type { KanbanExecutionTimeStats, KanbanVelocityModel } from "./kanbanVelocity";
 import {
-  KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR,
-  formatLeadTimeDuration,
-  getDisplayLeadTimeMedianMs,
-  hasInsufficientLeadTimeSamples,
+  KANBAN_EXECUTION_TIME_BUCKET_SAMPLE_FLOOR,
+  formatExecutionTimeDuration,
+  getDisplayExecutionTimeMedianMs,
+  hasInsufficientExecutionTimeSamples,
 } from "./kanbanVelocity";
 
 type KanbanVelocityTooltipParam = {
@@ -19,7 +19,7 @@ type KanbanVelocityTooltipParam = {
     | {
         value?: number | null;
         epicDetailLabel?: string;
-        leadTime?: KanbanLeadTimeStats;
+        executionTime?: KanbanExecutionTimeStats;
       };
 };
 
@@ -46,8 +46,8 @@ const DEFAULT_VISIBLE_BUCKETS: Record<KanbanVelocityModel["mode"], number> = {
   daily: 30,
   weekly: 12,
 };
-const MEDIAN_LEAD_TIME_SERIES_NAME = "Median lead time";
-const LEAD_TIME_LINE_COLOR = "#f59e0b";
+const MEDIAN_EXECUTION_TIME_SERIES_NAME = "Median execution time";
+const EXECUTION_TIME_LINE_COLOR = "#f59e0b";
 const CHART_AXIS_TEXT_COLOR = "var(--text-soft)";
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -90,9 +90,9 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
       endValue: dataZoomRange.endValue,
     });
   }
-  const maxLeadTimeMs = Math.max(
+  const maxExecutionTimeMs = Math.max(
     0,
-    ...model.buckets.map((bucket) => getDisplayLeadTimeMedianMs(bucket.leadTime) ?? 0),
+    ...model.buckets.map((bucket) => getDisplayExecutionTimeMedianMs(bucket.executionTime) ?? 0),
   );
 
   return {
@@ -100,10 +100,10 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
     aria: {
       enabled: true,
       label: {
-        description: `Kanban Velocity ${model.mode} combined completion and median lead-time chart ending at ${latestBucket?.detailLabel ?? "the latest bucket"}.`,
+        description: `Kanban Velocity ${model.mode} combined completion and median execution-time chart ending at ${latestBucket?.detailLabel ?? "the latest bucket"}.`,
       },
     },
-    color: [...model.legend.map((entry) => entry.color), LEAD_TIME_LINE_COLOR],
+    color: [...model.legend.map((entry) => entry.color), EXECUTION_TIME_LINE_COLOR],
     grid: {
       top: 22,
       right: 58,
@@ -137,15 +137,15 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
       },
       {
         type: "value",
-        name: "Lead time",
+        name: "Execution time",
         min: 0,
         nameTextStyle: { color: CHART_AXIS_TEXT_COLOR },
         axisLabel: {
           color: CHART_AXIS_TEXT_COLOR,
-          formatter: (value: number) => formatLeadTimeDuration(value * HOUR_MS) ?? "0 min",
+          formatter: (value: number) => formatExecutionTimeDuration(value * HOUR_MS) ?? "0 min",
         },
         splitLine: { show: false },
-        max: maxLeadTimeMs > 0 ? undefined : 1,
+        max: maxExecutionTimeMs > 0 ? undefined : 1,
       },
     ],
     dataZoom,
@@ -163,25 +163,25 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
           return {
             value: segment?.count ?? 0,
             epicDetailLabel: entry.epicDetailLabel,
-            leadTime: bucket.leadTime,
+            executionTime: bucket.executionTime,
           };
         }),
       })),
       {
-        name: MEDIAN_LEAD_TIME_SERIES_NAME,
+        name: MEDIAN_EXECUTION_TIME_SERIES_NAME,
         type: "line" as const,
         yAxisIndex: 1,
         connectNulls: false,
         symbol: "circle",
         symbolSize: 7,
         smooth: false,
-        lineStyle: { color: LEAD_TIME_LINE_COLOR, width: 2 },
-        itemStyle: { color: LEAD_TIME_LINE_COLOR },
+        lineStyle: { color: EXECUTION_TIME_LINE_COLOR, width: 2 },
+        itemStyle: { color: EXECUTION_TIME_LINE_COLOR },
         data: model.buckets.map((bucket) => {
-          const displayMedianMs = getDisplayLeadTimeMedianMs(bucket.leadTime);
+          const displayMedianMs = getDisplayExecutionTimeMedianMs(bucket.executionTime);
           return {
             value: displayMedianMs === null ? null : displayMedianMs / HOUR_MS,
-            leadTime: bucket.leadTime,
+            executionTime: bucket.executionTime,
           };
         }),
       },
@@ -193,10 +193,10 @@ function formatKanbanVelocityTooltip(params: unknown): string {
   const items = (Array.isArray(params) ? params : [params]) as KanbanVelocityTooltipParam[];
   const first = items[0];
   const title = first?.axisValueLabel ?? first?.axisValue ?? "Velocity bucket";
-  const leadTime = findTooltipLeadTime(items);
+  const executionTime = findTooltipExecutionTime(items);
   const rows = items
     .map((item) => {
-      if (item.seriesName === MEDIAN_LEAD_TIME_SERIES_NAME) return null;
+      if (item.seriesName === MEDIAN_EXECUTION_TIME_SERIES_NAME) return null;
       const data = typeof item.data === "object" && item.data !== null ? item.data : null;
       const rawValue = data?.value ?? item.value ?? item.data ?? 0;
       const count = typeof rawValue === "number" ? rawValue : Number(rawValue);
@@ -207,35 +207,37 @@ function formatKanbanVelocityTooltip(params: unknown): string {
     })
     .filter((row): row is string => Boolean(row));
 
-  const leadTimeRow = formatTooltipLeadTime(leadTime);
+  const executionTimeRow = formatTooltipExecutionTime(executionTime);
   if (!rows.length) {
-    return `${escapeHtml(String(title))}<br/>No completed tasks<br/>${leadTimeRow}`;
+    return `${escapeHtml(String(title))}<br/>No completed tasks<br/>${executionTimeRow}`;
   }
 
-  return `${escapeHtml(String(title))}<br/>${rows.join("<br/>")}<br/>${leadTimeRow}`;
+  return `${escapeHtml(String(title))}<br/>${rows.join("<br/>")}<br/>${executionTimeRow}`;
 }
 
-function findTooltipLeadTime(items: KanbanVelocityTooltipParam[]): KanbanLeadTimeStats | null {
+function findTooltipExecutionTime(
+  items: KanbanVelocityTooltipParam[],
+): KanbanExecutionTimeStats | null {
   for (const item of items) {
     const data = typeof item.data === "object" && item.data !== null ? item.data : null;
-    if (data?.leadTime) return data.leadTime;
+    if (data?.executionTime) return data.executionTime;
   }
   return null;
 }
 
-function formatTooltipLeadTime(stats: KanbanLeadTimeStats | null): string {
-  if (!stats) return "Median lead time: unavailable (0 tickets, 0 excluded)";
+function formatTooltipExecutionTime(stats: KanbanExecutionTimeStats | null): string {
+  if (!stats) return "Median execution time: unavailable (0 tickets, 0 excluded)";
   const sampleLabel = stats.includedCount === 1 ? "ticket" : "tickets";
   const excludedLabel = stats.excludedCount === 1 ? "excluded" : "excluded";
-  const displayMedian = getDisplayLeadTimeMedianMs(stats);
-  const median = formatLeadTimeDuration(displayMedian);
+  const displayMedian = getDisplayExecutionTimeMedianMs(stats);
+  const median = formatExecutionTimeDuration(displayMedian);
   if (!median) {
-    if (hasInsufficientLeadTimeSamples(stats)) {
-      return `Median lead time: unavailable — fewer than ${KANBAN_LEAD_TIME_BUCKET_SAMPLE_FLOOR} tickets (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
+    if (hasInsufficientExecutionTimeSamples(stats)) {
+      return `Median execution time: unavailable — fewer than ${KANBAN_EXECUTION_TIME_BUCKET_SAMPLE_FLOOR} tickets (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
     }
-    return `Median lead time: unavailable (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
+    return `Median execution time: unavailable (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
   }
-  return `Median lead time: ${escapeHtml(median)} (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
+  return `Median execution time: ${escapeHtml(median)} (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
 }
 
 function escapeHtml(value: string): string {
