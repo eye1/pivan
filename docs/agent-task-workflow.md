@@ -133,13 +133,22 @@ Every real post-push content change requires another feature CI run. Bounded exc
 
 ## Dev app and smoke evidence
 
-For repeatable dev smoke, launch an isolated instance from the task worktree and wait for bridge health:
+For repeatable dev smoke, use a compatible disposable fixture inside task scratch,
+not the live operator workspace. The [disposable launch recipe](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures)
+isolates HOME/persisted selection and rejects wrong-workspace readiness:
 
 ```bash
-PIVAN_DEV_INSTANCE_ID=t0123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
-  PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
-PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh wait-health 60000
+SCRATCH=$(pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create)
+# Create the task-owned compatible fixture at "$SCRATCH/fixture" first.
+env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
+  --scratch "$SCRATCH" --workspace "$SCRATCH/fixture" --instance t0123smoke \
+  --port 15123 --bridge-port 18123
+# Capture/assert via explicit port 18123, then clean only this run:
+env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir "$SCRATCH/t0123smoke"
 ```
+
+Ordinary `launch-dev.sh` remains available for normal contributor launches; its
+port/app identity does not isolate HOME, and it still requires `wait-health`.
 
 Bundled Pi preparation resolves the physical package directory even when launched through a task source alias. Cold preparation consumes the committed lock with `npm ci` without rewriting it; missing-lock bootstrap uses `npm install`. A verified warm runtime is reused. No caller-side `cd -P` or lockfile restoration is needed.
 

@@ -108,6 +108,12 @@ EOF
 # Prepare before detaching so a failed prerequisite reaches the caller unchanged.
 npm run bundled-pi:prepare
 
+# Disposable smoke supervision owns the process group, logs and readiness gate.
+# The ordinary invocation below deliberately retains its detached behavior.
+if [ "${1:-}" = "--foreground" ]; then
+  exec npx tauri dev --config "$CONFIG_FILE"
+fi
+
 PIVAN_WORKSPACE_ROOT="$PIVAN_WORKSPACE_ROOT" \
 PIVAN_DEV_BRIDGE_PORT="$PIVAN_DEV_BRIDGE_PORT" \
 PIVAN_STATE_LOG_DIR="$PIVAN_STATE_LOG_DIR" \

@@ -1,0 +1,325 @@
+"""Opt-in disposable dev launch. The supervisor, not a stored PID, owns cleanup."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+REPO = Path(__file__).resolve().parent.parent
+SCHEMA = "pivan.disposable-dev.v1"
+
+
+def write_receipt(run: Path, receipt: dict) -> None:
+    pending = run / "receipt.pending"
+    pending.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    pending.replace(run / "receipt.json")
+
+
+def read_receipt(run: Path) -> dict:
+    receipt = json.loads((run / "receipt.json").read_text(encoding="utf-8"))
+    if receipt.get("schema") != SCHEMA or receipt.get("runDir") != str(run):
+        raise ValueError("not a disposable dev run receipt")
+    return receipt
+
+
+def inside(path: Path, parent: Path) -> bool:
+    return path != parent and parent in path.parents
+
+
+def validate_paths(workspace: str, scratch: str, instance: str) -> tuple[Path, Path]:
+    root = Path(scratch).resolve(strict=True)
+    fixture = Path(workspace).resolve(strict=True)
+    home = Path.home().resolve()
+    protected = [home / name for name in ("Library", ".config", ".pi", ".cargo", ".rustup", ".ssh")]
+    if (not root.is_dir() or root == home or root in home.parents
+            or any(root == path or inside(root, path) for path in protected)):
+        raise ValueError("scratch must be a dedicated task directory, not HOME, its ancestors or operator state")
+    if not inside(fixture, root):
+        raise ValueError("workspace must be a disposable fixture strictly inside scratch")
+    for name in ("README.md", "AGENTS.md"):
+        if not (fixture / name).is_file():
+            raise ValueError(f"incompatible fixture: missing {name}")
+    for name in ("epics", ".agents/skills"):
+        if not (fixture / name).is_dir():
+            raise ValueError(f"incompatible fixture: missing {name}")
+    if (fixture / ".git").is_file():
+        raise ValueError("fixture must not redirect Git state to an external worktree")
+    # A fixture is not a live workspace alias; never follow its symlinked state.
+    for directory, dirs, files in os.walk(fixture, followlinks=False):
+        for name in dirs + files:
+            path = Path(directory) / name
+            if path.is_symlink():
+                raise ValueError(f"fixture symlinks are not supported: {path}")
+    if not re.fullmatch(r"[A-Za-z0-9]{1,48}", instance):
+        raise ValueError("instance must contain 1-48 ASCII letters/digits")
+    run = root / instance
+    if run.exists() or run.is_symlink() or inside(fixture, run) or inside(run, fixture):
+        raise ValueError("instance directory must be fresh and separate from the fixture")
+    return fixture, run
+
+
+def check_ports(ports: list[int]) -> None:
+    if len(set(ports)) != 3 or any(port < 1024 or port > 65535 for port in ports):
+        raise ValueError("three distinct unprivileged ports (1024-65535) are required")
+    for port in ports:
+        # Check IPv4 and IPv6 localhost; Vite must not silently select another port.
+        for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+            with socket.socket(family, socket.SOCK_STREAM) as sock:
+                if family == socket.AF_INET6:
+                    sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+                try:
+                    sock.bind((address, port))
+                except OSError as error:
+                    raise ValueError(f"endpoint unavailable: {address}:{port}: {error}") from error
+
+
+def child_environment(fixture: Path, run: Path, instance: str, ports: list[int]) -> dict[str, str]:
+    # Do not forward provider credentials, shell hooks, TAURI_CONFIG, GUI channels,
+    # PIVAN_SOURCE_*, task routing, npm config or user Python startup configuration.
+    env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "DEVELOPER_DIR", "SDKROOT") if key in os.environ}
+    home = Path.home()
+    for key, default in (("CARGO_HOME", home / ".cargo"), ("RUSTUP_HOME", home / ".rustup")):
+        path = Path(os.environ.get(key, str(default))).resolve()
+        if path.is_dir():
+            env[key] = str(path)
+    cargo_bin = Path(env.get("CARGO_HOME", str(home / ".cargo"))) / "bin"
+    env["PATH"] = os.pathsep.join((env.get("PATH", os.defpath), str(cargo_bin)))
+    for tool in ("node", "npm", "npx", "cargo", "rustc"):
+        if not shutil.which(tool, path=env["PATH"]):
+            raise ValueError(f"missing build prerequisite: {tool}; prepare the checkout/toolchain before smoke")
+    # Preserve the selected interpreter via a python3-only adapter. Do not pass
+    # PIVAN_HARNESS_PYTHON for an ordinary contributor Python of another minor.
+    env.update({
+        "HOME": str(run / "home"),
+        "TMPDIR": str(run / "tmp"),
+        "XDG_CONFIG_HOME": str(run / "home/.config"),
+        "XDG_CACHE_HOME": str(run / "home/.cache"),
+        "XDG_DATA_HOME": str(run / "home/.local/share"),
+        "PIVAN_WORKSPACE_ROOT": str(fixture),
+        "PIVAN_PRIMARY_REPO_PATH": str(REPO),
+        "PIVAN_REPOSITORIES_ROOT": str(run / "repositories"),
+        "PIVAN_WORKTREE_ROOT": str(run / "worktrees"),
+        "PIVAN_DEV_INSTANCE_ID": instance,
+        "PIVAN_DEV_PORT": str(ports[0]),
+        "PIVAN_DEV_HMR_PORT": str(ports[1]),
+        "PIVAN_DEV_BRIDGE_PORT": str(ports[2]),
+        "PIVAN_STATE_LOG_DIR": str(run / "state-log"),
+        "PIVAN_DEV_BRIDGE": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    })
+    return env
+
+
+def group_members() -> list[int]:
+    result = subprocess.run(["/bin/ps", "-axo", "pid=,pgid=,stat="], check=True, text=True, capture_output=True)
+    group = os.getpid()
+    members = []
+    for line in result.stdout.splitlines():
+        pid, pgid, state = line.split()
+        if int(pgid) == group and int(pid) != group and not state.startswith("Z"):
+            members.append(int(pid))
+    return members
+
+
+def cleanup(child: subprocess.Popen | None, receipt: dict) -> None:
+    # The live supervisor is the session/group leader, so this group cannot be
+    # recycled. Stored receipt PIDs are never accepted as kill authority.
+    if os.getpgrp() != os.getpid():
+        raise RuntimeError("cleanup refused: supervisor does not own its process group")
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    os.killpg(os.getpid(), signal.SIGTERM)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if child:
+            child.poll()
+        # ps itself joins our group; exclude it by having it exec and exit before
+        # inspecting liveness below.
+        remaining = []
+        for pid in group_members():
+            try:
+                os.kill(pid, 0)
+                remaining.append(pid)
+            except ProcessLookupError:
+                pass
+        if not remaining:
+            listening = []
+            for port in receipt["ports"]:
+                for address in ("127.0.0.1", "::1"):
+                    try:
+                        with socket.create_connection((address, port), timeout=0.2):
+                            listening.append(f"{address}:{port}")
+                    except OSError:
+                        pass
+            if listening:
+                receipt["remainingEndpoints"] = listening
+                raise RuntimeError(f"owned group stopped but endpoints still listen: {listening}; no foreign process was killed")
+            receipt["cleanup"] = "owned process group stopped; endpoints closed; evidence retained"
+            return
+        time.sleep(0.1)
+    receipt["remainingPids"] = remaining
+    raise RuntimeError(f"cleanup incomplete; remaining owned PIDs: {remaining}")
+
+
+def checked_about(payload: dict, receipt: dict) -> dict:
+    result = payload.get("result", {})
+    about = result.get("about", {})
+    expected = {
+        "workspaceRoot": receipt["workspace"],
+        "devInstanceId": receipt["instance"],
+        "devPort": str(receipt["ports"][0]),
+        "devBridgePort": str(receipt["ports"][2]),
+        "buildMode": "development",
+    }
+    if payload.get("ok") is not True or result.get("ok") is not True:
+        raise ValueError("bridge identity command did not succeed")
+    for key, value in expected.items():
+        if about.get(key) != value:
+            raise ValueError(f"bridge identity mismatch for {key}: expected {value!r}, got {about.get(key)!r}")
+    pid = about.get("pid")
+    if type(pid) is not int or pid <= 0 or os.getpgid(pid) != os.getpid():
+        raise ValueError("ready app PID is not owned by this supervisor")
+    return about
+
+
+def supervise(run: Path, timeout: float) -> int:
+    receipt = read_receipt(run)
+    env = dict(os.environ)
+    child = None
+    stopped = False
+
+    def request_stop(_signum, _frame):
+        nonlocal stopped
+        stopped = True
+
+    signal.signal(signal.SIGTERM, request_stop)
+    signal.signal(signal.SIGINT, request_stop)
+    receipt["supervisorPid"] = os.getpid()
+    write_receipt(run, receipt)
+    try:
+        with (run / "launch.log").open("w") as launch_log, (run / "readiness.log").open("w") as health_log:
+            child = subprocess.Popen(["/bin/bash", str(REPO / "launch-dev.sh"), "--foreground"], cwd=REPO, env=env, stdout=launch_log, stderr=subprocess.STDOUT)
+            receipt["launchPid"] = child.pid
+            write_receipt(run, receipt)
+            bridge = ["/bin/bash", str(REPO / "scripts/dev_bridge.sh")]
+            health = subprocess.Popen(bridge + ["wait-health", str(int(timeout * 1000))], env=env, stdout=health_log, stderr=subprocess.STDOUT)
+            deadline = time.monotonic() + timeout + 5
+            while health.poll() is None:
+                if stopped or (run / "stop").exists():
+                    raise RuntimeError("stop requested before readiness")
+                if child.poll() is not None:
+                    receipt["launchExitCode"] = child.returncode
+                    raise RuntimeError(f"launch exited before readiness: {child.returncode}; see launch.log")
+                if time.monotonic() > deadline:
+                    raise RuntimeError("readiness deadline exceeded; see readiness.log")
+                time.sleep(0.1)
+            if health.returncode:
+                raise RuntimeError("bridge/frontend readiness failed; see readiness.log")
+            identity = subprocess.run(bridge + ["get-about-info"], env=env, capture_output=True, text=True, timeout=15, check=True)
+            payload = json.loads(identity.stdout)
+            (run / "about.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+            receipt["appPid"] = checked_about(payload, receipt)["pid"]
+            receipt["status"] = "ready"
+            write_receipt(run, receipt)
+            while not stopped and not (run / "stop").exists():
+                if child.poll() is not None:
+                    raise RuntimeError(f"launch exited after readiness: {child.returncode}; see launch.log")
+                time.sleep(0.2)
+        receipt["status"] = "stopped"
+    except Exception as error:
+        receipt.update(status="failed", error=str(error))
+    finally:
+        try:
+            cleanup(child, receipt)
+        except Exception as error:
+            receipt.update(status="failed", cleanup=str(error))
+        write_receipt(run, receipt)
+    return 0 if receipt["status"] == "stopped" else 1
+
+
+def start(args) -> int:
+    fixture, run = validate_paths(args.workspace, args.scratch, args.instance)
+    ports = [args.port, args.hmr_port or args.port + 1, args.bridge_port]
+    check_ports(ports)
+    env = child_environment(fixture, run, args.instance, ports)
+    run.mkdir(mode=0o700)
+    for name in ("home", "tmp", "bin", "repositories", "worktrees"):
+        (run / name).mkdir()
+    (run / "bin/python3").symlink_to(sys.executable)
+    env["PATH"] = str(run / "bin") + os.pathsep + env["PATH"]
+    selection = run / "home/Library/Application Support/com.pivan.app/workspace.json"
+    selection.parent.mkdir(parents=True)
+    selection.write_text(json.dumps({"workspaceRoot": str(fixture)}) + "\n", encoding="utf-8")
+    receipt = {"schema": SCHEMA, "status": "starting", "workspace": str(fixture), "runDir": str(run), "home": env["HOME"], "instance": args.instance, "ports": ports, "launchLog": str(run / "launch.log")}
+    write_receipt(run, receipt)
+    with (run / "supervisor.log").open("w") as log:
+        supervisor = subprocess.Popen([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "_supervise", str(run), str(args.timeout)], env=env, cwd=REPO, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    print(f"Launch initiated; receipt: {run / 'receipt.json'}", flush=True)
+    deadline = time.monotonic() + args.timeout + 35
+    try:
+        while time.monotonic() < deadline:
+            receipt = read_receipt(run)
+            if receipt["status"] == "ready":
+                print(json.dumps(receipt, indent=2), flush=True)
+                return 0
+            if receipt["status"] == "failed" or supervisor.poll() is not None:
+                print(json.dumps(receipt, indent=2), file=sys.stderr)
+                return receipt.get("launchExitCode") or 1
+            time.sleep(0.1)
+        raise RuntimeError(f"supervisor did not report readiness; inspect {run}")
+    except BaseException:
+        (run / "stop").touch()
+        raise
+
+
+def stop(run_dir: str) -> int:
+    run = Path(run_dir).resolve(strict=True)
+    receipt = read_receipt(run)
+    if receipt["status"] not in ("stopped", "failed"):
+        (run / "stop").touch(exist_ok=True)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            receipt = read_receipt(run)
+            if receipt["status"] in ("stopped", "failed"):
+                break
+            time.sleep(0.1)
+    print(json.dumps(receipt, indent=2))
+    return 0 if receipt["status"] == "stopped" else 1
+
+
+def main() -> int:
+    if len(sys.argv) == 4 and sys.argv[1] == "_supervise":
+        return supervise(Path(sys.argv[2]), float(sys.argv[3]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    launch = commands.add_parser("start", help="launch and return only after matching app readiness")
+    for name in ("workspace", "scratch", "instance"):
+        launch.add_argument("--" + name, required=True)
+    launch.add_argument("--port", type=int, required=True)
+    launch.add_argument("--hmr-port", type=int)
+    launch.add_argument("--bridge-port", type=int, required=True)
+    launch.add_argument("--timeout", type=float, default=180, help="readiness seconds (default 180)")
+    shutdown = commands.add_parser("stop", help="request owned cleanup; retain all evidence")
+    shutdown.add_argument("--run-dir", required=True)
+    args = parser.parse_args()
+    if args.command == "stop":
+        return stop(args.run_dir)
+    if not 0 < args.timeout <= 1800:
+        parser.error("timeout must be > 0 and <= 1800 seconds")
+    return start(args)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        sys.exit(1)

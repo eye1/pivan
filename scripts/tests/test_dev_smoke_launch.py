@@ -1,0 +1,204 @@
+"""Real shell/process tests; fake only build commands and the dev app HTTP server."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("dev_smoke_launch", SOURCE / "scripts/dev_smoke_launch.py")
+launcher = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(launcher)
+
+FAKE_APP = r'''
+import http.server, json, os, pathlib, subprocess, sys, time
+root = pathlib.Path(__file__).resolve().parent.parent
+run = pathlib.Path(os.environ["HOME"]).parent
+mode = (root / "mode").read_text()
+(run / "child-env.json").write_text(json.dumps(dict(os.environ)))
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"])
+(run / "app-pid").write_text(str(os.getpid()))
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args): pass
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b'{"ok":true}')
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if mode == 'unready':
+            self.send_response(504); self.end_headers(); return
+        selection = json.loads((pathlib.Path(os.environ['HOME']) / 'Library/Application Support/com.pivan.app/workspace.json').read_text())
+        about = dict(workspaceRoot=selection['workspaceRoot'], devInstanceId=os.environ['PIVAN_DEV_INSTANCE_ID'], devPort=os.environ['PIVAN_DEV_PORT'], devBridgePort=os.environ['PIVAN_DEV_BRIDGE_PORT'], buildMode='development', pid=os.getpid())
+        if mode == 'wrong': about['workspaceRoot'] = '/wrong-workspace'
+        if mode == 'foreign': about['pid'] = 1
+        response = dict(ok=True, result=dict(ok=True, about=about))
+        self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(response).encode())
+http.server.HTTPServer(('127.0.0.1', int(os.environ['PIVAN_DEV_BRIDGE_PORT'])), Handler).serve_forever()
+'''
+
+
+class SmokeLaunchTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="pivan disposable spaces '")
+        self.root = Path(self.temp.name).resolve()
+        self.repo = self.root / "checkout"
+        self.scratch = self.root / "scratch"
+        self.fixture = self.scratch / "fixture"
+        for directory in (self.repo / "scripts", self.repo / "bin", self.fixture / "epics", self.fixture / ".agents/skills"):
+            directory.mkdir(parents=True)
+        for name in ("README.md", "AGENTS.md"):
+            (self.fixture / name).write_text("disposable fixture\n")
+        for name in ("launch-dev.sh", "scripts/launch_dev_smoke.sh", "scripts/dev_smoke_launch.py", "scripts/dev_bridge.sh", "scripts/python_runtime.sh"):
+            shutil.copy2(SOURCE / name, self.repo / name)
+        self.executable("npm", '#!/bin/bash\n[ "$(<mode)" != prep-failure ] || exit 42\necho prepared\n')
+        self.executable("npx", f'#!{sys.executable}\n' + FAKE_APP)
+        for name in ("node", "cargo", "rustc"):
+            self.executable(name, '#!/bin/bash\nexit 0\n')
+        self.home = self.root / "operator home"
+        self.home.mkdir()
+        selection = self.home / "Library/Application Support/com.pivan.app/workspace.json"
+        selection.parent.mkdir(parents=True)
+        selection.write_text('{"workspaceRoot":"/sentinel/operator"}')
+        self.selection = selection
+        self.hook = self.root / "hostile hook"
+        self.hook.write_text('export PIVAN_WORKSPACE_ROOT=/wrong-from-hook\ntouch "$HOME/hook-ran"\n')
+        self.env = dict(os.environ, HOME=str(self.home), PATH=str(self.repo / "bin") + os.pathsep + os.environ['PATH'], BASH_ENV=str(self.hook), ENV=str(self.hook), TAURI_CONFIG='bad-config', PIVAN_TASK_PATH='/live/task', PIVAN_SOURCE_WORKTREE='/live/source', PIVAN_GUI_TASK_CREATED_CHANNEL='/live/channel', PIVAN_WORKSPACE_ROOT='/live/workspace', OPENAI_API_KEY='sentinel-secret')
+        # The shared selector must see the actual CI/contributor Python.
+        self.env.pop("PIVAN_HARNESS_PYTHON", None)
+        (self.repo / "mode").write_text("ready")
+        self.runs = []
+
+    def executable(self, name, body):
+        path = self.repo / "bin" / name
+        path.write_text(body)
+        path.chmod(0o755)
+
+    def invoke(self, *args):
+        # Prevent hooks BEFORE shell entry, as the public documentation requires.
+        return subprocess.run(["/usr/bin/env", "-u", "BASH_ENV", "-u", "ENV", "/bin/bash", str(self.repo / "scripts/launch_dev_smoke.sh"), *args], env=self.env, text=True, capture_output=True, timeout=40)
+
+    def start(self, instance="one", mode="ready", extra=()):
+        (self.repo / "mode").write_text(mode)
+        sockets = [socket.socket() for _ in range(3)]
+        for sock in sockets: sock.bind(("127.0.0.1", 0))
+        ports = [sock.getsockname()[1] for sock in sockets]
+        for sock in sockets: sock.close()
+        self.runs.append(self.scratch / instance)
+        return self.invoke("start", "--workspace", str(self.fixture), "--scratch", str(self.scratch), "--instance", instance, "--port", str(ports[0]), "--hmr-port", str(ports[1]), "--bridge-port", str(ports[2]), "--timeout", "1" if mode == "unready" else "8", *extra)
+
+    def tearDown(self):
+        for run in self.runs:
+            if (run / "receipt.json").exists():
+                self.invoke("stop", "--run-dir", str(run))
+        self.temp.cleanup()
+
+    def test_isolated_environment_selection_alias_and_owned_cleanup(self):
+        alias = self.root / "scratch alias"
+        alias.symlink_to(self.scratch, target_is_directory=True)
+        self.fixture = alias / "fixture"
+        result = self.start()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = self.scratch / "one"
+        receipt = launcher.read_receipt(run)
+        env = json.loads((run / "child-env.json").read_text())
+        self.assertEqual(receipt['status'], 'ready')
+        self.assertEqual(env['PIVAN_WORKSPACE_ROOT'], str(self.fixture.resolve()))
+        self.assertEqual(env['HOME'], str(run / 'home'))
+        self.assertEqual(env['PIVAN_STATE_LOG_DIR'], str(run / 'state-log'))
+        for key in ('BASH_ENV', 'ENV', 'TAURI_CONFIG', 'PIVAN_TASK_PATH', 'PIVAN_SOURCE_WORKTREE', 'PIVAN_GUI_TASK_CREATED_CHANNEL', 'OPENAI_API_KEY'):
+            self.assertNotIn(key, env)
+        self.assertFalse((run / 'home/hook-ran').exists())
+        self.assertEqual(self.selection.read_text(), '{"workspaceRoot":"/sentinel/operator"}')
+        self.assertFalse((self.home / 'hook-ran').exists())
+        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+        self.assertEqual(launcher.read_receipt(run)['status'], 'stopped')
+        with self.assertRaises(ProcessLookupError): os.kill(receipt['appPid'], 0)
+        self.assertTrue((run / 'about.json').is_file())
+
+    def test_two_instances_stop_independently_and_reject_reuse(self):
+        self.assertEqual(self.start('one').returncode, 0)
+        self.assertEqual(self.start('two').returncode, 0)
+        second = launcher.read_receipt(self.scratch / 'two')
+        self.assertNotEqual(self.start('one').returncode, 0)
+        self.assertEqual(self.invoke('stop', '--run-dir', str(self.scratch / 'one')).returncode, 0)
+        os.kill(second['appPid'], 0)
+        self.assertEqual(launcher.read_receipt(self.scratch / 'two')['status'], 'ready')
+        self.assertEqual(self.invoke('stop', '--run-dir', str(self.scratch / 'two')).returncode, 0)
+
+    def test_preparation_failure_is_truthful_and_preserved(self):
+        result = self.start(mode='prep-failure')
+        self.assertEqual(result.returncode, 42, result.stderr)
+        receipt = launcher.read_receipt(self.scratch / 'one')
+        self.assertEqual(receipt['status'], 'failed')
+        self.assertIn('stopped', receipt['cleanup'])
+        self.assertFalse((self.scratch / 'one/app-pid').exists())
+
+    def test_wrong_workspace_and_foreign_pid_fail_and_clean_up(self):
+        for mode in ('wrong', 'foreign'):
+            with self.subTest(mode=mode):
+                result = self.start(instance=mode, mode=mode)
+                self.assertNotEqual(result.returncode, 0)
+                receipt = launcher.read_receipt(self.scratch / mode)
+                self.assertEqual(receipt['status'], 'failed')
+                self.assertIn('stopped', receipt['cleanup'])
+                self.assertIn('identity mismatch' if mode == 'wrong' else 'not owned', receipt['error'])
+
+    def test_healthy_backend_without_frontend_is_not_ready(self):
+        result = self.start(mode='unready')
+        self.assertNotEqual(result.returncode, 0)
+        receipt = launcher.read_receipt(self.scratch / 'one')
+        self.assertEqual(receipt['status'], 'failed')
+        self.assertIn('readiness failed', receipt['error'])
+
+    def test_invalid_fixture_and_symlink_escape_do_not_create_run(self):
+        (self.fixture / 'README.md').unlink()
+        self.assertNotEqual(self.start().returncode, 0)
+        self.assertFalse((self.scratch / 'one').exists())
+        (self.fixture / 'README.md').write_text('fixture')
+        (self.fixture / 'operator-alias').symlink_to(self.home, target_is_directory=True)
+        self.assertNotEqual(self.start().returncode, 0)
+        self.assertFalse((self.scratch / 'one').exists())
+
+    def test_external_workspace_and_home_scratch_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'inside scratch'):
+            launcher.validate_paths(str(self.fixture), str(self.repo), 'one')
+        with self.assertRaisesRegex(ValueError, 'HOME'):
+            launcher.validate_paths(str(self.fixture), str(Path.home()), 'one')
+
+    def test_occupied_duplicate_invalid_ports(self):
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            sock.listen()
+            port = sock.getsockname()[1]
+            with self.assertRaisesRegex(ValueError, 'endpoint unavailable'):
+                launcher.check_ports([port, port - 1, port - 2])
+        for ports in ([1234, 1234, 1235], [1, 1234, 1235], [65536, 1234, 1235]):
+            with self.assertRaisesRegex(ValueError, 'distinct unprivileged'):
+                launcher.check_ports(ports)
+
+    def test_missing_inputs_invalid_scratch_and_timeout(self):
+        self.assertNotEqual(self.invoke('start').returncode, 0)
+        self.assertNotEqual(self.start(extra=('--scratch', str(self.root / 'missing'))).returncode, 0)
+        self.assertNotEqual(self.start(extra=('--timeout', 'nan')).returncode, 0)
+        self.assertFalse((self.scratch / 'one').exists())
+
+    def test_fixture_git_indirection_is_rejected(self):
+        (self.fixture / '.git').write_text('gitdir: /operator/repo/.git/worktrees/smoke')
+        self.assertNotEqual(self.start().returncode, 0)
+        self.assertFalse((self.scratch / 'one').exists())
+
+    def test_missing_prerequisite_fails_before_run_creation(self):
+        # Unit boundary avoids depending on whether the host has Cargo installed.
+        from unittest.mock import patch
+        with patch.object(launcher.shutil, 'which', return_value=None):
+            with self.assertRaisesRegex(ValueError, 'missing build prerequisite'):
+                launcher.child_environment(self.fixture, self.scratch / 'one', 'one', [1234, 1235, 1236])
+        self.assertFalse((self.scratch / 'one').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()
