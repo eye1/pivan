@@ -292,7 +292,7 @@ Interpretation guidance:
 
 ### UI-blocking profiler smoke
 
-Use the production-safe UI-blocking profiler when typing or multi-session work feels stuttery and you need ranked event/action evidence without browser devtools or a source rebuild.
+Use the production-safe UI-blocking profiler when typing or multi-session work feels stuttery and you need ranked event/action evidence without browser devtools or a source rebuild. It is off by default, keeps only bounded in-memory aggregate buckets, and uses the narrow production-safe `ui-profiler-*` bridge commands. For file-based opt-in diagnostics and backpressure guidance, see [state architecture](state-architecture.md#action-log-and-perf-trace).
 
 ```bash
 # Start a fresh bounded collection window through the local bridge.
