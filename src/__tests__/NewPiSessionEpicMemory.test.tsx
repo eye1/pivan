@@ -33,6 +33,7 @@ const workspaceB = makeWorkspaceSummary({
 });
 
 beforeEach(() => {
+  localStorage.clear();
   installScrollIntoViewMock();
 });
 
@@ -93,7 +94,7 @@ describe("New AI Session epic memory", () => {
     expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
   });
 
-  it("remembers Create autostart immediately per workspace, captures it, and resets in a new app store", async () => {
+  it("shares Create autostart globally, captures it, and restores it in a fresh store", async () => {
     const { rerender, dialog, onStart } = setup();
     const checkbox = () => screen.getByRole("checkbox", { name: "Autostart implementation" });
     expect(checkbox()).not.toBeChecked();
@@ -101,10 +102,16 @@ describe("New AI Session epic memory", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     rerender(dialog());
     expect(checkbox()).toBeChecked();
+    expect(localStorage.getItem("pivan.guided-create-autostart")).toBe("true");
+    expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(true);
+    expect(onStart).not.toHaveBeenCalled();
     rerender(dialog(workspaceB));
-    expect(checkbox()).not.toBeChecked();
-    rerender(dialog(workspaceA));
     expect(checkbox()).toBeChecked();
+    fireEvent.click(checkbox());
+    rerender(dialog(workspaceA));
+    expect(checkbox()).not.toBeChecked();
+    expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(false);
+    fireEvent.click(checkbox());
     switchMode("Epic assistant");
     expect(screen.queryByRole("checkbox", { name: "Autostart implementation" })).toBeNull();
     switchMode("Create task");
@@ -113,8 +120,19 @@ describe("New AI Session epic memory", () => {
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
     await waitFor(() => expect(onStart).toHaveBeenCalled());
     expect(onStart.mock.calls[0][0].guidedCreateTaskIntake.autostartImplementation).toBe(true);
-    expect(createTestStore().getState().uiPrefs.guidedCreateAutostartByWorkspace).toEqual({});
+    expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(true);
   });
+  it.each(["Cancel", "Escape"])("persists autostart immediately across %s dismissal", (close) => {
+    const { rerender, dialog, onStart } = setup();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Autostart implementation" }));
+    if (close === "Cancel") fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    else fireEvent.keyDown(window, { key: "Escape" });
+    rerender(dialog());
+    expect(screen.getByRole("checkbox", { name: "Autostart implementation" })).toBeChecked();
+    expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(true);
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
   it("starts blank in both modes regardless of global selection and shares explicit choices", async () => {
     const { store, onStart } = setup();
     act(() => store.dispatch(selectionSlice.actions.epicSelected("E0002")));
