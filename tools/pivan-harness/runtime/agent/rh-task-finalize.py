@@ -287,12 +287,28 @@ def set_kanban_done(path: Path, *, hosted_ci_override_used: bool = False) -> boo
     if hosted_ci_override_used:
         note = append_evidence_note(note, "operator-approved hosted-CI override accepted by terminal verifier")
     transition_reason = "finalize helper — task closed"
-    already_recorded = any(
-        isinstance(item, dict)
-        and item.get("reason") == transition_reason
-        and item.get("toLane") == "Done"
-        for item in transitions
+    # Idempotency belongs to the current lifecycle, not every historical close.
+    # Merely appending old recovery evidence must not look like a new reopening.
+    def event_instant(item):
+        try:
+            at = datetime.fromisoformat(item["at"].replace("Z", "+00:00"))
+            return at if at.tzinfo is not None else None
+        except (KeyError, TypeError, AttributeError, ValueError):
+            return None
+
+    closes = [
+        (event_instant(item), index) for index, item in enumerate(transitions) if isinstance(item, dict)
+        and item.get("reason") == transition_reason and item.get("toLane") == "Done"
+    ]
+    latest_close, close_index = max(
+        ((at, index) for at, index in closes if at is not None), default=(None, -1)
     )
+    already_recorded = metadata.get("currentLane") == "Done" and latest_close is not None
+    for index, item in enumerate(transitions):
+        if isinstance(item, dict) and item.get("toLane") not in (None, "Done"):
+            at = event_instant(item)
+            if latest_close is None or (at is None and index > close_index) or (at is not None and at > latest_close):
+                already_recorded = False
     if not already_recorded:
         now = (
             datetime.now(timezone.utc)
