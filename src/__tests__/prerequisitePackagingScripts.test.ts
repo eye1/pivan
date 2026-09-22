@@ -238,20 +238,25 @@ describe("Pivan prerequisite packaging scripts", () => {
   it("shares the package-owned Python contract between readiness and RPC without discovery", () => {
     const runtime = readFileSync(resolve(repoRoot, "src-tauri/src/harness_runtime.rs"), "utf8");
     const readiness = readFileSync(resolve(repoRoot, "src-tauri/src/prerequisite_ops.rs"), "utf8");
+    const policy = readFileSync(
+      resolve(repoRoot, "src-tauri/crates/pivan-domain/src/readiness.rs"),
+      "utf8",
+    );
     const rpc = readFileSync(resolve(repoRoot, "src-tauri/src/pi_rpc_ops.rs"), "utf8");
     expect(runtime).toContain("/Library/Pivan/python/bin/python3");
     expect(runtime).toContain("/Library/Pivan/harness/runtime");
     expect(rpc).toContain("PathBuf::from(INSTALLED_HARNESS_RUNTIME)");
-    expect(runtime).toContain("(3, 12)");
+    expect(policy).toContain("const REQUIRED_PYTHON_VERSION: (u64, u64) = (3, 12)");
+    expect(policy).toContain("Some(REQUIRED_PYTHON_VERSION.0)");
+    expect(policy).toContain("Some(REQUIRED_PYTHON_VERSION.1)");
     expect(rpc).toContain(
       "use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, INSTALLED_HARNESS_RUNTIME}",
     );
     expect(readiness).toContain("check_managed_python(INSTALLED_HARNESS_PYTHON");
-    const probe = readiness.slice(
-      readiness.indexOf("fn check_managed_python("),
-      readiness.indexOf("fn python_version_is_supported("),
-    );
+    const probe = readiness.match(/^fn check_managed_python\([\s\S]*?^}/m)?.[0];
+    expect(probe).toBeDefined();
     expect(probe).toContain("run_resolved_command(");
+    expect(probe).toContain("evaluate_managed_python(program, &run)");
     expect(probe).not.toContain("run_command(");
     expect(probe).not.toContain("resolved_path");
     expect(probe).not.toContain("brew install python");
