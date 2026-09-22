@@ -1,0 +1,116 @@
+//! Read-only persisted activity orchestration. No live emission, settlement or sync port.
+use pivan_domain::pi_history::{
+    bounded_session_activity_entries, hydrated_entry_matches, PiRpcActivityHydrateRef,
+};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+pub mod attachments;
+pub mod settings;
+
+/// Storage/protocol cursor. Invalid/partial records are skipped while preserving physical line numbers.
+/// Projection and indexing consume only the current record and prior tool metadata.
+pub trait HistoryCursor {
+    fn advance(&mut self) -> Option<(usize, Option<String>)>;
+    fn project(&mut self) -> Vec<Value>;
+    fn index_tool_calls(&mut self);
+}
+pub trait HistoryRead {
+    type Cursor: HistoryCursor;
+    fn open(&self, path: &Path) -> Result<Self::Cursor, String>;
+}
+
+pub fn load_session_activity(
+    store: &impl HistoryRead,
+    path: &Path,
+    max_entries: usize,
+    stop_message_id: Option<&str>,
+) -> Result<Value, String> {
+    let mut cursor = store.open(path)?;
+    let mut entries = Vec::new();
+    while let Some((_, message_id)) = cursor.advance() {
+        let should_stop =
+            stop_message_id.is_some_and(|id| id == message_id.as_deref().unwrap_or(""));
+        entries.extend(cursor.project());
+        if should_stop {
+            break;
+        }
+    }
+    Ok(
+        serde_json::json!({"sessionPath": path.to_string_lossy(), "entries": bounded_session_activity_entries(entries, max_entries)}),
+    )
+}
+
+pub fn hydrate_session_activity_entry(
+    store: &impl HistoryRead,
+    reference: &PiRpcActivityHydrateRef,
+    original_type: &str,
+) -> Result<Value, String> {
+    let path = Path::new(&reference.session_path);
+    let mut cursor = store.open(path)?;
+    while let Some((line_number, message_id)) = cursor.advance() {
+        if reference.line_number == Some(line_number)
+            || reference
+                .message_id
+                .as_ref()
+                .is_some_and(|id| message_id.as_ref() == Some(id))
+        {
+            if let Some(entry) = cursor
+                .project()
+                .into_iter()
+                .find(|entry| hydrated_entry_matches(entry, reference, original_type))
+            {
+                return Ok(
+                    serde_json::json!({"sessionPath": path.to_string_lossy(), "entry":entry}),
+                );
+            }
+            return Err(format!(
+                "Referenced session entry no longer contains a supported {original_type} block"
+            ));
+        }
+        cursor.index_tool_calls();
+    }
+    Err("Referenced session entry was not found in the session history file".to_string())
+}
+
+/// Native adapter returns candidates in descending mtime/path order; metadata is read lazily
+/// only after the picker bound. Paths remain native values through filename admission.
+pub trait SessionCatalog {
+    fn candidates(&self) -> Vec<PathBuf>;
+    fn read_meta(&mut self, path: &Path) -> (String, String, String);
+}
+pub fn collect_sessions(catalog: &mut impl SessionCatalog, limit: usize) -> Vec<Value> {
+    let mut sessions: Vec<(String, String, Value)> = catalog
+        .candidates()
+        .into_iter()
+        .take(limit)
+        .filter_map(|path| {
+            let name = path.file_stem()?.to_str()?;
+            let (label, created_ts, last_ts) = catalog.read_meta(&path);
+            let sort_key = if !last_ts.is_empty() {
+                last_ts.clone()
+            } else {
+                created_ts
+            };
+            let path = path.to_string_lossy().to_string();
+            Some((
+                sort_key.clone(),
+                path.clone(),
+                serde_json::json!({
+                    "id": name,
+                    "path": path,
+                    "label": label,
+                    "timestamp": last_ts,
+                    "sortKey": sort_key,
+                }),
+            ))
+        })
+        .collect();
+    sessions.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    sessions
+        .into_iter()
+        .map(|(_, _, session)| session)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

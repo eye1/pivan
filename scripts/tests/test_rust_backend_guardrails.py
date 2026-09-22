@@ -116,6 +116,27 @@ class CoreBoundaryTests(unittest.TestCase):
         native.write_text("#[cfg(test)]\nfn pi_readiness_outcome() {}\n")
         self.assertEqual(guard.check_readiness_boundaries([native]), [])
 
+    def test_pi_history_policy_and_live_authority_are_ratchets(self):
+        native = self.root / "pi_history.rs"
+        native.write_text("use pivan_application::pi_history;\n")
+        self.assertEqual(guard.check_pi_history_boundaries([native]), [])
+        for source in ("fn hydrated_entry_matches() {}", "fn compute_edit_hunks() {}",
+                       "use crate::pi_rpc_ops;", "fn run() { sync_workspace_on_pi_turn_done(); }",
+                       "use tauri::AppHandle;"):
+            native.write_text(source)
+            self.assertTrue(guard.check_pi_history_boundaries([native]), source)
+        native.write_text("#[cfg(test)]\nfn hydrated_entry_matches() {}\n")
+        self.assertEqual(guard.check_pi_history_boundaries([native]), [])
+
+    def test_only_qualified_reviewed_json_value_macro_is_allowed(self):
+        source = self.core / "pivan-domain/src/lib.rs"
+        source.write_text('fn value() { let _ = serde_json::json!({"retained": true}); }')
+        self.assertEqual(guard.check_core_sources(self.core), [])
+        for text in ('fn value() { json!({}); }', 'fn value() { other::json!({}); }',
+                     'fn value() { serde_json::json!({"data": std::fs::read("x")}); }'):
+            source.write_text(text)
+            self.assertTrue(guard.check_core_sources(self.core), text)
+
     def test_pure_cell_values_do_not_enable_native_effects(self):
         source = self.core / "pivan-application/src/lib.rs"
         source.write_text("use std::cell::RefCell;\n")

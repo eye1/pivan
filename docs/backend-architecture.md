@@ -522,6 +522,90 @@ T0983 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-domain/src/readiness.rs`, `../crates/pivan-domain/src/readiness/validation.rs`.
 - `../crates/pivan-application/src/readiness.rs`, `../crates/pivan-application/src/readiness/tests.rs`.
 
+## Persisted Pi history, settings, attachments and diffs (T0984)
+
+Static wiring: unchanged `lib.rs` commands and file-only RPC interception delegate
+straight to `pi_history` / `pi_attachments`, then application `pi_history` storage
+capabilities. Live `pi_rpc_ops` consumes the same native prompt-image reader and
+shared `pi_protocol` decoding. No production forwarding API remains in the live
+module. Shared serde values retain their original fields, nulls and omissions.
+
+- `HistoryRead` opens a read-only `HistoryCursor`. Application owns stop-message
+  inclusion, final tail bounding and hydration selection. Native cursor preserves
+  physical line numbers while skipping malformed/unreadable/unsupported records;
+  it projects the matching record or indexes only prior assistant tool calls.
+  Hydration intentionally matches line number **or** message ID, then checks type,
+  tool ID and optional block index. A stale line may win over a different ID;
+  this is existing behavior, not a newly strengthened identity guarantee. Open
+  errors propagate; missing/unsupported target errors and zero-entry bounds stay
+  exact. There is no event emitter, live state, process or sync capability.
+- `SessionCatalog` returns native paths in descending filesystem-mtime/path order.
+  Application takes at most 30 before metadata reads and then sorts that bounded
+  set by transcript timestamp/path. Native recursion, filesystem failures, label
+  decoding and explicit session-file existence checks remain outer. Lookup by
+  name still searches only this bounded set; recorded-path resolution never falls
+  back to a name. Neither operation changes session identity or durable content.
+- `SettingsStore` retains one resolved global settings path per operation. Reads
+  propagate failure; writes read-modify-write, falling back to an empty object for
+  unreadable/malformed input while preserving unrelated keys in valid objects.
+  Valid non-object JSON is rewritten without adding a key. No parent creation,
+  atomic write, rollback or concurrency guarantee is added. Domain owns aliases
+  and the existing frontend defaults; failures keep their original text.
+- `AttachmentStorage` exposes opaque decoded images and byte-size observations;
+  bytes/base64, filesystem, PID/time IDs and canonical containment remain native.
+  Application checks supported MIME before decode, then empty/50 MiB bounds before
+  creation. Names are trimmed and MIME spelling retained. Deletion revalidates
+  the canonical temp root; missing paths return false, foreign existing paths
+  fail without deletion. Send-time reread/50 MiB bounds remain native and shared
+  with live prompt sending. Partial file-write errors retain their old effects.
+- `pi_rpc_diff` decodes raw Pi argument aliases and numbered diff lines only.
+  Domain `pi_history::diff` projects normalized replacements/hunk lines, preserving
+  Unicode byte caps, null ranges, line order and truthful provenance. Tool-result
+  hunk context is never presented as full-file snapshots. `pi_protocol` retains
+  shared raw content/tool/error decoding and diagnostic redaction, including
+  selected-workspace resolution for relative tool paths. Neither adapter emits
+  events. Command discovery stays outer-only: shallow `.agents/commands/*.md`,
+  first H1, unchanged native order and ignored legacy `.claude` commands.
+
+### Evidence, local reasoning and coexistence
+
+Existing filesystem history/settings/catalog tests moved intact to
+`pi_history/tests.rs`; cross-live/history and send-prompt tests stay at their
+original connected boundary. Four pure hunk tests moved to domain, while native
+wire/serialized parity tests remain in `pi_rpc_diff`. New connected
+`pi_history/story_tests.rs` lists/resolves/loads/hydrates a malformed+failed+recovered
+fixture, checks truthful diff JSON and unchanged transcript bytes, preserves
+unknown settings, and proves image create/delete cannot remove foreign files.
+Non-object/malformed settings and failed writes preserve baseline semantics.
+Core use-case tests supplement these with read/write errors, hydration identity,
+zero/tail bounds, lazy catalog metadata and opaque-image rejection/size limits.
+No existing behavioral expectation was weakened to accommodate the extraction.
+
+Question: “Why does a recovered historical failure not become a current failure?”
+Before, command tracing entered the mixed live/history `pi_rpc_ops` module and
+required distinguishing its event emitter from transcript reconstruction. Now
+`lib.rs` → `pi_history` → application `load_session_activity` exposes only retained
+entries through a read-only cursor; no settlement or sync port exists. Native
+`append_assistant_activity` produces a retained status entry, not a live error.
+Core tests prove the orchestration; connected fixtures retain real parsing and
+filesystem evidence. Exact raw-provider decoding still needs `pi_protocol`, and
+frontend current-failure reconciliation remains frontend-owned. The cursor adds
+indirection but separates effect authority; no timing improvement is claimed.
+
+No temporary production adapters were added. Native type re-exports preserve
+composition imports without duplicate models; T0990 reconciles final composition.
+T0985 owns the remaining live state machine and consumes shared protocol/image
+adapters rather than copying them. The ratchet rejects native copies of migrated
+policy and live/sync imports in persisted adapters. Core explicitly permits only
+qualified `serde_json::json!` value construction; bare/foreign macros and effects
+inside macro arguments remain rejected by fixtures.
+
+T0984 added inventory (paths relative to src-tauri/src):
+
+- `pi_history.rs`, `pi_attachments.rs`, `pi_protocol.rs`, `pi_history/tests.rs`, `pi_history/story_tests.rs`.
+- `../crates/pivan-domain/src/pi_history/mod.rs`, `../crates/pivan-domain/src/pi_history/settings.rs`, `../crates/pivan-domain/src/pi_history/attachments.rs`, `../crates/pivan-domain/src/pi_history/diff.rs`.
+- `../crates/pivan-application/src/pi_history/mod.rs`, `../crates/pivan-application/src/pi_history/settings.rs`, `../crates/pivan-application/src/pi_history/attachments.rs`, `../crates/pivan-application/src/pi_history/tests.rs`.
+
 ## Enforcement and validation
 
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
@@ -570,7 +654,7 @@ after checking native registration, cfg/feature paths and external callers.
 | T0981, migrated           | `git_image.rs`; inspection/diff adapters in `git_ops.rs` and `git_ops/inspection.rs`; core contracts above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | T0982, migrated           | `git_ops.rs`, `git_ops/sync.rs`: native admission and concrete effects; application sync/manual capability and tests listed above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | T0983, migrated           | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`, `app_operations.rs`, `diagnostic_probe.rs`: readiness/helper/runtime adapters; core contract above. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                           |
-| T0984                     | History/settings/attachment portions of `pi_rpc_ops.rs`; `pi_rpc_diff.rs`. Prompt reads migrated in T0979.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| T0984, migrated           | `pi_history.rs`, `pi_attachments.rs`, `pi_protocol.rs`, `pi_rpc_diff.rs`: native history/storage/encoding/wire adapters; core contracts and tests listed above. Prompt reads migrated in T0979.                                                                                                                                                                                                                                                                                                                                                                                                          |
 | T0985                     | Live lifecycle portions of `pi_rpc_ops.rs`; `session_id_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | T0986                     | `pi_auth_ops.rs`: provider authentication.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | T0987                     | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`.                                                                                                                                                                                                                                                                      |
