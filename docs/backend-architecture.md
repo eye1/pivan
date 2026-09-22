@@ -219,6 +219,18 @@ T0979 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/workspace/files.rs`, `../crates/pivan-application/src/workspace/lifecycle.rs`.
 - `../crates/pivan-application/src/workspace/file_tests.rs`, `../crates/pivan-application/src/workspace/lifecycle_tests.rs`.
 
+## Epic-local guidance discovery (T1008)
+
+`epic_task_template_ops.rs` owns bounded native enumeration, current selected-root
+comparison, canonical containment, non-symlink file checks and capped UTF-8 reads.
+`../crates/pivan-domain/src/workspace/task_templates.rs` owns literal metadata
+parsing, limits and the serialized catalog values. The async Tauri command is
+thin; it delegates blocking discovery without changing workspace or task state.
+No application-layer port is needed for this read-only adapter plus pure parser.
+The existing fixed workspace prompt reader remains unchanged. Native temporary
+filesystem tests and pure parser tests supplement frontend snapshot/race tests;
+see [authoring and diagnostics](epic-task-templates.md) for the supported format.
+
 ## Enforcement and validation
 
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
