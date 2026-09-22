@@ -453,26 +453,12 @@ fn call_with_deadline(
 }
 
 pub(crate) fn require_validation_success(result: &Value) -> Result<(), String> {
-    match result.get("exitCode").and_then(Value::as_i64) {
-        Some(0) => Ok(()),
-        Some(code) => {
-            let output = format!(
-                "{}{}",
-                result.get("stdout").and_then(Value::as_str).unwrap_or(""),
-                result.get("stderr").and_then(Value::as_str).unwrap_or("")
-            );
-            let tail: String = output
-                .chars()
-                .rev()
-                .take(4000)
-                .collect::<String>()
-                .chars()
-                .rev()
-                .collect();
-            Err(format!("Harness validation exited with {code}: {tail}"))
-        }
-        None => Err("Malformed validation result: missing exitCode".to_string()),
+    pivan_domain::readiness::validation::ValidationEvaluation {
+        exit_code: result.get("exitCode").and_then(Value::as_i64),
+        stdout: result.get("stdout").and_then(Value::as_str).unwrap_or(""),
+        stderr: result.get("stderr").and_then(Value::as_str).unwrap_or(""),
     }
+    .require_success()
 }
 
 #[cfg(test)]
@@ -513,6 +499,23 @@ mod tests {
             "workspace.validate"
         )
         .is_err());
+        assert!(decode(
+            &serde_json::to_vec(&value).unwrap(),
+            "x",
+            "summaries.regenerate"
+        )
+        .is_err());
+        value["result"]["exitCode"] = json!(7);
+        let completed = decode(
+            &serde_json::to_vec(&value).unwrap(),
+            "x",
+            "workspace.validate",
+        )
+        .unwrap();
+        assert_eq!(
+            require_validation_success(&completed).unwrap_err(),
+            "Harness validation exited with 7: "
+        );
         assert!(require_validation_success(&json!({})).is_err());
         for operation in [
             "workspace.validate",
@@ -547,7 +550,9 @@ mod tests {
             None,
             Some(Duration::from_millis(100)),
         );
-        assert!(result.unwrap_err().contains("timed out"));
+        let error = result.unwrap_err();
+        assert!(error.contains("timed out"));
+        assert!(error.contains("effects may be unknown"));
         assert!(started.elapsed() < Duration::from_secs(2));
         let cancelled = AtomicBool::new(true);
         assert!(
@@ -567,6 +572,24 @@ mod tests {
                 .unwrap_err()
                 .contains("cancelled")
         );
+    }
+
+    #[test]
+    fn oversized_native_output_is_rejected_without_workspace_changes() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join(".test-bin")).unwrap();
+        let fixture = root.path().join(".test-bin/pivan-harness");
+        let source = "#!/usr/bin/env python3\nimport sys\nsys.stdin.read()\nsys.stdout.write('x' * (4 * 1024 * 1024 + 1))\n";
+        std::fs::write(&fixture, source).unwrap();
+        std::fs::set_permissions(&fixture, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let error = call(root.path(), Operation::Validate).unwrap_err();
+        assert_eq!(
+            error,
+            "App operation output exceeded 4 MiB; reconcile effects before retry"
+        );
+        assert_eq!(std::fs::read_to_string(&fixture).unwrap(), source);
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
     }
 
     #[test]

@@ -1,4 +1,3 @@
-use serde::Serialize;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -21,30 +20,9 @@ const BUNDLED_PI_CLI_RELATIVE_PATH: &[&str] = &[
 const PI_RPC_SOURCE_ENV: &str = "PIVAN_PI_RPC_SOURCE";
 const BUNDLED_PI_DIR_ENV: &str = "PIVAN_BUNDLED_PI_CLI_DIR";
 const VERSION_TIMEOUT: Duration = Duration::from_secs(3);
-const MIN_NODE_VERSION: (u64, u64, u64) = (22, 19, 0);
 const MIN_NODE_VERSION_TEXT: &str = "22.19.0";
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PiRuntimeComponentDiagnostic {
-    pub(crate) status: String,
-    pub(crate) path: Option<String>,
-    pub(crate) version: Option<String>,
-    pub(crate) reason: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PiRuntimeDiagnostics {
-    pub(crate) active_source: String,
-    pub(crate) override_source: Option<String>,
-    pub(crate) bundled_package: String,
-    pub(crate) bundled_expected_version: String,
-    pub(crate) bundled: PiRuntimeComponentDiagnostic,
-    pub(crate) system: PiRuntimeComponentDiagnostic,
-    pub(crate) node: PiRuntimeComponentDiagnostic,
-    pub(crate) npm_role: String,
-}
+pub(crate) use pivan_domain::readiness::{PiRuntimeComponentDiagnostic, PiRuntimeDiagnostics};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PiCommandSpec {
@@ -112,7 +90,10 @@ fn resolve_pi_command_with(
         );
     };
     let node_version = command_first_line(&node_path, &["--version"]);
-    if !node_version_satisfies_minimum(node_version.as_deref()) {
+    if !node_version
+        .as_deref()
+        .is_some_and(pivan_domain::readiness::node_version_satisfies_minimum)
+    {
         return Err(format!(
             "External Node.js {MIN_NODE_VERSION_TEXT} or newer is required for bundled Pi {BUNDLED_PI_VERSION}; found {}. Install or expose a newer Node.js runtime, then retry.",
             node_version.unwrap_or_else(|| "unavailable".to_string())
@@ -247,7 +228,9 @@ pub(crate) fn node_diagnostic(resolution: &ExecResolution) -> PiRuntimeComponent
         };
     };
     let version = command_first_line(path, &["--version"]);
-    let supported = node_version_satisfies_minimum(version.as_deref());
+    let supported = version
+        .as_deref()
+        .is_some_and(pivan_domain::readiness::node_version_satisfies_minimum);
     PiRuntimeComponentDiagnostic {
         status: if version.is_none() {
             "version-unknown"
@@ -302,27 +285,6 @@ fn pi_rpc_source_override() -> Option<String> {
 
 fn matches_system_override(value: Option<&str>) -> bool {
     value.is_some_and(|value| matches!(value, "system" | "system-pi"))
-}
-
-fn node_version_satisfies_minimum(version: Option<&str>) -> bool {
-    let Some(version) = version else {
-        return false;
-    };
-    let version = version.trim().trim_start_matches('v');
-    let mut parts = version
-        .split('.')
-        .take(3)
-        .map(|part| part.parse::<u64>().ok());
-    let Some(Some(major)) = parts.next() else {
-        return false;
-    };
-    let Some(Some(minor)) = parts.next() else {
-        return false;
-    };
-    let Some(Some(patch)) = parts.next() else {
-        return false;
-    };
-    (major, minor, patch) >= MIN_NODE_VERSION
 }
 
 fn command_first_line(program: &str, args: &[&str]) -> Option<String> {

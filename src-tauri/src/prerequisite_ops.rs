@@ -1,5 +1,23 @@
 use crate::{exec_env::ExecResolution, pi_runtime, workspace_ops};
-use serde::{Deserialize, Serialize};
+#[cfg(test)]
+use pivan_domain::readiness::{
+    check_github_access, classify_github_ssh, credential_helper_uses_keychain,
+    default_model_check_status, github_ssh_authenticated, pi_models_check, pi_readiness_outcome,
+    python_version_is_supported, resolve_pi_auth_target, summarize_credential_helper,
+    GithubSshState, PiAuthCheckStatus, PiAuthReason, PiAuthType,
+};
+use pivan_domain::readiness::{
+    check_result, display_exit_code, evaluate_git, evaluate_github_ssh, evaluate_keychain,
+    evaluate_managed_python, evaluate_node, evaluate_npm, pi_auth_check_from_parsed,
+    pi_runtime_unavailable_check, summarize_found_command, summarize_run, CommandRun,
+    PiAuthCheckResult, PiAuthTarget, RpcModelsRun, GH_DOCS_URL, GH_FOUND_OFF_PATH_EXPLANATION,
+    GH_NOT_FOUND_SUMMARY, GH_OFF_PATH_NOTE, INSTALL_DOCS_URL, PI_CLI_DOCS_URL,
+    PI_FOUND_OFF_PATH_EXPLANATION, PI_INSTALL_COMMAND, PI_NOT_FOUND_SUMMARY, PI_OFF_PATH_NOTE,
+    PI_PROVIDERS_DOCS_URL, UNIFIED_INSTALLER_DOCS_URL,
+};
+pub(crate) use pivan_domain::readiness::{
+    PiReadinessReport, PrerequisiteCheckReport, PrerequisiteCheckResult,
+};
 use serde_json::Value as JsonValue;
 use std::env;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -9,186 +27,11 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-const INSTALL_DOCS_URL: &str =
-    "https://github.com/OWNER/pivan-workspace/blob/main/docs/install-new-machine.md";
-const GITHUB_SSH_DOCS_URL: &str =
-    "https://docs.github.com/en/authentication/connecting-to-github-with-ssh";
-const GITHUB_KEYCHAIN_DOCS_URL: &str =
-    "https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git";
-const GH_DOCS_URL: &str = "https://cli.github.com/manual/gh_auth_login";
-const PI_CLI_DOCS_URL: &str = "https://pi.dev/docs/latest#quick-start";
-const PI_PROVIDERS_DOCS_URL: &str = "https://pi.dev/docs/latest/providers";
-const PI_SETTINGS_DOCS_URL: &str = "https://pi.dev/docs/latest/settings";
-const UNIFIED_INSTALLER_DOCS_URL: &str =
-    "https://github.com/eye1/pivan#new-machine-install-with-pivan-workspace";
-
-/// Canonical manual Pi install command for Terminal remediation.
-const PI_INSTALL_COMMAND: &str = "curl -fsSL https://pi.dev/install.sh | sh";
-const PI_NOT_FOUND_SUMMARY: &str =
-    "pi not found on the app PATH or as a normal Terminal command for the console user";
-const PI_FOUND_OFF_PATH_EXPLANATION: &str =
-    "Pi CLI is installed and versioned. Pivan found it outside the app's launch PATH and will use that location, but Terminal should also be able to run `pi`.";
-const PI_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; Pivan will still use it, but verify `pi` in a new Terminal if this was not installed by Install Pivan.pkg)";
-const GH_NOT_FOUND_SUMMARY: &str =
-    "gh not found on the app PATH or in known Homebrew/npm/nvm install locations";
-const GH_FOUND_OFF_PATH_EXPLANATION: &str =
-    "GitHub CLI is installed. Pivan found it outside the app's launch PATH and will use that location for PR/CI monitoring.";
-const GH_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; not on the app launch PATH — Pivan will still use it for PR/CI monitoring)";
 const PI_VERSION_TIMEOUT: Duration = Duration::from_secs(15);
 const PI_AUTH_CHECK_TIMEOUT: Duration = Duration::from_secs(7);
 const PI_AUTH_OUTPUT_LIMIT_BYTES: usize = 16 * 1024;
-const MIN_BUNDLED_PI_NODE_VERSION: (u64, u64, u64) = (22, 19, 0);
-use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, REQUIRED_PYTHON_VERSION};
 
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PrerequisiteCheckReport {
-    checks: Vec<PrerequisiteCheckResult>,
-    setup_log: Vec<String>,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PrerequisiteCheckResult {
-    id: String,
-    title: String,
-    severity: String,
-    status: String,
-    explanation: String,
-    command: Option<String>,
-    output_summary: Option<String>,
-    remediation_command: Option<String>,
-    docs_url: Option<String>,
-    retryable: bool,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PiReadinessReport {
-    status: String,
-    summary: String,
-    pi_path: Option<String>,
-    version: Option<String>,
-    selected_model: Option<String>,
-    model_count: usize,
-    agent_dir: String,
-    smoke_command: Option<String>,
-    active_pi_source: String,
-    bundled_pi_path: Option<String>,
-    bundled_pi_version: Option<String>,
-    system_pi_path: Option<String>,
-    system_pi_version: Option<String>,
-    node_path: Option<String>,
-    node_version: Option<String>,
-    npm_runtime_role: String,
-    checks: Vec<PrerequisiteCheckResult>,
-    setup_log: Vec<String>,
-}
-
-struct CommandRun {
-    command: String,
-    exit_code: Option<i32>,
-    stdout: String,
-    stderr: String,
-    timed_out: bool,
-    spawn_error: Option<String>,
-}
-
-#[allow(dead_code)]
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum PiAuthTarget {
-    Model(String),
-    Provider(String),
-}
-
-#[derive(Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum PiAuthCheckStatus {
-    Ready,
-    NotReady,
-    Invalid,
-}
-
-#[derive(Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum PiAuthReason {
-    ProviderNotFound,
-    CredentialsNotConfigured,
-    CredentialNotAvailable,
-    InvalidState,
-}
-
-#[derive(Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum PiAuthType {
-    ApiKey,
-    Oauth,
-}
-
-#[derive(Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-struct PiAuthCheckResult {
-    status: PiAuthCheckStatus,
-    provider: String,
-    reason: Option<PiAuthReason>,
-    auth_type: Option<PiAuthType>,
-}
-
-macro_rules! result {
-    (
-        $id:expr,
-        $title:expr,
-        $severity:expr,
-        $status:expr,
-        $explanation:expr,
-        $command:expr,
-        $output_summary:expr,
-        $remediation_command:expr,
-        $docs_url:expr,
-        $retryable:expr $(,)?
-    ) => {
-        PrerequisiteCheckResult {
-            id: $id.to_string(),
-            title: $title.to_string(),
-            severity: $severity.to_string(),
-            status: $status.to_string(),
-            explanation: $explanation.to_string(),
-            command: $command,
-            output_summary: $output_summary,
-            remediation_command: $remediation_command.map(str::to_string),
-            docs_url: $docs_url.map(str::to_string),
-            retryable: $retryable,
-        }
-    };
-}
-
-impl CommandRun {
-    fn success(&self) -> bool {
-        self.exit_code == Some(0) && !self.timed_out && self.spawn_error.is_none()
-    }
-
-    fn combined_output(&self) -> String {
-        [self.stdout.trim(), self.stderr.trim()]
-            .into_iter()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-}
-
-fn summarize_found_command(
-    run: &CommandRun,
-    resolved_path: &str,
-    path_only_known: bool,
-    off_path_note: &str,
-) -> String {
-    format!(
-        "{}\nfound at {}{}",
-        summarize_run(run),
-        resolved_path,
-        if path_only_known { off_path_note } else { "" }
-    )
-}
+use crate::harness_runtime::INSTALLED_HARNESS_PYTHON;
 
 pub(crate) fn run_prerequisite_checks(
     resource_dir: Option<PathBuf>,
@@ -198,28 +41,10 @@ pub(crate) fn run_prerequisite_checks(
         .filter(|path| !path.trim().is_empty())
         .map(|path| expand_home_path(&path));
 
-    let github_ssh = check_github_ssh();
-    let gh_auth = check_gh_auth();
-    let github_access = check_github_access(&github_ssh, &gh_auth);
-
-    let checks = vec![
-        check_git(),
-        github_access,
-        github_ssh,
-        check_github_keychain(),
-        gh_auth,
-        check_gui_pi_runtime(resource_dir.as_deref()),
-        check_system_pi_cli(),
-        check_python3(),
-        check_node(),
-        check_npm(),
-        check_workspace_template_drift(workspace_path.as_deref()),
-        check_harness_validation(workspace_path.as_deref()),
-    ];
-
-    let setup_log = build_setup_log(&checks);
-
-    PrerequisiteCheckReport { checks, setup_log }
+    pivan_application::readiness::run_prerequisite_checks(&NativePrerequisites {
+        resource_dir: resource_dir.as_deref(),
+        workspace_path: workspace_path.as_deref(),
+    })
 }
 
 pub(crate) fn run_github_auth_setup_git(
@@ -230,7 +55,7 @@ pub(crate) fn run_github_auth_setup_git(
     }
     let run = run_command("gh", &["auth", "setup-git"], None, Duration::from_secs(10));
     if run.success() {
-        Ok(result!(
+        Ok(check_result(
             "gh-setup-git",
             "GitHub Git credential setup",
             "warning",
@@ -243,7 +68,7 @@ pub(crate) fn run_github_auth_setup_git(
             true,
         ))
     } else {
-        Ok(result!(
+        Ok(check_result(
             "gh-setup-git",
             "GitHub Git credential setup",
             "warning",
@@ -259,304 +84,13 @@ pub(crate) fn run_github_auth_setup_git(
 }
 
 pub(crate) fn run_pi_readiness_check(resource_dir: Option<PathBuf>) -> PiReadinessReport {
-    let runtime_diagnostics = pi_runtime::diagnostics(resource_dir.as_deref());
-    let agent_dir = pi_agent_dir_path();
-    let agent_dir_text = agent_dir.display().to_string();
-    let settings_path = agent_dir.join("settings.json");
-    let selected_model = read_selected_model(&settings_path);
-    let mut checks = Vec::new();
-
-    let pi_command = match pi_runtime::resolve_pi_command(resource_dir.as_deref()) {
-        Ok(command) => command,
-        Err(error) => {
-            checks.push(pi_runtime_unavailable_check(&runtime_diagnostics, &error));
-            return build_pi_readiness_report(
-                ("missing".to_string(), error, None),
-                None,
-                None,
-                selected_model,
-                0,
-                &agent_dir_text,
-                &runtime_diagnostics,
-                checks,
-            );
-        }
-    };
-
-    let version_args = ["--version"];
-    let version_run = run_pi_command(&pi_command, &version_args, None, PI_VERSION_TIMEOUT);
-    let version = version_run
-        .success()
-        .then(|| version_run.stdout.trim().to_string())
-        .filter(|value| !value.is_empty());
-    checks.push(pi_runtime_version_check(
-        &version_run,
-        &pi_command,
-        &runtime_diagnostics,
-    ));
-
-    if !version_run.success() {
-        return build_pi_readiness_report(
-            (
-                "unknown".to_string(),
-                "Pi was found, but the CLI version check failed.".to_string(),
-                None,
-            ),
-            Some(pi_command.pi_path.clone()),
-            version,
-            selected_model,
-            0,
-            &agent_dir_text,
-            &runtime_diagnostics,
-            checks,
-        );
-    }
-
-    let rpc = run_rpc_models_check(&pi_command, selected_model.as_deref());
-    checks.push(pi_rpc_check(&rpc));
-
-    if !rpc.success {
-        return build_pi_readiness_report(
-            (
-                "rpc-failed".to_string(),
-                "Pi is installed, but RPC startup/readiness failed.".to_string(),
-                None,
-            ),
-            Some(pi_command.pi_path.clone()),
-            version,
-            selected_model,
-            0,
-            &agent_dir_text,
-            &runtime_diagnostics,
-            checks,
-        );
-    }
-
-    checks.push(pi_models_check(rpc.model_count));
-    checks.push(default_model_check_status(
-        &selected_model,
-        rpc.selected_model_found,
-    ));
-    let auth_target = resolve_pi_auth_target(&selected_model, rpc.selected_model_found);
-    let auth_check = pi_auth_check_status(&pi_command, auth_target);
-    checks.push(auth_check.clone());
-
-    let outcome = pi_readiness_outcome(
-        rpc.model_count,
-        &selected_model,
-        rpc.selected_model_found,
-        &auth_check,
-    );
-    build_pi_readiness_report(
-        outcome,
-        Some(pi_command.pi_path.clone()),
-        version,
-        selected_model,
-        rpc.model_count,
-        &agent_dir_text,
-        &runtime_diagnostics,
-        checks,
-    )
-}
-
-/// Assemble a `PiReadinessReport` from the collected checks, deriving the
-/// `setup_log` so every return path (early failure or final ready state) uses
-/// one constructor. `outcome` carries the `(status, summary, smoke_command)`
-/// triple decided by the caller.
-#[allow(clippy::too_many_arguments)]
-fn build_pi_readiness_report(
-    outcome: (String, String, Option<String>),
-    pi_path: Option<String>,
-    version: Option<String>,
-    selected_model: Option<String>,
-    model_count: usize,
-    agent_dir: &str,
-    runtime_diagnostics: &pi_runtime::PiRuntimeDiagnostics,
-    checks: Vec<PrerequisiteCheckResult>,
-) -> PiReadinessReport {
-    let (status, summary, smoke_command) = outcome;
-    let setup_log = build_setup_log(&checks);
-    PiReadinessReport {
-        status,
-        summary,
-        pi_path,
-        version,
-        selected_model,
-        model_count,
-        agent_dir: agent_dir.to_string(),
-        smoke_command,
-        active_pi_source: runtime_diagnostics.active_source.clone(),
-        bundled_pi_path: runtime_diagnostics.bundled.path.clone(),
-        bundled_pi_version: runtime_diagnostics.bundled.version.clone(),
-        system_pi_path: runtime_diagnostics.system.path.clone(),
-        system_pi_version: runtime_diagnostics.system.version.clone(),
-        node_path: runtime_diagnostics.node.path.clone(),
-        node_version: runtime_diagnostics.node.version.clone(),
-        npm_runtime_role: runtime_diagnostics.npm_role.clone(),
-        checks,
-        setup_log,
-    }
-}
-
-fn pi_runtime_unavailable_check(
-    runtime: &pi_runtime::PiRuntimeDiagnostics,
-    error: &str,
-) -> PrerequisiteCheckResult {
-    result!(
-        "pi-runtime",
-        "Pi runtime",
-        "required",
-        "failed",
-        "Pivan starts GUI AI sessions with bundled Pi by default and executes it with external Node; set PIVAN_PI_RPC_SOURCE=system only for deliberate development/testing.",
-        Some("resolve bundled Pi + external node".to_string()),
-        Some(format!(
-            "active source: {}; bundled: {}; node: {}; system: {}; error: {error}",
-            runtime.active_source,
-            runtime.bundled.status,
-            runtime.node.status,
-            runtime.system.status,
-        )),
-        Some("Install Node.js or reinstall/rebuild Pivan so the bundled Pi resource is present"),
-        Some(UNIFIED_INSTALLER_DOCS_URL),
-        true,
-    )
-}
-
-fn pi_runtime_version_check(
-    version_run: &CommandRun,
-    pi_command: &pi_runtime::PiCommandSpec,
-    runtime: &pi_runtime::PiRuntimeDiagnostics,
-) -> PrerequisiteCheckResult {
-    if version_run.success() {
-        result!(
-            "pi-runtime",
-            "Pi runtime",
-            "required",
-            "passed",
-            if pi_command.source == "bundled" {
-                "GUI RPC sessions use the bundled pinned Pi CLI by default, executed with external Node. System Pi remains available only through PIVAN_PI_RPC_SOURCE=system."
-            } else {
-                "System Pi override is active for GUI RPC sessions through PIVAN_PI_RPC_SOURCE=system."
-            },
-            Some(version_run.command.clone()),
-            Some(format!(
-                "{}\nactive source: {}\npi path: {}\nnode: {}\nsystem pi: {}\nnpm role: {}",
-                summarize_run(version_run),
-                pi_command.source,
-                pi_command.pi_path,
-                runtime.node.path.as_deref().unwrap_or("not found"),
-                runtime.system.path.as_deref().unwrap_or("not found"),
-                runtime.npm_role,
-            )),
-            None,
-            Some(PI_CLI_DOCS_URL),
-            true,
-        )
-    } else {
-        result!(
-            "pi-runtime",
-            "Pi runtime",
-            "required",
-            "failed",
-            "The active Pi runtime was found, but it did not return a version within the bounded check.",
-            Some(version_run.command.clone()),
-            Some(summarize_run(version_run)),
-            Some("Reinstall/rebuild Pivan or set PIVAN_PI_RPC_SOURCE=system for development testing with a known-good system Pi"),
-            Some(PI_CLI_DOCS_URL),
-            true,
-        )
-    }
-}
-
-fn pi_rpc_check(rpc: &RpcModelsRun) -> PrerequisiteCheckResult {
-    if rpc.success {
-        result!(
-            "pi-rpc",
-            "Pi RPC",
-            "required",
-            "passed",
-            "Pi RPC answered a bounded `get_available_models` request without loading project resources.",
-            Some(rpc.command.clone()),
-            Some(rpc.output_summary.clone()),
-            None,
-            Some(PI_CLI_DOCS_URL),
-            true,
-        )
-    } else {
-        result!(
-            "pi-rpc",
-            "Pi RPC",
-            "required",
-            "failed",
-            "Pi was found, but `pi --mode rpc` could not answer the readiness request.",
-            Some(rpc.command.clone()),
-            Some(rpc.output_summary.clone()),
-            Some("pi --mode rpc"),
-            Some(PI_CLI_DOCS_URL),
-            true,
-        )
-    }
-}
-
-fn pi_models_check(model_count: usize) -> PrerequisiteCheckResult {
-    if model_count > 0 {
-        result!(
-            "pi-models",
-            "Model catalog",
-            "required",
-            "passed",
-            "Pi returned model catalog entries. Catalog availability is separate from provider credential readiness.",
-            Some("get_available_models".to_string()),
-            Some(format!("{} available model(s); authentication checked separately", model_count)),
-            None,
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        )
-    } else {
-        result!(
-            "pi-models",
-            "Model catalog",
-            "required",
-            "failed",
-            "Pi RPC started, but no available models were returned. In Terminal run `pi`, then use Pi's `/login` flow or configure API-key/provider settings before starting Pivan AI work.",
-            Some("get_available_models".to_string()),
-            Some("0 available models; manual alternatives: configure API-key env vars or ~/.pi/agent/models.json".to_string()),
-            Some("pi"),
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        )
-    }
-}
-
-fn resolve_pi_auth_target(
-    selected_model: &Option<String>,
-    selected_model_found: bool,
-) -> Option<PiAuthTarget> {
-    selected_model
-        .as_ref()
-        .filter(|_| selected_model_found)
-        .map(|model| PiAuthTarget::Model(model.clone()))
+    pivan_application::readiness::run_pi_readiness_check(&NativePiReadiness { resource_dir })
 }
 
 fn pi_auth_check_status(
     pi_command: &pi_runtime::PiCommandSpec,
-    target: Option<PiAuthTarget>,
+    target: PiAuthTarget,
 ) -> PrerequisiteCheckResult {
-    let Some(target) = target else {
-        return result!(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "pending",
-            "Provider authentication was not checked because no configured provider/model target was unambiguously present in the model catalog. Pivan will not infer credentials from catalog size.",
-            None,
-            Some("no auth-check target selected; configure a default Pi model/provider to enable local credential readiness diagnostics".to_string()),
-            Some("pi"),
-            Some(PI_SETTINGS_DOCS_URL),
-            true,
-        );
-    };
-
     let (mode_flag, target_value) = match &target {
         PiAuthTarget::Model(model) => ("--model", model.as_str()),
         PiAuthTarget::Provider(provider) => ("--provider", provider.as_str()),
@@ -576,7 +110,7 @@ fn pi_auth_check_status(
 fn map_pi_auth_check_run(run: &CommandRun) -> PrerequisiteCheckResult {
     let command = Some(run.command.clone());
     if run.timed_out || run.spawn_error.is_some() {
-        return result!(
+        return check_result(
             "pi-auth",
             "Provider authentication",
             "warning",
@@ -592,7 +126,7 @@ fn map_pi_auth_check_run(run: &CommandRun) -> PrerequisiteCheckResult {
 
     match parse_pi_auth_check_result(&run.stdout, run.exit_code) {
         Ok(parsed) => pi_auth_check_from_parsed(run, &parsed),
-        Err(err) => result!(
+        Err(err) => check_result(
             "pi-auth",
             "Provider authentication",
             "warning",
@@ -600,71 +134,6 @@ fn map_pi_auth_check_run(run: &CommandRun) -> PrerequisiteCheckResult {
             "Pi auth readiness returned an unsupported or malformed structured response. Pivan discarded raw output and did not treat credentials as ready.",
             command,
             Some(err),
-            Some("pi"),
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        ),
-    }
-}
-
-fn pi_auth_check_from_parsed(
-    run: &CommandRun,
-    parsed: &PiAuthCheckResult,
-) -> PrerequisiteCheckResult {
-    let expected_exit = match parsed.status {
-        PiAuthCheckStatus::Ready => Some(0),
-        PiAuthCheckStatus::NotReady => Some(1),
-        PiAuthCheckStatus::Invalid => Some(2),
-    };
-    let details = safe_pi_auth_summary(parsed);
-    if run.exit_code != expected_exit {
-        return result!(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "warning",
-            "Pi auth readiness returned a structured status with an unexpected exit code. Pivan kept the safe status facts but did not treat credentials as ready.",
-            Some(run.command.clone()),
-            Some(format!("{details}; exit code {:?}, expected {:?}", run.exit_code, expected_exit)),
-            Some("pi"),
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        );
-    }
-
-    match parsed.status {
-        PiAuthCheckStatus::Ready => result!(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "passed",
-            "Pi reports local provider credentials are configured and resolvable without refresh. This does not perform a provider network request.",
-            Some(run.command.clone()),
-            Some(details),
-            None,
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        ),
-        PiAuthCheckStatus::NotReady => result!(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "warning",
-            "Pi reports the selected provider/model is not locally credential-ready. Use Pi-owned setup in Terminal; Pivan did not read, display, or refresh credentials.",
-            Some(run.command.clone()),
-            Some(details),
-            Some("pi"),
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        ),
-        PiAuthCheckStatus::Invalid => result!(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "warning",
-            "Pi reports the selected provider/model auth state is invalid. Use Pi-owned setup in Terminal; Pivan did not read, display, or refresh credentials.",
-            Some(run.command.clone()),
-            Some(details),
             Some("pi"),
             Some(PI_PROVIDERS_DOCS_URL),
             true,
@@ -713,113 +182,9 @@ fn parse_pi_auth_check_result(
     })
 }
 
-fn safe_pi_auth_summary(parsed: &PiAuthCheckResult) -> String {
-    let status = match parsed.status {
-        PiAuthCheckStatus::Ready => "ready",
-        PiAuthCheckStatus::NotReady => "not_ready",
-        PiAuthCheckStatus::Invalid => "invalid",
-    };
-    let mut parts = vec![
-        format!("status: {status}"),
-        format!("provider: {}", parsed.provider),
-    ];
-    if let Some(reason) = &parsed.reason {
-        parts.push(format!("reason: {}", pi_auth_reason_text(reason)));
-    }
-    if let Some(auth_type) = &parsed.auth_type {
-        parts.push(format!("auth type: {}", pi_auth_type_text(auth_type)));
-    }
-    parts.join("; ")
-}
-
-fn pi_auth_reason_text(reason: &PiAuthReason) -> &'static str {
-    match reason {
-        PiAuthReason::ProviderNotFound => "provider_not_found",
-        PiAuthReason::CredentialsNotConfigured => "credentials_not_configured",
-        PiAuthReason::CredentialNotAvailable => "credential_not_available",
-        PiAuthReason::InvalidState => "invalid_state",
-    }
-}
-
-fn pi_auth_type_text(auth_type: &PiAuthType) -> &'static str {
-    match auth_type {
-        PiAuthType::ApiKey => "api_key",
-        PiAuthType::Oauth => "oauth",
-    }
-}
-
-fn display_exit_code(exit_code: Option<i32>) -> String {
-    exit_code
-        .map(|code| code.to_string())
-        .unwrap_or_else(|| "unknown".to_string())
-}
-
-/// Map the final rpc/models/selected-model/auth state to the readiness status,
-/// summary, and optional smoke command.
-fn pi_readiness_outcome(
-    model_count: usize,
-    selected_model: &Option<String>,
-    selected_model_found: bool,
-    auth_check: &PrerequisiteCheckResult,
-) -> (String, String, Option<String>) {
-    if model_count == 0 {
-        (
-            "no-model".to_string(),
-            "Pi RPC works, but no model catalog entries are visible yet.".to_string(),
-            None,
-        )
-    } else if selected_model.is_some() && !selected_model_found {
-        (
-            "degraded".to_string(),
-            "Pi has available models, but the configured default model was not returned; provider authentication was not checked for a guessed target."
-                .to_string(),
-            Some(non_mutating_smoke_command()),
-        )
-    } else if auth_check.status == "passed" {
-        (
-            "ready".to_string(),
-            "Pi runtime, RPC, model catalog, and local provider authentication checks are ready for Pivan AI sessions.".to_string(),
-            Some(non_mutating_smoke_command()),
-        )
-    } else {
-        (
-            "degraded".to_string(),
-            "Pi runtime and model catalog are available, but provider authentication is not confirmed. Startup can continue while Pi-owned credential setup remains operator-managed."
-                .to_string(),
-            Some(non_mutating_smoke_command()),
-        )
-    }
-}
-
 fn check_git() -> PrerequisiteCheckResult {
     let run = run_command("git", &["--version"], None, Duration::from_secs(3));
-    if run.success() {
-        result!(
-            "git",
-            "Git",
-            "required",
-            "passed",
-            "Git is available for cloning and syncing the Pivan workspace.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            None,
-            Some(INSTALL_DOCS_URL),
-            true,
-        )
-    } else {
-        result!(
-            "git",
-            "Git",
-            "required",
-            "failed",
-            "Compatible Git is required to clone and sync the workspace. Repair Install Pivan.pkg to restore the managed Homebrew-backed entrypoint.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            Some("/Library/Pivan/prerequisites/pivan_prereq_setup.sh --install"),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
-    }
+    evaluate_git(&run)
 }
 
 fn check_github_ssh() -> PrerequisiteCheckResult {
@@ -837,56 +202,7 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
     ];
     let run = run_command("ssh", &args, None, Duration::from_secs(7));
 
-    match classify_github_ssh(&run) {
-        GithubSshState::Authenticated => result!(
-            "github-ssh",
-            "GitHub SSH",
-            "warning",
-            "passed",
-            "GitHub SSH authentication is ready for SSH git clone/push operations. SSH remains Pivan's default clone transport.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            None,
-            Some(GITHUB_SSH_DOCS_URL),
-            true,
-        ),
-        GithubSshState::NotAuthorized => result!(
-            "github-ssh",
-            "GitHub SSH",
-            "warning",
-            "failed",
-            "GitHub answered over SSH, but your SSH key is not authorized yet (\"Permission denied (publickey)\"). Add your SSH public key to use the default SSH clone path, or use the HTTPS/GitHub CLI path if it is ready. Pivan never changes your SSH keys for you.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            Some("pbcopy < ~/.ssh/id_ed25519.pub  # then add it at https://github.com/settings/ssh/new"),
-            Some(GITHUB_SSH_DOCS_URL),
-            true,
-        ),
-        GithubSshState::NetworkOrTimeout => result!(
-            "github-ssh",
-            "GitHub SSH",
-            "warning",
-            "failed",
-            "Couldn't reach github.com over SSH (timed out or network error). SSH clone/push may not work until the network allows port 22, but HTTPS/GitHub CLI access can still satisfy Pivan startup readiness when available. The check is non-interactive and never prompts.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            Some("ssh -T git@github.com"),
-            Some(GITHUB_SSH_DOCS_URL),
-            true,
-        ),
-        GithubSshState::Unknown => result!(
-            "github-ssh",
-            "GitHub SSH",
-            "warning",
-            "failed",
-            "GitHub SSH access could not be verified. SSH remains the default clone path, but HTTPS/GitHub CLI access can also satisfy Pivan startup readiness when available. The check is non-interactive and fails instead of prompting. Review the command output, then retry.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            Some("ssh -T git@github.com"),
-            Some(GITHUB_SSH_DOCS_URL),
-            true,
-        ),
-    }
+    evaluate_github_ssh(&run)
 }
 
 /// Read-only classification of the macOS Git credential helper so setup can
@@ -908,40 +224,14 @@ fn check_github_keychain() -> PrerequisiteCheckResult {
     );
     let helper_text = format!("{}\n{}", general.stdout.trim(), scoped.stdout.trim());
 
-    if credential_helper_uses_keychain(&helper_text) {
-        result!(
-            "github-keychain",
-            "GitHub keychain access",
-            "warning",
-            "passed",
-            "Your Git stores github.com credentials in the macOS keychain. The first time Git accesses github.com over HTTPS, macOS may ask: \"git-credential-osxkeychain wants to use your confidential information stored in github.com\". This is expected and safe — choose \"Always Allow\" to stop repeated prompts. Pivan never reads or stores your password.",
-            Some("git config --get credential.helper".to_string()),
-            Some(summarize_credential_helper(&helper_text)),
-            None,
-            Some(GITHUB_KEYCHAIN_DOCS_URL),
-            true,
-        )
-    } else {
-        result!(
-            "github-keychain",
-            "GitHub keychain access",
-            "warning",
-            "passed",
-            "No macOS keychain credential helper is configured for Git, so Pivan setup won't trigger github.com keychain prompts. If you later see a keychain prompt, choosing \"Always Allow\" is safe.",
-            Some("git config --get credential.helper".to_string()),
-            Some(summarize_credential_helper(&helper_text)),
-            None,
-            Some(GITHUB_KEYCHAIN_DOCS_URL),
-            true,
-        )
-    }
+    evaluate_keychain(&helper_text)
 }
 
 fn check_gh_auth() -> PrerequisiteCheckResult {
     let resolution = crate::exec_env::resolve_executable("gh");
     let path_only_known = matches!(resolution, ExecResolution::KnownLocation(_));
     let Some(gh_path) = resolution.path().map(str::to_string) else {
-        return result!(
+        return check_result(
             "gh-auth",
             "GitHub CLI",
             "warning",
@@ -957,7 +247,7 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
 
     let version = run_command("gh", &["--version"], None, Duration::from_secs(3));
     if !version.success() {
-        return result!(
+        return check_result(
             "gh-auth",
             "GitHub CLI",
             "warning",
@@ -984,7 +274,7 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
     );
     auth.stderr.push_str(&format!("\n{}", version.stdout));
     if auth.success() {
-        result!(
+        check_result(
             "gh-auth",
             "GitHub CLI",
             "warning",
@@ -1006,7 +296,7 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
             true,
         )
     } else {
-        result!(
+        check_result(
             "gh-auth",
             "GitHub CLI",
             "warning",
@@ -1030,56 +320,10 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
     }
 }
 
-fn check_github_access(
-    github_ssh: &PrerequisiteCheckResult,
-    gh_auth: &PrerequisiteCheckResult,
-) -> PrerequisiteCheckResult {
-    let ssh_ready = github_ssh.status == "passed";
-    let https_ready = gh_auth.status == "passed";
-    let output_summary = format!(
-        "GitHub SSH: {}; GitHub CLI HTTPS auth: {}",
-        github_ssh.status, gh_auth.status
-    );
-
-    if ssh_ready || https_ready {
-        let transport = match (ssh_ready, https_ready) {
-            (true, true) => "SSH and HTTPS/GitHub CLI are ready.",
-            (true, false) => "SSH is ready; HTTPS/GitHub CLI auth is optional for startup.",
-            (false, true) => "HTTPS/GitHub CLI auth is ready; SSH diagnostics remain visible for the default clone path.",
-            (false, false) => unreachable!("handled by outer readiness branch"),
-        };
-        return result!(
-            "github-access",
-            "GitHub access",
-            "required",
-            "passed",
-            transport,
-            Some("ssh -T git@github.com or gh auth status --hostname github.com".to_string()),
-            Some(output_summary),
-            None,
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        );
-    }
-
-    result!(
-        "github-access",
-        "GitHub access",
-        "required",
-        "failed",
-        "Pivan needs at least one GitHub transport before startup: SSH authorization for the default clone path, or GitHub CLI authentication for HTTPS-backed Git operations. Pivan never stores GitHub credentials.",
-        Some("ssh -T git@github.com or gh auth status --hostname github.com".to_string()),
-        Some(output_summary),
-        Some("gh auth login && gh auth setup-git"),
-        Some(UNIFIED_INSTALLER_DOCS_URL),
-        true,
-    )
-}
-
 fn check_gui_pi_runtime(resource_dir: Option<&Path>) -> PrerequisiteCheckResult {
     let diagnostics = pi_runtime::diagnostics(resource_dir);
     match pi_runtime::resolve_pi_command(resource_dir) {
-        Ok(command) => result!(
+        Ok(command) => check_result(
             "pi-runtime",
             "GUI Pi runtime",
             "required",
@@ -1111,7 +355,7 @@ fn check_system_pi_cli() -> PrerequisiteCheckResult {
     let resolution = locate_pi_binary();
     let path_only_known = matches!(resolution, ExecResolution::KnownLocation(_));
     let Some(pi_path) = resolution.path().map(str::to_string) else {
-        return result!(
+        return check_result(
             "system-pi-cli",
             "System Pi CLI",
             "warning",
@@ -1127,7 +371,7 @@ fn check_system_pi_cli() -> PrerequisiteCheckResult {
 
     let run = run_command(&pi_path, &["--version"], None, PI_VERSION_TIMEOUT);
     if run.success() {
-        result!(
+        check_result(
             "system-pi-cli",
             "System Pi CLI",
             "warning",
@@ -1149,7 +393,7 @@ fn check_system_pi_cli() -> PrerequisiteCheckResult {
             true,
         )
     } else {
-        result!(
+        check_result(
             "system-pi-cli",
             "System Pi CLI",
             "warning",
@@ -1177,145 +421,17 @@ fn check_managed_python(program: &str, timeout: Duration) -> PrerequisiteCheckRe
         None,
         timeout,
     );
-    if run.success() && python_version_is_supported(&run.combined_output()) {
-        result!(
-            "python3",
-            "Pivan-managed Python",
-            "required",
-            "passed",
-            "Pivan-managed Python 3.12 is available for harness helpers and Pi RPC source-repository/worktree context. Subsequent task Bash calls recheck task-local source metadata automatically.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            None,
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
-    } else {
-        let reason = if run.success() {
-            "The managed runtime returned an unsupported or malformed version."
-        } else {
-            "The managed runtime could not complete its version check."
-        };
-        result!(
-            "python3",
-            "Pivan-managed Python",
-            "required",
-            "failed",
-            &format!("{reason} Python 3.12 is required at {program} for harness helpers and Pi RPC source-repository/worktree context. System/PATH Python is not a substitute. Repair or reinstall using Install Pivan.pkg, then choose Retry checks. An app-only rebuild or relaunch does not install this package-owned runtime. Checks never install or repair software."),
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            None,
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
-    }
-}
-
-pub(crate) fn python_version_is_supported(output: &str) -> bool {
-    let Some(version) = output.trim().strip_prefix("Python ") else {
-        return false;
-    };
-    let parts: Vec<_> = version.split('.').collect();
-    parts.len() == 3
-        && parts
-            .iter()
-            .all(|part| !part.is_empty() && part.bytes().all(|ch| ch.is_ascii_digit()))
-        && parts[0].parse::<u64>().ok() == Some(REQUIRED_PYTHON_VERSION.0)
-        && parts[1].parse::<u64>().ok() == Some(REQUIRED_PYTHON_VERSION.1)
-        && parts[2].parse::<u64>().is_ok()
+    evaluate_managed_python(program, &run)
 }
 
 fn check_node() -> PrerequisiteCheckResult {
     let run = run_command("node", &["--version"], None, Duration::from_secs(3));
-    if run.success() && node_version_satisfies_minimum(run.stdout.trim()) {
-        result!(
-            "node",
-            "Node.js",
-            "required",
-            "passed",
-            "Node.js is available as the external runtime for bundled Pi CLI GUI RPC sessions and for Pivan development workflows.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            None,
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
-    } else if run.success() {
-        result!(
-            "node",
-            "Node.js",
-            "required",
-            "failed",
-            "Bundled Pi 0.85.1 requires external Node.js 22.19.0 or newer before GUI AI sessions can start.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            Some("brew install node  # or install Node.js >=22.19.0 with nvm"),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
-    } else {
-        result!(
-            "node",
-            "Node.js",
-            "required",
-            "failed",
-            "Node.js was not available to the app. Pivan bundles Pi CLI but intentionally does not bundle Node; install Node.js 22.19.0 or newer or make node visible to Pivan before starting GUI AI sessions.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            Some("brew install node  # or install Node.js with nvm"),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
-    }
-}
-
-fn node_version_satisfies_minimum(version: &str) -> bool {
-    let version = version.trim().trim_start_matches('v');
-    let mut parts = version
-        .split('.')
-        .take(3)
-        .map(|part| part.parse::<u64>().ok());
-    let Some(Some(major)) = parts.next() else {
-        return false;
-    };
-    let Some(Some(minor)) = parts.next() else {
-        return false;
-    };
-    let Some(Some(patch)) = parts.next() else {
-        return false;
-    };
-    (major, minor, patch) >= MIN_BUNDLED_PI_NODE_VERSION
+    evaluate_node(&run)
 }
 
 fn check_npm() -> PrerequisiteCheckResult {
     let run = run_command("npm", &["--version"], None, Duration::from_secs(3));
-    if run.success() {
-        result!(
-            "npm",
-            "npm",
-            "warning",
-            "passed",
-            "npm is available for Pivan development/build workflows and optional terminal/system Pi installation guidance; GUI RPC runtime does not require npm.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            None,
-            Some(INSTALL_DOCS_URL),
-            true,
-        )
-    } else {
-        result!(
-            "npm",
-            "npm",
-            "warning",
-            "warning",
-            "npm was not available to the app. GUI RPC can still use bundled Pi with external Node; npm is only needed for development/build workflows or optional terminal/system Pi installation.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            Some("brew install node  # npm ships with Node.js"),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
-    }
+    evaluate_npm(&run)
 }
 
 fn join_bounded_paths(paths: &[String]) -> String {
@@ -1334,7 +450,7 @@ fn join_bounded_paths(paths: &[String]) -> String {
 
 fn check_workspace_template_drift(workspace_path: Option<&Path>) -> PrerequisiteCheckResult {
     let Some(workspace_path) = workspace_path else {
-        return result!(
+        return check_result(
             "workspace-template",
             "Workspace template drift",
             "warning",
@@ -1377,7 +493,7 @@ fn check_workspace_template_drift(workspace_path: Option<&Path>) -> Prerequisite
                 join_bounded_paths(&report.changed_required_files)
             ));
         }
-        return result!(
+        return check_result(
             "workspace-template",
             "Workspace template drift",
             "warning",
@@ -1396,7 +512,7 @@ fn check_workspace_template_drift(workspace_path: Option<&Path>) -> Prerequisite
         );
     }
 
-    result!(
+    check_result(
         "workspace-template",
         "Workspace template drift",
         "warning",
@@ -1415,7 +531,7 @@ fn check_workspace_template_drift(workspace_path: Option<&Path>) -> Prerequisite
 
 fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckResult {
     let Some(workspace_path) = workspace_path else {
-        return result!(
+        return check_result(
             "harness-validation",
             "Harness validation",
             "required",
@@ -1432,7 +548,7 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
     let Some(harness_path) =
         crate::app_operations::executable(workspace_path).map(|path| path.display().to_string())
     else {
-        return result!(
+        return check_result(
             "harness-validation",
             "Harness validation",
             "required",
@@ -1464,7 +580,7 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
         spawn_error: None,
     };
     if run.success() {
-        result!(
+        check_result(
             "harness-validation",
             "Harness validation",
             "required",
@@ -1477,7 +593,7 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
             true,
         )
     } else {
-        result!(
+        check_result(
             "harness-validation",
             "Harness validation",
             "required",
@@ -1686,57 +802,6 @@ fn shell_quote(value: &str) -> String {
     }
 }
 
-fn summarize_run(run: &CommandRun) -> String {
-    if run.timed_out {
-        return "command timed out before it could prompt or hang".to_string();
-    }
-    if let Some(error) = &run.spawn_error {
-        return format!("failed to start command: {error}");
-    }
-
-    let output = run.combined_output();
-    let mut summary = if output.is_empty() {
-        match run.exit_code {
-            Some(code) => format!("exit code {code}; no output"),
-            None => "no output".to_string(),
-        }
-    } else {
-        output
-    };
-    if summary.chars().count() > 600 {
-        summary = summary.chars().take(600).collect::<String>();
-        summary.push('…');
-    }
-    summary
-}
-
-fn build_setup_log(checks: &[PrerequisiteCheckResult]) -> Vec<String> {
-    checks
-        .iter()
-        .map(|check| {
-            let command = check
-                .command
-                .as_deref()
-                .map(|value| format!(" via `{value}`"))
-                .unwrap_or_default();
-            let action = check
-                .remediation_command
-                .as_deref()
-                .map(|value| format!(" Next: `{value}`"))
-                .unwrap_or_default();
-            format!("{}: {}{}{}", check.title, check.status, command, action)
-        })
-        .collect()
-}
-
-struct RpcModelsRun {
-    command: String,
-    success: bool,
-    output_summary: String,
-    model_count: usize,
-    selected_model_found: bool,
-}
-
 fn run_rpc_models_check(
     pi_command: &pi_runtime::PiCommandSpec,
     selected_model: Option<&str>,
@@ -1906,116 +971,6 @@ fn read_selected_model(settings_path: &Path) -> Option<String> {
     }
 }
 
-fn default_model_check_status(
-    selected_model: &Option<String>,
-    selected_model_found: bool,
-) -> PrerequisiteCheckResult {
-    match selected_model {
-        Some(model) if selected_model_found => result!(
-            "pi-default-model",
-            "Default model",
-            "warning",
-            "passed",
-            "The configured default provider/model is present in Pi's available model list.",
-            None,
-            Some(model.clone()),
-            None,
-            Some(PI_SETTINGS_DOCS_URL),
-            true,
-        ),
-        Some(model) => result!(
-            "pi-default-model",
-            "Default model",
-            "warning",
-            "warning",
-            "A default provider/model is configured, but it was not returned by Pi's available model check. In Terminal run `pi`, then use Pi's `/model` picker to select a model that appears in the list.",
-            None,
-            Some(model.clone()),
-            Some("pi"),
-            Some(PI_SETTINGS_DOCS_URL),
-            true,
-        ),
-        None => result!(
-            "pi-default-model",
-            "Default model",
-            "warning",
-            "pending",
-            "No explicit default provider/model was found in global Pi settings. Pi can still use CLI defaults or prompt for model selection; to configure one, run `pi` in Terminal and use Pi's `/model` picker.",
-            None,
-            Some("missing ~/.pi/agent/settings.json defaultProvider/defaultModel; manual alternative: edit ~/.pi/agent/settings.json with defaultProvider/defaultModel".to_string()),
-            Some("pi"),
-            Some(PI_SETTINGS_DOCS_URL),
-            true,
-        ),
-    }
-}
-
-fn non_mutating_smoke_command() -> String {
-    "pi --tools read,grep,find,ls --no-session -p 'Reply with READY and do not modify files.'"
-        .to_string()
-}
-
-fn github_ssh_authenticated(output: &str) -> bool {
-    output.contains("successfully authenticated")
-        || output.contains("You've successfully authenticated")
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum GithubSshState {
-    Authenticated,
-    NotAuthorized,
-    NetworkOrTimeout,
-    Unknown,
-}
-
-/// Classify a bounded `ssh -T git@github.com` result into a precise,
-/// operator-friendly state. Pure over the captured `CommandRun` so it can be
-/// unit-tested without spawning ssh.
-fn classify_github_ssh(run: &CommandRun) -> GithubSshState {
-    let output = run.combined_output();
-    if github_ssh_authenticated(&output) {
-        return GithubSshState::Authenticated;
-    }
-
-    let lower = output.to_lowercase();
-    if run.timed_out
-        || lower.contains("connection timed out")
-        || lower.contains("operation timed out")
-        || lower.contains("could not resolve hostname")
-        || lower.contains("network is unreachable")
-        || lower.contains("connection refused")
-        || lower.contains("connection closed")
-    {
-        return GithubSshState::NetworkOrTimeout;
-    }
-
-    if lower.contains("permission denied") {
-        return GithubSshState::NotAuthorized;
-    }
-
-    GithubSshState::Unknown
-}
-
-/// True when the configured Git credential helper(s) use the macOS keychain,
-/// which is what raises the `git-credential-osxkeychain` ACL prompt.
-fn credential_helper_uses_keychain(helper_text: &str) -> bool {
-    helper_text.to_lowercase().contains("osxkeychain")
-}
-
-fn summarize_credential_helper(helper_text: &str) -> String {
-    let trimmed = helper_text
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n");
-    if trimmed.is_empty() {
-        "no credential.helper configured".to_string()
-    } else {
-        format!("credential.helper: {trimmed}")
-    }
-}
-
 /// Locate the `pi` binary using the shared resolver so setup checks and the
 /// runtime Pi RPC launch agree on where Pi lives.
 fn locate_pi_binary() -> crate::exec_env::ExecResolution {
@@ -2035,6 +990,83 @@ fn expand_home_path(path: &str) -> PathBuf {
     }
     PathBuf::from(path)
 }
+
+struct NativePiReadiness {
+    resource_dir: Option<PathBuf>,
+}
+impl pivan_application::readiness::PiReadinessProbes for NativePiReadiness {
+    type Runtime = pi_runtime::PiCommandSpec;
+    fn diagnostics(&self) -> pivan_domain::readiness::PiRuntimeDiagnostics {
+        pi_runtime::diagnostics(self.resource_dir.as_deref())
+    }
+    fn agent_settings(&self) -> (String, Option<String>) {
+        let agent_dir = pi_agent_dir_path();
+        let selected = read_selected_model(&agent_dir.join("settings.json"));
+        (agent_dir.display().to_string(), selected)
+    }
+    fn resolve(
+        &self,
+    ) -> Result<(Self::Runtime, pivan_domain::readiness::PiRuntimeIdentity), String> {
+        let command = pi_runtime::resolve_pi_command(self.resource_dir.as_deref())?;
+        let identity = pivan_domain::readiness::PiRuntimeIdentity {
+            source: command.source.clone(),
+            pi_path: command.pi_path.clone(),
+        };
+        Ok((command, identity))
+    }
+    fn version(&self, runtime: &Self::Runtime) -> CommandRun {
+        run_pi_command(runtime, &["--version"], None, PI_VERSION_TIMEOUT)
+    }
+    fn models(&self, runtime: &Self::Runtime, selected: Option<&str>) -> RpcModelsRun {
+        run_rpc_models_check(runtime, selected)
+    }
+    fn auth(&self, runtime: &Self::Runtime, target: PiAuthTarget) -> PrerequisiteCheckResult {
+        pi_auth_check_status(runtime, target)
+    }
+}
+
+struct NativePrerequisites<'a> {
+    resource_dir: Option<&'a Path>,
+    workspace_path: Option<&'a Path>,
+}
+impl pivan_application::readiness::PrerequisiteProbes for NativePrerequisites<'_> {
+    fn github_ssh(&self) -> PrerequisiteCheckResult {
+        check_github_ssh()
+    }
+    fn gh_auth(&self) -> PrerequisiteCheckResult {
+        check_gh_auth()
+    }
+    fn git(&self) -> PrerequisiteCheckResult {
+        check_git()
+    }
+    fn github_keychain(&self) -> PrerequisiteCheckResult {
+        check_github_keychain()
+    }
+    fn gui_pi_runtime(&self) -> PrerequisiteCheckResult {
+        check_gui_pi_runtime(self.resource_dir)
+    }
+    fn system_pi_cli(&self) -> PrerequisiteCheckResult {
+        check_system_pi_cli()
+    }
+    fn python3(&self) -> PrerequisiteCheckResult {
+        check_python3()
+    }
+    fn node(&self) -> PrerequisiteCheckResult {
+        check_node()
+    }
+    fn npm(&self) -> PrerequisiteCheckResult {
+        check_npm()
+    }
+    fn workspace_template_drift(&self) -> PrerequisiteCheckResult {
+        check_workspace_template_drift(self.workspace_path)
+    }
+    fn harness_validation(&self) -> PrerequisiteCheckResult {
+        check_harness_validation(self.workspace_path)
+    }
+}
+
+#[cfg(test)]
+mod readiness_tests;
 
 #[cfg(test)]
 mod tests {
@@ -2164,7 +1196,7 @@ mod tests {
     }
 
     fn prerequisite_for_transport(id: &str, title: &str, status: &str) -> PrerequisiteCheckResult {
-        result!(
+        check_result(
             id,
             title,
             "warning",
@@ -2454,7 +1486,7 @@ mod tests {
 
     #[test]
     fn test_pi_readiness_outcome_requires_auth_ready_for_ready_status() {
-        let auth_pending = result!(
+        let auth_pending = check_result(
             "pi-auth",
             "Provider authentication",
             "warning",

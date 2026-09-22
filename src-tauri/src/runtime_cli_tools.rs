@@ -146,7 +146,7 @@ pub(crate) fn collect(resource_dir: Option<&Path>) -> Vec<RuntimeToolDiagnostic>
                 "Pivan-managed",
                 probe_version(
                     Some(crate::harness_runtime::INSTALLED_HARNESS_PYTHON.into()),
-                    crate::prerequisite_ops::python_version_is_supported,
+                    pivan_domain::readiness::python_version_is_supported,
                 ),
             )
         });
@@ -228,7 +228,7 @@ mod tests {
             std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
             let result = probe_version(
                 Some(python.to_string_lossy().into()),
-                crate::prerequisite_ops::python_version_is_supported,
+                pivan_domain::readiness::python_version_is_supported,
             );
             assert_eq!(result.status, status);
             assert_eq!(result.path.as_deref(), python.to_str());
@@ -237,7 +237,7 @@ mod tests {
         assert_eq!(
             probe_version(
                 Some(python.to_string_lossy().into()),
-                crate::prerequisite_ops::python_version_is_supported
+                pivan_domain::readiness::python_version_is_supported
             )
             .status,
             "unavailable"
