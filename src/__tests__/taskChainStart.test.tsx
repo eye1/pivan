@@ -2,11 +2,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTaskDialog";
 import { approveTaskChain, taskChainSnapshot } from "../services/taskStart";
-import { configureTaskSuccessor } from "../services/taskSuccessor";
+import { revokeTaskSuccessor } from "../services/taskSuccessor";
 import { renderWithProviders } from "./test-utils";
 import { makeTaskSummary, makeKanbanMetadata } from "./factories";
 vi.mock("../services/taskStart", () => ({ approveTaskChain: vi.fn(), taskChainSnapshot: vi.fn() }));
-vi.mock("../services/taskSuccessor", () => ({ configureTaskSuccessor: vi.fn() }));
+vi.mock("../services/taskSuccessor", () => ({ revokeTaskSuccessor: vi.fn() }));
 const chain = [
   {
     taskPath: "/ws/epics/E0005-test/T0001-first",
@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(taskChainSnapshot).mockResolvedValue(chain);
   vi.mocked(approveTaskChain).mockResolvedValue({ status: "authorized" });
-  vi.mocked(configureTaskSuccessor).mockResolvedValue({ status: "revoked" });
+  vi.mocked(revokeTaskSuccessor).mockResolvedValue({ status: "revoked" });
 });
 function render() {
   const onStart = vi.fn();
@@ -43,7 +43,7 @@ it("shows the complete snapshot and approves it once before ordinary Start", asy
   fireEvent.click(screen.getByRole("button", { name: "Start task" }));
   await waitFor(() => expect(start).toHaveBeenCalledOnce());
   expect(approveTaskChain).toHaveBeenCalledExactlyOnceWith(chain);
-  expect(configureTaskSuccessor).not.toHaveBeenCalled();
+  expect(revokeTaskSuccessor).not.toHaveBeenCalled();
 });
 it("task-only revokes pending continuation without approving descendants", async () => {
   const start = render();
@@ -51,7 +51,17 @@ it("task-only revokes pending continuation without approving descendants", async
   fireEvent.click(screen.getByRole("radio", { name: /Start this task only/ }));
   fireEvent.click(screen.getByRole("button", { name: "Start task" }));
   await waitFor(() => expect(start).toHaveBeenCalledOnce());
-  expect(configureTaskSuccessor).toHaveBeenCalledExactlyOnceWith(chain[0].taskPath, null);
+  expect(revokeTaskSuccessor).toHaveBeenCalledExactlyOnceWith(chain[0].taskPath);
+  expect(approveTaskChain).not.toHaveBeenCalled();
+});
+it("failed task-only revocation cannot start", async () => {
+  vi.mocked(revokeTaskSuccessor).mockRejectedValue(new Error("Revocation unavailable"));
+  const start = render();
+  await screen.findByText("T0002-next");
+  fireEvent.click(screen.getByRole("radio", { name: /Start this task only/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Start task" }));
+  await screen.findByText(/Revocation unavailable/);
+  expect(start).not.toHaveBeenCalled();
   expect(approveTaskChain).not.toHaveBeenCalled();
 });
 it("a stale chain cannot start through an old approval snapshot", async () => {

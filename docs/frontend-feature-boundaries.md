@@ -11,7 +11,7 @@ assets and ambient types) has one owner and a migration ticket. Tests and
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,
   ordered reasons and active/operator-gate run classification.
 - `src/features/kanban/index.ts`: outer TaskSummary projection for the existing board,
-  detail, Start thunk and successor visibility callers. Only this adapter knows the
+  detail and Start thunk callers. Only this adapter knows the
   mixed legacy task DTO; domain must never import it.
 - `src/shared/taskCreation.ts`: pure creation-state contract used by Kanban and guided
   creation. Missing/legacy state remains finalized unless exactly `creating`.
