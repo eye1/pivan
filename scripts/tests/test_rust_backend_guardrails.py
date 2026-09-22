@@ -85,6 +85,15 @@ class CoreBoundaryTests(unittest.TestCase):
             source.write_text(text)
             self.assertTrue(guard.check_source_watch_boundaries([source]), text)
 
+    def test_git_inspection_policy_and_read_only_authority_are_ratchets(self):
+        native = self.root / "git_ops" / "inspection.rs"
+        native.parent.mkdir()
+        native.write_text("use pivan_application::git_inspection;\n")
+        self.assertEqual(guard.check_git_inspection_boundaries([native]), [])
+        for text in ("fn git_text_content(bytes: Vec<u8>) {}", "fn run() { sync_workspace_on_pi_start(); }"):
+            native.write_text(text)
+            self.assertTrue(guard.check_git_inspection_boundaries([native]), text)
+
     def test_pure_cell_values_do_not_enable_native_effects(self):
         source = self.core / "pivan-application/src/lib.rs"
         source.write_text("use std::cell::RefCell;\n")

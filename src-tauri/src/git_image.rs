@@ -1,42 +1,23 @@
 //! Read-only raster transport for Git comparisons. Never serves arbitrary file URLs.
 use std::fs::{self, File};
 use std::io::{Cursor, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::process::Command;
 use std::process::Stdio;
 
 use base64::Engine;
 use image::{ImageFormat, ImageReader};
-use serde::Serialize;
+use pivan_application::git_inspection::{self, GitImageRead, GitPaths, ImageBytes};
+use pivan_domain::git_inspection::fallback;
+pub(crate) use pivan_domain::git_inspection::GitImagePreview;
 
-use crate::git_ops::{ensure_git_diff_path_allow_missing_from_roots, resolve_git_root};
+use crate::git_ops::inspection::NativeDiff;
 use crate::workspace_ops::{current_workspace_root, pivan_worktrees_root};
 
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_DIMENSION: u32 = 8192;
 const MAX_PIXELS: u64 = 16_000_000;
-
-#[derive(Debug, Serialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
-pub(crate) enum GitImagePreview {
-    Image {
-        source: &'static str,
-        mime: &'static str,
-        data: String,
-    },
-    Fallback {
-        reason: &'static str,
-        message: String,
-    },
-}
-
-fn fallback(reason: &'static str, message: impl Into<String>) -> GitImagePreview {
-    GitImagePreview::Fallback {
-        reason,
-        message: message.into(),
-    }
-}
 
 pub(crate) fn read_git_image(path: String) -> Result<GitImagePreview, String> {
     let workspace = current_workspace_root()?;
@@ -48,98 +29,124 @@ fn read_from_roots(
     worktrees: Option<&Path>,
     path: &str,
 ) -> Result<GitImagePreview, String> {
-    let file = ensure_git_diff_path_allow_missing_from_roots(workspace, worktrees, path)?;
-    let repo = resolve_git_root(&file)?.ok_or("No Git repository found for image preview")?;
-    // A dangling symlink is present, not a deleted file. Do not substitute HEAD.
-    let (bytes, source) = match fs::symlink_metadata(&file) {
-        Ok(metadata) => {
-            if !metadata.is_file() {
-                return Ok(fallback(
-                    "unreadable",
-                    "Image source is not a regular file.",
-                ));
-            }
-            if metadata.len() > MAX_BYTES {
-                return Ok(fallback(
-                    "too-large",
-                    "Image exceeds the 8 MiB preview limit.",
-                ));
-            }
-            let bytes = match File::open(&file).and_then(|file| bounded_read(file, MAX_BYTES)) {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    return Ok(fallback(
+    git_inspection::read_image(
+        &NativeImage(NativeDiff {
+            workspace,
+            worktrees,
+        }),
+        path,
+    )
+}
+
+struct NativeImage<'a>(NativeDiff<'a>);
+
+impl GitPaths for NativeImage<'_> {
+    fn admit(&self, requested: &str) -> Result<PathBuf, String> {
+        self.0.admit(requested)
+    }
+    fn root(&self, path: &Path) -> Result<Option<PathBuf>, String> {
+        self.0.root(path)
+    }
+}
+
+impl GitImageRead for NativeImage<'_> {
+    fn working_image(&self, file: &Path) -> Result<Option<ImageBytes>, String> {
+        // A dangling symlink is present, not a deleted file. Do not substitute HEAD.
+        let result = match fs::symlink_metadata(file) {
+            Ok(metadata) => {
+                if !metadata.is_file() {
+                    return Ok(Some(ImageBytes::Fallback(fallback(
                         "unreadable",
-                        format!("Cannot read working-tree image: {error}"),
-                    ))
+                        "Image source is not a regular file.",
+                    ))));
                 }
-            };
-            (bytes, "working-tree")
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let relative = file
-                .strip_prefix(&repo)
-                .map_err(|error| error.to_string())?;
-            let spec = format!("HEAD:{}", relative.to_string_lossy());
-            // Resolve immutable blob identity and size before reading stdout. Never accumulate an unbounded git show.
-            let object = crate::managed_git_tools::command("git")
-                .arg("-C")
-                .arg(&repo)
-                .args(["rev-parse", "--verify", &spec])
-                .output()
-                .map_err(|error| error.to_string())?;
-            if !object.status.success() {
-                return Ok(fallback(
-                    "missing",
-                    "Image is missing from the working tree and HEAD.",
-                ));
+                if metadata.len() > MAX_BYTES {
+                    return Ok(Some(ImageBytes::Fallback(fallback(
+                        "too-large",
+                        "Image exceeds the 8 MiB preview limit.",
+                    ))));
+                }
+                let bytes = match File::open(file).and_then(|file| bounded_read(file, MAX_BYTES)) {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        return Ok(Some(ImageBytes::Fallback(fallback(
+                            "unreadable",
+                            format!("Cannot read working-tree image: {error}"),
+                        ))))
+                    }
+                };
+                ImageBytes::Bytes(bytes)
             }
-            let oid = String::from_utf8_lossy(&object.stdout).trim().to_string();
-            let size = crate::managed_git_tools::command("git")
-                .arg("-C")
-                .arg(&repo)
-                .args(["cat-file", "-s", &oid])
-                .output()
-                .map_err(|error| error.to_string())?;
-            let size = String::from_utf8_lossy(&size.stdout)
-                .trim()
-                .parse::<u64>()
-                .map_err(|_| "Cannot determine HEAD image size")?;
-            if size > MAX_BYTES {
-                return Ok(fallback(
-                    "too-large",
-                    "HEAD image exceeds the 8 MiB preview limit.",
-                ));
-            }
-            let mut child = crate::managed_git_tools::command("git")
-                .arg("-C")
-                .arg(&repo)
-                .args(["cat-file", "blob", &oid])
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()
-                .map_err(|error| error.to_string())?;
-            let bytes = bounded_read(child.stdout.take().ok_or("Missing Git stdout")?, MAX_BYTES);
-            if bytes
-                .as_ref()
-                .map_or(true, |bytes| bytes.len() as u64 > MAX_BYTES)
-            {
-                let _ = child.kill();
-            }
-            let status = child.wait().map_err(|error| error.to_string())?;
-            if !status.success() {
-                return Ok(fallback("unreadable", "Cannot read HEAD image blob."));
-            }
-            (bytes.map_err(|error| error.to_string())?, "head")
-        }
-        Err(error) => {
-            return Ok(fallback(
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => ImageBytes::Fallback(fallback(
                 "unreadable",
                 format!("Cannot inspect working-tree image: {error}"),
-            ))
+            )),
+        };
+        Ok(Some(result))
+    }
+
+    fn head_image(&self, file: &Path, repo: &Path) -> Result<ImageBytes, String> {
+        let relative = file.strip_prefix(repo).map_err(|error| error.to_string())?;
+        let spec = format!("HEAD:{}", relative.to_string_lossy());
+        // Resolve immutable blob identity and size before reading stdout. Never accumulate an unbounded git show.
+        let object = crate::managed_git_tools::command("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["rev-parse", "--verify", &spec])
+            .output()
+            .map_err(|error| error.to_string())?;
+        if !object.status.success() {
+            return Ok(ImageBytes::Fallback(fallback(
+                "missing",
+                "Image is missing from the working tree and HEAD.",
+            )));
         }
-    };
-    Ok(validate_image(&bytes, source))
+        let oid = String::from_utf8_lossy(&object.stdout).trim().to_string();
+        let size = crate::managed_git_tools::command("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["cat-file", "-s", &oid])
+            .output()
+            .map_err(|error| error.to_string())?;
+        let size = String::from_utf8_lossy(&size.stdout)
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| "Cannot determine HEAD image size")?;
+        if size > MAX_BYTES {
+            return Ok(ImageBytes::Fallback(fallback(
+                "too-large",
+                "HEAD image exceeds the 8 MiB preview limit.",
+            )));
+        }
+        let mut child = crate::managed_git_tools::command("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["cat-file", "blob", &oid])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| error.to_string())?;
+        let bytes = bounded_read(child.stdout.take().ok_or("Missing Git stdout")?, MAX_BYTES);
+        if bytes
+            .as_ref()
+            .map_or(true, |bytes| bytes.len() as u64 > MAX_BYTES)
+        {
+            let _ = child.kill();
+        }
+        let status = child.wait().map_err(|error| error.to_string())?;
+        if !status.success() {
+            return Ok(ImageBytes::Fallback(fallback(
+                "unreadable",
+                "Cannot read HEAD image blob.",
+            )));
+        }
+        Ok(ImageBytes::Bytes(bytes.map_err(|error| error.to_string())?))
+    }
+
+    fn render(&self, bytes: &[u8], source: &'static str) -> GitImagePreview {
+        validate_image(bytes, source)
+    }
 }
 
 fn bounded_read(reader: impl Read, limit: u64) -> std::io::Result<Vec<u8>> {
@@ -294,7 +301,12 @@ mod tests {
                 }
             ));
             fs::remove_file(&path).unwrap();
+            let head = fs::read(root.path().join(".git/HEAD")).unwrap();
+            let index = fs::read(root.path().join(".git/index")).unwrap();
             assert_image(load(), &bytes, format, "head");
+            assert_eq!(fs::read(root.path().join(".git/HEAD")).unwrap(), head);
+            assert_eq!(fs::read(root.path().join(".git/index")).unwrap(), index);
+            assert!(!path.exists());
         }
     }
 
