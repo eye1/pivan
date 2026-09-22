@@ -1,0 +1,560 @@
+import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "./piActivity";
+import { isReadEquivalentTool } from "./pi";
+import { toolKeyFromCompact } from "./piToolIdentity";
+
+type AiSessionMessageKind = "assistant" | "thinking";
+
+interface AiSessionMessage {
+  id: string;
+  kind: AiSessionMessageKind;
+  label: string;
+  body: string;
+  preview: string;
+  ts: number;
+  isCompacted: boolean;
+}
+
+interface FailedToolCallSummary {
+  id: string;
+  toolId: string;
+  name: string;
+  summary: string;
+  result: string;
+  ts: number;
+  input?: unknown;
+  filePath?: string | null;
+}
+
+interface ContextLoadSizeSummary {
+  availableReads: number;
+  unavailableReads: number;
+  lines: number;
+  chars: number;
+  bytes: number;
+  label: string;
+}
+
+interface ContextLoadSummary {
+  kind: "skill" | "command" | "pivan file";
+  name: string;
+  path: string;
+  readCount: number;
+  lastReadTs: number;
+  size: ContextLoadSizeSummary;
+}
+
+interface MarkdownReadSummary {
+  name: string;
+  path: string;
+  readCount: number;
+  lastReadTs: number;
+  size: ContextLoadSizeSummary;
+}
+
+export interface AiSessionContext {
+  messages: AiSessionMessage[];
+  latestAssistantMessage: AiSessionMessage | null;
+  failedToolCalls: FailedToolCallSummary[];
+  contextLoads: ContextLoadSummary[];
+  contextLoadTotalSize: ContextLoadSizeSummary;
+  markdownReads: MarkdownReadSummary[];
+  markdownReadTotalSize: ContextLoadSizeSummary;
+}
+
+interface ToolUseSnapshot {
+  id: string;
+  name: string;
+  input: unknown;
+  path: string | null;
+  ts: number;
+}
+
+function previewText(value: string, maxChars = 420): string {
+  const normalized = value.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxChars) return normalized;
+  return `${normalized.slice(0, maxChars).trimEnd()}…`;
+}
+
+function toolInputPath(input: unknown): string | null {
+  const raw = input as Record<string, unknown> | null | undefined;
+  const path = raw?.file_path ?? raw?.path;
+  return typeof path === "string" && path.trim() ? path : null;
+}
+
+export function recoverStreamingToolInput(partialArgs: string): unknown {
+  const trimmed = partialArgs.trim();
+  if (!trimmed) return undefined;
+  try {
+    return JSON.parse(trimmed) as unknown;
+  } catch {
+    return { partialArgs: previewText(trimmed, 2_000) };
+  }
+}
+
+function toolInputSummary(input: unknown): string {
+  if (typeof input === "string" && input.trim()) return previewText(input, 160);
+  const raw = input as Record<string, unknown> | null | undefined;
+  const path = toolInputPath(input);
+  if (path) return path;
+  const command = raw?.command;
+  if (typeof command === "string" && command.trim()) return command;
+  const partialArgs = raw?.partialArgs;
+  if (typeof partialArgs === "string" && partialArgs.trim()) return previewText(partialArgs, 160);
+  if (input === undefined) return "input unavailable";
+  try {
+    const json = JSON.stringify(input ?? {});
+    return previewText(json, 160);
+  } catch {
+    return "tool input";
+  }
+}
+
+function compactToolName(entry: Extract<PiRpcActivityEntry, { type: "compact" }>): string {
+  if (entry.toolName) return entry.toolName;
+  if (entry.title.startsWith("Tool: ")) return entry.title.slice("Tool: ".length);
+  if (entry.title.startsWith("Result: ")) return entry.title.slice("Result: ".length);
+  return entry.title;
+}
+
+const PIVAN_TASK_CONTEXT_FILES = new Set([
+  "checklist.md",
+  "trace.md",
+  "friction.md",
+  "plan.md",
+  "tech-spec.md",
+  "kanban.json",
+]);
+const PIVAN_EPIC_CONTEXT_FILES = new Set(["epic.md", "index.md"]);
+
+function isPivanEpicFolderName(part: string | undefined): boolean {
+  return Boolean(part && /^e\d{4}-.+/i.test(part));
+}
+
+function isPivanTaskFolderName(part: string | undefined): boolean {
+  return Boolean(part && /^t\d{3,}-.+/i.test(part));
+}
+
+function pivanContextLoadFromParts(
+  path: string,
+  parts: string[],
+  lowerParts: string[],
+  lastPart: string,
+  lastPartLower: string,
+): Pick<ContextLoadSummary, "kind" | "name" | "path"> | null {
+  const epicsIndex = lowerParts.lastIndexOf("epics");
+  if (epicsIndex === -1) return null;
+
+  const epicPart = parts[epicsIndex + 1];
+  if (!isPivanEpicFolderName(epicPart)) return null;
+
+  const isEpicFile = parts.length === epicsIndex + 3 && PIVAN_EPIC_CONTEXT_FILES.has(lastPartLower);
+  if (isEpicFile) return { kind: "pivan file", name: lastPart, path };
+
+  const taskPart = parts[epicsIndex + 2];
+  const isTaskFile =
+    parts.length === epicsIndex + 4 &&
+    isPivanTaskFolderName(taskPart) &&
+    PIVAN_TASK_CONTEXT_FILES.has(lastPartLower);
+  if (isTaskFile) return { kind: "pivan file", name: lastPart, path };
+
+  return null;
+}
+
+function contextLoadFromPath(
+  path: string | null | undefined,
+): Pick<ContextLoadSummary, "kind" | "name" | "path"> | null {
+  if (!path) return null;
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  const lowerParts = parts.map((part) => part.toLowerCase());
+  const lastPart = parts[parts.length - 1] ?? "";
+  const lastPartLower = lastPart.toLowerCase();
+
+  if (lastPartLower === "agents.md") {
+    return { kind: "skill", name: "AGENTS.md", path };
+  }
+
+  const pivanLoad = pivanContextLoadFromParts(path, parts, lowerParts, lastPart, lastPartLower);
+  if (pivanLoad) return pivanLoad;
+
+  const configRootIndex = Math.max(
+    lowerParts.lastIndexOf(".agents"),
+    lowerParts.lastIndexOf(".claude"),
+    lowerParts.lastIndexOf(".pi"),
+  );
+
+  const skillIndex = lowerParts.lastIndexOf("skills");
+  const isSkillDoc =
+    configRootIndex !== -1 && skillIndex > configRootIndex && /\.md$/i.test(lastPart);
+  if (isSkillDoc) {
+    const skillName = parts[skillIndex + 1];
+    if (skillName && skillName.toLowerCase() !== "skill.md") {
+      const name = lastPartLower === "skill.md" ? skillName : parts.slice(skillIndex + 1).join("/");
+      return { kind: "skill", name, path };
+    }
+  }
+
+  const commandsIndex = lowerParts.lastIndexOf("commands");
+  const isCommandDoc =
+    configRootIndex !== -1 && commandsIndex > configRootIndex && /\.md$/i.test(lastPart);
+  if (isCommandDoc) {
+    const fileName = lastPart || "command";
+    const name = fileName.replace(/\.md$/i, "");
+    if (name) return { kind: "command", name, path };
+  }
+
+  return null;
+}
+
+export function isContextLoadPath(path: string | null | undefined): boolean {
+  return contextLoadFromPath(path) !== null;
+}
+
+function fileNameFromPath(path: string): string {
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  return parts[parts.length - 1] ?? path;
+}
+
+function markdownReadFromPath(
+  path: string | null | undefined,
+): Pick<MarkdownReadSummary, "name" | "path"> | null {
+  if (!path || !/\.md$/i.test(path) || contextLoadFromPath(path)) return null;
+  return { name: fileNameFromPath(path), path };
+}
+
+function readDedupKey(toolUseId: string | null | undefined, path: string): string {
+  return toolUseId ? `tool:${toolUseId}` : `path:${path}`;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kib = bytes / 1024;
+  if (kib < 1024) return `${kib.toFixed(kib >= 10 ? 0 : 1)} KB`;
+  const mib = kib / 1024;
+  return `${mib.toFixed(mib >= 10 ? 0 : 1)} MB`;
+}
+
+function formatSizeSummary(summary: Omit<ContextLoadSizeSummary, "label">): string {
+  if (summary.availableReads === 0) return "size unavailable";
+  const unavailableSuffix =
+    summary.unavailableReads > 0 ? ` · ${summary.unavailableReads} size unavailable` : "";
+  return `${formatBytes(summary.bytes)}${unavailableSuffix}`;
+}
+
+function combineSizeSummaries(summaries: ContextLoadSizeSummary[]): ContextLoadSizeSummary {
+  const combined = emptySizeSummary();
+  for (const summary of summaries) {
+    combined.availableReads += summary.availableReads;
+    combined.unavailableReads += summary.unavailableReads;
+    combined.lines += summary.lines;
+    combined.chars += summary.chars;
+    combined.bytes += summary.bytes;
+  }
+  combined.label = formatSizeSummary(combined);
+  return combined;
+}
+
+function emptySizeSummary(): ContextLoadSizeSummary {
+  return {
+    availableReads: 0,
+    unavailableReads: 0,
+    lines: 0,
+    chars: 0,
+    bytes: 0,
+    label: "size unavailable",
+  };
+}
+
+function measureReadSizeFromContent(content: string): ReadResultSizeMetadata | null {
+  if (!content) return null;
+  const lines = content.split("\n").length;
+  const chars = content.length;
+  const bytes = new TextEncoder().encode(content).length;
+  return {
+    lines,
+    chars,
+    bytes,
+    label: `${lines} ${lines === 1 ? "line" : "lines"} · ${chars} ${chars === 1 ? "char" : "chars"}`,
+  };
+}
+
+function parseReadSizeMeta(meta: string | undefined): ReadResultSizeMetadata | null {
+  if (!meta) return null;
+  const match = meta.match(/^(\d+) lines? · (\d+) chars?(?: · ([\d.]+) (B|KB|MB))?$/);
+  if (!match) return null;
+  const lines = Number(match[1]);
+  const chars = Number(match[2]);
+  if (!Number.isFinite(lines) || !Number.isFinite(chars)) return null;
+  return {
+    lines,
+    chars,
+    bytes: chars,
+    label: `${lines} ${lines === 1 ? "line" : "lines"} · ${chars} ${chars === 1 ? "char" : "chars"}`,
+  };
+}
+
+function addReadSize(size: ContextLoadSizeSummary, readSize?: ReadResultSizeMetadata | null): void {
+  if (readSize) {
+    size.availableReads += 1;
+    size.lines += readSize.lines;
+    size.chars += readSize.chars;
+    size.bytes += readSize.bytes;
+  } else {
+    size.unavailableReads += 1;
+  }
+  size.label = formatSizeSummary(size);
+}
+
+function contextLoadSummaryKey(load: Pick<ContextLoadSummary, "kind" | "name" | "path">): string {
+  return load.kind === "pivan file" ? `${load.kind}:${load.path}` : `${load.kind}:${load.name}`;
+}
+
+function addContextLoad(
+  loads: Map<string, ContextLoadSummary>,
+  countedReads: Set<string>,
+  path: string | null | undefined,
+  ts: number,
+  toolUseId?: string | null,
+  readSize?: ReadResultSizeMetadata | null,
+): void {
+  const load = contextLoadFromPath(path);
+  if (!load) return;
+  const dedupKey = readDedupKey(toolUseId, load.path);
+  if (countedReads.has(dedupKey)) return;
+  countedReads.add(dedupKey);
+
+  const summaryKey = contextLoadSummaryKey(load);
+  const previous = loads.get(summaryKey);
+  const size = { ...(previous?.size ?? emptySizeSummary()) };
+  addReadSize(size, readSize);
+
+  loads.set(summaryKey, {
+    ...load,
+    readCount: (previous?.readCount ?? 0) + 1,
+    lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
+    size,
+  });
+}
+
+function addMarkdownRead(
+  reads: Map<string, MarkdownReadSummary>,
+  countedReads: Set<string>,
+  path: string | null | undefined,
+  ts: number,
+  toolUseId?: string | null,
+  readSize?: ReadResultSizeMetadata | null,
+): void {
+  const read = markdownReadFromPath(path);
+  if (!read) return;
+  const dedupKey = readDedupKey(toolUseId, read.path);
+  if (countedReads.has(dedupKey)) return;
+  countedReads.add(dedupKey);
+
+  const previous = reads.get(read.path);
+  const size = { ...(previous?.size ?? emptySizeSummary()) };
+  addReadSize(size, readSize);
+
+  reads.set(read.path, {
+    ...read,
+    readCount: (previous?.readCount ?? 0) + 1,
+    lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
+    size,
+  });
+}
+
+function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiSessionMessage | null {
+  if (entry.type === "text") {
+    return {
+      id: `assistant:${entry.ts}:${index}`,
+      kind: "assistant",
+      label: "Assistant",
+      body: entry.delta,
+      preview: previewText(entry.delta),
+      ts: entry.ts,
+      isCompacted: false,
+    };
+  }
+  if (entry.type === "thinking") {
+    return {
+      id: `thinking:${entry.ts}:${index}`,
+      kind: "thinking",
+      label: entry.complete ? "Thinking" : "Thinking · live",
+      body: entry.delta,
+      preview: previewText(entry.delta),
+      ts: entry.ts,
+      isCompacted: false,
+    };
+  }
+  if (
+    entry.type === "compact" &&
+    (entry.originalType === "text" || entry.originalType === "thinking")
+  ) {
+    const kind: AiSessionMessageKind = entry.originalType === "text" ? "assistant" : "thinking";
+    const body = entry.detail ?? entry.title;
+    return {
+      id: `${kind}:compact:${entry.id}:${index}`,
+      kind,
+      label: kind === "assistant" ? "Assistant" : "Thinking",
+      body,
+      preview: previewText(body),
+      ts: entry.ts,
+      isCompacted: true,
+    };
+  }
+  return null;
+}
+
+export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSessionContext {
+  const messages: AiSessionMessage[] = [];
+  const failedToolCalls: FailedToolCallSummary[] = [];
+  const toolUses = new Map<string, ToolUseSnapshot>();
+  const streamingToolInputs = new Map<string, ToolUseSnapshot>();
+  const readToolUses: ToolUseSnapshot[] = [];
+  const readResultsSeen = new Set<string>();
+  const contextLoads = new Map<string, ContextLoadSummary>();
+  const countedContextReads = new Set<string>();
+  const markdownReads = new Map<string, MarkdownReadSummary>();
+  const countedMarkdownReads = new Set<string>();
+
+  activityLog.forEach((entry, index) => {
+    const message = messageFromEntry(entry, index);
+    if (message) messages.push(message);
+
+    if (entry.type === "tool-use") {
+      const path = toolInputPath(entry.input);
+      toolUses.set(entry.id, {
+        id: entry.id,
+        name: entry.name,
+        input: entry.input,
+        path,
+        ts: entry.ts,
+      });
+      if (isReadEquivalentTool(entry.name)) readToolUses.push(toolUses.get(entry.id)!);
+      return;
+    }
+
+    if (entry.type === "tool-call-streaming") {
+      const input = recoverStreamingToolInput(entry.partialArgs);
+      streamingToolInputs.set(entry.id, {
+        id: entry.id,
+        name: entry.name,
+        input,
+        path: toolInputPath(input),
+        ts: entry.startedAt ?? entry.ts,
+      });
+      return;
+    }
+
+    if (entry.type === "tool-result") {
+      const toolUse = toolUses.get(entry.toolUseId);
+      const streamingToolInput = streamingToolInputs.get(entry.toolUseId);
+      const input = toolUse?.input ?? streamingToolInput?.input;
+      const name = entry.toolName ?? toolUse?.name ?? streamingToolInput?.name ?? "tool";
+      const path = entry.filePath ?? toolUse?.path ?? streamingToolInput?.path ?? null;
+      if (isReadEquivalentTool(name)) {
+        readResultsSeen.add(entry.toolUseId);
+        if (!entry.isError) {
+          const readSize =
+            entry.readSize ??
+            parseReadSizeMeta(entry.resultMeta) ??
+            measureReadSizeFromContent(entry.content);
+          addContextLoad(
+            contextLoads,
+            countedContextReads,
+            path,
+            entry.ts,
+            entry.toolUseId,
+            readSize,
+          );
+          addMarkdownRead(
+            markdownReads,
+            countedMarkdownReads,
+            path,
+            entry.ts,
+            entry.toolUseId,
+            readSize,
+          );
+        }
+      }
+      if (entry.isError) {
+        failedToolCalls.push({
+          id: entry.toolUseId,
+          toolId: entry.toolUseId,
+          name,
+          summary: path ?? toolInputSummary(input),
+          result: previewText(entry.resultMeta ?? entry.content ?? "error", 240),
+          ts: entry.ts,
+          input,
+          filePath: path,
+        });
+      }
+      return;
+    }
+
+    if (entry.type === "compact" && entry.originalType === "tool-result") {
+      const name = compactToolName(entry);
+      if (isReadEquivalentTool(name) && !entry.isError) {
+        const readSize = entry.readSize ?? parseReadSizeMeta(entry.resultMeta ?? entry.meta);
+        addContextLoad(
+          contextLoads,
+          countedContextReads,
+          entry.filePath,
+          entry.ts,
+          entry.toolUseId ?? entry.id,
+          readSize,
+        );
+        addMarkdownRead(
+          markdownReads,
+          countedMarkdownReads,
+          entry.filePath,
+          entry.ts,
+          entry.toolUseId ?? entry.id,
+          readSize,
+        );
+      }
+      if (entry.isError) {
+        const streamingToolInput = entry.toolUseId
+          ? streamingToolInputs.get(entry.toolUseId)
+          : undefined;
+        const input = streamingToolInput?.input;
+        failedToolCalls.push({
+          id: entry.toolUseId ?? entry.id,
+          toolId: toolKeyFromCompact(entry),
+          name,
+          summary:
+            entry.filePath ??
+            (input !== undefined ? toolInputSummary(input) : (entry.detail ?? "tool result")),
+          result: previewText(entry.resultMeta ?? entry.meta ?? entry.detail ?? "error", 240),
+          ts: entry.ts,
+          input,
+          filePath: entry.filePath ?? streamingToolInput?.path ?? null,
+        });
+      }
+    }
+  });
+
+  for (const readUse of readToolUses) {
+    if (readResultsSeen.has(readUse.id)) continue;
+    addContextLoad(contextLoads, countedContextReads, readUse.path, readUse.ts, readUse.id);
+  }
+
+  const sortedMessages = messages.sort((left, right) => right.ts - left.ts);
+  const latestAssistantMessage =
+    sortedMessages.find((message) => message.kind === "assistant") ?? sortedMessages[0] ?? null;
+
+  const sortedContextLoads = Array.from(contextLoads.values()).sort(
+    (left, right) => right.lastReadTs - left.lastReadTs,
+  );
+  const sortedMarkdownReads = Array.from(markdownReads.values()).sort(
+    (left, right) => right.lastReadTs - left.lastReadTs,
+  );
+
+  return {
+    messages: sortedMessages,
+    latestAssistantMessage,
+    failedToolCalls: failedToolCalls.sort((left, right) => right.ts - left.ts),
+    contextLoads: sortedContextLoads,
+    contextLoadTotalSize: combineSizeSummaries(sortedContextLoads.map((load) => load.size)),
+    markdownReads: sortedMarkdownReads,
+    markdownReadTotalSize: combineSizeSummaries(sortedMarkdownReads.map((read) => read.size)),
+  };
+}

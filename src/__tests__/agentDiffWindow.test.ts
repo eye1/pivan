@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { DIFF_EDIT_WINDOW_SIZE, computeEditWindow, initialWindowStart } from "../lib/cockpit";
+import {
+  DIFF_EDIT_WINDOW_SIZE,
+  computeEditWindow,
+  initialWindowStart,
+} from "../features/cockpit/domain/cockpit";
 
 // ---------------------------------------------------------------------------
 // DIFF_EDIT_WINDOW_SIZE

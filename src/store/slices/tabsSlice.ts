@@ -8,7 +8,7 @@ import type {
 } from "../../types";
 import { buildTabId } from "../../parsers/path-helpers";
 import { inferLanguage } from "../../parsers/path-helpers";
-import { canShowAllEdits, initialWindowStart } from "../../lib/cockpit";
+import { canShowAllEdits, initialWindowStart } from "../../features/cockpit/domain/cockpit";
 
 // Tabs slice — owns open tabs, active tab, markdown mode settings.
 // Largest slice (~400 LOC). Editor content per-keystroke stays local (A4);

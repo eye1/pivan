@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveAiActivityBrowser } from "../lib/aiActivityBrowser";
+import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 describe("deriveAiActivityBrowser", () => {

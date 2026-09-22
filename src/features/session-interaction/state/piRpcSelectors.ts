@@ -1,5 +1,5 @@
 import { createSelector } from "@reduxjs/toolkit";
-import { diffRecordToPiRpcDiffPayload } from "../../../lib/diffRecords";
+import { diffRecordToPiRpcDiffPayload } from "../../../shared/diffRecords";
 import type { RootState } from "../../../store/store";
 import {
   EMPTY_PI_SESSION_STATUS_SNAPSHOT,

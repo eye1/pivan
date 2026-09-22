@@ -39,7 +39,7 @@ import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/session
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { gitSlice, gitSyncDiagnosticSet } from "../store/slices/gitSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
-import { diffPayloadIdentity } from "../lib/diffRecords";
+import { diffPayloadIdentity } from "../shared/diffRecords";
 import type { PiRpcDiffPayload } from "../types";
 
 const {

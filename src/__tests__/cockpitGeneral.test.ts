@@ -3,7 +3,7 @@ import {
   deriveLargestExactFileReads,
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
-} from "../lib/cockpitGeneral";
+} from "../features/cockpit/domain/cockpitGeneral";
 import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 

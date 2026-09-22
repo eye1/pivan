@@ -128,6 +128,12 @@ Decision matrix:
 | Resume persisted activity/session metadata                                       | Assigns only a single confident candidate from the resumed session's own initial prompt, validated guided-create evidence, session metadata, or unambiguous activity; conflicting or missing candidates leave the session unassigned. |
 | Pi RPC/file-watcher artifact writes                                              | Refresh loaded artifacts only for sessions already assigned to the touched artifact paths; stale async reads are rejected if the session switched tasks.                                                                              |
 
+Cockpit's framework-independent activation/read operations are documented in
+[Cockpit projections](cockpit-projections.md). The app adapter revalidates originating
+session registration and RPC mapping after the awaited workspace refresh, before
+assignment/follow-up effects. This prevents late activation from recreating a removed
+session or assigning another mapping; it does not cancel native work or change admission.
+
 Watcher-only task activation flow:
 
 ```text

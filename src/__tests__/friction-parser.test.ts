@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { countFrictionEntries, parseFrictionEntries } from "../parsers/friction-parser";
+import {
+  countFrictionEntries,
+  parseFrictionEntries,
+} from "../features/cockpit/domain/friction-parser";
 
 const heading = "### 2026-09-06 08:10 — Finding";
 

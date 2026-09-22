@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { TaskCockpitTabs } from "../components/cockpit/TaskCockpitShell";
+import { TaskCockpitTabs } from "../features/cockpit/ui/TaskCockpitShell";
 
 describe("TaskCockpitTabs badges", () => {
   it.each([

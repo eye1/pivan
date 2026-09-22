@@ -1,7 +1,7 @@
 import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { CockpitTurn, EditRecord, SessionActivity } from "../../types";
-import { editSourceFromDiffRecordSource } from "../../lib/diffRecords";
+import { editSourceFromDiffRecordSource } from "../../shared/diffRecords";
 
 export const selectLiveCockpitSessionId = (s: RootState) => s.harness.liveCockpitSessionId;
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { CockpitDiffPane } from "../components/CockpitDiffPane";
+import { CockpitDiffPane } from "../features/cockpit/ui/CockpitDiffPane";
 import type { CockpitSessionFile } from "../types";
 import { makeEditRecord } from "./factories/index";
 

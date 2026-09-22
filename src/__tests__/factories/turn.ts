@@ -1,4 +1,4 @@
-import type { CockpitTurn, CockpitTurnFile, EditRecord } from "../../types";
+import type { CockpitTurn, CockpitTurnFile, EditRecord } from "../../shared/cockpitFacts";
 
 export function makeEditRecord(ts = 1000, before = "old", after = "new"): EditRecord {
   return { ts, before, after };

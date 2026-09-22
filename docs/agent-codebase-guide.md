@@ -125,7 +125,7 @@ The cockpit is a singleton user-driven surface. Its Session tab hosts the live/s
 
 Each Pi tab starts `pi --mode rpc` through Rust `pi_rpc_start_session`. The backend assigns a numeric cockpit session ID for GUI state while the Pi RPC UUID remains the stdin/RPC routing key. There is no embedded terminal support: no PTY commands, xterm surface, terminal-output events, or shell tab list.
 
-Kanban-started Pi RPC sessions store explicit task context in `harnessSlice.piRpcSessionContextByCockpitId[sid]`; cockpit selectors prefer it over heuristic activity. Manual Pi sessions may fall back to `sessionsSlice.byId[sid].taskPath`. File-watcher `.lock` events can activate a task only for the live registered Pi RPC cockpit session and only when they do not conflict with explicit Kanban context.
+Kanban-started Pi RPC sessions store explicit task context in `harnessSlice.piRpcSessionContextByCockpitId[sid]`; Cockpit selectors prefer the current `sessionsSlice.byId[sid].taskPath` assignment, with launch context as fallback. Explicit same-session task switches may replace that launch assignment. File-watcher `.lock` events can activate a task only for the live registered Pi RPC cockpit session and only when they do not conflict with explicit Kanban context.
 
 ## Event sources
 
@@ -148,6 +148,12 @@ Do not maintain an exhaustive per-file Kanban inventory in this guide; it drifts
 - Orchestration: `src/features/kanban/application/`, composed by `state/kanbanThunks.ts`; native-driven reconciliation lives in `events/`.
 - Parsed task metadata: `src-tauri/crates/pivan-domain/src/task/metadata.rs`; read orchestration in `pivan-application/src/workspace/metadata.rs`. See [backend wiring and contracts](backend-architecture.md#task-metadata-and-workspace-scanning-t0978).
 - Workspace helper used by task runs: `scripts/kanban_session_transition.py`.
+
+Cockpit feature contracts and evidence live in [Cockpit projections](cockpit-projections.md):
+`features/cockpit/application/` owns artifact reads/activation, `domain/` owns pure
+projections/parsers, and `state/`, `hooks/`, `ui/` adapt the existing state owners.
+Shared activity/edit facts and identity helpers live in `shared/`; cross-feature
+receipt/naming/cost wiring remains app composition in `store/thunks/harnessThunks.ts`.
 
 Kanban/Cockpit share the public `features/kanban/ui/KanbanTaskDetailContent.tsx` surface. Inspect [Kanban ownership](kanban-workflows.md) and the checked source inventory before editing; [state architecture](state-architecture.md) retains slice/state rules.
 

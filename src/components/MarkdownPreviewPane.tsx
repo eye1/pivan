@@ -6,8 +6,8 @@ import {
   parseChecklistDocument,
   parseTraceDocument,
 } from "../parsers/index";
-import { ChecklistStructuredPane } from "./StructuredChecklistPane";
-import { TracePreviewPane } from "./StructuredTracePane";
+import { ChecklistStructuredPane } from "../features/cockpit/ui/StructuredChecklistPane";
+import { TracePreviewPane } from "../features/cockpit/ui/StructuredTracePane";
 import { MarkdownContent } from "../sharedComponents";
 import { MarkdownSearchBar } from "./MarkdownSearchBar";
 

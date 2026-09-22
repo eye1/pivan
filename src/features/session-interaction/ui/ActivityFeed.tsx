@@ -5,7 +5,7 @@
  * streaming indicators, and special-case rendering for edit/write tools.
  */
 import React, { useEffect, useMemo, useRef } from "react";
-import type { AiActivityMessageTarget } from "../../../lib/aiActivityMessageIdentity";
+import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { PiToolOutput } from "./PiToolOutput";

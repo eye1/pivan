@@ -352,6 +352,7 @@ export default tseslint.config(
       "src/features/session-launch/adapters/default{Model,Thinking}.ts",
       "src/features/session-interaction/adapters/piImageAttachments.ts",
       "src/features/kanban/model/**/*.{ts,tsx}",
+      "src/features/cockpit/model/**/*.{ts,tsx}",
       ...pureSharedFiles,
     ],
     rules: {

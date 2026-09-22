@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { TaskCockpitGitDiffPreviewPane } from "../components/cockpit/TaskCockpitGitDiffPreviewPane";
+import { TaskCockpitGitDiffPreviewPane } from "../features/cockpit/ui/TaskCockpitGitDiffPreviewPane";
 import type { GitChangedFile } from "../types";
 
 const selectedFile: GitChangedFile = {

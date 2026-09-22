@@ -8,8 +8,8 @@ import {
   messageFinalized,
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
-import { aiActivityMessageTarget } from "../lib/aiActivityMessageIdentity";
-import { deriveAiActivityBrowser } from "../lib/aiActivityBrowser";
+import { aiActivityMessageTarget } from "../shared/aiActivityMessageIdentity";
+import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
 import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
 import {
   cockpitAiMessageInspected,

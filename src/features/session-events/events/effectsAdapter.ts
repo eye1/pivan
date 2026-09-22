@@ -11,7 +11,7 @@ import {
   buildPiRpcDiffRecordId,
   canonicalizeDiffPath,
   diffPayloadIdentity,
-} from "../../../lib/diffRecords";
+} from "../../../shared/diffRecords";
 import {
   processGuidedTaskCreationEvidence,
   processPiRpcFileEdited,
