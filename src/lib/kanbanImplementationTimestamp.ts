@@ -27,6 +27,20 @@ export function resolveLegacyImplementationStart(
     }
     if (!first || value < first.value) first = { at: transition.at!, value };
   }
+  for (const transition of transitions) {
+    if (transition.toLane !== "Done" && transition.fromLane !== "Done") continue;
+    const boundary = parseImplementationTimestamp(transition.at);
+    if (
+      boundary === null ||
+      !first ||
+      first.value > boundary ||
+      (transition.fromLane === "Done" && transition.toLane !== "Done" && first.value === boundary)
+    ) {
+      throw new Error(
+        "Legacy reopened history does not establish an original implementation start before completion; review before starting another run.",
+      );
+    }
+  }
   return first?.at ?? null;
 }
 

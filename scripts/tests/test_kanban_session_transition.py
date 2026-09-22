@@ -124,6 +124,60 @@ class TestKanbanSessionTransition(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(path.read_text())["implementationStartedAt"], "2026-06-24T09:00:00Z")
 
+    def test_reopen_only_history_is_not_an_original_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = self.make_workspace(Path(tmp))
+            path = task / "kanban.json"
+            metadata = canonical_kanban()
+            metadata["transitions"] = [
+                {"at": "2026-06-24T08:00:00Z", "toLane": "Done"},
+                {"at": "2026-06-24T09:00:00Z", "fromLane": "Done", "toLane": "Coding", "reason": "Operator reopened"},
+            ]
+            path.write_text(json.dumps(metadata))
+            before = path.read_bytes()
+            result = self.run_transition(task, "implementation")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("original", result.stderr)
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_zero_duration_original_and_reordered_reopen_preserve_first_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = self.make_workspace(Path(tmp))
+            path = task / "kanban.json"
+            metadata = canonical_kanban()
+            metadata["transitions"] = [
+                {"at": "2026-06-24T09:00:00Z", "fromLane": "Done", "toLane": "Coding"},
+                {"at": "2026-06-24T08:00:00Z", "fromLane": "Done", "toLane": "Done"},
+                {"at": "2026-06-24T08:00:00Z", "phase": "implementation", "toLane": "Coding"},
+            ]
+            path.write_text(json.dumps(metadata))
+            result = self.run_transition(task, "implementation")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(path.read_text())["implementationStartedAt"], "2026-06-24T08:00:00Z")
+
+    def test_new_repository_sentinels_rejected_without_writes(self):
+        for field, flag in (("baseBranch", "--base-branch"), ("featureBranch", "--feature-branch"), ("deployTarget", "--deploy-target")):
+            for value in ("none", " N/A ", "pending", "unknown", ""):
+                for json_input in (False, True):
+                    with self.subTest(field=field, value=value, json_input=json_input), tempfile.TemporaryDirectory() as tmp:
+                        task = self.make_workspace(Path(tmp))
+                        before = (task / "kanban.json").read_bytes()
+                        repo = {"name": "fixture", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": []}
+                        repo[field] = value
+                        flags = ("--repository-json", json.dumps(repo)) if json_input else ("--repo", "fixture", flag, value)
+                        result = self.run_transition(task, "implementation", *flags)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("null", result.stderr)
+                        self.assertEqual((task / "kanban.json").read_bytes(), before)
+
+    def test_repository_identifiers_and_json_null_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = self.make_workspace(Path(tmp))
+            repo = {"name": "fixture", "baseBranch": "main", "featureBranch": "feature/none", "deployTarget": None, "pullRequests": []}
+            result = self.run_transition(task, "implementation", "--repository-json", json.dumps(repo))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads((task / "kanban.json").read_text())["repositories"], [repo])
+
     def test_legacy_non_start_update_does_not_invent_start(self):
         with tempfile.TemporaryDirectory() as tmp:
             task = self.make_workspace(Path(tmp))
