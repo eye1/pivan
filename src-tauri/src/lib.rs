@@ -1009,22 +1009,6 @@ async fn task_successor_operation(
 }
 
 #[tauri::command]
-async fn task_successor_configure(
-    predecessor: String,
-    successor: Option<String>,
-) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        task_successor::configure(
-            &workspace_ops::current_workspace_root()?,
-            &predecessor,
-            successor.as_deref(),
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
 async fn kanban_start_claim(
     task_path: String,
     release_token: Option<String>,
@@ -1404,12 +1388,11 @@ pub fn run() {
             pi_rpc_task_ready,
             kanban_start_claim,
             task_successor_operation,
-            task_successor_configure,
             task_start_ops::task_start_pending,
             task_start_ops::task_start_operation,
             task_start_ops::task_chain_snapshot,
             task_start_ops::task_chain_approve,
-            task_start_ops::task_chain_configure,
+            task_start_ops::task_chain_revoke,
             pi_rpc_build_kanban_session_path,
             pi_rpc_get_available_models_snapshot,
             pi_rpc_get_settings_snapshot,

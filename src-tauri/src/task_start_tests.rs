@@ -251,7 +251,7 @@ mod contract {
         );
         f.channel.settle(false).unwrap();
         assert_eq!(read(&ledger_path).unwrap(), ledger);
-        crate::task_successor::configure(&f.workspace(), f.a.to_str().unwrap(), None).unwrap();
+        crate::task_successor::revoke(&f.workspace(), f.a.to_str().unwrap()).unwrap();
         assert_eq!(
             crate::task_successor::operation(&f.workspace(), "pending", None, None).unwrap(),
             json!([])
