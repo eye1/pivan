@@ -4,7 +4,7 @@ import type { PiRpcDiffPayload, WorkspaceSummary } from "../../types";
 import { canonicalizeDiffPath, diffRecordFromPiRpcPayload } from "../../lib/diffRecords";
 import { fileEdited, taskActivated, piRpcSessionLabelChanged } from "../slices/harnessSlice";
 import { createdTaskSessionName } from "../../lib/piSessionName";
-import { renameCreatedTaskSession } from "../piSessionNaming";
+import { renameCreatedTaskSession } from "../../features/session-launch/adapters/sessionNaming";
 import { diffRecordUpserted } from "../slices/diffRecordsSlice";
 import {
   taskRemembered,

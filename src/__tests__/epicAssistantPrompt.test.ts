@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
+import { buildEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
 
 const epic = {
   id: "E0007",

@@ -1,32 +1,32 @@
 import { useCallback, useState } from "react";
-import type { NewPiSessionModeDialogStart } from "../components/NewPiSessionModeDialog";
+import type { NewPiSessionModeDialogStart } from "../ui/NewPiSessionModeDialog";
 import type { PiSessionShellContextValue } from "./usePiSessionShell";
-import type { PiSessionOverrides } from "../lib/piSessionOverrides";
+import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
 import type {
   KanbanRemoteCiRequest,
   MultiRepoGitStatus,
   TaskSummary,
   WorkspaceCiMonitorRecord,
-} from "../types";
+} from "../../../types";
 import {
   buildEpicAssistantPiSessionLabel,
   buildEpicAssistantPiSessionName,
-} from "../lib/newPiSessionModes";
-import { buildWorkspaceEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
-import { buildEpicPiRpcShellContext } from "../lib/piRpcShellContext";
-import { buildRemoteCiRepairPrompt } from "../promptTemplates/remoteCiRepairPrompt";
-import { buildWorkspaceHarnessSyncRepairPrompt } from "../promptTemplates/harnessSyncRepairPrompt";
-import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../promptTemplates/localHarnessCheckRepairPrompt";
-import type { HarnessDivergenceIndicatorView } from "../store/selectors/gitSelectors";
-import { useAppDispatch } from "../store/hooks";
-import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
-import { userTabActivated } from "../store/slices/tabsSlice";
+} from "../../../lib/newPiSessionModes";
+import { buildWorkspaceEpicAssistantPrompt } from "../prompts/epicAssistantPrompt";
+import { buildEpicPiRpcShellContext } from "../../../lib/piRpcShellContext";
+import { buildRemoteCiRepairPrompt } from "../../../promptTemplates/remoteCiRepairPrompt";
+import { buildWorkspaceHarnessSyncRepairPrompt } from "../prompts/harnessSyncRepairPrompt";
+import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../../promptTemplates/localHarnessCheckRepairPrompt";
+import type { HarnessDivergenceIndicatorView } from "../../../store/selectors/gitSelectors";
+import { useAppDispatch } from "../../../store/hooks";
+import { startGuidedCreateTaskSession } from "../../../store/thunks/guidedTaskCreationThunks";
+import { userTabActivated } from "../../../store/slices/tabsSlice";
 import {
   cockpitRailPanelSet,
   sidebarViewChanged,
   userCockpitShown,
-} from "../store/slices/uiPrefsSlice";
-import { LIVE_COCKPIT_TAB_ID } from "../types";
+} from "../../../store/slices/uiPrefsSlice";
+import { LIVE_COCKPIT_TAB_ID } from "../../../types";
 
 type OpenPiSession = PiSessionShellContextValue["openPiSession"];
 type OrdinaryPiSessionOptions = NonNullable<Parameters<OpenPiSession>[0]>;

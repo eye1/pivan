@@ -1,0 +1,114 @@
+# Session launch workflows
+
+T0992 owns frontend ordinary launch/close/resume coordination and guided Create
+launch, not native admission/process ownership, Kanban execution, or transcript/auth.
+
+## Public contracts and single owners
+
+- `features/session-launch/application/index.ts` exposes ordinary/guided workflows,
+  provider-owned launch lifetimes, close sequencing and preference precedence.
+  Application/domain imports are framework-free and dependency-checked, including
+  type imports. Capabilities express session outcomes, not stores or React setters.
+- `features/session-launch/hooks/usePiSessionShell.ts` retains the public React
+  context. `openPiSession` still returns the new ID synchronously (or null without
+  a workspace). The provider owns pending tabs, draft identity, selection/focus and
+  portal placement; it does not recreate the portal or introduce persisted state.
+- `features/session-launch/hooks/useEditorPiSessionLaunchActions.ts` and `ui/`
+  own intake/mode gestures, cancellation, repair/epic launch adapters. Their names
+  and callback contracts are unchanged. Cancelling intake starts nothing.
+- `domain/shellModel.ts` owns tab merge/selection/close policy. Naming transactions
+  live in `adapters/sessionNaming.ts`, retaining native mutation serialization and
+  confirmed-name authority; no new display-name state is introduced.
+- `application/modelPreference.ts` and `thinkingPreference.ts` own preference
+  decisions using explicit capability arguments. `adapters/defaultModel.ts` and
+  `defaultThinking.ts` supply the existing typed RPC defaults and legacy settings
+  fallback. The outer feature entrypoint composes those policies for launch.
+- `prompts/` owns guided/epic/repair builders. Guided assembly and validation are
+  separate from native template loading: preparation captures the clock and validates
+  before IO; the builder loads once and renders the original bytes. Template text,
+  categories and opt-in handoff content are unchanged.
+
+Thin Redux thunks remain adapters at their current paths. Selected resume history
+loading retains its existing cockpit inference/artifact/diff owners; launch awaits
+it through a capability rather than importing Redux into the workflow. Event listener
+readiness still comes from T0991's real event subscription through the panel callback.
+
+## Behavior matrix
+
+| Flow                              | Preserved sequencing and outcome                                                                                                                                                                                        |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ordinary                          | Pending tab/selection synchronously; native start → name acknowledgment → model → thinking → initial-prompt fact → registration/live selection/warnings/focus → prompt transport.                                       |
+| Guided                            | Prepare prompt → connecting/start → opt-in native consent → name acknowledgment → best-effort provenance → preferences → initial-prompt fact → registration/landing/running → prompt transport → warnings.              |
+| Resume picker                     | Configure first, then wait for response-listener readiness before `list_sessions`.                                                                                                                                      |
+| Selected resume                   | Start directly in selected file with original shell context; configure, await listener, hydrate history, then request state/messages. No switch-origin command is added. Existing startup naming sequence is unchanged. |
+| Close                             | Clear tab/drafts and session/cockpit/diff facts; choose remaining active session; cancel pending frontend lifetime; await native close. Native rejection still propagates.                                              |
+| No workspace / cancelled intake   | No new session; context returns null / intake closes without launch.                                                                                                                                                    |
+| Name/start failure                | Preserve existing error wording and no successful registration.                                                                                                                                                         |
+| Preference failure                | Nonfatal warnings and original fallback; overrides win, no extra default application.                                                                                                                                   |
+| Guided consent/provenance failure | Consent failure retains manual-Start warning; unavailable provenance does not block creation or acquire naming authority.                                                                                               |
+| Guided prompt rejection           | Existing landing and prompt facts remain; thunk records workspace failure. Prompt **facts**, not transport acknowledgment, precede navigation.                                                                          |
+
+Ordinary preference values are render-captured. Guided defaults are sampled at their
+original await boundaries. Guided thinking warning labels use only explicit model
+overrides; ordinary labels may include the saved default. These differences are
+intentional compatibility, not a generic all-purpose launcher abstraction.
+
+### Approved cancellation correction
+
+The pre-extraction connected test proved late successful startup could resurrect a
+closed tab, re-register/select its cockpit and send configuration RPCs. The operator
+approved the bounded correction: close/provider disposal cancels the frontend
+lifetime; checks after awaited start/name/preferences/readiness/history suppress later
+requests and publication. Preference transport also checks the lifetime after model
+or thinking capability reads. Listener readiness cannot revive a cancelled lifetime.
+
+This is suppression of frontend follow-ups, **not** cancellation/rollback of already
+admitted native work, process-leak proof or a native cleanup redesign. Ordinary prompt
+transport failure propagation, resumed-name initialization and unrelated behavior are
+not silently repaired by this extraction.
+
+## Behavioral evidence and reasoning cost
+
+Before extraction at `afe1126b`, the six specified seed suites passed (147 tests).
+The approved startup-close regression failed before product edits. Existing expected
+outcomes were retained; mechanical imports and the valid shell-model boundary probe
+were updated to the new public location, not relaxed.
+
+| Boundary              | Real                                                                                                                                                 | Replaced / limit                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Connected provider    | Ordinary workflow, preference policies, context/provider, tab/draft presentation and Redux reducers; launch → switch → selected resume → close story | Native RPC and event-hook readiness stand-in; not native process or persisted-state proof |
+| Connected guided      | Guided workflow, actual prompt builder, naming/preference adapters, Redux and landing/failure outcomes                                               | Native template/RPC/consent capabilities; no provider execution                           |
+| Direct application    | Lifetime, launch/close/guided sequencing and preference decisions                                                                                    | Deferred external capabilities/effect records; no React or store required                 |
+| RPC/adapter contracts | Existing typed wrapper serialization and preference/naming suites                                                                                    | Tauri invoke/listen and RPC responses; no disk authority inferred                         |
+| Dependency checks     | Real ESLint configuration, complete ownership, exact edges, inward rejection and valid controls                                                      | Synthetic import probes, including types/re-exports                                       |
+
+Probe: explain changing launch model/thinking precedence. Previously, read the large
+provider, separate guided thunk, service-coupled default helpers, context and Redux
+projection. Now start at `application/preferences.ts` and its two pure preference
+policies; request inputs make sampling and warning-label differences explicit. The
+ordinary/guided workflows show where preferences fit without reading portal/draft,
+Redux or native implementation. No consumer edit is needed for a policy-only change;
+direct cases need capability data, while connected stories still guard wiring. This
+is a smaller reasoning boundary, not a file-count or performance claim.
+
+## Migration handoff
+
+`tooling/frontend-ownership.json` is the exact inventory. Twelve old paths were removed,
+with all static production/test consumers migrated. Public entries are named modules,
+not permission for private application imports. Existing pure/transport/UI checks
+cover relocated owners; shared thinking capability normalization is explicitly pure.
+No blanket dependency or dead-code exclusions were added.
+
+Remaining exact outer edges are attributed to successor responsibilities:
+
+- T0993: provider presentation/interaction, questionnaires and Pi RPC state projection.
+- T0995: consent/admission and Kanban launch callers.
+- T0996: resume assignment/history/cockpit projections.
+- T0999/T1001: repair context and Git/monitoring projections.
+- T1002: preferences state/pickers; launch policies already have their own owner.
+- T1003: final composition of root DTOs/store/transport/template-loading adapters.
+
+The inventory uses T1003 for retained outer composition edges and T0993 for provider
+presentation edges; inward code has no legacy exceptions. Transport services remain
+in place for current external consumers. No backend/harness implementation changed.
+See [feature boundaries](frontend-feature-boundaries.md) and [session event workflows](session-event-workflows.md).

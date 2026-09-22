@@ -1,6 +1,6 @@
-import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
-import type { EpicSummary } from "../types";
+import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
+import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
+import type { EpicSummary } from "../../../types";
 
 export async function buildWorkspaceEpicAssistantPrompt({
   epic,

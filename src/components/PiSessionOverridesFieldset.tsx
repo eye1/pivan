@@ -3,7 +3,7 @@ import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
 import type { AvailableModel } from "../types/piRpc";
 import { ModelPickerModal } from "./PiModelPickerModal";
 import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
-import { formatPiModelLabel, piModelValue } from "../lib/defaultPiModel";
+import { formatPiModelLabel, piModelValue } from "../features/session-launch/adapters/defaultModel";
 import { getModelThinkingLevelPreview } from "../lib/piThinkingCapabilities";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 

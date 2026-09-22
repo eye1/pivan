@@ -1,4 +1,4 @@
-import { guidedCreateTaskCategoryGuidance } from "../lib/guidedTaskCreation";
+import { guidedCreateTaskCategoryGuidance } from "../../../lib/guidedTaskCreation";
 
 export { guidedCreateTaskCategoryGuidance };
 

@@ -24,7 +24,7 @@ vi.mock("../services/workspace", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/workspace")>()),
   readWorkspaceFile: workspace.mocks.readWorkspaceFile,
 }));
-vi.mock("../hooks/usePiSessionShell", () => ({
+vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
   usePiSessionShell: () => shell.value,
 }));
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
