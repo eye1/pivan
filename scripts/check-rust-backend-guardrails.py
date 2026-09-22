@@ -278,6 +278,17 @@ def check_git_inspection_boundaries(paths: list[Path]) -> list[str]:
     return violations
 
 
+def check_git_sync_boundaries(paths: list[Path]) -> list[str]:
+    """Sync sequencing stays inward; native composition/adapters retain effects."""
+    migrated = r"(?:push_with_rebase_retry|resolve_generated_summary_rebase_conflicts|resolve_generated_summary_conflict_set|classify_generated_conflicts|build_generated_sync_targets|align_primary_main_to_origin_preserving_worktree|sync_operational_state_paths_from_primary_main|classify_local_ahead_commits|is_operational_local_ahead_path|is_harness_path)"
+    violations = []
+    for path in paths:
+        text = "\n".join(line for _, line in production_lines(path))
+        if re.search(r"\bfn\s+" + migrated + r"\s*\(", text):
+            violations.append(f"{path}: Git sync orchestration must use its inner owner")
+    return violations
+
+
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
@@ -289,6 +300,7 @@ def main() -> int:
     violations.extend(check_workspace_policy_copies(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_source_watch_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_git_inspection_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_git_sync_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),

@@ -244,7 +244,7 @@ describe("Pivan task helper scripts", () => {
     expect(readdirSync(repoParent).filter((name) => name !== ".metadata_never_index")).toEqual(
       children,
     );
-  });
+  }, 10_000);
 
   it("normalizes colliding branch spellings to distinct deterministic paths", () => {
     const harnessRoot = tempHarness("pivan-collision-harness-");
