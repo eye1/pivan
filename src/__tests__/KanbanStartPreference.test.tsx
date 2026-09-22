@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KanbanBoardPane } from "../components/KanbanBoardPane";
+import { KanbanBoardPane } from "../features/kanban/ui/KanbanBoardPane";
 import { kanbanStartPreferenceCommitted, uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import {
   createTestStore,

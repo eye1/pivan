@@ -22,7 +22,7 @@ import {
 } from "../../services/piRpc";
 import { buildTaskPiRpcShellContext } from "../../lib/piRpcShellContext";
 import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
-import { persistGuidedCreatePlanningSessionCost } from "./kanbanCostThunks";
+import { persistGuidedCreatePlanningSessionCost } from "../../features/kanban/state/kanbanCostThunks";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
 import { validateGuidedTaskCreationEvidence } from "../../lib/guidedTaskCreationAssociation";

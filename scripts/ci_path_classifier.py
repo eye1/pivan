@@ -56,6 +56,8 @@ def is_docs_or_release_asset(path: str) -> bool:
 
 def is_frontend_path(path: str) -> bool:
     return path.startswith("src/") or path in {
+        # Exact script ownership exceptions are shared with local CI.
+        "scripts/coverage.sh",
         "index.html",
         "vite.config.ts",
         "vitest.config.ts",
@@ -67,11 +69,14 @@ def is_frontend_path(path: str) -> bool:
 
 
 def is_rust_path(path: str) -> bool:
-    return path.startswith("src-tauri/")
+    return path.startswith("src-tauri/") or path in {
+        "scripts/check-rust-backend-guardrails.py",
+        "scripts/tests/test_rust_backend_guardrails.py",
+    }
 
 
 def is_harness_path(path: str) -> bool:
-    return path.startswith("tools/pivan-harness/")
+    return path.startswith("tools/pivan-harness/") or path == "scripts/task_worktree.sh"
 
 
 def classify_paths(paths: Iterable[str]) -> CiClassification:

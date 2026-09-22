@@ -33,14 +33,17 @@ import type {
   KanbanStartHitlGates,
   KanbanStartSessionOverrides,
   KanbanStartNavigationOptions,
-} from "../lib/kanbanScheduler";
+} from "../features/kanban/model/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { TabEditorPane } from "./TabEditorPane";
-import { KanbanBoardPane, type KanbanFilterToolbarState } from "../components/KanbanBoardPane";
-import { KanbanVelocityDialog } from "../components/kanban/KanbanVelocityDialog";
+import {
+  KanbanBoardPane,
+  type KanbanFilterToolbarState,
+} from "../features/kanban/ui/KanbanBoardPane";
+import { KanbanVelocityDialog } from "../features/kanban/ui/KanbanVelocityDialog";
 import { AboutDialog } from "../components/AboutDialog";
 import { AppSettingsModal } from "../components/AppSettingsModal";
 import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
@@ -57,7 +60,7 @@ import { openTaskByPath } from "../store/thunks/selectionThunks";
 import {
   resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,
-} from "../store/thunks/kanbanThunks";
+} from "../features/kanban/state/kanbanThunks";
 import { selectActivePiRpcCockpitSessionIds } from "../store/selectors/harnessSelectors";
 import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
 import {

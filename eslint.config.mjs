@@ -170,7 +170,7 @@ export default tseslint.config(
     files: [
       "src/features/session-interaction/ui/ActivityFeed.tsx",
       "src/features/session-interaction/ui/PiActivityEntry.tsx",
-      "src/components/kanban/KanbanTaskDetailContent.tsx",
+      "src/features/kanban/ui/KanbanTaskDetailContent.tsx",
       "src/hooks/useDevBridge.ts",
     ],
     rules: {
@@ -351,6 +351,7 @@ export default tseslint.config(
       "src/features/*/{domain,application}/**/*.{ts,tsx}",
       "src/features/session-launch/adapters/default{Model,Thinking}.ts",
       "src/features/session-interaction/adapters/piImageAttachments.ts",
+      "src/features/kanban/model/**/*.{ts,tsx}",
       ...pureSharedFiles,
     ],
     rules: {

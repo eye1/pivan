@@ -2,13 +2,16 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import legacy from "./fixtures/task-run-legacy.json";
 import { makeTaskSummary } from "./factories/index";
-import { parseKanbanJsonContent, stringifyKanbanMetadata } from "../lib/kanbanJson";
-import { updateKanbanSchedulerSessionCostContent } from "../lib/kanbanMetadataWriter";
+import {
+  parseKanbanJsonContent,
+  stringifyKanbanMetadata,
+} from "../features/kanban/model/kanbanJson";
+import { updateKanbanSchedulerSessionCostContent } from "../features/kanban/model/kanbanMetadataWriter";
 import {
   buildMissingSessionReconciliationRequest,
   deriveKanbanSessionTraceability,
-} from "../lib/kanbanScheduler";
-import { renderWorkspaceSingleCardDispatcherPrompt } from "../promptTemplates/kanbanDispatcherPrompt";
+} from "../features/kanban/model/kanbanScheduler";
+import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 
 vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));

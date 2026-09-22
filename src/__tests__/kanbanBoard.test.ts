@@ -5,7 +5,7 @@ import {
   groupKanbanCardsByLane,
   isKanbanCardAssociatedWithCurrentUser,
   isKanbanCardVisibleForTaskAge,
-} from "../lib/kanbanBoard";
+} from "../features/kanban/model/kanbanBoard";
 import {
   makeEpicSummary,
   makeKanbanGuardrail,
@@ -13,7 +13,7 @@ import {
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
 } from "./factories/index";
-import type { KanbanMetadata } from "../types";
+import type { KanbanMetadata } from "../shared/kanban";
 
 function testKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return makeKanbanMetadata({

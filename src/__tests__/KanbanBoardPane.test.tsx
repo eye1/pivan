@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { useState } from "react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { KanbanBoardPane } from "../components/KanbanBoardPane";
+import { KanbanBoardPane } from "../features/kanban/ui/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
 import { workspaceLoaded, summaryRefreshed } from "../store/slices/workspaceSlice";
 import { useAppSelector } from "../store/hooks";
@@ -16,7 +16,8 @@ import {
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
 } from "./factories/index";
-import type { GitRepoStatus, KanbanMetadata } from "../types";
+import type { GitRepoStatus } from "../types";
+import type { KanbanMetadata } from "../shared/kanban";
 import {
   piRpcGetAvailableModelsSnapshot,
   piRpcGetSettingsSnapshot,

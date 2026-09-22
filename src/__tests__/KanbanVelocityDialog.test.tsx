@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { KanbanVelocityDialog } from "../components/kanban/KanbanVelocityDialog";
+import { KanbanVelocityDialog } from "../features/kanban/ui/KanbanVelocityDialog";
 import {
   makeEpicSummary,
   makeTaskSummary,

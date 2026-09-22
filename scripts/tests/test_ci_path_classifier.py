@@ -1,3 +1,4 @@
+import itertools
 import unittest
 
 from scripts.ci_path_classifier import classify_paths, fail_closed
@@ -83,6 +84,49 @@ class TestCiPathClassifier(unittest.TestCase):
             rust=True,
             harness=True,
         )
+
+    def test_exact_owned_scripts_and_neutral_assets(self):
+        ownership = {
+            "scripts/check-rust-backend-guardrails.py": ("rust", "src-tauri/src/lib.rs"),
+            "scripts/tests/test_rust_backend_guardrails.py": ("rust", "src-tauri/src/lib.rs"),
+            "scripts/coverage.sh": ("node", "src/App.tsx"),
+            "scripts/task_worktree.sh": ("harness", "tools/pivan-harness/cli.py"),
+        }
+        for path, (domain, source) in ownership.items():
+            for spelling in (path, "./" + path, path.replace("/", "\\")):
+                for extra in ([], [source], ["docs/guide.md", ".github/pr-assets/T1009/smoke.png", "release-notes/unreleased/T1009.md"]):
+                    with self.subTest(path=spelling, extra=extra):
+                        result = self.assert_jobs(
+                            [spelling, *extra], full=True, docs=False,
+                            release_notes=any(p.startswith("release-notes/") for p in extra),
+                            **{domain: True},
+                        )
+                        self.assertIn("narrow allowlists", result.reason)
+        for a, b in itertools.combinations(ownership, 2):
+            with self.subTest(pair=(a, b)):
+                self.assert_jobs([a, b], full=True, docs=False,
+                                 **{ownership[p][0]: True for p in (a, b)})
+
+    def test_owned_scripts_do_not_exempt_ambiguous_neighbors(self):
+        for unknown in (
+            "scripts/coverage.sh.bak", "scripts/coverage.py", "scripts/task_worktree.sh.old",
+            "scripts/task_worktree.py", "scripts/check-rust-backend-guardrails-extra.py",
+            "scripts/tests/test_rust_backend_guardrails_extra.py",
+            "other/coverage.sh", "scripts/new-rust-helper.py",
+            "scripts/ci_path_classifier.py", "scripts/local_full_ci_applicability.py",
+            "scripts/local-full-ci.sh", "package.json", "package-lock.json",
+            ".github/workflows/ci.yaml", "unknown.config",
+        ):
+            with self.subTest(path=unknown):
+                result = self.assert_jobs(
+                    ["scripts/coverage.sh", unknown], full=True, docs=False,
+                    node=True, rust=True, harness=True,
+                )
+                self.assertIn("fail closed", result.reason)
+                self.assertIn(unknown, result.reason)
+
+    def test_empty_input_remains_fail_closed(self):
+        self.assert_jobs([], full=True, docs=False, node=True, rust=True, harness=True)
 
     def test_explicit_fail_closed_preserves_release_note_flag(self):
         result = fail_closed(["release-notes/unreleased/T0612.md"], "Diff failed; fail closed.")

@@ -1,0 +1,162 @@
+import type { KanbanMetadata, KanbanHitlGates } from "../../../shared/kanban";
+import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import type { PiRpcResponsePayload } from "../../../types/piRpc";
+import type { KanbanTask, TaskStartClaim } from "../domain/runContract";
+import type {
+  BuildKanbanSchedulerFilesInput,
+  BuiltKanbanSchedulerFiles,
+  KanbanStartHitlGates,
+  KanbanStartSessionOverrides,
+  KanbanStartNavigationOptions,
+} from "../domain/schedulerTypes";
+
+export type KanbanStartRequest = {
+  task: KanbanTask;
+  hitlGates?: Partial<KanbanStartHitlGates> | null;
+  sessionOverrides?: KanbanStartSessionOverrides | null;
+  navigation?: KanbanStartNavigationOptions;
+  guidedReady?: { rpcSessionId: string; eventId: string };
+  successorRequestId?: string;
+  taskStartClaim?: TaskStartClaim;
+};
+type AdmissionResult = { status: string; taskPath?: string; message?: string };
+type Model = { provider: string; id: string };
+type PreferenceResult = { applied: boolean; warning: string | null };
+type ShellContext = {
+  workspaceRoot?: string | null;
+  epicId?: string | null;
+  epicPath?: string | null;
+  taskId?: string | null;
+  taskPath?: string | null;
+};
+type PromptIdentity = { taskId: string; runId: string };
+/** Each capability exposes the existing operation, not transaction/recovery authority. */
+export type KanbanRunCapabilities = {
+  files: {
+    read(path: string): Promise<string>;
+    write(path: string, content: string): Promise<unknown>;
+    create(parent: string, name: string, content: string): Promise<unknown>;
+    scan(): Promise<{ epics: { tasks: KanbanTask[] }[] } | null>;
+  };
+  admission: {
+    claim(taskPath: string, releaseToken?: string): Promise<string>;
+    ready(
+      sessionId: string,
+      eventId: string,
+      operation: "verify" | "finish",
+      outcome?: string,
+    ): Promise<AdmissionResult>;
+    successor(
+      id: string,
+      operation: "verify" | "begin" | "finish",
+      outcome?: string,
+    ): Promise<AdmissionResult>;
+    start(claim: TaskStartClaim, operation: "verify"): Promise<AdmissionResult>;
+  };
+  sessions: {
+    buildPath(taskPath: string, runId: string, attempt: number): Promise<string>;
+    resolvePath(path: string | null | undefined): Promise<string | null>;
+    loadActivity(path: string): Promise<{ entries: PiRpcActivityEntry[] }>;
+    input(sessionId: string, input: string): Promise<void>;
+    request(sessionId: string, json: string, commands: string[], timeout?: number): Promise<void>;
+    response(
+      sessionId: string,
+      json: string,
+      commands: string[],
+      timeout?: number,
+    ): Promise<PiRpcResponsePayload>;
+    start(
+      sessionId: string,
+      cwd?: string,
+      options?: {
+        sessionPath?: string;
+        sessionContext?: ShellContext;
+        successorRequestId?: string;
+        taskStartClaim?: TaskStartClaim;
+      },
+    ): Promise<number>;
+  };
+  preferences: {
+    defaultModel(): Model | null | undefined;
+    defaultThinking(): string | null | undefined;
+    modelLabel(model: Model): string;
+    applyModel(input: {
+      sessionId: string;
+      defaultModel: Model | null | undefined;
+    }): Promise<PreferenceResult & { modelLabel: string | null }>;
+    applyThinking(input: {
+      sessionId: string;
+      requestedLevel: string;
+      requestLabel: string;
+      modelLabel: string;
+    }): Promise<PreferenceResult>;
+    applyDefaultThinking(input: {
+      sessionId: string;
+      defaultLevel: string | null | undefined;
+      modelLabel: string;
+    }): Promise<PreferenceResult>;
+  };
+  codecs: {
+    assertStarted(content: string, expectedContent: string): void;
+    assertFinalized(content: string): void;
+    buildFiles(input: BuildKanbanSchedulerFilesInput): BuiltKanbanSchedulerFiles;
+    reconciliation(input: {
+      task: KanbanTask;
+      timestamp: string;
+      resumePrompt?: string;
+    }): { lastOutcome: string } | null;
+    normalizeGates(gates: Partial<KanbanHitlGates> | null | undefined): KanbanStartHitlGates;
+    dispatcherPrompt(input: {
+      task: KanbanTask;
+      metadata: KanbanMetadata | null;
+      runId: string;
+      hitlGates: KanbanStartHitlGates;
+    }): Promise<string>;
+    shellContext(task: KanbanTask): ShellContext;
+    parseMetadata(content: string | null): KanbanMetadata | null;
+    prompts: {
+      preflightResume(input: PromptIdentity): Promise<string>;
+      runningResume(
+        input: PromptIdentity & { cockpitSessionId: number; rpcSessionId: string },
+      ): Promise<string>;
+      interruptedResume(input: PromptIdentity): Promise<string>;
+      cleanResume(input: {
+        taskId: string;
+        rpcSessionId: string;
+        sessionPath: string;
+        autoPromptSent: boolean;
+      }): Promise<string>;
+    };
+  };
+  facts: {
+    refreshWorkspace(): Promise<unknown>;
+    connecting(rpcSessionId: string): void;
+    registerSession(input: {
+      rpcSessionId: string;
+      cockpitSessionId: number;
+      label: string;
+      task: KanbanTask;
+      runId: string;
+    }): void;
+    activateTask(cockpitSessionId: number, taskPath: string): Promise<unknown>;
+    initialPrompt(input: {
+      sessionId: string;
+      text: string;
+      source: "kanban-dispatcher";
+      runId: string;
+      taskPath: string;
+      cockpitSessionId: number;
+    }): void;
+    running(rpcSessionId: string): void;
+    history(rpcSessionId: string, entries: PiRpcActivityEntry[]): void;
+    userInput(rpcSessionId: string, text: string): void;
+    error(message: string | null): void;
+  };
+  clock: {
+    timestamp(): string;
+    runId(): string;
+    uniqueSuffix(): string;
+    implementationStartedAt(): string;
+  };
+  formatError(error: unknown, context: string): string;
+};

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveKanbanBlockerPresentation } from "../lib/kanbanBlockerPresentation";
+import { deriveKanbanBlockerPresentation } from "../features/kanban/model/kanbanBlockerPresentation";
 
 describe("kanbanBlockerPresentation", () => {
   it("keeps actionable blockers once while classifying normal and diagnostic noise", () => {

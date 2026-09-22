@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
-import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
-import { deriveKanbanCards } from "../lib/kanbanBoard";
-import type { KanbanRemoteCiRequest } from "../types";
+import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
+import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
+import type { KanbanRemoteCiRequest } from "../shared/kanban";
 import { renderWithProviders } from "./test-utils";
 import {
   makeCiMonitorRecord,
