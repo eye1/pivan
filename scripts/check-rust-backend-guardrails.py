@@ -264,6 +264,20 @@ def check_source_watch_boundaries(paths: list[Path]) -> list[str]:
     return violations
 
 
+def check_git_inspection_boundaries(paths: list[Path]) -> list[str]:
+    """Prevent migrated inspection policy copies and obvious sync authority leaks."""
+    violations = []
+    pure = r"(?:git_text_content|normalize_git_hub_remote|parse_git_status_line|repo_sort_key|build_repo_status|collect_non_empty_repo_status)"
+    for path in paths:
+        text = "\n".join(line for _, line in production_lines(path))
+        if re.search(r"\bfn\s+" + pure + r"\s*\(", text):
+            violations.append(f"{path}: Git inspection policy must use its inner owner")
+        if path.name == "git_image.rs" or (path.name == "inspection.rs" and path.parent.name == "git_ops"):
+            if re.search(r"\b(?:sync_workspace\w*|commit_and_push\w*|run_git_command\w*|git_add_paths)\b", text):
+                violations.append(f"{path}: Git inspection adapter must not acquire mutation effects")
+    return violations
+
+
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
@@ -274,6 +288,7 @@ def main() -> int:
     violations.extend(check_core_sources())
     violations.extend(check_workspace_policy_copies(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_source_watch_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_git_inspection_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),

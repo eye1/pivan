@@ -189,29 +189,7 @@ pub(crate) mod test_support {
 
 use pivan_domain::workspace::{WorkspaceCurrentUser, WorkspaceSummary};
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct GitChangedFile {
-    path: String,
-    repo_relative_path: String,
-    status: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct GitRepoStatus {
-    repo_root: String,
-    display_name: String,
-    root_kind: String,
-    root_kind_label: String,
-    repo_name: Option<String>,
-    worktree_name: Option<String>,
-    branch: Option<String>,
-    upstream: Option<String>,
-    ahead_by: Option<u32>,
-    behind_by: Option<u32>,
-    files: Vec<GitChangedFile>,
-}
+use pivan_domain::git_inspection::GitRepoStatus;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

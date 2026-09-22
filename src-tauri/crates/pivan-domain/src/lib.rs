@@ -1,4 +1,5 @@
 //! Framework-independent capability values and policy. No runtime effects.
+pub mod git_inspection;
 pub mod git_sync;
 
 pub mod source_browser;

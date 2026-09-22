@@ -295,6 +295,75 @@ T0980 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/source_browser.rs`, `../crates/pivan-application/src/source_browser/tests.rs`.
 - `../crates/pivan-application/src/watching.rs`.
 
+## Read-only Git inspection (T0981)
+
+Static wiring remains `lib.rs` → `git_ops` / `git_image` → application
+`git_inspection`. Domain owns the existing serde result values (same camelCase,
+null fields and image tagged union), porcelain parsing, labels, URL normalization
+and binary text rejection. There is no duplicate transport DTO or shell-runner
+port in the core.
+
+- `GitCatalog` supplies canonical candidate identities and the bounded native
+  scan. `NativeCatalog` takes explicit configured repository/worktree roots;
+  shallow discovery and canonical deduplication remain native filesystem/Git
+  mechanisms, including legacy worktree discovery and exclusion of legacy clones.
+  The unchanged eight-thread Rayon pool calls `inspect_candidate` for each root.
+  Application owns branch/upstream/divergence sequencing, result assembly,
+  changed-only filtering and final case-insensitive basename sorting. Changed-only
+  inventories suppress unreadable roots; complete inventories fail with the
+  existing root-specific error. Clean divergence is retained only for control roots.
+- `GitPaths` admits each request before root/content reads. `GitDiffRead` exposes
+  HEAD bytes, current file observations and origin/branch, not arbitrary commands.
+  Missing HEAD or unsuccessful `git show` is `None`; spawn failure is an error.
+  Working reads require a repository and regular file, preserve the existing
+  size check and reject NUL/non-UTF8 content. HEAD text remains historically
+  unbounded; this structural change does not silently add a new limit.
+- `GitImageRead` distinguishes missing working files from present unreadable
+  files. Only missing files fall back to HEAD. Native raster decoding, MIME/base64,
+  8 MiB bounded reads, 8192-side/16M-pixel/64 MiB decode bounds and immutable blob
+  identity/child kill-and-wait stay in `git_image`. No arbitrary file URL escapes
+  the adapter. Fallback messages/source tags and partial failure behavior remain.
+- Canonical admission, existing-ancestor resolution and configured roots stay
+  outer and are re-observed per request. No expanded root or cached permission,
+  sync invocation, new lock, environment/command argument or mutation authority
+  is introduced. Status may refresh incidental Git metadata, but refs, index
+  entries and authored bytes must not change.
+
+### Evidence, local reasoning and coexistence
+
+The existing native Git and raster fixtures remain connected. Added
+`test_inspection_story_preserves_refs_index_and_authored_bytes` runs actual command
+entrypoints against control/clone/real Git worktree fixtures, checks exact serialized
+fields, modified/deleted/missing/binary/oversized results and before/after refs,
+HEAD, staged entries and authored bytes. Raster fixtures preserve HEAD/index bytes
+across deleted-image reads. Core tests supplement them with absent upstream,
+unavailable Git, admission refusal, detached URL and exact serialized image/status
+outcomes. Existing expectations were not weakened or replaced by mocks.
+
+Question: “Why is HEAD content missing for a deleted file?” Before, this required
+following the command into mixed admission/root/process/text code in `git_ops`.
+Now `git_inspection::read_head` shows the missing-root/unsuccessful-show/UTF8
+outcomes, and the core exceptional-flow test runs without Tauri or real Git.
+The connected story proves a tracked deletion still returns its committed content;
+only an absent blob returns `None`. Exact OS/Git stderr and canonical admission
+still require `NativeDiff` plus the existing path helpers. The catalog's native
+parallel callback is an explicit indirection cost, not a claim of faster execution.
+
+Removed native status assembly/filtering, text policy, parser, URL-normalizer and
+sort-key copies after command/caller checks. `collect_git_changes` remains only
+for commit preflight and uses the single domain parser; T0982 reconciles it when
+mutation execution migrates. Shared `current_branch`, `run_git`, root admission
+and discovery helpers stay native; their real sync/inspection callers prevent
+blind deletion. The workspace scanner's current-user Git config reader is
+outer-only (no inner policy worth extracting), not an unfinished inspection API.
+
+T0981 added inventory (paths relative to src-tauri/src):
+
+- `git_ops/inspection.rs`.
+- `../crates/pivan-domain/src/git_inspection.rs`.
+- `../crates/pivan-application/src/git_inspection.rs`.
+- `../crates/pivan-application/src/git_inspection/tests.rs`.
+
 ## Enforcement and validation
 
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
@@ -340,7 +409,7 @@ after checking native registration, cfg/feature paths and external callers.
 | T0978, migrated           | `workspace_scan.rs`: concrete catalog/read adapter; `task_identity.rs`: runtime/association readers and compatibility re-exports; `task_metadata.rs`: retained test-only native regressions. Core: `../crates/pivan-domain/src/task/mod.rs`, `../crates/pivan-domain/src/task/identity.rs`, `../crates/pivan-domain/src/task/metadata.rs`, `../crates/pivan-domain/src/task/tests.rs`, `../crates/pivan-domain/src/workspace/mod.rs`, `../crates/pivan-application/src/workspace/mod.rs`, `../crates/pivan-application/src/workspace/metadata.rs`, `../crates/pivan-application/src/workspace/tests.rs`. |
 | T0979, migrated           | `workspace_ops.rs`, `workspace_selection_diagnostics.rs`, `prompt_template_ops.rs`: native workspace lifecycle/files/selection/prompt adapters; core ownership above.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | T0980, migrated           | `source_browser_ops.rs`, `file_watcher.rs`: native source effects/watch lifetime; core capability contracts above. External tests: `source_browser_ops/tests.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| T0981                     | `git_image.rs`; inspection/diff portions of `git_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| T0981, migrated           | `git_image.rs`; inspection/diff adapters in `git_ops.rs` and `git_ops/inspection.rs`; core contracts above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | T0982                     | `git_ops.rs`: Git-sync execution, observation, generated-summary recovery and formatting.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | T0983                     | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`: readiness/helper/runtime adapters. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                                                                                            |
 | T0984                     | History/settings/attachment portions of `pi_rpc_ops.rs`; `pi_rpc_diff.rs`. Prompt reads migrated in T0979.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -367,7 +436,8 @@ after checking native registration, cfg/feature paths and external callers.
 - `workspace_ops::scan_workspace_from_roots` retains the production/test repository
   root distinction and existing lifecycle callers; retained as the native scan
   adapter for T0979 Selection, not duplicate scan policy. T0990 reconciles command
-  composition. `workspace_scan` calls its native Git user reader until T0981.
+  composition. `workspace_scan` retains its outer-only Git user config reader;
+  T0981 found no separate inner policy requiring extraction.
 - `task_metadata.rs` is compiled only for retained native regression tests. Its
   bindings exercise the real application reader plus native catalog; there is no
   production forwarding layer. Test-only epic/lock bindings likewise preserve

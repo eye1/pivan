@@ -11,50 +11,21 @@ use pivan_domain::git_sync::{
     epic_index_conflict_slug, epic_status_path_slug, is_operational_state_path, local_ahead_path,
     DivergenceDecision, LocalAheadPath, PullStage, RepositoryFacts as WorkspaceSyncState,
 };
-use rayon::prelude::*;
 
 use crate::workspace_ops::{
     current_workspace_root, ensure_workspace_path_allow_missing, pivan_repositories_root,
     pivan_worktrees_root,
 };
-use crate::{GitChangedFile, GitRepoStatus, MAX_FILE_SIZE};
+use crate::MAX_FILE_SIZE;
+use pivan_application::git_inspection;
+#[cfg(test)]
+use pivan_domain::git_inspection::normalize_git_hub_remote;
+use pivan_domain::git_inspection::{
+    parse_git_status_line, GitChangedFile, GitRepoCandidate, GitRepoStatus, GitRootKind,
+};
+pub(crate) mod inspection;
 
 static GIT_SYNC_LOCK: Mutex<()> = Mutex::new(());
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-enum GitRootKind {
-    HarnessControl,
-    CanonicalClone,
-    FeatureWorktree,
-}
-
-impl GitRootKind {
-    fn as_str(&self) -> &'static str {
-        match self {
-            GitRootKind::HarnessControl => "harness-control",
-            GitRootKind::CanonicalClone => "canonical-clone",
-            GitRootKind::FeatureWorktree => "feature-worktree",
-        }
-    }
-
-    fn label(&self) -> &'static str {
-        match self {
-            GitRootKind::HarnessControl => "Harness control root",
-            GitRootKind::CanonicalClone => "Canonical clone",
-            GitRootKind::FeatureWorktree => "Feature worktree",
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-struct GitRepoCandidate {
-    repo_root: PathBuf,
-    display_name: String,
-    root_kind: GitRootKind,
-    repo_name: Option<String>,
-    worktree_name: Option<String>,
-    display_prefix: Option<String>,
-}
 
 #[derive(Clone, Debug, Default)]
 struct GeneratedConflictResolution {
@@ -123,41 +94,13 @@ fn read_git_head_file_from_roots(
     worktrees_root: Option<&Path>,
     path: &str,
 ) -> Result<Option<String>, String> {
-    let file_path =
-        ensure_git_diff_path_allow_missing_from_roots(workspace_root, worktrees_root, path)?;
-    let repo_root = match resolve_git_root(&file_path)? {
-        Some(repo_root) => repo_root.canonicalize().unwrap_or(repo_root),
-        None => return Ok(None),
-    };
-
-    let relative_path = file_path
-        .strip_prefix(&repo_root)
-        .map_err(|err| {
-            format!(
-                "Failed to resolve repo-relative path {}: {}",
-                file_path.display(),
-                err
-            )
-        })?
-        .to_string_lossy()
-        .to_string();
-
-    let spec = format!("HEAD:{}", relative_path);
-    match crate::managed_git_tools::command("git")
-        .arg("-C")
-        .arg(&repo_root)
-        .arg("show")
-        .arg(&spec)
-        .output()
-    {
-        Ok(output) if output.status.success() => git_text_content(output.stdout).map(Some),
-        Ok(_) => Ok(None),
-        Err(err) => Err(format!(
-            "Failed to read git content for {}: {}",
-            file_path.display(),
-            err
-        )),
-    }
+    git_inspection::read_head(
+        &inspection::NativeDiff {
+            workspace: workspace_root,
+            worktrees: worktrees_root,
+        },
+        path,
+    )
 }
 
 pub(crate) fn read_git_working_tree_file(path: String) -> Result<String, String> {
@@ -178,39 +121,14 @@ fn read_git_working_tree_file_from_roots(
     worktrees_root: Option<&Path>,
     path: &str,
 ) -> Result<String, String> {
-    let file_path =
-        ensure_git_diff_path_allow_missing_from_roots(workspace_root, worktrees_root, path)?;
-    if resolve_git_root(&file_path)?.is_none() {
-        return Err(format!(
-            "No git repository found for diff path: {}",
-            file_path.display()
-        ));
-    }
-    if !file_path.is_file() {
-        return Err(format!("Not a file: {}", file_path.display()));
-    }
-
-    let size = file_path
-        .metadata()
-        .map(|metadata| metadata.len())
-        .unwrap_or(0);
-    if size > MAX_FILE_SIZE {
-        return Err(format!(
-            "File too large to open ({} MB)",
-            size / 1024 / 1024
-        ));
-    }
-
-    let bytes = fs::read(&file_path)
-        .map_err(|err| format!("Failed to read {}: {}", file_path.display(), err))?;
-    git_text_content(bytes)
-}
-
-fn git_text_content(bytes: Vec<u8>) -> Result<String, String> {
-    if bytes.contains(&0) {
-        return Err("Unsupported binary Git preview".into());
-    }
-    String::from_utf8(bytes).map_err(|_| "Unsupported binary Git preview".into())
+    git_inspection::read_working_tree(
+        &inspection::NativeDiff {
+            workspace: workspace_root,
+            worktrees: worktrees_root,
+        },
+        path,
+        MAX_FILE_SIZE,
+    )
 }
 
 pub(crate) fn ensure_git_diff_path_allow_missing_from_roots(
@@ -298,51 +216,13 @@ pub(crate) fn ensure_git_diff_path_allow_missing_from_roots(
 pub(crate) fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
     let workspace_root = current_workspace_root()?;
     let worktrees_root = pivan_worktrees_root();
-    let target_path = ensure_git_diff_path_allow_missing_from_roots(
-        &workspace_root,
-        worktrees_root.as_deref(),
+    git_inspection::github_url(
+        &inspection::NativeDiff {
+            workspace: &workspace_root,
+            worktrees: worktrees_root.as_deref(),
+        },
         &path,
-    )?;
-    let repo_root = match resolve_git_root(&target_path)? {
-        Some(repo_root) => repo_root,
-        None => return Ok(None),
-    };
-
-    let remote = match run_git(&repo_root, ["remote", "get-url", "origin"]) {
-        Ok(value) => value,
-        Err(_) => return Ok(None),
-    };
-    let Some(base_url) = normalize_git_hub_remote(remote.trim()) else {
-        return Ok(None);
-    };
-
-    let branch = run_git(&repo_root, ["rev-parse", "--abbrev-ref", "HEAD"])
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty() && value != "HEAD")
-        .unwrap_or_else(|| "main".to_string());
-
-    let relative_path = target_path
-        .strip_prefix(&repo_root)
-        .map_err(|err| {
-            format!(
-                "Failed to resolve repo-relative path {}: {}",
-                target_path.display(),
-                err
-            )
-        })?
-        .to_string_lossy()
-        .replace('\\', "/");
-
-    if relative_path.is_empty() {
-        return Ok(Some(format!("{}/tree/{}", base_url, branch)));
-    }
-
-    let mode = if target_path.is_dir() { "tree" } else { "blob" };
-    Ok(Some(format!(
-        "{}/{}/{}/{}",
-        base_url, mode, branch, relative_path
-    )))
+    )
 }
 
 pub(crate) fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, String> {
@@ -1941,40 +1821,21 @@ fn scan_git_status_from_root(
     workspace_root: &Path,
     include_clean: bool,
 ) -> Result<Vec<GitRepoStatus>, String> {
-    let canonical_workspace_root = workspace_root
-        .canonicalize()
-        .unwrap_or_else(|_| workspace_root.to_path_buf());
-
-    let candidates = discover_git_repo_candidates(&canonical_workspace_root)?;
-
-    // Scan all repos in parallel — each call spawns git subprocesses, so cap via the shared pool.
-    let mut statuses: Vec<GitRepoStatus> = git_scan_pool()?.install(|| {
-        candidates
-            .par_iter()
-            .filter_map(|candidate| {
-                if include_clean {
-                    // A failed root must not turn a partial inventory into evidence of absence.
-                    Some(build_repo_status(candidate).map_err(|error| {
-                        format!(
-                            "Git status unavailable for {}: {error}",
-                            candidate.repo_root.display()
-                        )
-                    }))
-                } else {
-                    collect_non_empty_repo_status(candidate)
-                        .ok()
-                        .flatten()
-                        .map(Ok)
-                }
-            })
-            .collect::<Result<Vec<_>, String>>()
-    })?;
-
-    statuses.sort_by_key(repo_sort_key);
-    Ok(statuses)
+    git_inspection::list_changes(
+        &inspection::NativeCatalog {
+            repositories: pivan_repositories_root(),
+            worktrees: pivan_worktrees_root(),
+        },
+        workspace_root,
+        include_clean,
+    )
 }
 
-fn discover_git_repo_candidates(workspace_root: &Path) -> Result<Vec<GitRepoCandidate>, String> {
+fn discover_git_repo_candidates(
+    workspace_root: &Path,
+    repositories_root: Option<&Path>,
+    worktrees_root: Option<&Path>,
+) -> Result<Vec<GitRepoCandidate>, String> {
     let mut candidates = Vec::new();
     let mut seen_roots = HashSet::new();
 
@@ -1998,8 +1859,8 @@ fn discover_git_repo_candidates(workspace_root: &Path) -> Result<Vec<GitRepoCand
         );
     }
 
-    if let Some(repositories_root) = pivan_repositories_root().filter(|root| root.is_dir()) {
-        for entry in read_sorted_dirs(&repositories_root)? {
+    if let Some(repositories_root) = repositories_root.filter(|root| root.is_dir()) {
+        for entry in read_sorted_dirs(repositories_root)? {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_string();
             discover_direct_repo_candidate(
@@ -2019,8 +1880,8 @@ fn discover_git_repo_candidates(workspace_root: &Path) -> Result<Vec<GitRepoCand
         discover_worktree_candidates(&legacy_worktrees_root, &mut candidates, &mut seen_roots)?;
     }
 
-    if let Some(app_worktrees_root) = pivan_worktrees_root() {
-        discover_worktree_candidates(&app_worktrees_root, &mut candidates, &mut seen_roots)?;
+    if let Some(app_worktrees_root) = worktrees_root {
+        discover_worktree_candidates(app_worktrees_root, &mut candidates, &mut seen_roots)?;
     }
 
     Ok(candidates)
@@ -2116,30 +1977,6 @@ fn read_sorted_dirs(path: &Path) -> Result<Vec<fs::DirEntry>, String> {
     Ok(entries)
 }
 
-fn repo_sort_key(status: &GitRepoStatus) -> String {
-    Path::new(&status.repo_root)
-        .file_name()
-        .map(|name| name.to_string_lossy().to_lowercase())
-        .unwrap_or_else(|| status.repo_root.to_lowercase())
-}
-
-fn normalize_git_hub_remote(remote: &str) -> Option<String> {
-    let trimmed = remote.trim().trim_end_matches(".git");
-    if let Some(path) = trimmed.strip_prefix("git@github.com:") {
-        return Some(format!("https://github.com/{}", path));
-    }
-    if let Some(path) = trimmed.strip_prefix("ssh://git@github.com/") {
-        return Some(format!("https://github.com/{}", path));
-    }
-    if let Some(path) = trimmed.strip_prefix("https://github.com/") {
-        return Some(format!("https://github.com/{}", path));
-    }
-    if let Some(path) = trimmed.strip_prefix("http://github.com/") {
-        return Some(format!("https://github.com/{}", path));
-    }
-    None
-}
-
 pub(crate) fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
     let mut working_dir = if path.is_dir() {
         path.to_path_buf()
@@ -2174,43 +2011,6 @@ pub(crate) fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
     Ok(Some(PathBuf::from(repo_root)))
 }
 
-fn build_repo_status(candidate: &GitRepoCandidate) -> Result<GitRepoStatus, String> {
-    let branch = current_branch(&candidate.repo_root)?;
-    let upstream = current_upstream(&candidate.repo_root);
-    let (ahead_by, behind_by) = match upstream.as_deref() {
-        Some(_) => upstream_ahead_behind(&candidate.repo_root).unwrap_or((None, None)),
-        None => (None, None),
-    };
-
-    let files = collect_git_changes(&candidate.repo_root, candidate.display_prefix.as_deref())?;
-
-    Ok(GitRepoStatus {
-        repo_root: candidate.repo_root.display().to_string(),
-        display_name: candidate.display_name.clone(),
-        root_kind: candidate.root_kind.as_str().to_string(),
-        root_kind_label: candidate.root_kind.label().to_string(),
-        repo_name: candidate.repo_name.clone(),
-        worktree_name: candidate.worktree_name.clone(),
-        branch,
-        upstream,
-        ahead_by,
-        behind_by,
-        files,
-    })
-}
-
-fn collect_non_empty_repo_status(
-    candidate: &GitRepoCandidate,
-) -> Result<Option<GitRepoStatus>, String> {
-    let status = build_repo_status(candidate)?;
-    let has_divergence = matches!(candidate.root_kind, GitRootKind::HarnessControl)
-        && (status.ahead_by.unwrap_or(0) > 0 || status.behind_by.unwrap_or(0) > 0);
-    if status.files.is_empty() && !has_divergence {
-        return Ok(None);
-    }
-    Ok(Some(status))
-}
-
 fn current_upstream(repo_root: &Path) -> Option<String> {
     run_git(
         repo_root,
@@ -2232,17 +2032,17 @@ fn upstream_ahead_behind(repo_root: &Path) -> Result<(Option<u32>, Option<u32>),
     Ok((ahead, behind))
 }
 
+// Retained for commit preflight until the T0982 execution migration.
 fn collect_git_changes(
     repo_root: &Path,
     display_prefix: Option<&str>,
 ) -> Result<Vec<GitChangedFile>, String> {
-    let status_output = run_git(
+    let output = run_git(
         repo_root,
         ["status", "--porcelain=v1", "--untracked-files=all"],
     )?;
-
     let mut files = Vec::new();
-    for line in status_output.lines() {
+    for line in output.lines() {
         files.extend(parse_git_status_line(repo_root, line, display_prefix)?);
     }
     Ok(files)
@@ -2302,41 +2102,118 @@ fn git_command_result(repo_root: &Path, output: std::process::Output) -> Result<
     Ok(())
 }
 
-fn parse_git_status_line(
-    repo_root: &Path,
-    line: &str,
-    display_prefix: Option<&str>,
-) -> Result<Vec<GitChangedFile>, String> {
-    if line.len() < 4 {
-        return Ok(Vec::new());
-    }
-
-    let status = line[..2].trim().to_string();
-    let raw_path = line[3..].trim();
-    let repo_relative_path = raw_path
-        .split(" -> ")
-        .last()
-        .unwrap_or(raw_path)
-        .trim_end_matches('/')
-        .to_string();
-    let full_path = repo_root.join(&repo_relative_path);
-
-    let display_path = match display_prefix {
-        Some(prefix) if !prefix.is_empty() => format!("{prefix}/{}", repo_relative_path),
-        _ => repo_relative_path,
-    };
-
-    Ok(vec![GitChangedFile {
-        path: full_path.display().to_string(),
-        repo_relative_path: display_path,
-        status,
-    }])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn test_inspection_story_preserves_refs_index_and_authored_bytes() {
+        let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        let workspace = init_workspace(false);
+        let _selection =
+            crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
+        let repo = init_nested_repo(workspace.path(), "inspection");
+        let worktree = pivan_worktrees_root().unwrap().join("inspection/feature");
+        fs::create_dir_all(worktree.parent().unwrap()).unwrap();
+        git_ok(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-b",
+                "feature",
+                worktree.to_str().unwrap(),
+            ],
+        );
+        let file = repo.join("src/main.ts");
+        fs::write(&file, "staged\n").unwrap();
+        git_ok(&repo, &["add", "src/main.ts"]);
+        fs::write(&file, "unstaged\n").unwrap();
+        let deleted = worktree.join("src/main.ts");
+        fs::remove_file(&deleted).unwrap();
+        let snapshot = |root: &Path| {
+            (
+                run_git(root, ["show-ref"]).unwrap(),
+                run_git(root, ["ls-files", "--stage"]).unwrap(),
+                run_git(root, ["rev-parse", "HEAD"]).unwrap(),
+            )
+        };
+        let before = [
+            snapshot(workspace.path()),
+            snapshot(&repo),
+            snapshot(&worktree),
+        ];
+        let statuses = list_all_git_changes(true).unwrap();
+        assert_eq!(statuses.len(), 3);
+        let wire = serde_json::to_value(&statuses).unwrap();
+        let clone = wire
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["rootKind"] == "canonical-clone")
+            .unwrap();
+        assert_eq!(clone["branch"], "main");
+        assert_eq!(clone["upstream"], serde_json::Value::Null);
+        assert_eq!(clone["aheadBy"], serde_json::Value::Null);
+        assert_eq!(clone["files"][0]["status"], "MM");
+        assert_eq!(
+            clone["files"][0]["repoRelativePath"],
+            "inspection/src/main.ts"
+        );
+        assert_eq!(
+            read_git_head_file(file.display().to_string()).unwrap(),
+            Some("console.log('clean');\n".into())
+        );
+        assert_eq!(
+            read_git_working_tree_file(file.display().to_string()).unwrap(),
+            "unstaged\n"
+        );
+        assert_eq!(
+            read_git_head_file(deleted.display().to_string()).unwrap(),
+            Some("console.log('clean');\n".into())
+        );
+        assert!(read_git_working_tree_file(deleted.display().to_string())
+            .unwrap_err()
+            .contains("Not a file"));
+        assert_eq!(
+            read_git_head_file(repo.join("missing/new.txt").display().to_string()).unwrap(),
+            None
+        );
+        let binary = repo.join("binary");
+        fs::write(&binary, b"\0binary").unwrap();
+        assert_eq!(
+            read_git_working_tree_file(binary.display().to_string()).unwrap_err(),
+            "Unsupported binary Git preview"
+        );
+        let invalid = repo.join("invalid");
+        fs::write(&invalid, [0xff]).unwrap();
+        assert_eq!(
+            read_git_working_tree_file(invalid.display().to_string()).unwrap_err(),
+            "Unsupported binary Git preview"
+        );
+        let large = repo.join("large");
+        fs::File::create(&large)
+            .unwrap()
+            .set_len(MAX_FILE_SIZE + 1)
+            .unwrap();
+        assert!(read_git_working_tree_file(large.display().to_string())
+            .unwrap_err()
+            .starts_with("File too large"));
+        assert_eq!(
+            before,
+            [
+                snapshot(workspace.path()),
+                snapshot(&repo),
+                snapshot(&worktree)
+            ]
+        );
+        assert_eq!(fs::read(&file).unwrap(), b"unstaged\n");
+        assert!(!deleted.exists());
+        assert_eq!(list_all_git_changes(false).unwrap().len(), 2);
+    }
 
     // -----------------------------------------------------------------------
     // Sidebar diff content authorization
