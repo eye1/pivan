@@ -19,6 +19,7 @@ import { selectionSlice } from "../store/slices/selectionSlice";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
+import { handlePiRpcResponse } from "../features/session-events/application/response";
 
 const {
   mockPiRpcStartSession,
@@ -863,6 +864,80 @@ describe("PiSessionPanel", () => {
     ).toBe(false);
     expect(mockPiRpcSendInput).not.toHaveBeenCalled();
   });
+
+  it.each(["Saved investigation", "", "failed", "unavailable"])(
+    "preserves selected resume identity and projects confirmed state: %s",
+    async (scenario) => {
+      let savedName =
+        scenario === "failed" || scenario === "unavailable" ? "Private saved name" : scenario;
+      const writes: string[] = [];
+      const settersById = new Map();
+      const readyById = new Map();
+      mockUsePiRpcEvents.mockImplementation((...args) => {
+        settersById.set(args[0], args[4]);
+        readyById.set(args[0], args[6]);
+      });
+      const rpc = async (sessionId, json) => {
+        const command = JSON.parse(json);
+        if (command.type === "set_session_name") {
+          writes.push(command.name);
+          savedName = command.name;
+        }
+        const response = {
+          sessionId,
+          command: command.type,
+          success: scenario !== "failed",
+          data: { sessionName: savedName, sessionFile: "/tmp/session.jsonl" },
+        };
+        if (command.type === "get_state" && scenario !== "unavailable") {
+          handlePiRpcResponse({
+            payload: response,
+            sessionId,
+            facts: { sessionPathUpdated: vi.fn(), sessionDiagnostic: vi.fn() },
+            present: (event) => {
+              if (event.kind === "confirmedSessionName")
+                settersById.get(sessionId).setConfirmedSessionName(event.value);
+            },
+            effects: { refreshSnapshot: vi.fn(), refreshCommands: vi.fn() },
+          });
+        }
+        return response;
+      };
+      mockPiRpcSendRaw.mockImplementation(rpc);
+      mockPiRpcSendRawAndWaitForResponsePayload.mockImplementation(rpc);
+      const { store } = renderPiSessionPanel();
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
+        await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toEqual([7]));
+        const sid = store.getState().harness.piRpcSessionIdByCockpitId[7];
+        await waitFor(() => expect(readyById.has(sid)).toBe(true));
+        const writesBeforeState = [...writes];
+        expect(writesBeforeState).toEqual(attempt === 0 || scenario !== "" ? [] : [savedName]);
+        await act(async () => readyById.get(sid)?.());
+        await waitFor(() =>
+          expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
+            sid,
+            JSON.stringify({ type: "get_messages" }),
+          ),
+        );
+        if (scenario === "Saved investigation" || scenario === "") {
+          await waitFor(() =>
+            expect(store.getState().harness.piRpcSessionLabelByCockpitId[7]).toBe(savedName),
+          );
+          expect(screen.getByRole("tab", { name: new RegExp(savedName) })).toBeDefined();
+          expect(savedName).toMatch(scenario === "" ? /^Pi \d+$/ : /^Saved investigation$/);
+          expect(writes).toEqual(scenario === "" ? [savedName] : []);
+        } else {
+          expect(writes).toEqual([]);
+          expect(savedName).toBe("Private saved name");
+          expect(store.getState().harness.piRpcSessionLabelByCockpitId[7]).toMatch(/^Pi \d+$/);
+        }
+        fireEvent.click(screen.getByTitle(/^Close /));
+        await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toEqual([]));
+      }
+    },
+  );
 
   it("renders the first cold Resume picker only after its response listener is ready", async () => {
     let signalResponseReady: (() => void) | undefined;

@@ -36,12 +36,16 @@ export async function launchOrdinarySession(
     return;
   }
   if (!lifetime.isCurrent()) return;
-  try {
-    await ports.name(request.sessionName);
-  } catch (error) {
-    if (lifetime.isCurrent()) ports.failed(error, "initialize AI session name");
-    lifetime.cancel();
-    return;
+  // Selected startup already opened the saved file. Its confirmed state owns
+  // both the existing name and the unnamed fallback; never initialize over it.
+  if (request.resume !== "selected") {
+    try {
+      await ports.name(request.sessionName);
+    } catch (error) {
+      if (lifetime.isCurrent()) ports.failed(error, "initialize AI session name");
+      lifetime.cancel();
+      return;
+    }
   }
   if (!lifetime.isCurrent()) return;
   const warnings = await ports.configure(lifetime.isCurrent);
