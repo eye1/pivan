@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   usePiAuthDialogController,
   type PiAuthDialogProps,
-} from "../hooks/usePiAuthDialogController";
-import * as auth from "../services/piAuth";
+} from "../features/session-interaction/hooks/usePiAuthDialogController";
+import * as auth from "../features/session-interaction/adapters/piAuth";
 
-vi.mock("../services/piAuth", () => ({
+vi.mock("../features/session-interaction/adapters/piAuth", () => ({
   piAuthListProviders: vi.fn(),
   piAuthLogin: vi.fn(),
   piAuthLogout: vi.fn(),
@@ -97,6 +97,32 @@ describe("Pi auth dialog controller lifecycle", () => {
     await act(async () => started.resolve({ operationId: "ignored-service-id" }));
     expect(result.current.state.step).toBe("running");
   });
+
+  it.each(["cancel", "unmount"] as const)(
+    "does not start login when %s happens before listener registration resolves",
+    async (ending) => {
+      const subscription = deferred<() => void>();
+      vi.mocked(auth.listenPiAuthEvents).mockReturnValueOnce(subscription.promise);
+      const { result, props, unmount } = setup();
+      await waitFor(() => expect(result.current.state.step).toBe("provider"));
+      act(() => result.current.actions.selectMethod(provider, "oauth"));
+      expect(result.current.state.step).toBe("running");
+      expect(auth.piAuthStartLogin).not.toHaveBeenCalled();
+
+      if (ending === "cancel") act(() => result.current.actions.close());
+      else unmount();
+      expect(auth.piAuthCancelOperation).toHaveBeenCalledTimes(1);
+      if (ending === "cancel") expect(result.current.state.step).toBe("method");
+
+      await act(async () => subscription.resolve(unlisten));
+      expect.soft(auth.piAuthStartLogin).not.toHaveBeenCalled();
+      expect.soft(unlisten).toHaveBeenCalledTimes(1);
+      expect(props.onComplete).not.toHaveBeenCalled();
+      expect(auth.piAuthLogin).not.toHaveBeenCalled();
+      expect(auth.piAuthLogout).not.toHaveBeenCalled();
+      expect(auth.piAuthRespondPrompt).not.toHaveBeenCalled();
+    },
+  );
 
   it("returns to methods when subscribing fails without starting transport", async () => {
     vi.mocked(auth.listenPiAuthEvents).mockRejectedValueOnce(

@@ -1,6 +1,6 @@
 import * as events from "../../../services/piRpcEvents";
 import { profileUiEventHandler } from "../../../lib/uiResponsivenessProfiler";
-import type { SessionEventSource } from "../application";
+import type { SessionEventSource } from "../application/index";
 
 /** Keep transport session filtering and profiling outside policy. */
 export const sessionEventSource: SessionEventSource = {

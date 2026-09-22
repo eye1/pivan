@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { SettingsModal } from "../components/PiSettingsModal";
+import { SettingsModal } from "../features/session-interaction/ui/PiSettingsModal";
 
 const { mockSendRaw } = vi.hoisted(() => ({ mockSendRaw: vi.fn() }));
 

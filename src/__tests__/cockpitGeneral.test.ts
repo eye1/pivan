@@ -4,8 +4,8 @@ import {
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
 } from "../lib/cockpitGeneral";
-import { trimAndCompactActivity } from "../lib/piRpcActivityLog";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 describe("deriveLongestLastingToolCalls", () => {
   it("ranks completed successful, failed, and read-equivalent calls by reliable duration", () => {

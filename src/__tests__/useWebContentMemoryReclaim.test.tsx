@@ -9,7 +9,10 @@ import {
   restartAppForMemoryReclaim,
 } from "../services/workspace";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
-import { sessionConnecting, sessionConnected } from "../store/slices/piRpcSlice";
+import {
+  sessionConnecting,
+  sessionConnected,
+} from "../features/session-interaction/state/piRpcSlice";
 import { tabOpened } from "../store/slices/tabsSlice";
 import { createTestStore } from "./factories/store";
 import { memorySnapshot } from "./factories/memorySnapshot";

@@ -8,7 +8,7 @@ import {
   toolUseEnded,
   turnRunning,
   turnIdle,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 
 function fixture() {
   const store = configureStore({ reducer: piRpcSlice.reducer });

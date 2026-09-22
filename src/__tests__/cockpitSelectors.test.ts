@@ -16,7 +16,7 @@ import {
   selectCockpitSessionFilesIncludingHarness,
 } from "../store/selectors/cockpitSelectors";
 import { createTestStore } from "./factories/store";
-import { makeWorkspaceSummary } from "./factories";
+import { makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 import type { EnhancedStore } from "@reduxjs/toolkit";
 

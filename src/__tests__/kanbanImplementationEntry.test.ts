@@ -8,7 +8,7 @@ import {
   makeKanbanMetadata,
   makeTaskSummary,
   makeWorkspaceSummary,
-} from "./factories";
+} from "./factories/index";
 
 function update(
   existingKanbanContent: string,

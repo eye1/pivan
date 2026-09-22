@@ -4,8 +4,8 @@ import {
   closeSession,
   applyLaunchPreferences,
   type LaunchLifetime,
-} from "../features/session-launch/application";
-import { launchPreferenceCapabilities } from "../features/session-launch";
+} from "../features/session-launch/application/index";
+import { launchPreferenceCapabilities } from "../features/session-launch/index";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -19,7 +19,7 @@ import {
 } from "../store/slices/harnessSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
-import { selectPiStatuses } from "../store/selectors/piRpcSelectors";
+import { selectPiStatuses } from "../features/session-interaction/state/piRpcSelectors";
 import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import {
   cockpitRailPanelSet,
@@ -43,7 +43,7 @@ import {
   sessionRemoved,
   turnRunning,
   sessionError,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridgeEvents";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { formatError } from "../lib/format";
@@ -63,12 +63,12 @@ import {
   shouldAutoFocusRegisteredPiSession,
   type PiSessionTabInfo,
 } from "../features/session-launch/domain/shellModel";
-import { PiSessionHarnessStack } from "../components/PiSessionShellPresentation";
+import { PiSessionHarnessStack } from "../features/session-launch/ui/PiSessionShellPresentation";
 import {
   isEmptyQuestionnaireDraft,
   type QuestionnaireDraft,
   type QuestionnaireDraftsByInstance,
-} from "../lib/questionnaire";
+} from "../features/session-interaction/domain/questionnaire";
 import { loadSelectedResumeSessionState } from "../store/thunks/piResumeSessionThunks";
 
 let piTabCounter = 0;
@@ -610,4 +610,4 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 export {
   PiSessionHarnessDock,
   PiSessionsSidebarPane,
-} from "../components/PiSessionShellPresentation";
+} from "../features/session-launch/ui/PiSessionShellPresentation";

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
-import { createTestStore, makeWorkspaceSummary } from "./factories";
+import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import {
   selectSelectedEpicId,
   selectSelectedTaskPath,

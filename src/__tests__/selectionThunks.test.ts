@@ -6,7 +6,7 @@ import {
   makePivanTask,
   makePivanWorkspaceWithTasks,
   makeWorkspaceSummary,
-} from "./factories";
+} from "./factories/index";
 import type { RootState } from "../store/store";
 
 function createStore() {

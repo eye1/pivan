@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
+import { usePiAutocomplete } from "../features/session-interaction/hooks/usePiAutocomplete";
 
 const COMMANDS = [
   { name: "model", description: "Choose model", source: "builtin" },

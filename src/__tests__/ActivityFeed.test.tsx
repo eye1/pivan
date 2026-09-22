@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { createTestStore } from "./factories";
-import { ActivityFeed } from "../components/ActivityFeed";
-import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
-import { pendingToolElapsedSeconds } from "../lib/pendingToolElapsed";
-import { buildActivityFeedRenderPlan } from "../lib/piRpcActivityFeedPlan";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
-import type { QuestionnaireDraftsByInstance } from "../lib/questionnaire";
+import { createTestStore } from "./factories/index";
+import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
+import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
+import { pendingToolElapsedSeconds } from "../shared/pendingToolElapsed";
+import { buildActivityFeedRenderPlan } from "../features/session-interaction/domain/piRpcActivityFeedPlan";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
+import type { QuestionnaireDraftsByInstance } from "../features/session-interaction/domain/questionnaire";
 import {
   flushAnimationFrames,
   installResizeObserverMock,

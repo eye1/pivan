@@ -1,7 +1,7 @@
 import { useMemo, useRef } from "react";
 import type { TreeApi } from "react-arborist";
 import type { ProjectTreeNode } from "../types";
-import { buildProjectTree } from "../parsers";
+import { buildProjectTree } from "../parsers/index";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { sourceBrowserSlice } from "../store/slices/sourceBrowserSlice";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";

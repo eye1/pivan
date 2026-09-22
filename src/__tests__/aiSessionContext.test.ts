@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveAiSessionContext } from "../lib/aiSessionContext";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 describe("deriveAiSessionContext", () => {
   it("derives latest assistant message, thinking messages, failed tools, commands, and deduped context reads", () => {

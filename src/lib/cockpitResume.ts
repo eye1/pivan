@@ -1,4 +1,4 @@
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type {
   CockpitTurn,
   DiffRecord,

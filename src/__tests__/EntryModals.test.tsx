@@ -5,7 +5,7 @@ import { CreateEntryModal } from "../components/CreateEntryModal";
 import { DeleteEntryModal } from "../components/DeleteEntryModal";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
 import { renderWithProviders } from "./test-utils";
-import { createTestStore } from "./factories";
+import { createTestStore } from "./factories/index";
 
 const thunkMocks = vi.hoisted(() => ({
   createEntry: vi.fn(() => ({ type: "modal/createEntry/mock" })),

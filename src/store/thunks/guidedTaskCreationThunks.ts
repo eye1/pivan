@@ -1,8 +1,8 @@
 import {
   launchGuidedSession,
   applyLaunchPreferences,
-} from "../../features/session-launch/application";
-import { launchPreferenceCapabilities } from "../../features/session-launch";
+} from "../../features/session-launch/application/index";
+import { launchPreferenceCapabilities } from "../../features/session-launch/index";
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import {
   createGuidedTaskSessionId,
@@ -24,7 +24,7 @@ import {
   sessionConnected,
   sessionConnecting,
   turnRunning,
-} from "../slices/piRpcSlice";
+} from "../../features/session-interaction/state/piRpcSlice";
 import { userTabActivated } from "../slices/tabsSlice";
 import {
   cockpitRailPanelSet,

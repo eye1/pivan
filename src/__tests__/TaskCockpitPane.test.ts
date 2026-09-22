@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getSessionFiles } from "../lib/cockpit";
-import { makeCockpitTurn } from "./factories";
+import { makeCockpitTurn } from "./factories/index";
 
 describe("getSessionFiles cockpit projection", () => {
   it("keeps touched-file placeholders out of the Diff panel when no captured diffs exist", () => {

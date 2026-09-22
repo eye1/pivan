@@ -7,7 +7,7 @@ import {
   makeTaskSummary,
   makeWorkspaceSummary,
   makeKanbanMetadata as makeMetadata,
-} from "./factories";
+} from "./factories/index";
 
 // Historical chart fixtures explicitly carry the now-canonical persisted start.
 function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) {

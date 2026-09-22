@@ -1,5 +1,5 @@
-import type { PiSessionStatusSnapshot, PiSessionElapsed } from "../lib/piSessionStatus";
-import { SessionIndicatorSet } from "./SessionIndicatorSet";
+import type { PiSessionStatusSnapshot, PiSessionElapsed } from "../shared/piSessionStatus";
+import { SessionIndicatorSet } from "../features/session-interaction/ui/SessionIndicatorSet";
 
 function statusLabel(status: PiSessionStatusSnapshot["status"]): string {
   return status.charAt(0).toUpperCase() + status.slice(1);

@@ -9,7 +9,7 @@ import {
   makeTaskSummary,
   makeWorkspaceSummary,
   makeKanbanMetadata as makeMetadata,
-} from "./factories";
+} from "./factories/index";
 import { resolveLegacyImplementationStart } from "../lib/kanbanImplementationTimestamp";
 
 // These historical chart fixtures now carry an explicitly materialized start.

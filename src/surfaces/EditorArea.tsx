@@ -76,7 +76,7 @@ import { useCockpitOptimizationToolbarAction } from "../hooks/useCockpitOptimiza
 import { useEditWindow } from "../hooks/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
 import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
-import { inferLanguage } from "../parsers";
+import { inferLanguage } from "../parsers/index";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 
 function AgentDiffViewer({

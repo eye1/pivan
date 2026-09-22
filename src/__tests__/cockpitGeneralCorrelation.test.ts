@@ -4,7 +4,7 @@ import {
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
 } from "../lib/cockpitGeneral";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 type ToolUse = Extract<PiRpcActivityEntry, { type: "tool-use" }>;
 type Result = Extract<PiRpcActivityEntry, { type: "tool-result" }>;

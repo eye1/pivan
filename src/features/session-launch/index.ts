@@ -5,7 +5,7 @@ import {
   applyPiThinkingLevelForActiveModel,
 } from "./adapters/defaultThinking";
 import { formatError } from "../../lib/format";
-import type { PreferenceCapabilities } from "./application";
+import type { PreferenceCapabilities } from "./application/index";
 
 /** Outer composition only. Guard the actual send, including after capability reads. */
 export function launchPreferenceCapabilities(

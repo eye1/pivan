@@ -22,7 +22,7 @@ import {
 } from "../store/thunks/workspaceThunks";
 import { commitAndPushRepo, commitAndPushSelectedRepo } from "../store/thunks/gitThunks";
 import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
-import { buildProjectTree } from "../parsers";
+import { buildProjectTree } from "../parsers/index";
 import { groupSidebarEpics } from "../lib/sidebarTaskGroups";
 import { EmptyState } from "../sharedComponents";
 import { FileSearchResults } from "../components/FileSearchResults";

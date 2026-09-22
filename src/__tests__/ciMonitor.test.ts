@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { collectTrackedPrTasks } from "../lib/ciMonitor";
 import { ciMonitorSlice, ciMonitorSnapshotReceived } from "../store/slices/ciMonitorSlice";
 import type { CiMonitorRecord, CiMonitorSnapshot, WorkspaceSummary } from "../types";
-import { makeKanbanMetadata } from "./factories";
+import { makeKanbanMetadata } from "./factories/index";
 
 const taskPath = "/ws/epics/E0007/T0312-ci-failure-monitoring";
 

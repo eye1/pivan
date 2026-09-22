@@ -18,9 +18,12 @@ import {
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
   makeWorkspaceSummary,
-} from "./factories";
+} from "./factories/index";
 import type { GitRepoStatus, KanbanMetadata } from "../types";
-import { turnIdle, type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import {
+  turnIdle,
+  type PiRpcActivityEntry,
+} from "../features/session-interaction/state/piRpcSlice";
 import { fileEditing } from "../store/slices/harnessSlice";
 
 // ---------------------------------------------------------------------------

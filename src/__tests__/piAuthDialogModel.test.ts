@@ -8,8 +8,8 @@ import {
   promptInputType,
   promptSubmitLabel,
   safeEventSummary,
-} from "../lib/piAuthDialogModel";
-import type { PiAuthProviderOption } from "../services/piAuth";
+} from "../features/session-interaction/domain/piAuthDialogModel";
+import type { PiAuthProviderOption } from "../features/session-interaction/adapters/piAuth";
 
 const provider: PiAuthProviderOption = {
   id: "dual-provider",

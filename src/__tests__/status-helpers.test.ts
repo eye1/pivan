@@ -8,7 +8,7 @@ import {
   isCompletedEpic,
   computeEpicProgressPercent,
 } from "../parsers/status-helpers";
-import { makeTaskSummary } from "./factories";
+import { makeTaskSummary } from "./factories/index";
 import type { EpicSummary, TaskSummary } from "../types";
 
 // ═══════════════════════════════════════════════════════════════════

@@ -5,7 +5,7 @@ import {
   TaskStatusCockpitMeta,
 } from "../components/StructuredChecklistPane";
 import type { ParsedChecklistDocument, ParsedChecklistItem } from "../types";
-import { makeTaskArtifactTab, makeTaskSummary } from "./factories";
+import { makeTaskArtifactTab, makeTaskSummary } from "./factories/index";
 
 // ---------------------------------------------------------------------------
 // Mocks

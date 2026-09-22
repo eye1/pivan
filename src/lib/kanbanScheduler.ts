@@ -1,5 +1,5 @@
 import type { TaskSummary } from "../types";
-import { isActiveDispatcherRun, isOperatorGateRun } from "../features/kanban/domain";
+import { isActiveDispatcherRun, isOperatorGateRun } from "../features/kanban/domain/index";
 import { normalizeSingleLine } from "./kanbanSchedulerPolicy";
 import type { KanbanSchedulerRunState } from "./kanbanSchedulerTypes";
 import { buildKanbanInterruptedResumePrompt } from "../promptTemplates/kanbanHandoffPrompts";

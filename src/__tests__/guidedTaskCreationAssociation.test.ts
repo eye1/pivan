@@ -3,8 +3,8 @@ import {
   findGuidedTaskCreationEvidenceInActivity,
   validateGuidedTaskCreationEvidence,
 } from "../lib/guidedTaskCreationAssociation";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
-import { makePivanEpicWithTasks, makeTaskSummary, makeWorkspaceSummary } from "./factories";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { makePivanEpicWithTasks, makeTaskSummary, makeWorkspaceSummary } from "./factories/index";
 
 const TASK_PATH = "/ws/epics/E0007-repohub-gui/T0553-guided-session-association";
 const task = makeTaskSummary({

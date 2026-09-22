@@ -6,7 +6,7 @@ import {
   StartupReadinessBanner,
   WorkspaceConnectionPanel,
 } from "./WorkspaceSetupPanels";
-import { PiAuthDialog } from "./PiAuthDialog";
+import { PiAuthDialog } from "../features/session-interaction/ui/PiAuthDialog";
 import { WorkspaceSelectionDiagnosticsPanel } from "./WorkspaceSelectionDiagnosticsPanel";
 
 type WorkspaceSetupWizardProps = {

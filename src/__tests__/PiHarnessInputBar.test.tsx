@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { PiHarnessInputBar } from "../components/PiHarnessInputBar";
+import { PiHarnessInputBar } from "../features/session-interaction/ui/PiHarnessInputBar";
 
 const baseProps: ComponentProps<typeof PiHarnessInputBar> = {
   inputRef: { current: null },

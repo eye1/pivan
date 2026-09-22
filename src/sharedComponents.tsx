@@ -4,7 +4,12 @@ import { MermaidPreview } from "./components/MermaidPreview";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { OpenTab, TaskSummary } from "./types";
-import { compactStatus, isExternalUrl, resolveMarkdownPath, statusToneClass } from "./parsers";
+import {
+  compactStatus,
+  isExternalUrl,
+  resolveMarkdownPath,
+  statusToneClass,
+} from "./parsers/index";
 import { readWorkspaceAssetDataUrl } from "./services/workspace";
 
 // EmptyState

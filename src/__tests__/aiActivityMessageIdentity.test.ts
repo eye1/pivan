@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTestStore } from "./factories";
+import { createTestStore } from "./factories/index";
 import {
   activityLoaded,
   sessionConnecting,
@@ -7,10 +7,10 @@ import {
   thinkingReceived,
   messageFinalized,
   type PiRpcActivityEntry,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 import { aiActivityMessageTarget } from "../lib/aiActivityMessageIdentity";
 import { deriveAiActivityBrowser } from "../lib/aiActivityBrowser";
-import { trimAndCompactActivity } from "../lib/piRpcActivityLog";
+import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
 import {
   cockpitAiMessageInspected,
   cockpitAiActivityCategoryEnabledSet,

@@ -3,7 +3,7 @@ import { deriveAiSessionContext } from "../lib/aiSessionContext";
 import { buildCockpitOptimizationSessionPrompt } from "../lib/cockpitOptimizationSessionPrompt";
 import { buildTaskPiRpcShellContext } from "../lib/piRpcShellContext";
 import { resolveActiveCockpitTab } from "../lib/taskCockpitShell";
-import { findTaskForPath } from "../parsers";
+import { findTaskForPath } from "../parsers/index";
 import {
   selectCockpitFriction,
   selectCockpitTaskPath,
@@ -13,7 +13,7 @@ import { selectLivePiRpcSessionId } from "../store/selectors/harnessSelectors";
 import {
   selectPiRpcActivityLogForSession,
   selectPiSessionStatusSnapshotForSession,
-} from "../store/selectors/piRpcSelectors";
+} from "../features/session-interaction/state/piRpcSelectors";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import type { RootState } from "../store/store";

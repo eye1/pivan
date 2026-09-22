@@ -8,7 +8,7 @@ import {
   type SessionEffects,
   type SessionFacts,
   type SessionPresentation,
-} from "../features/session-events/application";
+} from "../features/session-events/application/index";
 
 type SessionEventRouter = { [K in keyof SessionEventSource]: Parameters<SessionEventSource[K]>[0] };
 

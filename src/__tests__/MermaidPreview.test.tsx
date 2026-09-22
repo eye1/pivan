@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MarkdownContent } from "../sharedComponents";
-import { makeTaskArtifactTab } from "./factories";
+import { makeTaskArtifactTab } from "./factories/index";
 import { readAppCssWithImports } from "./test-utils";
 
 const { renderMermaid, readAsset } = vi.hoisted(() => ({

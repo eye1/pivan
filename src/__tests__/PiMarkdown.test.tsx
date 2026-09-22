@@ -1,11 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { PiTextBody } from "../components/pi/PiMarkdown";
+import { PiTextBody } from "../features/session-interaction/ui/PiMarkdown";
 import {
   createPiMarkdownFileReferenceResolver,
   hasUnsafePiMarkdownProtocol,
   splitRawPiMarkdownUrlMatch,
-} from "../lib/piMarkdown";
+} from "../features/session-interaction/domain/piMarkdown";
 
 describe("PiMarkdown", () => {
   it("renders raw URLs without trailing punctuation in the link target", () => {

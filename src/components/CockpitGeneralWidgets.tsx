@@ -1,6 +1,6 @@
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { AiSessionContext } from "../lib/aiSessionContext";
-import { deriveSessionElapsed, type PiSessionStatusSnapshot } from "../lib/piSessionStatus";
+import { deriveSessionElapsed, type PiSessionStatusSnapshot } from "../shared/piSessionStatus";
 import {
   deriveLargestExactFileReads,
   deriveLargestExactToolResults,

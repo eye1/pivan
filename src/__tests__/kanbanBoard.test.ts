@@ -12,7 +12,7 @@ import {
   makeKanbanMetadata,
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
-} from "./factories";
+} from "./factories/index";
 import type { KanbanMetadata } from "../types";
 
 function testKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {

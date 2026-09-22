@@ -1,4 +1,4 @@
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 /** Retained compact identity stays authoritative even after detail hydration. */
 export function toolKeyFromCompact(

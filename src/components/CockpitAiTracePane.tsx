@@ -1,12 +1,16 @@
-import { ActivityEntry, PiTextBody, type PiMarkdownLinkHandler } from "./PiActivityEntry";
-import type { PiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
+import {
+  ActivityEntry,
+  PiTextBody,
+  type PiMarkdownLinkHandler,
+} from "../features/session-interaction/ui/PiActivityEntry";
+import type { PiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
 import type {
   AiActivityBrowserItem,
   AiActivityBrowserModel,
   AiActivityCategory,
   AiActivityToolCallItem,
 } from "../lib/aiActivityBrowser";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 type CompactEntry = Extract<PiRpcActivityEntry, { type: "compact" }>;
 

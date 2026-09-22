@@ -24,7 +24,7 @@ import {
 import { vi } from "vitest";
 import type { EnhancedStore } from "@reduxjs/toolkit";
 import type { RootState } from "../store/store";
-import { createTestStore } from "./factories";
+import { createTestStore } from "./factories/index";
 
 // Re-export factory functions for convenience
 export { createTestStore };
@@ -35,15 +35,20 @@ export {
   makeLiveCockpitTab,
   makeGitDiffTab,
   makeAgentDiffTab,
-} from "./factories";
-export { makeCockpitTurn, makeTurnFile, makeEditRecord, makeTurnWithFiles } from "./factories";
-export { makeWorkspaceSummary, makeEpicSummary } from "./factories";
-export { makeKanbanMetadata, makeKanbanGuardrail } from "./factories";
+} from "./factories/index";
+export {
+  makeCockpitTurn,
+  makeTurnFile,
+  makeEditRecord,
+  makeTurnWithFiles,
+} from "./factories/index";
+export { makeWorkspaceSummary, makeEpicSummary } from "./factories/index";
+export { makeKanbanMetadata, makeKanbanGuardrail } from "./factories/index";
 export {
   makeCiMonitorRecord,
   makeCiMonitorSnapshot,
   makeWorkspaceCiMonitorRecord,
-} from "./factories";
+} from "./factories/index";
 
 // ---------------------------------------------------------------------------
 // Source helpers

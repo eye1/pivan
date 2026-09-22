@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { makePivanTask, makePivanWorkspaceWithTasks, makeWorkspaceSummary } from "./factories";
+import {
+  makePivanTask,
+  makePivanWorkspaceWithTasks,
+  makeWorkspaceSummary,
+} from "./factories/index";
 import { buildAncestorPaths, buildProjectTree, findTaskForPath } from "../parsers/project-tree";
 
 describe("buildProjectTree", () => {

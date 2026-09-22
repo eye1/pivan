@@ -1,5 +1,5 @@
-import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../store/slices/piRpcSlice";
-import { isReadEquivalentTool } from "./pi";
+import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../shared/piActivity";
+import { isReadEquivalentTool } from "../shared/pi";
 import { toolKeyFromCompact } from "./piToolIdentity";
 
 type AiSessionMessageKind = "assistant" | "thinking";

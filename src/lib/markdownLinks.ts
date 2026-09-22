@@ -1,4 +1,4 @@
-import { isExternalUrl, resolveMarkdownPath } from "../parsers";
+import { isExternalUrl, resolveMarkdownPath } from "../parsers/index";
 
 export type MarkdownLinkTarget =
   | { type: "external"; href: string }

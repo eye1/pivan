@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import legacy from "./fixtures/task-run-legacy.json";
-import { makeTaskSummary } from "./factories";
+import { makeTaskSummary } from "./factories/index";
 import { parseKanbanJsonContent, stringifyKanbanMetadata } from "../lib/kanbanJson";
 import { updateKanbanSchedulerSessionCostContent } from "../lib/kanbanMetadataWriter";
 import {

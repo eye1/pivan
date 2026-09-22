@@ -15,6 +15,67 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 
 describe("real-config resolved feature boundaries", () => {
   it.each(["domain", "application"])(
+    "enforces interaction %s inward contracts and valid controls",
+    async (layer) => {
+      const file = `src/features/session-interaction/${layer}/probe.ts`;
+      for (const code of [
+        "import type { RootState } from '../../../store/store';",
+        "export * from '../state/piRpcSlice';",
+        "export type { PiAuthProviderOption } from '../adapters/piAuth';",
+        "export * from '../ui/PiHarnessPanel';",
+        "import type { ReactNode } from 'react';",
+        "export * from '../../session-launch/application';",
+      ])
+        expect(await messages(code, file)).toHaveLength(1);
+      expect(await messages("export * from '../domain/questionnaire';", file)).toEqual([]);
+      expect(
+        await messages(
+          "import type { PiRpcActivityEntry } from '../../../shared/piActivity';",
+          file,
+        ),
+      ).toEqual([]);
+      expect(await messages("const now = Date.now();", file, "no-restricted-globals")).toHaveLength(
+        1,
+      );
+    },
+  );
+  it("preserves moved interaction transport/store/helper restrictions and private rejection", async () => {
+    expect(
+      await messages(
+        "import { invoke } from '@tauri-apps/api/core'; invoke('cmd');",
+        "src/features/session-interaction/ui/PiHarnessPanel.tsx",
+        "no-raw-tauri-invoke/no-raw-tauri-invoke",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import type { RefObject } from 'react';",
+        "src/features/session-interaction/state/piRpcSlice.ts",
+        "no-restricted-imports",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import type { ReactNode } from 'react';",
+        "src/features/session-interaction/adapters/piImageAttachments.ts",
+        "no-restricted-imports",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "export * from '../../session-interaction/application/liveAuth';",
+        "src/features/editor/ui/probe.tsx",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "const text = 'valid';",
+        "src/features/session-interaction/adapters/piImageAttachments.ts",
+        "no-restricted-imports",
+      ),
+    ).toEqual([]);
+  });
+  it.each(["domain", "application"])(
     "enforces launch %s imports with valid inward controls",
     async (layer) => {
       const file = `src/features/session-launch/${layer}/probe.ts`;

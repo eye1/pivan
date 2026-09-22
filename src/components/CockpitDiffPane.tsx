@@ -4,7 +4,7 @@ import { relativeTime, workspaceRelativePath } from "../utils";
 import { EmptyState } from "../sharedComponents";
 import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
 import { useEditWindow } from "../hooks/useEditWindow";
-import { inferLanguage } from "../parsers";
+import { inferLanguage } from "../parsers/index";
 import { ReadOnlyDiffViewer } from "./ReadOnlyDiffViewer";
 
 // CockpitDiffPane

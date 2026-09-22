@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
 import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTaskDialog";
 import { renderWithProviders } from "./test-utils";
-import { makeTaskSummary } from "./factories";
+import { makeTaskSummary } from "./factories/index";
 import type { KanbanStartHitlGates } from "../lib/kanbanScheduler";
 
 function renderStartDialog(opts?: {

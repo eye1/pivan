@@ -1,8 +1,8 @@
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ActivityFeed } from "../components/ActivityFeed";
-import { ActivityEntry } from "../components/PiActivityEntry";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
+import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 const output = (count: number) =>
   Array.from({ length: count }, (_, i) => `output ${i + 1}`).join("\n");

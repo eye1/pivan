@@ -1,7 +1,7 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { PiToolOutput } from "../components/PiToolOutput";
-import { useActivityAutoScroll } from "../hooks/useActivityAutoScroll";
+import { PiToolOutput } from "../features/session-interaction/ui/PiToolOutput";
+import { useActivityAutoScroll } from "../features/session-interaction/hooks/useActivityAutoScroll";
 
 let frames: Map<number, FrameRequestCallback>;
 let resize: () => void;

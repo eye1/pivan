@@ -3,7 +3,7 @@ import { renderHook, act } from "@testing-library/react";
 import type React from "react";
 import { usePanelResize } from "../hooks/usePanelResize";
 
-vi.mock("../parsers", () => ({
+vi.mock("../parsers/index", () => ({
   clamp: vi.fn((value: number, min: number, max: number) => {
     if (value < min) return min;
     if (value > max) return max;

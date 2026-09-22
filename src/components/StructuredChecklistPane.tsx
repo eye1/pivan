@@ -14,7 +14,7 @@ import {
   prioritizeIncompleteItems,
   sortPhaseHeadingSections,
   summarizeChecklistItems,
-} from "../parsers";
+} from "../parsers/index";
 import { MarkdownContent, TaskProgressBar, TaskStatusBadge } from "../sharedComponents";
 
 // TaskStatusCockpitMeta

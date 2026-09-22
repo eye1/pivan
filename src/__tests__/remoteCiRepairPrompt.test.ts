@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildRemoteCiRepairPrompt } from "../promptTemplates/remoteCiRepairPrompt";
-import { makeTaskSummary } from "./factories";
+import { makeTaskSummary } from "./factories/index";
 
 vi.mock("../services/promptTemplates", () => ({
   readWorkspacePromptTemplate: vi.fn(async () => ({

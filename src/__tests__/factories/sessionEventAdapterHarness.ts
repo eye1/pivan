@@ -2,7 +2,7 @@
  * production adapters + workflows, not mocked internal collaborators. New pure
  * workflow tests use the application API directly without this React/Redux setup.
  */
-import { createSessionEventContext } from "../../features/session-events";
+import { createSessionEventContext } from "../../features/session-events/index";
 import { createPiRpcEventRouter as createRouter } from "../../features/session-events/application/router";
 import { createSessionRoutingState } from "../../features/session-events/application/contracts";
 import { handlePiRpcResponse as handleResponse } from "../../features/session-events/application/response";

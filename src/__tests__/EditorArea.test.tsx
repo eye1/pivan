@@ -23,10 +23,10 @@ import { selectionSlice } from "../store/slices/selectionSlice";
 import { recentsSlice } from "../store/slices/recentsSlice";
 import { ciMonitorSlice } from "../store/slices/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "../store/slices/remoteCiMonitorSlice";
-import { piRpcSlice } from "../store/slices/piRpcSlice";
+import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice } from "../store/slices/diffRecordsSlice";
-import { makeProjectFileTab } from "./factories";
-import { findTaskForPath } from "../parsers";
+import { makeProjectFileTab } from "./factories/index";
+import { findTaskForPath } from "../parsers/index";
 
 const shell = await vi.hoisted(async () => {
   const { createPiSessionShellMock } = await import("./factories/piSessionShellMocks");
@@ -301,7 +301,7 @@ vi.mock("../lib/editor", () => ({
   shouldRenderMarkdownPreviewPane: vi.fn(() => false),
 }));
 
-vi.mock("../parsers", () => ({
+vi.mock("../parsers/index", () => ({
   findTaskForPath: vi.fn(() => null),
   inferLanguage: vi.fn(() => "typescript"),
   isExternalUrl: vi.fn(() => false),

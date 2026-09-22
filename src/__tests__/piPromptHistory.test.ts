@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { derivePromptHistoryEntriesFromActivityLog } from "../lib/piPromptHistory";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { derivePromptHistoryEntriesFromActivityLog } from "../features/session-interaction/domain/piPromptHistory";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 describe("derivePromptHistoryEntriesFromActivityLog", () => {
   it("derives ordered non-empty user input entries from activity context", () => {

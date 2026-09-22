@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
-import { makeTaskArtifactTab } from "./factories";
+import { makeTaskArtifactTab } from "./factories/index";
 import { readAppCssWithImports } from "./test-utils";
 
 // ---------------------------------------------------------------------------
@@ -16,7 +16,7 @@ const { mockIsChecklistPath, mockIsTracePath, mockParseChecklistDocument, mockPa
     mockParseTraceDocument: vi.fn(),
   }));
 
-vi.mock("../parsers", () => ({
+vi.mock("../parsers/index", () => ({
   isChecklistPath: mockIsChecklistPath,
   isTracePath: mockIsTracePath,
   parseChecklistDocument: mockParseChecklistDocument,

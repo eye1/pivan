@@ -1,7 +1,10 @@
 import { act, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ActivityEntry } from "../components/PiActivityEntry";
-import { PiCodePreview, PiStaticDiffViewer } from "../components/PiStaticDiffViewer";
+import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
+import {
+  PiCodePreview,
+  PiStaticDiffViewer,
+} from "../features/session-interaction/ui/PiStaticDiffViewer";
 import { renderWithProviders } from "./test-utils";
 
 let frames: Map<number, FrameRequestCallback>;

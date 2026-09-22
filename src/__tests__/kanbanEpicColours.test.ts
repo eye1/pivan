@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assignEpicColours, epicColourIdentity, epicPillColours } from "../lib/kanbanEpicColours";
 import { workspaceLoaded, summaryRefreshed, workspaceSlice } from "../store/slices/workspaceSlice";
-import { makeEpicSummary, makeWorkspaceSummary } from "./factories";
+import { makeEpicSummary, makeWorkspaceSummary } from "./factories/index";
 
 // WCAG relative luminance from the actual opaque HSL presentation tokens.
 function luminance(hsl: string): number {

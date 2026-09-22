@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 import {
   makePivanEpicWithTasks,
   makePivanTask,
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
   makeWorkspaceSummary,
-} from "./factories";
+} from "./factories/index";
 
 const task356 = makePivanTask({
   id: "T0356",

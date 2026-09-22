@@ -11,7 +11,10 @@ import {
 import { getAboutInfo } from "../services/about";
 import { getMemorySnapshot } from "../services/workspace";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import type { PiRpcActivityEntry, PiRpcSessionState } from "../store/slices/piRpcSlice";
+import type {
+  PiRpcActivityEntry,
+  PiRpcSessionState,
+} from "../features/session-interaction/state/piRpcSlice";
 import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import { selectActiveTabId, selectOpenTabs } from "../store/selectors/tabsSelectors";
 import { selectSelectedDiffPath } from "../store/selectors/gitSelectors";

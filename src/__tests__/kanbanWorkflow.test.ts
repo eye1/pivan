@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeKanbanMetadata, makeTaskSummary } from "./factories";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 import { deriveStartWorkflowEligibility } from "../lib/kanbanWorkflow";
 
 describe("kanbanWorkflow", () => {

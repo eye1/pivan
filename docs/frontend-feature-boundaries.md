@@ -23,6 +23,16 @@ late-start-after-close correction suppresses frontend follow-ups only; native ow
 and all other compatibility remain unchanged. Exact public modules and successor
 composition edges are recorded in the ownership inventory.
 
+## Session interaction (T0993)
+
+[Session interaction](session-interaction.md) owns input/auth/hydration workflows,
+transcript/questionnaire view models, local UI/hooks and the original Redux session
+state. Shared activity records no longer depend on Redux types. Cancellation during
+pending auth listener registration now suppresses late startup and disposes its
+listener under explicit operator approval; already-admitted credential operations
+retain their semantics. Existing connected stories, direct workflow tests and
+native-adapter contract fixtures distinguish frontend evidence from native authority.
+
 ## Pilot contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,

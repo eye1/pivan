@@ -58,7 +58,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: (url: string) => mockOpenUrl(url),
 }));
 
-vi.mock("../components/PiAuthDialog", () => ({
+vi.mock("../features/session-interaction/ui/PiAuthDialog", () => ({
   PiAuthDialog: ({ onClose }: { onClose: () => void }) => (
     <div role="dialog" aria-label="Pi login dialog">
       <button type="button" onClick={onClose}>

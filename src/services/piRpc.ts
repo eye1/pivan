@@ -4,7 +4,7 @@ import type {
   PiRpcActivityEntry,
   PiRpcActivityHydrateRef,
   PiRpcHydratableActivityEntry,
-} from "../store/slices/piRpcSlice";
+} from "../shared/piActivity";
 import type {
   AvailableModel,
   AvailableThinkingLevelsResponse,

@@ -1,5 +1,5 @@
 import type { AppDispatch } from "../../../store/store";
-import type { SessionEffects } from "../application";
+import type { SessionEffects } from "../application/index";
 import {
   refreshPiRpcCommands,
   refreshPiRpcSessionSnapshot,

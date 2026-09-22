@@ -1,0 +1,75 @@
+import type { PiCommandAction } from "../../../shared/pi";
+
+type ImageRef = { tempPath: string; mimeType: string };
+
+/** Publish input facts before transport; sending is not an acknowledgment or settlement. */
+export function submitSessionPrompt(
+  input: { sessionId: string; text: string; displayText: string; images?: ImageRef[] },
+  ports: {
+    recordInput: (displayText: string) => void;
+    send: (
+      sessionId: string,
+      text: string,
+      images: ImageRef[] | undefined,
+      recorded: boolean,
+    ) => Promise<void>;
+  },
+) {
+  ports.recordInput(input.displayText);
+  return ports.send(input.sessionId, input.text, input.images, true);
+}
+
+type CommandPorts = {
+  sendRaw: (json: string) => Promise<void>;
+  compactionRequested: () => void;
+  turnStarted: () => void;
+  inputRecorded: (text: string) => void;
+  rejected: (message: string) => void;
+  failed: (error: unknown, action: string) => void;
+  renameFailed: (error: unknown) => void;
+  rename?: (name: string) => void | Promise<void>;
+  requestSettings: () => void;
+  requestAuth?: (command: { mode: "login" | "logout"; providerRef?: string }) => void;
+};
+
+/** User-command orchestration independent of React, Redux, and native transport. */
+export function executeSessionCommand(action: PiCommandAction | null, ports: CommandPorts) {
+  if (!action) return;
+  switch (action.type) {
+    case "rpc":
+      if (action.startCompacting) ports.compactionRequested();
+      if (action.lockInput) ports.turnStarted();
+      void Promise.resolve(ports.sendRaw(action.json)).catch((error: unknown) =>
+        ports.failed(error, "send Pi RPC command"),
+      );
+      break;
+    case "rpc+dispatch":
+      ports.inputRecorded(action.dispatchText);
+      void Promise.resolve(ports.sendRaw(action.json)).catch((error: unknown) =>
+        ports.failed(error, "send Pi RPC command"),
+      );
+      break;
+    case "error":
+      ports.rejected(action.message);
+      break;
+    case "rename":
+      if (!ports.rename) ports.rejected("Rename is not available for this AI session.");
+      else void Promise.resolve(ports.rename(action.name)).catch(ports.renameFailed);
+      break;
+    case "show-settings":
+      ports.requestSettings();
+      void Promise.resolve(ports.sendRaw(JSON.stringify({ type: "get_settings" }))).catch(
+        (error: unknown) => ports.failed(error, "load Pi settings"),
+      );
+      break;
+    case "auth-login":
+      ports.requestAuth?.({ mode: "login", providerRef: action.providerRef });
+      break;
+    case "auth-logout":
+      ports.requestAuth?.({ mode: "logout" });
+      break;
+    case "send-prompt":
+    case "ignore":
+      break;
+  }
+}

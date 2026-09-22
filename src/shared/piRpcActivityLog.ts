@@ -1,0 +1,410 @@
+import type {
+  PiRpcActivityEntry,
+  PiRpcActivityHydrateRef,
+  ReadResultSizeMetadata,
+} from "./piActivity";
+import { isReadEquivalentTool } from "./pi";
+
+const FULL_ACTIVITY_WINDOW = 200;
+const DIFF_ACTIVITY_WINDOW = 1000;
+const FULL_ACTIVITY_BODY_CHAR_BUDGET = 1_000_000;
+const COMPACT_DETAIL_CHARS = 180;
+
+function textSummary(text: string, maxChars = COMPACT_DETAIL_CHARS): string {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxChars) return normalized;
+  return `${normalized.slice(0, maxChars)}…`;
+}
+
+function byteLength(value: unknown): number {
+  if (typeof value === "string") return value.length;
+  try {
+    return JSON.stringify(value).length;
+  } catch {
+    return 0;
+  }
+}
+
+function textChars(value?: string | null): number {
+  return typeof value === "string" ? value.length : 0;
+}
+
+function retainedActivityBodyChars(entry: PiRpcActivityEntry): number {
+  switch (entry.type) {
+    case "text":
+    case "thinking":
+      return entry.delta.length;
+    case "tool-use":
+      return byteLength(entry.input);
+    case "tool-result":
+      return (
+        entry.content.length +
+        textChars(entry.diffPayload?.before) +
+        textChars(entry.diffPayload?.after) +
+        (entry.diffPayload?.hunks ?? []).reduce(
+          (total, hunk) => total + textChars(hunk.oldText) + textChars(hunk.newText),
+          0,
+        )
+      );
+    case "question":
+      return textChars(entry.label) + byteLength(entry.options ?? []);
+    case "user-input":
+    case "initial-prompt":
+      return entry.text.length;
+    case "tool-call-streaming":
+      return entry.partialArgs.length;
+    case "tool-output-streaming":
+      return entry.content.length;
+    case "compact":
+      return entry.hydratedEntry ? retainedActivityBodyChars(entry.hydratedEntry) : 0;
+    case "status":
+      return entry.status.length;
+  }
+}
+
+export function measureExactResultBytes(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+export function measureReadResultSize(text: string): ReadResultSizeMetadata {
+  const lines = text.length === 0 ? 0 : text.split("\n").length;
+  const chars = text.length;
+  return {
+    lines,
+    chars,
+    bytes: measureExactResultBytes(text),
+    label: `${lines} ${lines === 1 ? "line" : "lines"} · ${chars} ${chars === 1 ? "char" : "chars"}`,
+  };
+}
+
+function lineCharMeta(text: string): string {
+  return measureReadResultSize(text).label;
+}
+
+export function compactionStatusLabel(reason: string): string {
+  if (reason === "manual") return "Compacting context...";
+  if (reason === "overflow") return "Context overflow detected, Auto-compacting...";
+  return "Auto-compacting...";
+}
+
+export function toolInputPath(input: unknown): string {
+  const raw = input as Record<string, unknown> | undefined;
+  if (!raw) return "";
+  return (raw.file_path as string) ?? (raw.path as string) ?? "";
+}
+
+function toolInputDetail(input: unknown): string {
+  const raw = input as Record<string, unknown> | undefined;
+  if (!raw) return "";
+  const path = toolInputPath(input);
+  const command = raw.command as string | undefined;
+  return path || command || textSummary(JSON.stringify(input));
+}
+
+function hydratableEntryRef(entry: PiRpcActivityEntry): PiRpcActivityHydrateRef | undefined {
+  if (
+    entry.type === "text" ||
+    entry.type === "thinking" ||
+    entry.type === "tool-use" ||
+    entry.type === "tool-result"
+  ) {
+    return entry.hydrateRef;
+  }
+  return undefined;
+}
+
+function compactHydrationFields(entry: PiRpcActivityEntry) {
+  const hydrateRef = hydratableEntryRef(entry);
+  return hydrateRef ? { hydrateRef } : {};
+}
+
+function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
+  if (entry.type === "compact") return entry;
+  switch (entry.type) {
+    case "text":
+      return {
+        type: "compact",
+        id: `text:${entry.traceId ?? entry.ts}`,
+        traceId: entry.traceId,
+        title: "Assistant",
+        assistantMessage: entry.assistantMessage,
+        detail: textSummary(entry.delta),
+        meta: lineCharMeta(entry.delta),
+        originalType: entry.type,
+        ts: entry.ts,
+        ...compactHydrationFields(entry),
+      };
+    case "thinking":
+      return {
+        type: "compact",
+        id: `thinking:${entry.traceId ?? entry.ts}`,
+        traceId: entry.traceId,
+        title: "Thinking",
+        assistantMessage: entry.assistantMessage,
+        detail: textSummary(entry.delta),
+        meta: lineCharMeta(entry.delta),
+        originalType: entry.type,
+        ts: entry.ts,
+        ...compactHydrationFields(entry),
+      };
+    case "tool-use":
+      return {
+        type: "compact",
+        id: `tool-use:${entry.id}`,
+        title: `Tool: ${entry.name}`,
+        detail: toolInputDetail(entry.input),
+        meta: `input ${byteLength(entry.input)} chars`,
+        originalType: entry.type,
+        ts: entry.ts,
+        toolUseId: entry.id,
+        toolName: entry.name,
+        ...(toolInputPath(entry.input) ? { filePath: toolInputPath(entry.input) } : {}),
+        ...compactHydrationFields(entry),
+      };
+    case "tool-result": {
+      const diffMeta = entry.diffPayload?.hunks?.length
+        ? ` · ${entry.diffPayload.hunks.length} hunks`
+        : "";
+      const resultMeta = entry.resultMeta ?? lineCharMeta(entry.content);
+      const exactResultBytes =
+        entry.exactResultBytes ??
+        (isReadEquivalentTool(entry.toolName) ? undefined : measureExactResultBytes(entry.content));
+      return {
+        type: "compact",
+        id: `tool-result:${entry.toolUseId}:${entry.ts}`,
+        title: entry.toolName ? `Result: ${entry.toolName}` : "Tool result",
+        detail: entry.filePath || textSummary(entry.content),
+        meta: `${entry.isError ? "error" : resultMeta}${diffMeta}`,
+        originalType: entry.type,
+        ts: entry.ts,
+        toolUseId: entry.toolUseId,
+        ...(entry.toolName ? { toolName: entry.toolName } : {}),
+        ...(entry.filePath ? { filePath: entry.filePath } : {}),
+        ...(entry.diffRecordId ? { diffRecordId: entry.diffRecordId } : {}),
+        isError: entry.isError,
+        resultMeta,
+        ...(typeof exactResultBytes === "number" &&
+        Number.isFinite(exactResultBytes) &&
+        exactResultBytes >= 0
+          ? { exactResultBytes }
+          : {}),
+        ...(entry.readSize ? { readSize: entry.readSize } : {}),
+        ...(typeof entry.durationMs === "number" &&
+        Number.isFinite(entry.durationMs) &&
+        entry.durationMs >= 0
+          ? { durationMs: entry.durationMs }
+          : {}),
+        ...compactHydrationFields(entry),
+      };
+    }
+    case "question":
+      return {
+        type: "compact",
+        id: `question:${entry.id}`,
+        title: "Question",
+        detail: entry.label,
+        meta: entry.method,
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "user-input":
+      return {
+        type: "compact",
+        id: `user:${entry.ts}`,
+        title: "User",
+        detail: textSummary(entry.text),
+        meta: lineCharMeta(entry.text),
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "initial-prompt":
+      return {
+        type: "compact",
+        id: `initial-prompt:${entry.ts}`,
+        title: "Initial prompt",
+        detail: textSummary(entry.text),
+        meta: lineCharMeta(entry.text),
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "status":
+      return {
+        type: "compact",
+        id: `status:${entry.ts}`,
+        title: "Status",
+        detail: entry.status,
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "tool-call-streaming":
+      return {
+        type: "compact",
+        id: `streaming:${entry.id}`,
+        title: `Streaming: ${entry.name || "tool"}`,
+        detail: textSummary(entry.partialArgs),
+        meta: `${entry.partialArgs.length} chars`,
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "tool-output-streaming":
+      return {
+        type: "compact",
+        id: `tool-output:${entry.toolUseId}`,
+        title: entry.toolName ? `Output: ${entry.toolName}` : "Tool output",
+        detail: textSummary(entry.content),
+        meta: `${entry.content.length} chars`,
+        originalType: entry.type,
+        ts: entry.ts,
+        toolUseId: entry.toolUseId,
+        ...(entry.toolName ? { toolName: entry.toolName } : {}),
+      };
+  }
+}
+
+function isDiffActivityEntry(entry: PiRpcActivityEntry): boolean {
+  return entry.type === "tool-result" && Boolean(entry.diffRecordId || entry.diffPayload);
+}
+
+function hydrateRefQueueKey(entry: PiRpcActivityEntry): string | null {
+  if (entry.type === "text" || entry.type === "thinking") {
+    return `${entry.type}:${entry.delta}`;
+  }
+  if (entry.type === "tool-use") {
+    return `tool-use:${entry.id}`;
+  }
+  if (entry.type === "tool-result") {
+    return `tool-result:${entry.toolUseId}:${entry.toolName ?? ""}`;
+  }
+  if (entry.type === "compact") {
+    return [
+      "compact",
+      entry.originalType,
+      entry.title,
+      entry.detail ?? "",
+      entry.meta ?? "",
+      entry.toolUseId ?? "",
+      entry.toolName ?? "",
+      entry.filePath ?? "",
+      entry.resultMeta ?? "",
+      entry.exactResultBytes ?? "",
+      entry.durationMs ?? "",
+    ].join("\u0000");
+  }
+  return null;
+}
+
+function enqueueHydrateRef(
+  queues: Map<string, PiRpcActivityHydrateRef[]>,
+  entry: PiRpcActivityEntry,
+): void {
+  const hydrateRef =
+    hydratableEntryRef(entry) ?? (entry.type === "compact" ? entry.hydrateRef : undefined);
+  if (!hydrateRef) return;
+  const keys = new Set<string>();
+  const key = hydrateRefQueueKey(entry);
+  if (key) keys.add(key);
+  if (entry.type !== "compact") {
+    const compactKey = hydrateRefQueueKey(compactActivityEntry(entry));
+    if (compactKey) keys.add(compactKey);
+  }
+  for (const queuedKey of keys) {
+    const queue = queues.get(queuedKey) ?? [];
+    queue.push(hydrateRef);
+    queues.set(queuedKey, queue);
+  }
+}
+
+function takeHydrateRef(
+  queues: Map<string, PiRpcActivityHydrateRef[]>,
+  entry: PiRpcActivityEntry,
+): PiRpcActivityHydrateRef | undefined {
+  const key = hydrateRefQueueKey(entry);
+  if (!key) return undefined;
+  const queue = queues.get(key);
+  if (!queue?.length) return undefined;
+  return queue.shift();
+}
+
+function attachHydrateRef(
+  entry: PiRpcActivityEntry,
+  hydrateRef: PiRpcActivityHydrateRef,
+): PiRpcActivityEntry {
+  if (
+    entry.type === "text" ||
+    entry.type === "thinking" ||
+    entry.type === "tool-use" ||
+    entry.type === "tool-result" ||
+    entry.type === "compact"
+  ) {
+    return { ...entry, hydrateRef };
+  }
+  return entry;
+}
+
+function compactHistoricalActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
+  let recentEntriesSeenFromNewest = 0;
+  let diffEntriesSeenFromNewest = 0;
+  let retainedFullBodyChars = 0;
+  const keepRaw = new Array<boolean>(log.length).fill(false);
+
+  function markRaw(index: number, bodyChars: number): void {
+    if (keepRaw[index]) return;
+    keepRaw[index] = true;
+    retainedFullBodyChars += bodyChars;
+  }
+
+  for (let index = log.length - 1; index >= 0; index -= 1) {
+    const entry = log[index];
+    const bodyChars = retainedActivityBodyChars(entry);
+    const isLatestEntry = index === log.length - 1;
+    const withinBodyBudget = retainedFullBodyChars + bodyChars <= FULL_ACTIVITY_BODY_CHAR_BUDGET;
+
+    if (recentEntriesSeenFromNewest < FULL_ACTIVITY_WINDOW) {
+      recentEntriesSeenFromNewest += 1;
+      if (isLatestEntry || bodyChars === 0 || withinBodyBudget) {
+        markRaw(index, bodyChars);
+      }
+    }
+
+    if (isDiffActivityEntry(entry)) {
+      diffEntriesSeenFromNewest += 1;
+      const hasExternalDiffRecord = entry.type === "tool-result" && Boolean(entry.diffRecordId);
+      if (
+        diffEntriesSeenFromNewest <= DIFF_ACTIVITY_WINDOW &&
+        (hasExternalDiffRecord || isLatestEntry || bodyChars === 0 || withinBodyBudget)
+      ) {
+        markRaw(index, bodyChars);
+      }
+    }
+  }
+
+  return log.map((entry, index) => (keepRaw[index] ? entry : compactActivityEntry(entry)));
+}
+
+export function trimAndCompactActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
+  return compactHistoricalActivity(log);
+}
+
+export function restoreHydrateRefsFromDurableActivity(
+  currentLog: PiRpcActivityEntry[],
+  durableEntries: PiRpcActivityEntry[],
+): PiRpcActivityEntry[] {
+  const queues = new Map<string, PiRpcActivityHydrateRef[]>();
+  for (const entry of durableEntries) {
+    enqueueHydrateRef(queues, entry);
+  }
+  for (const entry of compactHistoricalActivity(durableEntries)) {
+    enqueueHydrateRef(queues, entry);
+  }
+
+  let changed = false;
+  const restored = currentLog.map((entry) => {
+    if (hydratableEntryRef(entry) || (entry.type === "compact" && entry.hydrateRef)) return entry;
+    const hydrateRef = takeHydrateRef(queues, entry);
+    if (!hydrateRef) return entry;
+    changed = true;
+    return attachHydrateRef(entry, hydrateRef);
+  });
+
+  return changed ? restored : currentLog;
+}

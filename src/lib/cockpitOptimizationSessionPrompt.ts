@@ -5,8 +5,8 @@ import {
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
 } from "./cockpitGeneral";
-import { deriveSessionElapsed, type PiSessionStatusSnapshot } from "./piSessionStatus";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { deriveSessionElapsed, type PiSessionStatusSnapshot } from "../shared/piSessionStatus";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { workspaceRelativePath } from "../utils";
 
 const EVIDENCE_ROW_LIMIT = 5;

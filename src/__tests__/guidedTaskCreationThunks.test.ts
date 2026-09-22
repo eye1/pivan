@@ -14,7 +14,7 @@ import {
 import { createTestStore } from "./factories/store";
 import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { WorkspaceSummary } from "../types";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { AppDispatch, RootState } from "../store/store";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 

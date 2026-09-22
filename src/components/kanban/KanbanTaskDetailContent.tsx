@@ -10,7 +10,7 @@ import {
   formatSchedulerRunState,
   formatSchedulerSessionCost,
 } from "../../lib/kanbanScheduler";
-import { deriveSingleCardDispatcherEligibility } from "../../features/kanban";
+import { deriveSingleCardDispatcherEligibility } from "../../features/kanban/index";
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
 import { CardSignalBadges } from "./KanbanCardView";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";

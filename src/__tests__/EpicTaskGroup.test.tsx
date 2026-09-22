@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { EpicTaskGroup } from "../components/EpicTaskGroup";
-import { makeTaskSummary } from "./factories";
+import { makeTaskSummary } from "./factories/index";
 import type { EpicSummary } from "../types";
 
 vi.mock("../sharedComponents", () => ({

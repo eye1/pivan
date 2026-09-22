@@ -1,7 +1,7 @@
 import { fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ActivityFeed } from "../components/ActivityFeed";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { renderWithProviders } from "./test-utils";
 
 const use = (id: string, name = "bash"): PiRpcActivityEntry => ({

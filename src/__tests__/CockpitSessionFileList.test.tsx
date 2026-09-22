@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { CockpitSessionFileList } from "../components/CockpitSessionFileList";
 import type { CockpitSessionFile } from "../types";
-import { makeEditRecord } from "./factories";
+import { makeEditRecord } from "./factories/index";
 
 vi.mock("../utils", () => ({
   relativeTime: vi.fn(() => "1m ago"),

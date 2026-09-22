@@ -3,7 +3,7 @@ import {
   evaluateDispatcherEligibility,
   type KanbanEligibilityInput,
   type KanbanSchedulerEligibility,
-} from "./domain";
+} from "./domain/index";
 
 /** Outer DTO adapter. Do not move mixed TaskSummary/wire types into domain. */
 export function deriveSingleCardDispatcherEligibility(

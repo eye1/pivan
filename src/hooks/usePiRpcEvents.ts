@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { AppDispatch } from "../store/store";
-import { mergeCommands } from "../lib/pi";
+import { mergeCommands } from "../shared/pi";
 import {
   createSessionEventContext,
   createSessionEventMemory,
   createSessionEventWorkflow,
   sessionEventSource,
   type PiRpcEventSetters,
-} from "../features/session-events";
-export type { PiRpcEventSetters } from "../features/session-events";
+} from "../features/session-events/index";
+export type { PiRpcEventSetters } from "../features/session-events/index";
 
 /**
  * Subscribe to all Tauri pi-rpc events for a given session.

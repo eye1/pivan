@@ -7,7 +7,13 @@ import {
 import type { OpenTab, TaskSummary } from "../../types";
 import type { RootState } from "../store";
 
-import { buildTabId, inferLanguage, isImagePath, isTextPreviewPath, joinPath } from "../../parsers";
+import {
+  buildTabId,
+  inferLanguage,
+  isImagePath,
+  isTextPreviewPath,
+  joinPath,
+} from "../../parsers/index";
 import {
   openWorkspacePathInDefaultApp,
   readWorkspaceAssetDataUrl,

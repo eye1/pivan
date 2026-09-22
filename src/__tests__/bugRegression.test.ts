@@ -11,7 +11,7 @@ import {
   mergeCommands,
   truncateJson,
   formatToolInput,
-} from "../lib/pi";
+} from "../shared/pi";
 import { parseStreamingToolArgs } from "../lib/piStreamingToolArgs";
 
 const extractStreamingPreview = (argsJson: string) => parseStreamingToolArgs("", argsJson).preview;

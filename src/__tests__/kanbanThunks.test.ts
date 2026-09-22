@@ -8,7 +8,7 @@ import {
   makeTaskSummary,
   makeWorkspaceSummary,
   makeEpicSummary,
-} from "./factories";
+} from "./factories/index";
 import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
 import { persistGuidedCreatePlanningSessionCost } from "../store/thunks/kanbanCostThunks";
 import {

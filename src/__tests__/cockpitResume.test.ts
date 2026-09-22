@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveResumedCockpitStateFromPiActivity } from "../lib/cockpitResume";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 const entries: PiRpcActivityEntry[] = [
   { type: "user-input", text: "please edit", ts: 1000 },

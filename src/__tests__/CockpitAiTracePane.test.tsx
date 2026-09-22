@@ -4,10 +4,10 @@ import type { ComponentProps } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
-import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
+import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
 import { deriveAiActivityBrowser } from "../lib/aiActivityBrowser";
 import type { AiActivityCategory } from "../lib/aiActivityBrowser";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 function renderAiTracePane({
   activityLog,

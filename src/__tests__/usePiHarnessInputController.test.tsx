@@ -1,8 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useRef, useState, type KeyboardEvent } from "react";
-import { usePiHarnessInputController } from "../hooks/usePiHarnessInputController";
-import { sessionError } from "../store/slices/piRpcSlice";
+import { usePiHarnessInputController } from "../features/session-interaction/hooks/usePiHarnessInputController";
+import { sessionError } from "../features/session-interaction/state/piRpcSlice";
 
 const mockCreateTempImageAttachment = vi.fn();
 const mockDeleteTempImageAttachment = vi.fn();
