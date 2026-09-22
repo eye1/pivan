@@ -32,24 +32,39 @@ export PYTHONDONTWRITEBYTECODE=1
 
 UDEPS_TOOLCHAIN="${UDEPS_TOOLCHAIN:-nightly-2026-06-06}"
 TIER="final"
+focused=false
+tier_selected=false
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --fast)
+      tier_selected=true
       TIER="fast"
       shift
       ;;
     --final)
+      tier_selected=true
       TIER="final"
       shift
       ;;
     --tier)
+      tier_selected=true
       if [ "$#" -lt 2 ]; then
         echo "Missing value for --tier" >&2
         exit 2
       fi
       TIER="$2"
       shift 2
+      ;;
+    --focused)
+      shift
+      if [ "$tier_selected" = true ] || [ "${1:-}" != "--" ] || [ "$#" -lt 2 ] || [ -z "${2:-}" ]; then
+        echo "Usage: scripts/local-full-ci.sh --focused -- command [args...] (no tier options)" >&2
+        exit 2
+      fi
+      shift
+      focused=true
+      break
       ;;
     -h|--help)
       cat <<'EOF'
@@ -58,6 +73,8 @@ Usage: scripts/local-full-ci.sh [--fast|--final|--tier fast|final]
 Runs Pivan's change-aware local CI profile for the current task delta.
   --fast   cheap iteration feedback; not final pre-PR evidence
   --final  complete affected-domain pre-PR profile (default)
+  --focused -- command [args...]
+           isolated focused feedback only; no classification, installs or final evidence
 EOF
       exit 0
       ;;
@@ -307,7 +324,25 @@ run_harness_fast_checks() {
 
 run_harness_final_checks() {
   step "Portable harness tests"
-  run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q
+  # CLI ini override wins over PYTEST_ADDOPTS without modifying/evaluating it.
+  # A stack dump is diagnostic only: pytest still owns the test result.
+  local stack_seconds="${PIVAN_LOCAL_CI_STACK_SECONDS:-120}"
+  if ! python3 - "$stack_seconds" <<'PY'
+import math
+import sys
+try:
+    seconds = float(sys.argv[1])
+    valid = math.isfinite(seconds) and seconds > 0
+except ValueError:
+    valid = False
+sys.exit(0 if valid else 1)
+PY
+  then
+    echo "PIVAN_LOCAL_CI_STACK_SECONDS must be finite and positive (default 120)." >&2
+    return 2
+  fi
+  run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q \
+    -o "faulthandler_timeout=$stack_seconds"
 
   run_harness_fast_checks
 }
@@ -375,7 +410,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # BSD mktemp requires trailing Xs; no JSON suffix or caller TMPDIR workaround.
-if ! decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX")"; then
+if [ "$focused" = false ] && ! decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX")"; then
   decision_file=""
   printf 'Unable to allocate local CI classification scratch under %s; check that the temporary directory exists and is writable.\n' "${TMPDIR:-/tmp}" >&2
   exit 1
@@ -390,6 +425,10 @@ if [ -n "$local_ci_python" ]; then
     echo "Managed Python is unavailable; repair Install Pivan.pkg: $local_ci_python" >&2
     exit 1
   fi
+  if ! "$local_ci_python" -I -c 'import sys; sys.exit(0)' >/dev/null; then
+    echo "Managed Python is unusable; repair Install Pivan.pkg: $local_ci_python" >&2
+    exit 1
+  fi
   python_adapter_dir="$(mktemp -d "${TMPDIR:-/tmp}/pivan-local-ci-python.XXXXXX")" || exit 1
   # A wrapper preserves the venv prefix. POSIX sh must not reload fixture-owned
   # BASH_ENV hooks: those hooks may themselves invoke Python (recursive in Bash).
@@ -398,6 +437,12 @@ if [ -n "$local_ci_python" ]; then
   chmod 0755 "$python_adapter_dir/python3"
   export PATH="$python_adapter_dir:$PATH"
   printf 'Selected installer-managed Python: %s\n' "$local_ci_python"
+fi
+
+if [ "$focused" = true ]; then
+  echo "Focused local validation only; not final pre-PR evidence."
+  run_isolated_pivan_root_tests "$@"
+  exit "$?"
 fi
 
 step "Classification"

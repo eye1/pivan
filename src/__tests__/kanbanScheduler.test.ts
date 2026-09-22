@@ -339,11 +339,9 @@ describe("kanbanScheduler", () => {
 
     expect(prompt).toContain("Keep validation, CI, and log output bounded");
     expect(prompt).toContain("npm run ci:local-full");
-    expect(prompt).toContain("fetch current `origin/main` and merge it into the task branch");
-    expect(prompt).toContain(
-      "run the final change-aware local profile once on that synchronized branch",
-    );
-    expect(prompt).toContain("Do not run an avoidable pre-sync final profile");
+    expect(prompt).toContain("fetch and merge current origin/main");
+    expect(prompt).toContain("run the required final profile on that synchronized head");
+    expect(prompt).toContain("Avoid pre-sync final runs");
     expect(prompt).toContain("GitHub Actions log/check metadata");
     expect(prompt).toContain("Do not run `sleep`, `gh pr checks --watch`");
     expect(prompt).toContain("repeated `gh pr view ... statusCheckRollup`");
@@ -492,8 +490,15 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain(
       "save the full output under workspace-root `tmp/<epic-id>/<task-id>/`",
     );
-    expect(prompt).toContain("finish implementation and focused iteration checks first");
-    expect(prompt).toContain("rerun final validation only if branch content changes afterward");
+    expect(prompt).toContain("finish implementation/focused iteration");
+    expect(prompt).toMatch(/Avoid.*repeating successful validation on unchanged content/);
+    expect(prompt).toMatch(/one same-content retry.*only.*evidence-backed transient/);
+    expect(prompt).toMatch(/Without overriding explicit gates/);
+    expect(prompt).toMatch(/retain command\/head and original logs/);
+    expect(prompt).toMatch(/Repair deterministic assertion\/build\/config failures/);
+    expect(prompt).toMatch(/stop for repeated, ambiguous or safety-sensitive failures/);
+    expect(prompt).toMatch(/never waive a complete required final-profile pass on the final head/);
+    expect(prompt).not.toContain("rerun final validation only if branch content changes");
     expect(prompt).toContain("80 lines and 220 columns");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
     expect(prompt).toContain("pivan-harness task-source-setup /ws/epics/E0001-test/T0001-test");
