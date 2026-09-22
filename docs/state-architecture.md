@@ -114,6 +114,16 @@ This avoids feedback loops where a programmatic `treeRef.open()` fires `onToggle
 
 ---
 
+## Feature eligibility boundary
+
+Kanban eligibility is a pure read-only decision through
+`features/kanban/domain/index.ts`, with a narrow TaskSummary projection in
+`features/kanban/index.ts`. Board/detail/Start callers share this policy; it neither
+owns Redux state nor replaces native admission. See
+[feature boundaries](frontend-feature-boundaries.md) for the tested dependency graph,
+real/replaced story boundary and successor owners. A13–A15 restrictions also route
+through feature UI/hooks/state/event directories; domain cannot import the store.
+
 ## Slice boundaries
 
 Current root reducer entries are registered in `src/store/store.ts`. The table below names ownership at a stable level; inspect each slice file for exact fields/actions.

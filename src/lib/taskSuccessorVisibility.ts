@@ -1,6 +1,6 @@
 import type { TaskSummary } from "../types";
 import type { SuccessorSnapshot } from "../services/taskSuccessor";
-import { deriveSingleCardDispatcherEligibility } from "./kanbanScheduler";
+import { deriveSingleCardDispatcherEligibility } from "../features/kanban";
 
 export function hasSuccessorEvidence(snapshot: SuccessorSnapshot) {
   return Boolean(

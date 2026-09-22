@@ -5,6 +5,26 @@
 exercises detection, valid controls and file routing through ESLint itself; the same tests run in the
 normal Vitest CI shards. A green source baseline alone does not prove rejection.
 
+## Resolved feature ownership (T0977)
+
+`frontend-boundaries/imports` in the real flat config checks browser production imports
+against `tooling/frontend-ownership.json`, including type-only imports, re-exports,
+import types, literal dynamic imports and relative/index resolution via TypeScript.
+The pure Kanban domain and application routes reject outward/root DTO/package imports;
+only explicitly pure shared contracts are allowed. Migrated code rejects computed
+module loading. Cross-feature private paths are forbidden, public dependencies must
+be declared acyclic, and exact legacy cross-owner edges have named removal tickets.
+`frontendFeatureBoundaries.test.ts` exercises positive and negative real-config probes,
+complete file ownership, CSS edges, public dependency cycles and stale exceptions.
+
+Feature `ui/hooks/events`, `state`, and `domain/application` roots also retain existing
+transport, effect, event-only, view-handle and React/JSX checks. Pure roots additionally
+reject common ambient browser/time/process globals. Existing legacy routes and limits
+are unchanged. This is bounded static enforcement, not whole-program effect analysis;
+see [feature boundaries](frontend-feature-boundaries.md) for APIs, inventory rationale,
+exact migration debt and connected behavioral evidence. The exact development-only
+`tooling/frontend-boundaries.mjs` is excluded from production knip, not source code.
+
 ## Custom architecture checks
 
 | Rule ID                                               | Routing                                                                                                                                                                               | Supported enforcement                                                                                                   |

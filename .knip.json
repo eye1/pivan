@@ -12,7 +12,8 @@
     "scripts/session_lifecycle_memory_profile.mjs",
     "scripts/perf-trace-graph.mjs",
     "scripts/ui-blocking-profiler.mjs",
-    "tooling/eslint/architecture.mjs"
+    "tooling/eslint/architecture.mjs",
+    "tooling/frontend-boundaries.mjs"
   ],
   "ignoreDependencies": ["@tauri-apps/plugin-fs"]
 }

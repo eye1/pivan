@@ -5,10 +5,8 @@ import { PiSessionSelectionContext } from "../../hooks/usePiSessionShell";
 import type { CiMonitorRecord } from "../../types";
 import type { StartDispatcherHandler } from "./kanbanBoardUi";
 import type { KanbanCard } from "../../lib/kanbanBoard";
-import {
-  deriveKanbanSessionTraceability,
-  deriveSingleCardDispatcherEligibility,
-} from "../../lib/kanbanScheduler";
+import { deriveKanbanSessionTraceability } from "../../lib/kanbanScheduler";
+import { deriveSingleCardDispatcherEligibility } from "../../features/kanban";
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
 import { piSessionStatusClass } from "../../lib/piSessionShellModel";
 import { useAppSelector } from "../../store/hooks";
