@@ -1,6 +1,6 @@
 //! Retained native metadata adapter regressions (test-only module).
 use crate::workspace_scan::FsWorkspaceCatalog;
-use pivan_domain::task::metadata::*;
+use pivan_domain::task::metadata::{parse_progress_percent, KanbanMetadata};
 use std::path::Path;
 pub(crate) fn read_task_status(
     checklist_path: &Path,

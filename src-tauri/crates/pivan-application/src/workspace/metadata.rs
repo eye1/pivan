@@ -1,5 +1,11 @@
 //! Read orchestration, separate from pure interpretation and concrete I/O.
-use pivan_domain::task::metadata::*;
+use pivan_domain::task::metadata::{
+    apply_checklist_pr_fallback, extract_markdown_section, is_successful_done_status,
+    latest_kanban_done_transition_at, latest_trace_heading_completed_at,
+    looks_like_remote_published_stub, parse_epic_status, parse_kanban_metadata,
+    parse_task_created_by, parse_task_created_date, parse_task_creation_state_marker,
+    parse_task_status, KanbanMetadata,
+};
 use std::path::Path;
 
 pub trait TaskRead {
