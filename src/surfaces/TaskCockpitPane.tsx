@@ -29,7 +29,7 @@ import {
   selectCockpitFollowLatest,
 } from "../store/selectors/sessionsSelectors";
 import { openFile, openTaskArtifactForTask } from "../store/thunks/tabsThunks";
-import { resumeKanbanSchedulerDispatcher } from "../store/thunks/kanbanThunks";
+import { resumeKanbanSchedulerDispatcher } from "../features/kanban/state/kanbanThunks";
 import { revealFileInProjectBrowser } from "../store/thunks/workspaceThunks";
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
 import {
@@ -44,12 +44,12 @@ import type { GitChangedFile, TaskSummary } from "../types";
 import { findTaskForPath } from "../parsers/index";
 import { countSessionFileEdits } from "../lib/cockpit";
 import { formatError } from "../lib/format";
-import { deriveKanbanCards } from "../lib/kanbanBoard";
+import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import { EmptyState } from "../sharedComponents";
 import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
 import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
 import { CockpitGeneralWidgets } from "../components/CockpitGeneralWidgets";
-import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
+import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
 import { PiSessionHarnessDock } from "./PiSessionPanel";
 import { deriveAiSessionContext } from "../lib/aiSessionContext";
 import type { AiActivityCategory } from "../lib/aiActivityBrowser";

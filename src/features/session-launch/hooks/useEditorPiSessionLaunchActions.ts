@@ -2,12 +2,8 @@ import { useCallback, useState } from "react";
 import type { NewPiSessionModeDialogStart } from "../ui/NewPiSessionModeDialog";
 import type { PiSessionShellContextValue } from "./usePiSessionShell";
 import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
-import type {
-  KanbanRemoteCiRequest,
-  MultiRepoGitStatus,
-  TaskSummary,
-  WorkspaceCiMonitorRecord,
-} from "../../../types";
+import type { MultiRepoGitStatus, TaskSummary, WorkspaceCiMonitorRecord } from "../../../types";
+import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import {
   buildEpicAssistantPiSessionLabel,
   buildEpicAssistantPiSessionName,

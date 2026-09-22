@@ -4,7 +4,7 @@ import {
   assignEpicColours,
   epicColourIdentity,
   type EpicColourAssignments,
-} from "../../lib/kanbanEpicColours";
+} from "../../features/kanban/model/kanbanEpicColours";
 
 /**
  * Cheap equality check for a directory listing.

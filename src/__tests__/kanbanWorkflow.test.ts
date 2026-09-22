@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
-import { deriveStartWorkflowEligibility } from "../lib/kanbanWorkflow";
+import { deriveStartWorkflowEligibility } from "../features/kanban/model/kanbanWorkflow";
 
 describe("kanbanWorkflow", () => {
   it("allows a runnable task without existing Kanban metadata", () => {

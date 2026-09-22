@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildKanbanBranchPrSnapshot } from "../lib/kanbanBranchPr";
+import { buildKanbanBranchPrSnapshot } from "../features/kanban/model/kanbanBranchPr";
 import type { GitRepoStatus } from "../types";
 import { makeKanbanMetadata } from "./factories/index";
 

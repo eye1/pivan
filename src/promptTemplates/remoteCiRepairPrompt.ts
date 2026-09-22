@@ -1,4 +1,5 @@
-import type { KanbanRemoteCiRequest, KanbanRemoteCiRunHistory, TaskSummary } from "../types";
+import type { TaskSummary } from "../types";
+import type { KanbanRemoteCiRequest, KanbanRemoteCiRunHistory } from "../shared/kanban";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 
 export type RemoteCiRepairPromptInput = {

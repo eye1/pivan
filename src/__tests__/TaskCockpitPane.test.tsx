@@ -19,7 +19,8 @@ import {
   makeTaskSummary,
   makeWorkspaceSummary,
 } from "./factories/index";
-import type { GitRepoStatus, KanbanMetadata } from "../types";
+import type { GitRepoStatus } from "../types";
+import type { KanbanMetadata } from "../shared/kanban";
 import {
   turnIdle,
   type PiRpcActivityEntry,

@@ -3,16 +3,16 @@ import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary, makeEpicSummary, makeTaskSummary } from "./factories/index";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
-import { reconcileTaskReady } from "../store/thunks/taskReadyThunks";
+import { reconcileTaskReady } from "../features/kanban/events/taskReadyThunks";
 import { pendingTaskReady, taskReadyOperation } from "../services/taskReady";
-import { startKanbanSchedulerDispatcher } from "../store/thunks/kanbanThunks";
+import { startKanbanSchedulerDispatcher } from "../features/kanban/state/kanbanThunks";
 
 vi.mock("../services/taskReady", () => ({
   pendingTaskReady: vi.fn(),
   taskReadyOperation: vi.fn(),
 }));
 const { launch } = vi.hoisted(() => ({ launch: vi.fn<() => Promise<void>>() }));
-vi.mock("../store/thunks/kanbanThunks", () => ({
+vi.mock("../features/kanban/state/kanbanThunks", () => ({
   startKanbanSchedulerDispatcher: vi.fn(
     () => () => Object.assign(Promise.resolve(), { unwrap: launch }),
   ),

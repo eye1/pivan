@@ -1,4 +1,4 @@
-import type { KanbanGuardrail, KanbanMetadata } from "../../types";
+import type { KanbanGuardrail, KanbanMetadata } from "../../shared/kanban";
 
 export function makeKanbanGuardrail(overrides: Partial<KanbanGuardrail> = {}): KanbanGuardrail {
   return {

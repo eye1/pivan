@@ -14,6 +14,65 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 }
 
 describe("real-config resolved feature boundaries", () => {
+  it("enforces the migrated Kanban workflow, model, event and UI boundaries", async () => {
+    const application = "src/features/kanban/application/probe.ts";
+    for (const code of [
+      "import type { RootState } from '../../../store/store';",
+      "export * from '../state/kanbanThunks';",
+      "export type { KanbanCard } from '../model/kanbanBoard';",
+      "import { kanbanStartClaim } from '../../../services/taskReady';",
+      "import React from 'react';",
+    ])
+      expect(await messages(code, application)).toHaveLength(1);
+    expect(
+      await messages("export type { KanbanTask } from '../domain/runContract';", application),
+    ).toEqual([]);
+    expect(
+      await messages("export type { KanbanMetadata } from '../../../shared/kanban';", application),
+    ).toEqual([]);
+    expect(
+      await messages(
+        "export * from '../../kanban/application/runWorkflows';",
+        "src/features/editor/ui/probe.ts",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import type { ReactNode } from 'react';",
+        "src/features/kanban/model/kanbanBoard.ts",
+        "no-restricted-imports",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import { invoke } from '@tauri-apps/api/core'; invoke('cmd');",
+        "src/features/kanban/ui/KanbanBoardPane.tsx",
+        "no-raw-tauri-invoke/no-raw-tauri-invoke",
+      ),
+    ).toHaveLength(1);
+    for (const name of [
+      "taskReadyThunks",
+      "taskStartThunks",
+      "taskSuccessorThunks",
+      "useTaskSuccessors",
+    ]) {
+      const file = `src/features/kanban/events/${name}.ts`;
+      expect(
+        await messages(
+          "import { userLiveSessionChanged } from '../../../store/slices/harnessSlice'; dispatch(userLiveSessionChanged(12));",
+          file,
+          "no-harness-ui-dispatch/no-harness-ui-dispatch",
+        ),
+      ).toHaveLength(1);
+      expect(
+        await messages(
+          "import { piRpcSessionRegistered } from '../../../store/slices/harnessSlice'; dispatch(piRpcSessionRegistered({}));",
+          file,
+          "no-harness-ui-dispatch/no-harness-ui-dispatch",
+        ),
+      ).toEqual([]);
+    }
+  });
   it.each(["domain", "application"])(
     "enforces interaction %s inward contracts and valid controls",
     async (layer) => {
@@ -189,15 +248,15 @@ describe("real-config resolved feature boundaries", () => {
   });
   it("requires explicit public dependencies rather than allowing arbitrary feature cycles", async () => {
     expect(
-      (await messages("export * from '../../kanban';", "src/features/editor/ui/probe.ts"))[0]
+      (await messages("export * from '../../kanban';", "src/features/onboarding/ui/probe.ts"))[0]
         .message,
     ).toContain("undeclared public");
   });
   it("permits own public entrypoints and app composition, not legacy private shortcuts", async () => {
     expect(
       await messages(
-        "import { deriveSingleCardDispatcherEligibility } from '../../features/kanban';",
-        "src/components/kanban/KanbanCardView.tsx",
+        "import { deriveSingleCardDispatcherEligibility } from '../index';",
+        "src/features/kanban/ui/KanbanCardView.tsx",
       ),
     ).toEqual([]);
     expect(
@@ -222,17 +281,17 @@ describe("real-config resolved feature boundaries", () => {
   it("retains exact legacy allowances without letting new cross-owner edges in", async () => {
     expect(
       await messages(
-        "import { piSessionStatusClass } from '../../features/session-launch/domain/shellModel';",
-        "src/components/kanban/KanbanCardView.tsx",
+        "import { piSessionStatusClass } from '../../session-launch/domain/shellModel';",
+        "src/features/kanban/ui/KanbanCardView.tsx",
       ),
     ).toEqual([]);
-    expect(
-      await messages("import { relativeTime } from '../utils';", "src/lib/kanbanScheduler.ts"),
-    ).toEqual([]);
+    expect(await messages("import { relativeTime } from '../utils';", "src/lib/format.ts")).toEqual(
+      [],
+    );
     expect(
       await messages(
         "import { workspaceLoaded } from '../store/slices/workspaceSlice';",
-        "src/lib/kanbanScheduler.ts",
+        "src/features/kanban/model/kanbanScheduler.ts",
       ),
     ).toHaveLength(1);
   });

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTaskDialog";
+import { StartTaskConfirmationDialog } from "../features/kanban/ui/KanbanStartTaskDialog";
 import { approveTaskChain, taskChainSnapshot } from "../services/taskStart";
 import { revokeTaskSuccessor } from "../services/taskSuccessor";
 import { renderWithProviders } from "./test-utils";

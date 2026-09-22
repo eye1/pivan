@@ -17,9 +17,9 @@ import {
   processPiRpcFileEdited,
   reconcileTaskCreatedReceipts,
 } from "../../../store/thunks/harnessThunks";
-import { persistGuidedCreatePlanningSessionCost } from "../../../store/thunks/kanbanCostThunks";
-import { persistKanbanSchedulerSessionCost } from "../../../store/thunks/kanbanThunks";
-import { reconcileTaskReady } from "../../../store/thunks/taskReadyThunks";
+import { persistGuidedCreatePlanningSessionCost } from "../../kanban/state/kanbanCostThunks";
+import { persistKanbanSchedulerSessionCost } from "../../kanban/state/kanbanThunks";
+import { reconcileTaskReady } from "../../kanban/events/taskReadyThunks";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import { gitSyncDiagnosticCleared, gitSyncDiagnosticSet } from "../../../store/slices/gitSlice";
 import {
