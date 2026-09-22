@@ -219,6 +219,70 @@ T0979 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/workspace/files.rs`, `../crates/pivan-application/src/workspace/lifecycle.rs`.
 - `../crates/pivan-application/src/workspace/file_tests.rs`, `../crates/pivan-application/src/workspace/lifecycle_tests.rs`.
 
+## Source browsing and watch routing (T0980)
+
+Static wiring: `lib.rs::source_browser` retains off-thread execution and delegates
+through `source_browser_ops::NativeSource` to application `source_browser::execute`.
+Shared request/checkout serde values and lexical containment rules live in domain.
+Configured repository/worktree roots are supplied by native composition, never by
+a request. `SourceAccess` provides fresh canonical paths, kind/size observations,
+shallow native-sorted directories, file content/mutations and default-app launch.
+
+Application admission checks ordinary absolute paths, canonical configured roots,
+one primary or two worktree path levels, non-aliased Git checkout identity, then
+target containment/root/alias rules before effects. A previous catalog entry is
+not permission: every operation revalidates. Root canonicalization failures are
+skipped during admission, but catalog root errors propagate; target errors keep
+their existing prefix. Reads keep the 2 MiB limit and writes their existing limit;
+creates remain exclusive. Sorting, JSON results, error precedence, and partial
+filesystem failures are unchanged. There is no new atomicity or symlink-race claim.
+Source operations have no watcher, selected-workspace mutation, or native-sync port.
+
+`file_watcher.rs` owns notify subscriptions, native gitdir-file resolution, the
+100 ms debouncer, event-time stat and Tauri delivery. Domain `watching::WatchScope`
+owns lexical acceptance (selected workspace, shallow external catalog listings,
+narrow Git metadata, no legacy repos or noisy paths). Application `watching::route`
+rejects before invoking the stat closure and maps observed file/directory/missing/
+unavailable state into the unchanged event name/kind; unavailable means no event.
+The native delivery closure emits the existing `{path, kind}` payload and logs
+failures. Scope classification cannot register watchers or write files.
+
+Subscription discovery stays outer: selected workspace recursive; external roots
+and worktree groups shallow; discovered Git directories recursive and Git files
+nonrecursive. Root deduplication and create-if-missing behavior are unchanged.
+`FileWatcherState` retains its mutex, same-root reuse, drop-before-start replacement,
+and empty state after replacement failure. Dropping/stop owns callback lifetime;
+no new generation filter or stale-event semantics was silently introduced.
+
+### Evidence and local reasoning
+
+The six native source fixtures retain real filesystem CRUD/preview/topology tests,
+including identity disappearance, group aliases and protected unrelated bytes.
+Core source tests add request/result serialization, refusal precedence, unchanged
+content and adapter failure propagation. Native watch regressions retain all
+scope/ignore/root discovery assertions; `file_watcher/integration_tests.rs` adds
+actual notify subscriptions with workspace/Git delivery, external/noisy suppression,
+replacement/stop/failure lifetime and exact native payload assertions. Pure route
+tests assert non-events before observation, deleted metadata and old-root rejection.
+Frontend Sources and watcher tests still own the independent explicit-refresh and
+clean/dirty-tab lifecycle; no frontend policy moved into Rust.
+
+Question: “Why does external source churn emit no workspace event?” Before, one
+followed the native callback into scope/ignore/stat and Tauri delivery in one file.
+Now `watching::route` and domain scope answer that question with core-only tests,
+without notify/Tauri/filesystem setup. Native subscription discovery and callback
+shutdown still require the adapter and real subscription test; this indirection is
+explicit and no speed metric is claimed. No obsolete policy copies remain, and
+no temporary production forwarding stack was added. Test-only catalog/admission
+bindings preserve existing connected fixtures rather than changing their meaning.
+
+T0980 added inventory (paths relative to src-tauri/src):
+
+- `file_watcher/integration_tests.rs`.
+- `../crates/pivan-domain/src/source_browser.rs`, `../crates/pivan-domain/src/watching.rs`.
+- `../crates/pivan-application/src/source_browser.rs`, `../crates/pivan-application/src/source_browser/tests.rs`.
+- `../crates/pivan-application/src/watching.rs`.
+
 ## Enforcement and validation
 
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
@@ -263,7 +327,7 @@ after checking native registration, cfg/feature paths and external callers.
 | T0975, migrated           | `../crates/pivan-domain/src/lib.rs`, `../crates/pivan-domain/src/git_sync/mod.rs`, `../crates/pivan-domain/src/git_sync/paths.rs`, `../crates/pivan-application/src/lib.rs`, `../crates/pivan-application/src/git_sync/mod.rs`: consumed pure Git-sync policy.                                                                                                                                                                                                                                                                                                                                           |
 | T0978, migrated           | `workspace_scan.rs`: concrete catalog/read adapter; `task_identity.rs`: runtime/association readers and compatibility re-exports; `task_metadata.rs`: retained test-only native regressions. Core: `../crates/pivan-domain/src/task/mod.rs`, `../crates/pivan-domain/src/task/identity.rs`, `../crates/pivan-domain/src/task/metadata.rs`, `../crates/pivan-domain/src/task/tests.rs`, `../crates/pivan-domain/src/workspace/mod.rs`, `../crates/pivan-application/src/workspace/mod.rs`, `../crates/pivan-application/src/workspace/metadata.rs`, `../crates/pivan-application/src/workspace/tests.rs`. |
 | T0979, migrated           | `workspace_ops.rs`, `workspace_selection_diagnostics.rs`, `prompt_template_ops.rs`: native workspace lifecycle/files/selection/prompt adapters; core ownership above.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| T0980                     | `source_browser_ops.rs`, `file_watcher.rs`: source access/watch lifecycle. External tests: `source_browser_ops/tests.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| T0980, migrated           | `source_browser_ops.rs`, `file_watcher.rs`: native source effects/watch lifetime; core capability contracts above. External tests: `source_browser_ops/tests.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | T0981                     | `git_image.rs`; inspection/diff portions of `git_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | T0982                     | `git_ops.rs`: Git-sync execution, observation, generated-summary recovery and formatting.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | T0983                     | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`: readiness/helper/runtime adapters. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                                                                                            |

@@ -1,6 +1,4 @@
-use pivan_domain::workspace::files::{
-    FileSearchResult, FileTreeEntry, MAX_FILE_SIZE, MAX_PREVIEW_FILE_SIZE,
-};
+use pivan_domain::workspace::files::{FileSearchResult, FileTreeEntry, MAX_FILE_SIZE};
 mod app_operations;
 mod ci_monitor_ops;
 mod dev_bridge;
