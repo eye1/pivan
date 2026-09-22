@@ -1,0 +1,239 @@
+//! Native filesystem/process/persistence implementations for workspace use cases.
+use base64::Engine;
+use pivan_application::workspace::files::{
+    FileMutation, FileRead, PathAccess, SearchCatalog, SearchEntry, WriteAdmission,
+};
+use pivan_application::workspace::lifecycle::{Selection, Setup};
+use pivan_domain::workspace::files::FileTreeEntry;
+use pivan_domain::workspace::lifecycle::{
+    WorkspaceClonePlan, WorkspaceScaffoldPlan, WorkspaceValidationResult,
+};
+use pivan_domain::workspace::WorkspaceSummary;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub(super) struct NativeWorkspace;
+
+impl Selection for NativeWorkspace {
+    fn runtime_root(&self) -> Option<PathBuf> {
+        super::runtime_workspace_root()
+    }
+    fn compatible_root(&self, root: &Path) -> bool {
+        super::is_workspace_root(root)
+    }
+    fn persisted_root(&self) -> Option<PathBuf> {
+        super::load_persisted_workspace_root()
+    }
+    fn publish_runtime(&self, root: PathBuf) {
+        super::set_runtime_workspace_root(root);
+    }
+    fn environment_root(&self) -> Option<String> {
+        std::env::var("PIVAN_WORKSPACE_ROOT").ok()
+    }
+    fn resolve_environment_root(&self, path: &Path) -> Result<PathBuf, String> {
+        super::resolve_workspace_root(path)
+    }
+    fn validate(&self, root: &Path) -> WorkspaceValidationResult {
+        super::validate_workspace_candidate(root)
+    }
+    fn persist(&self, root: &Path) -> Result<(), String> {
+        super::persist_workspace_selection(root)
+    }
+    fn scan(&self, root: PathBuf) -> Result<WorkspaceSummary, String> {
+        super::scan_workspace(root)
+    }
+    fn clear_persisted(&self) -> Result<(), String> {
+        if let Some(path) = super::persisted_workspace_state_path() {
+            match fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(format!("Failed to clear workspace selection: {err}")),
+            }
+        }
+        Ok(())
+    }
+    fn clear_runtime(&self) {
+        super::clear_runtime_workspace_root();
+    }
+}
+
+impl Setup for NativeWorkspace {
+    fn expand_target(&self, raw: &str) -> PathBuf {
+        super::expand_home_path(raw)
+    }
+    fn clone_plan(&self, target: PathBuf, remote: String) -> WorkspaceClonePlan {
+        super::build_clone_plan(target, remote)
+    }
+    fn scaffold_plan(&self, target: PathBuf) -> WorkspaceScaffoldPlan {
+        super::build_scaffold_plan(target)
+    }
+    fn run_clone(&self, target: &Path, remote: &str) -> Result<(), String> {
+        super::run_workspace_clone(target, remote)
+    }
+    fn materialize_scaffold(&self, target: &Path) -> Result<(), String> {
+        super::copy_workspace_scaffold(target)
+    }
+    fn initialize_git(&self, target: &Path) -> Result<(), String> {
+        super::initialize_local_git(target)
+    }
+}
+
+impl FileRead for NativeWorkspace {
+    fn resolve(&self, root: &Path, requested: &str, access: PathAccess) -> Result<PathBuf, String> {
+        match access {
+            PathAccess::Workspace => super::ensure_workspace_path(root, requested),
+            PathAccess::AllowMissing => super::ensure_workspace_path_allow_missing(root, requested),
+            PathAccess::Preview => {
+                super::ensure_workspace_or_worktree_preview_path(root, requested)
+            }
+            PathAccess::DefaultApp => super::ensure_workspace_or_repository_path(root, requested),
+        }
+    }
+    fn path_is_file(&self, path: &Path) -> bool {
+        path.is_file()
+    }
+    fn path_is_directory(&self, path: &Path) -> bool {
+        path.is_dir()
+    }
+    fn path_exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+    fn preview_size(&self, path: &Path) -> u64 {
+        path.metadata().map(|m| m.len()).unwrap_or(0)
+    }
+    fn read_text(&self, path: &Path) -> Result<String, String> {
+        fs::read_to_string(path)
+            .map_err(|err| format!("Failed to read {}: {}", path.display(), err))
+    }
+    fn read_asset(&self, path: &Path, mime: &str) -> Result<String, String> {
+        let bytes =
+            fs::read(path).map_err(|err| format!("Failed to read {}: {}", path.display(), err))?;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+        Ok(format!("data:{};base64,{}", mime, encoded))
+    }
+    fn directory_entries(&self, path: &Path) -> Result<Vec<FileTreeEntry>, String> {
+        Ok(fs::read_dir(path)
+            .map_err(|err| format!("Failed to read {}: {}", path.display(), err))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|err| format!("Failed to enumerate {}: {}", path.display(), err))?
+            .into_iter()
+            .map(|entry| {
+                let path = entry.path();
+                let metadata = entry.metadata().ok();
+                FileTreeEntry {
+                    name: entry.file_name().to_string_lossy().to_string(),
+                    path: path.display().to_string(),
+                    is_directory: metadata.as_ref().is_some_and(|item| item.is_dir()),
+                    is_file: metadata.as_ref().is_some_and(|item| item.is_file()),
+                }
+            })
+            .collect())
+    }
+    fn open_default_app(&self, path: &Path) -> Result<(), String> {
+        let status = if cfg!(target_os = "macos") {
+            Command::new("open").arg(path).status()
+        } else if cfg!(target_os = "windows") {
+            Command::new("cmd")
+                .args(["/C", "start", ""])
+                .arg(path)
+                .status()
+        } else {
+            Command::new("xdg-open").arg(path).status()
+        }
+        .map_err(|err| format!("Failed to open {}: {}", path.display(), err))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "Default app open command failed for {}",
+                path.display()
+            ))
+        }
+    }
+}
+
+impl WriteAdmission for crate::task_resource_fence::AdmissionLease {
+    fn record_write(&self, root: &Path, file: &Path) -> Result<(), String> {
+        self.record_write(root, file)
+    }
+}
+
+impl FileMutation for NativeWorkspace {
+    type Admission = crate::task_resource_fence::AdmissionLease;
+    fn admit(&self, root: &Path) -> Result<Self::Admission, String> {
+        crate::task_resource_fence::admit(root)
+    }
+    fn read_for_compare(&self, path: &Path) -> Result<String, String> {
+        fs::read_to_string(path).map_err(|error| error.to_string())
+    }
+    fn write_text(&self, path: &Path, content: &str) -> Result<(), String> {
+        fs::write(path, content)
+            .map_err(|err| format!("Failed to write {}: {}", path.display(), err))
+    }
+    fn create_directory(&self, path: &Path) -> Result<(), String> {
+        fs::create_dir(path).map_err(|err| format!("Failed to create {}: {}", path.display(), err))
+    }
+    fn create_file_exclusive(&self, path: &Path, content: &str) -> Result<(), String> {
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .and_then(|mut file| file.write_all(content.as_bytes()))
+            .map_err(|err| format!("Failed to create {}: {}", path.display(), err))
+    }
+    fn remove_directory(&self, path: &Path) -> Result<(), String> {
+        fs::remove_dir_all(path)
+            .map_err(|err| format!("Failed to delete directory {}: {}", path.display(), err))
+    }
+    fn remove_file(&self, path: &Path) -> Result<(), String> {
+        fs::remove_file(path)
+            .map_err(|err| format!("Failed to delete file {}: {}", path.display(), err))
+    }
+}
+
+impl SearchCatalog for NativeWorkspace {
+    type Entry = fs::DirEntry;
+    fn sorted_entries(&self, path: &Path) -> Result<Vec<Self::Entry>, String> {
+        super::sorted_workspace_entries(path)
+    }
+    fn describe(&self, entry: Self::Entry) -> Option<SearchEntry> {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let path = entry.path();
+        let metadata = entry.metadata().ok()?;
+        Some(SearchEntry {
+            path,
+            name,
+            is_directory: metadata.is_dir(),
+            is_file: metadata.is_file(),
+        })
+    }
+    fn skipped_directory(&self, path: &Path, error: &str) {
+        eprintln!(
+            "[search_workspace_files] skipping directory {}: {}",
+            path.display(),
+            error
+        );
+    }
+}
+
+impl pivan_application::workspace::lifecycle::SetupFacts for NativeWorkspace {
+    fn target_exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+    fn target_is_directory(&self, path: &Path) -> bool {
+        path.is_dir()
+    }
+    fn target_is_empty(&self, path: &Path) -> bool {
+        fs::read_dir(path)
+            .map(|mut entries| entries.next().is_none())
+            .unwrap_or(false)
+    }
+    fn validate_existing(&self, path: &Path) -> WorkspaceValidationResult {
+        super::validate_workspace_candidate(path)
+    }
+    fn scaffold_preview(&self) -> pivan_application::workspace::lifecycle::ScaffoldPreview {
+        super::scaffold_preview()
+    }
+}

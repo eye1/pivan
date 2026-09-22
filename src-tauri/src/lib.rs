@@ -1,3 +1,6 @@
+use pivan_domain::workspace::files::{
+    FileSearchResult, FileTreeEntry, MAX_FILE_SIZE, MAX_PREVIEW_FILE_SIZE,
+};
 mod app_operations;
 mod ci_monitor_ops;
 mod dev_bridge;
@@ -183,26 +186,6 @@ pub(crate) mod test_support {
             }
         }
     }
-}
-
-const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024; // 50 MB — guard against oversized editor writes
-const MAX_PREVIEW_FILE_SIZE: u64 = 2 * 1024 * 1024; // 2 MiB — guard internal preview reads over IPC
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct FileTreeEntry {
-    name: String,
-    path: String,
-    is_directory: bool,
-    is_file: bool,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct FileSearchResult {
-    name: String,
-    path: String,
-    relative_path: String,
 }
 
 use pivan_domain::workspace::{WorkspaceCurrentUser, WorkspaceSummary};
