@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { deriveSessionElapsed, normalizeThinkingLevel } from "../lib/piSessionStatus";
+import { deriveSessionElapsed } from "../lib/piSessionStatus";
+import { normalizeThinkingLevel } from "../shared/piThinkingLevel";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 describe("piSessionStatus", () => {

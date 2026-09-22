@@ -1,0 +1,115 @@
+import {
+  compactionEnded,
+  compactionStarted,
+  messageFinalized,
+  questionReceived,
+  sessionConnected,
+  sessionDisconnected,
+  sessionError,
+  sessionDiagnostic,
+  textReceived,
+  thinkingEnded,
+  thinkingReceived,
+  statusReceived,
+  toolCallUpdate,
+  toolOutputUpdated,
+  toolUseEnded,
+  toolUseStarted,
+  turnIdle,
+  turnRunning,
+  clearActivity,
+  sessionPathUpdated,
+} from "../../../store/slices/piRpcSlice";
+import {
+  agentBusy,
+  agentIdle,
+  fileEditing,
+  harnessSessionEnded,
+} from "../../../store/slices/harnessSlice";
+import { sessionRemoved as cockpitSessionRemoved } from "../../../store/slices/sessionsSlice";
+import { diffRecordsClearedForSession } from "../../../store/slices/diffRecordsSlice";
+import type { AppDispatch } from "../../../store/store";
+import type { SessionFacts } from "../application";
+
+export function createSessionFacts(dispatch: AppDispatch): SessionFacts {
+  return {
+    compactionEnded: (payload) => {
+      dispatch(compactionEnded(payload));
+    },
+    compactionStarted: (payload) => {
+      dispatch(compactionStarted(payload));
+    },
+    messageFinalized: (payload) => {
+      dispatch(messageFinalized(payload));
+    },
+    questionReceived: (payload) => {
+      dispatch(questionReceived(payload));
+    },
+    sessionConnected: (payload) => {
+      dispatch(sessionConnected(payload));
+    },
+    sessionDisconnected: (payload) => {
+      dispatch(sessionDisconnected(payload));
+    },
+    sessionError: (payload) => {
+      dispatch(sessionError(payload));
+    },
+    sessionDiagnostic: (payload) => {
+      dispatch(sessionDiagnostic(payload));
+    },
+    textReceived: (payload) => {
+      dispatch(textReceived(payload));
+    },
+    thinkingEnded: (payload) => {
+      dispatch(thinkingEnded(payload));
+    },
+    thinkingReceived: (payload) => {
+      dispatch(thinkingReceived(payload));
+    },
+    statusReceived: (payload) => {
+      dispatch(statusReceived(payload));
+    },
+    toolCallUpdate: (payload) => {
+      dispatch(toolCallUpdate(payload));
+    },
+    toolOutputUpdated: (payload) => {
+      dispatch(toolOutputUpdated(payload));
+    },
+    toolUseEnded: (payload) => {
+      dispatch(toolUseEnded(payload));
+    },
+    toolUseStarted: (payload) => {
+      dispatch(toolUseStarted(payload));
+    },
+    turnIdle: (payload) => {
+      dispatch(turnIdle(payload));
+    },
+    turnRunning: (payload) => {
+      dispatch(turnRunning(payload));
+    },
+    agentBusy: (payload) => {
+      dispatch(agentBusy(payload));
+    },
+    agentIdle: (payload) => {
+      dispatch(agentIdle(payload));
+    },
+    fileEditing: (payload) => {
+      dispatch(fileEditing(payload));
+    },
+    harnessSessionEnded: (payload) => {
+      dispatch(harnessSessionEnded(payload));
+    },
+    cockpitSessionRemoved: (payload) => {
+      dispatch(cockpitSessionRemoved(payload));
+    },
+    diffRecordsClearedForSession: (payload) => {
+      dispatch(diffRecordsClearedForSession(payload));
+    },
+    clearActivity: (payload) => {
+      dispatch(clearActivity(payload));
+    },
+    sessionPathUpdated: (payload) => {
+      dispatch(sessionPathUpdated(payload));
+    },
+  };
+}

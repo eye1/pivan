@@ -19,7 +19,7 @@ export interface PiRpcMessageEndPayload {
   data?: unknown;
 }
 
-import type { PiRpcDiffPayload } from "../types";
+import type { PiRpcDiffPayload } from "./piRpcDiff";
 
 export interface PiRpcToolUsePayload {
   sessionId: string;

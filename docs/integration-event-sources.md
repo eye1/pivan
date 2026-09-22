@@ -31,6 +31,10 @@ These paths are intentionally absent and must not be reintroduced:
 
 ## Pi RPC cockpit events
 
+Frontend ingestion and reconciliation use the [session event workflow boundary](session-event-workflows.md).
+Typed transport remains `services/piRpcEvents.ts`; React mounts/disposes one workflow,
+and explicit adapters publish existing facts/effects without navigation authority.
+
 Native Pi RPC mode emits GUI-internal Tauri events directly from `src-tauri/src/pi_rpc_ops.rs`.
 
 Pi session naming follows the RPC state contract: `set_session_name` persists a proposed initial or operator-requested name, and `get_state.sessionName` confirms the value projected into Sidebar/Cockpit tab labels. Successful resume, switch, new, clone, fork, and rename responses trigger an authoritative state refresh. Task inference and Kanban metadata continue to own association/routing facts but cannot overwrite an existing resumed Pi name; unnamed legacy sessions are assigned and persist a generated `Pi N` default.

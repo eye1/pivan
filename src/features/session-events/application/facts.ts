@@ -1,0 +1,71 @@
+import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
+
+/** Facts owned by existing state adapters, never navigation commands. */
+export interface SessionFacts {
+  compactionEnded(payload: {
+    sessionId: string;
+    reason: string;
+    aborted?: boolean;
+    willRetry?: boolean;
+    errorMessage?: string;
+  }): void;
+  compactionStarted(payload: { sessionId: string; reason: string }): void;
+  messageFinalized(payload: {
+    sessionId: string;
+    text?: string;
+    thinking?: string;
+    appendIfMissing?: boolean;
+    messageId?: string;
+    failure?: string | null;
+    outcomeKey?: string;
+  }): void;
+  questionReceived(payload: {
+    sessionId: string;
+    id: string;
+    method: string;
+    title?: string;
+    options?: string[];
+    message?: string;
+  }): void;
+  sessionConnected(payload: string): void;
+  sessionDisconnected(payload: string): void;
+  sessionError(payload: { sessionId: string; message: string; quiet?: boolean }): void;
+  sessionDiagnostic(payload: {
+    sessionId: string;
+    message: string;
+    affectsOutcome?: boolean;
+  }): void;
+  textReceived(payload: { sessionId: string; delta: string }): void;
+  thinkingEnded(payload: string): void;
+  thinkingReceived(payload: { sessionId: string; delta: string }): void;
+  statusReceived(payload: { sessionId: string; status: string; running?: boolean }): void;
+  toolCallUpdate(payload: { sessionId: string; id: string; name: string; input: string }): void;
+  toolOutputUpdated(payload: {
+    sessionId: string;
+    toolUseId: string;
+    content: string;
+    toolName?: string;
+    emptyPartial?: boolean;
+  }): void;
+  toolUseEnded(payload: {
+    sessionId: string;
+    toolUseId: string;
+    content: string;
+    isError: boolean;
+    toolName?: string;
+    filePath?: string;
+    diffRecordId?: string;
+    diffPayload?: PiRpcDiffPayload;
+  }): void;
+  toolUseStarted(payload: { sessionId: string; id: string; name: string; input: unknown }): void;
+  turnIdle(payload: string): void;
+  turnRunning(payload: string): void;
+  agentBusy(payload: { sessionId: number; now: number; note?: string | null }): void;
+  agentIdle(payload: { sessionId: number; now: number }): void;
+  fileEditing(payload: { sessionId: number; path: string | null }): void;
+  harnessSessionEnded(payload: { sessionId: number }): void;
+  cockpitSessionRemoved(payload: number): void;
+  diffRecordsClearedForSession(payload: number): void;
+  clearActivity(payload: string): void;
+  sessionPathUpdated(payload: { sessionId: string; sessionPath: string | null }): void;
+}

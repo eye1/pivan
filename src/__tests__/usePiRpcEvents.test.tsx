@@ -31,10 +31,13 @@ import {
   agentIdle,
   fileEditing,
   harnessSessionEnded,
+  harnessSlice,
 } from "../store/slices/harnessSlice";
+import { selectionSlice } from "../store/slices/selectionSlice";
+import { tabsSlice } from "../store/slices/tabsSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
-import { gitSyncDiagnosticSet } from "../store/slices/gitSlice";
+import { gitSlice, gitSyncDiagnosticSet } from "../store/slices/gitSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { diffPayloadIdentity } from "../lib/diffRecords";
 import type { PiRpcDiffPayload } from "../types";
@@ -170,6 +173,80 @@ describe("usePiRpcEvents", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it("protects connected stream → finalize → settle → switch/dispose state without navigation", async () => {
+    const store = configureStore({
+      reducer: {
+        piRpc: piRpcSlice.reducer,
+        harness: harnessSlice.reducer,
+        selection: selectionSlice.reducer,
+        tabs: tabsSlice.reducer,
+      },
+    });
+    store.dispatch(sessionConnecting("sid-1"));
+    store.dispatch(sessionConnecting("sid-2"));
+    const intent = {
+      selection: store.getState().selection,
+      tabs: store.getState().tabs,
+      live: store.getState().harness.liveCockpitSessionId,
+    };
+    const setters = makeSetters();
+    const { rerender, unmount } = renderHook(
+      ({ sid }) => usePiRpcEvents(sid, null, pendingPromptRef, store.dispatch as never, setters),
+      { initialProps: { sid: "sid-1" } },
+    );
+    await flush();
+    const oldHandlers = { ...handlers };
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "Answer" });
+      handlers.thinking?.({ sessionId: "sid-1", delta: "Reasoning" });
+      handlers.messageEnd?.({
+        sessionId: "sid-1",
+        data: {
+          id: "final-1",
+          role: "assistant",
+          content: [
+            { type: "text", text: "Answer complete" },
+            { type: "thinking", thinking: "Reasoning complete" },
+          ],
+        },
+      });
+      handlers.agentEnd?.({ sessionId: "sid-1" });
+    });
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    act(() => {
+      handlers.done?.({ sessionId: "sid-1" });
+      handlers.done?.({ sessionId: "sid-1" });
+      handlers.status?.({ sessionId: "sid-1", status: "idle" });
+    });
+    const settled = store.getState().piRpc.sessions["sid-1"];
+    expect(settled.isRunning).toBe(false);
+    expect(settled.activityLog.filter((e) => e.type === "text")).toEqual([
+      expect.objectContaining({ type: "text", delta: "Answer complete" }),
+    ]);
+    expect(settled.activityLog.filter((e) => e.type === "thinking")).toEqual([
+      expect.objectContaining({ type: "thinking", delta: "Reasoning complete" }),
+    ]);
+    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
+    rerender({ sid: "sid-2" });
+    await flush();
+    act(() => {
+      oldHandlers.text?.({ sessionId: "sid-1", delta: "late" });
+      handlers.messageEnd?.({ sessionId: "sid-1", data: { role: "assistant", content: [] } });
+      handlers.text?.({ sessionId: "sid-2", delta: "Second" });
+      handlers.done?.({ sessionId: "sid-2" });
+    });
+    expect(store.getState().piRpc.sessions["sid-1"]).toEqual(settled);
+    unmount();
+    const disposed = store.getState();
+    act(() => handlers.done?.({ sessionId: "sid-2" }));
+    expect(store.getState()).toEqual(disposed);
+    expect({
+      selection: disposed.selection,
+      tabs: disposed.tabs,
+      live: disposed.harness.liveCockpitSessionId,
+    }).toEqual(intent);
   });
 
   it("signals response readiness after response subscription and before later listeners", async () => {
@@ -1625,6 +1702,66 @@ describe("usePiRpcEvents", () => {
         updatedAt: expect.any(Number),
       }),
     );
+  });
+
+  // T0991 pre-extraction contract probe: real subscription/router and Redux facts;
+  // only the native Git promise and existing transport/foreign effects are replaced.
+  it.each([
+    ["success", "unmount"],
+    ["failure", "unmount"],
+    ["success", "workspace switch"],
+    ["failure", "workspace switch"],
+  ] as const)("does not publish a late start-sync %s after %s", async (outcome, disposal) => {
+    let complete!: (message: string) => void;
+    let fail!: (error: Error) => void;
+    mockSyncOnStart.mockReturnValueOnce(
+      new Promise<string>((resolve, reject) => {
+        complete = resolve;
+        fail = reject;
+      }),
+    );
+    const store = configureStore({
+      reducer: { piRpc: piRpcSlice.reducer, git: gitSlice.reducer },
+    });
+    const setters = makeSetters();
+    const { unmount, rerender } = renderHook(
+      ({ workspaceRoot }) =>
+        usePiRpcEvents(
+          "sid-1",
+          null,
+          pendingPromptRef,
+          store.dispatch as never,
+          setters,
+          workspaceRoot,
+        ),
+      { initialProps: { workspaceRoot: "/old-workspace" } },
+    );
+    await flush();
+    act(() => handlers.status?.({ sessionId: "sid-1", status: "connected" }));
+    expect(mockSyncOnStart).toHaveBeenCalledTimes(1);
+    if (disposal === "unmount") unmount();
+    else {
+      rerender({ workspaceRoot: "/new-workspace" });
+      await flush();
+    }
+    // A later owner has published a current diagnostic. The disposed session
+    // must neither clear it on success nor replace it on failure.
+    store.dispatch(
+      gitSyncDiagnosticSet({
+        source: "pi-start",
+        severity: "warning",
+        message: "Current workspace diagnostic",
+        retryable: false,
+        updatedAt: 123,
+      }),
+    );
+    const beforeCompletion = store.getState();
+    await act(async () => {
+      if (outcome === "success") complete("Workspace already up to date.");
+      else fail(new Error("Old workspace sync failed"));
+      await Promise.resolve();
+    });
+    expect(store.getState()).toEqual(beforeCompletion);
   });
 
   it("cleans up a listener registration that resolves after unmount", async () => {

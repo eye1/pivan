@@ -29,7 +29,7 @@ This is the canonical agent-facing guide for Pivan Redux/state work. Read the qu
 | Read models and derived state                | `src/store/selectors/*Selectors.ts`, plus local selectors near the surface when no dedicated module exists                                                       |
 | IO and multi-step transactions               | `src/store/thunks/*Thunks.ts`                                                                                                                                    |
 | File watcher routing/backpressure            | `src/store/fileWatcherListener.ts`, `src/store/fileWatcherRoutes.ts`                                                                                             |
-| Pi RPC event routing                         | `src/hooks/usePiRpcEvents.ts`, `src/hooks/piRpcEventRouting.ts`, `src/services/piRpcEvents.ts`                                                                   |
+| Pi RPC event routing                         | `src/hooks/usePiRpcEvents.ts`, `src/features/session-events/application/`, `src/services/piRpcEvents.ts`                                                         |
 | Event-source catalog                         | [`integration-event-sources.md`](integration-event-sources.md)                                                                                                   |
 | Performance diagnostics and watcher policies | [Backpressure](#side-effects-and-event-backpressure), [perf trace](#action-log-and-perf-trace), [UI-blocking profiler](dev-bridge.md#ui-blocking-profiler-smoke) |
 | Codebase/surface ownership                   | [`agent-codebase-guide.md`](agent-codebase-guide.md)                                                                                                             |
@@ -240,6 +240,12 @@ Current frontend routes include:
 A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route; those roots are kept fresh through non-recursive listing observation, narrow `.git` metadata events, and explicit Git/Diff refresh paths.
 
 ## Pi RPC event facts
+
+[Session event workflows](session-event-workflows.md) own framework-independent routing,
+response projection, buffering and reconciliation. The hook owns mount/cleanup and
+outer adapters publish facts to existing single state owners. Pure application code
+accepts explicit capabilities, never AppDispatch or React setters. Disposal rejects
+late Git completion and new receipt follow-up effects without cancelling native work.
 
 `usePiRpcEvents.ts` subscribes to typed Pi RPC events through service wrappers. It writes Pi runtime facts, harness session activity, diff records, cockpit content, and git-sync outcomes. It may notify users about git-sync issues. It must not open/close/activate tabs or cockpit; Pi session row clicks and cockpit controls are user gestures.
 

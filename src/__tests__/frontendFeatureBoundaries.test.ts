@@ -14,6 +14,47 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 }
 
 describe("real-config resolved feature boundaries", () => {
+  it.each(["domain", "application"])(
+    "enforces session %s imports including type and barrel escapes",
+    async (layer) => {
+      const file = `src/features/session-events/${layer}/probe.ts`;
+      for (const code of [
+        "import type { AppDispatch } from '../../../store/store';",
+        "export * from '../../../hooks/usePiRpcEvents';",
+        "export type { PiRpcEventSetters } from '../events/presentationAdapter';",
+        "import { invoke } from '@tauri-apps/api/core';",
+        "import type { MutableRefObject } from 'react';",
+        "export * from '../../kanban';",
+      ])
+        expect(await messages(code, file)).toHaveLength(1);
+      expect(
+        await messages("import type { PiRpcTextPayload } from '../../../types/piRpc';", file),
+      ).toEqual([]);
+      expect(await messages("import { compactionLabel } from '../domain/routing';", file)).toEqual(
+        [],
+      );
+    },
+  );
+  it("rejects new legacy edges at the session adapter and private entrypoints at foreign owners", async () => {
+    expect(
+      await messages(
+        "import { userTaskOpened } from '../../../store/slices/selectionSlice';",
+        "src/features/session-events/events/probe.ts",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "export * from '../../session-events/application/router';",
+        "src/features/editor/ui/probe.ts",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages("export * from './features/session-events/application';", "src/App.tsx"),
+    ).toEqual([]);
+    expect(
+      await messages("const now = Date.now();", "src/types/piRpc.ts", "no-restricted-globals"),
+    ).toHaveLength(1);
+  });
   it.each([
     "import type { RootState } from '../../../store/store';",
     "export type { TaskSummary } from '../../../types';",

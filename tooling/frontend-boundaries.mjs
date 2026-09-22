@@ -7,6 +7,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const inventory = JSON.parse(
   readFileSync(new URL("./frontend-ownership.json", import.meta.url), "utf8"),
 );
+export const pureSharedFiles = inventory.pureShared;
 const ownership = new Map(
   Object.entries(inventory.owners).flatMap(([owner, value]) =>
     value.files.map((file) => [file, owner]),

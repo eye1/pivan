@@ -5,12 +5,15 @@ import {
   sessionDiagnostic,
   turnIdle,
 } from "../store/slices/piRpcSlice";
-import { handlePiRpcResponse } from "../hooks/piRpcResponseHandlers";
+import { handlePiRpcResponse } from "./factories/sessionEventAdapterHarness";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { refreshPiRpcCommands, refreshPiRpcSessionSnapshot } from "../services/piRpcRefresh";
 
 vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcAvailableThinkingLevels: vi.fn(),
+  refreshPiRpcStats: vi.fn(),
+  refreshPiRpcState: vi.fn(),
+  refreshPiRpcSettings: vi.fn(),
   refreshPiRpcCommands: vi.fn(),
   refreshPiRpcSessionSnapshot: vi.fn(),
 }));

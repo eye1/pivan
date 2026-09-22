@@ -6,6 +6,14 @@ in `tooling/frontend-ownership.json`. Every browser production file (including C
 assets and ambient types) has one owner and a migration ticket. Tests and
 `src/piExtensions/**` are explicitly outside the browser production inventory.
 
+## Session events (T0991)
+
+Session event routing and reconciliation now live behind the framework-independent
+`src/features/session-events/application/index.ts` API, with explicit outer adapters
+at `src/features/session-events/index.ts`. See [session event workflows](session-event-workflows.md)
+for state lifetimes, capability contracts, protected behavioral evidence, approved
+stale-completion correction and exact successor compatibility responsibilities.
+
 ## Pilot contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,
@@ -36,7 +44,8 @@ edge and removal owner; this is a migration ledger, not a directory-wide suppres
 - Domain imports only its own domain and explicitly pure shared contracts, no packages,
   UI, state, services, root DTOs or browser/global effects.
 - Application imports its own domain/application and pure shared contracts. Outbound
-  capability types belong inward, not to adapters. No application layer is needed yet.
+  capability types belong inward, not to adapters. Session events use this boundary;
+  the pure Kanban eligibility pilot still needs no application layer.
 - Outer feature adapters/UI/state may use frameworks and own inward modules. Other
   features use named public entrypoints through an explicitly acyclic public dependency
   list. App composition may wire feature public contracts, never private modules.

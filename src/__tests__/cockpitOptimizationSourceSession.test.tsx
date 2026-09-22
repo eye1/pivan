@@ -1,7 +1,7 @@
 import { act, cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCockpitOptimizationToolbarAction } from "../hooks/useCockpitOptimizationToolbarAction";
-import { handlePiRpcResponse } from "../hooks/piRpcResponseHandlers";
+import { handlePiRpcResponse } from "./factories/sessionEventAdapterHarness";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import type { PiSessionShellContextValue } from "../hooks/usePiSessionShell";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
@@ -17,6 +17,9 @@ import { renderHookWithProviders } from "./test-utils";
 
 vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcCommands: vi.fn(),
+  refreshPiRpcStats: vi.fn(),
+  refreshPiRpcState: vi.fn(),
+  refreshPiRpcSettings: vi.fn(),
   refreshPiRpcSessionSnapshot: vi.fn(),
 }));
 

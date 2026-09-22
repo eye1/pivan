@@ -1,0 +1,106 @@
+# Session event workflows
+
+T0991 owns frontend event ingestion and reconciliation, not session launch, native
+admission, task creation, Git operations or UI navigation authority.
+
+## Public API and state ownership
+
+- `src/features/session-events/application/index.ts` exposes
+  `createSessionEventWorkflow`, `createSessionEventMemory` and narrow clock, event
+  source, facts, presentation and foreign-effect contracts. It imports no React,
+  Redux, Tauri, browser globals or mixed root DTOs, including through type imports.
+- `src/features/session-events/index.ts` is the outer composition API. Its event
+  adapters map facts to existing Redux actions, presentation outcomes to existing
+  local callbacks, and outbound requests to existing typed services/thunks.
+- `src/hooks/usePiRpcEvents.ts` retains mount/cleanup, current readiness callback and
+  the existing deterministic command-source merge. It no longer owns reconciliation.
+- Application `workflow.ts` owns one subscription lifetime: buffering, quiet-state
+  reconciliation, receipt backpressure, Git retry scheduling and disposal. `router.ts`
+  owns event policy/turn state, and `response.ts` owns response projection. Neither
+  takes an entire store, React ref/setter collection or DOM handle.
+- Tool metadata and seen diff identities remain panel-lifetime memory across effect
+  reconnections, matching the previous hook refs. Turn/compaction/liveness/buffers,
+  receipt counters, listeners and retry handles are new for each subscription lifetime.
+  Pending prompt previews are consumed through a capability; Redux is still the sole
+  owner of rendered session/activity state.
+
+Subscription readiness follows response-listener registration, before other listeners
+and initial refresh. Text/thinking and cumulative tool arguments retain frame batching
+(with a 16ms fallback); boundary events flush accepted streams first. Agent-end remains
+nonterminal. Done/idle settlement stays deduplicated; quiet reconciliation retains its
+20-second silence threshold and 15-second check interval. Receipt checks retain one
+request in flight, one-second cadence and the 30-failure stop. Git flush retry stays
+150ms. No RPC names, transport shapes, error wording, persistence or navigation change.
+
+Disposal flushes already accepted streams before closing the lifetime, clears timers
+and listeners, and releases late registrations without publishing. The operator-approved
+stale-completion correction rejects late start-Git-sync success/failure rather than
+clearing or overwriting a newer workspace diagnostic. A disposed receipt request also
+cannot start a new readiness reconciliation. This is frontend follow-up suppression,
+not cancellation or rollback of native/thunk work already admitted; those owners retain
+their identity/stale-read/admission checks.
+
+## Enforced dependencies and migration handoff
+
+The exact inventory is `tooling/frontend-ownership.json`. Domain/application use only
+own inward modules and checked pure leaves. Existing reused DTOs/diagnostic/name helpers
+are explicitly pure-shared in place; the diff wire contract moved to
+`types/piRpcDiff.ts` so `types/piRpc.ts` no longer imports mixed `types.ts`.
+`shared/piThinkingLevel.ts` is the leaf normalization contract. The root diff type
+re-export preserves existing callers; no obsolete event-router compatibility facade
+remains. Existing A14 event-only and transport restrictions cover every new event
+adapter and application owner; pure-shared files also reject ambient effects. The
+response hotspot exemption was removed, not copied or enlarged.
+
+Exact outer compatibility edges remain, not inward exemptions:
+
+| Adapter               | Existing owner retained                                                 | Migration responsibility                                                 |
+| --------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Facts                 | Pi RPC/harness/session/diff reducers                                    | T0993 session presentation, T0996 cockpit; final store composition T1003 |
+| Effects               | task receipts/readiness, guided evidence, planning/scheduler cost       | T0992 launch, T0995 Kanban, T0996 cockpit; final wiring T1003            |
+| Effects               | Git flush/start/status, network diagnostics                             | T0999 Git, T1001 monitoring; final wiring T1003                          |
+| Subscriptions/context | typed transport, profiling, Redux and browser clock                     | T1003 platform/app composition                                           |
+| Presentation          | existing local data callbacks and command-response focus acknowledgment | T0993 interaction                                                        |
+
+The ledger names T1003 for final removal of these composition edges; the table names
+which public feature APIs its wiring must eventually use. New migrated inward code
+cannot use that ledger to import legacy modules. No successor must recreate deleted
+`hooks/piRpcEventRouter`, `hooks/piRpcResponseHandlers`, `hooks/piRpcEventRouting` or
+`lib/piRpcToolMetadata`; policy now belongs to this feature.
+
+## Behavioral evidence and change-impact probe
+
+Baseline at `883984c9`: five specified suites, 169 passing tests. Before extraction,
+a connected stream → final message → done/duplicate idle → switch/dispose story was
+added with real hook/router/Pi RPC/harness/selection/tabs reducers. It protects complete
+text/thinking, session isolation, nonterminal agent-end, one settlement and unchanged
+navigation. Two new real Git-reducer tests exposed late native completion overwriting
+newer diagnostics; the operator authorized their fix. The resulting 172-test baseline
+passed before extraction. No original assertion was weakened.
+
+| Boundary             | Real                                                                                                    | Replaced / evidence limit                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Connected hook/state | React lifecycle, production workflow/router/response, fact adapter, affected reducers                   | Event source, refresh and foreign task/Git capabilities; not native delivery or disk proof   |
+| Direct application   | Workflow/router/response/domain collaborators                                                           | Deterministic external clock/event source and output/effect records; no React or Redux setup |
+| Adapter contracts    | Production event sharing/filtering and RPC service wrappers, protected response/fact adapter assertions | Tauri invoke/listen and native responses; no provider execution                              |
+| Dependency probes    | Real ESLint config and TypeScript import resolution, full ownership and stale-edge inventory            | Synthetic rejected and valid-control source snippets                                         |
+
+Direct fixtures cover frame fallback/order, tool-preview coalescing, duplicate diff
+routing, quiet-state races/active/failure paths, compaction settlement, receipt
+backpressure/unsupported/failure exhaustion, late Git/receipt/listener completion,
+registration failure and timer cleanup. Existing hook/service suites complement them.
+Test factories adapt old protected assertions through real production adapters; they
+do not mock internal policy to preserve green tests.
+
+Representative probe (not a new behavior): change the quiet-settlement decision.
+Before, understanding/testing it required React lifecycle refs, router Redux/thunk
+imports, response processing and whole-hook setup. After, begin at the public
+application contract and `workflow.ts` with its real router/response collaborators;
+use an explicit clock/event source and observe facts without React, store construction
+or native Git internals. No adapter edit is needed unless the outbound contract changes.
+The connected hook story remains necessary for wiring/state confidence. This is a
+smaller reasoning boundary, not a file-count or performance claim.
+
+Final isolated dev-app smoke supplies actual transport/rendering evidence separately;
+deterministic frontend tests do not claim real provider behavior or durable native
+transactions. See [dev bridge](dev-bridge.md) for isolation/capture requirements.
