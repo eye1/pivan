@@ -128,10 +128,10 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "libasound2-dev" in text
     assert "npm run -s format:rust" in text
     assert "python3 scripts/check-rust-backend-guardrails.py" in text
-    assert "cargo clippy --all-targets" in text
+    assert "cargo clippy --workspace --all-targets" in text
     assert "cargo build" in text
     assert "GH_TOKEN: ${{ github.token }}" in text
-    assert "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1" in text
+    assert "cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1" in text
 
 
 def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
@@ -163,10 +163,11 @@ def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
         "python3 tools/pivan-harness/cli.py --version",
         "npm run -s format:rust",
         "python3 scripts/check-rust-backend-guardrails.py",
-        "cargo clippy --all-targets",
-        "cargo build",
-        "run_isolated_pivan_root_tests cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
-        "run_udeps_toolchain udeps --manifest-path src-tauri/Cargo.toml --all-targets",
+        "python3 -m unittest scripts.tests.test_rust_backend_guardrails",
+        "cargo clippy --workspace --all-targets",
+        "cargo build --workspace",
+        "run_isolated_pivan_root_tests cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
+        "run_udeps_toolchain udeps --workspace --manifest-path src-tauri/Cargo.toml --all-targets",
         "./build-prod.sh --bundles app",
     ]
     for command in required_commands:

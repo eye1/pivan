@@ -3,6 +3,7 @@
 Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task needs codebase orientation, ownership boundaries, app-surface structure, or runtime architecture context. Prefer durable directories and owner docs over exhaustive per-file inventories; inspect current source for exact filenames before editing.
 
 For the whole-system diagram before diving into source ownership, see [`components-overview.md`](components-overview.md).
+Rust crate direction, the consumed Git-sync policy contract and incremental ownership inventory live in [`backend-architecture.md`](backend-architecture.md).
 
 ## Runtime and build boundary
 

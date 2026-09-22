@@ -163,7 +163,7 @@ jobs:
       - name: Rust coverage
         env:
           RUST_TEST_THREADS: 1
-        run: cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json
+        run: cargo llvm-cov --workspace --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json
 
       - name: Coverage summary
         if: ${{ success() }}

@@ -24,8 +24,8 @@
     "format:fix": "npm run -s format:js:fix && npm run -s format:rust:fix",
     "format:js": "prettier --check src/ --log-level warn",
     "format:js:fix": "prettier --write src/ --log-level warn",
-    "format:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml -- --check",
-    "format:rust:fix": "cargo fmt --manifest-path src-tauri/Cargo.toml"
+    "format:rust": "cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check",
+    "format:rust:fix": "cargo fmt --all --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

@@ -222,11 +222,12 @@ jobs:
             command: |
               npm run -s format:rust
               python3 scripts/check-rust-backend-guardrails.py
+              python3 -m unittest scripts.tests.test_rust_backend_guardrails
           - id: rust-clippy
             name: Rust Clippy
             command: |
               cd src-tauri
-              cargo clippy --all-targets -- \
+              cargo clippy --workspace --all-targets -- \
                 -D warnings \
                 -W unreachable_pub \
                 -D clippy::dbg_macro \
@@ -240,10 +241,10 @@ jobs:
             name: Rust Build
             command: |
               cd src-tauri
-              RUSTFLAGS="-D warnings -W unreachable-pub" cargo build
+              RUSTFLAGS="-D warnings -W unreachable-pub" cargo build --workspace
           - id: rust-tests
             name: Rust Tests
-            command: cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+            command: cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
     steps:
       - uses: actions/checkout@v6
       - name: Install Linux Rust/Tauri system dependencies

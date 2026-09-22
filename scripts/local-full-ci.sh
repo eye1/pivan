@@ -318,6 +318,7 @@ run_rust_fast_checks() {
 
   step "Rust backend guardrails"
   python3 scripts/check-rust-backend-guardrails.py
+  python3 -m unittest scripts.tests.test_rust_backend_guardrails
 }
 
 run_rust_final_checks() {
@@ -326,7 +327,7 @@ run_rust_final_checks() {
   step "Rust clippy"
   (
     cd src-tauri
-    cargo clippy --all-targets -- \
+    cargo clippy --workspace --all-targets -- \
       -D warnings \
       -W unreachable_pub \
       -D clippy::dbg_macro \
@@ -341,14 +342,14 @@ run_rust_final_checks() {
   step "Rust build"
   (
     cd src-tauri
-    RUSTFLAGS="-D warnings -W unreachable-pub" cargo build
+    RUSTFLAGS="-D warnings -W unreachable-pub" cargo build --workspace
   )
 
   step "Rust tests"
-  run_isolated_pivan_root_tests cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+  run_isolated_pivan_root_tests cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
 
   step "cargo-udeps"
-  run_udeps_toolchain udeps --manifest-path src-tauri/Cargo.toml --all-targets
+  run_udeps_toolchain udeps --workspace --manifest-path src-tauri/Cargo.toml --all-targets
 }
 
 run_app_build() {
