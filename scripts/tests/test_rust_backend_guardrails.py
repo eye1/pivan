@@ -104,6 +104,18 @@ class CoreBoundaryTests(unittest.TestCase):
         native.write_text("#[cfg(test)]\nfn push_with_rebase_retry() {}\n")
         self.assertEqual(guard.check_git_sync_boundaries([native]), [])
 
+    def test_readiness_policy_and_adapter_direction_are_ratchets(self):
+        native = self.root / "runtime_cli_tools.rs"
+        native.write_text("use pivan_domain::readiness::python_version_is_supported;\n")
+        self.assertEqual(guard.check_readiness_boundaries([native]), [])
+        for name in ("python_version_is_supported", "node_version_satisfies_minimum", "pi_readiness_outcome", "resolve_pi_auth_target", "check_github_access"):
+            native.write_text(f"fn {name}() {{}}\n")
+            self.assertTrue(guard.check_readiness_boundaries([native]), name)
+        native.write_text("fn check() { crate::prerequisite_ops::check(); }\n")
+        self.assertTrue(guard.check_readiness_boundaries([native]))
+        native.write_text("#[cfg(test)]\nfn pi_readiness_outcome() {}\n")
+        self.assertEqual(guard.check_readiness_boundaries([native]), [])
+
     def test_pure_cell_values_do_not_enable_native_effects(self):
         source = self.core / "pivan-application/src/lib.rs"
         source.write_text("use std::cell::RefCell;\n")

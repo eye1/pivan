@@ -289,6 +289,19 @@ def check_git_sync_boundaries(paths: list[Path]) -> list[str]:
     return violations
 
 
+def check_readiness_boundaries(paths: list[Path]) -> list[str]:
+    """Readiness policy stays inward; native transport is not a command domain API."""
+    migrated = r"(?:python_version_is_supported|node_version_satisfies_minimum|pi_readiness_outcome|resolve_pi_auth_target|build_pi_readiness_report|check_github_access|classify_github_ssh|evaluate_managed_python|evaluate_node)"
+    violations = []
+    for path in paths:
+        text = "\n".join(line for _, line in production_lines(path))
+        if re.search(r"\bfn\s+" + migrated + r"\s*\(", text):
+            violations.append(f"{path}: readiness policy must use its inner owner")
+        if path.name in {"runtime_cli_tools.rs", "managed_git_tools.rs", "managed_python.rs", "pi_runtime.rs", "app_operations.rs"} and re.search(r"\bprerequisite_ops\s*::", text):
+            violations.append(f"{path}: runtime adapters must not depend on readiness command composition")
+    return violations
+
+
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
@@ -301,6 +314,7 @@ def main() -> int:
     violations.extend(check_source_watch_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_git_inspection_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_git_sync_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_readiness_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),
