@@ -45,6 +45,16 @@ src-tauri/src/
 
 If this map seems stale, trust the live source tree and update this guide only when a durable category or boundary changes.
 
+## Feature ownership pilot
+
+[`frontend-feature-boundaries.md`](frontend-feature-boundaries.md) owns the feature graph,
+public APIs, behavioral evidence and successor migration contract. The exact checked
+browser-source inventory and temporary edges are in `tooling/frontend-ownership.json`.
+Kanban eligibility now lives in `src/features/kanban/domain/`, consumed through the
+outer `src/features/kanban/index.ts` TaskSummary adapter. Pure creation-state policy
+is shared in `src/shared/taskCreation.ts`; other Kanban workflows remain in their
+legacy owners pending T0995. This pilot does not move native admission authority.
+
 ## Ownership rules
 
 | Area          | Owns                                                        | Must not own                                                                             |
@@ -121,7 +131,8 @@ Supported runtime sources include Pi prompt/RPC activity, `pi-rpc:done`/idle, Pi
 Do not maintain an exhaustive per-file Kanban inventory in this guide; it drifts as focused components are extracted. Use these durable routes instead:
 
 - Board and detail UI: `src/components/KanbanBoardPane.tsx` plus `src/components/kanban/`.
-- Board/policy/scheduler/transition logic: `src/lib/kanban*.ts`.
+- Eligibility public adapter and pure contract: `src/features/kanban/index.ts` and `src/features/kanban/domain/index.ts`.
+- Remaining board/scheduler/transition logic: `src/lib/kanban*.ts` (T0995 migration owner).
 - Orchestration: `src/store/thunks/kanbanThunks.ts` and related slices/selectors in `src/store/`.
 - Parsed task metadata: `src-tauri/src/task_metadata.rs`.
 - Workspace helper used by task runs: `scripts/kanban_session_transition.py`.

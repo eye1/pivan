@@ -1,4 +1,5 @@
 import js from "@eslint/js";
+import { frontendBoundaries } from "./tooling/frontend-boundaries.mjs";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import sonarjs from "eslint-plugin-sonarjs";
@@ -185,7 +186,7 @@ export default tseslint.config(
   },
   // Custom rule: no-component-export
   {
-    files: ["src/components/**/*.tsx", "src/surfaces/**/*.tsx"],
+    files: ["src/components/**/*.tsx", "src/surfaces/**/*.tsx", "src/features/*/ui/**/*.tsx"],
     plugins: {
       "no-component-export": {
         rules: {
@@ -247,7 +248,7 @@ export default tseslint.config(
   // A15: no dispatch(userXxx) inside useEffect — user actions only from user gestures
   {
     files: ["src/**/*.tsx", "src/**/*.ts"],
-    ignores: ["src/__tests__/**", "src/store/**/*.ts"],
+    ignores: ["src/__tests__/**", "src/store/**/*.ts", "src/features/*/state/**/*.ts"],
     plugins: {
       "no-user-action-in-effect": {
         rules: {
@@ -265,7 +266,7 @@ export default tseslint.config(
   // through the controlled-view useEffect in the component, never from
   // store code. This structurally enforces the A15 one-way gate.
   {
-    files: ["src/store/**/*.ts"],
+    files: ["src/store/**/*.ts", "src/features/*/state/**/*.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -325,6 +326,7 @@ export default tseslint.config(
       "src/hooks/usePiRpcEvents.ts",
       "src/hooks/piRpcEventRouter.ts",
       "src/hooks/piRpcResponseHandlers.ts",
+      "src/features/*/events/**/*.{ts,tsx}",
     ],
     plugins: {
       "no-harness-ui-dispatch": {
@@ -339,7 +341,11 @@ export default tseslint.config(
   // Blocks both explicit React imports AND JSX syntax (which works without
   // import React in React 19 via the automatic JSX transform).
   {
-    files: ["src/{lib,harness,parsers}/**/*.{ts,tsx}"],
+    files: [
+      "src/{lib,harness,parsers}/**/*.{ts,tsx}",
+      "src/features/*/{domain,application}/**/*.{ts,tsx}",
+      "src/shared/taskCreation.ts",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -373,7 +379,10 @@ export default tseslint.config(
   },
   // A17: UI/lifecycle owners use typed services, not raw Tauri transport.
   {
-    files: ["src/{components,surfaces,hooks}/**/*.{ts,tsx}"],
+    files: [
+      "src/{components,surfaces,hooks}/**/*.{ts,tsx}",
+      "src/features/*/{ui,hooks,events}/**/*.{ts,tsx}",
+    ],
     plugins: {
       "no-raw-tauri-invoke": {
         rules: { "no-raw-tauri-invoke": noRawTauriInvoke },
@@ -381,6 +390,32 @@ export default tseslint.config(
     },
     rules: {
       "no-raw-tauri-invoke/no-raw-tauri-invoke": "error",
+    },
+  },
+  {
+    files: ["src/**/*.ts", "src/**/*.tsx"],
+    ignores: ["src/__tests__/**", "src/piExtensions/**"],
+    plugins: { "frontend-boundaries": { rules: { imports: frontendBoundaries } } },
+    rules: { "frontend-boundaries/imports": "error" },
+  },
+  {
+    files: ["src/features/*/{domain,application}/**/*.{ts,tsx}", "src/shared/taskCreation.ts"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        "window",
+        "document",
+        "localStorage",
+        "sessionStorage",
+        "navigator",
+        "fetch",
+        "setTimeout",
+        "setInterval",
+        "requestAnimationFrame",
+        "globalThis",
+        "process",
+        "Date",
+      ],
     },
   },
   {

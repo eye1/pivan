@@ -22,6 +22,9 @@ does not manufacture a timestamp.
 
 The explicit implementation/coding phase helper also establishes/preserves the
 field. Other phase and cost updates preserve it without synthesizing a start.
+A legacy Done/reopen boundary requires evidence of an original start before that
+boundary; a later rework entry cannot stand in for the first execution. A valid
+canonical start remains authoritative across reopening.
 After uncertain prompt submission or failed persistence, retain the existing
 session/claim and use normal recovery; never blindly launch a second worker.
 
@@ -61,3 +64,36 @@ without Kanban metadata and records incompatible with a consumer stay separate
 from accepted candidates. Apply only the approved, still-current manifest in an
 isolated worktree, with atomic per-file writes, backups/journal and idempotency.
 Preserve task status, lane, scheduler, completion derivation and trace history.
+
+## Recent exclusions and lifecycle repair
+
+T0994 found rollout-window omissions as well as older schema and chronology
+problems. An absent field on a pre-upgrade launch is not proof that updated launch
+writers failed. The chart remains field-only; there is no automatic historical
+migration or lower sample floor.
+
+New repository values supplied to the phase helper must use JSON `null` for
+absence, not `"none"`, `"pending"` or other frontend-rejected prose sentinels.
+Use `--repository-json` to explicitly clear an optional repository field. Ordinary
+updates preserve existing legacy repository values; they do not silently clean up
+historical files. Real identifiers such as `feature/none` remain unchanged.
+
+Finalization records a new completion after a task reopens. Its idempotency is
+scoped to the current lifecycle, rather than any previous successful close.
+Original events and the canonical first start are preserved. This writer fix does
+not retroactively reinterpret old completions or treat later trace activity as
+proof of successful closure.
+
+Historical corrections require a separately approved digest-bound manifest,
+including sentinel-only changes and any completion observation. The review must
+state whether a start is exact or a creation estimate (which includes queue time),
+and disclose completion precision, before/proposed buckets and unresolved rows.
+A successful finalizer result timestamp is an observation of closure, not the
+exact internal write instant. Preserve original events, bind external evidence,
+retain preimages/journal, refuse stale inputs, and verify zero-write repeat apply.
+Missing Kanban records remain untouched. Conflicting chronology and unproven local
+time remain unknown; never clamp a duration or apply a blanket timezone shift.
+
+Receive these writer fixes through a compatible app/runtime update. Source merge
+alone does not update the installed app; historical integration still requires
+installed-reader compatibility verification and separate manifest approval.

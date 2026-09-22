@@ -160,6 +160,69 @@ describe("Implementation entry recording", () => {
     ).toBe("2026-07-21T09:00:00Z");
   });
 
+  it("does not mistake a legacy reopening for the original implementation start", () => {
+    const metadata = makeKanbanMetadata({
+      transitions: [
+        { at: "2026-07-21T08:00:00Z", fromLane: "Review/PR", toLane: "Done", reason: null },
+        {
+          at: "2026-07-21T09:00:00Z",
+          fromLane: "Done",
+          toLane: "Coding",
+          reason: "Operator reopened",
+        },
+      ],
+    });
+    expect(() => update(JSON.stringify(metadata), "running", "2026-07-21T11:00:00Z")).toThrow(
+      /original/i,
+    );
+    metadata.implementationStartedAt = "2026-07-21T07:00:00Z";
+    expect(
+      parseKanbanJsonContent(update(JSON.stringify(metadata), "running", "2026-07-21T11:00:00Z"))
+        ?.implementationStartedAt,
+    ).toBe("2026-07-21T07:00:00Z");
+  });
+
+  it("preserves an original legacy start across reordered reopen and retry events", () => {
+    const metadata = makeKanbanMetadata({
+      transitions: [
+        { at: "2026-07-21T09:00:00Z", fromLane: "Done", toLane: "Coding", reason: null },
+        { at: "2026-07-21T08:00:00Z", fromLane: "Review/PR", toLane: "Done", reason: null },
+        {
+          at: "2026-07-21T07:00:00Z",
+          phase: "implementation",
+          fromLane: null,
+          toLane: "Coding",
+          reason: null,
+        },
+      ],
+    });
+    expect(
+      parseKanbanJsonContent(update(JSON.stringify(metadata), "running", "2026-07-21T11:00:00Z"))
+        ?.implementationStartedAt,
+    ).toBe("2026-07-21T07:00:00Z");
+  });
+
+  it("retains a real zero-duration original event without adopting historical estimate policy", () => {
+    const metadata = makeKanbanMetadata({
+      transitions: [
+        {
+          at: "2026-07-21T07:00:00Z",
+          phase: "implementation",
+          fromLane: null,
+          toLane: "Coding",
+          reason: null,
+        },
+        { at: "2026-07-21T07:00:00Z", fromLane: "Coding", toLane: "Done", reason: null },
+        { at: "2026-07-21T07:00:00Z", fromLane: "Done", toLane: "Done", reason: null },
+        { at: "2026-07-21T09:00:00Z", fromLane: "Done", toLane: "Coding", reason: null },
+      ],
+    });
+    expect(
+      parseKanbanJsonContent(update(JSON.stringify(metadata), "running", "2026-07-21T11:00:00Z"))
+        ?.implementationStartedAt,
+    ).toBe("2026-07-21T07:00:00Z");
+  });
+
   it("does not manufacture evidence without an explicit launch fact", () => {
     const content = JSON.stringify(makeKanbanMetadata());
     const resumed = buildKanbanSchedulerFiles({
