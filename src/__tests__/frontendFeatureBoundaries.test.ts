@@ -15,6 +15,26 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 
 describe("real-config resolved feature boundaries", () => {
   it.each(["domain", "application"])(
+    "enforces launch %s imports with valid inward controls",
+    async (layer) => {
+      const file = `src/features/session-launch/${layer}/probe.ts`;
+      for (const code of [
+        "import type { RootState } from '../../../store/store';",
+        "export * from '../adapters/sessionNaming';",
+        "export * from '../ui/NewPiSessionModeDialog';",
+        "import type { PiRpcShellContext } from '../../../services/piRpc';",
+        "import { invoke } from '@tauri-apps/api/core';",
+        "import type { ReactNode } from 'react';",
+        "export * from '../../session-events/application';",
+      ])
+        expect(await messages(code, file)).toHaveLength(1);
+      expect(await messages("export * from '../domain/shellModel';", file)).toEqual([]);
+      expect(
+        await messages("import type { PiResumeSessionSummary } from '../../../types/piRpc';", file),
+      ).toEqual([]);
+    },
+  );
+  it.each(["domain", "application"])(
     "enforces session %s imports including type and barrel escapes",
     async (layer) => {
       const file = `src/features/session-events/${layer}/probe.ts`;
@@ -35,6 +55,20 @@ describe("real-config resolved feature boundaries", () => {
       );
     },
   );
+  it("retains moved launch helper React and naming view-handle restrictions", async () => {
+    for (const name of ["defaultModel", "defaultThinking"]) {
+      const file = `src/features/session-launch/adapters/${name}.ts`;
+      expect(
+        await messages("import type { ReactNode } from 'react';", file, "no-restricted-imports"),
+      ).toHaveLength(1);
+      expect(await messages("const label = 'valid';", file, "no-restricted-imports")).toEqual([]);
+    }
+    const naming = "src/features/session-launch/adapters/sessionNaming.ts";
+    expect(
+      await messages("import type { RefObject } from 'react';", naming, "no-restricted-imports"),
+    ).toHaveLength(1);
+    expect(await messages("const name = 'valid';", naming, "no-restricted-imports")).toEqual([]);
+  });
   it("rejects new legacy edges at the session adapter and private entrypoints at foreign owners", async () => {
     expect(
       await messages(
@@ -127,7 +161,7 @@ describe("real-config resolved feature boundaries", () => {
   it("retains exact legacy allowances without letting new cross-owner edges in", async () => {
     expect(
       await messages(
-        "import { piSessionStatusClass } from '../../lib/piSessionShellModel';",
+        "import { piSessionStatusClass } from '../../features/session-launch/domain/shellModel';",
         "src/components/kanban/KanbanCardView.tsx",
       ),
     ).toEqual([]);

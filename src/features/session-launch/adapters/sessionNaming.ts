@@ -1,10 +1,10 @@
-import { piRpcSendRawAndWaitForResponsePayload } from "../services/piRpc";
+import { piRpcSendRawAndWaitForResponsePayload } from "../../../services/piRpc";
 import {
   invalidatePiSessionMutation,
   piSessionMutationToken,
   serializeSessionMutation,
-} from "../services/piRpcMutations";
-import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../lib/piSessionName";
+} from "../../../services/piRpcMutations";
+import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../../lib/piSessionName";
 
 // Imperative RPC transaction state, not a second source of displayed names.
 // Unknown/reopened sessions deliberately have no automatic-name authority.

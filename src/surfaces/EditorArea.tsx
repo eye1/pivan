@@ -37,7 +37,7 @@ import type {
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
-import { usePiSessionShell } from "../hooks/usePiSessionShell";
+import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { TabEditorPane } from "./TabEditorPane";
 import { KanbanBoardPane, type KanbanFilterToolbarState } from "../components/KanbanBoardPane";
 import { KanbanVelocityDialog } from "../components/kanban/KanbanVelocityDialog";
@@ -45,7 +45,7 @@ import { AboutDialog } from "../components/AboutDialog";
 import { AppSettingsModal } from "../components/AppSettingsModal";
 import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
-import { NewPiSessionModeDialog } from "../components/NewPiSessionModeDialog";
+import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
 import { GitImagePreview } from "../components/GitImagePreview";
@@ -70,7 +70,7 @@ import {
   selectRemoteCiMonitorSnapshot,
 } from "../store/selectors/remoteCiMonitorSelectors";
 import { onShowAbout } from "../services/about";
-import { useEditorPiSessionLaunchActions } from "../hooks/useEditorPiSessionLaunchActions";
+import { useEditorPiSessionLaunchActions } from "../features/session-launch/hooks/useEditorPiSessionLaunchActions";
 import { useCockpitOptimizationToolbarAction } from "../hooks/useCockpitOptimizationToolbarAction";
 
 import { useEditWindow } from "../hooks/useEditWindow";

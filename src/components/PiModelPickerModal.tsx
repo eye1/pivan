@@ -1,7 +1,10 @@
 import type { AvailableModel } from "../types/piRpc";
 import { SelectPickerModal } from "./PiSelectPickerModal";
 import { piRpcSendRaw } from "../services/piRpc";
-import { formatPiModelLabel, piModelFilterMatch } from "../lib/defaultPiModel";
+import {
+  formatPiModelLabel,
+  piModelFilterMatch,
+} from "../features/session-launch/adapters/defaultModel";
 
 /**
  * Model picker — wraps SelectPickerModal for pi model selection.

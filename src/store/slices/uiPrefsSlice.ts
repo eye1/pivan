@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { SidebarView } from "../../types";
-import type { DefaultPiModel } from "../../lib/defaultPiModel";
-import type { DefaultPiThinkingLevel } from "../../lib/defaultPiThinking";
+import type { DefaultPiModel } from "../../features/session-launch/adapters/defaultModel";
+import type { DefaultPiThinkingLevel } from "../../features/session-launch/adapters/defaultThinking";
 import { getPivanStorageItem, setPivanStorageItem } from "../../lib/pivanStorage";
 
 export type CockpitRailPanel =

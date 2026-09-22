@@ -1,15 +1,14 @@
 import {
   renderWorkspacePromptTemplate,
   type PromptRenderValues,
-} from "../lib/workspacePromptRenderer";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
-import type { EpicSummary, WorkspaceSummary } from "../types";
+} from "../../../lib/workspacePromptRenderer";
+import type { EpicSummary, WorkspaceSummary } from "../../../types";
 import {
   guidedCreateTaskCategoryGuidance,
   guidedCreateTaskCategorySpec,
   validateGuidedCreateTaskIntake,
   type GuidedCreateTaskIntake,
-} from "../lib/guidedTaskCreation";
+} from "../../../lib/guidedTaskCreation";
 import {
   GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP,
   GUIDED_CREATE_TASK_CHAIN_CONTRACT,
@@ -165,7 +164,7 @@ function buildGuidedCreateTaskPromptValues({
   };
 }
 
-export async function buildWorkspaceGuidedCreateTaskPrompt({
+export function prepareWorkspaceGuidedCreateTaskPrompt({
   intake,
   workspace,
   now = new Date(),
@@ -173,17 +172,15 @@ export async function buildWorkspaceGuidedCreateTaskPrompt({
   intake: GuidedCreateTaskIntake;
   workspace: WorkspaceSummary;
   now?: Date;
-}): Promise<string> {
+}) {
   const values = buildGuidedCreateTaskPromptValues({ intake, workspace, now });
-  const template = await readWorkspacePromptTemplate("guided-create-task");
-  return (
+  return (template: Parameters<typeof renderWorkspacePromptTemplate>[0]) =>
     renderWorkspacePromptTemplate(
       template,
       GUIDED_CREATE_TEMPLATE_KEYS,
       GUIDED_CREATE_TEMPLATE_KEYS,
       values,
-    ) + autostartHandoffPrompt(intake)
-  );
+    ) + autostartHandoffPrompt(intake);
 }
 
 export function buildGuidedCreateTaskPrompt({

@@ -16,11 +16,14 @@ import {
 import { formatError } from "../../lib/format";
 import { formatTaskPiSessionLabel } from "../../lib/piSessionTaskLabel";
 import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../lib/piSessionName";
-import { applyDefaultPiModelPreference, formatPiModelLabel } from "../../lib/defaultPiModel";
+import {
+  applyDefaultPiModelPreference,
+  formatPiModelLabel,
+} from "../../features/session-launch/adapters/defaultModel";
 import {
   applyDefaultPiThinkingLevelPreference,
   applyPiThinkingLevelForActiveModel,
-} from "../../lib/defaultPiThinking";
+} from "../../features/session-launch/adapters/defaultThinking";
 import {
   buildWorkspaceKanbanCleanSessionResumePrompt,
   buildWorkspaceKanbanInterruptedResumePrompt,

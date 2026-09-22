@@ -5,7 +5,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
-import { NewPiSessionModeDialog } from "../components/NewPiSessionModeDialog";
+import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import type { GitRepoStatus, OpenTab, MarkdownMode } from "../types";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 import { tabsSlice, userTabActivated } from "../store/slices/tabsSlice";
@@ -15,7 +15,7 @@ import {
   userLiveSessionChanged,
   piRpcSessionUnregistered,
 } from "../store/slices/harnessSlice";
-import { usePiSessionShell } from "../hooks/usePiSessionShell";
+import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { gitSlice } from "../store/slices/gitSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
@@ -149,7 +149,7 @@ vi.mock("../surfaces/TaskCockpitPane", () => ({
   TaskCockpitPane: () => <div data-testid="mock-cockpit-pane">Cockpit</div>,
 }));
 
-vi.mock("../hooks/usePiSessionShell", () => ({
+vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
   usePiSessionShell: vi.fn(() => shell.value),
 }));
 

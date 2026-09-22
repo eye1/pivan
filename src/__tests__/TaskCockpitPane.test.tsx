@@ -126,7 +126,7 @@ vi.mock("../hooks/useCockpitAutoSelect", () => ({
   useCockpitAutoSelect: vi.fn(() => null),
 }));
 
-vi.mock("../hooks/usePiSessionShell", () => ({
+vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
   usePiSessionShell: () => shell.value,
 }));
 

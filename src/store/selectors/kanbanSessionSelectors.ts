@@ -1,4 +1,4 @@
-import { piSessionStatusClass } from "../../lib/piSessionShellModel";
+import { piSessionStatusClass } from "../../features/session-launch/domain/shellModel";
 import { parseKanbanPiSessionLink } from "../../lib/kanbanScheduler";
 import type { RootState } from "../store";
 import { selectActivePiRpcCockpitSessionIds } from "./harnessSelectors";
