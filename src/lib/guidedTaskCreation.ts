@@ -1,4 +1,8 @@
 import type { WorkspaceSummary } from "../types";
+import {
+  isEpicTaskTemplateId,
+  type EpicTaskTemplate,
+} from "../features/session-launch/domain/epicTaskTemplates";
 
 type GuidedCreateTaskTarget =
   | { mode: "existing"; epicId: string }
@@ -12,7 +16,10 @@ const GUIDED_CREATE_TASK_CATEGORY_IDS = [
 ] as const;
 
 type GuidedCreateTaskCategoryId = (typeof GUIDED_CREATE_TASK_CATEGORY_IDS)[number];
-export type GuidedCreateTaskTemplateId = "general" | GuidedCreateTaskCategoryId;
+export type GuidedCreateTaskTemplateId =
+  | "general"
+  | GuidedCreateTaskCategoryId
+  | EpicTaskTemplate["id"];
 
 type GuidedCreateTaskCategoryGuidanceInput = {
   frictionLookbackSessions?: number;
@@ -95,6 +102,7 @@ export type GuidedCreateTaskIntake = {
   autostartImplementation?: boolean;
   idea: string;
   category: GuidedCreateTaskTemplateId;
+  epicTemplate?: EpicTaskTemplate;
   frictionLookbackSessions?: number;
   target: GuidedCreateTaskTarget;
 };
@@ -124,11 +132,21 @@ export function guidedCreateTaskCategorySpec(
 export function guidedCreateTaskCategoryGuidance({
   category,
   frictionLookbackSessions,
+  epicTemplate,
 }: {
   category: GuidedCreateTaskTemplateId;
   frictionLookbackSessions?: number;
+  epicTemplate?: EpicTaskTemplate;
 }): string {
   if (category === "general") return "";
+  if (isEpicTaskTemplateId(category) && epicTemplate?.id === category) {
+    return [
+      `Epic-local guidance preset: ${epicTemplate.name} (${epicTemplate.id})`,
+      `Source: ${epicTemplate.relativePath}`,
+      "This is additive task-formation guidance, not execution consent or permission to override common workflow, release/deploy or safety gates.",
+      epicTemplate.guidance,
+    ].join("\n");
+  }
   return (
     guidedCreateTaskCategorySpec(category)?.guidance({ frictionLookbackSessions }) ??
     "Category-specific analysis: unavailable — stop and ask the operator to select a quick task category."
@@ -143,8 +161,27 @@ export function validateGuidedCreateTaskIntake(
   if (!compact(intake.idea)) errors.push("Describe the task idea before starting clarification.");
 
   const category = guidedCreateTaskCategorySpec(intake.category);
-  if (intake.category !== "general" && !category) {
+  if (isEpicTaskTemplateId(intake.category)) {
+    const template = intake.epicTemplate;
+    if (
+      !template ||
+      template.id !== intake.category ||
+      template.workspaceRoot !== workspace?.root ||
+      intake.target.mode !== "existing" ||
+      template.epicId !== intake.target.epicId ||
+      !template.id.startsWith(`epic:${template.epicId}:`) ||
+      !template.name.trim() ||
+      !template.description.trim() ||
+      !template.guidance.trim()
+    ) {
+      errors.push(
+        "Selected epic template is unavailable for this target. Choose a valid task type.",
+      );
+    }
+  } else if (intake.category !== "general" && !category) {
     errors.push("Select a task type before starting clarification.");
+  } else if (intake.epicTemplate) {
+    errors.push("Epic template does not match the selected task type.");
   }
   if (
     category?.requiresFrictionLookback &&
@@ -174,6 +211,9 @@ function categoryForIntake(intake: GuidedCreateTaskIntake) {
 
 export function guidedCreateTaskCategoryLabel(intake: GuidedCreateTaskIntake): string {
   if (intake.category === "general") return "general task";
+  if (isEpicTaskTemplateId(intake.category) && intake.epicTemplate?.id === intake.category) {
+    return intake.epicTemplate.name;
+  }
   return categoryForIntake(intake)?.label ?? "uncategorized";
 }
 

@@ -82,6 +82,7 @@
       "responsibility": "Session launch/close/resume and guided creation",
       "files": [
         "src/components/ManualPiSessionDialog.tsx",
+        "src/features/session-launch/hooks/useEpicTaskTemplates.ts",
         "src/features/session-launch/adapters/defaultModel.ts",
         "src/features/session-launch/adapters/defaultThinking.ts",
         "src/features/session-launch/adapters/sessionNaming.ts",
@@ -104,6 +105,7 @@
         "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
         "src/features/session-launch/ui/NewPiSessionModeDialogParts.tsx",
         "src/lib/aiSessionContext.ts",
+        "src/features/session-launch/domain/epicTaskTemplates.ts",
         "src/lib/guidedTaskCreation.ts",
         "src/lib/newPiSessionModes.ts",
         "src/lib/piRpcShellContext.ts",
@@ -113,6 +115,7 @@
         "src/services/piRpc.ts",
         "src/services/piRpcMutations.ts",
         "src/services/piRpcRefresh.ts",
+        "src/features/session-launch/adapters/epicTaskTemplates.ts",
         "src/services/promptTemplates.ts",
         "src/store/thunks/guidedTaskCreationThunks.ts",
         "src/store/thunks/piResumeSessionThunks.ts",

@@ -4,6 +4,7 @@ mod ci_monitor_ops;
 mod dev_bridge;
 mod dev_process_ops;
 mod diagnostic_probe;
+mod epic_task_template_ops;
 mod exec_env;
 mod file_watcher;
 mod git_image;
@@ -494,6 +495,18 @@ fn read_workspace_prompt_template(
     id: String,
 ) -> Result<prompt_template_ops::WorkspacePromptTemplate, String> {
     prompt_template_ops::read_workspace_prompt_template(id)
+}
+
+#[tauri::command]
+async fn list_epic_task_templates(
+    expected_workspace_root: String,
+    epic_id: String,
+) -> Result<epic_task_template_ops::EpicTaskTemplateCatalog, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        epic_task_template_ops::list_epic_task_templates(expected_workspace_root, epic_id)
+    })
+    .await
+    .map_err(|e| format!("Template discovery failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1332,6 +1345,7 @@ pub fn run() {
             source_browser,
             read_workspace_file,
             read_workspace_prompt_template,
+            list_epic_task_templates,
             read_workspace_asset_data_url,
             open_workspace_path_in_default_app,
             write_workspace_file,
