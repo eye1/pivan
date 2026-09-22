@@ -307,7 +307,7 @@ impl Channel {
                         crate::task_successor::approve_chain(workspace, &request.snapshot)?;
                     }
                     "revoke" => {
-                        crate::task_successor::configure(workspace, &request.target, None)?;
+                        crate::task_successor::revoke(workspace, &request.target)?;
                     }
                     _ => unreachable!(),
                 }

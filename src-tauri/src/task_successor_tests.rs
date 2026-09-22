@@ -21,7 +21,20 @@ mod contract {
                 fs::create_dir_all(task).unwrap();
                 fs::write(task.join("checklist.md"), "## Status: 🟡 Not started\n").unwrap();
             }
-            configure(&workspace, a.to_str().unwrap(), Some(b.to_str().unwrap())).unwrap();
+            // Existing v1 consent remains readable; the retired UI creation path is gone.
+            transaction(&workspace, |root, ledger| {
+                ledger.edges.push(Edge {
+                    predecessor: a.to_string_lossy().into_owned(),
+                    successor: b.to_string_lossy().into_owned(),
+                    revision: identity(root)?,
+                    predecessor_identity: directory_identity(&a)?,
+                    successor_identity: directory_identity(&b)?,
+                    enabled: true,
+                    declared: false,
+                });
+                Ok(())
+            })
+            .unwrap();
             let runtime = workspace.join("runtime");
             fs::create_dir(&runtime).unwrap();
             write(
@@ -66,43 +79,6 @@ mod contract {
             operation(&self.workspace, op, Some(&self.binding.request_id), None).unwrap()
         }
     }
-    #[test]
-    fn display_readiness_is_canonical_read_only_and_preserves_errors() {
-        let f = Fixture::new();
-        let verifier = f.workspace.join(".test-bin/pivan-harness");
-        fs::write(&verifier, "#!/usr/bin/env python3\nimport json,sys\nr=json.load(sys.stdin)\nassert r['operation']=='task.ready-inspect'\nprint(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,result={'ready':True},effects=[],error=None)))\n").unwrap();
-        let ledger = f.workspace.join(".pivan/task-successors/ledger.json");
-        let before = fs::read(&ledger).unwrap();
-        assert_eq!(
-            operation(&f.workspace, "readiness", Some(&f.b), None).unwrap(),
-            json!({"ready":true})
-        );
-        assert_eq!(before, fs::read(&ledger).unwrap());
-        assert!(operation(
-            &f.workspace,
-            "readiness",
-            Some("/foreign/epics/E0001-x/T0001-x"),
-            None
-        )
-        .is_err());
-        let alias = f.workspace.join("alias");
-        symlink(&f.b, &alias).unwrap();
-        assert!(operation(&f.workspace, "readiness", alias.to_str(), None).is_err());
-        write(
-            &Path::new(&f.b).join("kanban.json"),
-            &json!({"scheduler":{"attempt":1}}),
-        )
-        .unwrap();
-        assert!(operation(&f.workspace, "readiness", Some(&f.b), None).is_err());
-        fs::remove_file(Path::new(&f.b).join("kanban.json")).unwrap();
-        fs::write(&verifier, "#!/bin/sh\nexit 1\n").unwrap();
-        assert!(operation(&f.workspace, "readiness", Some(&f.b), None).is_err());
-        assert_eq!(before, fs::read(&ledger).unwrap());
-        fs::remove_dir_all(f.workspace.join(".pivan")).unwrap();
-        assert!(operation(&f.workspace, "readiness", Some(&f.b), None).is_err());
-        assert!(!f.workspace.join(".pivan").exists());
-    }
-
     #[test]
     fn shared_wire_contract_is_strict() {
         let fixture: Value = serde_json::from_str(include_str!(
@@ -152,7 +128,7 @@ mod contract {
         f.release();
         f.op("pending");
         f.op("claim");
-        configure(&f.workspace, &f.a, None).unwrap();
+        revoke(&f.workspace, &f.a).unwrap();
         assert_eq!(f.op("begin")["status"], "rejected");
         let f = Fixture::new();
         f.release();
@@ -186,14 +162,26 @@ mod contract {
         }
     }
     #[test]
-    fn consent_rejects_cycles_foreign_self_and_active_predecessors() {
+    fn revocation_preserves_history_and_other_edges_even_for_owned_predecessors() {
         let f = Fixture::new();
-        assert!(configure(&f.workspace, &f.b, Some(&f.a)).is_err());
-        assert!(configure(&f.workspace, &f.a, Some(&f.a)).is_err());
-        assert!(configure(&f.workspace, &f.a, Some("/foreign")).is_err());
+        let ledger_path = f.workspace.join(".pivan/task-successors/ledger.json");
+        transaction(&f.workspace, |_, ledger| {
+            let mut other = ledger.edges[0].clone();
+            other.predecessor = f.b.clone();
+            ledger.edges.push(other);
+            Ok(())
+        })
+        .unwrap();
+        let before: Value = read(&ledger_path).unwrap();
         fs::write(Path::new(&f.a).join(".lock"), "owned").unwrap();
-        assert!(configure(&f.workspace, &f.a, Some(&f.b)).is_err());
-        assert!(configure(&f.workspace, &f.a, None).is_ok());
+        assert!(revoke(&f.workspace, "/foreign").is_err());
+        assert_eq!(revoke(&f.workspace, &f.a).unwrap()["status"], "revoked");
+        let after: Value = read(&ledger_path).unwrap();
+        let mut expected = before;
+        expected["edges"][0]["enabled"] = json!(false);
+        assert_eq!(after, expected);
+        assert_eq!(revoke(&f.workspace, &f.a).unwrap()["status"], "revoked");
+        assert_eq!(read::<Value>(&ledger_path).unwrap(), after);
     }
     #[test]
     fn changed_readiness_rejects_before_dispatch_and_manual_start_shares_exclusion() {
@@ -250,7 +238,7 @@ mod contract {
         fs::remove_dir_all(f.workspace.join(".pivan")).unwrap();
         let outside = tempfile::tempdir().unwrap();
         symlink(outside.path(), f.workspace.join(".pivan")).unwrap();
-        assert!(configure(&f.workspace, &f.a, Some(&f.b)).is_err());
+        assert!(revoke(&f.workspace, &f.a).is_err());
         assert!(!outside.path().join("task-successors").exists());
     }
 
@@ -324,7 +312,7 @@ mod contract {
             f.op("claim");
             write(&Path::new(&f.b).join("kanban.json"), &json!({"scheduler":{"piSession":"next-rpc","piSessionPath":"/next.jsonl","runState":"preflight"}})).unwrap();
             if failure == "revoked" {
-                configure(&f.workspace, &f.a, None).unwrap();
+                revoke(&f.workspace, &f.a).unwrap();
             }
             if failure == "blocked" {
                 fs::write(

@@ -12,7 +12,6 @@
         "src/components/kanban/KanbanStartTaskDialog.tsx",
         "src/components/kanban/KanbanTaskDetailContent.tsx",
         "src/components/kanban/KanbanVelocityDialog.tsx",
-        "src/components/kanban/TaskSuccessorControl.tsx",
         "src/components/kanban/kanbanBoardUi.ts",
         "src/features/kanban/domain/eligibility.ts",
         "src/features/kanban/domain/index.ts",
@@ -34,7 +33,6 @@
         "src/lib/kanbanVelocity.ts",
         "src/lib/kanbanVelocityChart.ts",
         "src/lib/kanbanWorkflow.ts",
-        "src/lib/taskSuccessorVisibility.ts",
         "src/promptTemplates/kanbanDispatcherPrompt.ts",
         "src/promptTemplates/kanbanHandoffPrompts.ts",
         "src/services/taskCreated.ts",
@@ -549,10 +547,6 @@
     "src/components/kanban/KanbanTaskDetailContent.tsx": {
       "removeBy": "T0995",
       "targets": ["src/hooks/useTaskGitInventory.ts"]
-    },
-    "src/components/kanban/TaskSuccessorControl.tsx": {
-      "removeBy": "T0995",
-      "targets": ["src/store/hooks.ts"]
     },
     "src/components/KanbanBoardPane.tsx": {
       "removeBy": "T0995",

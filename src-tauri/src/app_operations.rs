@@ -14,7 +14,6 @@ const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 pub(crate) enum Operation<'a> {
     Validate,
     VerifyTaskReady(&'a Path),
-    InspectTaskReady(&'a Path),
     CheckAndRepair,
     ObserveRemoteCi,
     ExecuteDelegation(&'a Value),
@@ -28,7 +27,6 @@ impl Operation<'_> {
         let (name, payload, seconds) = match self {
             Self::Validate => ("workspace.validate", json!({}), 10),
             Self::VerifyTaskReady(task) => ("task.ready-verify", json!({"taskPath": task}), 10),
-            Self::InspectTaskReady(task) => ("task.ready-inspect", json!({"taskPath": task}), 10),
             Self::CheckAndRepair => ("workspace.check-and-repair", json!({}), 120),
             Self::ObserveRemoteCi => ("remote-ci.observe", json!({}), 180),
             Self::ExecuteDelegation(identity) => {
