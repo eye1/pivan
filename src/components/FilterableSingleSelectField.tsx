@@ -16,6 +16,7 @@ type FilterableSingleSelectFieldProps<T> = {
   label: string;
   items: readonly T[];
   selectedKey: string;
+  missingSelectionLabel?: string;
   getKey: (item: T) => string;
   getLabel: (item: T) => string;
   getFilterText: (item: T) => string;
@@ -45,6 +46,7 @@ export function FilterableSingleSelectField<T>({
   label,
   items,
   selectedKey,
+  missingSelectionLabel = "None",
   getKey,
   getLabel,
   getFilterText,
@@ -73,7 +75,7 @@ export function FilterableSingleSelectField<T>({
     return items.filter((item) => getFilterText(item).toLowerCase().includes(normalizedQuery));
   }, [getFilterText, items, normalizedQuery]);
   const selectedItem = items.find((item) => getKey(item) === selectedKey) ?? null;
-  const selectedLabel = selectedItem ? getLabel(selectedItem) : "None";
+  const selectedLabel = selectedItem ? getLabel(selectedItem) : missingSelectionLabel;
   const activeOptionId = open && activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined;
 
   const updateListPosition = useCallback(() => {

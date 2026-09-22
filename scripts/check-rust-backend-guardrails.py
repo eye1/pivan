@@ -247,6 +247,23 @@ def check_workspace_policy_copies(paths: list[Path]) -> list[str]:
     return violations
 
 
+def check_source_watch_boundaries(paths: list[Path]) -> list[str]:
+    """Keep migrated routing/admission policy inward and sources on-demand."""
+    violations = []
+    pure = r"(?:ordinary_absolute|checkout_at_depth|validate_target_request|validate_target_identity|is_git_metadata_path|is_ignored|rejects_external_source_path)"
+    for path in paths:
+        if path.name not in {"source_browser_ops.rs", "file_watcher.rs"}:
+            continue
+        text = "\n".join(line for _, line in production_lines(path))
+        if re.search(r"\bfn\s+" + pure + r"\s*\(", text):
+            violations.append(f"{path}: source/watch policy must use its inner owner")
+        if path.name == "source_browser_ops.rs" and re.search(
+            r"\b(?:FileWatcher|FileWatcherState|notify|notify_debouncer_mini|git_ops|sync_workspace_on_pi_turn_done)\b", text
+        ):
+            violations.append(f"{path}: source operations must not acquire watch/native-sync effects")
+    return violations
+
+
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
@@ -256,6 +273,7 @@ def main() -> int:
     violations.extend(check_ops_boundaries())
     violations.extend(check_core_sources())
     violations.extend(check_workspace_policy_copies(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_source_watch_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),

@@ -73,6 +73,18 @@ class CoreBoundaryTests(unittest.TestCase):
         native.write_text("fn validate_new_entry_name(name: &str) {}\n")
         self.assertTrue(guard.check_workspace_policy_copies([native]))
 
+    def test_source_watch_policy_and_independent_lifecycle_are_ratchets(self):
+        source = self.root / "source_browser_ops.rs"
+        watch = self.root / "file_watcher.rs"
+        source.write_text("use pivan_application::source_browser;\n")
+        watch.write_text("use pivan_domain::watching::WatchScope;\n")
+        self.assertEqual(guard.check_source_watch_boundaries([source, watch]), [])
+        watch.write_text("fn is_git_metadata_path(path: &Path) {}\n")
+        self.assertTrue(guard.check_source_watch_boundaries([watch]))
+        for text in ("fn ordinary_absolute(path: &Path) {}", "use crate::file_watcher::FileWatcher;", "use crate::git_ops;"):
+            source.write_text(text)
+            self.assertTrue(guard.check_source_watch_boundaries([source]), text)
+
     def test_pure_cell_values_do_not_enable_native_effects(self):
         source = self.core / "pivan-application/src/lib.rs"
         source.write_text("use std::cell::RefCell;\n")
