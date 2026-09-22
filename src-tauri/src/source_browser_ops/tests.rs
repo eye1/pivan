@@ -1,5 +1,15 @@
 use super::*;
+use pivan_domain::source_browser::SourceCheckout;
+use pivan_domain::workspace::files::MAX_PREVIEW_FILE_SIZE;
 use tempfile::TempDir;
+
+fn catalog(repos: &Path, trees: &Path) -> Result<Vec<SourceCheckout>, String> {
+    source_browser::catalog(&NativeSource, repos, trees)
+}
+
+fn checkout_root(repos: &Path, trees: &Path, requested: &str) -> Result<PathBuf, String> {
+    source_browser::checkout_root(&NativeSource, repos, trees, requested)
+}
 
 struct Fixture {
     _temp: TempDir,
@@ -33,6 +43,66 @@ impl Fixture {
     fn path(&self, child: &str) -> String {
         self.checkout.join(child).to_string_lossy().to_string()
     }
+}
+
+#[test]
+fn source_story_revalidates_identity_and_preserves_unrelated_bytes() {
+    let f = Fixture::new();
+    let protected = f.trees.join("sample/task/protected.txt");
+    fs::write(&protected, "protected").unwrap();
+    f.run(SourceRequest::Write {
+        checkout: f.id(),
+        path: f.path("file.txt"),
+        content: "edited".into(),
+    })
+    .unwrap();
+    assert_eq!(fs::read_to_string(&protected).unwrap(), "protected");
+    assert_eq!(
+        f.run(SourceRequest::Read {
+            checkout: f.id(),
+            path: f.path("file.txt"),
+            image: false,
+        })
+        .unwrap(),
+        "edited"
+    );
+    // Every invocation re-observes identity; a former catalog entry grants no lease.
+    fs::remove_dir(f.checkout.join(".git")).unwrap();
+    assert_eq!(
+        f.run(SourceRequest::Write {
+            checkout: f.id(),
+            path: f.path("file.txt"),
+            content: "bad".into(),
+        })
+        .unwrap_err(),
+        "Source checkout is missing, aliased, or not a Git checkout"
+    );
+    assert_eq!(
+        fs::read_to_string(f.checkout.join("file.txt")).unwrap(),
+        "edited"
+    );
+    assert_eq!(fs::read_to_string(&protected).unwrap(), "protected");
+}
+
+#[cfg(unix)]
+#[test]
+fn worktree_group_alias_cannot_grant_checkout_authority() {
+    use std::os::unix::fs::symlink;
+    let f = Fixture::new();
+    symlink(f.trees.join("sample"), f.trees.join("alias")).unwrap();
+    let checkout = f.trees.join("alias/task").to_string_lossy().to_string();
+    assert_eq!(
+        f.run(SourceRequest::Create {
+            checkout: checkout.clone(),
+            path: checkout,
+            name: "bad.txt".into(),
+            directory: false,
+        })
+        .unwrap_err(),
+        "Source checkout is missing, aliased, or not a Git checkout"
+    );
+    assert!(!f.trees.join("sample/task/bad.txt").exists());
+    assert_eq!(catalog(&f.repos, &f.trees).unwrap().len(), 2);
 }
 
 #[test]

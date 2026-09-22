@@ -1,5 +1,7 @@
 use notify::RecursiveMode;
-use notify_debouncer_mini::{new_debouncer, DebounceEventResult, DebouncedEvent};
+use notify_debouncer_mini::{new_debouncer, DebounceEventResult};
+use pivan_application::watching::route;
+use pivan_domain::watching::{PathState, WatchScope};
 use serde::Serialize;
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -12,35 +14,11 @@ use crate::workspace_ops::{pivan_repositories_root, pivan_worktrees_root};
 
 const DEBOUNCE_WINDOW_MS: u64 = 100;
 
-const IGNORE_PATTERNS: &[&str] = &[
-    ".git/",
-    "node_modules/",
-    "dist/",
-    "coverage/",
-    ".pivan-state-log/",
-    "target/",
-    "__pycache__/",
-    ".pytest_cache/",
-    ".idea/",
-    ".vscode/",
-    ".pi/",
-    ".DS_Store",
-    ".next/",
-    "build/",
-];
-
 #[derive(Clone, Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 struct FileWatchEvent {
     path: String,
     kind: String,
-}
-
-#[derive(Clone, Debug)]
-struct WatchScope {
-    workspace_root: PathBuf,
-    repositories_root: Option<PathBuf>,
-    worktrees_root: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,72 +54,6 @@ impl WatchRoot {
     }
 }
 
-impl WatchScope {
-    fn new(
-        workspace_root: PathBuf,
-        repositories_root: Option<PathBuf>,
-        worktrees_root: Option<PathBuf>,
-    ) -> Self {
-        Self {
-            workspace_root,
-            repositories_root,
-            worktrees_root,
-        }
-    }
-
-    fn contains(&self, path: &Path) -> bool {
-        path.starts_with(&self.workspace_root)
-            || self
-                .repositories_root
-                .as_deref()
-                .is_some_and(|root| path.starts_with(root))
-            || self
-                .worktrees_root
-                .as_deref()
-                .is_some_and(|root| path.starts_with(root))
-    }
-
-    fn is_legacy_workspace_repo_path(&self, path: &Path) -> bool {
-        path.starts_with(self.workspace_root.join("repos"))
-    }
-
-    fn is_selected_workspace_path(&self, path: &Path) -> bool {
-        path.starts_with(&self.workspace_root)
-    }
-
-    fn is_external_path(&self, path: &Path) -> bool {
-        self.repositories_root
-            .as_deref()
-            .is_some_and(|root| path.starts_with(root))
-            || self
-                .worktrees_root
-                .as_deref()
-                .is_some_and(|root| path.starts_with(root))
-    }
-
-    fn is_external_listing_path(&self, path: &Path) -> bool {
-        [
-            self.repositories_root.as_deref(),
-            self.worktrees_root.as_deref(),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|root| path == root || path.parent() == Some(root))
-            || self.worktrees_root.as_deref().is_some_and(|root| {
-                path.parent()
-                    .and_then(Path::parent)
-                    .is_some_and(|grandparent| grandparent == root)
-            })
-    }
-
-    fn rejects_external_source_path(&self, path: &Path) -> bool {
-        !self.is_selected_workspace_path(path)
-            && self.is_external_path(path)
-            && !is_git_metadata_path(path)
-            && !self.is_external_listing_path(path)
-    }
-}
-
 /// Owns the debouncer; dropping stops the internal watcher thread.
 pub(crate) struct FileWatcher {
     workspace_root: PathBuf,
@@ -155,6 +67,16 @@ impl FileWatcher {
             pivan_repositories_root(),
             pivan_worktrees_root(),
         );
+        Self::start_with_sink(scope, move |name, payload| {
+            app_handle.emit(name, payload).map_err(|e| e.to_string())
+        })
+    }
+
+    fn start_with_sink(
+        scope: WatchScope,
+        sink: impl Fn(&str, FileWatchEvent) -> Result<(), String> + Send + 'static,
+    ) -> Result<Self, String> {
+        let workspace_root = scope.workspace_root.clone();
         let watch_roots = collect_watch_roots(
             workspace_root.clone(),
             scope.repositories_root.clone(),
@@ -164,7 +86,7 @@ impl FileWatcher {
         let mut debouncer = new_debouncer(
             Duration::from_millis(DEBOUNCE_WINDOW_MS),
             move |res: DebounceEventResult| {
-                handle_debounced_events(res, &app_handle, &scope);
+                handle_debounced_events(res, &sink, &scope);
             },
         )
         .map_err(|e| format!("Failed to create file watcher debouncer: {}", e))?;
@@ -211,6 +133,16 @@ impl FileWatcherState {
         workspace_root: PathBuf,
         app_handle: AppHandle,
     ) -> Result<(), String> {
+        self.replace_with(&workspace_root, || {
+            FileWatcher::start(workspace_root.clone(), app_handle)
+        })
+    }
+
+    fn replace_with(
+        &self,
+        workspace_root: &Path,
+        start: impl FnOnce() -> Result<FileWatcher, String>,
+    ) -> Result<(), String> {
         let mut watcher = self
             .watcher
             .lock()
@@ -219,7 +151,7 @@ impl FileWatcherState {
             watcher
                 .as_ref()
                 .map(|current| current.workspace_root.as_path()),
-            &workspace_root,
+            workspace_root,
         ) {
             return Ok(());
         }
@@ -227,7 +159,7 @@ impl FileWatcherState {
         // Drop the obsolete root before registering the replacement so there is
         // never a duplicate selected-workspace watcher.
         watcher.take();
-        *watcher = Some(FileWatcher::start(workspace_root, app_handle)?);
+        *watcher = Some(start()?);
         Ok(())
     }
 
@@ -337,50 +269,11 @@ fn resolve_gitdir_file(git_file: &Path) -> Option<PathBuf> {
     }
 }
 
-fn is_git_metadata_path(path: &Path) -> bool {
-    let components: Vec<String> = path
-        .components()
-        .map(|component| component.as_os_str().to_string_lossy().to_string())
-        .collect();
-
-    let Some(git_idx) = components.iter().position(|component| component == ".git") else {
-        return false;
-    };
-    let rest = &components[git_idx + 1..];
-    if rest.is_empty() {
-        return false;
-    }
-
-    matches!(rest, [name] if name == "index" || name == "HEAD" || name == "packed-refs")
-        || matches!(rest, [dir, ..] if dir == "refs")
-        || matches!(rest, [dir, name] if dir == "logs" && name == "HEAD")
-        || matches!(rest, [dir, _worktree, name] if dir == "worktrees" && (name == "index" || name == "HEAD"))
-        || matches!(rest, [dir, _worktree, logs, name] if dir == "worktrees" && logs == "logs" && name == "HEAD")
-}
-
-fn is_ignored(path: &Path) -> bool {
-    if is_git_metadata_path(path) {
-        return false;
-    }
-
-    for pattern in IGNORE_PATTERNS {
-        if let Some(dir_name) = pattern.strip_suffix('/') {
-            if path
-                .components()
-                .any(|c| c.as_os_str() == std::ffi::OsStr::new(dir_name))
-            {
-                return true;
-            }
-        } else if let Some(file_name) = path.file_name() {
-            if file_name == std::ffi::OsStr::new(pattern) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-fn handle_debounced_events(res: DebounceEventResult, app_handle: &AppHandle, scope: &WatchScope) {
+fn handle_debounced_events(
+    res: DebounceEventResult,
+    sink: &impl Fn(&str, FileWatchEvent) -> Result<(), String>,
+    scope: &WatchScope,
+) {
     let events = match res {
         Ok(events) => events,
         Err(error) => {
@@ -389,41 +282,31 @@ fn handle_debounced_events(res: DebounceEventResult, app_handle: &AppHandle, sco
         }
     };
     for event in events {
-        emit_event_for_path(&event, app_handle, scope);
+        emit_event_for_path(&event.path, sink, scope);
     }
 }
 
-fn emit_event_for_path(event: &DebouncedEvent, app_handle: &AppHandle, scope: &WatchScope) {
-    let path = &event.path;
-
-    // Reject obsolete workspace-contained clones before stat/classification so
-    // their Vite/build/git churn never reaches the frontend event lane.
-    if !scope.contains(path)
-        || scope.is_legacy_workspace_repo_path(path)
-        || scope.rejects_external_source_path(path)
-        || is_ignored(path)
-    {
+fn emit_event_for_path(
+    path: &Path,
+    sink: &impl Fn(&str, FileWatchEvent) -> Result<(), String>,
+    scope: &WatchScope,
+) {
+    // Stat at event time only after admission: the debouncer loses EventKind.
+    let Some(route) = route(scope, path, || match path.try_exists() {
+        Ok(true) if path.is_dir() => PathState::Directory,
+        Ok(true) => PathState::File,
+        Ok(false) => PathState::Missing,
+        Err(_) => PathState::Unavailable,
+    }) else {
         return;
-    }
-
-    // Stat at event time: debouncer loses the original EventKind.
-    let (mut event_name, kind) = match path.try_exists() {
-        Ok(true) if path.is_dir() => ("directory-changed", "modified"),
-        Ok(true) => ("file-changed", "modified"),
-        Ok(false) => ("file-changed", "deleted"),
-        Err(_) => return,
     };
-
-    if is_git_metadata_path(path) {
-        event_name = "git-metadata-changed";
-    }
-
+    let event_name = route.name;
     let payload = FileWatchEvent {
         path: path.display().to_string(),
-        kind: kind.to_string(),
+        kind: route.kind.to_string(),
     };
 
-    if let Err(e) = app_handle.emit(event_name, payload) {
+    if let Err(e) = sink(event_name, payload) {
         eprintln!(
             "[file_watcher] Failed to emit {} for {}: {}",
             event_name,
@@ -434,8 +317,12 @@ fn emit_event_for_path(event: &DebouncedEvent, app_handle: &AppHandle, scope: &W
 }
 
 #[cfg(test)]
+mod integration_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use pivan_domain::watching::is_ignored;
 
     #[test]
     fn watcher_uses_recursive_selected_root_and_nonrecursive_external_roots() {

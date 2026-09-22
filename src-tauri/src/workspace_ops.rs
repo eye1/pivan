@@ -1,10 +1,12 @@
 mod adapters;
 use adapters::NativeWorkspace;
 use pivan_application::workspace::{files, lifecycle};
+pub(crate) use pivan_domain::workspace::files::infer_asset_mime_type;
 use pivan_domain::workspace::files::normalize_workspace_candidate;
-pub(crate) use pivan_domain::workspace::files::{infer_asset_mime_type, validate_new_entry_name};
 #[cfg(test)]
-use pivan_domain::workspace::files::{should_skip_search_directory, MAX_PREVIEW_FILE_SIZE};
+use pivan_domain::workspace::files::{
+    should_skip_search_directory, validate_new_entry_name, MAX_PREVIEW_FILE_SIZE,
+};
 #[cfg(test)]
 use pivan_domain::workspace::lifecycle::repository_name_from_remote;
 pub(crate) use pivan_domain::workspace::lifecycle::{
