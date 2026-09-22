@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { KanbanCardView } from "../components/kanban/KanbanCardView";
 import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
@@ -186,6 +186,14 @@ describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surf
       expect(dot.querySelector(".pi-session-tab-status-dot")).not.toBeNull();
       expect(dot).not.toHaveClass("kanban-badge");
       expect(dot).not.toHaveAttribute("tabindex");
+      expect(screen.getAllByRole(role, { name: /Dispatcher session/ })).toHaveLength(1);
+      if (surface === "card") {
+        expect(dot.parentElement).toHaveClass("kanban-card-actions");
+        expect(within(screen.getByLabelText("Card overlays")).queryByRole("button")).toBeNull();
+      } else {
+        expect(dot.closest(".kanban-card-actions")).toBeNull();
+        expect(screen.queryByRole("button", { name: /Dispatcher session/ })).toBeNull();
+      }
       expect(screen.getAllByText("70%").length).toBeGreaterThan(0);
       expect(document.querySelector(".kanban-badge.warning")?.textContent).not.toBe("running");
     }
@@ -203,6 +211,48 @@ describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surf
     expect(screen.getByText("resume available")).toBeDefined();
     expect(store.getState().harness.liveCockpitSessionId).toBe(10);
   });
+});
+
+describe("board footer composition", () => {
+  it.each([true, false])(
+    "keeps ordered action handlers with session eligibility %s",
+    (hasSession) => {
+      const store = registeredStore();
+      const card = dispatcherCard();
+      // An unlocked idle task is start-eligible independently of its recorded live session.
+      card.task.lock = null;
+      card.task.kanban!.scheduler!.runState = "idle";
+      if (!hasSession) store.dispatch(piRpcSessionUnregistered(9));
+      const details = vi.fn();
+      const start = vi.fn();
+      renderWithProviders(
+        <KanbanCardView
+          card={card}
+          selected={false}
+          onShowDetails={details}
+          onStartDispatcher={start}
+        />,
+        { store },
+      );
+      const footer = screen
+        .getByRole("button", { name: "Details" })
+        .closest(".kanban-card-actions")!;
+      const actions = footer.querySelector(".kanban-card-action-buttons")!;
+      expect(
+        within(actions as HTMLElement)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual(["Details", "Start task"]);
+      expect(footer.querySelectorAll(".kanban-dispatcher-session-button")).toHaveLength(
+        hasSession ? 1 : 0,
+      );
+      expect(screen.getByLabelText("Card overlays").children).toHaveLength(0);
+      fireEvent.click(screen.getByRole("button", { name: "Details" }));
+      fireEvent.click(screen.getByRole("button", { name: "Start task" }));
+      expect(details).toHaveBeenCalledWith(card);
+      expect(start).toHaveBeenCalledWith(card.task);
+    },
+  );
 });
 
 it("retains the shared tab CSS contract for 7px busy/idle/hidden dots", () => {

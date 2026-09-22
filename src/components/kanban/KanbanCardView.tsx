@@ -94,12 +94,12 @@ export function CardSignalBadges({
   liveCockpitSessionIds = [],
   localResumeSessionPath = null,
   ciMonitorRecord,
-  interactiveDispatcher = false,
+  showDispatcher = true,
   showProgress = true,
 }: {
   card: KanbanCard;
   showProgress?: boolean;
-  interactiveDispatcher?: boolean;
+  showDispatcher?: boolean;
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
@@ -112,10 +112,12 @@ export function CardSignalBadges({
       {showProgress ? <CardProgressBadge progress={card.task.progressPercent} /> : null}
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
-      <DispatcherSessionDot
-        piSession={card.task.kanban?.scheduler?.piSession}
-        interactive={interactiveDispatcher}
-      />
+      {showDispatcher ? (
+        <DispatcherSessionDot
+          piSession={card.task.kanban?.scheduler?.piSession}
+          interactive={false}
+        />
+      ) : null}
       {ciMonitorRecord?.state === "failed" ? (
         <KanbanBadge tone="danger">CI failed</KanbanBadge>
       ) : null}
@@ -202,7 +204,7 @@ export function KanbanCardView({
       <div className="kanban-card-overlays" aria-label="Card overlays">
         <CardSignalBadges
           showProgress={false}
-          interactiveDispatcher
+          showDispatcher={false}
           card={card}
           liveCockpitSessionIds={liveCockpitSessionIds}
           localResumeSessionPath={localResumeSessionPath}
@@ -211,23 +213,26 @@ export function KanbanCardView({
       </div>
 
       <div className="kanban-card-actions">
-        <button
-          type="button"
-          className="secondary-button compact-button active-toggle"
-          onClick={() => onShowDetails(card)}
-        >
-          Details
-        </button>
-        {canStartTask ? (
+        <DispatcherSessionDot piSession={task.kanban?.scheduler?.piSession} interactive />
+        <div className="kanban-card-action-buttons">
           <button
             type="button"
-            className="secondary-button compact-button"
-            title="Start one AI session that tries to complete this task from canonical task files"
-            onClick={() => onStartDispatcher?.(task)}
+            className="secondary-button compact-button active-toggle"
+            onClick={() => onShowDetails(card)}
           >
-            Start task
+            Details
           </button>
-        ) : null}
+          {canStartTask ? (
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              title="Start one AI session that tries to complete this task from canonical task files"
+              onClick={() => onStartDispatcher?.(task)}
+            >
+              Start task
+            </button>
+          ) : null}
+        </div>
       </div>
     </article>
   );
