@@ -4,7 +4,7 @@ import {
   loadWorkspaceFromCurrentDirectory,
   refreshWorkspaceSummary,
 } from "../store/thunks/workspaceThunks";
-import { createTestStore, makeWorkspaceSummary } from "./factories";
+import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 
 // ---------------------------------------------------------------------------

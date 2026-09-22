@@ -14,7 +14,7 @@ import {
 } from "../slices/sessionsSlice";
 import { taskCreatedSnapshot, type TaskCreatedReceipt } from "../../services/taskCreated";
 import { notificationPush, notificationDismiss } from "../slices/uiPrefsSlice";
-import { findTaskForPath, joinPath } from "../../parsers";
+import { findTaskForPath, joinPath } from "../../parsers/index";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
 import {
   piRpcSendRawAndWaitForResponsePayload,

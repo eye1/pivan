@@ -9,7 +9,7 @@ import {
   makeKanbanMetadata,
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
-} from "./factories";
+} from "./factories/index";
 
 vi.mock("../services/git", () => ({ listAllGitChanges: vi.fn(async () => []) }));
 

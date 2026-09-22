@@ -1,6 +1,6 @@
 import type { MutableRefObject } from "react";
 import type { AvailableModel, TreeEntry } from "../../../types/piRpc";
-import type { CommandEntry, SessionPresentation } from "../application";
+import type { CommandEntry, SessionPresentation } from "../application/index";
 export interface PiRpcEventSetters {
   /** Data-only setters (no UI visibility mutations — A14 compliant) */
   setCurrentModel: (model: string | null) => void;

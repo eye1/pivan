@@ -16,7 +16,7 @@ import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
-import { piRpcSlice } from "../store/slices/piRpcSlice";
+import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 
@@ -552,6 +552,65 @@ describe("PiSessionPanel", () => {
     await waitFor(() =>
       expect(getActivePiTextarea().value).toBe("draft copied from General context"),
     );
+  });
+
+  it("connects compose/send, transcript identity, questionnaire answers and draft switch/back", async () => {
+    mockPiRpcStartSession.mockResolvedValueOnce(7).mockResolvedValueOnce(8);
+    const { store } = renderPiSessionPanelWithDockToggle();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    const input = await waitForActivePiTextarea();
+    const sessionId = mockPiRpcStartSession.mock.calls[0][0];
+    fireEvent.change(input, { target: { value: "Describe the scope" } });
+    fireEvent.click(getActiveSendButton());
+    expect(mockPiRpcSendInput).toHaveBeenCalledWith(
+      sessionId,
+      "Describe the scope",
+      undefined,
+      true,
+    );
+    expect(getActivePiTextarea()).toHaveValue("");
+    act(() => {
+      store.dispatch(
+        piRpcSlice.actions.activityLoaded({
+          sessionId,
+          entries: [
+            {
+              type: "text",
+              ts: 1,
+              delta: `~~~json\n${JSON.stringify({
+                type: "pivan-questionnaire",
+                questions: [
+                  { id: "scope", label: "Scope", prompt: "Choose scope", options: ["Minimal"] },
+                ],
+              })}\n~~~`,
+            },
+          ],
+        }),
+      );
+      store.dispatch(piRpcSlice.actions.turnAborted(sessionId));
+    });
+    const identity = store.getState().piRpc.sessions[sessionId].activityLog[0];
+    fireEvent.click(await screen.findByText("Minimal"));
+    fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
+      target: { value: "  Keep the contract\nNo backend changes  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
+    expect(mockPiRpcSendInput).toHaveBeenLastCalledWith(
+      sessionId,
+      "Questionnaire answers:\n- Scope (scope): user selected: Minimal [Minimal]\n\nAdditional comments:\nKeep the contract\nNo backend changes",
+      undefined,
+      true,
+    );
+    expect(store.getState().piRpc.sessions[sessionId].activityLog[0]).toEqual(identity);
+    act(() => store.dispatch(piRpcSlice.actions.turnAborted(sessionId)));
+    fireEvent.change(getActivePiTextarea(), { target: { value: "Retained follow-up" } });
+    const firstState = store.getState().piRpc.sessions[sessionId];
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    expect(getActivePiTextarea()).toHaveValue("");
+    fireEvent.click(screen.getAllByRole("tab")[0]);
+    expect(getActivePiTextarea()).toHaveValue("Retained follow-up");
+    expect(store.getState().piRpc.sessions[sessionId]).toEqual(firstState);
   });
 
   it("retains comment-only questionnaire drafts across rails, isolates sessions, and clears on close", async () => {

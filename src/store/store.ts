@@ -9,7 +9,7 @@ import { sourceBrowserSlice } from "./slices/sourceBrowserSlice";
 import { uiPrefsSlice } from "./slices/uiPrefsSlice";
 import { recentsSlice } from "./slices/recentsSlice";
 import { modalSlice } from "./slices/modalSlice";
-import { piRpcSlice } from "./slices/piRpcSlice";
+import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice } from "./slices/diffRecordsSlice";
 import { ciMonitorSlice } from "./slices/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "./slices/remoteCiMonitorSlice";

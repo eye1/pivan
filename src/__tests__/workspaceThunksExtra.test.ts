@@ -7,7 +7,7 @@ import {
   revealFileInProjectBrowser,
   syncDirectoryOpenState,
 } from "../store/thunks/workspaceThunks";
-import { makeWorkspaceSummary } from "./factories";
+import { makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 
 const { mockReadDir } = vi.hoisted(() => ({

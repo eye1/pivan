@@ -11,7 +11,7 @@ import {
 import { selectVisibleTabs } from "../store/selectors/tabsSelectors";
 import { selectCockpitTaskPath } from "../store/selectors/cockpitSelectors";
 import { diffPayloadIdentity } from "../lib/diffRecords";
-import { createTestStore, makeWorkspaceSummary } from "./factories";
+import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 
 const {

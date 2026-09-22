@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 import {
   compactionStatusLabel,
   measureExactResultBytes,
   measureReadResultSize,
   trimAndCompactActivity,
-} from "../lib/piRpcActivityLog";
+} from "../shared/piRpcActivityLog";
 
 describe("piRpcActivityLog helpers", () => {
   it("measures exact UTF-8 result bytes without changing slice state shape", () => {

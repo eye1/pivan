@@ -1,6 +1,6 @@
-import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../shared/piActivity";
 import { isContextLoadPath, recoverStreamingToolInput } from "./aiSessionContext";
-import { isReadEquivalentTool } from "./pi";
+import { isReadEquivalentTool } from "../shared/pi";
 import { toolKeyFromCompact } from "./piToolIdentity";
 
 const MIN_LONGEST_TOOL_CALL_DURATION_MS = 5_000;

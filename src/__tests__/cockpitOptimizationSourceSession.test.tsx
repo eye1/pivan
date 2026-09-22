@@ -9,7 +9,7 @@ import {
   activityLoaded,
   sessionConnecting,
   sessionStatusSnapshotUpdated,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 import { cockpitContentLoaded, taskRemembered } from "../store/slices/sessionsSlice";
 import { cockpitRailPanelSet } from "../store/slices/uiPrefsSlice";
 import { createTestStore } from "./factories/store";

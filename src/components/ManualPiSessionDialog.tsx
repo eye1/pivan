@@ -4,7 +4,7 @@ import {
   PiSessionOverridesFieldset,
   type PiSessionOverridesFieldsetHandle,
   type PiSessionOverrides,
-} from "./PiSessionOverridesFieldset";
+} from "../features/session-interaction/ui/PiSessionOverridesFieldset";
 
 export function ManualPiSessionDialog({
   onCancel,

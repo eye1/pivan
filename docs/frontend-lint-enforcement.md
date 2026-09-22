@@ -32,6 +32,13 @@ and React/JSX restrictions directly from the checked inventory; no blanket exemp
 was added. The old response complexity hotspot was removed after separating state
 projection. See [session workflows](session-event-workflows.md) for exact ownership.
 
+T0993 adds interaction inward type/barrel and private-import rejection with valid
+shared/domain controls. Relocated UI/hooks/state keep A13–A15/transport/view-handle
+checks; image attachment preparation retains its old non-React helper restriction.
+ActivityFeed/PiActivityEntry retain the same exact-file complexity baseline at their
+new locations, with no threshold increase or directory-wide exception. Shared pure
+activity/model contracts inherit ambient-effect and React/JSX checks.
+
 ## Custom architecture checks
 
 | Rule ID                                               | Routing                                                                                                                                                                                                  | Supported enforcement                                                                                                   |

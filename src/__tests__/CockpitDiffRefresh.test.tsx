@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import type { CockpitSessionFile } from "../types";
-import { makeEditRecord } from "./factories";
+import { makeEditRecord } from "./factories/index";
 
 function file(path = "/ws/a.ts", count = 8): CockpitSessionFile {
   const edits = Array.from({ length: count }, (_, i) => ({

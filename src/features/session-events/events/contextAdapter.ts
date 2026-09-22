@@ -1,6 +1,6 @@
 import type { MutableRefObject } from "react";
 import type { AppDispatch } from "../../../store/store";
-import type { CommandEntry, SessionClock, SessionEventContext } from "../application";
+import type { CommandEntry, SessionClock, SessionEventContext } from "../application/index";
 import { createSessionEffects } from "./effectsAdapter";
 import { createSessionFacts } from "./factsAdapter";
 import { createSessionPresentation, type PiRpcEventSetters } from "./presentationAdapter";

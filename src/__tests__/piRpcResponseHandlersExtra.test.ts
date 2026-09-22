@@ -4,7 +4,7 @@ import {
   sessionError,
   sessionDiagnostic,
   turnIdle,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 import { handlePiRpcResponse } from "./factories/sessionEventAdapterHarness";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { refreshPiRpcCommands, refreshPiRpcSessionSnapshot } from "../services/piRpcRefresh";

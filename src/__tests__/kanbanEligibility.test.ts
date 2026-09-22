@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateDispatcherEligibility,
   type KanbanEligibilityInput,
-} from "../features/kanban/domain";
-import { deriveSingleCardDispatcherEligibility } from "../features/kanban";
-import { makeKanbanMetadata, makeTaskSummary } from "./factories";
+} from "../features/kanban/domain/index";
+import { deriveSingleCardDispatcherEligibility } from "../features/kanban/index";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 
 const valid: KanbanEligibilityInput = {
   taskCreationState: "finalized",

@@ -9,7 +9,7 @@ import {
   makeKanbanMetadata,
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
-} from "./factories";
+} from "./factories/index";
 import { renderWithProviders } from "./test-utils";
 
 function detailCard(kanban = makeKanbanMetadata(), statusText = "🟡 In progress") {

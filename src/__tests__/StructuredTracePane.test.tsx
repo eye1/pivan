@@ -2,7 +2,7 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { TracePreviewPane } from "../components/StructuredTracePane";
 import type { ParsedTraceDocument, ParsedTraceEntry } from "../types";
-import { makeTaskArtifactTab } from "./factories";
+import { makeTaskArtifactTab } from "./factories/index";
 
 // ---------------------------------------------------------------------------
 // Mocks

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { tabOpened, gitDiffTabOpened } from "../store/slices/tabsSlice";
 import { refreshActiveTab, refreshOpenCleanTabsFromDisk } from "../store/thunks/tabsThunks";
 import type { RootState } from "../store/store";
-import { createTestStore } from "./factories";
+import { createTestStore } from "./factories/index";
 
 const { mockReadFile, mockReadAsset } = vi.hoisted(() => ({
   mockReadFile: vi.fn(),

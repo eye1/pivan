@@ -11,7 +11,7 @@ import {
   userToggleCockpit,
   saveTabContent,
 } from "../store/thunks/tabsThunks";
-import { makeWorkspaceSummary } from "./factories";
+import { makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 
 // ---------------------------------------------------------------------------

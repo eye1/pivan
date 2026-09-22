@@ -1,6 +1,6 @@
 import React from "react";
 import { AiTraceControl } from "./AiTraceControl";
-import { pendingToolElapsedSeconds } from "../lib/pendingToolElapsed";
+import { pendingToolElapsedSeconds } from "../shared/pendingToolElapsed";
 
 export type ToolRouteStatus = "streaming" | "running" | "done" | "error" | "stale";
 

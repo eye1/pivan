@@ -5,7 +5,7 @@ import {
   isTracePath,
   parseChecklistDocument,
   parseTraceDocument,
-} from "../parsers";
+} from "../parsers/index";
 import { ChecklistStructuredPane } from "./StructuredChecklistPane";
 import { TracePreviewPane } from "./StructuredTracePane";
 import { MarkdownContent } from "../sharedComponents";

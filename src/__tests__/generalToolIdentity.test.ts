@@ -5,7 +5,7 @@ import {
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
 } from "../lib/cockpitGeneral";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 const result = (id: string): Extract<PiRpcActivityEntry, { type: "tool-result" }> => ({
   type: "tool-result",

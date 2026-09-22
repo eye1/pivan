@@ -5,7 +5,7 @@ import {
   isDoneTask,
   isOngoingEpic,
   joinPath,
-} from "../parsers";
+} from "../parsers/index";
 import { TaskProgressBar } from "../sharedComponents";
 
 function formatOngoingEpicCounts(tasks: TaskSummary[]) {

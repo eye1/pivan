@@ -2,7 +2,7 @@ import type { PiResumeSessionSummary } from "../../types/piRpc";
 import type { WorkspaceSummary } from "../../types";
 import type { AppDispatch } from "../store";
 import { piRpcLoadSessionActivity } from "../../services/piRpc";
-import { activityLoaded } from "../slices/piRpcSlice";
+import { activityLoaded } from "../../features/session-interaction/state/piRpcSlice";
 import { sessionActivityLoaded } from "../slices/harnessSlice";
 import { sessionCleared } from "../slices/sessionsSlice";
 import { diffRecordsUpserted } from "../slices/diffRecordsSlice";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sessionToolOutputPreview } from "../lib/sessionToolOutputPreview";
+import { sessionToolOutputPreview } from "../features/session-interaction/domain/sessionToolOutputPreview";
 
 const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`);
 

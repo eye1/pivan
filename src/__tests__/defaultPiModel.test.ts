@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  applyDefaultPiModelPreference,
-  piModelFilterMatch,
-} from "../features/session-launch/adapters/defaultModel";
+import { applyDefaultPiModelPreference } from "../features/session-launch/adapters/defaultModel";
+import { piModelFilterMatch } from "../shared/piModel";
 
 describe("defaultPiModel helpers", () => {
   it("matches model filter text by provider, id, and provider/id case-insensitively", () => {

@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { cockpitAiSelectionChanged } from "../store/slices/uiPrefsSlice";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { AiSessionContext } from "../lib/aiSessionContext";
 import {
   deriveAiActivityBrowser,

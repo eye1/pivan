@@ -1,6 +1,10 @@
 import { act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createTestStore, makeKanbanTaskScenario, makePivanWorkspaceWithTasks } from "./factories";
+import {
+  createTestStore,
+  makeKanbanTaskScenario,
+  makePivanWorkspaceWithTasks,
+} from "./factories/index";
 import { renderHookWithProviders } from "./test-utils";
 import { useRemoteCiMonitor } from "../hooks/useRemoteCiMonitor";
 import { ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS } from "../lib/remoteCiMonitorPolicy";

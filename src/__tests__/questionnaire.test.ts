@@ -5,7 +5,7 @@ import {
   formatQuestionnaireAnswers,
   parseQuestionnairePayload,
   parsePivanQuestionnaireMessageParts,
-} from "../lib/questionnaire";
+} from "../features/session-interaction/domain/questionnaire";
 
 const tracePayload = {
   questions: [

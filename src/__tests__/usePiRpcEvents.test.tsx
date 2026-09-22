@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
-import { ActivityFeed } from "../components/ActivityFeed";
-import { ActivityEntry } from "../components/PiActivityEntry";
+import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
+import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
   piRpcSlice,
@@ -25,7 +25,7 @@ import {
   toolUseStarted,
   toolUseEnded,
   questionReceived,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 import {
   agentBusy,
   agentIdle,

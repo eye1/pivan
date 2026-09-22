@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { LazyActivityDetails } from "../components/LazyActivityDetails";
+import { LazyActivityDetails } from "../features/session-interaction/ui/LazyActivityDetails";
 
 describe("LazyActivityDetails", () => {
   it("unmounts lazy children again when a details row closes", () => {

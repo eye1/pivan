@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ThinkingLevelPickerModal } from "../components/ThinkingLevelPickerModal";
+import { ThinkingLevelPickerModal } from "../features/session-interaction/ui/ThinkingLevelPickerModal";
 
 describe("ThinkingLevelPickerModal", () => {
   it("wraps SelectPickerModal with thinking-level title, filter, selection, and close paths", () => {

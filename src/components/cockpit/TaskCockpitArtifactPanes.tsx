@@ -1,4 +1,4 @@
-import { parseChecklistDocument, parseTraceDocument } from "../../parsers";
+import { parseChecklistDocument, parseTraceDocument } from "../../parsers/index";
 import { EmptyState, MarkdownContent } from "../../sharedComponents";
 import type { OpenTab, TaskSummary } from "../../types";
 import { ChecklistStructuredPane } from "../StructuredChecklistPane";

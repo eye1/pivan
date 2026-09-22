@@ -15,7 +15,7 @@ import {
   userInputSent,
   activityLoaded,
   activityHydrateRefsRestored,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 
 const prefix =
   "Created E0005/T0857 — Prevent Python bytecode from widening local CI profiles\n\nScope: keep validation focused.\nChecks: no bytecode follow";

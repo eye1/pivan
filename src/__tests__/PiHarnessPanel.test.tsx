@@ -6,16 +6,16 @@
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
-import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
-import { ActivityFeed } from "../components/ActivityFeed";
+import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPanel";
+import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { flushAnimationFrames, installResizeObserverMock, renderWithProviders } from "./test-utils";
-import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories";
+import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories/index";
 import {
   activityLoaded,
   textReceived,
   turnIdle,
   type PiRpcActivityEntry,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 
@@ -133,7 +133,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 
 // Mock sub-components to avoid deep rendering
-vi.mock("../components/PiSelectPickerModal", () => ({
+vi.mock("../features/session-interaction/ui/PiSelectPickerModal", () => ({
   SelectPickerModal: vi.fn(
     ({
       title,
@@ -154,16 +154,16 @@ vi.mock("../components/PiSelectPickerModal", () => ({
     ),
   ),
 }));
-vi.mock("../components/PiModelPickerModal", () => ({
+vi.mock("../features/session-interaction/ui/PiModelPickerModal", () => ({
   ModelPickerModal: vi.fn(() => null),
 }));
-vi.mock("../components/PiSessionTreeModal", () => ({
+vi.mock("../features/session-interaction/ui/PiSessionTreeModal", () => ({
   SessionTreeModal: vi.fn(() => null),
 }));
-vi.mock("../components/PiSettingsModal", () => ({
+vi.mock("../features/session-interaction/ui/PiSettingsModal", () => ({
   SettingsModal: mockSettingsModal,
 }));
-vi.mock("../components/ActivityFeed", () => ({
+vi.mock("../features/session-interaction/ui/ActivityFeed", () => ({
   ActivityFeed: vi.fn(() => <div data-testid="activity-feed" />),
 }));
 
@@ -171,7 +171,7 @@ vi.mock("../components/ActivityFeed", () => ({
 vi.mock("../hooks/usePiRpcEvents", () => ({
   usePiRpcEvents: mockUsePiRpcEvents,
 }));
-vi.mock("../hooks/usePiAutocomplete", () => ({
+vi.mock("../features/session-interaction/hooks/usePiAutocomplete", () => ({
   usePiAutocomplete: vi.fn(() => ({
     showAutocomplete: false,
     autocompleteItems: [],

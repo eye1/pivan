@@ -7,11 +7,11 @@ import {
   textReceived,
   toolUseEnded,
   turnRunning,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 import {
   selectPiRpcActivityLogForSession,
   selectPiStatuses,
-} from "../store/selectors/piRpcSelectors";
+} from "../features/session-interaction/state/piRpcSelectors";
 import { createTestStore } from "./factories/store";
 import type { RootState } from "../store/store";
 

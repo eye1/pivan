@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { PiAuthDialog } from "../components/PiAuthDialog";
-import type { PiAuthEventEnvelope } from "../services/piAuth";
+import { PiAuthDialog } from "../features/session-interaction/ui/PiAuthDialog";
+import type { PiAuthEventEnvelope } from "../features/session-interaction/adapters/piAuth";
 
 const {
   mockCancelOperation,
@@ -34,8 +34,9 @@ const {
   };
 });
 
-vi.mock("../services/piAuth", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../services/piAuth")>();
+vi.mock("../features/session-interaction/adapters/piAuth", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../features/session-interaction/adapters/piAuth")>();
   return {
     ...actual,
     piAuthCancelOperation: mockCancelOperation,

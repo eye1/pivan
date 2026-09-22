@@ -6,7 +6,7 @@ import type { CiMonitorRecord } from "../../types";
 import type { StartDispatcherHandler } from "./kanbanBoardUi";
 import type { KanbanCard } from "../../lib/kanbanBoard";
 import { deriveKanbanSessionTraceability } from "../../lib/kanbanScheduler";
-import { deriveSingleCardDispatcherEligibility } from "../../features/kanban";
+import { deriveSingleCardDispatcherEligibility } from "../../features/kanban/index";
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
 import { piSessionStatusClass } from "../../features/session-launch/domain/shellModel";
 import { useAppSelector } from "../../store/hooks";

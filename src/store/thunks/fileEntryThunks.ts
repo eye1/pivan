@@ -8,7 +8,7 @@ import {
   createWorkspaceFile,
   deleteWorkspaceEntry,
 } from "../../services/workspace";
-import { normalizeNewFileName } from "../../parsers";
+import { normalizeNewFileName } from "../../parsers/index";
 import { formatError } from "../../lib/format";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { userTabClosed, userTabActivated } from "../slices/tabsSlice";

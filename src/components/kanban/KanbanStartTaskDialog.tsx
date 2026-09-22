@@ -11,7 +11,7 @@ import type {
 import {
   PiSessionOverridesFieldset,
   type PiSessionOverridesFieldsetHandle,
-} from "../PiSessionOverridesFieldset";
+} from "../../features/session-interaction/ui/PiSessionOverridesFieldset";
 
 export function StartTaskConfirmationDialog({
   task,

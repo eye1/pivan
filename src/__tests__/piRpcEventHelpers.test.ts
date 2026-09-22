@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { mergeCommands, type CommandEntry } from "../lib/pi";
+import { mergeCommands, type CommandEntry } from "../shared/pi";
 import { rememberToolInfo, takeToolInfo } from "../features/session-events/domain/toolMetadata";
 import { handlePiRpcResponse } from "./factories/sessionEventAdapterHarness";
 import { createPiRpcEventRouter } from "./factories/sessionEventAdapterHarness";
@@ -8,7 +8,11 @@ import {
   processPiRpcFileEdited,
 } from "../store/thunks/harnessThunks";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
-import { sessionConnected, textReceived, turnRunning } from "../store/slices/piRpcSlice";
+import {
+  sessionConnected,
+  textReceived,
+  turnRunning,
+} from "../features/session-interaction/state/piRpcSlice";
 import { agentBusy } from "../store/slices/harnessSlice";
 import {
   compactionLabel,

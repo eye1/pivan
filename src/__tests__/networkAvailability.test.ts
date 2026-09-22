@@ -10,7 +10,7 @@ import {
 } from "../store/slices/networkAvailabilitySlice";
 import { selectNetworkAvailabilityIndicator } from "../store/selectors/networkAvailabilitySelectors";
 import { runNetworkAvailabilityRecoveryCheck } from "../store/thunks/networkAvailabilityThunks";
-import { createTestStore } from "./factories";
+import { createTestStore } from "./factories/index";
 
 vi.mock("../services/git", () => ({
   syncWorkspaceOnPiStart: vi.fn(),

@@ -8,7 +8,7 @@
  *  - `@tauri-apps/plugin-opener.revealItemInDir()` → `mockRevealItemInDir()`
  *
  * Usage in a test file:
- *   import { mockInvoke, mockListen, mockOpenUrl, resetTauriMocks } from "../__mocks__/tauri";
+ *   import { mockInvoke, mockListen, mockOpenUrl, resetTauriMocks } from "./tauri";
  *   vi.mock("@tauri-apps/api/core", () => ({ invoke: mockInvoke }));
  *   vi.mock("@tauri-apps/api/event", () => ({ listen: mockListen }));
  *   vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: mockOpenUrl, revealItemInDir: mockRevealItemInDir }));

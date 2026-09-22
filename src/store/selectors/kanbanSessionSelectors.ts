@@ -2,7 +2,7 @@ import { piSessionStatusClass } from "../../features/session-launch/domain/shell
 import { parseKanbanPiSessionLink } from "../../lib/kanbanScheduler";
 import type { RootState } from "../store";
 import { selectActivePiRpcCockpitSessionIds } from "./harnessSelectors";
-import { selectPiStatuses } from "./piRpcSelectors";
+import { selectPiStatuses } from "../../features/session-interaction/state/piRpcSelectors";
 
 /** Recorded identity plus current registration, never selection, locks or session history. */
 export function selectKanbanDispatcherSession(

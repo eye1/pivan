@@ -16,7 +16,7 @@ import { sourceBrowserSlice } from "../../store/slices/sourceBrowserSlice";
 import { uiPrefsSlice } from "../../store/slices/uiPrefsSlice";
 import { recentsSlice } from "../../store/slices/recentsSlice";
 import { modalSlice } from "../../store/slices/modalSlice";
-import { piRpcSlice } from "../../store/slices/piRpcSlice";
+import { piRpcSlice } from "../../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice } from "../../store/slices/diffRecordsSlice";
 import { ciMonitorSlice } from "../../store/slices/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "../../store/slices/remoteCiMonitorSlice";

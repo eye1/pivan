@@ -1,0 +1,105 @@
+# Session interaction (T0993)
+
+## Characterization and protected boundaries
+
+Baseline `4983d288`: seven specified seed suites pass (158 tests). Auth/picker/session
+coverage adds 103 existing passes; two new delayed-listener cases expose login starting
+after Cancel/unmount. Operator approved the bounded frontend lifetime correction;
+its 14 controller cases now pass. No native credential writes or cancellation guarantees
+are inferred from service doubles.
+
+- `PiSessionPanel.test.tsx`: real provider, input controller, transcript/questionnaire
+  model/UI, reducers and draft owner. Native RPC and event ingress replaced. Connected
+  compose/send → receive questionnaire → exact answer serialization → draft switch/back
+  protects canonical entry identity and unchanged originating session state. Existing
+  comment-only draft/rail/close cases remain. The baseline story corrected its initial
+  serialization guess to the unchanged formatter contract and assigned distinct native
+  session IDs before passing; no production expectation was weakened.
+- `PiHarnessPanel.test.tsx`: real surface/controller/Redux hydration; ActivityFeed is a
+  component double, so these tests prove state/command composition, not full disclosure.
+- `ActivityFeed`, `QuestionnaireToolWidget`, `questionnaire`, streaming regression and
+  input-controller suites retain real policies with transport/environment substitutions.
+  Protect Other/incomplete answers, confirmation distinction, queued/steering commands,
+  history, disabled/busy states, canonical identity, focus and paused/resumed scrolling.
+- `usePiAuthDialogController` and `PiAuthDialog`: real controller/model; typed auth service
+  replaced. Preserve cancellation/no credential submission, aliases, exact result handling,
+  secrets cleared on settlement and original one-shot API-key behavior.
+- Typed RPC/auth service tests check production serialization against mocked Tauri;
+  those are adapter contracts, not native/durable integrity evidence.
+
+## Ownership invariants
+
+Redux retains session facts and hydration settlement. React retains focus/scroll,
+local disclosure, transient credential input and draft callbacks. The launch provider
+remains the single per-session draft owner; component keys and lifetime are unchanged.
+A released compact entry rejects late hydration through existing reducer guards; no
+new request-generation policy or native cancellation semantics are introduced.
+
+## Change-impact probe
+
+Before: explain a questionnaire interaction change through `lib/questionnaire`,
+`QuestionnaireToolWidget`, `ActivityFeed` instance identity, provider draft callbacks and
+surface-owned `PiHarnessPanel` answer send. Tests need mounted store/UI to inspect the
+outbound sequence, though pure formatting tests exist. Input/auth/hydration each mix
+transport sequencing with React ownership.
+
+After: start at `features/session-interaction/domain/questionnaire.ts` for protocol,
+validation and exact serialization, `ui/QuestionnaireToolWidget.tsx` for local answers,
+and `application/inputCommands.ts` for facts-before-transport semantics. Transcript
+planning and prompt history are domain view models; the existing UI keeps instance
+identity and calls the launch-provider draft contract without another state owner.
+A policy-only change needs no store, auth, event-router or native implementation read.
+Direct command cases use explicit capabilities; the unchanged connected story still
+proves production wiring. Hydration recovery is independently testable with real
+shared transcript policy and deferred transport; Redux remains the stale/release
+settlement authority. This reduces the reasoning boundary, not runtime cost.
+
+## Delivered APIs and migration ledger
+
+- `features/session-interaction/ui/`: session panel, input/status controls, transcript,
+  questionnaire and picker rendering. Props, keys and DOM behavior are unchanged.
+- `hooks/`: local focus/scroll/history/autocomplete and auth presentation lifetimes.
+- `domain/`: questionnaire protocol, auth provider/prompt model, transcript feed plan,
+  markdown and prompt-history models. No React, Redux, Tauri or platform effects.
+- `application/liveAuth.ts`: one live-operation identity, subscription/start/cancel
+  ordering, stale suppression and cleanup; explicit started/cancelled/failed outcomes.
+  It has no credentials, UI state or native admission authority.
+- `application/inputCommands.ts`: command effects and input-facts-before-transport.
+  Prompt rejection remains visible through the original caller policy; the extraction
+  does not silently alter questionnaire transport failure behavior.
+- `application/hydrateActivity.ts`: reference recovery → publish recovered references →
+  hydrate; preserves original errors. Caller/reducer retains loading/release settlement.
+- `state/`: original session slice and selectors, moved without state/schema changes.
+- `adapters/piAuth.ts`: unchanged native names/payloads; inward types in `domain/authTypes`.
+  `adapters/piImageAttachments.ts` remains effectful clipboard/native preparation, not
+  mislabeled pure policy.
+- `shared/piActivity.ts`, `piRpcActivityLog.ts`, `pi.ts`, `piModel.ts`,
+  `piSessionStatus.ts`, `pendingToolElapsed.ts`: actual event/launch/cockpit/interaction
+  shared contracts. Pure type-only consumers no longer import the Redux slice.
+  Launch preference decisions remain in launch; only model labels/filter values are shared.
+- `session-launch/ui/PiSessionShellPresentation.tsx`: provider presentation stays with
+  launch, retaining the single draft owner and using interaction public UI contracts.
+
+Exact public modules, acyclic public dependencies and legacy edges are checked in
+`tooling/frontend-ownership.json`; no barrel imports all features. Existing event and
+launch APIs are reused, not reimplemented. The old moved owners have no source/test
+consumers; no runtime compatibility wrappers were left. Slice/auth type re-exports
+remain only where mixed imports have real consumers; unused model re-exports were removed.
+
+Remaining outer composition edges name T1003: shared store/root DTO/typed RPC and
+UI utilities; T0996 owns cockpit inspection/selected-resume projection and T0998 owns
+file navigation. Tool-boundary guard service/thunk remains its existing frontend
+adapter, not a native authority migration. The event hook remains the predecessor's
+published React lifecycle seam; moving Redux state does not relocate event ingestion.
+Feature-private/inward rejection and valid controls supplement all prior A13–A15,
+transport, helper React/JSX and existing exact complexity limits.
+
+## Evidence interpretation
+
+`sessionInteractionWorkflows.test.ts` exercises live auth cancellation/failure,
+input/steering payload ordering, durable reference recovery/missing references and
+real reducer rejection of a late released hydration while another session stays unchanged.
+`piAuthAdapter.test.ts` verifies actual native command/event serialization with Tauri
+replaced; `piRpcService.test.ts` retains RPC contracts. Neither implies native credential
+writes. Existing connected suites retain their collaborators and expected outcomes.
+Final isolated app smoke and post-sync local profile are recorded in the task/PR.

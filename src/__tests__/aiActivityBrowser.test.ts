@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveAiActivityBrowser } from "../lib/aiActivityBrowser";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 describe("deriveAiActivityBrowser", () => {
   it("derives a newest-first mixed assistant, thinking, and tool-call stream", () => {

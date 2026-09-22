@@ -9,7 +9,7 @@ import {
 } from "react";
 import { Tree, type NodeApi, type TreeApi } from "react-arborist";
 import type { ProjectTreeNode } from "../types";
-import { dirnamePath } from "../parsers";
+import { dirnamePath } from "../parsers/index";
 import { useFileContextMenu } from "../hooks/useFileContextMenu";
 import { FileContextMenu } from "./FileContextMenu";
 

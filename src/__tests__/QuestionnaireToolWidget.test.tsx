@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { QuestionnaireToolWidget } from "../components/QuestionnaireToolWidget";
-import { createEmptyQuestionnaireDraft, type QuestionnaireDraft } from "../lib/questionnaire";
+import { QuestionnaireToolWidget } from "../features/session-interaction/ui/QuestionnaireToolWidget";
+import {
+  createEmptyQuestionnaireDraft,
+  type QuestionnaireDraft,
+} from "../features/session-interaction/domain/questionnaire";
 
 const input = {
   questions: [

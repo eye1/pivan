@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildTaskGitStateView } from "../lib/taskGitState";
 import type { GitRepoStatus, KanbanMetadata } from "../types";
-import { makeKanbanMetadata } from "./factories";
+import { makeKanbanMetadata } from "./factories/index";
 
 function repoStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {

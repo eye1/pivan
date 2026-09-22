@@ -6,7 +6,7 @@ import {
   launchGuidedSession,
   applyLaunchPreferences,
   type PreferenceCapabilities,
-} from "../features/session-launch/application";
+} from "../features/session-launch/application/index";
 
 type OrdinaryLaunchCapabilities = Parameters<typeof launchOrdinarySession>[2];
 type GuidedLaunchCapabilities = Parameters<typeof launchGuidedSession>[1];

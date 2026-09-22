@@ -25,8 +25,8 @@ import {
 import { getPivanWorktreeRootInfo, resetWorkspaceAndRestart } from "../services/workspace";
 import { applyToolBoundaryGuard } from "../store/thunks/toolBoundaryGuardThunks";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
-import { ModelPickerModal } from "./PiModelPickerModal";
-import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
+import { ModelPickerModal } from "../features/session-interaction/ui/PiModelPickerModal";
+import { ThinkingLevelPickerModal } from "../features/session-interaction/ui/ThinkingLevelPickerModal";
 import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
 import { getModelThinkingLevelPreview } from "../lib/piThinkingCapabilities";
 import type { PivanWorktreeRootInfo } from "../types";

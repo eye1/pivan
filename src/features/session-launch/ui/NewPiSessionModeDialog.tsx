@@ -24,7 +24,7 @@ import {
   PiSessionOverridesFieldset,
   type PiSessionOverrides,
   type PiSessionOverridesFieldsetHandle,
-} from "../../../components/PiSessionOverridesFieldset";
+} from "../../session-interaction/ui/PiSessionOverridesFieldset";
 import {
   EpicAssistantFields,
   MODE_LABELS,

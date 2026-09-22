@@ -168,8 +168,8 @@ export default tseslint.config(
   // a focused refactor task.
   {
     files: [
-      "src/components/ActivityFeed.tsx",
-      "src/components/PiActivityEntry.tsx",
+      "src/features/session-interaction/ui/ActivityFeed.tsx",
+      "src/features/session-interaction/ui/PiActivityEntry.tsx",
       "src/components/kanban/KanbanTaskDetailContent.tsx",
       "src/hooks/useDevBridge.ts",
     ],
@@ -178,7 +178,10 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/components/ActivityFeed.tsx", "src/components/PiActivityEntry.tsx"],
+    files: [
+      "src/features/session-interaction/ui/ActivityFeed.tsx",
+      "src/features/session-interaction/ui/PiActivityEntry.tsx",
+    ],
     rules: {
       "sonarjs/cognitive-complexity": ["error", 220],
     },
@@ -347,6 +350,7 @@ export default tseslint.config(
       "src/{lib,harness,parsers}/**/*.{ts,tsx}",
       "src/features/*/{domain,application}/**/*.{ts,tsx}",
       "src/features/session-launch/adapters/default{Model,Thinking}.ts",
+      "src/features/session-interaction/adapters/piImageAttachments.ts",
       ...pureSharedFiles,
     ],
     rules: {

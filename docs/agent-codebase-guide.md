@@ -55,6 +55,12 @@ outer `src/features/kanban/index.ts` TaskSummary adapter. Pure creation-state po
 is shared in `src/shared/taskCreation.ts`; other Kanban workflows remain in their
 legacy owners pending T0995. This pilot does not move native admission authority.
 
+Session interaction ownership and public API routing are in
+[session-interaction.md](session-interaction.md): feature-local UI/hooks/domain,
+framework-free commands/auth/hydration, and session Redux state. Shared activity
+records/tool/model contracts serve event, launch and cockpit consumers without
+pulling Redux inward. Launch retains provider/draft lifetime.
+
 ## Ownership rules
 
 | Area          | Owns                                                        | Must not own                                                                             |
@@ -164,8 +170,8 @@ Use these durable routes before broad searches:
 - Epic-local guidance presets: [authoring and diagnostics](epic-task-templates.md); `src/features/session-launch/hooks/useEpicTaskTemplates.ts` owns dialog-local loading, `src/features/session-launch/adapters/epicTaskTemplates.ts` the typed native boundary, `src-tauri/src/epic_task_template_ops.rs` bounded discovery, and `pivan-domain/src/workspace/task_templates.rs` literal parsing.
 - Clarification prompt contract and workspace/epic context formatting: `src/features/session-launch/prompts/guidedCreateTaskPrompt.ts` and `src/features/session-launch/prompts/guidedCreateTaskPromptBuilder.ts`. The common executable-chain contract is unconditional in both builders (the workspace path reuses `readyToCreateContractBlock`); only the execution handoff is opt-in. Declaration/verification details belong to [the guided chain creation recipe](task-successors.md#guided-creation-recipe), not the autostart tail.
 - Pi RPC session startup, task-specific naming, and first prompt dispatch: `src/features/session-launch/application/`; `src/store/thunks/guidedTaskCreationThunks.ts` retains the Redux adapter.
-- Questionnaire protocol parsing, confirmation detection, and answer formatting: `src/lib/questionnaire.ts`.
-- Inline questionnaire/confirmation rendering and answer submission: `src/components/QuestionnaireToolWidget.tsx`; transcript/backlog/recent collapse behavior is in `src/components/ActivityFeed.tsx`.
+- Questionnaire protocol parsing, confirmation detection, and answer formatting: `src/features/session-interaction/domain/questionnaire.ts`.
+- Inline questionnaire/confirmation rendering and answer submission: `src/features/session-interaction/ui/QuestionnaireToolWidget.tsx`; transcript/backlog/recent collapse behavior is in `src/features/session-interaction/ui/ActivityFeed.tsx`.
 - Deterministic stub-created task evidence and fail-closed Cockpit association: `src/lib/guidedTaskCreationAssociation.ts`; session/task inference helpers live nearby under `src/lib/piSessionTask*.ts` and feed the assignment thunks.
 - Regression tests usually start in `src/__tests__/guidedTaskCreation*.test.ts`, `src/__tests__/guidedTaskCreationAssociation.test.ts`, `src/__tests__/questionnaire.test.ts`, `src/__tests__/QuestionnaireToolWidget.test.tsx`, `src/__tests__/ActivityFeed.test.tsx`, `src/__tests__/PiHarnessPanelStreamingRegression.test.tsx`, and assignment coverage such as `src/__tests__/harnessThunks.test.ts`.
 

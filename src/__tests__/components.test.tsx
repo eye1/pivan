@@ -2,7 +2,7 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { EmptyState, TaskStatusBadge, TaskProgressBar, MarkdownContent } from "../sharedComponents";
 import { readWorkspaceAssetDataUrl } from "../services/workspace";
-import { makeTaskSummary, makeProjectFileTab } from "./factories";
+import { makeTaskSummary, makeProjectFileTab } from "./factories/index";
 
 // ---------------------------------------------------------------------------
 // Mocks

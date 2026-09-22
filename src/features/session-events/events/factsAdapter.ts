@@ -19,7 +19,7 @@ import {
   turnRunning,
   clearActivity,
   sessionPathUpdated,
-} from "../../../store/slices/piRpcSlice";
+} from "../../session-interaction/state/piRpcSlice";
 import {
   agentBusy,
   agentIdle,
@@ -29,7 +29,7 @@ import {
 import { sessionRemoved as cockpitSessionRemoved } from "../../../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../../../store/slices/diffRecordsSlice";
 import type { AppDispatch } from "../../../store/store";
-import type { SessionFacts } from "../application";
+import type { SessionFacts } from "../application/index";
 
 export function createSessionFacts(dispatch: AppDispatch): SessionFacts {
   return {

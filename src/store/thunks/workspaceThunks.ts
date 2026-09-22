@@ -2,7 +2,7 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { WorkspaceSummary } from "../../types";
 import { scanCurrentWorkspace, readWorkspaceDirectory } from "../../services/workspace";
-import { buildAncestorPaths } from "../../parsers";
+import { buildAncestorPaths } from "../../parsers/index";
 import {
   workspaceLoaded,
   summaryRefreshed,

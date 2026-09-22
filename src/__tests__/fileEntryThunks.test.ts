@@ -3,7 +3,7 @@ import { createEntry, deleteEntry } from "../store/thunks/fileEntryThunks";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
 import { tabOpened } from "../store/slices/tabsSlice";
 import { gitDiffPathSelected } from "../store/slices/gitSlice";
-import { createTestStore } from "./factories";
+import { createTestStore } from "./factories/index";
 import type { RootState } from "../store/store";
 
 const {

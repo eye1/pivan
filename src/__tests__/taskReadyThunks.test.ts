@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestStore } from "./factories/store";
-import { makeWorkspaceSummary, makeEpicSummary, makeTaskSummary } from "./factories";
+import { makeWorkspaceSummary, makeEpicSummary, makeTaskSummary } from "./factories/index";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import { reconcileTaskReady } from "../store/thunks/taskReadyThunks";

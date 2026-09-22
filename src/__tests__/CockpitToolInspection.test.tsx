@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
-import { ActivityFeed } from "../components/ActivityFeed";
+import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
 import { ToolRouteIndicator, type ToolRouteStatus } from "../components/ToolRouteIndicator";
 import { useCockpitAiMessageBrowser } from "../hooks/useCockpitAiMessageBrowser";
@@ -16,8 +16,8 @@ import {
   sessionConnecting,
   sessionPathUpdated,
   type PiRpcActivityEntry,
-} from "../store/slices/piRpcSlice";
-import { createTestStore } from "./factories";
+} from "../features/session-interaction/state/piRpcSlice";
+import { createTestStore } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
 
 const useEntry = (id: string, ts = 1): PiRpcActivityEntry => ({

@@ -18,13 +18,13 @@ import {
   sessionError,
   turnRunning,
   turnIdle,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 import {
   createTestStore,
   makeKanbanMetadata,
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
-} from "./factories";
+} from "./factories/index";
 import { readAppCssWithImports, renderWithProviders } from "./test-utils";
 import type { KanbanMetadata } from "../types";
 

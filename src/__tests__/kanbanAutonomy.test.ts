@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildKanbanAutonomyPolicy } from "../lib/kanbanAutonomy";
 import type { KanbanMetadata } from "../types";
-import { makeKanbanMetadata } from "./factories";
+import { makeKanbanMetadata } from "./factories/index";
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return makeKanbanMetadata({

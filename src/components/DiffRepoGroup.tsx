@@ -1,5 +1,5 @@
 import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { dirnamePath, isNewGitStatus } from "../parsers";
+import { dirnamePath, isNewGitStatus } from "../parsers/index";
 import type { GitChangedFile, GitRepoStatus } from "../types";
 import { formatError } from "../lib/format";
 import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";

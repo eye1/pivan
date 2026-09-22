@@ -1,8 +1,8 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
+import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPanel";
 import { piRpcLoadSessionActivity, piRpcSendInput, piRpcSendRaw } from "../services/piRpc";
-import { createTestStore } from "./factories";
+import { createTestStore } from "./factories/index";
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
 
 const { handlers, unlisten, subscribeCalls } = vi.hoisted(() => ({

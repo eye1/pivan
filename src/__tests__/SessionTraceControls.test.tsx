@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ActivityEntry } from "../components/PiActivityEntry";
-import { LazyActivityDetails } from "../components/LazyActivityDetails";
+import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
+import { LazyActivityDetails } from "../features/session-interaction/ui/LazyActivityDetails";
 import { ToolRouteIndicator } from "../components/ToolRouteIndicator";
-import { ActivityFeed } from "../components/ActivityFeed";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 describe("Session trace controls", () => {
   it.each(["text", "thinking"] as const)(

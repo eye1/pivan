@@ -40,7 +40,7 @@ import {
   type KanbanStartSessionOverrides,
   type KanbanStartNavigationOptions,
 } from "../../lib/kanbanScheduler";
-import { deriveSingleCardDispatcherEligibility } from "../../features/kanban";
+import { deriveSingleCardDispatcherEligibility } from "../../features/kanban/index";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../../promptTemplates/kanbanDispatcherPrompt";
 import { buildTaskPiRpcShellContext } from "../../lib/piRpcShellContext";
 import {
@@ -60,8 +60,8 @@ import {
   sessionConnecting,
   turnRunning,
   userInputSent,
-} from "../slices/piRpcSlice";
-import type { PiRpcActivityEntry } from "../slices/piRpcSlice";
+} from "../../features/session-interaction/state/piRpcSlice";
+import type { PiRpcActivityEntry } from "../../shared/piActivity";
 import { userTabActivated } from "../slices/tabsSlice";
 import {
   cockpitRailPanelSet,

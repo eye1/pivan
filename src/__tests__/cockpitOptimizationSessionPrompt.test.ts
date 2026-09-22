@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildCockpitOptimizationSessionPrompt } from "../lib/cockpitOptimizationSessionPrompt";
 import type { AiSessionContext } from "../lib/aiSessionContext";
-import type { PiSessionStatusSnapshot } from "../lib/piSessionStatus";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiSessionStatusSnapshot } from "../shared/piSessionStatus";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 function emptyContext(overrides: Partial<AiSessionContext> = {}): AiSessionContext {
   return {

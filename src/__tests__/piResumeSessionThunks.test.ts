@@ -6,7 +6,7 @@ import type { ResumedCockpitState } from "../lib/cockpitResume";
 import { deriveResumedCockpitStateFromPiActivity } from "../lib/cockpitResume";
 import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
 import { piRpcLoadSessionActivity } from "../services/piRpc";
-import { activityLoaded } from "../store/slices/piRpcSlice";
+import { activityLoaded } from "../features/session-interaction/state/piRpcSlice";
 import { sessionActivityLoaded } from "../store/slices/harnessSlice";
 import { sessionCleared } from "../store/slices/sessionsSlice";
 import { diffRecordsUpserted } from "../store/slices/diffRecordsSlice";

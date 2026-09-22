@@ -1,4 +1,4 @@
-import { isReadEquivalentTool } from "./pi";
+import { isReadEquivalentTool } from "../shared/pi";
 
 type StreamingToolKind = "bash" | "write" | "edit" | "read" | "fallback";
 

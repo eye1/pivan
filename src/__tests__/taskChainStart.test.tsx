@@ -4,7 +4,7 @@ import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTas
 import { approveTaskChain, taskChainSnapshot } from "../services/taskStart";
 import { revokeTaskSuccessor } from "../services/taskSuccessor";
 import { renderWithProviders } from "./test-utils";
-import { makeTaskSummary, makeKanbanMetadata } from "./factories";
+import { makeTaskSummary, makeKanbanMetadata } from "./factories/index";
 vi.mock("../services/taskStart", () => ({ approveTaskChain: vi.fn(), taskChainSnapshot: vi.fn() }));
 vi.mock("../services/taskSuccessor", () => ({ revokeTaskSuccessor: vi.fn() }));
 const chain = [

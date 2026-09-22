@@ -31,8 +31,11 @@ import {
   clearActivity,
   clearError,
   sessionRemoved,
-} from "../store/slices/piRpcSlice";
-import type { PiRpcState, PiRpcSessionState } from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
+import type {
+  PiRpcState,
+  PiRpcSessionState,
+} from "../features/session-interaction/state/piRpcSlice";
 
 // ---------------------------------------------------------------------------
 // Helpers

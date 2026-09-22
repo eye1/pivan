@@ -7,7 +7,7 @@ import {
   makeKanbanMetadata,
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
-} from "./factories";
+} from "./factories/index";
 import { renderWithProviders } from "./test-utils";
 
 vi.mock("../services/piRpc", () => ({

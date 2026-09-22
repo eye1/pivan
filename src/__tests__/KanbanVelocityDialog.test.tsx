@@ -6,7 +6,7 @@ import {
   makeTaskSummary,
   makeWorkspaceSummary,
   makeKanbanMetadata as makeMetadata,
-} from "./factories";
+} from "./factories/index";
 
 // Materialize the canonical field in historical display fixtures; the UI never resolves it.
 function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) {

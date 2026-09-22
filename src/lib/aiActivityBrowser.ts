@@ -1,5 +1,5 @@
 import { aiActivityMessageTarget } from "./aiActivityMessageIdentity";
-import type { PiRpcActivityEntry, PiRpcActivityHydrateRef } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry, PiRpcActivityHydrateRef } from "../shared/piActivity";
 import { toolKeyFromCompact } from "./piToolIdentity";
 
 export type AiActivityCategory = "assistant" | "thinking" | "tool";

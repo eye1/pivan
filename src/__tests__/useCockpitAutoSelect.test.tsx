@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createTestStore } from "./factories";
+import { createTestStore } from "./factories/index";
 import { renderHookWithProviders } from "./test-utils";
 import {
   agentBusy,

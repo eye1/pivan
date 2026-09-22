@@ -5,9 +5,9 @@ import {
   activityLoaded,
   sessionPathUpdated,
   type PiRpcActivityEntry,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 import { userLiveSessionChanged } from "../store/slices/harnessSlice";
-import { createTestStore } from "./factories";
+import { createTestStore } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
 
 vi.mock("../hooks/useCockpitAutoSelect", () => ({ useCockpitAutoSelect: () => null }));

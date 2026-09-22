@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { deriveSessionElapsed } from "../lib/piSessionStatus";
+import { deriveSessionElapsed } from "../shared/piSessionStatus";
 import { normalizeThinkingLevel } from "../shared/piThinkingLevel";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 describe("piSessionStatus", () => {
   it("derives elapsed time from reliable first and last current activity timestamps", () => {

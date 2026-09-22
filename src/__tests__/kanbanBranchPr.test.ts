@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildKanbanBranchPrSnapshot } from "../lib/kanbanBranchPr";
 import type { GitRepoStatus } from "../types";
-import { makeKanbanMetadata } from "./factories";
+import { makeKanbanMetadata } from "./factories/index";
 
 function gitStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {

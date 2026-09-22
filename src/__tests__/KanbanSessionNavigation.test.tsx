@@ -19,7 +19,7 @@ import {
   turnRunning,
   turnIdle,
   sessionDisconnected,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 import { cockpitRailPanelSet, userCockpitShown } from "../store/slices/uiPrefsSlice";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 import {
@@ -27,7 +27,7 @@ import {
   makeKanbanMetadata,
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
-} from "./factories";
+} from "./factories/index";
 import { renderWithProviders } from "./test-utils";
 
 const { lifecycle } = vi.hoisted(() => ({ lifecycle: vi.fn() }));
@@ -42,7 +42,7 @@ vi.mock("../services/devBridgeEvents", () => ({
   onDevBridgeCommand: vi.fn(async () => () => undefined),
 }));
 // Keep the real shell, portal, stack and active-session projection; isolate transport UI.
-vi.mock("../surfaces/PiHarnessPanel", () => ({
+vi.mock("../features/session-interaction/ui/PiHarnessPanel", () => ({
   PiHarnessPanel: ({ sessionId }: { sessionId: string }) => <div>{sessionId} transcript</div>,
 }));
 

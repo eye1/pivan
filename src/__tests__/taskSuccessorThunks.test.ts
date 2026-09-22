@@ -5,7 +5,7 @@ import {
   makeEpicSummary,
   makeTaskSummary,
   makeKanbanMetadata,
-} from "./factories";
+} from "./factories/index";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import { reconcileTaskSuccessors } from "../store/thunks/taskSuccessorThunks";
 import { pendingTaskSuccessors, taskSuccessorOperation } from "../services/taskSuccessor";

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ModelPickerModal } from "../components/PiModelPickerModal";
-import { SessionTreeModal } from "../components/PiSessionTreeModal";
+import { ModelPickerModal } from "../features/session-interaction/ui/PiModelPickerModal";
+import { SessionTreeModal } from "../features/session-interaction/ui/PiSessionTreeModal";
 
 const { mockSendRaw } = vi.hoisted(() => ({ mockSendRaw: vi.fn() }));
 

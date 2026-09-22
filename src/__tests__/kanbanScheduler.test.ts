@@ -10,14 +10,14 @@ import {
   formatSchedulerSessionCost,
   normalizeKanbanStartHitlGates,
 } from "../lib/kanbanScheduler";
-import { deriveSingleCardDispatcherEligibility } from "../features/kanban";
+import { deriveSingleCardDispatcherEligibility } from "../features/kanban/index";
 import {
   updateKanbanPlanningSessionCostContent,
   updateKanbanSchedulerSessionCostContent,
 } from "../lib/kanbanMetadataWriter";
 import { renderSingleCardDispatcherPrompt } from "../promptTemplates/kanbanDispatcherPrompt";
 import { buildKanbanRunningResumePrompt } from "../promptTemplates/kanbanHandoffPrompts";
-import { makeKanbanMetadata, makeTaskSummary } from "./factories";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return makeKanbanMetadata({

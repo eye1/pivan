@@ -1,6 +1,6 @@
 import { useMemo, type RefObject } from "react";
 import type { OpenTab, ParsedTraceDocument, ParsedTraceEntry } from "../types";
-import { buildNewestFirstTraceEntries, parseTraceEntryHeading } from "../parsers";
+import { buildNewestFirstTraceEntries, parseTraceEntryHeading } from "../parsers/index";
 import { MarkdownContent } from "../sharedComponents";
 
 // TraceEntryCard

@@ -18,7 +18,7 @@ import {
 import {
   selectPiRpcActivityLogForSession,
   selectPiSessionStatusSnapshotForSession,
-} from "../store/selectors/piRpcSelectors";
+} from "../features/session-interaction/state/piRpcSelectors";
 import {
   selectActivePiRpcCockpitSessionIds,
   selectLiveCockpitSessionId,
@@ -41,13 +41,13 @@ import {
 import { gitDiffPathSelected } from "../store/slices/gitSlice";
 import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { GitChangedFile, TaskSummary } from "../types";
-import { findTaskForPath } from "../parsers";
+import { findTaskForPath } from "../parsers/index";
 import { countSessionFileEdits } from "../lib/cockpit";
 import { formatError } from "../lib/format";
 import { deriveKanbanCards } from "../lib/kanbanBoard";
 import { EmptyState } from "../sharedComponents";
 import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
-import { createPiMarkdownFileReferenceResolver } from "../lib/piMarkdown";
+import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
 import { CockpitGeneralWidgets } from "../components/CockpitGeneralWidgets";
 import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
 import { PiSessionHarnessDock } from "./PiSessionPanel";
@@ -69,7 +69,7 @@ import {
   compactHydrationFailed,
   compactHydrationStarted,
   compactHydrationSucceeded,
-} from "../store/slices/piRpcSlice";
+} from "../features/session-interaction/state/piRpcSlice";
 import {
   TaskCockpitChecklistTab,
   TaskCockpitFrictionTab,

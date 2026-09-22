@@ -8,8 +8,8 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { SessionIndicatorSet } from "../components/SessionIndicatorSet";
-import { clampContextPct, type PiSessionElapsed } from "../lib/piSessionStatus";
+import { SessionIndicatorSet } from "../features/session-interaction/ui/SessionIndicatorSet";
+import { clampContextPct, type PiSessionElapsed } from "../shared/piSessionStatus";
 
 const ELAPSED: PiSessionElapsed = { ms: 9_000, label: "9s" };
 

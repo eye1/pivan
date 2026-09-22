@@ -5,7 +5,7 @@ import {
   makeCiMonitorSnapshot,
   makeKanbanTaskScenario,
   makePivanWorkspaceWithTasks,
-} from "./factories";
+} from "./factories/index";
 import { renderHookWithProviders } from "./test-utils";
 import { useCiFailureMonitor } from "../hooks/useCiFailureMonitor";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
