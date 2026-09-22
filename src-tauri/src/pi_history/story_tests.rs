@@ -1,0 +1,154 @@
+//! Connected non-live story; real filesystem and protocol projection throughout.
+use super::*;
+use crate::pi_attachments::{create_temp_image_attachment, delete_temp_image_attachment};
+use crate::test_support::{env_guard, HomeGuard};
+use tempfile::tempdir;
+
+#[test]
+fn persisted_story_preserves_transcript_unknown_settings_and_foreign_files() {
+    let _env = env_guard();
+    let dir = tempdir().unwrap();
+    let _home = HomeGuard::set(dir.path());
+    let agent = dir.path().join(".pi/agent");
+    let sessions = agent.join("sessions/fixture");
+    fs::create_dir_all(&sessions).unwrap();
+    let path = sessions.join("history.jsonl");
+    let transcript = concat!(
+        "{\"type\":\"session\",\"timestamp\":\"2026-09-22T00:00:00Z\"}\n",
+        "malformed partial record\n",
+        "{\"type\":\"message\",\"id\":\"failed\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"error\",\"errorMessage\":\"historical failure\",\"content\":[]}}\n",
+        "{\"type\":\"message\",\"id\":\"recovered\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"recovered λ\"},{\"type\":\"toolCall\",\"id\":\"edit-1\",\"name\":\"edit\",\"arguments\":{\"path\":\"/fixture.md\"}}]}}\n",
+        "{\"type\":\"message\",\"id\":\"result\",\"message\":{\"role\":\"toolResult\",\"toolCallId\":\"edit-1\",\"content\":\"ok\",\"details\":{\"diff\":\"-1 old λ\\n+1 new λ\"}}}\n",
+        "{\"type\":\"session_info\",\"name\":\"retained fixture\"}\n"
+    );
+    fs::write(&path, transcript).unwrap();
+    fs::write(
+        agent.join("settings.json"),
+        r#"{"unknown":{"keep":[1,2]},"retryEnabled":true}"#,
+    )
+    .unwrap();
+    let listed: JsonValue = serde_json::from_str(&list_sessions_json().unwrap()).unwrap();
+    assert_eq!(listed["sessions"][0]["label"], "retained fixture");
+    assert_eq!(
+        find_session_path_by_name(" retained fixture ").unwrap(),
+        Some(path.to_string_lossy().into_owned())
+    );
+    assert_eq!(
+        resolve_session_path(Some(path.to_str().unwrap())).unwrap(),
+        Some(path.to_string_lossy().into_owned())
+    );
+    let history = load_session_activity(&path, 100, None).unwrap();
+    let entries = history["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 4);
+    assert_eq!(entries[0]["type"], "status");
+    assert_eq!(entries[0]["status"], "error: historical failure");
+    assert_eq!(entries[1]["delta"], "recovered λ");
+    assert!(entries
+        .iter()
+        .all(|entry| !matches!(entry["type"].as_str(), Some("done" | "agent-end" | "error"))));
+    let reference: PiRpcActivityHydrateRef =
+        serde_json::from_value(entries[3]["hydrateRef"].clone()).unwrap();
+    let hydrated = hydrate_session_activity_entry(&reference, "tool-result").unwrap();
+    assert_eq!(hydrated["entry"], entries[3]);
+    assert_eq!(
+        hydrated["entry"]["diffPayload"]["source"],
+        "pi-rpc-tool-result-diff"
+    );
+    assert_eq!(hydrated["entry"]["diffPayload"]["before"], "old λ");
+    let bounded = load_session_activity(&path, 1, Some("recovered")).unwrap();
+    assert_eq!(bounded["entries"][0]["type"], "tool-use");
+    assert!(load_session_activity(&path, 0, None).unwrap()["entries"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    let mut stale = reference.clone();
+    stale.line_number = Some(999);
+    stale.message_id = Some("missing".into());
+    assert_eq!(
+        hydrate_session_activity_entry(&stale, "tool-result").unwrap_err(),
+        "Referenced session entry was not found in the session history file"
+    );
+    // Historical identity intentionally accepts either line number OR message id.
+    stale.line_number = reference.line_number;
+    assert_eq!(
+        hydrate_session_activity_entry(&stale, "tool-result").unwrap(),
+        hydrated
+    );
+    stale.tool_use_id = Some("foreign".into());
+    assert!(hydrate_session_activity_entry(&stale, "tool-result")
+        .unwrap_err()
+        .contains("no longer contains"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), transcript);
+    write_settings_key("hideThinking", &serde_json::json!(true)).unwrap();
+    let raw = read_settings_json().unwrap();
+    let settings: JsonValue = serde_json::from_str(&raw).unwrap();
+    assert_eq!(settings["unknown"], serde_json::json!({"keep":[1,2]}));
+    assert_eq!(settings["retryEnabled"], true);
+    assert_eq!(
+        parse_settings_response(&raw)["settings"]["hideThinking"],
+        true
+    );
+    let foreign = dir.path().join("foreign.png");
+    fs::write(&foreign, b"protected").unwrap();
+    let image = create_temp_image_attachment(
+        Some(" fixture ".into()),
+        "image/png".into(),
+        "aGVsbG8=".into(),
+    )
+    .unwrap();
+    assert_eq!(image.name.as_deref(), Some("fixture"));
+    assert_eq!(fs::read(&image.temp_path).unwrap(), b"hello");
+    assert!(delete_temp_image_attachment(foreign.to_str().unwrap()).is_err());
+    assert_eq!(fs::read(&foreign).unwrap(), b"protected");
+    #[cfg(unix)]
+    {
+        let alias = Path::new(&image.temp_path).with_extension("foreign-link");
+        std::os::unix::fs::symlink(&foreign, &alias).unwrap();
+        assert!(delete_temp_image_attachment(alias.to_str().unwrap()).is_err());
+        assert_eq!(fs::read(&foreign).unwrap(), b"protected");
+        fs::remove_file(alias).unwrap();
+    }
+    assert!(delete_temp_image_attachment(&image.temp_path).unwrap());
+    assert!(!delete_temp_image_attachment(&image.temp_path).unwrap());
+    assert!(
+        create_temp_image_attachment(None, "text/plain".into(), "???".into())
+            .unwrap_err()
+            .starts_with("Unsupported")
+    );
+    assert!(
+        create_temp_image_attachment(None, "image/png".into(), "???".into())
+            .unwrap_err()
+            .starts_with("Invalid image attachment data")
+    );
+    assert_eq!(
+        create_temp_image_attachment(None, "image/png".into(), "".into()).unwrap_err(),
+        "Pasted image attachment is empty"
+    );
+}
+
+#[test]
+fn settings_non_object_and_write_failure_keep_existing_semantics() {
+    let _env = env_guard();
+    let dir = tempdir().unwrap();
+    let _home = HomeGuard::set(dir.path());
+    assert!(
+        write_settings_key("retryEnabled", &serde_json::json!(false))
+            .unwrap_err()
+            .starts_with("Failed to write settings.json")
+    );
+    let agent = dir.path().join(".pi/agent");
+    fs::create_dir_all(&agent).unwrap();
+    let path = agent.join("settings.json");
+    fs::write(&path, "[1,2]").unwrap();
+    write_settings_key("retryEnabled", &serde_json::json!(false)).unwrap();
+    assert_eq!(
+        serde_json::from_str::<JsonValue>(&fs::read_to_string(&path).unwrap()).unwrap(),
+        serde_json::json!([1, 2])
+    );
+    fs::write(&path, "malformed").unwrap();
+    write_settings_key("retryEnabled", &serde_json::json!(false)).unwrap();
+    assert_eq!(
+        serde_json::from_str::<JsonValue>(&fs::read_to_string(&path).unwrap()).unwrap(),
+        serde_json::json!({"retryEnabled":false})
+    );
+}
