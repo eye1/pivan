@@ -152,7 +152,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                                      UDEPS_TOOLCHAIN="nightly-custom", RUSTUP_TOOLCHAIN="parent-stable")
                 self.assertIn("inherited compiler overrides remain unchanged", output)
                 commands = self.commands()
-                actual = [c for c in commands if c["args"][:2] == ["udeps", "--manifest-path"]]
+                actual = [c for c in commands if c["args"][:3] == ["udeps", "--workspace", "--manifest-path"]]
                 self.assertTrue(actual)
                 for command in actual:
                     self.assertEqual(command["env"]["RUSTC"], str(self.selected / "rustc"))

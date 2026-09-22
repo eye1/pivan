@@ -1,0 +1,149 @@
+"""Negative fixtures never run unsafe code; metadata resolves local dummy crates."""
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SCRIPT = Path(__file__).resolve().parents[1] / "check-rust-backend-guardrails.py"
+spec = importlib.util.spec_from_file_location("rust_guard", SCRIPT)
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+
+
+class WorkspaceCoverageTests(unittest.TestCase):
+    def test_every_rust_file_has_an_inventory_owner(self):
+        root = SCRIPT.parents[1]
+        inventory = (root / "docs/backend-architecture.md").read_text()
+        for path in (root / "src-tauri/src").rglob("*.rs"):
+            self.assertIn(f"`{path.relative_to(root / 'src-tauri/src')}`", inventory)
+        for path in (root / "src-tauri/crates").rglob("*.rs"):
+            self.assertIn(f"`../crates/{path.relative_to(root / 'src-tauri/crates')}`", inventory)
+        self.assertIn("`../build.rs`", inventory)
+
+    def test_workspace_members_are_explicitly_validated(self):
+        root = SCRIPT.parents[1]
+        for file, commands in {
+            "scripts/local-full-ci.sh": ["clippy --workspace", "build --workspace", "test --workspace", "udeps --workspace"],
+            ".github/workflows/ci.yaml": ["clippy --workspace", "build --workspace", "test --workspace"],
+            ".github/workflows/nightly-macos-validation.yaml": ["llvm-cov --workspace"],
+            "test-all.sh": ["test --workspace"],
+            "package.json": ["fmt --all"],
+        }.items():
+            text = (root / file).read_text()
+            for command in commands:
+                self.assertIn(command, text, file)
+
+
+class CoreBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.core = self.root / "crates"
+        self.root.joinpath("Cargo.toml").write_text(
+            '[workspace]\nmembers = ["crates/*"]\nresolver = "2"\n'
+        )
+        self.package("pivan-domain")
+        self.package("pivan-application", 'pivan-domain = { path = "../pivan-domain" }\n')
+
+    def package(self, name, dependencies=""):
+        root = self.core / name
+        (root / "src").mkdir(parents=True)
+        (root / "src/lib.rs").write_text("pub fn pure() {}\n")
+        (root / "Cargo.toml").write_text(
+            f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n'
+            f'[dependencies]\n{dependencies}'
+        )
+        return root
+
+    def metadata(self):
+        return json.loads(subprocess.check_output(
+            ["cargo", "metadata", "--offline", "--format-version", "1",
+             "--manifest-path", str(self.root / "Cargo.toml")], text=True,
+            stderr=subprocess.PIPE,
+        ))
+
+    def test_pure_workspace_is_accepted(self):
+        self.assertEqual(guard.check_core_sources(self.core), [])
+        self.assertEqual(guard.check_core_dependencies(self.metadata(), self.core), [])
+
+    def test_renamed_and_transitive_dependency_cannot_hide_inward_violation(self):
+        self.package("tauri")
+        self.package("innocent-helper", 'hidden = { package = "tauri", path = "../tauri" }\n')
+        manifest = self.core / "pivan-domain/Cargo.toml"
+        manifest.write_text(manifest.read_text() + 'helper = { package = "innocent-helper", path = "../innocent-helper" }\n')
+        violations = guard.check_core_dependencies(self.metadata(), self.core)
+        self.assertTrue(any("pivan-domain: forbidden resolved dependency tauri" in v for v in violations))
+        self.assertTrue(any("pivan-application: forbidden resolved dependency tauri" in v for v in violations))
+
+    def test_target_dev_and_build_edges_are_checked(self):
+        self.package("tauri")
+        manifest = self.core / "pivan-domain/Cargo.toml"
+        original = manifest.read_text()
+        for section in ("dev-dependencies", "build-dependencies", "target.'cfg(windows)'.dependencies"):
+            with self.subTest(section=section):
+                manifest.write_text(original + f'\n[{section}]\nta = {{ package = "tauri", path = "../tauri" }}\n')
+                self.assertTrue(guard.check_core_dependencies(self.metadata(), self.core))
+
+    def test_core_build_script_is_rejected(self):
+        (self.core / "pivan-domain/build.rs").write_text("fn main() {}\n")
+        self.assertTrue(any("build scripts" in v for v in guard.check_core_dependencies(self.metadata(), self.core)))
+
+    def test_nested_direct_io_alias_ffi_and_macro_bypasses_are_rejected(self):
+        nested = self.core / "pivan-domain/src/git_sync/nested.rs"
+        nested.parent.mkdir()
+        for source in (
+            'fn bad() { std::fs::read("x"); }',
+            'use std::process as process; fn bad() { process::Command::new("git"); }',
+            'use std::{fs as files};',
+            'use std as platform;',
+            'extern crate std as platform;',
+            'fn bad() { std :: env :: var("HOME"); }',
+            'fn bad() { std::time::Instant::now(); }',
+            'fn bad() { std::thread::spawn(|| {}); }',
+            'fn bad() { std::path::Path::new("x").exists(); }',
+            'fn bad() { std::path::absolute("relative"); }',
+            'unsafe extern "C" { fn system(); }',
+            'include!("hidden.rs");',
+            '#[path="hidden.rs"] mod hidden;',
+            'macro_rules! hide { () => {} }',
+            'fn bad() { println!("effect"); }',
+            'const HOME: &str = env!("HOME");',
+            '#[cfg(test)] mod tests { use std::fs; }',
+        ):
+            with self.subTest(source=source):
+                nested.write_text(source)
+                self.assertTrue(guard.check_core_sources(self.core))
+        nested.write_text('use std::path::Path; // std::fs is not used\npub fn pure() { let _ = "std::process"; }')
+        self.assertEqual(guard.check_core_sources(self.core), [])
+
+    def test_symlinked_module_directory_is_rejected(self):
+        hidden = self.root / "outside"
+        hidden.mkdir()
+        (hidden / "mod.rs").write_text("use std::fs;")
+        (self.core / "pivan-domain/src/hidden").symlink_to(hidden, target_is_directory=True)
+        self.assertTrue(guard.check_core_sources(self.core))
+
+    def test_nested_production_checks_and_explicit_test_module_context(self):
+        src = self.root / "src-tauri/src"
+        nested = src / "example_ops"
+        nested.mkdir(parents=True)
+        (src / "example_ops.rs").write_text('#[cfg(test)]\nmod tests;\nmod production;\n')
+        tests = nested / "tests.rs"
+        tests.write_text('fn fixture() { Some(1).unwrap(); }')
+        production = nested / "production.rs"
+        production.write_text('use crate::git_ops;\nfn bad() { Some(1).unwrap(); }')
+        with patch.object(guard, "ROOT", self.root), patch.object(guard, "TAURI_SRC", src):
+            self.assertEqual(guard.nested_test_modules(), {tests})
+            paths = [p for p in src.rglob("*.rs") if p not in guard.nested_test_modules()]
+            self.assertEqual(len(guard.check_forbidden_production_patterns(paths)), 1)
+            self.assertEqual(len(guard.check_ops_boundaries()), 1)
+            (src / "example_ops.rs").write_text('mod tests;\nmod production;\n')
+            self.assertEqual(guard.nested_test_modules(), set())
+
+
+if __name__ == "__main__":
+    unittest.main()
