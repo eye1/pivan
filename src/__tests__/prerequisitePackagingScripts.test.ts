@@ -238,7 +238,7 @@ describe("Pivan prerequisite packaging scripts", () => {
   it("shares the package-owned Python contract between readiness and RPC without discovery", () => {
     const runtime = readFileSync(resolve(repoRoot, "src-tauri/src/harness_runtime.rs"), "utf8");
     const readiness = readFileSync(resolve(repoRoot, "src-tauri/src/prerequisite_ops.rs"), "utf8");
-    const policy = readFileSync(
+    const readinessPolicy = readFileSync(
       resolve(repoRoot, "src-tauri/crates/pivan-domain/src/readiness.rs"),
       "utf8",
     );
@@ -246,9 +246,10 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(runtime).toContain("/Library/Pivan/python/bin/python3");
     expect(runtime).toContain("/Library/Pivan/harness/runtime");
     expect(rpc).toContain("PathBuf::from(INSTALLED_HARNESS_RUNTIME)");
-    expect(policy).toContain("const REQUIRED_PYTHON_VERSION: (u64, u64) = (3, 12)");
-    expect(policy).toContain("Some(REQUIRED_PYTHON_VERSION.0)");
-    expect(policy).toContain("Some(REQUIRED_PYTHON_VERSION.1)");
+    expect(readinessPolicy).toContain("const REQUIRED_PYTHON_VERSION: (u64, u64) = (3, 12)");
+    expect(readinessPolicy).toContain("Some(REQUIRED_PYTHON_VERSION.0)");
+    expect(readinessPolicy).toContain("Some(REQUIRED_PYTHON_VERSION.1)");
+    expect(readiness).toContain("evaluate_managed_python(program, &run)");
     expect(rpc).toContain(
       "use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, INSTALLED_HARNESS_RUNTIME}",
     );

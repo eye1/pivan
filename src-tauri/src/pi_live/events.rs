@@ -1,0 +1,769 @@
+//! Native file observations and Tauri event-name/payload projection.
+use crate::pi_protocol::{error_message_from_value, input_path, sanitize_diagnostic};
+use crate::pi_rpc_diff::{diff_payload_from_pi_tool_diff, file_edit_payload, PiRpcDiffPayload};
+use pivan_domain::pi_live::{
+    final_tool_call_args_and_name, streaming_tool_call_update_id, PiRpcEvent,
+    ToolCallAccumulatorEntry,
+};
+use serde::{Deserialize, Serialize};
+use std::{collections::HashMap, fs, path::PathBuf};
+use tauri::{AppHandle, Emitter, Runtime};
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PiRpcEventPayload {
+    pub(crate) session_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) cockpit_session_id: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) delta: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) input: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) tool_use_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) is_error: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) method: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) options: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) result: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) aborted: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) will_retry: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error_message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) is_context_overflow: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) command: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) data: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) success: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) response_id: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) event_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) partial_result: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) steering_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) follow_up_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) attempt: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) max_attempts: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) delay_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) file_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) diff_payload: Option<PiRpcDiffPayload>,
+}
+
+// ── Event emission helper ──
+
+pub(super) fn emit_status<R: Runtime>(app: &AppHandle<R>, session_id: &str, status: &str) {
+    let _ = app.emit(
+        "pi-rpc:status",
+        PiRpcEventPayload {
+            session_id: session_id.to_string(),
+            status: Some(status.to_string()),
+            ..Default::default()
+        },
+    );
+}
+
+pub(super) fn emit_event<R: Runtime>(app: &AppHandle<R>, event: &str, payload: PiRpcEventPayload) {
+    let _ = app.emit(event, payload);
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct PendingFileEdit {
+    pub(super) tool_call_id: String,
+    pub(super) tool_name: String,
+    pub(super) path: PathBuf,
+    pub(super) before: Option<String>,
+    pub(super) input: serde_json::Value,
+}
+
+pub(super) fn pending_file_edit(
+    tool_call_id: &str,
+    tool_name: &str,
+    input: &serde_json::Value,
+) -> Option<PendingFileEdit> {
+    if tool_name != "edit" && tool_name != "write" {
+        return None;
+    }
+    let path = input_path(input)?;
+    let before = fs::read_to_string(&path).ok();
+    Some(PendingFileEdit {
+        tool_call_id: tool_call_id.to_string(),
+        tool_name: tool_name.to_string(),
+        path,
+        before,
+        input: input.clone(),
+    })
+}
+
+pub(super) fn pending_file_edit_from_args_json(
+    tool_call_id: &str,
+    tool_name: &str,
+    args_json: &str,
+) -> Option<PendingFileEdit> {
+    let input = serde_json::from_str::<serde_json::Value>(args_json).ok()?;
+    pending_file_edit(tool_call_id, tool_name, &input)
+}
+
+pub(super) fn finalized_edit_diff_payload(
+    pending: PendingFileEdit,
+    details: Option<&serde_json::Value>,
+) -> Result<PiRpcDiffPayload, String> {
+    if pending.tool_name == "edit" {
+        let diff = details
+            .and_then(|value| value.get("diff"))
+            .and_then(|value| value.as_str())
+            .ok_or_else(|| "Pi edit result did not include details.diff".to_string())?;
+        return diff_payload_from_pi_tool_diff(
+            &pending.tool_call_id,
+            &pending.tool_name,
+            &pending.path.to_string_lossy(),
+            diff,
+        );
+    }
+    finalize_pending_file_edit(pending)
+}
+
+pub(super) fn finalize_pending_file_edit(
+    pending: PendingFileEdit,
+) -> Result<PiRpcDiffPayload, String> {
+    let current_text = if pending.tool_name == "write" {
+        None
+    } else {
+        fs::read_to_string(&pending.path).ok()
+    };
+    file_edit_payload(
+        &pending.tool_call_id,
+        &pending.tool_name,
+        &pending.path.to_string_lossy(),
+        pending.before.as_deref(),
+        &pending.input,
+        current_text,
+    )
+}
+
+pub(super) type ToolCallAccumulator = HashMap<usize, ToolCallAccumulatorEntry>;
+pub(super) type PendingFileEditMap = HashMap<String, PendingFileEdit>;
+
+pub(super) struct EventLoopEmitter<R: Runtime> {
+    pub(super) app: AppHandle<R>,
+    pub(super) sid: String,
+    pub(super) numeric_id: u32,
+}
+
+impl<R: Runtime> Clone for EventLoopEmitter<R> {
+    fn clone(&self) -> Self {
+        Self {
+            app: self.app.clone(),
+            sid: self.sid.clone(),
+            numeric_id: self.numeric_id,
+        }
+    }
+}
+
+impl<R: Runtime> EventLoopEmitter<R> {
+    pub(super) fn new(app: AppHandle<R>, sid: String, numeric_id: u32) -> Self {
+        Self {
+            app,
+            sid,
+            numeric_id,
+        }
+    }
+
+    pub(super) fn session_payload(&self) -> PiRpcEventPayload {
+        PiRpcEventPayload {
+            session_id: self.sid.clone(),
+            ..Default::default()
+        }
+    }
+
+    pub(super) fn emit_status(&self, status: &str) {
+        emit_status(&self.app, &self.sid, status);
+    }
+
+    pub(super) fn emit(&self, event: &str, payload: PiRpcEventPayload) {
+        emit_event(&self.app, event, payload);
+    }
+
+    pub(super) fn handle_event(
+        &self,
+        event: PiRpcEvent,
+        tool_call_acc: &mut ToolCallAccumulator,
+        pending_file_edits: &mut PendingFileEditMap,
+    ) {
+        match event {
+            PiRpcEvent::TextDelta(delta) => self.emit_text_delta(delta),
+            PiRpcEvent::ThinkingDelta(delta) => self.emit_thinking_delta(delta),
+            PiRpcEvent::ThinkingEnd => self.emit("pi-rpc:thinking-end", self.session_payload()),
+            PiRpcEvent::MessageEnd { message } => self.emit(
+                "pi-rpc:message-end",
+                PiRpcEventPayload {
+                    session_id: self.sid.clone(),
+                    data: message,
+                    ..Default::default()
+                },
+            ),
+            PiRpcEvent::AssistantBoundary {
+                message,
+                will_retry,
+            } => {
+                self.emit(
+                    "pi-rpc:message-end",
+                    PiRpcEventPayload {
+                        session_id: self.sid.clone(),
+                        data: Some(message),
+                        ..Default::default()
+                    },
+                );
+                self.handle_agent_end(will_retry);
+            }
+            PiRpcEvent::ToolUse { id, name, input } => {
+                self.handle_tool_use(id, name, input, pending_file_edits);
+            }
+            PiRpcEvent::ToolResult {
+                tool_use_id,
+                content,
+                is_error,
+                details,
+            } => {
+                self.handle_tool_result(tool_use_id, content, is_error, details, pending_file_edits)
+            }
+            PiRpcEvent::Question {
+                id,
+                method,
+                title,
+                options,
+                message,
+            } => self.emit_question(id, method, title, options, message),
+            PiRpcEvent::AgentStart | PiRpcEvent::TurnStart => self.handle_agent_start(),
+            PiRpcEvent::AgentEnd { will_retry } => self.handle_agent_end(will_retry),
+            PiRpcEvent::AgentSettled => self.handle_done(),
+            PiRpcEvent::TurnEnd => self.handle_progress(
+                "turn_end".to_string(),
+                "Turn ended; awaiting Pi settlement".to_string(),
+                None,
+                None,
+                None,
+                None,
+            ),
+            PiRpcEvent::QueueUpdate {
+                steering_count,
+                follow_up_count,
+            } => self.handle_queue_update(steering_count, follow_up_count),
+            PiRpcEvent::ToolExecutionUpdate {
+                tool_use_id,
+                name,
+                input,
+                partial_result,
+            } => self.handle_tool_execution_update(tool_use_id, name, input, partial_result),
+            PiRpcEvent::Progress {
+                event_type,
+                message,
+                attempt,
+                max_attempts,
+                delay_ms,
+                will_retry,
+            } => self.handle_progress(
+                event_type,
+                message,
+                attempt,
+                max_attempts,
+                delay_ms,
+                will_retry,
+            ),
+            PiRpcEvent::Response {
+                id,
+                command,
+                data,
+                success,
+                error,
+            } => self.emit_response(id, command, data, success, error),
+            PiRpcEvent::CompactionStart { reason } => self.handle_compaction_start(reason),
+            PiRpcEvent::CompactionEnd {
+                reason,
+                result,
+                aborted,
+                will_retry,
+                error_message,
+            } => self.handle_compaction_end(reason, result, aborted, will_retry, error_message),
+            PiRpcEvent::ToolCallStart {
+                content_index,
+                tool_name,
+                tool_call_id,
+            } => {
+                tool_call_acc
+                    .entry(content_index)
+                    .or_insert_with(|| ToolCallAccumulatorEntry {
+                        tool_name,
+                        tool_call_id,
+                        ..Default::default()
+                    });
+            }
+            PiRpcEvent::ToolCallDelta {
+                content_index,
+                delta,
+            } => self.handle_tool_call_delta(content_index, delta, tool_call_acc),
+            PiRpcEvent::ToolCallEnd {
+                content_index,
+                tool_call_id,
+                tool_name,
+                args_json,
+            } => self.handle_tool_call_end(
+                content_index,
+                tool_call_id,
+                tool_name,
+                args_json,
+                tool_call_acc,
+                pending_file_edits,
+            ),
+            PiRpcEvent::Error {
+                message,
+                is_context_overflow,
+            } => self.emit_error(message, is_context_overflow),
+            PiRpcEvent::Skipped(_) => {}
+        }
+    }
+
+    pub(super) fn emit_text_delta(&self, delta: String) {
+        self.emit(
+            "pi-rpc:text",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                delta: Some(delta),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn emit_thinking_delta(&self, delta: String) {
+        self.emit(
+            "pi-rpc:thinking",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                delta: Some(delta),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_tool_use(
+        &self,
+        id: String,
+        name: String,
+        input: serde_json::Value,
+        pending_file_edits: &mut PendingFileEditMap,
+    ) {
+        if let Some(pending) = pending_file_edit(&id, &name, &input) {
+            self.emit(
+                "pi-rpc:file-editing",
+                PiRpcEventPayload {
+                    session_id: self.sid.clone(),
+                    cockpit_session_id: Some(self.numeric_id),
+                    tool_use_id: Some(id.clone()),
+                    name: Some(name.clone()),
+                    file_path: Some(pending.path.to_string_lossy().to_string()),
+                    ..Default::default()
+                },
+            );
+            pending_file_edits.entry(id.clone()).or_insert(pending);
+        }
+
+        self.emit(
+            "pi-rpc:tool-use",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                cockpit_session_id: Some(self.numeric_id),
+                id: Some(id),
+                name: Some(name),
+                input: Some(input),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_tool_result(
+        &self,
+        tool_use_id: String,
+        content: String,
+        is_error: bool,
+        details: Option<serde_json::Value>,
+        pending_file_edits: &mut PendingFileEditMap,
+    ) {
+        let mut diff_payload_for_tool_result = None;
+        if let Some(pending) = pending_file_edits.remove(&tool_use_id) {
+            if !is_error {
+                let file_path = pending.path.to_string_lossy().to_string();
+                if let Ok(diff_payload) = finalized_edit_diff_payload(pending, details.as_ref()) {
+                    diff_payload_for_tool_result = Some(diff_payload.clone());
+                    self.emit(
+                        "pi-rpc:file-edited",
+                        PiRpcEventPayload {
+                            session_id: self.sid.clone(),
+                            cockpit_session_id: Some(self.numeric_id),
+                            tool_use_id: Some(tool_use_id.clone()),
+                            name: Some(diff_payload.tool_name.clone()),
+                            file_path: Some(file_path),
+                            diff_payload: Some(diff_payload),
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+        }
+
+        self.emit(
+            "pi-rpc:tool-result",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                cockpit_session_id: Some(self.numeric_id),
+                tool_use_id: Some(tool_use_id),
+                content: Some(content),
+                is_error: Some(is_error),
+                diff_payload: diff_payload_for_tool_result,
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn emit_question(
+        &self,
+        id: String,
+        method: String,
+        title: Option<String>,
+        options: Option<Vec<String>>,
+        message: Option<String>,
+    ) {
+        self.emit(
+            "pi-rpc:question",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                id: Some(id),
+                method: Some(method),
+                title,
+                options,
+                message,
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_agent_start(&self) {
+        self.emit("pi-rpc:agent-start", self.session_payload());
+    }
+
+    pub(super) fn handle_agent_end(&self, will_retry: bool) {
+        self.emit(
+            "pi-rpc:agent-end",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                will_retry: Some(will_retry),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_done(&self) {
+        self.emit("pi-rpc:done", self.session_payload());
+    }
+
+    pub(super) fn handle_queue_update(&self, steering_count: usize, follow_up_count: usize) {
+        self.emit(
+            "pi-rpc:queue-update",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                steering_count: Some(steering_count),
+                follow_up_count: Some(follow_up_count),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_tool_execution_update(
+        &self,
+        tool_use_id: String,
+        name: String,
+        input: serde_json::Value,
+        partial_result: serde_json::Value,
+    ) {
+        self.emit(
+            "pi-rpc:tool-output-update",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                tool_use_id: Some(tool_use_id),
+                name: Some(name),
+                input: Some(input),
+                partial_result: Some(partial_result),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_progress(
+        &self,
+        event_type: String,
+        message: String,
+        attempt: Option<usize>,
+        max_attempts: Option<usize>,
+        delay_ms: Option<u64>,
+        will_retry: Option<bool>,
+    ) {
+        self.emit(
+            "pi-rpc:progress",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                event_type: Some(event_type),
+                message: Some(message),
+                attempt,
+                max_attempts,
+                delay_ms,
+                will_retry,
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn emit_response(
+        &self,
+        id: Option<serde_json::Value>,
+        command: String,
+        data: serde_json::Value,
+        success: bool,
+        error: Option<serde_json::Value>,
+    ) {
+        if !success {
+            self.emit(
+                "pi-rpc:response",
+                PiRpcEventPayload {
+                    session_id: self.sid.clone(),
+                    command: Some(command),
+                    success: Some(false),
+                    response_id: id,
+                    error: Some(
+                        error_message_from_value(
+                            &serde_json::json!({"error": error, "data": data}),
+                        )
+                        .into(),
+                    ),
+                    ..Default::default()
+                },
+            );
+            return;
+        }
+        match command.as_str() {
+            "get_fork_messages" => self.emit_session_tree_response(data),
+            "get_session_stats" => self.emit_session_stats_response(data),
+            _ => self.emit(
+                "pi-rpc:response",
+                PiRpcEventPayload {
+                    session_id: self.sid.clone(),
+                    command: Some(command),
+                    data: Some(data),
+                    success: Some(success),
+                    response_id: id,
+                    error,
+                    ..Default::default()
+                },
+            ),
+        }
+    }
+
+    pub(super) fn emit_session_tree_response(&self, data: serde_json::Value) {
+        let entries = data
+            .get("messages")
+            .and_then(|messages| messages.as_array())
+            .map(|messages| {
+                messages
+                    .iter()
+                    .map(|message| {
+                        serde_json::json!({
+                            "id": message.get("entryId").and_then(|v| v.as_str()).unwrap_or(""),
+                            "parentId": null,
+                            "type": "message",
+                            "role": message.get("role").and_then(|v| v.as_str()).unwrap_or("unknown"),
+                            "text": message.get("text").and_then(|v| v.as_str()).unwrap_or(""),
+                            "isCurrent": false,
+                            "isLeaf": true,
+                            "childCount": 0,
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
+        self.emit(
+            "pi-rpc:response",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                command: Some("get_session_tree".to_string()),
+                data: Some(serde_json::json!({ "entries": entries })),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn emit_session_stats_response(&self, data: serde_json::Value) {
+        let tokens = data.get("tokens").cloned();
+        let cost = data
+            .get("cost")
+            .and_then(|value| value.as_f64())
+            .unwrap_or(0.0);
+        let context_usage = data.get("contextUsage").cloned();
+        let assistant_msgs = data.get("assistantMessages").cloned();
+
+        self.emit(
+            "pi-rpc:response",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                command: Some("get_session_stats".to_string()),
+                data: Some(serde_json::json!({
+                    "tokens": tokens,
+                    "cost": cost,
+                    "contextUsage": context_usage,
+                    "assistantMessages": assistant_msgs,
+                })),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_tool_call_delta(
+        &self,
+        content_index: usize,
+        delta: String,
+        tool_call_acc: &mut ToolCallAccumulator,
+    ) {
+        let entry = tool_call_acc.entry(content_index).or_default();
+        if !entry.append_delta(&delta) {
+            return;
+        }
+
+        self.emit(
+            "pi-rpc:toolcall-update",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                id: Some(streaming_tool_call_update_id(
+                    &entry.tool_call_id,
+                    content_index,
+                )),
+                name: Some(entry.tool_name.clone()),
+                input: Some(serde_json::Value::String(entry.args_json.clone())),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_tool_call_end(
+        &self,
+        content_index: usize,
+        tool_call_id: String,
+        tool_name: String,
+        args_json: String,
+        tool_call_acc: &mut ToolCallAccumulator,
+        pending_file_edits: &mut PendingFileEditMap,
+    ) {
+        let (final_args, final_tool_name) = final_tool_call_args_and_name(
+            tool_call_acc.remove(&content_index),
+            &tool_name,
+            &args_json,
+        );
+        if !tool_call_id.is_empty() {
+            if let Some(pending) =
+                pending_file_edit_from_args_json(&tool_call_id, &final_tool_name, &final_args)
+            {
+                pending_file_edits
+                    .entry(tool_call_id.clone())
+                    .or_insert(pending);
+            }
+        }
+
+        self.emit(
+            "pi-rpc:toolcall-update",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                id: Some(tool_call_id),
+                name: Some(final_tool_name),
+                input: Some(serde_json::Value::String(final_args)),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_compaction_start(&self, reason: String) {
+        self.emit(
+            "pi-rpc:compaction-start",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                reason: Some(reason),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_compaction_end(
+        &self,
+        reason: String,
+        result: Option<serde_json::Value>,
+        aborted: bool,
+        will_retry: bool,
+        error_message: Option<String>,
+    ) {
+        self.emit(
+            "pi-rpc:compaction-end",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                reason: Some(reason),
+                result,
+                aborted: Some(aborted),
+                will_retry: Some(will_retry),
+                error_message: error_message.map(|message| sanitize_diagnostic(&message)),
+                ..Default::default()
+            },
+        );
+    }
+
+    pub(super) fn handle_error(&self, message: String, is_context_overflow: bool) {
+        self.emit_error(message, is_context_overflow);
+        self.emit_status("error");
+    }
+
+    fn emit_error(&self, message: String, is_context_overflow: bool) {
+        self.emit(
+            "pi-rpc:error",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                message: Some(sanitize_diagnostic(&message)),
+                is_context_overflow: Some(is_context_overflow),
+                ..Default::default()
+            },
+        );
+    }
+}
