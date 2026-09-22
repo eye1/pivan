@@ -9,16 +9,17 @@ export function useEpicTaskTemplates(
   workspaceRoot: string | undefined,
   epicId: string | undefined,
 ) {
-  const [loaded, setLoaded] = useState<{
-    key: string;
-    catalog: EpicTaskTemplateCatalog;
-    error?: string;
-  } | null>(null);
   const key = workspaceRoot && epicId ? JSON.stringify([workspaceRoot, epicId]) : null;
+  const [loaded, setLoaded] = useState<{
+    key: string | null;
+    catalog: EpicTaskTemplateCatalog | null;
+    error?: string;
+  }>({ key, catalog: null });
+  // Reset at the target boundary, including New epic, before any child can submit.
+  if (loaded.key !== key) setLoaded({ key, catalog: null });
   useEffect(() => {
     if (!workspaceRoot || !epicId || !key) return;
     let cancelled = false;
-    setLoaded(null);
     void listEpicTaskTemplates(workspaceRoot, epicId).then(
       (catalog) => {
         if (!cancelled) setLoaded({ key, catalog });
@@ -34,7 +35,7 @@ export function useEpicTaskTemplates(
   const current = key && loaded?.key === key ? loaded : null;
   return {
     catalog: current?.catalog ?? EMPTY_CATALOG,
-    loading: Boolean(key && !current),
+    loading: Boolean(key && !current?.catalog),
     error: current?.error,
   };
 }

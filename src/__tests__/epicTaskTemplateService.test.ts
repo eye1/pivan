@@ -2,7 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { listEpicTaskTemplates } from "../services/epicTaskTemplates";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-beforeEach(() => vi.mocked(invoke).mockReset());
+beforeEach(() => {
+  vi.mocked(invoke).mockReset();
+});
 it("sends epic identity and workspace comparison token, never a file read path", async () => {
   const result = { templates: [], diagnostics: [] };
   vi.mocked(invoke).mockResolvedValue(result);
