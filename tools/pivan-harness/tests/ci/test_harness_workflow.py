@@ -204,6 +204,48 @@ def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
     assert "./build-prod.sh --bundles app" not in install_prod
 
 
+def test_owned_script_tests_stay_enrolled_in_selected_domains():
+    local = LOCAL_FULL_CI.read_text()
+    hosted = WORKFLOW.read_text()
+    rust_fast = local.split("run_rust_fast_checks() {", 1)[1].split("\n}", 1)[0]
+    rust_final = local.split("run_rust_final_checks() {", 1)[1].split("\n}", 1)[0]
+    hosted_rust = hosted.split("  rust-checks:", 1)[1]
+    for command in (
+        "python3 scripts/check-rust-backend-guardrails.py",
+        "python3 -m unittest scripts.tests.test_rust_backend_guardrails",
+    ):
+        assert command in rust_fast
+        assert command in hosted_rust
+    assert "run_rust_fast_checks" in rust_final
+
+    harness_final = local.split("run_harness_final_checks() {", 1)[1].split("\n}", 1)[0]
+    assert "python3 -m pytest tools/pivan-harness/tests -q" in harness_final
+    assert "python3 -m pytest tools/pivan-harness/tests -q" in hosted.split("  harness-tooling:", 1)[1].split("  rust-checks:", 1)[0]
+    # Prove real pytest discovery includes every portable wrapper safety case.
+    collected = subprocess.run(
+        [sys.executable, "-m", "pytest", "tools/pivan-harness/tests/test_task_worktree_wrapper.py", "--collect-only", "-q"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    assert collected.returncode == 0, collected.stdout + collected.stderr
+    for name in (
+        "test_dry_run_absolute_spaced_path_and_default_branch_prefix",
+        "test_allocation_creates_markers_before_worktree_content",
+        "test_explicit_root_overrides_environment", "test_dirty_primary_is_refused_without_allocating",
+        "test_list_leftovers_preserves_everything", "test_delete_only_eligible_leftovers",
+        "test_ambiguous_child_refuses_all_deletion", "test_wrapper_helper_boundary_and_argument_forwarding",
+    ):
+        assert name in collected.stdout
+
+    assert 'include: ["src/__tests__/**/*.test.ts", "src/__tests__/**/*.test.tsx"]' in (ROOT / "vitest.config.ts").read_text()
+    assert (ROOT / "src/__tests__/coverageScript.test.ts").is_file()
+    frontend_final = local.split("run_frontend_final_checks() {", 1)[1].split("\n}", 1)[0]
+    assert "run_isolated_pivan_root_tests npm test" in frontend_final
+    assert "npm test -- --shard=1/2" in hosted and "npm test -- --shard=2/2" in hosted
+    package = json.loads((ROOT / "package.json").read_text())
+    assert package["scripts"]["test"] == "vitest run"
+    assert "scripts/coverage.sh" not in local and "scripts/coverage.sh" not in hosted
+
+
 def test_local_full_ci_root_isolation_helper_drops_sentinel_pivan_roots(tmp_path):
     script = LOCAL_FULL_CI.read_text()
     match = re.search(

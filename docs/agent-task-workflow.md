@@ -60,7 +60,23 @@ npm run ci:local-full                  # final affected-domain profile after syn
 npm run ci:local-full:applicability    # diff origin/main...HEAD plus local changes and print the decision
 ```
 
-Both tiers classify committed branch changes plus staged, unstaged, and untracked files against `origin/main`. Docs, release-note fragments, and committed PR smoke assets are exempt/neutral. Frontend-only, Rust-only, and portable-harness-only changes run only the relevant domain profile; docs plus one heavyweight domain stays narrow. Mixed heavyweight domains and dependency/workflow/build/config/script/asset/unknown changes fail closed to the complete non-coverage profile. Normal local tiers do not run frontend or Rust coverage; nightly macOS validation owns both coverage suites.
+Both tiers classify committed branch changes plus staged, unstaged, and untracked files against `origin/main`. Docs, release-note fragments, and committed PR smoke assets are exempt/neutral. Frontend-only, Rust-only, and portable-harness-only changes run only the relevant domain profile; docs plus one heavyweight domain stays narrow. Mixed heavyweight domains and dependency/workflow/build/config/unowned-script/asset/unknown changes fail closed to the complete non-coverage profile. Normal local tiers do not run frontend or Rust coverage; nightly macOS validation owns both coverage suites.
+
+Four exact script paths share domain ownership in local fast/final and hosted CI:
+
+| Exact path | Domain / relevant test enrollment |
+| --- | --- |
+| `scripts/check-rust-backend-guardrails.py` | Rust; guardrail and its unittest run in fast/final Rust and hosted Rust guardrails |
+| `scripts/tests/test_rust_backend_guardrails.py` | Rust; same guardrail unittest enrollment |
+| `scripts/coverage.sh` | Frontend; isolated `coverageScript.test.ts` subprocess fixtures run in normal Vitest without real coverage |
+| `scripts/task_worktree.sh` | Harness; `test_task_worktree_wrapper.py` runs portable safety/compatibility fixtures in final harness and hosted harness pytest |
+
+These are exact-path exceptions, not script prefixes or filename patterns. Same-domain
+source and neutral docs/release assets stay narrow. Cross-domain local changes still
+select full; hosted recognized changes select the job union (`full_ci=true` still
+means source-impacting, not necessarily all jobs). Unknown/similarly named scripts,
+classifier/runner changes and discovery failures remain conservative. Fast validation
+is still iteration feedback; final harness/frontend suites prove the script fixtures.
 
 Local validation allocates invocation-owned classification scratch with a portable trailing-X template under the caller's existing temporary root. Overlapping or nested invocations do not share decision files or delete each other's scratch; no `TMPDIR` relocation is required. Success, failure, and catchable interruption clean owned scratch without changing child `TMPDIR`. This does not make simultaneous dependency installs or builds in one checkout safe.
 
