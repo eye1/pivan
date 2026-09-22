@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
 import { describe, expect, it, vi } from "vitest";
 import {
   GUIDED_CREATE_TASK_CATEGORIES,
@@ -28,6 +29,60 @@ vi.mock("../services/promptTemplates", () => ({
       "Launch metadata:\n- Started: {{startedIso}}\n- Task template: {{templateSummary}}{{frictionLookbackLine}}\n- Target: {{targetSummary}}\n{{workspaceContext}}\nOperator's rough idea:\n{{idea}}\n{{categoryGuidanceBlock}}{{operatorOverrideProtocolBlock}}\n\n{{executionFirstAnalysisBlock}}\n\n{{readyToCreateContractBlock}}\n\n{{artifactOwnershipBlock}}\n\n{{technicalSpecContractBlock}}\n\n{{deviationContractBlock}}",
   })),
 }));
+
+describe("epic template prompt snapshots", () => {
+  const epicTemplate = makeReleaseTemplate("/workspace", "E0007");
+  const custom: GuidedCreateTaskIntake = {
+    idea: "Clarify release scope",
+    category: epicTemplate.id,
+    epicTemplate,
+    target: { mode: "existing", epicId: "E0007" },
+  };
+  it("renders the exact pilot in both builders while retaining common contracts and no release authority", async () => {
+    for (const prompt of [
+      buildGuidedCreateTaskPrompt({ intake: custom, workspace }),
+      await buildWorkspaceGuidedCreateTaskPrompt({ intake: custom, workspace }),
+    ]) {
+      expect(prompt).toContain(epicTemplate.guidance);
+      expect(prompt).toContain("Task template: Full release of Pivan");
+      expect(prompt).toContain("repos.md");
+      expect(prompt).toContain("docs/release-notes.md");
+      expect(prompt).toContain("not release execution");
+      expect(prompt).toContain("not execution consent");
+      expect(prompt).toContain("Ready-to-create contract");
+      expect(prompt).toContain("technical-spec");
+      expect(prompt).not.toContain("pivan-harness task-start");
+    }
+  });
+  it("does not recursively render guidance placeholders", async () => {
+    const intake = {
+      ...custom,
+      epicTemplate: { ...epicTemplate, guidance: "Literal {{idea}} and {{targetSummary}}" },
+    };
+    expect(buildGuidedCreateTaskPrompt({ intake, workspace })).toContain(
+      intake.epicTemplate.guidance,
+    );
+    expect(await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace })).toContain(
+      intake.epicTemplate.guidance,
+    );
+  });
+  it("rejects absent/foreign snapshots, new-epic targets, empty ideas and mismatched IDs", () => {
+    const invalid: GuidedCreateTaskIntake[] = [
+      { ...custom, epicTemplate: undefined },
+      { ...custom, idea: " " },
+      { ...custom, target: { mode: "new" } },
+      { ...custom, epicTemplate: { ...epicTemplate, workspaceRoot: "/other" } },
+      { ...custom, epicTemplate: { ...epicTemplate, epicId: "E0008" } },
+      { ...custom, epicTemplate: { ...epicTemplate, id: "epic:E0007:other" } },
+      { ...custom, epicTemplate: { ...epicTemplate, guidance: " " } },
+      { ...custom, category: "general" },
+    ];
+    for (const intake of invalid) {
+      expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(false);
+      expect(() => buildGuidedCreateTaskPrompt({ intake, workspace })).toThrow();
+    }
+  });
+});
 
 const guidedCreatePromptSeed = readFileSync(
   "src-tauri/workspace-scaffold/.agents/prompts/guided-create-task.md",
