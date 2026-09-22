@@ -1,0 +1,244 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { resolve, relative, dirname } from "node:path";
+import { ESLint } from "eslint";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const eslint = new ESLint();
+const rule = "frontend-boundaries/imports";
+const domain = "src/features/kanban/domain/probe.ts";
+async function messages(code: string, filePath = domain, ruleId = rule) {
+  const [result] = await eslint.lintText(code, { filePath });
+  expect(result.messages.filter((message) => message.fatal)).toEqual([]);
+  return result.messages.filter((message) => message.ruleId === ruleId);
+}
+
+describe("real-config resolved feature boundaries", () => {
+  it.each([
+    "import type { RootState } from '../../../store/store';",
+    "export type { TaskSummary } from '../../../types';",
+    "export * from '../../../lib/kanbanScheduler';",
+    "import { deriveSingleCardDispatcherEligibility } from '../index';",
+    "import type { RootState } from './nested/../../../../store/store';",
+    "type State = import('../../../store/store').RootState;",
+    "const load = () => import('../../../store/store');",
+    "import state = require('../../../store/store');",
+    "const state = require('../../../store/store');",
+    "import React from 'react';",
+    "export * from 'react-redux';",
+    "import { invoke } from '@tauri-apps/api/core';",
+    "import fixture from '../../../__tests__/factories';",
+    "import extension from '../../../piExtensions/pivanToolBoundaryGuard';",
+    "import value from './missing';",
+  ])("rejects inward bypass: %s", async (code) => {
+    expect(await messages(code)).toHaveLength(1);
+  });
+  it.each([
+    "import { evaluateDispatcherEligibility } from './eligibility';",
+    "export type { KanbanEligibilityInput } from './eligibility.ts';",
+    "export * from './nested/../eligibility';",
+    "import { isTaskCreationFinalized } from '../../../shared/taskCreation';",
+  ])("allows resolved pure collaborators: %s", async (code) => {
+    expect(await messages(code)).toHaveLength(0);
+  });
+  it("rejects computed lazy imports in migrated modules", async () => {
+    expect(await messages("const load = (path: string) => import(path);")).toHaveLength(1);
+  });
+  it("rejects cross-feature private access even through normalized type re-exports", async () => {
+    const result = await messages(
+      "export type { KanbanEligibilityInput } from '../../kanban/domain/./eligibility';",
+      "src/features/editor/ui/probe.ts",
+    );
+    expect(result[0].message).toContain("cross-feature private");
+  });
+  it("requires explicit public dependencies rather than allowing arbitrary feature cycles", async () => {
+    expect(
+      (await messages("export * from '../../kanban';", "src/features/editor/ui/probe.ts"))[0]
+        .message,
+    ).toContain("undeclared public");
+  });
+  it("permits own public entrypoints and app composition, not legacy private shortcuts", async () => {
+    expect(
+      await messages(
+        "import { deriveSingleCardDispatcherEligibility } from '../../features/kanban';",
+        "src/components/kanban/KanbanCardView.tsx",
+      ),
+    ).toEqual([]);
+    expect(
+      await messages(
+        "import { deriveSingleCardDispatcherEligibility } from './features/kanban';",
+        "src/App.tsx",
+      ),
+    ).toEqual([]);
+    expect(
+      await messages(
+        "import { evaluateDispatcherEligibility } from './features/kanban/domain/eligibility';",
+        "src/App.tsx",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import { formatError } from '../../../lib/format';",
+        "src/features/kanban/ui/probe.ts",
+      ),
+    ).toHaveLength(1);
+  });
+  it("retains exact legacy allowances without letting new cross-owner edges in", async () => {
+    expect(
+      await messages(
+        "import { piSessionStatusClass } from '../../lib/piSessionShellModel';",
+        "src/components/kanban/KanbanCardView.tsx",
+      ),
+    ).toEqual([]);
+    expect(
+      await messages("import { relativeTime } from '../utils';", "src/lib/kanbanScheduler.ts"),
+    ).toEqual([]);
+    expect(
+      await messages(
+        "import { workspaceLoaded } from '../store/slices/workspaceSlice';",
+        "src/lib/kanbanScheduler.ts",
+      ),
+    ).toHaveLength(1);
+  });
+  it.each(["window", "document", "localStorage", "fetch", "setTimeout", "globalThis", "Date"])(
+    "rejects ambient effect %s in pure policy",
+    async (name) => {
+      expect(
+        await messages(`const effect = ${name};`, domain, "no-restricted-globals"),
+      ).toHaveLength(1);
+    },
+  );
+  it("retains relocated effect, store, event and transport restrictions with valid controls", async () => {
+    expect(
+      await messages(
+        "import { useEffect } from 'react'; useEffect(() => dispatch(userOpened()), []);",
+        "src/features/kanban/ui/probe.tsx",
+        "no-user-action-in-effect/no-user-dispatch-in-effect",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import type { TreeApi } from 'react-arborist';",
+        "src/features/kanban/state/probe.ts",
+        "no-restricted-imports",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "dispatch(userOpened());",
+        "src/features/kanban/events/probe.ts",
+        "no-harness-ui-dispatch/no-harness-ui-dispatch",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "dispatch(taskUpdated());",
+        "src/features/kanban/events/probe.ts",
+        "no-harness-ui-dispatch/no-harness-ui-dispatch",
+      ),
+    ).toHaveLength(0);
+    expect(
+      await messages(
+        "import { invoke } from '@tauri-apps/api/core'; invoke('cmd');",
+        "src/features/kanban/ui/probe.tsx",
+        "no-raw-tauri-invoke/no-raw-tauri-invoke",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "const view = <div />;",
+        "src/features/kanban/domain/probe.tsx",
+        "no-restricted-syntax",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages("import { useState } from 'react';", "src/features/kanban/ui/probe.tsx"),
+    ).toHaveLength(0);
+  });
+});
+
+type Inventory = {
+  owners: Record<string, { task: string; responsibility: string; files: string[] }>;
+  publicEntrypoints: Record<string, string[]>;
+  publicDependencies: Record<string, string[]>;
+  pureShared: string[];
+  legacyEdges: Record<string, { removeBy: string; targets: string[] }>;
+};
+const inventory: Inventory = JSON.parse(readFileSync("tooling/frontend-ownership.json", "utf8"));
+const files = Object.values(inventory.owners).flatMap((owner) => owner.files);
+const ownership = new Map(
+  Object.entries(inventory.owners).flatMap(([key, owner]) =>
+    owner.files.map((file) => [file, key]),
+  ),
+);
+function productionFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    if (["__tests__", "piExtensions"].includes(entry.name)) return [];
+    const file = `${directory}/${entry.name}`;
+    return entry.isDirectory() ? productionFiles(file) : [file];
+  });
+}
+const config = ts.readConfigFile("tsconfig.app.json", ts.sys.readFile);
+const options = ts.parseJsonConfigFileContent(config.config, ts.sys, process.cwd()).options;
+function resolvedImports(file: string) {
+  const text = readFileSync(file, "utf8");
+  const specifiers = file.endsWith(".css")
+    ? [...text.matchAll(/@import\s+["']([^"']+)["']/g)].map((match) => match[1])
+    : ts.preProcessFile(text, true, true).importedFiles.map((entry) => entry.fileName);
+  return specifiers.flatMap((specifier) => {
+    const resolved = ts.resolveModuleName(specifier, resolve(file), options, ts.sys).resolvedModule;
+    if (resolved && !resolved.isExternalLibraryImport)
+      return [relative(process.cwd(), resolved.resolvedFileName)];
+    return specifier.startsWith(".")
+      ? [relative(process.cwd(), resolve(dirname(file), specifier.replace(/\?(raw|url)$/, "")))]
+      : [];
+  });
+}
+
+it("owns every browser production module, style, asset and ambient type exactly once", () => {
+  expect([...files].sort()).toEqual(productionFiles("src").sort());
+  expect(new Set(files).size).toBe(files.length);
+  for (const owner of Object.values(inventory.owners)) {
+    expect(owner.task).toMatch(/^T\d{4}$/);
+    expect(owner.responsibility.length).toBeGreaterThan(0);
+  }
+});
+it("requires exact live compatibility edges and named removal owners", () => {
+  for (const [from, edge] of Object.entries(inventory.legacyEdges)) {
+    expect(files, from).toContain(from);
+    expect(edge.removeBy).toMatch(/^T\d{4}$/);
+    const actual = resolvedImports(from);
+    for (const target of edge.targets) {
+      expect(files, from).toContain(target);
+      expect(actual, `${from} -> ${target}`).toContain(target);
+    }
+    expect(new Set(edge.targets).size).toBe(edge.targets.length);
+  }
+});
+it("checks CSS ownership edges and public feature graph acyclicity", () => {
+  for (const file of files.filter((file) => file.endsWith(".css"))) {
+    for (const target of resolvedImports(file)) {
+      expect(files).toContain(target);
+      if (
+        ownership.get(file) !== "app" &&
+        ownership.get(file) !== ownership.get(target) &&
+        ownership.get(target) !== "shared"
+      ) {
+        expect(inventory.legacyEdges[file]?.targets, file).toContain(target);
+      }
+    }
+  }
+  function visit(owner: string, ancestors: string[]) {
+    expect(
+      ancestors,
+      `public dependency cycle: ${ancestors.join(" -> ")} -> ${owner}`,
+    ).not.toContain(owner);
+    expect(inventory.owners[owner]).toBeDefined();
+    for (const target of inventory.publicDependencies[owner] ?? [])
+      visit(target, [...ancestors, owner]);
+  }
+  for (const owner of Object.keys(inventory.publicDependencies)) visit(owner, []);
+  for (const entries of Object.values(inventory.publicEntrypoints))
+    for (const file of entries) expect(files).toContain(file);
+  for (const file of inventory.pureShared) expect(files).toContain(file);
+});

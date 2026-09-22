@@ -7,10 +7,10 @@ import {
   buildMissingSessionReconciliationRequest,
   buildSingleCardDispatcherPrompt,
   deriveKanbanSessionTraceability,
-  deriveSingleCardDispatcherEligibility,
   formatSchedulerSessionCost,
   normalizeKanbanStartHitlGates,
 } from "../lib/kanbanScheduler";
+import { deriveSingleCardDispatcherEligibility } from "../features/kanban";
 import {
   updateKanbanPlanningSessionCostContent,
   updateKanbanSchedulerSessionCostContent,

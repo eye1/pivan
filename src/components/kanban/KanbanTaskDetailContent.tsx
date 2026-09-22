@@ -7,10 +7,10 @@ import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../../
 import { deriveKanbanBlockerPresentation } from "../../lib/kanbanBlockerPresentation";
 import {
   deriveKanbanSessionTraceability,
-  deriveSingleCardDispatcherEligibility,
   formatSchedulerRunState,
   formatSchedulerSessionCost,
 } from "../../lib/kanbanScheduler";
+import { deriveSingleCardDispatcherEligibility } from "../../features/kanban";
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
 import { CardSignalBadges } from "./KanbanCardView";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";

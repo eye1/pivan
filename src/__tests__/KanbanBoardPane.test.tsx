@@ -1275,6 +1275,68 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull();
   });
 
+  it("protects the connected eligibility → confirmation → cancel story and rejected cards without state mutation", async () => {
+    // Real board/card policy, confirmation wiring, selectors and Redux reducers.
+    // External model/settings services are replaced above. Confirmed launch is outside
+    // this story: cancellation/rejection must never reach its callback.
+    const eligible = makeTaskSummary({
+      slug: "eligibility-anchor",
+      taskCreationState: "finalized",
+      statusText: "🟡 Not started",
+      kanban: makeKanbanMetadata({ currentLane: "Intake", scheduler: null }),
+    });
+    const creating = makeTaskSummary({
+      id: "T0002",
+      slug: "creating-anchor",
+      path: "/ws/epics/E0001/T0002-creating",
+      taskCreationState: "creating",
+      statusText: "🟡 Not started",
+      kanban: eligible.kanban,
+    });
+    const blocked = makeTaskSummary({
+      id: "T0003",
+      slug: "blocked-anchor",
+      path: "/ws/epics/E0001/T0003-blocked",
+      taskCreationState: "finalized",
+      statusText: "🔴 Blocked",
+      kanban: eligible.kanban,
+    });
+    const workspace = makePivanWorkspaceWithTasks([eligible, creating, blocked]);
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const before = store.getState();
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+      />,
+      { store },
+    );
+    const card = screen.getByText("eligibility-anchor").closest("article")!;
+    expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
+    fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
+    const dialog = screen.getByLabelText("Kanban start task confirmation");
+    expect(within(dialog).getByText(`Start ${eligible.id}`)).toBeDefined();
+    expect(onStartDispatcher).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull(),
+    );
+    // Creating stubs are intentionally filtered by the production board projection.
+    expect(screen.queryByText("creating-anchor")).toBeNull();
+    const rejected = screen.getByText("blocked-anchor").closest("article")!;
+    expect(within(rejected).queryByRole("button", { name: "Start task" })).toBeNull();
+    expect(onStartDispatcher).not.toHaveBeenCalled();
+    expect(onOpenTask).not.toHaveBeenCalled();
+    expect(store.getState()).toEqual(before);
+    expect(store.getState().workspace.summary).toEqual(workspace);
+    expect(store.getState().selection).toEqual(before.selection);
+    expect(store.getState().harness.liveCockpitSessionId).toBe(before.harness.liveCockpitSessionId);
+  });
+
   it("loads optional Start dialog model/thinking choices and submits selected overrides", async () => {
     const dispatchableTask = makeTaskSummary({
       id: "T0292",

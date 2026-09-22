@@ -1,5 +1,5 @@
-import type { KanbanMetadata, TaskSummary } from "../types";
-import { isTaskCreationFinalized, taskCreationNotFinalizedReason } from "./taskCreationState";
+import type { TaskSummary } from "../types";
+import { isActiveDispatcherRun, isOperatorGateRun } from "../features/kanban/domain";
 import { normalizeSingleLine } from "./kanbanSchedulerPolicy";
 import type { KanbanSchedulerRunState } from "./kanbanSchedulerTypes";
 import { buildKanbanInterruptedResumePrompt } from "../promptTemplates/kanbanHandoffPrompts";
@@ -13,83 +13,13 @@ export { normalizeKanbanStartHitlGates } from "./kanbanSchedulerPolicy";
 export { buildSingleCardDispatcherPrompt } from "./kanbanPromptTemplate";
 export { assertKanbanFinalizationState, buildKanbanSchedulerFiles } from "./kanbanMetadataWriter";
 
-export type KanbanSchedulerEligibility = {
-  eligible: boolean;
-  reasons: string[];
-};
-
-const OPERATOR_ONLY_LANES = new Set(["Integrate", "Done"]);
-
-const UNSAFE_STATUS_MARKERS = ["✅ Done", "❌ Cancelled", "🔴 Blocked"];
 const TERMINAL_LIFECYCLE_STATUS_MARKERS = ["✅ Done", "❌ Cancelled"];
-const ACTIVE_DISPATCHER_STATES = new Set<KanbanSchedulerRunState>([
-  "queued",
-  "preflight",
-  "starting",
-  "running",
-  "pausing",
-  "stopping",
-  "handoff-writing",
-]);
-const OPERATOR_GATE_STATES = new Set<KanbanSchedulerRunState>(["blocked", "needs-operator"]);
 const NON_RESUMABLE_TERMINAL_RUN_STATES = new Set<KanbanSchedulerRunState>([
   "succeeded",
   "cancelled",
 ]);
-const CIRCUIT_BREAKER_STATES = new Set<KanbanSchedulerRunState>(["failed", "timeout", "cancelled"]);
-const CIRCUIT_BREAKER_ATTEMPT_LIMIT = 3;
-
 const DEAD_SESSION_SIGNAL =
   "Recorded Pi RPC session is not live in the GUI; resume available by opening a clean AI session and resuming the preserved AI session file.";
-
-function autonomyRank(metadata: KanbanMetadata | null | undefined): number {
-  const raw = metadata?.autonomyLevel ?? "";
-  const match = /A(\d)/i.exec(raw);
-  return match ? Number(match[1]) : 0;
-}
-
-export function deriveSingleCardDispatcherEligibility(
-  task: TaskSummary,
-): KanbanSchedulerEligibility {
-  const reasons: string[] = [];
-  const metadata = task.kanban ?? null;
-  const status = task.statusText ?? "";
-  const lane = metadata?.currentLane ?? "";
-  const scheduler = metadata?.scheduler;
-  const runState = normalizeSingleLine(scheduler?.runState) as KanbanSchedulerRunState;
-  const attempt = scheduler?.attempt ?? 0;
-
-  if (!isTaskCreationFinalized(task)) reasons.push(taskCreationNotFinalizedReason());
-  if (UNSAFE_STATUS_MARKERS.some((marker) => status.includes(marker))) {
-    reasons.push(`Task lifecycle status is not dispatchable: ${status || "unknown"}.`);
-  }
-  if (metadata && metadata.modeType !== "Dispatcher-managed") {
-    reasons.push("Workflow mode must be Dispatcher-managed.");
-  }
-  if (OPERATOR_ONLY_LANES.has(lane)) reasons.push(`${lane} lane remains operator-only.`);
-  if (metadata && autonomyRank(metadata) < 1) reasons.push("Autonomy level must be A1 or higher.");
-  if (
-    metadata?.guardrails.some((guardrail) => {
-      const statusValue = guardrail.status ?? (guardrail.checked ? "passed" : null);
-      return statusValue === "failed" || statusValue === "needs-operator";
-    })
-  ) {
-    reasons.push("A failed or needs-operator guardrail blocks dispatch.");
-  }
-  if (ACTIVE_DISPATCHER_STATES.has(runState)) {
-    reasons.push(`Workflow run ${scheduler?.runId ?? "unknown"} is already active.`);
-  }
-  if (OPERATOR_GATE_STATES.has(runState)) {
-    reasons.push(`Workflow run ${scheduler?.runId ?? "unknown"} needs operator review.`);
-  }
-  if (attempt >= CIRCUIT_BREAKER_ATTEMPT_LIMIT && CIRCUIT_BREAKER_STATES.has(runState)) {
-    reasons.push(
-      `Circuit breaker: ${CIRCUIT_BREAKER_ATTEMPT_LIMIT} failed/no-progress dispatcher attempts require operator review.`,
-    );
-  }
-
-  return { eligible: reasons.length === 0, reasons };
-}
 
 type KanbanPiSessionLink = {
   rpcSessionId: string | null;
@@ -134,7 +64,7 @@ export function deriveKanbanSessionTraceability(
   const runState = normalizeSingleLine(scheduler?.runState) as KanbanSchedulerRunState;
   const piSession = normalizeSingleLine(scheduler?.piSession);
   const link = parseKanbanPiSessionLink(piSession);
-  const activeRecordedRun = ACTIVE_DISPATCHER_STATES.has(runState);
+  const activeRecordedRun = isActiveDispatcherRun(runState);
   const liveLinkedSession = Boolean(
     link.cockpitSessionId !== null && liveCockpitSessionIds.includes(link.cockpitSessionId),
   );
@@ -162,7 +92,7 @@ export function deriveKanbanSessionTraceability(
     !terminalLifecycleStatus &&
     !nonResumableTerminalRun &&
     (activeRecordedRun ||
-      OPERATOR_GATE_STATES.has(runState) ||
+      isOperatorGateRun(runState) ||
       runState === "timeout" || // Historical outcomes remain explicitly resumable, never auto-restarted.
       explicitInterrupted),
   );
@@ -175,7 +105,7 @@ export function deriveKanbanSessionTraceability(
     resumeAvailable,
     localSessionPath,
     reason: resumeAvailable
-      ? activeRecordedRun || OPERATOR_GATE_STATES.has(runState)
+      ? activeRecordedRun || isOperatorGateRun(runState)
         ? DEAD_SESSION_SIGNAL
         : "Recorded run is interrupted; resume available."
       : null,
@@ -200,7 +130,7 @@ export function buildMissingSessionReconciliationRequest({
   const scheduler = task.kanban?.scheduler;
   if (!scheduler?.runId || !scheduler.piSession) return null;
   const runState = normalizeSingleLine(scheduler.runState) as KanbanSchedulerRunState;
-  if (!ACTIVE_DISPATCHER_STATES.has(runState)) return null;
+  if (!isActiveDispatcherRun(runState)) return null;
   const outcome = `Recorded Pi RPC session ${scheduler.piSession} is not live in the GUI; resume available by opening a clean AI session and resuming the preserved AI session file.`;
   return {
     runState: "needs-operator",

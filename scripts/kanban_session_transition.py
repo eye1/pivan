@@ -123,7 +123,16 @@ def normalize_pull_request(raw: Any) -> dict[str, Any]:
     return {key: raw[key] for key in ("number", "url", "state", "ci", "taskLink")}
 
 
-def normalize_repository(raw: Any) -> dict[str, Any]:
+def repository_machine_value(value: Any, field: str) -> Any:
+    # Match frontend writer preflight; never reinterpret a supplied sentinel as
+    # permission to clear historical metadata. JSON null is explicit absence.
+    sentinels = {"", "none", "n/a", "na", "pending", "not applicable", "unknown"}
+    if value is not None and (not isinstance(value, str) or value.strip().lower() in sentinels):
+        raise SystemExit(f"repository {field} must be an identifier or JSON null, not a prose sentinel")
+    return value
+
+
+def normalize_repository(raw: Any, *, new_values: bool = False) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise SystemExit("repository JSON must be an object")
     expected = {"name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"}
@@ -133,6 +142,9 @@ def normalize_repository(raw: Any) -> dict[str, Any]:
         raise SystemExit("repository name must be non-empty")
     if not isinstance(raw["pullRequests"], list):
         raise SystemExit("repository pullRequests must be an array")
+    if new_values:
+        for field in ("baseBranch", "featureBranch", "deployTarget"):
+            repository_machine_value(raw[field], field)
     return {
         "name": raw["name"],
         "baseBranch": raw["baseBranch"],
@@ -356,6 +368,12 @@ def first_implementation_start(metadata, at):
                 raise SystemExit("Legacy implementation start is after this launch")
             candidates.append(entry["at"])
         first = min(candidates, key=implementation_instant)
+        for entry in metadata["transitions"]:
+            if entry.get("toLane") == "Done" or entry.get("fromLane") == "Done":
+                first_at = implementation_instant(first)
+                boundary = implementation_instant(entry.get("at"))
+                if first_at > boundary or (entry.get("fromLane") == "Done" and entry.get("toLane") != "Done" and first_at == boundary):
+                    raise SystemExit("Legacy reopened history does not establish an original implementation start before completion")
     if implementation_instant(first) > launch:
         raise SystemExit("Preserved implementation start is after this launch")
     return first
@@ -388,11 +406,14 @@ def apply_transition(args, kanban_path) -> int:
     for name in args.repos or []:
         ensure_repository(metadata, name)
     for raw in args.repository_json:
-        repository = normalize_repository(json.loads(raw))
+        repository = normalize_repository(json.loads(raw), new_values=True)
         current = ensure_repository(metadata, repository["name"])
         current.update(repository)
 
-    scalar_repo_fields = any((args.base_branch, args.feature_branch, args.deploy_target))
+    for field, value in (("baseBranch", args.base_branch), ("featureBranch", args.feature_branch), ("deployTarget", args.deploy_target)):
+        if value is not None:
+            repository_machine_value(value, field)
+    scalar_repo_fields = any(value is not None for value in (args.base_branch, args.feature_branch, args.deploy_target))
     scalar_pr_fields = any((args.pr_number, args.pr_url, args.pr_state, args.pr_ci, args.pr_task_link))
     target_name = args.repos[0] if args.repos and len(args.repos) == 1 else None
     if (scalar_repo_fields or scalar_pr_fields) and target_name is None and len(metadata["repositories"]) == 1:
