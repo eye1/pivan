@@ -53,9 +53,9 @@ describe("validation command documentation", () => {
       "xargs -0 /bin/bash -n",
       "python3 tools/pivan-harness/cli.py --version",
       "npm run -s format:rust",
-      "cargo clippy --all-targets",
-      "cargo build",
-      "run_udeps_toolchain udeps --manifest-path src-tauri/Cargo.toml --all-targets",
+      "cargo clippy --workspace --all-targets",
+      "cargo build --workspace",
+      "run_udeps_toolchain udeps --workspace --manifest-path src-tauri/Cargo.toml --all-targets",
       "./build-prod.sh --bundles app",
     ];
     for (const command of profileCommands) {
