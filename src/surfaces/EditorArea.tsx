@@ -36,7 +36,7 @@ import type {
 } from "../features/kanban/model/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
-import { TaskCockpitPane } from "./TaskCockpitPane";
+import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { TabEditorPane } from "./TabEditorPane";
 import {
@@ -74,11 +74,11 @@ import {
 } from "../store/selectors/remoteCiMonitorSelectors";
 import { onShowAbout } from "../services/about";
 import { useEditorPiSessionLaunchActions } from "../features/session-launch/hooks/useEditorPiSessionLaunchActions";
-import { useCockpitOptimizationToolbarAction } from "../hooks/useCockpitOptimizationToolbarAction";
+import { useCockpitOptimizationToolbarAction } from "../features/cockpit/hooks/useCockpitOptimizationToolbarAction";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
-import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
+import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../features/cockpit/domain/cockpit";
 import { inferLanguage } from "../parsers/index";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 

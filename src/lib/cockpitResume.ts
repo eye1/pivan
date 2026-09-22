@@ -6,7 +6,11 @@ import type {
   PiRpcDiffPayload,
   SessionActivity,
 } from "../types";
-import { buildPiRpcDiffRecordId, canonicalizeDiffPath, diffPayloadIdentity } from "./diffRecords";
+import {
+  buildPiRpcDiffRecordId,
+  canonicalizeDiffPath,
+  diffPayloadIdentity,
+} from "../shared/diffRecords";
 
 interface ToolUseSnapshot {
   id: string;

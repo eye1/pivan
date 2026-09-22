@@ -7,8 +7,8 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
-import { TaskCockpitGitStateTab } from "../components/cockpit/TaskCockpitGitStateTab";
+import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
+import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
 import type { TaskGitStateView } from "../lib/taskGitState";
 import { renderWithProviders } from "./test-utils";
 import {
@@ -104,7 +104,7 @@ vi.mock("../sharedComponents", () => ({
 }));
 
 // Mock sub-components
-vi.mock("../components/StructuredChecklistPane", () => ({
+vi.mock("../features/cockpit/ui/StructuredChecklistPane", () => ({
   ChecklistStructuredPane: vi.fn(() => <div data-testid="checklist-pane" />),
   ChecklistSummaryInfoBar: vi.fn(() => <div data-testid="checklist-infobar" />),
   ChecklistSummaryBadge: vi.fn(() => null),
@@ -113,20 +113,20 @@ vi.mock("../components/StructuredChecklistPane", () => ({
   TaskStatusCockpitMeta: vi.fn(() => null),
 }));
 
-vi.mock("../components/StructuredTracePane", () => ({
+vi.mock("../features/cockpit/ui/StructuredTracePane", () => ({
   TracePreviewPane: vi.fn(() => <div data-testid="trace-pane" />),
 }));
 
-vi.mock("../components/CockpitSessionFileList", () => ({
+vi.mock("../features/cockpit/ui/CockpitSessionFileList", () => ({
   CockpitSessionFileList: vi.fn(() => <div data-testid="session-file-list" />),
 }));
 
-vi.mock("../components/CockpitDiffPane", () => ({
+vi.mock("../features/cockpit/ui/CockpitDiffPane", () => ({
   CockpitDiffPane: vi.fn(() => <div data-testid="diff-pane" />),
 }));
 
 // Mock hooks
-vi.mock("../hooks/useCockpitAutoSelect", () => ({
+vi.mock("../features/cockpit/hooks/useCockpitAutoSelect", () => ({
   useCockpitAutoSelect: vi.fn(() => null),
 }));
 

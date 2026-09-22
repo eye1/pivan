@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { TaskCockpitDiffTab } from "../components/cockpit/TaskCockpitDiffTab";
+import { TaskCockpitDiffTab } from "../features/cockpit/ui/TaskCockpitDiffTab";
 import type { CockpitSessionFile, EditRecord } from "../types";
 import { makeEditRecord } from "./factories/index";
 
@@ -8,11 +8,11 @@ const { mockCockpitDiffPane } = vi.hoisted(() => ({
   mockCockpitDiffPane: vi.fn(() => <div data-testid="diff-pane" />),
 }));
 
-vi.mock("../components/CockpitDiffPane", () => ({
+vi.mock("../features/cockpit/ui/CockpitDiffPane", () => ({
   CockpitDiffPane: mockCockpitDiffPane,
 }));
 
-vi.mock("../components/CockpitSessionFileList", () => ({
+vi.mock("../features/cockpit/ui/CockpitSessionFileList", () => ({
   CockpitSessionFileList: vi.fn(() => <div data-testid="session-file-list" />),
 }));
 

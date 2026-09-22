@@ -9,8 +9,8 @@ import {
   refreshCockpitContentForTouchedFiles,
 } from "../store/thunks/harnessThunks";
 import { selectVisibleTabs } from "../store/selectors/tabsSelectors";
-import { selectCockpitTaskPath } from "../store/selectors/cockpitSelectors";
-import { diffPayloadIdentity } from "../lib/diffRecords";
+import { selectCockpitTaskPath } from "../features/cockpit/state/cockpitSelectors";
+import { diffPayloadIdentity } from "../shared/diffRecords";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 
@@ -342,6 +342,65 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       epicPath: "/ws/epics/E0001-test-epic",
     });
     expect(state.uiPrefs.cockpitVisible).toBe(false);
+  });
+
+  it("does not recreate a removed originating session after pending task activation", async () => {
+    const store = createHarnessStore();
+    setupLivePiRpcSession(store, 1);
+    let resolveScan!: (workspace: typeof WS) => void;
+    mockScan.mockImplementationOnce(
+      () => new Promise<typeof WS>((resolve) => (resolveScan = resolve)),
+    );
+
+    const activation = store.dispatch(
+      processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH, sessionId: 1 }),
+    );
+    await vi.waitFor(() => expect(mockScan).toHaveBeenCalledOnce());
+    store.dispatch({ type: "harness/piRpcSessionUnregistered", payload: 1 });
+    store.dispatch({ type: "harness/harnessSessionEnded", payload: { sessionId: 1 } });
+    store.dispatch({ type: "sessions/sessionRemoved", payload: 1 });
+    const ui = store.getState().uiPrefs;
+    const selection = store.getState().selection;
+
+    resolveScan(WS);
+    await activation.unwrap();
+
+    expect(store.getState().sessions.byId[1]).toBeUndefined();
+    expect(store.getState().harness.sessionActivity[1]).toBeUndefined();
+    expect(store.getState().uiPrefs).toEqual(ui);
+    expect(store.getState().selection).toEqual(selection);
+    expect(mockReadFile).not.toHaveBeenCalled();
+    expect(mockUpdateShellContext).not.toHaveBeenCalled();
+  });
+
+  it("does not assign a task to a foreign RPC mapping after pending task activation", async () => {
+    const store = createHarnessStore();
+    setupLivePiRpcSession(store, 1);
+    let resolveScan!: (workspace: typeof WS) => void;
+    mockScan.mockImplementationOnce(
+      () => new Promise<typeof WS>((resolve) => (resolveScan = resolve)),
+    );
+
+    const activation = store.dispatch(
+      processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH, sessionId: 1 }),
+    );
+    await vi.waitFor(() => expect(mockScan).toHaveBeenCalledOnce());
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: { cockpitSessionId: 1, rpcSessionId: "foreign-rpc" },
+    });
+    const session = store.getState().sessions.byId[1];
+    const ui = store.getState().uiPrefs;
+    const selection = store.getState().selection;
+
+    resolveScan(WS);
+    await activation.unwrap();
+
+    expect(store.getState().sessions.byId[1]).toEqual(session);
+    expect(store.getState().uiPrefs).toEqual(ui);
+    expect(store.getState().selection).toEqual(selection);
+    expect(mockReadFile).not.toHaveBeenCalled();
+    expect(mockUpdateShellContext).not.toHaveBeenCalled();
   });
 
   it("treats a missing friction artifact as absent while retaining its refresh path", async () => {

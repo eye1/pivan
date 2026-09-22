@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { GitImagePreview } from "../components/GitImagePreview";
-import { TaskCockpitGitDiffPreviewPane } from "../components/cockpit/TaskCockpitGitDiffPreviewPane";
+import { TaskCockpitGitDiffPreviewPane } from "../features/cockpit/ui/TaskCockpitGitDiffPreviewPane";
 import type { GitPreview } from "../types/gitPreview";
 
 const preview: GitPreview = {

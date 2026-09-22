@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { AgentStatus, PiRpcDiffPayload, SessionActivity } from "../../types";
-import { applySessionActivityEvent } from "../../harness/activity";
+import { applySessionActivityEvent } from "../../shared/cockpitActivity";
 
 // Harness slice — owns agent activity state, session statuses, and the
 // active/live Pi cockpit session IDs.

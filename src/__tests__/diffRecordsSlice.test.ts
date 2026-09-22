@@ -4,7 +4,7 @@ import {
   canonicalizeDiffPath,
   diffPayloadIdentity,
   diffRecordFromPiRpcPayload,
-} from "../lib/diffRecords";
+} from "../shared/diffRecords";
 import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 
 const reduce = diffRecordsSlice.reducer;

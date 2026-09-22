@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getSessionFiles } from "../lib/cockpit";
+import { getSessionFiles } from "../features/cockpit/domain/cockpit";
 import { makeCockpitTurn } from "./factories/index";
 
 describe("getSessionFiles cockpit projection", () => {

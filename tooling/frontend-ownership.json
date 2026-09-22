@@ -70,10 +70,8 @@
         "src/features/session-events/events/subscriptions.ts",
         "src/features/session-events/index.ts",
         "src/hooks/usePiRpcEvents.ts",
-        "src/lib/aiActivityMessageIdentity.ts",
         "src/lib/piRpcAssistantMessage.ts",
         "src/lib/piStreamingToolArgs.ts",
-        "src/lib/piToolIdentity.ts",
         "src/services/piRpcEvents.ts",
         "src/store/slices/piRpcStatusSnapshot.ts"
       ]
@@ -108,7 +106,6 @@
         "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
         "src/features/session-launch/ui/NewPiSessionModeDialogParts.tsx",
         "src/features/session-launch/ui/PiSessionShellPresentation.tsx",
-        "src/lib/aiSessionContext.ts",
         "src/lib/guidedTaskCreation.ts",
         "src/lib/newPiSessionModes.ts",
         "src/lib/piRpcShellContext.ts",
@@ -178,47 +175,39 @@
       "task": "T0996",
       "responsibility": "Cockpit artifacts, activity and task association",
       "files": [
-        "src/components/AiTraceControl.tsx",
-        "src/components/CockpitAiTracePane.tsx",
-        "src/components/CockpitDiffPane.tsx",
-        "src/components/CockpitGeneralSessionStatusRow.tsx",
-        "src/components/CockpitGeneralWidgets.tsx",
-        "src/components/CockpitSessionFileList.tsx",
-        "src/components/MessageTraceControl.tsx",
-        "src/components/StructuredChecklistPane.tsx",
-        "src/components/StructuredTracePane.tsx",
-        "src/components/cockpit/TaskCockpitArtifactPanes.tsx",
-        "src/components/cockpit/TaskCockpitDiffTab.tsx",
-        "src/components/cockpit/TaskCockpitGitDiffPreviewPane.tsx",
-        "src/components/cockpit/TaskCockpitGitStateTab.tsx",
-        "src/components/cockpit/TaskCockpitShell.tsx",
-        "src/harness/activity.ts",
-        "src/hooks/useCockpitAiMessageBrowser.ts",
-        "src/hooks/useCockpitAutoSelect.ts",
-        "src/hooks/useCockpitOptimizationToolbarAction.ts",
-        "src/lib/aiActivityBrowser.ts",
-        "src/lib/cockpit.ts",
-        "src/lib/cockpitGeneral.ts",
-        "src/lib/cockpitOptimizationSessionPrompt.ts",
-        "src/lib/cockpitResume.ts",
-        "src/lib/diffRecords.ts",
-        "src/lib/guidedTaskCreationAssociation.ts",
-        "src/lib/piSessionTaskAssociation.ts",
-        "src/lib/piSessionTaskInference.ts",
-        "src/lib/taskCockpitShell.ts",
-        "src/parsers/checklist-parser.ts",
-        "src/parsers/friction-parser.ts",
-        "src/parsers/index.ts",
-        "src/parsers/trace-parser.ts",
-        "src/store/selectors/cockpitSelectors.ts",
-        "src/store/selectors/harnessSelectors.ts",
-        "src/store/selectors/sessionsSelectors.ts",
-        "src/store/slices/diffRecordsSlice.ts",
-        "src/store/slices/harnessSlice.ts",
-        "src/store/slices/sessionsSlice.ts",
-        "src/store/thunks/harnessThunks.ts",
-        "src/styles/50-task-cockpit.css",
-        "src/surfaces/TaskCockpitPane.tsx"
+        "src/features/cockpit/application/artifactReads.ts",
+        "src/features/cockpit/application/taskActivation.ts",
+        "src/features/cockpit/domain/aiActivityBrowser.ts",
+        "src/features/cockpit/domain/aiInspection.ts",
+        "src/features/cockpit/domain/artifactProjection.ts",
+        "src/features/cockpit/domain/checklist-parser.ts",
+        "src/features/cockpit/domain/cockpit.ts",
+        "src/features/cockpit/domain/cockpitGeneral.ts",
+        "src/features/cockpit/domain/diffSelection.ts",
+        "src/features/cockpit/domain/friction-parser.ts",
+        "src/features/cockpit/domain/taskCockpitShell.ts",
+        "src/features/cockpit/domain/trace-parser.ts",
+        "src/features/cockpit/hooks/useCockpitAiMessageBrowser.ts",
+        "src/features/cockpit/hooks/useCockpitAutoSelect.ts",
+        "src/features/cockpit/hooks/useCockpitCommands.ts",
+        "src/features/cockpit/hooks/useCockpitOptimizationToolbarAction.ts",
+        "src/features/cockpit/model/cockpitOptimizationSessionPrompt.ts",
+        "src/features/cockpit/state/cockpitSelectors.ts",
+        "src/features/cockpit/state/sessionsSelectors.ts",
+        "src/features/cockpit/ui/CockpitAiTracePane.tsx",
+        "src/features/cockpit/ui/CockpitDiffPane.tsx",
+        "src/features/cockpit/ui/CockpitGeneralSessionStatusRow.tsx",
+        "src/features/cockpit/ui/CockpitGeneralWidgets.tsx",
+        "src/features/cockpit/ui/CockpitSessionFileList.tsx",
+        "src/features/cockpit/ui/StructuredChecklistPane.tsx",
+        "src/features/cockpit/ui/StructuredTracePane.tsx",
+        "src/features/cockpit/ui/TaskCockpitArtifactPanes.tsx",
+        "src/features/cockpit/ui/TaskCockpitDiffTab.tsx",
+        "src/features/cockpit/ui/TaskCockpitGitDiffPreviewPane.tsx",
+        "src/features/cockpit/ui/TaskCockpitGitStateTab.tsx",
+        "src/features/cockpit/ui/TaskCockpitPane.tsx",
+        "src/features/cockpit/ui/TaskCockpitShell.tsx",
+        "src/styles/50-task-cockpit.css"
       ]
     },
     "workspace": {
@@ -396,10 +385,12 @@
         "src/hooks/useShellLayout.ts",
         "src/lib/promptTemplateCompatibility.ts",
         "src/main.tsx",
+        "src/parsers/index.ts",
         "src/store/hooks.ts",
         "src/store/selectors/selectionSelectors.ts",
         "src/store/slices/selectionSlice.ts",
         "src/store/store.ts",
+        "src/store/thunks/harnessThunks.ts",
         "src/store/thunks/selectionThunks.ts",
         "src/styles/00-base.css",
         "src/styles/10-shell-frame.css",
@@ -425,19 +416,30 @@
       "responsibility": "Multi-consumer leaf UI, formatting, DTO and pure contracts",
       "files": [
         "src/assets/react.svg",
+        "src/components/AiTraceControl.tsx",
         "src/components/CopyableStatusTooltip.tsx",
         "src/components/FilterableSingleSelectField.tsx",
+        "src/components/MessageTraceControl.tsx",
         "src/components/NotificationBanner.tsx",
         "src/components/ToolRouteIndicator.tsx",
         "src/hooks/useModalEscapeClose.ts",
         "src/hooks/usePanelResize.ts",
+        "src/lib/cockpitResume.ts",
         "src/lib/format.ts",
+        "src/lib/guidedTaskCreationAssociation.ts",
         "src/lib/piDiagnostic.ts",
         "src/lib/piSessionName.ts",
+        "src/lib/piSessionTaskAssociation.ts",
+        "src/lib/piSessionTaskInference.ts",
         "src/lib/pivanStorage.ts",
         "src/lib/taskIdentity.ts",
         "src/parsers/path-helpers.ts",
         "src/parsers/status-helpers.ts",
+        "src/shared/aiActivityMessageIdentity.ts",
+        "src/shared/aiSessionContext.ts",
+        "src/shared/cockpitActivity.ts",
+        "src/shared/cockpitFacts.ts",
+        "src/shared/diffRecords.ts",
         "src/shared/kanban.ts",
         "src/shared/pendingToolElapsed.ts",
         "src/shared/pi.ts",
@@ -446,8 +448,14 @@
         "src/shared/piRpcActivityLog.ts",
         "src/shared/piSessionStatus.ts",
         "src/shared/piThinkingLevel.ts",
+        "src/shared/piToolIdentity.ts",
+        "src/shared/taskArtifacts.ts",
         "src/shared/taskCreation.ts",
         "src/sharedComponents.tsx",
+        "src/store/selectors/harnessSelectors.ts",
+        "src/store/slices/diffRecordsSlice.ts",
+        "src/store/slices/harnessSlice.ts",
+        "src/store/slices/sessionsSlice.ts",
         "src/styles/20-shared-controls.css",
         "src/styles/80-pickers.css",
         "src/types.ts",
@@ -510,6 +518,22 @@
       "src/features/session-interaction/ui/PiSessionOverridesFieldset.tsx",
       "src/features/session-interaction/ui/SessionIndicatorSet.tsx",
       "src/features/session-interaction/ui/ThinkingLevelPickerModal.tsx"
+    ],
+    "cockpit": [
+      "src/features/cockpit/application/artifactReads.ts",
+      "src/features/cockpit/application/taskActivation.ts",
+      "src/features/cockpit/domain/checklist-parser.ts",
+      "src/features/cockpit/domain/cockpit.ts",
+      "src/features/cockpit/domain/friction-parser.ts",
+      "src/features/cockpit/domain/taskCockpitShell.ts",
+      "src/features/cockpit/domain/trace-parser.ts",
+      "src/features/cockpit/hooks/useCockpitOptimizationToolbarAction.ts",
+      "src/features/cockpit/state/cockpitSelectors.ts",
+      "src/features/cockpit/state/sessionsSelectors.ts",
+      "src/features/cockpit/ui/CockpitDiffPane.tsx",
+      "src/features/cockpit/ui/StructuredChecklistPane.tsx",
+      "src/features/cockpit/ui/StructuredTracePane.tsx",
+      "src/features/cockpit/ui/TaskCockpitPane.tsx"
     ]
   },
   "publicDependencies": {
@@ -517,11 +541,11 @@
     "preferences": ["session-interaction", "session-launch"],
     "kanban": ["session-interaction", "session-launch"],
     "session-interaction": [],
-    "editor": ["kanban", "session-launch"],
+    "editor": ["kanban", "session-launch", "cockpit"],
     "session-launch": ["session-interaction"],
     "onboarding": ["session-interaction"],
     "session-events": ["kanban", "session-interaction"],
-    "workspace": ["kanban"]
+    "workspace": ["kanban", "cockpit"]
   },
   "pureShared": [
     "src/shared/taskCreation.ts",
@@ -537,7 +561,14 @@
     "src/shared/piRpcActivityLog.ts",
     "src/shared/piSessionStatus.ts",
     "src/shared/pendingToolElapsed.ts",
-    "src/shared/kanban.ts"
+    "src/shared/kanban.ts",
+    "src/shared/aiActivityMessageIdentity.ts",
+    "src/shared/aiSessionContext.ts",
+    "src/shared/cockpitActivity.ts",
+    "src/shared/diffRecords.ts",
+    "src/shared/piToolIdentity.ts",
+    "src/shared/cockpitFacts.ts",
+    "src/shared/taskArtifacts.ts"
   ],
   "legacyEdges": {
     "src/components/AboutDialog.tsx": {
@@ -560,14 +591,6 @@
         "src/store/hooks.ts",
         "src/store/thunks/toolBoundaryGuardThunks.ts"
       ]
-    },
-    "src/components/CockpitDiffPane.tsx": {
-      "removeBy": "T0996",
-      "targets": ["src/components/ReadOnlyDiffViewer.tsx", "src/hooks/useEditWindow.ts"]
-    },
-    "src/components/CockpitGeneralWidgets.tsx": {
-      "removeBy": "T0996",
-      "targets": ["src/lib/aiSessionContext.ts"]
     },
     "src/components/CreateEntryModal.tsx": {
       "removeBy": "T0997",
@@ -603,19 +626,11 @@
     },
     "src/components/MarkdownPreviewPane.tsx": {
       "removeBy": "T0998",
-      "targets": [
-        "src/components/StructuredChecklistPane.tsx",
-        "src/components/StructuredTracePane.tsx",
-        "src/parsers/index.ts"
-      ]
+      "targets": ["src/parsers/index.ts"]
     },
     "src/components/MemoryIndicator.tsx": {
       "removeBy": "T1002",
       "targets": ["src/services/workspace.ts"]
-    },
-    "src/components/MessageTraceControl.tsx": {
-      "removeBy": "T0996",
-      "targets": ["src/lib/aiActivityMessageIdentity.ts"]
     },
     "src/components/NetworkAvailabilityIndicator.tsx": {
       "removeBy": "T1001",
@@ -641,29 +656,141 @@
       "removeBy": "T0997",
       "targets": ["src/parsers/index.ts", "src/store/hooks.ts", "src/store/thunks/tabsThunks.ts"]
     },
-    "src/components/ToolRouteIndicator.tsx": {
-      "removeBy": "T1003",
-      "targets": ["src/components/AiTraceControl.tsx"]
-    },
     "src/components/WorkspaceSetupPanels.tsx": {
       "removeBy": "T1000",
       "targets": ["src/services/workspace.ts"]
     },
-    "src/components/cockpit/TaskCockpitGitDiffPreviewPane.tsx": {
-      "removeBy": "T0996",
+    "src/features/cockpit/hooks/useCockpitAiMessageBrowser.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/store/hooks.ts", "src/store/slices/uiPrefsSlice.ts"]
+    },
+    "src/features/cockpit/hooks/useCockpitAutoSelect.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/store/hooks.ts", "src/store/slices/sessionsSlice.ts", "src/types.ts"]
+    },
+    "src/features/cockpit/hooks/useCockpitCommands.ts": {
+      "removeBy": "T1003",
+      "targets": [
+        "src/lib/format.ts",
+        "src/lib/markdownLinks.ts",
+        "src/services/piRpc.ts",
+        "src/store/hooks.ts",
+        "src/store/selectors/harnessSelectors.ts",
+        "src/store/slices/gitSlice.ts",
+        "src/store/slices/sessionsSlice.ts",
+        "src/store/slices/uiPrefsSlice.ts",
+        "src/store/thunks/gitThunks.ts",
+        "src/store/thunks/tabsThunks.ts",
+        "src/types.ts"
+      ]
+    },
+    "src/features/cockpit/hooks/useCockpitOptimizationToolbarAction.ts": {
+      "removeBy": "T1003",
+      "targets": [
+        "src/lib/piRpcShellContext.ts",
+        "src/parsers/index.ts",
+        "src/store/hooks.ts",
+        "src/store/selectors/harnessSelectors.ts",
+        "src/store/slices/uiPrefsSlice.ts",
+        "src/store/store.ts"
+      ]
+    },
+    "src/features/cockpit/model/cockpitOptimizationSessionPrompt.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/utils.ts"]
+    },
+    "src/features/cockpit/state/cockpitSelectors.ts": {
+      "removeBy": "T1003",
+      "targets": [
+        "src/lib/piSessionTaskAssociation.ts",
+        "src/store/selectors/harnessSelectors.ts",
+        "src/store/store.ts"
+      ]
+    },
+    "src/features/cockpit/state/sessionsSelectors.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/store/store.ts", "src/types.ts"]
+    },
+    "src/features/cockpit/ui/CockpitDiffPane.tsx": {
+      "removeBy": "T1003",
+      "targets": [
+        "src/components/ReadOnlyDiffViewer.tsx",
+        "src/hooks/useEditWindow.ts",
+        "src/parsers/index.ts",
+        "src/sharedComponents.tsx",
+        "src/types.ts",
+        "src/utils.ts"
+      ]
+    },
+    "src/features/cockpit/ui/CockpitGeneralWidgets.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/utils.ts"]
+    },
+    "src/features/cockpit/ui/CockpitSessionFileList.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/sharedComponents.tsx", "src/types.ts", "src/utils.ts"]
+    },
+    "src/features/cockpit/ui/StructuredChecklistPane.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/sharedComponents.tsx", "src/types.ts"]
+    },
+    "src/features/cockpit/ui/StructuredTracePane.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/sharedComponents.tsx", "src/types.ts"]
+    },
+    "src/features/cockpit/ui/TaskCockpitArtifactPanes.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/sharedComponents.tsx", "src/types.ts"]
+    },
+    "src/features/cockpit/ui/TaskCockpitDiffTab.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/types.ts"]
+    },
+    "src/features/cockpit/ui/TaskCockpitGitDiffPreviewPane.tsx": {
+      "removeBy": "T1003",
       "targets": [
         "src/components/GitImagePreview.tsx",
         "src/components/ReadOnlyDiffViewer.tsx",
+        "src/parsers/index.ts",
+        "src/sharedComponents.tsx",
+        "src/types.ts",
         "src/types/gitPreview.ts"
       ]
     },
-    "src/components/cockpit/TaskCockpitGitStateTab.tsx": {
-      "removeBy": "T0996",
+    "src/features/cockpit/ui/TaskCockpitGitStateTab.tsx": {
+      "removeBy": "T1003",
       "targets": [
         "src/components/DiffRepoGroup.tsx",
         "src/lib/taskGitState.ts",
+        "src/sharedComponents.tsx",
+        "src/types.ts",
         "src/types/gitPreview.ts"
       ]
+    },
+    "src/features/cockpit/ui/TaskCockpitPane.tsx": {
+      "removeBy": "T1003",
+      "targets": [
+        "src/lib/taskGitState.ts",
+        "src/parsers/index.ts",
+        "src/sharedComponents.tsx",
+        "src/store/hooks.ts",
+        "src/store/selectors/ciMonitorSelectors.ts",
+        "src/store/selectors/gitSelectors.ts",
+        "src/store/selectors/harnessSelectors.ts",
+        "src/store/selectors/tabsSelectors.ts",
+        "src/store/slices/sessionsSlice.ts",
+        "src/store/slices/tabsSlice.ts",
+        "src/store/slices/uiPrefsSlice.ts",
+        "src/store/store.ts",
+        "src/store/thunks/tabsThunks.ts",
+        "src/store/thunks/workspaceThunks.ts",
+        "src/surfaces/PiSessionPanel.tsx",
+        "src/types.ts"
+      ]
+    },
+    "src/features/cockpit/ui/TaskCockpitShell.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/types.ts"]
     },
     "src/features/kanban/adapters/runCodecs.ts": {
       "removeBy": "T1003",
@@ -774,6 +901,10 @@
         "src/types.ts"
       ]
     },
+    "src/features/kanban/ui/kanbanBoardUi.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/lib/pivanStorage.ts", "src/types.ts"]
+    },
     "src/features/kanban/ui/KanbanCardView.tsx": {
       "removeBy": "T1003",
       "targets": ["src/store/hooks.ts", "src/store/store.ts", "src/types.ts"]
@@ -799,10 +930,6 @@
       "removeBy": "T1003",
       "targets": ["src/hooks/useModalEscapeClose.ts", "src/types.ts"]
     },
-    "src/features/kanban/ui/kanbanBoardUi.ts": {
-      "removeBy": "T1003",
-      "targets": ["src/lib/pivanStorage.ts", "src/types.ts"]
-    },
     "src/features/session-events/events/contextAdapter.ts": {
       "removeBy": "T1003",
       "targets": ["src/store/store.ts"]
@@ -810,7 +937,6 @@
     "src/features/session-events/events/effectsAdapter.ts": {
       "removeBy": "T1003",
       "targets": [
-        "src/lib/diffRecords.ts",
         "src/lib/nativeGitSync.ts",
         "src/lib/networkAvailability.ts",
         "src/services/git.ts",
@@ -850,7 +976,7 @@
     },
     "src/features/session-interaction/state/piRpcSelectors.ts": {
       "removeBy": "T1003",
-      "targets": ["src/lib/diffRecords.ts", "src/store/store.ts"]
+      "targets": ["src/store/store.ts"]
     },
     "src/features/session-interaction/state/piRpcSlice.ts": {
       "removeBy": "T1003",
@@ -862,25 +988,16 @@
     },
     "src/features/session-interaction/ui/ActivityFeed.tsx": {
       "removeBy": "T1003",
-      "targets": [
-        "src/components/MessageTraceControl.tsx",
-        "src/components/ToolRouteIndicator.tsx",
-        "src/lib/aiActivityMessageIdentity.ts"
-      ]
+      "targets": ["src/components/MessageTraceControl.tsx", "src/components/ToolRouteIndicator.tsx"]
     },
     "src/features/session-interaction/ui/PiActivityEntry.tsx": {
       "removeBy": "T1003",
-      "targets": [
-        "src/components/MessageTraceControl.tsx",
-        "src/components/ToolRouteIndicator.tsx",
-        "src/lib/aiActivityMessageIdentity.ts"
-      ]
+      "targets": ["src/components/MessageTraceControl.tsx", "src/components/ToolRouteIndicator.tsx"]
     },
     "src/features/session-interaction/ui/PiHarnessPanel.tsx": {
       "removeBy": "T1003",
       "targets": [
         "src/hooks/usePiRpcEvents.ts",
-        "src/lib/aiActivityMessageIdentity.ts",
         "src/lib/format.ts",
         "src/lib/markdownLinks.ts",
         "src/services/piRpc.ts",
@@ -1021,28 +1138,6 @@
       "removeBy": "T1001",
       "targets": ["src/store/hooks.ts", "src/store/store.ts"]
     },
-    "src/hooks/useCockpitAiMessageBrowser.ts": {
-      "removeBy": "T0996",
-      "targets": [
-        "src/lib/aiSessionContext.ts",
-        "src/store/hooks.ts",
-        "src/store/slices/uiPrefsSlice.ts"
-      ]
-    },
-    "src/hooks/useCockpitAutoSelect.ts": {
-      "removeBy": "T0996",
-      "targets": ["src/store/hooks.ts"]
-    },
-    "src/hooks/useCockpitOptimizationToolbarAction.ts": {
-      "removeBy": "T0996",
-      "targets": [
-        "src/lib/aiSessionContext.ts",
-        "src/lib/piRpcShellContext.ts",
-        "src/store/hooks.ts",
-        "src/store/slices/uiPrefsSlice.ts",
-        "src/store/store.ts"
-      ]
-    },
     "src/hooks/useDevBridge.ts": {
       "removeBy": "T1002",
       "targets": [
@@ -1062,10 +1157,6 @@
         "src/store/selectors/tabsSelectors.ts",
         "src/store/store.ts"
       ]
-    },
-    "src/hooks/useEditWindow.ts": {
-      "removeBy": "T0998",
-      "targets": ["src/lib/cockpit.ts"]
     },
     "src/hooks/useFileContextMenu.ts": {
       "removeBy": "T0997",
@@ -1127,22 +1218,6 @@
       "removeBy": "T1000",
       "targets": ["src/services/workspace.ts"]
     },
-    "src/lib/aiActivityBrowser.ts": {
-      "removeBy": "T0996",
-      "targets": ["src/lib/aiActivityMessageIdentity.ts", "src/lib/piToolIdentity.ts"]
-    },
-    "src/lib/aiSessionContext.ts": {
-      "removeBy": "T0992",
-      "targets": ["src/lib/piToolIdentity.ts"]
-    },
-    "src/lib/cockpitGeneral.ts": {
-      "removeBy": "T0996",
-      "targets": ["src/lib/aiSessionContext.ts", "src/lib/piToolIdentity.ts"]
-    },
-    "src/lib/cockpitOptimizationSessionPrompt.ts": {
-      "removeBy": "T0996",
-      "targets": ["src/lib/aiSessionContext.ts"]
-    },
     "src/lib/markdownLinks.ts": {
       "removeBy": "T0998",
       "targets": ["src/parsers/index.ts"]
@@ -1166,10 +1241,6 @@
     "src/lib/webContentMemoryPressure.ts": {
       "removeBy": "T1002",
       "targets": ["src/services/workspace.ts"]
-    },
-    "src/parsers/index.ts": {
-      "removeBy": "T0996",
-      "targets": ["src/parsers/project-tree.ts"]
     },
     "src/promptTemplates/localHarnessCheckRepairPrompt.ts": {
       "removeBy": "T1001",
@@ -1201,7 +1272,6 @@
         "src/lib/gitSync.ts",
         "src/lib/nativeGitSync.ts",
         "src/lib/performanceTrace.ts",
-        "src/lib/piSessionTaskAssociation.ts",
         "src/lib/uiResponsivenessProfiler.ts",
         "src/services/ciMonitor.ts",
         "src/store/harnessGitCleanupScheduler.ts",
@@ -1238,16 +1308,12 @@
       "removeBy": "T1001",
       "targets": ["src/store/store.ts"]
     },
-    "src/store/selectors/cockpitSelectors.ts": {
-      "removeBy": "T0996",
-      "targets": ["src/store/store.ts"]
-    },
     "src/store/selectors/gitSelectors.ts": {
       "removeBy": "T0999",
       "targets": ["src/store/store.ts"]
     },
     "src/store/selectors/harnessSelectors.ts": {
-      "removeBy": "T0996",
+      "removeBy": "T1003",
       "targets": ["src/store/store.ts"]
     },
     "src/store/selectors/networkAvailabilitySelectors.ts": {
@@ -1262,10 +1328,6 @@
       "removeBy": "T1001",
       "targets": ["src/store/store.ts"]
     },
-    "src/store/selectors/sessionsSelectors.ts": {
-      "removeBy": "T0996",
-      "targets": ["src/store/store.ts"]
-    },
     "src/store/selectors/tabsSelectors.ts": {
       "removeBy": "T0998",
       "targets": ["src/store/selectors/uiPrefsSelectors.ts", "src/store/store.ts"]
@@ -1275,7 +1337,7 @@
       "targets": ["src/store/store.ts"]
     },
     "src/store/slices/diffRecordsSlice.ts": {
-      "removeBy": "T0996",
+      "removeBy": "T1003",
       "targets": ["src/store/middleware/actionLog.ts"]
     },
     "src/store/slices/gitSlice.ts": {
@@ -1283,16 +1345,12 @@
       "targets": ["src/store/slices/workspaceSlice.ts"]
     },
     "src/store/slices/harnessSlice.ts": {
-      "removeBy": "T0996",
+      "removeBy": "T1003",
       "targets": ["src/store/middleware/actionLog.ts"]
     },
     "src/store/slices/sessionsSlice.ts": {
-      "removeBy": "T0996",
+      "removeBy": "T1003",
       "targets": ["src/store/middleware/actionLog.ts"]
-    },
-    "src/store/slices/tabsSlice.ts": {
-      "removeBy": "T0998",
-      "targets": ["src/lib/cockpit.ts"]
     },
     "src/store/staleDevProcessCleanupScheduler.ts": {
       "removeBy": "T1003",
@@ -1329,23 +1387,9 @@
       "removeBy": "T0992",
       "targets": [
         "src/services/taskReady.ts",
-        "src/store/slices/harnessSlice.ts",
         "src/store/slices/tabsSlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/store.ts"
-      ]
-    },
-    "src/store/thunks/harnessThunks.ts": {
-      "removeBy": "T0996",
-      "targets": [
-        "src/lib/piRpcShellContext.ts",
-        "src/services/piRpc.ts",
-        "src/services/taskCreated.ts",
-        "src/services/workspace.ts",
-        "src/store/slices/tabsSlice.ts",
-        "src/store/slices/uiPrefsSlice.ts",
-        "src/store/store.ts",
-        "src/store/thunks/workspaceThunks.ts"
       ]
     },
     "src/store/thunks/networkAvailabilityThunks.ts": {
@@ -1354,15 +1398,7 @@
     },
     "src/store/thunks/piResumeSessionThunks.ts": {
       "removeBy": "T0992",
-      "targets": [
-        "src/lib/cockpitResume.ts",
-        "src/lib/piSessionTaskInference.ts",
-        "src/store/slices/diffRecordsSlice.ts",
-        "src/store/slices/harnessSlice.ts",
-        "src/store/slices/sessionsSlice.ts",
-        "src/store/store.ts",
-        "src/store/thunks/harnessThunks.ts"
-      ]
+      "targets": ["src/store/store.ts", "src/store/thunks/harnessThunks.ts"]
     },
     "src/store/thunks/sourceBrowserThunks.ts": {
       "removeBy": "T0997",
@@ -1406,22 +1442,18 @@
         "src/components/ReadOnlyDiffViewer.tsx",
         "src/components/RemoteCiIndicator.tsx",
         "src/components/WorkspaceCiIndicator.tsx",
-        "src/hooks/useCockpitOptimizationToolbarAction.ts",
         "src/hooks/useNetworkAvailabilityRecovery.ts",
-        "src/lib/cockpit.ts",
         "src/parsers/index.ts",
         "src/services/about.ts",
         "src/store/harnessGitCleanupScheduler.ts",
         "src/store/hooks.ts",
         "src/store/selectors/ciMonitorSelectors.ts",
         "src/store/selectors/gitSelectors.ts",
-        "src/store/selectors/harnessSelectors.ts",
         "src/store/selectors/remoteCiMonitorSelectors.ts",
         "src/store/selectors/selectionSelectors.ts",
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/store.ts",
-        "src/store/thunks/selectionThunks.ts",
-        "src/surfaces/TaskCockpitPane.tsx"
+        "src/store/thunks/selectionThunks.ts"
       ]
     },
     "src/surfaces/PiSessionPanel.tsx": {
@@ -1430,9 +1462,6 @@
         "src/services/devBridgeEvents.ts",
         "src/store/hooks.ts",
         "src/store/selectors/uiPrefsSelectors.ts",
-        "src/store/slices/diffRecordsSlice.ts",
-        "src/store/slices/harnessSlice.ts",
-        "src/store/slices/sessionsSlice.ts",
         "src/store/slices/tabsSlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/store.ts"
@@ -1441,27 +1470,6 @@
     "src/surfaces/TabEditorPane.tsx": {
       "removeBy": "T0998",
       "targets": ["src/store/hooks.ts", "src/store/slices/uiPrefsSlice.ts"]
-    },
-    "src/surfaces/TaskCockpitPane.tsx": {
-      "removeBy": "T0996",
-      "targets": [
-        "src/lib/aiSessionContext.ts",
-        "src/lib/markdownLinks.ts",
-        "src/lib/taskGitState.ts",
-        "src/services/piRpc.ts",
-        "src/store/hooks.ts",
-        "src/store/selectors/ciMonitorSelectors.ts",
-        "src/store/selectors/gitSelectors.ts",
-        "src/store/selectors/tabsSelectors.ts",
-        "src/store/slices/gitSlice.ts",
-        "src/store/slices/tabsSlice.ts",
-        "src/store/slices/uiPrefsSlice.ts",
-        "src/store/store.ts",
-        "src/store/thunks/gitThunks.ts",
-        "src/store/thunks/tabsThunks.ts",
-        "src/store/thunks/workspaceThunks.ts",
-        "src/surfaces/PiSessionPanel.tsx"
-      ]
     },
     "src/types.ts": {
       "removeBy": "T1003",

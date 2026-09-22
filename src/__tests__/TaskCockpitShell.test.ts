@@ -3,7 +3,7 @@ import {
   makeTaskArtifactTab,
   resolveActiveCockpitTab,
   visibleCockpitTabs,
-} from "../lib/taskCockpitShell";
+} from "../features/cockpit/domain/taskCockpitShell";
 
 describe("Task Cockpit shell helpers", () => {
   it("keeps Tech Spec hidden and falls back to Session when unreadable", () => {

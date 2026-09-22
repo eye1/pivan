@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveAiSessionContext } from "../lib/aiSessionContext";
+import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 describe("deriveAiSessionContext", () => {

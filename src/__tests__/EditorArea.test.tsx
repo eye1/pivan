@@ -145,7 +145,7 @@ vi.mock("../components/ReadOnlyDiffViewer", async (importOriginal) => {
   };
 });
 
-vi.mock("../surfaces/TaskCockpitPane", () => ({
+vi.mock("../features/cockpit/ui/TaskCockpitPane", () => ({
   TaskCockpitPane: () => <div data-testid="mock-cockpit-pane">Cockpit</div>,
 }));
 
@@ -313,7 +313,7 @@ vi.mock("../utils", () => ({
   workspaceRelativePath: vi.fn((path: string) => path),
 }));
 
-vi.mock("../lib/cockpit", () => ({
+vi.mock("../features/cockpit/domain/cockpit", () => ({
   DIFF_EDIT_WINDOW_SIZE: 5,
   computeEditWindow: (edits: unknown[], windowStart: number) => {
     const visibleEdits = edits.slice(windowStart, windowStart + 5);

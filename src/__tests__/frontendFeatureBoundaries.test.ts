@@ -14,6 +14,76 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 }
 
 describe("real-config resolved feature boundaries", () => {
+  it.each(["domain", "application"])(
+    "enforces Cockpit %s imports and effect-free valid controls",
+    async (layer) => {
+      const file = `src/features/cockpit/${layer}/probe.ts`;
+      for (const code of [
+        "import type { RootState } from '../../../store/store';",
+        "export * from '../state/cockpitSelectors';",
+        "export type { SessionState } from '../../../store/slices/sessionsSlice';",
+        "export * from '../ui/StructuredChecklistPane';",
+        "import { readWorkspaceFile } from '../../../services/workspace';",
+        "import type { ReactNode } from 'react';",
+        "export * from '../../session-interaction/state/piRpcSlice';",
+      ])
+        expect(await messages(code, file)).toHaveLength(1);
+      expect(await messages("export * from '../domain/artifactProjection';", file)).toEqual([]);
+      expect(
+        await messages(
+          "export type { CockpitSessionFile } from '../../../shared/cockpitFacts';",
+          file,
+        ),
+      ).toEqual([]);
+      expect(await messages("const now = Date.now();", file, "no-restricted-globals")).toHaveLength(
+        1,
+      );
+    },
+  );
+  it("keeps Cockpit private modules private and artifact renderers explicitly public", async () => {
+    const file = "src/features/editor/ui/probe.tsx";
+    expect(
+      await messages("export * from '../../cockpit/hooks/useCockpitCommands';", file),
+    ).toHaveLength(1);
+    expect(
+      await messages("export * from '../../cockpit/ui/StructuredChecklistPane';", file),
+    ).toEqual([]);
+    expect(await messages("export * from '../../cockpit/ui/StructuredTracePane';", file)).toEqual(
+      [],
+    );
+    expect(
+      await messages(
+        "import { invoke } from '@tauri-apps/api/core'; invoke('cmd');",
+        "src/features/cockpit/ui/TaskCockpitPane.tsx",
+        "no-raw-tauri-invoke/no-raw-tauri-invoke",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import type { ReactNode } from 'react';",
+        "src/features/cockpit/model/cockpitOptimizationSessionPrompt.ts",
+        "no-restricted-imports",
+      ),
+    ).toHaveLength(1);
+  });
+  it("retains facts-only rejection and valid control in the Cockpit effect composition", async () => {
+    const file = "src/store/thunks/harnessThunks.ts";
+    const guard = "no-harness-ui-dispatch/no-harness-ui-dispatch";
+    expect(
+      await messages(
+        "import { userLiveSessionChanged } from '../slices/harnessSlice'; dispatch(userLiveSessionChanged(1));",
+        file,
+        guard,
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import { cockpitContentLoaded } from '../slices/sessionsSlice'; dispatch(cockpitContentLoaded({}));",
+        file,
+        guard,
+      ),
+    ).toEqual([]);
+  });
   it("enforces the migrated Kanban workflow, model, event and UI boundaries", async () => {
     const application = "src/features/kanban/application/probe.ts";
     for (const code of [

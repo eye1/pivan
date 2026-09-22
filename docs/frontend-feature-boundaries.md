@@ -40,6 +40,14 @@ capabilities, real codecs, feature-local board/state/event adapters, exact await
 failure semantics and connected/durable evidence boundaries. Saved Resume HITL gates
 are preserved under explicit operator approval. Native admission remains unchanged.
 
+## Cockpit projections (T0996)
+
+[Cockpit projections](cockpit-projections.md) owns artifact reads/activation capabilities,
+pure parsing/activity/inspection projections, feature-local UI and explicit user commands.
+Shared session/diff facts retain one state owner; app composition binds workspace,
+receipt, naming and Kanban effects without a public feature cycle. The only approved
+behavior correction rejects late activation after origin removal or RPC remapping.
+
 ## Pilot contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,

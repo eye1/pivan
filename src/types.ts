@@ -273,86 +273,17 @@ export type MultiRepoGitStatus = GitRepoStatus[];
 
 export type AgentStatus = "busy" | "idle" | "unknown";
 
-export type { EditSource, PiRpcDiffPayload } from "./types/piRpcDiff";
-import type { EditSource, EditHunk } from "./types/piRpcDiff";
+export type { PiRpcDiffPayload } from "./types/piRpcDiff";
 
-export type EditRecord = {
-  ts: number;
-  before: string;
-  after: string;
-  diffRecordId?: DiffRecordId;
-  source?: EditSource;
-  toolCallId?: string;
-  toolName?: string;
-  hunks?: EditHunk[];
-};
-
-type DiffRecordId = string;
-
-export type DiffRecordSource =
-  | "git-working-tree"
-  | "pi-rpc-tool-result-diff"
-  | "pi-rpc-write-finalizer"
-  | "pi-rpc-input-preview";
-
-export type DiffRecord = {
-  id: DiffRecordId;
-  source: DiffRecordSource;
-  path: string;
-  createdTs: number;
-  before: string;
-  after: string;
-  sessionId?: number;
-  rpcSessionId?: string;
-  turnId?: string;
-  toolCallId?: string;
-  toolName?: string;
-  hunks?: EditHunk[];
-  meta?: {
-    isNewFile?: boolean;
-    isDeleted?: boolean;
-    notice?: string | null;
-  };
-};
-
-export type CockpitTurnFile = {
-  path: string;
-  firstEditTs: number;
-  lastEditTs: number;
-  edits: EditRecord[];
-};
-
-export type CockpitSessionFile = {
-  path: string;
-  firstEditTs: number;
-  lastEditTs: number;
-  edits: EditRecord[];
-  editCount: number;
-  hasWrite: boolean;
-  hasNewFile: boolean;
-  hasDelete: boolean;
-  hunkCount: number;
-};
-
-export type CockpitTurn = {
-  turnId: string;
-  cockpitSessionId: number;
-  startedTs: number;
-  endedTs: number | null;
-  status: "in_progress" | "complete";
-  promptPreview: string | null;
-  files: Record<string, CockpitTurnFile>;
-};
-
-export type SessionActivity = {
-  editingNowPath: string | null;
-  currentTurnId: string | null;
-  turns: CockpitTurn[];
-};
-
-export type CockpitDiffSelection = {
-  path: string;
-};
+export type {
+  EditRecord,
+  DiffRecord,
+  CockpitSessionFile,
+  CockpitTurn,
+  SessionActivity,
+  CockpitDiffSelection,
+} from "./shared/cockpitFacts";
+import type { EditRecord } from "./shared/cockpitFacts";
 
 // OpenTab — discriminated union
 //
@@ -423,39 +354,12 @@ export type TabEditorViewState = {
   monacoViewState: unknown | null;
 };
 
-export type ParsedChecklistItem = {
-  text: string;
-  checked: boolean | null;
-  children: ParsedChecklistItem[];
-  sourceIndex?: number;
-  kind?: "item" | "group";
-};
-
-export type ParsedChecklistSection = {
-  heading: string;
-  body: string;
-};
-
-export type ParsedChecklistDocument = {
-  intro: string;
-  sections: ParsedChecklistSection[];
-  whatsLeft: ParsedChecklistItem[];
-  phases: ParsedChecklistItem[];
-  outputs: ParsedChecklistItem[];
-  narrativeSections: ParsedChecklistSection[];
-  hasStructuredSurface: boolean;
-};
-
-export type ParsedTraceEntry = {
-  heading: string;
-  body: string;
-  sourceIndex: number;
-};
-
-export type ParsedTraceDocument = {
-  intro: string;
-  entries: ParsedTraceEntry[];
-  hasStructuredSurface: boolean;
-};
+export type {
+  ParsedChecklistItem,
+  ParsedChecklistSection,
+  ParsedChecklistDocument,
+  ParsedTraceEntry,
+  ParsedTraceDocument,
+} from "./shared/taskArtifacts";
 
 export const LIVE_COCKPIT_TAB_ID = "task-cockpit:live";

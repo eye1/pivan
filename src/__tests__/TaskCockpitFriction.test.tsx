@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
-import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
+import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore, makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories/index";
 import {

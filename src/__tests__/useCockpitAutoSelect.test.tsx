@@ -8,8 +8,8 @@ import {
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
-import { selectCockpitSessionFiles } from "../store/selectors/cockpitSelectors";
-import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
+import { selectCockpitSessionFiles } from "../features/cockpit/state/cockpitSelectors";
+import { useCockpitAutoSelect } from "../features/cockpit/hooks/useCockpitAutoSelect";
 
 // ---------------------------------------------------------------------------
 // Helpers

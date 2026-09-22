@@ -1,7 +1,12 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
-import type { PiRpcDiffPayload, WorkspaceSummary } from "../../types";
-import { canonicalizeDiffPath, diffRecordFromPiRpcPayload } from "../../lib/diffRecords";
+import type { PiRpcDiffPayload } from "../../types";
+import { activateCockpitTask } from "../../features/cockpit/application/taskActivation";
+import {
+  createCockpitArtifactReads,
+  type ArtifactReadCapabilities,
+} from "../../features/cockpit/application/artifactReads";
+import { canonicalizeDiffPath, diffRecordFromPiRpcPayload } from "../../shared/diffRecords";
 import { fileEdited, taskActivated, piRpcSessionLabelChanged } from "../slices/harnessSlice";
 import { createdTaskSessionName } from "../../lib/piSessionName";
 import { renameCreatedTaskSession } from "../../features/session-launch/adapters/sessionNaming";
@@ -396,200 +401,128 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
 >(
   "harness/processTaskActivatedForLivePiRpcSession",
   async ({ taskPath, filePaths = [], sessionId }, { dispatch, getState }) => {
-    const state = getState() as RootState;
-    const hasExplicitSessionProvenance = sessionId !== undefined;
-    const targetSessionId = resolveTaskActivationTargetSessionId(state, sessionId);
-    if (targetSessionId === null) return;
-    if (!state.harness.piRpcSessionIds.includes(targetSessionId)) return;
-
-    const explicitContext = state.harness.piRpcSessionContextByCockpitId?.[targetSessionId] ?? null;
-    if (explicitContext && explicitContext.taskPath !== taskPath && !hasExplicitSessionProvenance) {
-      return;
-    }
-
-    if (
-      !explicitContext &&
-      !hasExplicitSessionProvenance &&
-      isGuidedCreateTaskSessionReference({
-        rpcSessionId: state.harness.piRpcSessionIdByCockpitId?.[targetSessionId],
-        label: state.harness.piRpcSessionLabelByCockpitId?.[targetSessionId],
-      })
-    ) {
-      // Ambiguous watcher evidence must not clear an authoritative creation assignment.
-      const rpcId = state.harness.piRpcSessionIdByCockpitId[targetSessionId];
-      if (!state.sessions.taskCreationByRpcId?.[rpcId]?.capable)
-        dispatch(sessionCleared(targetSessionId));
-      return;
-    }
-
-    if (filePaths.length > 0) {
-      await dispatch(refreshTouchedFiles(filePaths)).unwrap();
-    }
-
-    let workspaceSnapshot: WorkspaceSummary | null = state.workspace.summary;
-    const result = await dispatch(refreshWorkspaceSummary())
-      .unwrap()
-      .catch(() => null);
-    workspaceSnapshot = result ?? workspaceSnapshot;
-    if (!workspaceSnapshot) return;
-
-    const taskMatch = findTaskForPath(workspaceSnapshot, taskPath);
-    dispatch(sessionCleared(targetSessionId));
-    const rememberedTaskPath = taskMatch?.task.path ?? taskPath;
-    dispatch(
-      taskRemembered({
-        sessionId: targetSessionId,
-        taskPath: rememberedTaskPath,
-      }),
+    const startingState = getState() as RootState;
+    await activateCockpitTask(
+      { taskPath, filePaths, sessionId },
+      {
+        resolveOrigin: (requestedId) => {
+          const targetId = resolveTaskActivationTargetSessionId(startingState, requestedId);
+          if (targetId === null || !startingState.harness.piRpcSessionIds.includes(targetId))
+            return null;
+          const rpcId = startingState.harness.piRpcSessionIdByCockpitId[targetId];
+          return {
+            sessionId: targetId,
+            rpcSessionId: rpcId,
+            explicitTaskPath:
+              startingState.harness.piRpcSessionContextByCockpitId?.[targetId]?.taskPath ?? null,
+            guidedCreate: isGuidedCreateTaskSessionReference({
+              rpcSessionId: rpcId,
+              label: startingState.harness.piRpcSessionLabelByCockpitId?.[targetId],
+            }),
+            receiptCapable: Boolean(startingState.sessions.taskCreationByRpcId?.[rpcId]?.capable),
+          };
+        },
+        isCurrentOrigin: ({ sessionId: targetId, rpcSessionId }) => {
+          const current = getState() as RootState;
+          return (
+            current.harness.piRpcSessionIds.includes(targetId) &&
+            current.harness.piRpcSessionIdByCockpitId[targetId] === rpcSessionId
+          );
+        },
+        clear: (targetId) => {
+          dispatch(sessionCleared(targetId));
+        },
+        refreshTouchedFiles: async (paths) => {
+          await dispatch(refreshTouchedFiles(paths)).unwrap();
+        },
+        refreshTask: async (path) => {
+          const workspace =
+            (await dispatch(refreshWorkspaceSummary())
+              .unwrap()
+              .catch(() => null)) ?? startingState.workspace.summary;
+          if (!workspace) return null;
+          const match = findTaskForPath(workspace, path);
+          const rememberedPath = match?.task.path ?? path;
+          return {
+            taskPath: rememberedPath,
+            shellContext: match
+              ? buildTaskPiRpcShellContext(match.task)
+              : { taskPath: rememberedPath },
+          };
+        },
+        remember: (targetId, path) => {
+          dispatch(taskRemembered({ sessionId: targetId, taskPath: path }));
+        },
+        updateShellContext: piRpcUpdateSessionShellContext,
+        activated: (targetId) => {
+          dispatch(taskActivated({ sessionId: targetId }));
+        },
+        loadArtifacts: async (targetId) => {
+          await dispatch(loadCockpitContent({ sessionId: targetId })).unwrap();
+        },
+      },
     );
-    const rpcSessionId = (getState() as RootState).harness.piRpcSessionIdByCockpitId?.[
-      targetSessionId
-    ];
-    if (rpcSessionId) {
-      void piRpcUpdateSessionShellContext(
-        rpcSessionId,
-        taskMatch ? buildTaskPiRpcShellContext(taskMatch.task) : { taskPath: rememberedTaskPath },
-      ).catch(() => {});
-    }
-    dispatch(taskActivated({ sessionId: targetSessionId }));
-
-    await dispatch(loadCockpitContent({ sessionId: targetSessionId }))
-      .unwrap()
-      .catch(() => {});
   },
 );
 
-const cockpitLoadGenerationBySession = new Map<number, number>();
+const cockpitReads = createCockpitArtifactReads();
+
+function artifactReadCapabilities(
+  getState: () => unknown,
+  publish: ArtifactReadCapabilities["publish"],
+): ArtifactReadCapabilities {
+  return {
+    session: (sessionId) => {
+      const session = (getState() as RootState).sessions.byId[sessionId];
+      if (!session) return null;
+      return {
+        taskPath: session.taskPath,
+        artifacts: {
+          checklistPath: session.cockpitChecklistPath,
+          checklistContent: session.cockpitChecklistContent,
+          tracePath: session.cockpitTracePath,
+          traceContent: session.cockpitTraceContent,
+          frictionPath: session.cockpitFrictionPath,
+          frictionContent: session.cockpitFrictionContent,
+          planPath: session.cockpitPlanPath,
+          planContent: session.cockpitPlanContent,
+          techSpecPath: session.cockpitTechSpecPath,
+          techSpecContent: session.cockpitTechSpecContent,
+        },
+      };
+    },
+    resolveTaskPath: (taskPath) => {
+      const workspace = (getState() as RootState).workspace.summary;
+      return workspace ? (findTaskForPath(workspace, taskPath)?.task.path ?? null) : null;
+    },
+    readFile: readWorkspaceFile,
+    publish,
+  };
+}
 
 const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
   "harness/loadCockpitContent",
-  async ({ sessionId }, { dispatch, getState }) => {
-    const generation = (cockpitLoadGenerationBySession.get(sessionId) ?? 0) + 1;
-    cockpitLoadGenerationBySession.set(sessionId, generation);
-
-    const state = getState() as RootState;
-    const workspace = state.workspace.summary;
-    const session = state.sessions.byId[sessionId];
-    const taskPath = session?.taskPath;
-    if (!taskPath || !workspace) return;
-
-    const task = findTaskForPath(workspace, taskPath)?.task;
-    if (!task) return;
-
-    const checklistPath = joinPath(task.path, "checklist.md");
-    const tracePath = joinPath(task.path, "trace.md");
-    const frictionPath = joinPath(task.path, "friction.md");
-    const planPath = joinPath(task.path, "plan.md");
-    const techSpecPath = joinPath(task.path, "tech-spec.md");
-
-    const [checklistContent, traceContent, frictionContent, planContent, techSpecContent] =
-      await Promise.all([
-        readWorkspaceFile(checklistPath).catch(() => ""),
-        readWorkspaceFile(tracePath).catch(() => null),
-        readWorkspaceFile(frictionPath).catch(() => null),
-        readWorkspaceFile(planPath).catch(() => null),
-        readWorkspaceFile(techSpecPath).catch(() => null),
-      ]);
-
-    const currentSession = (getState() as RootState).sessions.byId[sessionId];
-    if (
-      cockpitLoadGenerationBySession.get(sessionId) !== generation ||
-      !currentSession ||
-      currentSession.taskPath !== taskPath
-    ) {
-      return;
-    }
-
-    dispatch(
-      cockpitContentLoaded({
-        sessionId,
-        checklistPath,
-        checklistContent,
-        tracePath,
-        traceContent,
-        frictionPath,
-        frictionContent,
-        planPath,
-        planContent,
-        techSpecPath,
-        techSpecContent,
+  async ({ sessionId }, { dispatch, getState }) =>
+    cockpitReads.load(
+      sessionId,
+      artifactReadCapabilities(getState, (id, artifacts) => {
+        dispatch(cockpitContentLoaded({ sessionId: id, ...artifacts }));
       }),
-    );
-  },
+    ),
 );
-
-const cockpitRefreshGenerationBySession = new Map<number, number>();
 
 export const refreshCockpitContentForTouchedFiles = createAsyncThunk<
   void,
   { sessionId: number; filePaths: string[] }
->("harness/refreshCockpitIfTouched", async ({ sessionId, filePaths }, { dispatch, getState }) => {
-  const state = getState() as RootState;
-  const session = state.sessions.byId[sessionId];
-  if (!session) return;
-
-  const generation = (cockpitRefreshGenerationBySession.get(sessionId) ?? 0) + 1;
-  cockpitRefreshGenerationBySession.set(sessionId, generation);
-
-  const touchedSet = new Set(filePaths);
-  const checklistHit = session.cockpitChecklistPath && touchedSet.has(session.cockpitChecklistPath);
-  const traceHit = session.cockpitTracePath && touchedSet.has(session.cockpitTracePath);
-  const frictionHit = session.cockpitFrictionPath && touchedSet.has(session.cockpitFrictionPath);
-  const planHit = session.cockpitPlanPath && touchedSet.has(session.cockpitPlanPath);
-  const techSpecHit = session.cockpitTechSpecPath && touchedSet.has(session.cockpitTechSpecPath);
-
-  if (!checklistHit && !traceHit && !frictionHit && !planHit && !techSpecHit) return;
-
-  const [checklistContent, traceContent, frictionContent, planContent, techSpecContent] =
-    await Promise.all([
-      checklistHit && session.cockpitChecklistPath
-        ? readWorkspaceFile(session.cockpitChecklistPath).catch(
-            () => session.cockpitChecklistContent,
-          )
-        : Promise.resolve(session.cockpitChecklistContent),
-      traceHit && session.cockpitTracePath
-        ? readWorkspaceFile(session.cockpitTracePath).catch(() => session.cockpitTraceContent)
-        : Promise.resolve(session.cockpitTraceContent),
-      frictionHit && session.cockpitFrictionPath
-        ? readWorkspaceFile(session.cockpitFrictionPath).catch(() => session.cockpitFrictionContent)
-        : Promise.resolve(session.cockpitFrictionContent),
-      planHit && session.cockpitPlanPath
-        ? readWorkspaceFile(session.cockpitPlanPath).catch(() => session.cockpitPlanContent)
-        : Promise.resolve(session.cockpitPlanContent),
-      techSpecHit && session.cockpitTechSpecPath
-        ? readWorkspaceFile(session.cockpitTechSpecPath).catch(() => null)
-        : Promise.resolve(session.cockpitTechSpecContent),
-    ]);
-
-  const currentSession = (getState() as RootState).sessions.byId[sessionId];
-  if (
-    cockpitRefreshGenerationBySession.get(sessionId) !== generation ||
-    !currentSession ||
-    currentSession.cockpitChecklistPath !== session.cockpitChecklistPath ||
-    currentSession.cockpitTracePath !== session.cockpitTracePath ||
-    currentSession.cockpitFrictionPath !== session.cockpitFrictionPath ||
-    currentSession.cockpitPlanPath !== session.cockpitPlanPath ||
-    currentSession.cockpitTechSpecPath !== session.cockpitTechSpecPath
-  ) {
-    return;
-  }
-
-  dispatch(
-    cockpitContentLoaded({
-      sessionId,
-      checklistPath: session.cockpitChecklistPath,
-      checklistContent: checklistContent!,
-      tracePath: session.cockpitTracePath,
-      traceContent,
-      frictionPath: session.cockpitFrictionPath,
-      frictionContent,
-      planPath: session.cockpitPlanPath,
-      planContent,
-      techSpecPath: session.cockpitTechSpecPath,
-      techSpecContent,
+>("harness/refreshCockpitIfTouched", async ({ sessionId, filePaths }, { dispatch, getState }) =>
+  cockpitReads.refresh(
+    sessionId,
+    filePaths,
+    artifactReadCapabilities(getState, (id, artifacts) => {
+      dispatch(cockpitContentLoaded({ sessionId: id, ...artifacts }));
     }),
-  );
-});
+  ),
+);
 
 const refreshTouchedFiles = createAsyncThunk<void, string[]>(
   "harness/refreshTouchedFiles",

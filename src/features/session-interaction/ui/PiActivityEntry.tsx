@@ -1,5 +1,5 @@
 import React from "react";
-import type { AiActivityMessageTarget } from "../../../lib/aiActivityMessageIdentity";
+import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";

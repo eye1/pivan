@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { TaskCockpitHeader } from "../components/cockpit/TaskCockpitShell";
+import { TaskCockpitHeader } from "../features/cockpit/ui/TaskCockpitShell";
 import { makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories/index";
 
 describe("TaskCockpitHeader", () => {

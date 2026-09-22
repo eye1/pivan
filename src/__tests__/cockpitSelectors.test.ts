@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { deriveDesiredCockpitDiff } from "../features/cockpit/domain/diffSelection";
 import {
   agentBusy,
   agentIdle,
@@ -9,12 +10,11 @@ import {
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import {
-  deriveDesiredCockpitDiff,
   selectCockpitIsPlanning,
   selectCockpitTaskPath,
   selectCockpitSessionFiles,
   selectCockpitSessionFilesIncludingHarness,
-} from "../store/selectors/cockpitSelectors";
+} from "../features/cockpit/state/cockpitSelectors";
 import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";

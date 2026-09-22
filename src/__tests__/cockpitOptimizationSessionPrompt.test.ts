@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildCockpitOptimizationSessionPrompt } from "../lib/cockpitOptimizationSessionPrompt";
-import type { AiSessionContext } from "../lib/aiSessionContext";
+import { buildCockpitOptimizationSessionPrompt } from "../features/cockpit/model/cockpitOptimizationSessionPrompt";
+import type { AiSessionContext } from "../shared/aiSessionContext";
 import type { PiSessionStatusSnapshot } from "../shared/piSessionStatus";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 

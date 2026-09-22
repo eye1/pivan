@@ -246,17 +246,18 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(runtime).toContain("/Library/Pivan/python/bin/python3");
     expect(runtime).toContain("/Library/Pivan/harness/runtime");
     expect(rpc).toContain("PathBuf::from(INSTALLED_HARNESS_RUNTIME)");
-    expect(readinessPolicy).toContain("(3, 12)");
+    expect(readinessPolicy).toContain("const REQUIRED_PYTHON_VERSION: (u64, u64) = (3, 12)");
+    expect(readinessPolicy).toContain("Some(REQUIRED_PYTHON_VERSION.0)");
+    expect(readinessPolicy).toContain("Some(REQUIRED_PYTHON_VERSION.1)");
     expect(readiness).toContain("evaluate_managed_python(program, &run)");
     expect(rpc).toContain(
       "use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, INSTALLED_HARNESS_RUNTIME}",
     );
     expect(readiness).toContain("check_managed_python(INSTALLED_HARNESS_PYTHON");
-    const probe = readiness.slice(
-      readiness.indexOf("fn check_managed_python("),
-      readiness.indexOf("fn check_node("),
-    );
+    const probe = readiness.match(/^fn check_managed_python\([\s\S]*?^}/m)?.[0];
+    expect(probe).toBeDefined();
     expect(probe).toContain("run_resolved_command(");
+    expect(probe).toContain("evaluate_managed_python(program, &run)");
     expect(probe).not.toContain("run_command(");
     expect(probe).not.toContain("resolved_path");
     expect(probe).not.toContain("brew install python");

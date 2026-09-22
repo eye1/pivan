@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canShowAllEdits, getSessionFiles } from "../lib/cockpit";
+import { canShowAllEdits, getSessionFiles } from "../features/cockpit/domain/cockpit";
 import type { CockpitTurn, EditRecord } from "../types";
 
 function makeTurn(turnId: string, files: CockpitTurn["files"]): CockpitTurn {

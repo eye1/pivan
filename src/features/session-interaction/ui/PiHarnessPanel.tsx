@@ -49,7 +49,7 @@ import { hydrateCompactActivity } from "../application/hydrateActivity";
 import { submitSessionPrompt } from "../application/inputCommands";
 import { derivePromptHistoryEntriesFromActivityLog } from "../domain/piPromptHistory";
 import { resolveMarkdownLinkTarget } from "../../../lib/markdownLinks";
-import type { AiActivityMessageTarget } from "../../../lib/aiActivityMessageIdentity";
+import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import {
   cockpitAiMessageInspected,
   cockpitAiToolInspected,

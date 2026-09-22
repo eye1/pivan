@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { deriveAiActivityBrowser } from "../lib/aiActivityBrowser";
-import { deriveAiSessionContext } from "../lib/aiSessionContext";
+import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
+import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import {
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
-} from "../lib/cockpitGeneral";
+} from "../features/cockpit/domain/cockpitGeneral";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 const result = (id: string): Extract<PiRpcActivityEntry, { type: "tool-result" }> => ({

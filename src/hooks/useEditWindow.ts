@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { computeEditWindow, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
+import { computeEditWindow, DIFF_EDIT_WINDOW_SIZE } from "../features/cockpit/domain/cockpit";
 import type { EditRecord } from "../types";
 
 /**

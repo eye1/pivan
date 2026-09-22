@@ -121,7 +121,7 @@ vi.mock("../store/slices/selectionSlice", () => ({
   },
 }));
 
-vi.mock("../store/selectors/sessionsSelectors", () => ({
+vi.mock("../features/cockpit/state/sessionsSelectors", () => ({
   selectCockpitDiffSelection: () => null,
 }));
 

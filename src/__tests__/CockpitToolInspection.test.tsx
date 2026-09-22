@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
-import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
+import { CockpitAiTracePane } from "../features/cockpit/ui/CockpitAiTracePane";
 import { ToolRouteIndicator, type ToolRouteStatus } from "../components/ToolRouteIndicator";
-import { useCockpitAiMessageBrowser } from "../hooks/useCockpitAiMessageBrowser";
-import { deriveAiSessionContext } from "../lib/aiSessionContext";
-import { deriveAiActivityBrowser } from "../lib/aiActivityBrowser";
+import { useCockpitAiMessageBrowser } from "../features/cockpit/hooks/useCockpitAiMessageBrowser";
+import { deriveAiSessionContext } from "../shared/aiSessionContext";
+import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   cockpitAiActivityCategoryEnabledSet,

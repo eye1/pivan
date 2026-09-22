@@ -23,13 +23,13 @@ vi.mock("../parsers/index", () => ({
   parseTraceDocument: mockParseTraceDocument,
 }));
 
-vi.mock("../components/StructuredChecklistPane", () => ({
+vi.mock("../features/cockpit/ui/StructuredChecklistPane", () => ({
   ChecklistStructuredPane: ({ mode }: { mode: string }) => (
     <div data-testid="checklist-structured-pane">Mode: {mode}</div>
   ),
 }));
 
-vi.mock("../components/StructuredTracePane", () => ({
+vi.mock("../features/cockpit/ui/StructuredTracePane", () => ({
   TracePreviewPane: () => <div data-testid="trace-preview-pane">Trace preview</div>,
 }));
 

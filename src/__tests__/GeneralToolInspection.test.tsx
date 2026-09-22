@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
+import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import {
   activityLoaded,
   sessionPathUpdated,
@@ -10,7 +10,9 @@ import { userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { createTestStore } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
 
-vi.mock("../hooks/useCockpitAutoSelect", () => ({ useCockpitAutoSelect: () => null }));
+vi.mock("../features/cockpit/hooks/useCockpitAutoSelect", () => ({
+  useCockpitAutoSelect: () => null,
+}));
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
 
 function renderCockpitWithAiActivity(activityLog: PiRpcActivityEntry[]) {

@@ -3,10 +3,10 @@ import { resolve } from "node:path";
 import type { ComponentProps } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
+import { CockpitAiTracePane } from "../features/cockpit/ui/CockpitAiTracePane";
 import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
-import { deriveAiActivityBrowser } from "../lib/aiActivityBrowser";
-import type { AiActivityCategory } from "../lib/aiActivityBrowser";
+import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
+import type { AiActivityCategory } from "../features/cockpit/domain/aiActivityBrowser";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 function renderAiTracePane({

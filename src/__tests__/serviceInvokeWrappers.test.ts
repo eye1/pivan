@@ -283,6 +283,26 @@ describe("service invoke wrappers", () => {
     });
   });
 
+  it.each(["", "# Checklist\n\n- [ ] Unicode ✓", "malformed markdown ["])(
+    "preserves artifact read content verbatim: %j",
+    async (content) => {
+      mockInvoke.mockResolvedValueOnce(content);
+      await expect(readWorkspaceFile("/ws/task/checklist.md")).resolves.toBe(content);
+      expect(mockInvoke).toHaveBeenCalledWith("read_workspace_file", {
+        path: "/ws/task/checklist.md",
+      });
+    },
+  );
+
+  it.each(["missing artifact", "permission denied"])(
+    "preserves artifact transport rejection for workflow fallback: %s",
+    async (message) => {
+      const error = new Error(message);
+      mockInvoke.mockRejectedValueOnce(error);
+      await expect(readWorkspaceFile("/ws/task/tech-spec.md")).rejects.toBe(error);
+    },
+  );
+
   it("calls Pi readiness check", async () => {
     mockInvoke.mockResolvedValueOnce({ status: "ready" });
 
