@@ -8,13 +8,17 @@ would be overkill.
 
 from __future__ import annotations
 
+import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TAURI_SRC = ROOT / "src-tauri" / "src"
 BUILD_RS = ROOT / "src-tauri" / "build.rs"
+CORE = ROOT / "src-tauri" / "crates"
+CORE_NAMES = ("pivan-domain", "pivan-application")
 
 PRODUCTION_FORBIDDEN = re.compile(
     r"(?P<pattern>\.(?:unwrap|expect)\s*\(|\b(?:panic|dbg|todo|unimplemented)!\s*\()"
@@ -77,7 +81,12 @@ def check_forbidden_production_patterns(paths: list[Path]) -> list[str]:
 
 def check_ops_boundaries() -> list[str]:
     violations: list[str] = []
-    for path in sorted(TAURI_SRC.glob("*_ops.rs")):
+    for path in sorted(TAURI_SRC.rglob("*.rs")):
+        # Apply the existing ops-to-ops rule recursively, not to composition
+        # (lib.rs) or non-ops support modules with legitimate adapter imports.
+        if not any(part.removesuffix(".rs").endswith("_ops")
+                   for part in path.relative_to(TAURI_SRC).parts):
+            continue
         for number, line in enumerate(path.read_text().splitlines(), start=1):
             match = OPS_IMPORT.search(line)
             if not match:
@@ -92,11 +101,121 @@ def check_ops_boundaries() -> list[str]:
     return violations
 
 
+def nested_test_modules() -> set[Path]:
+    """Recognize explicit cfg(test) external modules, not test-like filenames.
+
+    Existing top-level files keep their previous checks. Only nested declarations
+    gain test context; an ordinary declaration of the same file cancels exemption.
+    """
+    tests: set[Path] = set()
+    production: set[Path] = set()
+    declaration = re.compile(r'(?:#\[path\s*=\s*"([^"\n]+)"\]\s*)?mod\s+(\w+)\s*;')
+    for parent in TAURI_SRC.rglob("*.rs"):
+        text = parent.read_text()
+        for match in declaration.finditer(text):
+            base = parent.parent if parent.name in ("lib.rs", "main.rs", "mod.rs") else parent.with_suffix("")
+            candidate = parent.parent / match[1] if match[1] else base / (match[2] + ".rs")
+            if not candidate.exists() and not match[1]:
+                candidate = base / match[2] / "mod.rs"
+            prefix = text[:match.start()].rstrip()
+            if prefix.endswith("#[cfg(test)]"):
+                tests.add(candidate)
+            else:
+                production.add(candidate)
+    return {path for path in tests - production if path.parent != TAURI_SRC}
+
+
+def check_core_sources(core: Path = CORE) -> list[str]:
+    """Fail-closed source ratchet for the small migrated core, including tests.
+
+    This is not a general Rust parser/security sandbox. Dependency-free inner
+    code allows a narrow syntax rule: explicit pure standard modules, no alias
+    of the standard root, FFI, generated source or arbitrary macro expansion.
+    """
+    violations: list[str] = []
+    pure_modules = {"borrow", "cmp", "collections", "convert", "default", "fmt",
+                    "hash", "iter", "marker", "mem", "num", "ops", "option",
+                    "path", "result", "slice", "str", "string", "vec"}
+    pure_macros = {"assert", "assert_eq", "assert_ne", "debug_assert", "debug_assert_eq",
+                   "debug_assert_ne", "matches", "vec", "format", "write", "writeln",
+                   "panic", "unreachable"}
+    # Preserve newlines for diagnostics; remove comments/strings before syntax checks.
+    trivia = re.compile(r'//[^\n]*|/\*.*?\*/|r(\#*)".*?"\1|"(?:\\.|[^"\\])*"', re.S)
+    for name in CORE_NAMES:
+        for entry in (core / name).rglob("*"):
+            if entry.is_symlink():
+                violations.append(f"{entry}: core source symlinks are forbidden")
+        for path in sorted((core / name).rglob("*.rs")):
+            if not path.resolve().is_relative_to((core / name).resolve()):
+                violations.append(f"{path}: source escapes core crate")
+                continue
+            text = trivia.sub(lambda m: "\n" * m[0].count("\n"), path.read_text())
+            patterns = [r'\bunsafe\b', r'\bextern\b', r'#\s*\[\s*path\b',
+                        r'\bmacro_rules\s*!', r'\b(?:std|core|alloc)\s*(?:as\b|;)',
+                        r'(?:\.|::)\s*(?:exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link|absolute)\s*\(']
+            for pattern in patterns:
+                if re.search(pattern, text):
+                    violations.append(f"{path}: forbidden inner source construct {pattern}")
+            for match in re.finditer(r'\b(?:std|core|alloc)\s*::\s*(\w+|\{)', text):
+                if match[1] not in pure_modules:
+                    violations.append(f"{path}: forbidden inner standard capability {match[0]}")
+            for match in re.finditer(r'\b(\w+)\s*!\s*[({\[]', text):
+                if match[1] not in pure_macros:
+                    violations.append(f"{path}: unapproved inner macro {match[1]}")
+    return violations
+
+
+def check_core_dependencies(metadata: dict, core: Path = CORE) -> list[str]:
+    """Inspect resolved edges of every kind/target, including renamed/transitive deps."""
+    violations: list[str] = []
+    packages = {p["id"]: p for p in metadata["packages"]}
+    ids = {}
+    for name in CORE_NAMES:
+        expected = (core / name / "Cargo.toml").resolve()
+        matches = [p for p in packages.values() if Path(p["manifest_path"]).resolve() == expected]
+        if len(matches) != 1 or matches[0]["id"] not in metadata["workspace_members"]:
+            violations.append(f"{name}: missing canonical workspace member")
+            continue
+        package = matches[0]
+        ids[name] = package["id"]
+        if any("custom-build" in t["kind"] or t.get("proc_macro", False)
+               or "proc-macro" in t["kind"] for t in package["targets"]):
+            violations.append(f"{name}: core build scripts/procedural macros are forbidden")
+    nodes = {n["id"]: n for n in metadata["resolve"]["nodes"]}
+    for name, package_id in ids.items():
+        allowed = {ids.get("pivan-domain")} if name == "pivan-application" else set()
+        pending = [package_id]
+        visited = set()
+        while pending:
+            current = pending.pop()
+            if current in visited:
+                continue
+            visited.add(current)
+            for edge in nodes[current]["deps"]:
+                dependency = edge["pkg"]
+                if dependency not in allowed:
+                    violations.append(f"{name}: forbidden resolved dependency {packages[dependency]['name']}")
+                pending.append(dependency)
+    return violations
+
+
 def main() -> int:
-    rust_paths = sorted(TAURI_SRC.glob("*.rs")) + [BUILD_RS]
+    rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
-    violations.extend(check_forbidden_production_patterns(rust_paths))
+    test_modules = nested_test_modules()
+    violations.extend(check_forbidden_production_patterns(
+        [p for p in rust_paths if p not in test_modules]))
     violations.extend(check_ops_boundaries())
+    violations.extend(check_core_sources())
+    try:
+        result = subprocess.run(
+            ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),
+             "--format-version", "1", "--locked"],
+            check=True, capture_output=True, text=True,
+        )
+        violations.extend(check_core_dependencies(json.loads(result.stdout)))
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+        violations.append(f"cannot verify resolved core dependency graph: {error}")
 
     if violations:
         print("Rust backend guardrail violations:", file=sys.stderr)

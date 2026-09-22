@@ -2648,6 +2648,8 @@ dependencies = [
  "libc",
  "notify",
  "notify-debouncer-mini",
+ "pivan-application",
+ "pivan-domain",
  "rayon",
  "serde",
  "serde_json",
@@ -2659,6 +2661,17 @@ dependencies = [
  "tauri-plugin-window-state",
  "tempfile",
 ]
+
+[[package]]
+name = "pivan-application"
+version = "0.1.0"
+dependencies = [
+ "pivan-domain",
+]
+
+[[package]]
+name = "pivan-domain"
+version = "0.1.0"
 
 [[package]]
 name = "pkg-config"
