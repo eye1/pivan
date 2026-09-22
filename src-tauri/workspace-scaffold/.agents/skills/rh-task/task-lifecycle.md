@@ -18,6 +18,7 @@ Operator-driven task creation uses the remote-visible stub helper. E0001 auto-ge
    ```
 
    The helper fetches/pulls `origin/main`, reserves the ID, writes schema-valid root task stubs, records `**Created by:** <git config user.name>` from the workspace Git config (failing instead of guessing when unavailable), verifies the checklist, syncs generated summaries, commits only the stub/generated summary paths, and pushes to `origin/main`.
+
 3. Expand `plan.md` before checklist expansion or execution. Include the durable task contract: goal/problem, desired outcome, scope/non-goals, acceptance criteria, analyzed context, constraints, risks, assumption resolutions, and high-level implementation strategy. Plan phase names/sequence may align with the checklist, but do not put the granular per-item execution checklist or the code-level technical specification in `plan.md`.
 4. Decide whether the finalized task needs a standalone technical specification. Create `tech-spec.md` when the task's primary execution changes tracked application or harness implementation: source code, tests, scripts, configuration, workflows, schemas, build/install behavior, or packaged runtime behavior. Mixed tasks with implementation work are applicable. Docs-only tasks, durable research/audit/report deliverables, and bounded mechanical/operational actions with no implementation component are exempt; record `Technical specification: not applicable — <reason>` instead of creating an empty artifact.
 5. For applicable tasks, write `tech-spec.md` with navigation back to `checklist.md` and `plan.md`, a task heading, and these compact sections: Execution outcome and guardrails; Current behavior and evidence; Target files and symbols; Required behavior; Interfaces and data shapes; Edge cases and rejected cases; Tests and validation; Compatibility, rollout, and observability; Open technical decisions; Coder deviation authority. Inapplicable sections may say `Not applicable — <reason>`. Do not invent unproven code details; unresolved material ambiguity remains a creation-time clarification blocker, while a bounded delegated decision belongs under open technical decisions with constraints.
@@ -33,6 +34,14 @@ Operator-driven task creation uses the remote-visible stub helper. E0001 auto-ge
 11. Verify `plan.md`, `checklist.md`, `trace.md`, and any applicable `tech-spec.md` have nav links.
 12. Update `epic.md` only if the new task introduces workstreams or motivations not already described.
 13. Run `pivan-harness sync-progress <epic-slug> <task-id>`.
+
+### Requested executable chains
+
+During multi-ticket intake, distinguish dependency ordering, executable declarations and execution consent; clarify ambiguous dependency-only requests. Explicit chain requests need no extra approval merely to declare links. Before metadata mutation, resolve the Pivan source repository through the active epic repo catalog and read `docs/task-successors.md` → **Guided creation recipe**; unavailable documentation/validation is a blocker, not permission to guess.
+
+Finish publication and contracts for all intended members, then follow that recipe for full-record successor edits, agreeing canonical predecessor blockers, terminal omission and exact schema/order/count/root-discovery verification. Preserve unrelated metadata and saved gates; do not silently truncate unexpected existing edges. Prose order or blockers alone cannot pass executable-chain verification. Complete all creator-owned verification/sweeps before any separately authorized opt-in handoff; declaration-only creation must not approve, register or start tasks.
+
+Report **Links declared**, **Chain validated**, **Approval granted** and **Execution started** separately, with actual evidence and installed-runtime/UI limitations. Manual Start remains the approval point unless independently authorized through the supported opt-in contract.
 
 ## Start a new iteration
 
@@ -99,6 +108,7 @@ For contracted Kanban autoclose, any failed precondition is not a close. Set `ka
    Keep PR metadata JSON under workspace-root `tmp/<epic-id>/<task-id>/` (or workspace `tmp/`) because it is scratch input for finalization, not durable root task state. For Kanban tasks it lets the verifier distinguish a merged PR from stale `PR open` evidence. The terminal verifier is not used for non-Kanban tasks, even if optional PR JSON is retained as close evidence.
 
    The helper verifies the checklist and lock owner, runs terminal verifier when applicable, marks final Done/Kanban state only on an authorized close-eligible path, syncs generated progress, and removes `.lock` only after successful sync.
+
 4. Route helper results:
    - `RESULT: finalized` — print close confirmation.
    - `RESULT: needs-operator`, `blocked`, `failed`, or `safe-to-continue` — do not manually delete the lock or mark Done; follow the printed blocker/next action and update Kanban accordingly.

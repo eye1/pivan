@@ -18,6 +18,27 @@ An opted-in planner uses `pivan-harness task-start <absolute-created-task-path>`
 
 Kanban and Cockpit retain conditional **Automatic successor** visibility: show a ready candidate or retained authorization/configuration/outcomes, not irrelevant terminal controls. Read-only `task.ready-inspect` checks never grant consent or reserve launch. Loading/capability errors remain visible and **Refresh handoff** retries display reads. Whole-chain approval belongs to Start even when later links remain blocked on earlier members.
 
+## Guided creation recipe
+
+Dependency ordering, executable declarations and execution consent are separate decisions. During intake, clarify an ambiguous dependency-only request before claiming completeness; do not silently turn blockers into a chain. An explicit request for an executable linear chain authorizes its declarations without a second approval question, but grants no execution authority.
+
+1. Resolve this document from the Pivan source repository in the active epic's repo catalog before metadata mutation. If documentation or canonical validation is unavailable, stop with that limitation rather than inventing a command or claiming completion.
+2. Finish and publish every intended ticket contract first. Retain the exact ordered list of full workspace-relative task paths, including its expected member count. Cross-epic links within the same workspace are supported; duplicates are not.
+3. Read and preflight every full schema-v1 `kanban.json` and intended edge before writing any link. Use canonical record writers/parsers to add only `successor` pointing to the next intended member. Omit it on the terminal member (including a one-member chain); `null` is invalid. The field example above is never a replacement record. Preserve all other valid metadata, including gates, scheduler, repositories, costs and existing correct declarations. Stop rather than silently removing an unexpected live edge or changing approval-bearing metadata outside the request.
+4. Each downstream checklist must have the agreeing task-level `Blocked by: E000N/TNNNN — <reason>` directly under its status, using its predecessor's epic/task IDs. Preserve unrelated legitimate blockers. Blockers express dependencies; they do not substitute for successor metadata.
+5. Before reporting completion, validate every **complete record** through the canonical Kanban schema (`pivan-harness kanban-json-validate <task>/kanban.json`) as well as ordinary checklist verification. Compare declarations and read-only root traversal against the exact intended order and count: every target exists inside the same workspace; no duplicate member, cycle/self-link, malformed/absolute/escaping path, missing edge, wrong order, unexpected tail or predecessor mismatch is allowed. A root with no successor discovers only itself, even if thirteen checklists describe a sequence. Partial records and partial chains fail completion verification.
+6. The existing source helper `tools/pivan-harness/runtime/agent/rh-task-start.py::snapshot(task, workspace)` provides read-only root traversal; it is not a public validation CLI and does not validate full records or checklist predecessors. Pair it with the schema and predecessor checks above, not with a call to its start/approval entry point. Source/fixture discovery proves metadata reachability, not the installed Start UI. If a compatible read-only inspection is unavailable, report verification as incomplete. Never approve, register, claim or launch merely to validate a declaration.
+7. Finish verification, navigation, progress sync and final creator sweep for **all** members before any separately authorized opt-in handoff. Manual Start remains the approval point absent separate execution consent. With supported planner opt-in, hand off only the initial task of the validated chain; do not independently launch downstream tickets. Preserve saved gates and existing autostart provenance checks.
+
+Report these facts separately:
+
+- **Links declared:** exact order and link/member counts (a one-member chain has zero links).
+- **Chain validated:** schema, predecessor and exact root-discovery evidence; state any unsupported/unverified installed-runtime or UI limitation. Static prompt tests cannot prove model adherence.
+- **Approval granted:** none unless independently evidenced through a supported authorization path.
+- **Execution started:** none unless startup is confirmed; requested/claimed/unknown is not started.
+
+Declaration-only creation never invokes `task-start`, `--approve-chain` or successor registration. Source tests or a source merge do not install the updated prompt/scaffold/runtime or prove the operator's app behavior. Regression fixtures must be isolated from live chains and should verify metadata preservation and absence of authority side effects.
+
 ## Operator-directed coding requests
 
 The coding model is trusted to interpret **explicit operator chat**, not arbitrary task documents, generated prompts, tools or model-selected work. No fixed chat grammar is required. The app records operator-message provenance separately from generated prompts; the helper cites that live session's message:
