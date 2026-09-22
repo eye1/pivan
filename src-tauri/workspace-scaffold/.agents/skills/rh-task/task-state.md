@@ -98,6 +98,8 @@ pivan-harness checklist verify <path>
 
 The verifier is schema/readiness only and never writes. It rejects active/open checklists where `## 👉 What's left` marks a phase complete while that phase body still has unchecked items.
 
+For requested executable-chain creation or declaration changes, also read the active epic repo catalog's Pivan source `docs/task-successors.md` → **Guided creation recipe** before metadata edits and completion claims. Verify complete schemas, canonical predecessor agreement and exact intended order/count against read-only root discovery; blockers/prose alone are insufficient. Report declaration, validation, approval and startup separately without obtaining authority as a validation side effect. If the documentation or validation capability is unavailable, retain that explicit limitation rather than claim completion.
+
 ## 3. Terminal Kanban verifier when entering a gated/terminal state
 
 For dispatcher-managed Kanban runs whose `kanban.json` is or will become `succeeded`, `needs-operator`, `failed`, `blocked`, `Done evidence pending`, `PR open`, `CI failed`, `Validation failed`, or `close-eligible`, run and route by:

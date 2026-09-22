@@ -15,6 +15,18 @@ export const GUIDED_CREATE_TASK_REQUIRED_CONTRACT = [
   "No unresolved material ambiguity, duplicate/overlap uncertainty, policy gate, or high-impact scope concern remains before ticket creation",
 ] as const;
 
+export const GUIDED_CREATE_TASK_CHAIN_CONTRACT = [
+  "During intake, distinguish dependency ordering, executable successor declarations, and execution consent. Clarify ambiguous dependency-only requests before creation; do not silently upgrade blockers into an executable chain. An explicit executable-chain request already authorizes declaration, not execution; no extra approval is needed merely to declare it.",
+  "Before chain metadata mutation, resolve the Pivan source repository from the active epic repo catalog and read docs/task-successors.md (guided creation recipe). If canonical documentation or validation capability is unavailable, report the exact limitation and stop rather than guess or claim chain completion.",
+  "Complete and publish all intended ticket contracts first, then declare and verify the exact intended ordered member list using the canonical recipe: full schema-v1 Kanban records, workspace-relative successor paths, agreeing downstream canonical predecessor blockers, terminal successor omitted (not null). Preserve all unrelated metadata, saved gates, scheduler, repositories, costs and legitimate blockers; stop for unexpected existing edges or approval-bearing changes outside the request.",
+  "Before reporting completion, validate exact order and member count, existing same-workspace targets, complete schema-valid records, no duplicates/cycles/escapes/unexpected tail, predecessor agreement and root-chain discoverability. Missing or partial declarations fail verification; prose order and blocker lines alone are not an executable chain. Read-only source/fixture discovery is not installed UI preview evidence.",
+  "Declaration and validation must not invoke task-start, approve-chain or successor registration. Manual Start is the approval point unless execution is separately authorized by the supported opt-in handoff below; retain all saved gates. Finish the entire chain's creator-owned verification and final sweep before any such handoff.",
+  "Report four separate facts: Links declared (count/order); Chain validated (checks/evidence/limits); Approval granted (none unless independently evidenced); Execution started (none unless confirmed). State unsupported/unverified installed-runtime or UI limitations truthfully; source tests or merge do not prove installed-app behavior.",
+] as const;
+
+export const GUIDED_CREATE_TASK_CHAIN_TITLE =
+  "Executable successor chains — declaration is independent of execution consent";
+
 export const GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP = [
   "Gather the complete task contract before creation, then write the durable task contract once in plan.md: problem/motivation, desired outcome, scope/non-goals, acceptance criteria, high-level implementation strategy, analyzed context, duplicate/overlap result, constraints, risks, and assumption resolutions.",
   "For repo-changing implementation tasks, create and link a concise standalone tech-spec.md execution packet. Applicable tasks change tracked application or harness implementation: source code, tests, scripts, configuration, workflows, schemas, build/install behavior, or packaged runtime behavior. Mixed tasks with implementation work are applicable.",
@@ -101,6 +113,9 @@ ${GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS.map((item) => `- ${item}`).join("\
 
 Ready-to-create contract — for an existing target epic, do not create the task until every item is gathered, resolved, or explicitly marked unavailable with no material assumption being encoded:
 ${GUIDED_CREATE_TASK_REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
+
+${GUIDED_CREATE_TASK_CHAIN_TITLE}:
+${GUIDED_CREATE_TASK_CHAIN_CONTRACT.map((item) => `- ${item}`).join("\n")}
 
 Task artifact ownership — avoid duplicating the task contract across files:
 ${GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP.map((item) => `- ${item}`).join("\n")}
