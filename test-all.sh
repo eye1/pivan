@@ -30,7 +30,7 @@ python3 scripts/check-rust-backend-guardrails.py
 
 echo ""
 echo "━━━ Backend (Rust) ━━━"
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --workspace --manifest-path src-tauri/Cargo.toml
 
 echo ""
 echo "✅ Pivan test suites passed"

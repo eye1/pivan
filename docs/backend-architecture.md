@@ -1,0 +1,154 @@
+# Rust backend boundaries and migration inventory
+
+## Dependency direction
+
+The Cargo workspace is rooted at `src-tauri/Cargo.toml`. The existing `pivan`
+package, `Pivan` binary, Tauri build script and native platform integration remain
+outer infrastructure/transport/composition. Capability modules live inside:
+
+- `crates/pivan-domain`: framework-independent values and lexical policy.
+- `crates/pivan-application`: staged use-case decisions; depends only on domain.
+- `src/`: existing adapters, command registration and legacy capability code.
+
+Dependencies point inward. The initial core has **no third-party dependencies**.
+Do not move TypeScript, Python/Bash harness or Pi-owned policy here to fill layers.
+Not every operation needs every layer, a trait or duplicate wire models.
+
+## Git-sync capability contract (T0975)
+
+Wiring is static: `src/lib.rs` registers the existing sync commands and delegates
+through `run_git_job` to `src/git_ops.rs`. Native `sync_workspace_on_pi_start`
+holds `GIT_SYNC_LOCK`, resolves the selected workspace and acquires retention
+admission before `sync_pull_rebase` performs any Git observation or mutation.
+The turn-done and harness-cleanup entrypoints retain the same lifetime boundary.
+
+After fetching `origin/main`, the adapter observes `RepositoryFacts` (optional
+branch, ahead, behind). Application `git_sync::evaluate_pull` returns:
+
+| Outcome             | Meaning / next observation                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| `UpToDate`          | Behind is zero, **before** branch/ahead checks; no status or local-ahead query.                    |
+| `StopNonMain`       | Behind on a non-main/detached checkout; adapter reads status and formats the unchanged warning.    |
+| `InspectLocalAhead` | Diverged main; adapter reads status and classifies current Git diffs.                              |
+| `FastForward`       | Behind main without local-ahead commits; adapter attempts the existing fast-forward/recovery path. |
+
+Application `evaluate_divergence` permits the existing operational rebase path
+only when observed unsafe paths are empty. An observation error propagates
+before evaluation. The current classifier uses the **two-tip**
+`git diff origin/main..HEAD`, not a local-commit-only diff: remote-only authored
+changes can therefore also trigger its conservative refusal. Preserve this.
+
+Domain `git_sync::paths` owns lexical eligibility. Pending operational state
+includes README, epic INDEX/epic/repos/notes, root task state and locks. Local-ahead
+eligibility is narrower: epic notes/repos are unsafe and epic.md requires observed
+status-only diff evidence. No path name alone proves that authored content is
+safe. Legacy prefix grammar remains unchanged, not a new ID/path validator.
+
+Selected-root authorization, source/worktree exclusion, missing-path handling,
+rename parsing, orphan-lock filesystem checks and status-only Git diff inspection
+remain outer responsibilities. New decisions are not serialized or durable
+mutation permits. There is no cached authorization, shortened lease, moved
+subprocess call, new recovery attempt, changed error/no-op text or protocol.
+Retries, fresh Git operations and generated-summary recovery stay in the adapter.
+
+### Behavioral evidence and local reasoning
+
+The existing `git_ops::tests` disposable Git fixtures remain connected and use
+real Git. Core table tests supplement, never replace, them:
+
+- **Story/integration:** `test_native_sync_story_preserves_staged_state_and_refuses_unsafe_ahead`
+  calls the real native entrypoint through admission, application policy and Git
+  adapters: no-op, safe pull, unsafe refusal, then release. No Tauri test app or
+  mocked inner collaborators are needed for this Rust story.
+- **Use-case/recheck:** `test_sync_pull_noop_precedes_branch_and_local_ahead_checks`
+  protects precedence; `test_sync_pull_observes_branch_after_fetch_not_before_it`
+  uses a real Git reference-transaction hook to change branch during fetch and
+  proves fresh branch observation, including detached refusal.
+- **Repository/data integrity:** the story protects HEAD, staged index entries,
+  authored/dirty bytes and unrelated staged changes, while allowing fetched
+  remote-tracking metadata to advance on refusal. Existing dirty/untracked
+  overwrite, generated-only repair, mixed authored conflicts, retained conflict
+  stages, missing-checklist and feature-worktree fixtures remain unchanged.
+- **Safety lifetime:** native story rejects exclusive retention admission before
+  fetch and proves mutex/lease release after return. Production lock/lease scope
+  and Git effect sequence are unchanged; these tests do not claim protection
+  against arbitrary external mutations between every Git command.
+
+Representative maintenance question: “Why does unsafe local-ahead sync refuse?”
+Before the pilot, answering required tracing `lib.rs` into the large `git_ops.rs`,
+reading pull branching, local-ahead classification, lexical helpers and the
+status-only Git diff adapter, then running the Tauri-linked Git tests. Afterward,
+the decision and allowlist can be read and tested in the two `git_sync` capability
+modules with no Tauri/process setup. Command wiring remains in the same outer
+entrypoint. Two-tip observation semantics and exact warning/recovery effects
+still require reading the adapter; that indirection is real, not a claimed speed
+metric or completed execution migration. T0982 owns that next boundary.
+
+## Enforcement and validation
+
+`cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
+runs just the core. `cargo tree` for those packages has only application → domain.
+Local/hosted fmt, clippy, build, test, udeps and nightly coverage explicitly select
+all workspace members. Tauri packaging still builds the existing outer app.
+
+`scripts/check-rust-backend-guardrails.py` recursively discovers Rust source and
+retains production unsafe-pattern checks and the existing ops import restriction
+(including its legacy workspace_ops exception). Explicit nested `cfg(test)`
+module declarations, not filenames, provide test context. The script checks
+resolved Cargo edges of all kinds/targets, so renaming an external dependency or
+introducing it transitively does not hide it. The initial inner dependency
+allowlist is deliberately empty except application → domain; future pure library
+additions require a reviewed allowlist extension.
+
+The inner source ratchet rejects direct effects, effectful Path queries, FFI,
+build scripts, source symlinks, standard-root aliases/group imports, external
+source inclusion and unapproved macro expansion. Pure standard value modules
+are allowed. This narrow lexical ratchet is not a general Rust parser or security
+sandbox; Cargo dependency direction plus review remains necessary. Negative
+fixtures exercise nested I/O, alias/FFI/macro/path bypasses, renamed/transitive and
+target/dev/build dependencies, and nested production checks. They resolve local
+dummy crates and never execute unsafe code. Run them with
+`python3 -m unittest scripts.tests.test_rust_backend_guardrails`.
+
+## Incremental ownership inventory
+
+Paths below are relative to `src-tauri/src/` unless stated otherwise. Assignment
+means migration ownership, not permission to move all code: native effects,
+Tauri transport and composition may remain outer under each ticket's contract.
+Associated inline and external tests follow their capability. This is the
+T0975 baseline; each successor updates its row and removes obsolete paths only
+after checking native registration, cfg/feature paths and external callers.
+
+| Owner                     | Current files / responsibility                                                                                                                                                                                                                                                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T0975, migrated           | `../crates/pivan-domain/src/lib.rs`, `../crates/pivan-domain/src/git_sync/mod.rs`, `../crates/pivan-domain/src/git_sync/paths.rs`, `../crates/pivan-application/src/lib.rs`, `../crates/pivan-application/src/git_sync/mod.rs`: consumed pure Git-sync policy.                                                                      |
+| T0978                     | `task_metadata.rs`, `task_identity.rs`; metadata/scanning portions of `workspace_ops.rs`.                                                                                                                                                                                                                                           |
+| T0979                     | `workspace_ops.rs`, `workspace_selection_diagnostics.rs`: workspace lifecycle/files/selection.                                                                                                                                                                                                                                      |
+| T0980                     | `source_browser_ops.rs`, `file_watcher.rs`: source access/watch lifecycle. External tests: `source_browser_ops/tests.rs`.                                                                                                                                                                                                           |
+| T0981                     | `git_image.rs`; inspection/diff portions of `git_ops.rs`.                                                                                                                                                                                                                                                                           |
+| T0982                     | `git_ops.rs`: Git-sync execution, observation, generated-summary recovery and formatting.                                                                                                                                                                                                                                           |
+| T0983                     | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`: readiness/helper/runtime adapters. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                       |
+| T0984                     | History/settings/attachment portions of `pi_rpc_ops.rs`; `pi_rpc_diff.rs`, `prompt_template_ops.rs`.                                                                                                                                                                                                                                |
+| T0985                     | Live lifecycle portions of `pi_rpc_ops.rs`; `session_id_ops.rs`.                                                                                                                                                                                                                                                                    |
+| T0986                     | `pi_auth_ops.rs`: provider authentication.                                                                                                                                                                                                                                                                                          |
+| T0987                     | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`. |
+| T0988                     | `ci_monitor_ops.rs`, `remote_ci_ops.rs`, `local_ci_history.rs`, `task_retention_ops.rs`: CI/maintenance scheduling. Retention admission coordinates with T0987.                                                                                                                                                                     |
+| T0989                     | `app_operations.rs`, `dev_process_ops.rs`, `diagnostic_probe.rs`, `memory_footprint.rs`, `memory_ops.rs`, `memory_reclaim_ops.rs`, `screenshot_ops.rs`, `single_instance.rs`, `state_log.rs`, `webview_origin.rs`: native diagnostics/platform services. Platform effects remain outer.                                             |
+| T0990 / outer composition | `lib.rs`, `main.rs`, `dev_bridge.rs`, `../build.rs`: Tauri transport/registration, development control, build-time native FFI/configuration. Reconcile all remaining boundary exceptions, not a mandate to move platform code inward.                                                                                               |
+
+### Temporary coexistence adapters / removal conditions
+
+- `git_ops::is_operational_local_ahead_path` remains a necessary effect adapter:
+  domain lexical classification → observed Git status-only diff. T0982 removes
+  or relocates it when execution/observation ports migrate; it is not a duplicate
+  pure allowlist.
+- `git_ops::is_harness_path` is a pre-existing naming wrapper used by pending and
+  cleanup selection. T0982 reconciles it with the execution capability after
+  checking those callers; no new forwarding stack was introduced.
+- Existing `workspace_ops` cross-ops import exception remains legacy ownership
+  for T0978/T0979 and final T0990 ratcheting, not an inner-crate exception.
+- Extracted lexical functions and repository-facts struct no longer have outer
+  copies. Core exports are limited to consumed capability functions/values.
+
+Rollback reverts the latest structural PR, or reverse dependency order once later
+slices depend on it. Never delete live workspace/session/ledger data as rollback.

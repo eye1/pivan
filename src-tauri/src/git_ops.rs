@@ -6,6 +6,11 @@ use std::process::Command;
 use std::process::Output;
 use std::sync::{Mutex, OnceLock};
 
+use pivan_application::git_sync::{evaluate_divergence, evaluate_pull};
+use pivan_domain::git_sync::{
+    epic_index_conflict_slug, epic_status_path_slug, is_operational_state_path, local_ahead_path,
+    DivergenceDecision, LocalAheadPath, PullStage, RepositoryFacts as WorkspaceSyncState,
+};
 use rayon::prelude::*;
 
 use crate::workspace_ops::{
@@ -484,11 +489,12 @@ fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
 
     run_git_command(&repo_root, ["fetch", "origin", "main", "--quiet"])?;
     let state = workspace_sync_state(&repo_root)?;
-    if state.behind == 0 {
+    let stage = evaluate_pull(&state);
+    if stage == PullStage::UpToDate {
         return Ok("Workspace already up to date.".to_string());
     }
 
-    if state.branch.as_deref() != Some("main") {
+    if stage == PullStage::StopNonMain {
         return Ok(format_sync_pull_hard_stop(
             "native pull skipped because the harness checkout is not on `main`",
             &state,
@@ -499,9 +505,9 @@ fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
     }
 
     let dirty_status = workspace_status_lines(&repo_root)?;
-    if state.ahead > 0 {
+    if stage == PullStage::InspectLocalAhead {
         let local_ahead = classify_local_ahead_commits(&repo_root)?;
-        if !local_ahead.unsafe_paths.is_empty() {
+        if evaluate_divergence(&local_ahead.unsafe_paths) == DivergenceDecision::StopUnsafeAhead {
             return Ok(format_sync_pull_hard_stop(
                 &format!(
                     "native pull skipped because local-ahead commit(s) touch non-operational or ambiguous path(s): {}",
@@ -563,13 +569,6 @@ fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
             )),
         },
     }
-}
-
-#[derive(Clone, Debug)]
-struct WorkspaceSyncState {
-    branch: Option<String>,
-    ahead: u32,
-    behind: u32,
 }
 
 fn workspace_sync_state(repo_root: &Path) -> Result<WorkspaceSyncState, String> {
@@ -1266,47 +1265,6 @@ fn is_harness_path(rel: &str) -> bool {
     is_operational_state_path(rel)
 }
 
-fn is_operational_state_path(rel: &str) -> bool {
-    rel == "README.md"
-        || is_epic_state_path(rel)
-        || is_task_lock_path(rel)
-        || is_root_task_state_path(rel)
-}
-
-fn is_epic_state_path(rel: &str) -> bool {
-    let parts: Vec<&str> = rel.split('/').collect();
-    parts.len() == 3
-        && parts[0] == "epics"
-        && parts[1].starts_with('E')
-        && matches!(parts[2], "INDEX.md" | "epic.md" | "repos.md" | "notes.md")
-}
-
-fn is_task_lock_path(rel: &str) -> bool {
-    let parts: Vec<&str> = rel.split('/').collect();
-    parts.len() == 4
-        && parts[0] == "epics"
-        && parts[1].starts_with('E')
-        && parts[2].starts_with('T')
-        && parts[3] == ".lock"
-}
-
-fn is_root_task_state_path(rel: &str) -> bool {
-    let parts: Vec<&str> = rel.split('/').collect();
-    parts.len() == 4
-        && parts[0] == "epics"
-        && parts[1].starts_with('E')
-        && parts[2].starts_with('T')
-        && matches!(
-            parts[3],
-            "checklist.md"
-                | "plan.md"
-                | "trace.md"
-                | "kanban.json"
-                | "friction.md"
-                | "tech-spec.md"
-        )
-}
-
 fn git_add_paths(repo_root: &Path, paths: &[String]) -> Result<(), String> {
     let (existing_paths, missing_paths): (Vec<String>, Vec<String>) = paths
         .iter()
@@ -1492,13 +1450,13 @@ fn classify_local_ahead_commits(repo_root: &Path) -> Result<LocalAheadClassifica
 }
 
 fn is_operational_local_ahead_path(repo_root: &Path, rel: &str) -> Result<bool, String> {
-    if rel == "README.md" || epic_index_conflict_slug(rel).is_some() {
-        return Ok(true);
+    match local_ahead_path(rel) {
+        LocalAheadPath::Operational => Ok(true),
+        LocalAheadPath::NeedsStatusOnlyDiff => {
+            epic_status_commit_diff_is_status_only(repo_root, rel)
+        }
+        LocalAheadPath::Unsafe => Ok(false),
     }
-    if epic_status_path_slug(rel).is_some() {
-        return epic_status_commit_diff_is_status_only(repo_root, rel);
-    }
-    Ok(is_task_lock_path(rel) || is_root_task_state_path(rel))
 }
 
 fn epic_status_commit_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<bool, String> {
@@ -1742,19 +1700,6 @@ fn build_generated_sync_targets(
     Ok(sync_targets)
 }
 
-fn epic_index_conflict_slug(rel: &str) -> Option<String> {
-    let parts = rel.split('/').collect::<Vec<_>>();
-    if parts.len() == 3
-        && parts[0] == "epics"
-        && parts[1].starts_with('E')
-        && parts[2] == "INDEX.md"
-    {
-        Some(parts[1].to_string())
-    } else {
-        None
-    }
-}
-
 fn epic_status_conflict_slug(repo_root: &Path, rel: &str) -> Result<Option<String>, String> {
     let Some(epic_slug) = epic_status_path_slug(rel) else {
         return Ok(None);
@@ -1763,16 +1708,6 @@ fn epic_status_conflict_slug(repo_root: &Path, rel: &str) -> Result<Option<Strin
         Ok(Some(epic_slug))
     } else {
         Ok(None)
-    }
-}
-
-fn epic_status_path_slug(rel: &str) -> Option<String> {
-    let parts = rel.split('/').collect::<Vec<_>>();
-    if parts.len() == 3 && parts[0] == "epics" && parts[1].starts_with('E') && parts[2] == "epic.md"
-    {
-        Some(parts[1].to_string())
-    } else {
-        None
     }
 }
 
@@ -3290,6 +3225,201 @@ mod tests {
             fs::read_to_string(workspace.path().join("operator-notes.md")).unwrap(),
             "local notes\n"
         );
+    }
+
+    #[test]
+    fn test_local_ahead_epic_policy_requires_observed_status_only_diff() {
+        let workspace = init_generated_sync_workspace();
+        let _remote = attach_bare_origin(workspace.path());
+        let rel = "epics/E0001-demo/epic.md";
+        let original = fs::read_to_string(workspace.path().join(rel)).unwrap();
+        let status_changed = original.replace("🟡 In progress", "✅ Done");
+        assert_ne!(status_changed, original);
+        fs::write(workspace.path().join(rel), &status_changed).unwrap();
+        git_commit_all(workspace.path(), "status only");
+        assert!(is_operational_local_ahead_path(workspace.path(), rel).unwrap());
+        fs::write(
+            workspace.path().join(rel),
+            format!("{status_changed}\nAuthored change.\n"),
+        )
+        .unwrap();
+        git_commit_all(workspace.path(), "authored content");
+        assert!(!is_operational_local_ahead_path(workspace.path(), rel).unwrap());
+        assert!(
+            !is_operational_local_ahead_path(workspace.path(), "epics/E0001-demo/notes.md")
+                .unwrap()
+        );
+    }
+
+    // Characterization: these connected tests also run before policy extraction.
+    #[test]
+    fn test_sync_pull_noop_precedes_branch_and_local_ahead_checks() {
+        let workspace = init_workspace(false);
+        let _remote = attach_bare_origin(workspace.path());
+        fs::write(workspace.path().join("source.rs"), "local source\n").unwrap();
+        git_commit_all(workspace.path(), "unsafe local ahead but not behind");
+        for branch in ["main", "feature", "HEAD"] {
+            match branch {
+                "feature" => git_ok(workspace.path(), &["checkout", "-b", "feature"]),
+                "HEAD" => git_ok(workspace.path(), &["checkout", "--detach"]),
+                _ => {}
+            }
+            let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+            let index = run_git(workspace.path(), ["ls-files", "--stage"]).unwrap();
+            assert_eq!(
+                sync_pull_rebase(workspace.path()).unwrap(),
+                "Workspace already up to date."
+            );
+            assert_eq!(
+                run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+                head
+            );
+            assert_eq!(
+                run_git(workspace.path(), ["ls-files", "--stage"]).unwrap(),
+                index
+            );
+        }
+    }
+
+    #[test]
+    fn test_native_sync_story_preserves_staged_state_and_refuses_unsafe_ahead() {
+        use std::os::fd::AsRawFd;
+        let _env = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let workspace = init_workspace(false);
+        let _selection =
+            crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
+        let remote = attach_bare_origin(workspace.path());
+        let root = fs::File::open(workspace.path()).unwrap();
+        assert_eq!(
+            unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
+            0
+        );
+        assert!(sync_workspace_on_pi_start()
+            .unwrap_err()
+            .contains("reclaiming task resources"));
+        assert!(!workspace.path().join(".git/FETCH_HEAD").exists());
+        assert_eq!(unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_UN) }, 0);
+        assert_eq!(
+            sync_workspace_on_pi_start().unwrap(),
+            "Workspace already up to date."
+        );
+
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::write(peer.join("remote-only.md"), "remote\n").unwrap();
+        git_commit_all(&peer, "remote addition");
+        git_ok(&peer, &["push", "origin", "main"]);
+        fs::write(workspace.path().join("staged.rs"), "staged source\n").unwrap();
+        git_ok(workspace.path(), &["add", "staged.rs"]);
+        fs::write(workspace.path().join("dirty.rs"), "unstaged source\n").unwrap();
+        let staged = run_git(workspace.path(), ["diff", "--cached"]).unwrap();
+        assert_eq!(
+            sync_workspace_on_pi_start().unwrap(),
+            "Pulled 1 remote commit(s) and preserved local dirty file(s)."
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["diff", "--cached"]).unwrap(),
+            staged
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("dirty.rs")).unwrap(),
+            "unstaged source\n"
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("remote-only.md")).unwrap(),
+            "remote\n"
+        );
+        git_ok(
+            workspace.path(),
+            &["commit", "-m", "unsafe authored commit"],
+        );
+        fs::write(peer.join("remote-only.md"), "remote second\n").unwrap();
+        git_commit_all(&peer, "remote second");
+        git_ok(&peer, &["push", "origin", "main"]);
+        fs::write(workspace.path().join("staged.rs"), "staged second\n").unwrap();
+        git_ok(workspace.path(), &["add", "staged.rs"]);
+        let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+        let index = run_git(workspace.path(), ["ls-files", "--stage"]).unwrap();
+        let remote_before = run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap();
+        let message = sync_workspace_on_pi_start().unwrap();
+        // Classification compares the two tips, so remote-only authored changes
+        // also appear in the existing conservative refusal, not just local commits.
+        assert!(
+            message.contains("non-operational or ambiguous path(s): remote-only.md, staged.rs"),
+            "{message}"
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            head
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["ls-files", "--stage"]).unwrap(),
+            index
+        );
+        assert_ne!(
+            run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap(),
+            remote_before
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("staged.rs")).unwrap(),
+            "staged second\n"
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("dirty.rs")).unwrap(),
+            "unstaged source\n"
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("remote-only.md")).unwrap(),
+            "remote\n"
+        );
+        assert!(!workspace.path().join(".git/rebase-merge").exists());
+        assert!(GIT_SYNC_LOCK.try_lock().is_ok());
+        assert_eq!(
+            unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
+            0
+        );
+    }
+
+    #[test]
+    fn test_sync_pull_observes_branch_after_fetch_not_before_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let workspace = init_workspace(false);
+        let remote = attach_bare_origin(workspace.path());
+        git_ok(workspace.path(), &["branch", "feature"]);
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::write(peer.join("remote-only.md"), "remote\n").unwrap();
+        git_commit_all(&peer, "remote addition");
+        git_ok(&peer, &["push", "origin", "main"]);
+        let hook = workspace.path().join(".git/hooks/reference-transaction");
+        fs::write(&hook, "#!/bin/sh\nif [ \"$1\" = committed ] && grep -q refs/remotes/origin/main; then\n  git symbolic-ref HEAD refs/heads/feature\nfi\nexit 0\n").unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+        let index = run_git(workspace.path(), ["ls-files", "--stage"]).unwrap();
+        let message = sync_pull_rebase(workspace.path()).unwrap();
+        assert!(
+            message.contains(
+                "on feature; native pull skipped because the harness checkout is not on `main`"
+            ),
+            "{message}"
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            head
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["ls-files", "--stage"]).unwrap(),
+            index
+        );
+        assert!(!workspace.path().join("remote-only.md").exists());
+        fs::remove_file(hook).unwrap();
+        git_ok(workspace.path(), &["checkout", "--detach"]);
+        assert!(sync_pull_rebase(workspace.path())
+            .unwrap()
+            .contains("on detached HEAD; native pull skipped"));
     }
 
     #[test]
