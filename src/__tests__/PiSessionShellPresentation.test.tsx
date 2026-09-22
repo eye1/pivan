@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PiSessionsSidebarPane } from "../components/PiSessionShellPresentation";
-import { PiSessionShellContext } from "../hooks/usePiSessionShell";
+import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
 import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 
 vi.mock("../surfaces/PiHarnessPanel", () => ({ PiHarnessPanel: () => null }));

@@ -9,7 +9,7 @@ import {
   PiSessionShellProvider,
   PiSessionsSidebarPane,
 } from "../surfaces/PiSessionPanel";
-import { usePiSessionShell } from "../hooks/usePiSessionShell";
+import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
@@ -415,6 +415,103 @@ describe("PiSessionPanel", () => {
     expect(store.getState().harness.piRpcSessionIds).toEqual([]);
     expect(screen.queryByRole("tab")).toBeNull();
     expect(mockPiRpcSendRaw).not.toHaveBeenCalled();
+  });
+
+  it("does not recreate a closed session when pending startup succeeds", async () => {
+    let resolveStart!: (cockpitSessionId: number) => void;
+    mockPiRpcStartSession.mockReturnValueOnce(
+      new Promise<number>((resolve) => {
+        resolveStart = resolve;
+      }),
+    );
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Session with Resume Picker"));
+    const sessionId = mockPiRpcStartSession.mock.calls[0][0];
+    fireEvent.click(screen.getByRole("button", { name: /^Close Pi \d+$/ }));
+    await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith(sessionId));
+    expect(store.getState().harness.piRpcSessionIds).toEqual([]);
+    expect(screen.queryByRole("tab")).toBeNull();
+
+    await act(async () => resolveStart(7));
+
+    expect.soft(store.getState().piRpc.sessions).toEqual({});
+    expect.soft(store.getState().harness.piRpcSessionIds).toEqual([]);
+    expect.soft(store.getState().harness.liveCockpitSessionId).toBeNull();
+    expect.soft(screen.queryByRole("tab")).toBeNull();
+    expect.soft(mockPiRpcSendRawAndWaitForResponsePayload).not.toHaveBeenCalled();
+    expect.soft(mockPiRpcSendRaw).not.toHaveBeenCalled();
+    expect.soft(mockPiRpcSendInput).not.toHaveBeenCalled();
+  });
+
+  it("does not send a default model after closing during capability lookup", async () => {
+    let resolveModels!: (value: { models: { provider: string; id: string }[] }) => void;
+    mockPiRpcGetAvailableModelsSnapshot.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveModels = resolve;
+      }),
+    );
+    const store = createStore();
+    store.dispatch(uiPrefsSlice.actions.defaultPiModelSet({ provider: "openai", id: "gpt-5" }));
+    renderPiSessionPanel(store);
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    await waitFor(() => expect(mockPiRpcGetAvailableModelsSnapshot).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: /^Close Pi \d+$/ }));
+    await act(async () => resolveModels({ models: [{ provider: "openai", id: "gpt-5" }] }));
+    expect(mockPiRpcSendRaw).not.toHaveBeenCalled();
+    expect(store.getState().harness.piRpcSessionIds).toEqual([]);
+    expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it("does not publish late startup after the provider is disposed", async () => {
+    let resolveStart!: (id: number) => void;
+    mockPiRpcStartSession.mockReturnValueOnce(
+      new Promise<number>((resolve) => {
+        resolveStart = resolve;
+      }),
+    );
+    const { store, unmount } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    unmount();
+    await act(async () => resolveStart(7));
+    expect(store.getState().harness.piRpcSessionIds).toEqual([]);
+    expect(store.getState().harness.liveCockpitSessionId).toBeNull();
+    expect(mockPiRpcSendRawAndWaitForResponsePayload).not.toHaveBeenCalled();
+  });
+
+  it("protects launch, draft switch, selected resume and close through the real lifecycle and store", async () => {
+    mockPiRpcStartSession.mockResolvedValueOnce(7).mockResolvedValueOnce(8);
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    const textarea = await waitForActivePiTextarea();
+    const firstId = mockPiRpcStartSession.mock.calls[0][0];
+    fireEvent.change(textarea, { target: { value: "preserved draft" } });
+    fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
+    await waitFor(() =>
+      expect(mockPiRpcLoadSessionActivity).toHaveBeenCalledWith("/tmp/session.jsonl"),
+    );
+    await waitFor(() => expect(store.getState().harness.liveCockpitSessionId).toBe(8));
+    const secondId = mockPiRpcStartSession.mock.calls[1][0];
+    expect(store.getState().harness.piRpcSessionIdByCockpitId).toMatchObject({
+      7: firstId,
+      8: secondId,
+    });
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    expect(getActivePiTextarea().value).toBe("");
+    fireEvent.click(screen.getByRole("tab", { selected: false }));
+    expect(getActivePiTextarea().value).toBe("preserved draft");
+    expect(store.getState().harness.liveCockpitSessionId).toBe(7);
+    const active = screen.getByRole("tab", { selected: true });
+    fireEvent.click(active.querySelector("[role=button]")!);
+    await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith(firstId));
+    expect(store.getState().harness.piRpcSessionIds).toEqual([8]);
+    expect(store.getState().harness.liveCockpitSessionId).toBe(8);
+    expect(store.getState().piRpc.sessions[firstId]).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: /^Close Pi \d+$/ }));
+    await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith(secondId));
+    expect(store.getState().harness.piRpcSessionIds).toEqual([]);
+    expect(store.getState().harness.liveCockpitSessionId).toBeNull();
+    expect(store.getState().piRpc.sessions).toEqual({});
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 
   it("keeps a late startup rejection on its originating tab after switching sessions", async () => {

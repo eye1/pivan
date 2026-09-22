@@ -1,14 +1,14 @@
 import { useContext, type ReactNode } from "react";
 import { useStore } from "react-redux";
 import type { RootState } from "../../store/store";
-import { PiSessionSelectionContext } from "../../hooks/usePiSessionShell";
+import { PiSessionSelectionContext } from "../../features/session-launch/hooks/usePiSessionShell";
 import type { CiMonitorRecord } from "../../types";
 import type { StartDispatcherHandler } from "./kanbanBoardUi";
 import type { KanbanCard } from "../../lib/kanbanBoard";
 import { deriveKanbanSessionTraceability } from "../../lib/kanbanScheduler";
 import { deriveSingleCardDispatcherEligibility } from "../../features/kanban";
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
-import { piSessionStatusClass } from "../../lib/piSessionShellModel";
+import { piSessionStatusClass } from "../../features/session-launch/domain/shellModel";
 import { useAppSelector } from "../../store/hooks";
 import {
   selectKanbanDispatcherSession,

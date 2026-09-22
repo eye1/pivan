@@ -1,6 +1,9 @@
 import { EmptyState } from "../sharedComponents";
-import { usePiSessionShell, type PiSessionTabView } from "../hooks/usePiSessionShell";
-import { piSessionStatusClass } from "../lib/piSessionShellModel";
+import {
+  usePiSessionShell,
+  type PiSessionTabView,
+} from "../features/session-launch/hooks/usePiSessionShell";
+import { piSessionStatusClass } from "../features/session-launch/domain/shellModel";
 import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
 import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../lib/questionnaire";
 

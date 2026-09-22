@@ -14,6 +14,15 @@ at `src/features/session-events/index.ts`. See [session event workflows](session
 for state lifetimes, capability contracts, protected behavioral evidence, approved
 stale-completion correction and exact successor compatibility responsibilities.
 
+## Session launch (T0992)
+
+[Session launch workflows](session-launch-workflows.md) owns ordinary/guided launch,
+close/readiness lifetimes, preference sequencing, naming adapters and intake/prompt
+routing. Its application/domain contracts are framework-free. The operator-approved
+late-start-after-close correction suppresses frontend follow-ups only; native ownership
+and all other compatibility remain unchanged. Exact public modules and successor
+composition edges are recorded in the ownership inventory.
+
 ## Pilot contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,

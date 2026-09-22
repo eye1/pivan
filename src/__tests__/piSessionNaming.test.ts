@@ -4,7 +4,7 @@ import {
   rememberAutomaticSessionName,
   renameCreatedTaskSession,
   renameOperatorSession,
-} from "../store/piSessionNaming";
+} from "../features/session-launch/adapters/sessionNaming";
 import { invalidatePiSessionMutation, serializeSessionMutation } from "../services/piRpcMutations";
 
 const rpc = vi.hoisted(() => vi.fn());

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   applyDefaultPiThinkingLevelPreference,
   formatPiThinkingLevelLabel,
-} from "../lib/defaultPiThinking";
+} from "../features/session-launch/adapters/defaultThinking";
 import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
 
 describe("defaultPiThinking helpers", () => {

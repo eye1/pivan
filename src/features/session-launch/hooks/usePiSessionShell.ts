@@ -1,8 +1,8 @@
 import { createContext, useContext } from "react";
-import type { PiSessionOverrides } from "../lib/piSessionOverrides";
-import type { PiRpcShellContext } from "../services/piRpc";
-import type { PiSessionTabView as PiSessionModelTabView } from "../lib/piSessionShellModel";
-import type { PiResumeSessionSummary } from "../types/piRpc";
+import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
+import type { PiRpcShellContext } from "../../../services/piRpc";
+import type { PiSessionTabView as PiSessionModelTabView } from "../domain/shellModel";
+import type { PiResumeSessionSummary } from "../../../types/piRpc";
 
 export type PiSessionTabView = PiSessionModelTabView;
 
