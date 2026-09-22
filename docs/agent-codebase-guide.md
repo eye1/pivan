@@ -154,7 +154,7 @@ Use these durable routes before broad searches:
 
 - Intake UI and per-session model/thinking overrides: `src/components/NewPiSessionModeDialog.tsx`.
 - Guided category, target, validation, friction-lookback, and session-ID policy: `src/lib/guidedTaskCreation.ts`.
-- Clarification prompt contract and workspace/epic context formatting: `src/promptTemplates/guidedCreateTaskPrompt.ts` and `src/promptTemplates/guidedCreateTaskPromptBuilder.ts`.
+- Clarification prompt contract and workspace/epic context formatting: `src/promptTemplates/guidedCreateTaskPrompt.ts` and `src/promptTemplates/guidedCreateTaskPromptBuilder.ts`. The common executable-chain contract is unconditional in both builders (the workspace path reuses `readyToCreateContractBlock`); only the execution handoff is opt-in. Declaration/verification details belong to [the guided chain creation recipe](task-successors.md#guided-creation-recipe), not the autostart tail.
 - Pi RPC session startup, task-specific naming, and first prompt dispatch: `src/store/thunks/guidedTaskCreationThunks.ts`.
 - Questionnaire protocol parsing, confirmation detection, and answer formatting: `src/lib/questionnaire.ts`.
 - Inline questionnaire/confirmation rendering and answer submission: `src/components/QuestionnaireToolWidget.tsx`; transcript/backlog/recent collapse behavior is in `src/components/ActivityFeed.tsx`.

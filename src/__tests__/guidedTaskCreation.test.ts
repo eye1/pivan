@@ -8,6 +8,8 @@ import {
 } from "../lib/guidedTaskCreation";
 import {
   guidedCreateTaskCategoryGuidance,
+  GUIDED_CREATE_TASK_CHAIN_CONTRACT,
+  GUIDED_CREATE_TASK_CHAIN_TITLE,
   renderGuidedCreateTaskPrompt,
 } from "../promptTemplates/guidedCreateTaskPrompt";
 import {
@@ -214,6 +216,72 @@ describe("guided task creation prompt", () => {
       }
     }
   });
+  it("renders the same declaration-only chain contract in both paths, regardless of opt-in", async () => {
+    for (const category of [
+      "general" as const,
+      ...GUIDED_CREATE_TASK_CATEGORIES.map((c) => c.id),
+    ]) {
+      for (const target of [
+        { mode: "existing" as const, epicId: workspace.epics[0].id },
+        { mode: "new" as const },
+      ]) {
+        for (const autostartImplementation of [false, true]) {
+          vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+            id: "guided-create-task",
+            relativePath: ".agents/prompts/guided-create-task.md",
+            path: "/workspace/.agents/prompts/guided-create-task.md",
+            content: guidedCreatePromptSeed,
+          });
+          const intake = {
+            idea: "Create thirteen tickets as an executable chain",
+            category,
+            target,
+            frictionLookbackSessions: 10,
+            autostartImplementation,
+          };
+          const prompts = [
+            buildGuidedCreateTaskPrompt({ workspace, intake }),
+            await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake }),
+          ];
+          for (const prompt of prompts) {
+            expect(prompt.split(GUIDED_CREATE_TASK_CHAIN_TITLE)).toHaveLength(2);
+            for (const rule of GUIDED_CREATE_TASK_CHAIN_CONTRACT) expect(prompt).toContain(rule);
+            expect(prompt).toContain("Clarify ambiguous dependency-only requests before creation");
+            expect(prompt).toContain("read docs/task-successors.md");
+            expect(prompt).toContain("terminal successor omitted (not null)");
+            expect(prompt).toContain("Missing or partial declarations fail verification");
+            expect(prompt).toContain(
+              "must not invoke task-start, approve-chain or successor registration",
+            );
+            for (const fact of [
+              "Links declared",
+              "Chain validated",
+              "Approval granted",
+              "Execution started",
+            ]) {
+              expect(prompt).toContain(fact);
+            }
+            const handoff = "Autostart implementation — captured operator opt-in";
+            if (autostartImplementation) {
+              expect(prompt.indexOf(GUIDED_CREATE_TASK_CHAIN_TITLE)).toBeLessThan(
+                prompt.indexOf(handoff),
+              );
+              expect(prompt).toContain(
+                'Then call: pivan-harness task-start "<absolute-created-task-path>"',
+              );
+              expect(prompt).toContain("handing off only the initial task");
+              expect(prompt).toContain("do not independently start downstream members");
+            } else {
+              expect(prompt).not.toContain(handoff);
+              expect(prompt).not.toContain("Then call: pivan-harness task-start");
+              expect(prompt).not.toContain("This opted-in initial start approves");
+            }
+          }
+        }
+      }
+    }
+  });
+
   it("validates idea and existing epic selection", () => {
     const intake: GuidedCreateTaskIntake = {
       idea: "   ",
