@@ -1,8 +1,6 @@
 //! Explicit single-edge consent and durable run-bound continuation. Never a second scheduler.
 mod chain;
-pub(crate) use chain::{
-    approve_chain, chain_snapshot, complete_session, configure_declared, ChainNode,
-};
+pub(crate) use chain::{approve_chain, chain_snapshot, complete_session, ChainNode};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -311,65 +309,17 @@ fn identity(root: &Path) -> Result<String, String> {
         .into_owned())
 }
 
-/// Called only by the operator's native command, never by a worker helper.
-pub(crate) fn configure(
-    workspace: &Path,
-    predecessor: &str,
-    successor: Option<&str>,
-) -> Result<Value, String> {
-    let predecessor_path = task(workspace, predecessor)?;
-    transaction(workspace, |root, ledger| {
-        if let Some(successor) = successor {
-            task(workspace, successor)?;
-            if predecessor == successor {
-                return Err("Self successor is forbidden".into());
-            }
-            let checklist = String::from_utf8(bytes(&predecessor_path.join("checklist.md"))?)
-                .map_err(|_| "Invalid checklist encoding")?;
-            if !checklist
-                .lines()
-                .any(|line| line == "## Status: 🟡 Not started")
-                || predecessor_path.join(".lock").exists()
-            {
-                return Err("Configure only an unstarted, unowned predecessor; coordinate active workers, never restart completed tasks".into());
-            }
-            let mut cursor = successor;
-            for _ in 0..=ledger.edges.len() {
-                if cursor == predecessor {
-                    return Err("Successor cycle is forbidden".into());
-                }
-                match ledger
-                    .edges
-                    .iter()
-                    .find(|edge| edge.enabled && edge.predecessor == cursor)
-                {
-                    Some(edge) => cursor = &edge.successor,
-                    None => break,
-                }
-            }
-            if ledger.edges.len() >= 128
-                && !ledger.edges.iter().any(|e| e.predecessor == predecessor)
-            {
-                return Err("Successor edge capacity reached".into());
-            }
-            ledger.edges.retain(|edge| edge.predecessor != predecessor);
-            ledger.edges.push(Edge {
-                predecessor: predecessor.into(),
-                successor: successor.into(),
-                revision: identity(root)?,
-                predecessor_identity: directory_identity(&predecessor_path)?,
-                successor_identity: directory_identity(Path::new(successor))?,
-                enabled: true,
-                declared: false,
-            });
-        } else {
-            for edge in &mut ledger.edges {
-                if edge.predecessor == predecessor {
-                    edge.enabled = false;
-                }
+/// Shared by task-only Start and natively verified chat revocation.
+/// Retains declarations and run history; already committed workers are not stopped.
+pub(crate) fn revoke(workspace: &Path, predecessor: &str) -> Result<Value, String> {
+    task(workspace, predecessor)?;
+    transaction(workspace, |_, ledger| {
+        for edge in &mut ledger.edges {
+            if edge.predecessor == predecessor {
+                edge.enabled = false;
             }
         }
-        Ok(json!({"status": if successor.is_some() { "authorized" } else { "revoked" }}))
+        Ok(json!({"status":"revoked"}))
     })
 }
 
@@ -505,18 +455,6 @@ pub(crate) fn operation(
     id: Option<&str>,
     outcome: Option<&str>,
 ) -> Result<Value, String> {
-    // Display-only inspection never opens a ledger transaction, claims or grants an edge.
-    if operation == "readiness" {
-        if workspace.canonicalize().map_err(|e| e.to_string())? != workspace {
-            return Err("Noncanonical workspace".into());
-        }
-        let successor = task(workspace, id.ok_or("Missing successor task")?)?;
-        unattempted_successor(&successor)?;
-        return crate::app_operations::call(
-            workspace,
-            crate::app_operations::Operation::InspectTaskReady(&successor),
-        );
-    }
     if !workspace
         .join(".pivan/task-successors/ledger.json")
         .exists()
@@ -528,15 +466,6 @@ pub(crate) fn operation(
         });
     }
     transaction(workspace, |_, ledger| {
-        if operation == "snapshot" {
-            let edge = ledger
-                .edges
-                .iter()
-                .find(|edge| Some(edge.predecessor.as_str()) == id);
-            return Ok(
-                json!({"successor":edge.map(|e| &e.successor),"enabled":edge.is_some_and(|e| e.enabled),"statuses":ledger.runs.iter().filter(|run| Some(run.binding.predecessor.as_str()) == id).map(|run| &run.status).collect::<Vec<_>>(),"messages":ledger.runs.iter().filter(|run| Some(run.binding.predecessor.as_str()) == id).map(|run| &run.message).collect::<Vec<_>>()}),
-            );
-        }
         if operation == "pending" {
             let mut pending = Vec::new();
             for index in 0..ledger.runs.len() {

@@ -1,4 +1,6 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { summaryRefreshed } from "../store/slices/workspaceSlice";
 import { describe, expect, it, vi } from "vitest";
 import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
 import { deriveKanbanCards } from "../lib/kanbanBoard";
@@ -15,7 +17,88 @@ function detailCard(kanban = makeKanbanMetadata(), statusText = "🟡 In progres
   return deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
 }
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
 describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
+  it.each(["🟡 Not started", "🟡 In progress", "✅ Done"])(
+    "has no successor panel or native side effects across updates and selections for %s",
+    async (statusText) => {
+      vi.useFakeTimers();
+      vi.mocked(invoke).mockReset();
+      // Even an unavailable runtime must not provoke detail-specific reads/errors.
+      vi.mocked(invoke).mockImplementation(async (command) => {
+        if (command.startsWith("task_successor") || command.startsWith("task_chain"))
+          throw new Error("Unsupported successor capability");
+        return [];
+      });
+      const onOpenArtifact = vi.fn();
+      const task = makeTaskSummary({
+        statusText,
+        kanban: makeKanbanMetadata({ successor: "epics/E0001-test/T0002-next" }),
+      });
+      const candidate = makeTaskSummary({
+        id: "T0002",
+        path: "/ws/epics/E0001-test/T0002-next",
+        statusText: "🟡 Not started",
+      });
+      const summary = makePivanWorkspaceWithTasks([task, candidate], { root: "/ws" });
+      const card = deriveKanbanCards(summary.epics)[0];
+      const { store, rerender, unmount, container } = renderWithProviders(
+        <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={onOpenArtifact} />,
+      );
+      const assertDetails = () => {
+        expect(screen.queryByRole("region", { name: "Automatic successor" })).toBeNull();
+        expect(screen.queryByLabelText("Successor task")).toBeNull();
+        expect(
+          screen.queryByText(
+            /Authorize successor|Refresh handoff|Revoke successor|Checking successor availability|Unsupported successor capability/,
+          ),
+        ).toBeNull();
+        expect(container.querySelector(".kanban-successor-input")).toBeNull();
+        expect(screen.getByText("Task brief")).toBeInTheDocument();
+        expect(screen.getByText("Task files")).toBeInTheDocument();
+        expect(screen.getByRole("region", { name: "PR/CI section" })).toBeInTheDocument();
+        expect(container.querySelector(".kanban-task-brief")?.nextElementSibling).toHaveClass(
+          "kanban-task-files-section",
+        );
+        expect(
+          vi
+            .mocked(invoke)
+            .mock.calls.filter(
+              ([command]) =>
+                command.startsWith("task_successor") || command.startsWith("task_chain"),
+            ),
+        ).toEqual([]);
+      };
+      try {
+        assertDetails();
+        for (const tasks of [[task], [task, candidate], [candidate], []]) {
+          act(() =>
+            store.dispatch(summaryRefreshed(makePivanWorkspaceWithTasks(tasks, { root: "/ws" }))),
+          );
+          await act(() => vi.advanceTimersByTimeAsync(1000));
+          assertDetails();
+        }
+        rerender(
+          <KanbanTaskDetailContent
+            card={deriveKanbanCards(summary.epics)[1]}
+            mode={mode}
+            onOpenArtifact={onOpenArtifact}
+          />,
+        );
+        act(() =>
+          store.dispatch(summaryRefreshed(makePivanWorkspaceWithTasks([], { root: "/other" }))),
+        );
+        await act(() => vi.advanceTimersByTimeAsync(1000));
+        assertDetails();
+        fireEvent.click(screen.getByRole("button", { name: "Checklist" }));
+        expect(onOpenArtifact).toHaveBeenCalledWith(candidate, "checklist.md");
+      } finally {
+        unmount();
+        vi.useRealTimers();
+      }
+    },
+  );
   it.each([
     ["Intake", "🟡 Not started"],
     ["Done", "✅ Done"],

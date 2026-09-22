@@ -722,7 +722,6 @@
   letter-spacing: 0.04em;
 }
 
-.kanban-successor-input,
 .kanban-pushback-fields input,
 .kanban-pushback-fields textarea,
 .kanban-pushback-fields select {

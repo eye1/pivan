@@ -16,7 +16,7 @@ Manual **Start** previews the whole reachable chain. Choose **Approve this chain
 
 An opted-in planner uses `pivan-harness task-start <absolute-created-task-path>` after its final creation sweep. This retains the existing publication, artifact digest, cost attribution and autostart opt-in checks, adding a chain snapshot to the request. No second dialog is needed. Planner opt-out is not launch permission. `task-ready` remains a compatible planner-only alias; it is not coding-session authority.
 
-Kanban and Cockpit retain conditional **Automatic successor** visibility: show a ready candidate or retained authorization/configuration/outcomes, not irrelevant terminal controls. Read-only `task.ready-inspect` checks never grant consent or reserve launch. Loading/capability errors remain visible and **Refresh handoff** retries display reads. Whole-chain approval belongs to Start even when later links remain blocked on earlier members.
+Kanban and Cockpit details have no manual successor section, input or authorize/refresh/revoke buttons. Opening or refreshing details does not inspect successor readiness or change declarations, approvals or retained history. Manage declarations through canonical metadata and approve through Start or explicit operator chat. Whole-chain approval belongs to Start even when later links remain blocked on earlier members.
 
 ## Operator-directed coding requests
 
@@ -39,7 +39,7 @@ pivan-harness task-start /absolute/predecessor --approve-chain --operator-messag
 pivan-harness task-start /absolute/predecessor --revoke --operator-message latest
 ```
 
-The existing detail control can also authorize a single link; this does not newly approve its descendants. Compatible running predecessors, including those started without an edge, need no restart or environment reinjection. Unchanged links retain revisions; new/changed links require renewed dialog or chat consent. Metadata edits alone never expand authority. Explicit revocation disables pending continuation even after claim but before native launch commitment; it does not kill a successor already committed/started. Ordinary task Stop remains available.
+Compatible running predecessors, including those started without an edge, need no restart or environment reinjection. Unchanged links retain revisions; new/changed links require renewed dialog or chat consent. Metadata edits alone never expand authority. Explicit revocation disables pending continuation even after claim but before native launch commitment; it does not kill a successor already committed/started. Ordinary task Stop remains available.
 
 ## Automatic completion
 
