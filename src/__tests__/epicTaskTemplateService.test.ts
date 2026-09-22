@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, it, vi } from "vitest";
-import { listEpicTaskTemplates } from "../services/epicTaskTemplates";
+import { listEpicTaskTemplates } from "../features/session-launch/adapters/epicTaskTemplates";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 beforeEach(() => {
   vi.mocked(invoke).mockReset();

@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
-import { listEpicTaskTemplates } from "../services/epicTaskTemplates";
-import type { EpicTaskTemplateCatalog } from "../lib/epicTaskTemplates";
+import { listEpicTaskTemplates } from "../features/session-launch/adapters/epicTaskTemplates";
+import type { EpicTaskTemplateCatalog } from "../features/session-launch/domain/epicTaskTemplates";
 import {
   installScrollIntoViewMock,
   makeEpicSummary,
@@ -11,7 +11,9 @@ import {
 } from "./test-utils";
 import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
 
-vi.mock("../services/epicTaskTemplates", () => ({ listEpicTaskTemplates: vi.fn() }));
+vi.mock("../features/session-launch/adapters/epicTaskTemplates", () => ({
+  listEpicTaskTemplates: vi.fn(),
+}));
 vi.mock("../services/piRpc", () => ({
   piRpcListSessionsSnapshot: vi.fn().mockResolvedValue({ sessions: [] }),
   piRpcGetAvailableModelsSnapshot: vi.fn().mockResolvedValue({ models: [] }),

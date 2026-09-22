@@ -18,8 +18,8 @@ import {
 import { selectNewSessionEpicId } from "../../../store/selectors/uiPrefsSelectors";
 import type { PiResumeSessionSummary } from "../../../types/piRpc";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
-import { useEpicTaskTemplates } from "../../../hooks/useEpicTaskTemplates";
-import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../../../lib/epicTaskTemplates";
+import { useEpicTaskTemplates } from "../hooks/useEpicTaskTemplates";
+import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../domain/epicTaskTemplates";
 import {
   PiSessionOverridesFieldset,
   type PiSessionOverrides,

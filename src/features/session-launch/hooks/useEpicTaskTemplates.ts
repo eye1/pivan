@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { EpicTaskTemplateCatalog } from "../lib/epicTaskTemplates";
-import { listEpicTaskTemplates } from "../services/epicTaskTemplates";
+import type { EpicTaskTemplateCatalog } from "../domain/epicTaskTemplates";
+import { listEpicTaskTemplates } from "../adapters/epicTaskTemplates";
 
 const EMPTY_CATALOG: EpicTaskTemplateCatalog = { templates: [], diagnostics: [] };
 

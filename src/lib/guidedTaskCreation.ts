@@ -1,5 +1,8 @@
 import type { WorkspaceSummary } from "../types";
-import { isEpicTaskTemplateId, type EpicTaskTemplate } from "./epicTaskTemplates";
+import {
+  isEpicTaskTemplateId,
+  type EpicTaskTemplate,
+} from "../features/session-launch/domain/epicTaskTemplates";
 
 type GuidedCreateTaskTarget =
   | { mode: "existing"; epicId: string }
