@@ -514,6 +514,17 @@
 .kanban-card > .kanban-card-actions {
   gap: 4px;
   padding-top: 4px;
+  flex-wrap: nowrap;
+}
+
+.kanban-card > .kanban-card-actions > .kanban-card-action-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  margin-left: auto;
 }
 
 .kanban-card > .kanban-card-actions .compact-button {
