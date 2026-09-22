@@ -195,10 +195,13 @@ mod commands;
 mod events;
 #[path = "pi_live/wire.rs"]
 mod wire;
-use events::*;
+use events::{EventLoopEmitter, PendingFileEditMap, ToolCallAccumulator};
 use pivan_application::pi_live::{self, EventSink, LiveStream, StreamItem};
-use pivan_domain::pi_live::*;
-use wire::*;
+use pivan_domain::pi_live::PiRpcEvent;
+use wire::{
+    is_skipped_event, jsonl_record_without_delimiter, map_raw_event,
+    terminal_error_message_from_stderr_line,
+};
 
 // ── Spawn + event loop ──
 
@@ -1533,6 +1536,10 @@ mod lifecycle_tests;
 
 #[cfg(test)]
 mod tests {
+    use super::events::{
+        finalize_pending_file_edit, finalized_edit_diff_payload, pending_file_edit,
+        pending_file_edit_from_args_json, PendingFileEdit,
+    };
     use super::*;
     use crate::pi_attachments::{create_temp_image_attachment, delete_temp_image_attachment};
     use crate::pi_history::{load_session_activity, session_activity_diff_payload};
@@ -1540,6 +1547,10 @@ mod tests {
     use crate::pi_rpc_diff::diff_payload_from_pi_tool_diff;
     use crate::test_support::{env_guard, HomeGuard};
     use base64::Engine;
+    use pivan_domain::pi_live::{
+        final_tool_call_args_and_name, streaming_tool_call_update_id, PiRpcSkippedReason,
+        ToolCallAccumulatorEntry, TOOL_CALL_STREAM_EMIT_MIN_BYTES,
+    };
     use std::ffi::OsString;
     use tempfile::tempdir;
 

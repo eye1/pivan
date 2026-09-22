@@ -1,7 +1,10 @@
 //! Native file observations and Tauri event-name/payload projection.
 use crate::pi_protocol::{error_message_from_value, input_path, sanitize_diagnostic};
 use crate::pi_rpc_diff::{diff_payload_from_pi_tool_diff, file_edit_payload, PiRpcDiffPayload};
-use pivan_domain::pi_live::*;
+use pivan_domain::pi_live::{
+    final_tool_call_args_and_name, streaming_tool_call_update_id, PiRpcEvent,
+    ToolCallAccumulatorEntry,
+};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fs, path::PathBuf};
 use tauri::{AppHandle, Emitter, Runtime};
