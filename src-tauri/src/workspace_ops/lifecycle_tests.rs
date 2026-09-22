@@ -1,0 +1,193 @@
+use super::*;
+
+fn fixture(root: &Path) {
+    fs::create_dir_all(root.join("epics")).unwrap();
+    fs::create_dir_all(root.join(".agents/skills")).unwrap();
+    fs::create_dir_all(root.join(".agents/prompts")).unwrap();
+    fs::write(root.join("AGENTS.md"), "instructions").unwrap();
+    fs::write(root.join("README.md"), "workspace").unwrap();
+}
+
+#[test]
+fn selection_file_story_preserves_outside_and_failed_selection_state() {
+    let _environment = crate::test_support::env_guard();
+    let home = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(home.path());
+    let _runtime = RuntimeWorkspaceRootGuard::clear();
+    let root = home.path().join("workspace");
+    fixture(&root);
+    let outside = home.path().join("outside.md");
+    fs::write(&outside, "outside unchanged").unwrap();
+    select_workspace_root(root.display().to_string()).unwrap();
+    let state_path = persisted_workspace_state_path().unwrap();
+    let enriched = format!(
+        "{{\"workspaceRoot\":{},\"unknown\":42}}",
+        json_string(&root.display().to_string())
+    );
+    fs::write(&state_path, &enriched).unwrap();
+    let file = create_workspace_file(
+        root.display().to_string(),
+        "story.md".into(),
+        Some("before".into()),
+    )
+    .unwrap();
+    write_workspace_file(file.clone(), "after".into(), Some("before".into())).unwrap();
+    assert_eq!(read_workspace_file(file.clone()).unwrap(), "after");
+    assert!(
+        write_workspace_file(file.clone(), "stale".into(), Some("before".into()))
+            .unwrap_err()
+            .contains("changed since read")
+    );
+    assert!(
+        write_workspace_file(outside.display().to_string(), "wrong".into(), None)
+            .unwrap_err()
+            .contains("outside workspace")
+    );
+    assert!(select_workspace_root(outside.display().to_string()).is_err());
+    assert_eq!(fs::read_to_string(&state_path).unwrap(), enriched);
+    assert_eq!(runtime_workspace_root().unwrap(), root);
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "outside unchanged");
+    clear_workspace_selection().unwrap();
+    assert!(!state_path.exists());
+    assert!(runtime_workspace_root().is_none());
+    select_workspace_root(root.display().to_string()).unwrap();
+    assert_eq!(load_persisted_workspace_root().unwrap(), root);
+    assert_eq!(read_workspace_file(file.clone()).unwrap(), "after");
+    delete_workspace_entry(file).unwrap();
+    assert!(!root.join("story.md").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("README.md")).unwrap(),
+        "workspace"
+    );
+}
+
+#[test]
+fn selection_scan_failure_retains_durable_selection_but_not_runtime() {
+    let _environment = crate::test_support::env_guard();
+    let home = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(home.path());
+    let _runtime = RuntimeWorkspaceRootGuard::clear();
+    let root = home.path().join("workspace");
+    fixture(&root);
+    fs::create_dir_all(root.join("epics/E0001-example/T001-invalid")).unwrap();
+    assert!(select_workspace_root(root.display().to_string()).is_err());
+    assert_eq!(load_persisted_workspace_root().unwrap(), root);
+    assert!(runtime_workspace_root().is_none());
+}
+
+#[test]
+fn scaffold_copy_failure_retains_prior_files_and_manifest_bytes_match() {
+    let root = tempfile::tempdir().unwrap();
+    let target = root.path().join("complete");
+    copy_workspace_scaffold(&target).unwrap();
+    for file in WORKSPACE_SCAFFOLD_FILES {
+        assert_eq!(fs::read(target.join(file.path)).unwrap(), file.bytes);
+    }
+    let partial = root.path().join("partial");
+    let collision = &WORKSPACE_SCAFFOLD_FILES[1];
+    fs::create_dir_all(partial.join(collision.path).parent().unwrap()).unwrap();
+    fs::write(partial.join(collision.path), b"preserved").unwrap();
+    assert!(copy_workspace_scaffold(&partial)
+        .unwrap_err()
+        .contains("Refusing to overwrite"));
+    assert_eq!(
+        fs::read(partial.join(WORKSPACE_SCAFFOLD_FILES[0].path)).unwrap(),
+        WORKSPACE_SCAFFOLD_FILES[0].bytes
+    );
+    assert_eq!(
+        fs::read(partial.join(collision.path)).unwrap(),
+        b"preserved"
+    );
+}
+
+#[test]
+fn prompt_connected_read_rejects_unknown_missing_large_and_escape() {
+    let _environment = crate::test_support::env_guard();
+    let home = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(home.path());
+    let root = home.path().join("workspace");
+    fixture(&root);
+    let _runtime = RuntimeWorkspaceRootGuard::set(&root);
+    let read = crate::prompt_template_ops::read_workspace_prompt_template;
+    assert!(read("../unknown".into())
+        .err()
+        .unwrap()
+        .contains("Unknown Pivan"));
+    assert!(read("guided-create-task".into()).is_err());
+    let path = root.join(".agents/prompts/guided-create-task.md");
+    fs::write(&path, "prompt bytes").unwrap();
+    let value = serde_json::to_value(read("guided-create-task".into()).unwrap()).unwrap();
+    assert_eq!(value["content"], "prompt bytes");
+    fs::write(&path, vec![b'a'; 256 * 1024 + 1]).unwrap();
+    assert!(read("guided-create-task".into())
+        .err()
+        .unwrap()
+        .contains("too large"));
+    fs::write(&path, [0xff]).unwrap();
+    assert!(read("guided-create-task".into())
+        .err()
+        .unwrap()
+        .contains("UTF-8"));
+    #[cfg(unix)]
+    {
+        fs::remove_file(&path).unwrap();
+        let outside = home.path().join("secret");
+        fs::write(&outside, "untouched").unwrap();
+        std::os::unix::fs::symlink(&outside, &path).unwrap();
+        assert!(read("guided-create-task".into())
+            .err()
+            .unwrap()
+            .contains("escapes"));
+        assert_eq!(fs::read_to_string(outside).unwrap(), "untouched");
+    }
+}
+
+#[test]
+fn clone_executes_real_git_against_only_local_fixture_and_retains_failure_state() {
+    let _environment = crate::test_support::env_guard();
+    let home = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(home.path());
+    let _runtime = RuntimeWorkspaceRootGuard::clear();
+    let source = home.path().join("source");
+    fixture(&source);
+    // Git does not track empty marker directories.
+    fs::write(source.join("epics/.keep"), "").unwrap();
+    fs::write(source.join(".agents/skills/.keep"), "").unwrap();
+    initialize_local_git(&source).unwrap();
+    let remote = "https://fixture.invalid/workspace.git";
+    let key = format!("url.{}.insteadOf", source.display());
+    let _config_count = crate::test_support::EnvVarGuard::set("GIT_CONFIG_COUNT", "1");
+    let _config_key = crate::test_support::EnvVarGuard::set("GIT_CONFIG_KEY_0", key);
+    let _config_value = crate::test_support::EnvVarGuard::set("GIT_CONFIG_VALUE_0", remote);
+    let target = home.path().join("clone");
+    let result = clone_workspace(target.display().to_string(), Some(remote.into()), true).unwrap();
+    assert!(result.selected);
+    assert_eq!(fs::read(target.join("README.md")).unwrap(), b"workspace");
+    assert_eq!(load_persisted_workspace_root().unwrap(), target);
+    assert!(clone_workspace(target.display().to_string(), Some(remote.into()), true).is_err());
+    let selected_bytes = fs::read(persisted_workspace_state_path().unwrap()).unwrap();
+    let _missing_source = crate::test_support::EnvVarGuard::set(
+        "GIT_CONFIG_KEY_0",
+        format!("url.{}.insteadOf", home.path().join("absent").display()),
+    );
+    let failed_target = home.path().join("failed-clone");
+    let error = clone_workspace(
+        failed_target.display().to_string(),
+        Some(remote.into()),
+        true,
+    )
+    .err()
+    .unwrap();
+    assert!(error.contains("git clone failed"));
+    assert!(error.contains("cloned files, if any, were retained for review"));
+    assert!(
+        !failed_target.exists(),
+        "Git's baseline failure creates no destination for a missing local source"
+    );
+    assert_eq!(
+        fs::read(persisted_workspace_state_path().unwrap()).unwrap(),
+        selected_bytes
+    );
+    assert_eq!(runtime_workspace_root().unwrap(), target);
+    assert_eq!(fs::read(source.join("README.md")).unwrap(), b"workspace");
+}
