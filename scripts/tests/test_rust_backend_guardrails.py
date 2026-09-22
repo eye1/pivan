@@ -94,6 +94,16 @@ class CoreBoundaryTests(unittest.TestCase):
             native.write_text(text)
             self.assertTrue(guard.check_git_inspection_boundaries([native]), text)
 
+    def test_git_sync_orchestration_copies_are_rejected_but_native_wiring_is_allowed(self):
+        native = self.root / "sync.rs"
+        native.write_text("use pivan_application::git_sync::execution;\nfn push_main() {}\n")
+        self.assertEqual(guard.check_git_sync_boundaries([native]), [])
+        for name in ("push_with_rebase_retry", "resolve_generated_summary_conflict_set", "classify_local_ahead_commits", "is_harness_path"):
+            native.write_text(f"fn {name}() {{}}\n")
+            self.assertTrue(guard.check_git_sync_boundaries([native]), name)
+        native.write_text("#[cfg(test)]\nfn push_with_rebase_retry() {}\n")
+        self.assertEqual(guard.check_git_sync_boundaries([native]), [])
+
     def test_pure_cell_values_do_not_enable_native_effects(self):
         source = self.core / "pivan-application/src/lib.rs"
         source.write_text("use std::cell::RefCell;\n")
