@@ -186,7 +186,9 @@ def check_core_sources(core: Path = CORE) -> list[str]:
                 if match[1] not in pure_modules:
                     violations.append(f"{path}: forbidden inner standard capability {match[0]}")
             for match in re.finditer(r'\b(\w+)\s*!\s*[({\[]', text):
-                if match[1] not in pure_macros:
+                # Reviewed serde_json value construction only, never a bare/aliased macro.
+                qualified_json = match[1] == "json" and text[:match.start()].endswith("serde_json::")
+                if match[1] not in pure_macros and not qualified_json:
                     violations.append(f"{path}: unapproved inner macro {match[1]}")
     return violations
 
@@ -302,6 +304,20 @@ def check_readiness_boundaries(paths: list[Path]) -> list[str]:
     return violations
 
 
+def check_pi_history_boundaries(paths: list[Path]) -> list[str]:
+    """Persisted reads cannot regain live authority; normalized policy has one owner."""
+    violations = []
+    migrated = r"(?:frontend_to_settings_key|parse_settings_response|hydrated_entry_matches|bounded_session_activity_entries|supported_prompt_image_mime_type|prompt_image_extension|compute_edit_hunks|compute_write_hunks|diff_payload_from_lines)"
+    for path in paths:
+        text = "\n".join(line for _, line in production_lines(path))
+        if re.search(r"\bfn\s+" + migrated + r"\s*\(", text):
+            violations.append(f"{path}: Pi history policy must use its inner owner")
+        if path.name in {"pi_history.rs", "pi_protocol.rs", "pi_attachments.rs", "pi_rpc_diff.rs"} or path.parent.name == "pi_history":
+            if re.search(r"\b(?:pi_rpc_ops|AppHandle|Emitter|PiRpcSessionHandle|spawn_rpc_session|emit_event|sync_workspace\w*)\b", text):
+                violations.append(f"{path}: persisted Pi adapters must not acquire live/session-sync authority")
+    return violations
+
+
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
@@ -315,6 +331,7 @@ def main() -> int:
     violations.extend(check_git_inspection_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_git_sync_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_readiness_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_pi_history_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),

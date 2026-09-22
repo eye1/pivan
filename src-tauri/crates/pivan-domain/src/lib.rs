@@ -8,3 +8,5 @@ pub mod watching;
 pub mod workspace;
 
 pub mod readiness;
+
+pub mod pi_history;

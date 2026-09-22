@@ -1,0 +1,236 @@
+use super::*;
+use attachments::{create_temp_image_attachment, AttachmentStorage};
+use pivan_domain::pi_history::attachments::{
+    PiRpcTempImageAttachment, MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES,
+};
+use settings::{write_settings_key, SettingsStore};
+use std::cell::RefCell;
+
+struct Records {
+    fail: bool,
+}
+struct Cursor {
+    position: usize,
+}
+impl HistoryRead for Records {
+    type Cursor = Cursor;
+    fn open(&self, _: &Path) -> Result<Cursor, String> {
+        if self.fail {
+            Err("open failed".into())
+        } else {
+            Ok(Cursor { position: 0 })
+        }
+    }
+}
+impl HistoryCursor for Cursor {
+    fn advance(&mut self) -> Option<(usize, Option<String>)> {
+        self.position += 1;
+        match self.position {
+            1 => Some((2, None)),
+            2 => Some((4, Some("recovered".into()))),
+            _ => None,
+        }
+    }
+    fn project(&mut self) -> Vec<Value> {
+        if self.position == 1 {
+            vec![serde_json::json!({"type":"status","status":"error: retained"})]
+        } else {
+            vec![
+                serde_json::json!({"type":"text","delta":"recovered","hydrateRef":{"blockIndex":0}}),
+            ]
+        }
+    }
+    fn index_tool_calls(&mut self) {}
+}
+#[test]
+fn history_is_retained_only_bounded_and_hydration_matches_line_or_identity() {
+    let store = Records { fail: false };
+    let full = load_session_activity(&store, Path::new("fixture"), 10, None).unwrap();
+    assert_eq!(
+        full["entries"],
+        serde_json::json!([{"type":"status","status":"error: retained"},{"type":"text","delta":"recovered","hydrateRef":{"blockIndex":0}}])
+    );
+    assert_eq!(
+        load_session_activity(&store, Path::new("fixture"), 1, None).unwrap()["entries"],
+        serde_json::json!([full["entries"][1]])
+    );
+    assert_eq!(
+        load_session_activity(&store, Path::new("fixture"), 10, Some("")).unwrap()["entries"],
+        serde_json::json!([full["entries"][0]])
+    );
+    assert_eq!(
+        load_session_activity(&Records { fail: true }, Path::new("fixture"), 10, None).unwrap_err(),
+        "open failed"
+    );
+    let mut reference = PiRpcActivityHydrateRef {
+        session_path: "fixture".into(),
+        line_number: Some(4),
+        message_id: Some("stale".into()),
+        block_index: Some(0),
+        tool_use_id: None,
+    };
+    assert_eq!(
+        hydrate_session_activity_entry(&store, &reference, "text").unwrap()["entry"],
+        full["entries"][1]
+    );
+    reference.line_number = Some(999);
+    reference.message_id = Some("recovered".into());
+    assert!(hydrate_session_activity_entry(&store, &reference, "text").is_ok());
+    reference.block_index = Some(1);
+    assert_eq!(
+        hydrate_session_activity_entry(&store, &reference, "text").unwrap_err(),
+        "Referenced session entry no longer contains a supported text block"
+    );
+    reference.message_id = Some("".into());
+    assert_eq!(
+        hydrate_session_activity_entry(&store, &reference, "text").unwrap_err(),
+        "Referenced session entry was not found in the session history file"
+    );
+}
+struct Settings {
+    content: RefCell<String>,
+    fail: bool,
+}
+impl SettingsStore for Settings {
+    fn read(&self) -> Result<String, String> {
+        Ok(self.content.borrow().clone())
+    }
+    fn write(&self, content: &str) -> Result<(), String> {
+        if self.fail {
+            return Err("write failed".into());
+        }
+        *self.content.borrow_mut() = content.into();
+        Ok(())
+    }
+}
+#[test]
+fn settings_preserve_unknown_keys_and_propagate_failed_write() {
+    let store = Settings {
+        content: RefCell::new(r#"{"unknown":[1],"retryEnabled":true}"#.into()),
+        fail: false,
+    };
+    write_settings_key(&store, "thinkingLevel", &serde_json::json!("high")).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&store.content.borrow()).unwrap(),
+        serde_json::json!({"unknown":[1],"retryEnabled":true,"defaultThinkingLevel":"high"})
+    );
+    let failed = Settings {
+        content: RefCell::new("{}".into()),
+        fail: true,
+    };
+    assert_eq!(
+        write_settings_key(&failed, "blockImages", &serde_json::json!(true)).unwrap_err(),
+        "write failed"
+    );
+    assert_eq!(*failed.content.borrow(), "{}");
+}
+struct Images {
+    size: usize,
+    fail_decode: bool,
+    writes: RefCell<Vec<(Option<String>, String)>>,
+}
+impl AttachmentStorage for Images {
+    type Decoded = usize;
+    fn decode(&self, _: &str) -> Result<usize, String> {
+        if self.fail_decode {
+            Err("decode failed".into())
+        } else {
+            Ok(self.size)
+        }
+    }
+    fn byte_size(&self, image: &usize) -> usize {
+        *image
+    }
+    fn create(
+        &self,
+        name: Option<String>,
+        mime_type: String,
+        image: &usize,
+    ) -> Result<PiRpcTempImageAttachment, String> {
+        self.writes
+            .borrow_mut()
+            .push((name.clone(), mime_type.clone()));
+        Ok(PiRpcTempImageAttachment {
+            id: "id".into(),
+            name,
+            mime_type,
+            byte_size: *image as u64,
+            temp_path: "temporary".into(),
+        })
+    }
+    fn delete(&self, _: &str) -> Result<bool, String> {
+        Err("foreign path".into())
+    }
+}
+#[test]
+fn attachment_rejection_is_before_storage_and_size_limit_is_inclusive() {
+    let mut store = Images {
+        size: 0,
+        fail_decode: true,
+        writes: RefCell::new(Vec::new()),
+    };
+    assert_eq!(
+        create_temp_image_attachment(&store, None, "text/plain".into(), "").unwrap_err(),
+        "Unsupported image attachment type: text/plain"
+    );
+    assert_eq!(
+        create_temp_image_attachment(&store, None, "image/png".into(), "").unwrap_err(),
+        "decode failed"
+    );
+    store.fail_decode = false;
+    assert_eq!(
+        create_temp_image_attachment(&store, None, "image/png".into(), "").unwrap_err(),
+        "Pasted image attachment is empty"
+    );
+    store.size = MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES + 1;
+    assert_eq!(
+        create_temp_image_attachment(&store, None, "image/png".into(), "").unwrap_err(),
+        "Pasted image attachment exceeds the 50 MiB temporary storage limit"
+    );
+    assert!(store.writes.borrow().is_empty());
+    store.size -= 1;
+    let image =
+        create_temp_image_attachment(&store, Some(" fixture ".into()), "IMAGE/PNG".into(), "")
+            .unwrap();
+    assert_eq!(image.name.as_deref(), Some("fixture"));
+    assert_eq!(image.mime_type, "IMAGE/PNG");
+    assert_eq!(
+        attachments::delete_temp_image_attachment(&store, "foreign").unwrap_err(),
+        "foreign path"
+    );
+}
+#[test]
+fn catalog_bounds_before_metadata_and_uses_timestamp_order_inside_candidate_set() {
+    struct Catalog {
+        reads: Vec<String>,
+    }
+    impl SessionCatalog for Catalog {
+        fn candidates(&self) -> Vec<PathBuf> {
+            vec![
+                "new-mtime.jsonl".into(),
+                "old-mtime.jsonl".into(),
+                "excluded.jsonl".into(),
+            ]
+        }
+        fn read_meta(&mut self, path: &Path) -> (String, String, String) {
+            self.reads.push(path.to_string_lossy().into_owned());
+            (
+                "label".into(),
+                "created".into(),
+                if path == Path::new("old-mtime.jsonl") {
+                    "z"
+                } else {
+                    "a"
+                }
+                .into(),
+            )
+        }
+    }
+    let mut catalog = Catalog { reads: vec![] };
+    let sessions = collect_sessions(&mut catalog, 2);
+    assert_eq!(catalog.reads, vec!["new-mtime.jsonl", "old-mtime.jsonl"]);
+    assert_eq!(
+        sessions[0],
+        serde_json::json!({"id":"old-mtime","path":"old-mtime.jsonl","label":"label","timestamp":"z","sortKey":"z"})
+    );
+}

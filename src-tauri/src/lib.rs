@@ -16,7 +16,10 @@ mod managed_git_tools;
 mod managed_python;
 mod memory_ops;
 mod memory_reclaim_ops;
+mod pi_attachments;
 mod pi_auth_ops;
+mod pi_history;
+mod pi_protocol;
 mod pi_rpc_diff;
 mod pi_rpc_ops;
 mod pi_runtime;
@@ -1024,13 +1027,13 @@ fn pi_rpc_get_available_models_snapshot<R: Runtime>(
 
 #[tauri::command]
 fn pi_rpc_get_settings_snapshot() -> Result<serde_json::Value, String> {
-    let content = pi_rpc_ops::read_settings_json()?;
-    Ok(pi_rpc_ops::parse_settings_response(&content))
+    let content = pi_history::read_settings_json()?;
+    Ok(pi_history::parse_settings_response(&content))
 }
 
 #[tauri::command]
 fn pi_rpc_list_sessions_snapshot() -> Result<serde_json::Value, String> {
-    let content = pi_rpc_ops::list_sessions_json()?;
+    let content = pi_history::list_sessions_json()?;
     serde_json::from_str(&content).map_err(|e| format!("Failed to parse sessions: {e}"))
 }
 
@@ -1039,20 +1042,20 @@ fn pi_rpc_create_temp_image_attachment(
     name: Option<String>,
     mime_type: String,
     data_base64: String,
-) -> Result<pi_rpc_ops::PiRpcTempImageAttachment, String> {
-    pi_rpc_ops::create_temp_image_attachment(name, mime_type, data_base64)
+) -> Result<pi_attachments::PiRpcTempImageAttachment, String> {
+    pi_attachments::create_temp_image_attachment(name, mime_type, data_base64)
 }
 
 #[tauri::command]
 fn pi_rpc_delete_temp_image_attachment(temp_path: String) -> Result<bool, String> {
-    pi_rpc_ops::delete_temp_image_attachment(&temp_path)
+    pi_attachments::delete_temp_image_attachment(&temp_path)
 }
 
 #[tauri::command]
 fn pi_rpc_send_input(
     session_id: String,
     message: String,
-    images: Option<Vec<pi_rpc_ops::PiRpcPromptImageInput>>,
+    images: Option<Vec<pi_attachments::PiRpcPromptImageInput>>,
     operator_input: Option<bool>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
@@ -1115,8 +1118,8 @@ fn pi_rpc_send_raw_inner<R: Runtime>(
         let cmd = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
         match cmd {
             "get_settings" => {
-                let content = pi_rpc_ops::read_settings_json()?;
-                let settings = pi_rpc_ops::parse_settings_response(&content);
+                let content = pi_history::read_settings_json()?;
+                let settings = pi_history::parse_settings_response(&content);
                 let _ = app.emit(
                     "pi-rpc:response",
                     serde_json::json!({
@@ -1132,7 +1135,7 @@ fn pi_rpc_send_raw_inner<R: Runtime>(
                 // (thinkingLevel/compactionEnabled/retryEnabled handled in send_raw via RPC commands)
                 let key = val.get("key").and_then(|v| v.as_str()).unwrap_or("");
                 let value = val.get("value").cloned().unwrap_or(serde_json::Value::Null);
-                pi_rpc_ops::write_settings_key(key, &value)?;
+                pi_history::write_settings_key(key, &value)?;
                 let _ = app.emit(
                     "pi-rpc:response",
                     serde_json::json!({
@@ -1145,7 +1148,7 @@ fn pi_rpc_send_raw_inner<R: Runtime>(
                 return Ok(());
             }
             "list_sessions" => {
-                let content = pi_rpc_ops::list_sessions_json()?;
+                let content = pi_history::list_sessions_json()?;
                 let sessions_data: serde_json::Value = serde_json::from_str(&content)
                     .map_err(|e| format!("Failed to parse sessions: {e}"))?;
                 let _ = app.emit(
@@ -1163,7 +1166,7 @@ fn pi_rpc_send_raw_inner<R: Runtime>(
                 // Pi's response (extensions) arrives separately via the event loop.
                 if let Ok(ws_root) = crate::workspace_ops::current_workspace_root() {
                     let ws_path = std::path::Path::new(&ws_root);
-                    let agent_cmds = crate::pi_rpc_ops::scan_agent_commands(ws_path);
+                    let agent_cmds = crate::pi_history::scan_agent_commands(ws_path);
                     let _ = app.emit(
                         "pi-rpc:workspace-commands",
                         serde_json::json!({
@@ -1187,12 +1190,12 @@ fn pi_rpc_send_raw_inner<R: Runtime>(
 
 #[tauri::command]
 fn pi_rpc_find_session_path_by_name(name: String) -> Result<Option<String>, String> {
-    pi_rpc_ops::find_session_path_by_name(&name)
+    pi_history::find_session_path_by_name(&name)
 }
 
 #[tauri::command]
 fn pi_rpc_resolve_session_path(session_path: Option<String>) -> Result<Option<String>, String> {
-    pi_rpc_ops::resolve_session_path(session_path.as_deref())
+    pi_history::resolve_session_path(session_path.as_deref())
 }
 
 #[tauri::command]
@@ -1212,7 +1215,7 @@ fn pi_rpc_load_session_activity(
     session_path: String,
     stop_message_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    pi_rpc_ops::load_session_activity(
+    pi_history::load_session_activity(
         std::path::Path::new(&session_path),
         PI_RPC_SESSION_ACTIVITY_LOAD_LIMIT,
         stop_message_id.as_deref(),
@@ -1221,11 +1224,11 @@ fn pi_rpc_load_session_activity(
 
 #[tauri::command]
 async fn pi_rpc_hydrate_activity_entry(
-    hydrate_ref: pi_rpc_ops::PiRpcActivityHydrateRef,
+    hydrate_ref: pi_history::PiRpcActivityHydrateRef,
     original_type: String,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        pi_rpc_ops::hydrate_session_activity_entry(&hydrate_ref, &original_type)
+        pi_history::hydrate_session_activity_entry(&hydrate_ref, &original_type)
     })
     .await
     .map_err(|e| format!("Failed to join activity hydration task: {e}"))?
@@ -1491,7 +1494,8 @@ fn log_metric(msg: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pi_rpc_ops::{PiRpcPromptImageInput, PiRpcSessionHandle};
+    use crate::pi_attachments::PiRpcPromptImageInput;
+    use crate::pi_rpc_ops::PiRpcSessionHandle;
     use crate::test_support::{env_guard, HomeGuard};
     use base64::Engine;
     use std::ffi::OsString;
@@ -1640,7 +1644,7 @@ mod tests {
             app.state::<RpcGlobalState>(),
         )
         .unwrap();
-        let attachment = pi_rpc_ops::create_temp_image_attachment(
+        let attachment = pi_attachments::create_temp_image_attachment(
             Some("clip.png".to_string()),
             "image/png".to_string(),
             base64::engine::general_purpose::STANDARD.encode(b"image-bytes"),
@@ -1692,7 +1696,7 @@ mod tests {
             serde_json::json!({"type":"extension_ui_response","id":"q1","value":"yes"})
         );
         assert_eq!(lines[3], serde_json::json!({"type":"abort"}));
-        assert!(pi_rpc_ops::delete_temp_image_attachment(&attachment.temp_path).unwrap());
+        assert!(pi_attachments::delete_temp_image_attachment(&attachment.temp_path).unwrap());
     }
 
     #[test]
