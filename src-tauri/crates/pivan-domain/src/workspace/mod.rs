@@ -1,4 +1,6 @@
-//! Read-only workspace summary values; serde is the existing native wire contract.
+//! Workspace values and pure policy; serde is the existing native wire contract.
+pub mod files;
+pub mod lifecycle;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize)]

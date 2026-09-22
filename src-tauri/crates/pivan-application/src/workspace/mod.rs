@@ -1,4 +1,10 @@
-//! Read-only workspace scanning through explicit native observations.
+//! Workspace capabilities through explicit native observations and effects.
+#[cfg(test)]
+mod file_tests;
+pub mod files;
+pub mod lifecycle;
+#[cfg(test)]
+mod lifecycle_tests;
 pub mod metadata;
 
 #[cfg(test)]

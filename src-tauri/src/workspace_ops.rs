@@ -1,4 +1,18 @@
-use base64::Engine;
+mod adapters;
+use adapters::NativeWorkspace;
+use pivan_application::workspace::{files, lifecycle};
+use pivan_domain::workspace::files::normalize_workspace_candidate;
+pub(crate) use pivan_domain::workspace::files::{infer_asset_mime_type, validate_new_entry_name};
+#[cfg(test)]
+use pivan_domain::workspace::files::{should_skip_search_directory, MAX_PREVIEW_FILE_SIZE};
+#[cfg(test)]
+use pivan_domain::workspace::lifecycle::repository_name_from_remote;
+pub(crate) use pivan_domain::workspace::lifecycle::{
+    bounded_clone_output, classify_clone_remote_protocol, clone_command, WorkspaceClonePlan,
+    WorkspaceCloneRemoteOption, WorkspaceCloneResult, WorkspaceMarkerStatus, WorkspaceScaffoldPlan,
+    WorkspaceScaffoldPreviewEntry, WorkspaceValidationResult, DEFAULT_WORKSPACE_RELATIVE_PATH,
+    DEFAULT_WORKSPACE_REMOTE, HTTPS_WORKSPACE_REMOTE,
+};
 use serde::Serialize;
 use std::env;
 #[cfg(all(unix, not(test)))]
@@ -6,17 +20,9 @@ use std::ffi::CStr;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
-use crate::{
-    FileSearchResult, FileTreeEntry, WorkspaceCurrentUser, WorkspaceSummary, MAX_FILE_SIZE,
-    MAX_PREVIEW_FILE_SIZE,
-};
-
-const DEFAULT_WORKSPACE_REMOTE: &str = "git@github.com:OWNER/pivan-workspace.git";
-const HTTPS_WORKSPACE_REMOTE: &str = "https://github.com/OWNER/pivan-workspace.git";
-const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/pivan-workspace";
+use crate::{FileSearchResult, FileTreeEntry, WorkspaceCurrentUser, WorkspaceSummary};
 
 // Durable persistence for the operator-selected workspace root. Stored under the
 // macOS app-support directory so a Finder/Spotlight launch (no env var, no
@@ -53,33 +59,6 @@ const TEMPLATE_REQUIRED_ROOT_FILES: &[&str] = &["AGENTS.md", ".gitignore"];
 const TEMPLATE_REQUIRED_PREFIXES: &[&str] = &[".agents/"];
 const TEMPLATE_EXTRA_INFO_PREFIXES: &[&str] = &[".agents", ".githooks"];
 
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct WorkspaceMarkerStatus {
-    label: String,
-    path: String,
-    kind: String,
-    exists: bool,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct WorkspaceValidationResult {
-    path: String,
-    valid: bool,
-    markers: Vec<WorkspaceMarkerStatus>,
-    errors: Vec<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct WorkspaceCloneRemoteOption {
-    id: String,
-    label: String,
-    remote: String,
-    is_default: bool,
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WorkspaceSetupState {
@@ -97,56 +76,6 @@ pub(crate) struct WorkspaceSetupState {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PivanWorktreeRootInfo {
     root: String,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct WorkspaceClonePlan {
-    remote: String,
-    target_path: String,
-    parent_path: String,
-    command: Vec<String>,
-    can_clone: bool,
-    target_exists: bool,
-    errors: Vec<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct WorkspaceCloneResult {
-    target_path: String,
-    selected: bool,
-    validation: WorkspaceValidationResult,
-    workspace: Option<WorkspaceSummary>,
-}
-
-impl WorkspaceCloneResult {
-    pub(crate) fn selected_workspace_root(&self) -> Option<&str> {
-        self.workspace
-            .as_ref()
-            .map(|workspace| workspace.root.as_str())
-    }
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct WorkspaceScaffoldPreviewEntry {
-    path: String,
-    kind: String,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct WorkspaceScaffoldPlan {
-    target_path: String,
-    parent_path: String,
-    can_create: bool,
-    target_exists: bool,
-    target_empty: bool,
-    file_count: usize,
-    directory_count: usize,
-    entries: Vec<WorkspaceScaffoldPreviewEntry>,
-    errors: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -194,18 +123,7 @@ pub(crate) fn validate_workspace_root(path: String) -> WorkspaceValidationResult
 }
 
 pub(crate) fn select_workspace_root(path: String) -> Result<WorkspaceSummary, String> {
-    let candidate = expand_home_path(&path);
-    let validation = validate_workspace_candidate(&candidate);
-    if !validation.valid {
-        return Err(format!(
-            "Selected folder is not a compatible Pivan workspace: {}",
-            validation.errors.join("; ")
-        ));
-    }
-    persist_workspace_selection(&candidate)?;
-    let summary = scan_workspace(candidate.clone())?;
-    set_runtime_workspace_root(candidate);
-    Ok(summary)
+    lifecycle::select(&NativeWorkspace, expand_home_path(&path))
 }
 
 pub(crate) fn prepare_workspace_clone(
@@ -230,36 +148,7 @@ pub(crate) fn create_workspace_scaffold(
     target_path: String,
     confirmed: bool,
 ) -> Result<WorkspaceSummary, String> {
-    if !confirmed {
-        return Err(
-            "Workspace scaffold requires explicit confirmation before creating files".to_string(),
-        );
-    }
-
-    let target = expand_home_path(&target_path);
-    let plan = build_scaffold_plan(target.clone());
-    if !plan.can_create {
-        return Err(format!(
-            "Workspace scaffold is not ready: {}",
-            plan.errors.join("; ")
-        ));
-    }
-
-    copy_workspace_scaffold(&target)?;
-    initialize_local_git(&target)?;
-
-    let validation = validate_workspace_candidate(&target);
-    if !validation.valid {
-        return Err(format!(
-            "Created scaffold did not validate as a Pivan workspace: {}",
-            validation.errors.join("; ")
-        ));
-    }
-
-    persist_workspace_selection(&target)?;
-    let summary = scan_workspace(target.clone())?;
-    set_runtime_workspace_root(target);
-    Ok(summary)
+    lifecycle::create_scaffold(&NativeWorkspace, &target_path, confirmed)
 }
 
 pub(crate) fn clone_workspace(
@@ -267,183 +156,40 @@ pub(crate) fn clone_workspace(
     remote: Option<String>,
     confirmed: bool,
 ) -> Result<WorkspaceCloneResult, String> {
-    if !confirmed {
-        return Err("Clone requires explicit confirmation before running git clone".to_string());
-    }
-
-    let remote = remote.unwrap_or_else(|| DEFAULT_WORKSPACE_REMOTE.to_string());
-    let target = expand_home_path(&target_path);
-    let plan = build_clone_plan(target.clone(), remote.clone());
-    if !plan.can_clone {
-        return Err(format!(
-            "Workspace clone is not ready: {}",
-            plan.errors.join("; ")
-        ));
-    }
-
-    let parent = target
-        .parent()
-        .ok_or_else(|| format!("Target path has no parent directory: {}", target.display()))?;
-    fs::create_dir_all(parent)
-        .map_err(|err| format!("Failed to create {}: {}", parent.display(), err))?;
-
-    let output = crate::managed_git_tools::command("git")
-        .arg("clone")
-        .arg(&remote)
-        .arg(&target)
-        .output()
-        .map_err(|err| format!("Failed to run git clone: {}", err))?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        let diagnostic = if stderr.is_empty() && stdout.is_empty() {
-            "git clone failed without stdout or stderr".to_string()
-        } else if stderr.is_empty() {
-            format!("git clone failed: {}", bounded_clone_output(&stdout))
-        } else {
-            format!("git clone failed: {}", bounded_clone_output(&stderr))
-        };
-        return Err(format!(
-            "{}; remote: {}; target: {}; protocol: {}; cloned files, if any, were retained for review",
-            diagnostic,
-            remote,
-            target.display(),
-            classify_clone_remote_protocol(&remote)
-        ));
-    }
-
-    finalize_cloned_workspace(target)
-}
-
-pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
-    let workspace_root = current_workspace_root()?;
-    let directory_path = ensure_workspace_path(&workspace_root, &path)?;
-
-    if !directory_path.is_dir() {
-        return Err(format!("Not a directory: {}", directory_path.display()));
-    }
-
-    let mut entries = fs::read_dir(&directory_path)
-        .map_err(|err| format!("Failed to read {}: {}", directory_path.display(), err))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|err| format!("Failed to enumerate {}: {}", directory_path.display(), err))?
-        .into_iter()
-        .map(|entry| {
-            let path = entry.path();
-            let metadata = entry.metadata().ok();
-            FileTreeEntry {
-                name: entry.file_name().to_string_lossy().to_string(),
-                path: path.display().to_string(),
-                is_directory: metadata.as_ref().is_some_and(|item| item.is_dir()),
-                is_file: metadata.as_ref().is_some_and(|item| item.is_file()),
-            }
-        })
-        .collect::<Vec<_>>();
-
-    entries.sort_by(
-        |left, right| match (left.is_directory, right.is_directory) {
-            (true, false) => std::cmp::Ordering::Less,
-            (false, true) => std::cmp::Ordering::Greater,
-            _ => left.name.to_lowercase().cmp(&right.name.to_lowercase()),
-        },
-    );
-
-    Ok(entries)
-}
-
-fn preview_size_error(size: u64) -> String {
-    format!(
-        "File too large to preview in Pivan ({} bytes; limit 2 MiB)",
-        size
+    lifecycle::clone_workspace(
+        &NativeWorkspace,
+        &target_path,
+        remote.unwrap_or_else(|| DEFAULT_WORKSPACE_REMOTE.to_string()),
+        confirmed,
     )
 }
 
+pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
+    let root = current_workspace_root()?;
+    files::read_directory(&NativeWorkspace, &root, &path)
+}
+
 pub(crate) fn read_workspace_file(path: String) -> Result<String, String> {
-    let workspace_root = current_workspace_root()?;
-    let file_path = ensure_workspace_or_worktree_preview_path(&workspace_root, &path)?;
-
-    if !file_path.is_file() {
-        return Err(format!("Not a file: {}", file_path.display()));
-    }
-
-    let size = file_path.metadata().map(|m| m.len()).unwrap_or(0);
-    if size > MAX_PREVIEW_FILE_SIZE {
-        return Err(preview_size_error(size));
-    }
-
-    fs::read_to_string(&file_path)
-        .map_err(|err| format!("Failed to read {}: {}", file_path.display(), err))
+    let root = current_workspace_root()?;
+    files::read_file(&NativeWorkspace, &root, &path)
 }
 
 pub(crate) fn read_workspace_asset_data_url(path: String) -> Result<String, String> {
-    let workspace_root = current_workspace_root()?;
-    let file_path = ensure_workspace_or_worktree_preview_path(&workspace_root, &path)?;
-
-    if !file_path.is_file() {
-        return Err(format!("Not a file: {}", file_path.display()));
-    }
-
-    let size = file_path.metadata().map(|m| m.len()).unwrap_or(0);
-    if size > MAX_PREVIEW_FILE_SIZE {
-        return Err(preview_size_error(size));
-    }
-
-    let bytes = fs::read(&file_path)
-        .map_err(|err| format!("Failed to read {}: {}", file_path.display(), err))?;
-    let mime_type = infer_asset_mime_type(&file_path);
-    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-
-    Ok(format!("data:{};base64,{}", mime_type, encoded))
+    let root = current_workspace_root()?;
+    files::read_asset(&NativeWorkspace, &root, &path)
 }
 
 pub(crate) fn open_workspace_path_in_default_app(path: String) -> Result<(), String> {
-    let workspace_root = current_workspace_root()?;
-    let file_path = ensure_workspace_or_repository_path(&workspace_root, &path)?;
-
-    let status = if cfg!(target_os = "macos") {
-        Command::new("open").arg(&file_path).status()
-    } else if cfg!(target_os = "windows") {
-        Command::new("cmd")
-            .args(["/C", "start", ""])
-            .arg(&file_path)
-            .status()
-    } else {
-        Command::new("xdg-open").arg(&file_path).status()
-    }
-    .map_err(|err| format!("Failed to open {}: {}", file_path.display(), err))?;
-
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "Default app open command failed for {}",
-            file_path.display()
-        ))
-    }
+    let root = current_workspace_root()?;
+    files::open_default_app(&NativeWorkspace, &root, &path)
 }
 
 pub(crate) fn search_workspace_files(
     query: String,
     limit: Option<usize>,
 ) -> Result<Vec<FileSearchResult>, String> {
-    let workspace_root = current_workspace_root()?;
-    let trimmed_query = query.trim().to_lowercase();
-    if trimmed_query.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let mut results = Vec::new();
-    let max_results = limit.unwrap_or(80).clamp(1, 500);
-    collect_workspace_file_search_results(
-        &workspace_root,
-        &workspace_root,
-        &trimmed_query,
-        max_results,
-        &mut results,
-    )?;
-    results.sort_by(|left, right| left.relative_path.cmp(&right.relative_path));
-    Ok(results)
+    let root = current_workspace_root()?;
+    files::search(&NativeWorkspace, &root, &query, limit)
 }
 
 pub(crate) fn write_workspace_file(
@@ -451,54 +197,22 @@ pub(crate) fn write_workspace_file(
     content: String,
     expected_content: Option<String>,
 ) -> Result<(), String> {
-    let workspace_root = current_workspace_root()?;
-    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
-    let file_path = ensure_workspace_path(&workspace_root, &path)?;
-
-    if !file_path.exists() {
-        return Err(format!("File does not exist: {}", file_path.display()));
-    }
-    if !file_path.is_file() {
-        return Err(format!("Not a file: {}", file_path.display()));
-    }
-    if content.len() as u64 > MAX_FILE_SIZE {
-        return Err(format!(
-            "Content too large to write ({} MB)",
-            content.len() / 1024 / 1024
-        ));
-    }
-
-    _resource_lease.record_write(&workspace_root, &file_path)?;
-    // Admission invalidation may perform fsyncs. Compare after that work, directly
-    // at the write boundary, rather than leaving a stale-write window across it.
-    if let Some(expected) = expected_content {
-        let current = fs::read_to_string(&file_path).map_err(|error| error.to_string())?;
-        if current != expected {
-            return Err("Workspace file changed since read; discard this stale write and reread current state".into());
-        }
-    }
-    fs::write(&file_path, content)
-        .map_err(|err| format!("Failed to write {}: {}", file_path.display(), err))
+    let root = current_workspace_root()?;
+    files::write_file(
+        &NativeWorkspace,
+        &root,
+        &path,
+        &content,
+        expected_content.as_deref(),
+    )
 }
 
 pub(crate) fn create_workspace_directory(
     parent_path: String,
     name: String,
 ) -> Result<String, String> {
-    let workspace_root = current_workspace_root()?;
-    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
-    let parent_directory = ensure_workspace_path_allow_missing(&workspace_root, &parent_path)?;
-    let validated_name = validate_new_entry_name(&name)?;
-
-    if !parent_directory.is_dir() {
-        return Err(format!("Not a directory: {}", parent_directory.display()));
-    }
-
-    let new_directory = parent_directory.join(validated_name);
-    fs::create_dir(&new_directory)
-        .map_err(|err| format!("Failed to create {}: {}", new_directory.display(), err))?;
-
-    Ok(new_directory.display().to_string())
+    let root = current_workspace_root()?;
+    files::create_directory(&NativeWorkspace, &root, &parent_path, &name)
 }
 
 pub(crate) fn create_workspace_file(
@@ -506,53 +220,19 @@ pub(crate) fn create_workspace_file(
     name: String,
     content: Option<String>,
 ) -> Result<String, String> {
-    let workspace_root = current_workspace_root()?;
-    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
-    let parent_directory = ensure_workspace_path_allow_missing(&workspace_root, &parent_path)?;
-    let validated_name = validate_new_entry_name(&name)?;
-
-    if !parent_directory.is_dir() {
-        return Err(format!("Not a directory: {}", parent_directory.display()));
-    }
-
-    let new_file = parent_directory.join(validated_name);
-    _resource_lease.record_write(&workspace_root, &new_file)?;
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&new_file)
-        .and_then(|mut file| file.write_all(content.unwrap_or_default().as_bytes()))
-        .map_err(|err| format!("Failed to create {}: {}", new_file.display(), err))?;
-
-    Ok(new_file.display().to_string())
+    let root = current_workspace_root()?;
+    files::create_file(
+        &NativeWorkspace,
+        &root,
+        &parent_path,
+        &name,
+        content.as_deref(),
+    )
 }
 
 pub(crate) fn delete_workspace_entry(path: String) -> Result<(), String> {
-    let workspace_root = current_workspace_root()?;
-    let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
-    let target_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
-
-    if target_path == workspace_root {
-        return Err("Refusing to delete workspace root".to_string());
-    }
-
-    _resource_lease.record_write(&workspace_root, &target_path)?;
-    if target_path.is_dir() {
-        fs::remove_dir_all(&target_path).map_err(|err| {
-            format!(
-                "Failed to delete directory {}: {}",
-                target_path.display(),
-                err
-            )
-        })?;
-    } else if target_path.is_file() {
-        fs::remove_file(&target_path)
-            .map_err(|err| format!("Failed to delete file {}: {}", target_path.display(), err))?;
-    } else {
-        return Err(format!("Path does not exist: {}", target_path.display()));
-    }
-
-    Ok(())
+    let root = current_workspace_root()?;
+    files::delete_entry(&NativeWorkspace, &root, &path)
 }
 
 pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
@@ -567,40 +247,9 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
 fn current_workspace_root_with_policy(
     env_policy: WorkspaceEnvFallbackPolicy,
 ) -> Result<PathBuf, String> {
-    if let Some(root) = runtime_workspace_root() {
-        if is_workspace_root(&root) {
-            return Ok(root);
-        }
-    }
-
-    // Durably persisted operator selection survives relaunches and remains the
-    // production source of truth. Hydrate the in-memory slot so later calls in
-    // this process are cheap. Stale/moved persisted paths are ignored so the
-    // startup wizard can recover gracefully instead of silently selecting a
-    // different workspace through hidden discovery.
-    if let Some(persisted) = load_persisted_workspace_root() {
-        if is_workspace_root(&persisted) {
-            set_runtime_workspace_root(persisted.clone());
-            return Ok(persisted);
-        }
-    }
-
-    // Development and tests may use an explicit environment fallback, but only
-    // after runtime/persisted selection is unavailable. Release builds ignore
-    // PIVAN_WORKSPACE_ROOT and route unresolved state to startup setup.
-    if env_policy == WorkspaceEnvFallbackPolicy::Enabled {
-        if let Ok(root) = env::var("PIVAN_WORKSPACE_ROOT") {
-            if !root.trim().is_empty() {
-                let configured = PathBuf::from(root);
-                return resolve_workspace_root(&configured)
-                    .map_err(|err| format!("PIVAN_WORKSPACE_ROOT is set but invalid: {}", err));
-            }
-        }
-    }
-
-    Err(
-        "No Pivan workspace is selected. Use startup setup to connect, clone, or create a workspace."
-            .to_string(),
+    lifecycle::current_root(
+        &NativeWorkspace,
+        env_policy == WorkspaceEnvFallbackPolicy::Enabled,
     )
 }
 
@@ -779,27 +428,6 @@ pub(crate) fn ensure_workspace_path_allow_missing(
     Ok(normalized)
 }
 
-fn collect_workspace_file_search_results(
-    workspace_root: &Path,
-    current_path: &Path,
-    query: &str,
-    max_results: usize,
-    results: &mut Vec<FileSearchResult>,
-) -> Result<(), String> {
-    if results.len() >= max_results {
-        return Ok(());
-    }
-
-    for entry in sorted_workspace_entries(current_path)? {
-        if results.len() >= max_results {
-            break;
-        }
-        handle_search_entry(workspace_root, query, max_results, results, entry);
-    }
-
-    Ok(())
-}
-
 fn sorted_workspace_entries(current_path: &Path) -> Result<Vec<fs::DirEntry>, String> {
     let mut entries = fs::read_dir(current_path)
         .map_err(|err| format!("Failed to read {}: {}", current_path.display(), err))?
@@ -807,123 +435,6 @@ fn sorted_workspace_entries(current_path: &Path) -> Result<Vec<fs::DirEntry>, St
         .map_err(|err| format!("Failed to enumerate {}: {}", current_path.display(), err))?;
     entries.sort_by_key(|entry| entry.file_name().to_string_lossy().to_lowercase());
     Ok(entries)
-}
-
-fn handle_search_entry(
-    workspace_root: &Path,
-    query: &str,
-    max_results: usize,
-    results: &mut Vec<FileSearchResult>,
-    entry: fs::DirEntry,
-) {
-    let file_name = entry.file_name().to_string_lossy().to_string();
-    let entry_path = entry.path();
-    let Ok(metadata) = entry.metadata() else {
-        return;
-    };
-
-    if metadata.is_dir() {
-        search_directory_entry(
-            workspace_root,
-            &entry_path,
-            &file_name,
-            query,
-            max_results,
-            results,
-        );
-    } else if metadata.is_file() {
-        maybe_push_file_search_result(workspace_root, &entry_path, file_name, query, results);
-    }
-}
-
-fn search_directory_entry(
-    workspace_root: &Path,
-    entry_path: &Path,
-    file_name: &str,
-    query: &str,
-    max_results: usize,
-    results: &mut Vec<FileSearchResult>,
-) {
-    if should_skip_search_directory(file_name) {
-        return;
-    }
-
-    // T073: a single unreadable directory must not kill the entire search.
-    // Log the error and continue — we already have partial results.
-    if let Err(err) = collect_workspace_file_search_results(
-        workspace_root,
-        entry_path,
-        query,
-        max_results,
-        results,
-    ) {
-        eprintln!(
-            "[search_workspace_files] skipping directory {}: {}",
-            entry_path.display(),
-            err
-        );
-    }
-}
-
-fn maybe_push_file_search_result(
-    workspace_root: &Path,
-    entry_path: &Path,
-    file_name: String,
-    query: &str,
-    results: &mut Vec<FileSearchResult>,
-) {
-    if !file_name.to_lowercase().contains(query) {
-        return;
-    }
-
-    results.push(FileSearchResult {
-        relative_path: workspace_relative_display_path(workspace_root, entry_path),
-        name: file_name,
-        path: entry_path.display().to_string(),
-    });
-}
-
-fn workspace_relative_display_path(workspace_root: &Path, entry_path: &Path) -> String {
-    entry_path
-        .strip_prefix(workspace_root)
-        .map(|path| path.display().to_string())
-        .unwrap_or_else(|_| entry_path.display().to_string())
-}
-
-fn should_skip_search_directory(name: &str) -> bool {
-    matches!(
-        name,
-        ".git" | "node_modules" | "repos" | "target" | "dist" | ".next" | ".turbo" | "coverage"
-    )
-}
-
-pub(crate) fn infer_asset_mime_type(path: &Path) -> &'static str {
-    match path
-        .extension()
-        .and_then(|value| value.to_str())
-        .map(|value| value.to_ascii_lowercase())
-        .as_deref()
-    {
-        Some("png") => "image/png",
-        Some("jpg") | Some("jpeg") => "image/jpeg",
-        Some("gif") => "image/gif",
-        Some("webp") => "image/webp",
-        Some("svg") => "image/svg+xml",
-        Some("bmp") => "image/bmp",
-        Some("ico") => "image/x-icon",
-        Some("avif") => "image/avif",
-        Some("tif") | Some("tiff") => "image/tiff",
-        _ => "application/octet-stream",
-    }
-}
-
-fn normalize_workspace_candidate(workspace_root: &Path, requested_path: &str) -> PathBuf {
-    let candidate = PathBuf::from(requested_path);
-    if candidate.is_absolute() {
-        candidate
-    } else {
-        workspace_root.join(candidate)
-    }
 }
 
 fn runtime_workspace_slot() -> &'static Mutex<Option<PathBuf>> {
@@ -1244,15 +755,7 @@ fn read_workspace_root_from_state_file(state_path: &Path) -> Option<PathBuf> {
 /// Forget the persisted and in-memory workspace selection so the next launch
 /// returns to first-run setup. Used by the "change/reset workspace" action.
 pub(crate) fn clear_workspace_selection() -> Result<(), String> {
-    if let Some(state_path) = persisted_workspace_state_path() {
-        match fs::remove_file(&state_path) {
-            Ok(()) => {}
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(err) => return Err(format!("Failed to clear workspace selection: {err}")),
-        }
-    }
-    clear_runtime_workspace_root();
-    Ok(())
+    lifecycle::clear(&NativeWorkspace)
 }
 
 /// Minimal JSON string encoder for the persisted state payload (escapes the
@@ -1370,26 +873,9 @@ fn validate_workspace_candidate(path: &Path) -> WorkspaceValidationResult {
     }
 }
 
+#[cfg(test)]
 fn finalize_cloned_workspace(target: PathBuf) -> Result<WorkspaceCloneResult, String> {
-    let validation = validate_workspace_candidate(&target);
-    if !validation.valid {
-        return Ok(WorkspaceCloneResult {
-            target_path: target.display().to_string(),
-            selected: false,
-            validation,
-            workspace: None,
-        });
-    }
-
-    persist_workspace_selection(&target)?;
-    let workspace = scan_workspace(target.clone())?;
-    set_runtime_workspace_root(target.clone());
-    Ok(WorkspaceCloneResult {
-        target_path: target.display().to_string(),
-        selected: true,
-        validation,
-        workspace: Some(workspace),
-    })
+    lifecycle::finalize_clone(&NativeWorkspace, target)
 }
 
 fn default_clone_remote_options() -> Vec<WorkspaceCloneRemoteOption> {
@@ -1409,223 +895,12 @@ fn default_clone_remote_options() -> Vec<WorkspaceCloneRemoteOption> {
     ]
 }
 
-fn clone_command(remote: &str, target: &Path) -> Vec<String> {
-    vec![
-        "git".to_string(),
-        "clone".to_string(),
-        remote.to_string(),
-        target.display().to_string(),
-    ]
-}
-
-fn repository_name_from_remote(remote: &str) -> Result<String, String> {
-    let remote = remote.trim();
-    if remote.is_empty() {
-        return Err("Clone remote is required".to_string());
-    }
-    if remote.chars().any(char::is_whitespace) {
-        return Err("Clone remote must not contain whitespace".to_string());
-    }
-    if remote.contains('?') || remote.contains('#') {
-        return Err("Clone remote must not contain a query string or fragment".to_string());
-    }
-
-    let repository_path = if let Some(rest) = remote.strip_prefix("https://") {
-        let (authority, path) = rest.split_once('/').ok_or_else(|| {
-            "HTTPS clone remote must include a host and repository path".to_string()
-        })?;
-        if authority.is_empty() || authority.contains('@') {
-            return Err(
-                "HTTPS clone remote must use a host without embedded credentials".to_string(),
-            );
-        }
-        path
-    } else if let Some(rest) = remote.strip_prefix("ssh://") {
-        let (authority, path) = rest.split_once('/').ok_or_else(|| {
-            "SSH clone remote must include a host and repository path".to_string()
-        })?;
-        let host = authority.rsplit('@').next().unwrap_or_default();
-        if host.is_empty() {
-            return Err("SSH clone remote must include a host".to_string());
-        }
-        path
-    } else if let Some((authority, path)) = remote.split_once(':') {
-        let (user, host) = authority.split_once('@').ok_or_else(|| {
-            "Clone remote must use HTTPS, ssh://, or user@host:path SSH syntax".to_string()
-        })?;
-        if user.is_empty() || host.is_empty() {
-            return Err("SSH clone remote must include a user and host".to_string());
-        }
-        path
-    } else {
-        return Err(
-            "Clone remote must use HTTPS, ssh://, or user@host:path SSH syntax".to_string(),
-        );
-    };
-
-    let repository_segment = repository_path
-        .trim_end_matches('/')
-        .rsplit('/')
-        .next()
-        .unwrap_or_default();
-    let raw_name = repository_segment
-        .strip_suffix(".git")
-        .unwrap_or(repository_segment);
-    let mut name = String::new();
-    for character in raw_name.chars() {
-        if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.') {
-            name.push(character);
-        } else if !name.ends_with('-') {
-            name.push('-');
-        }
-    }
-    let name = name.trim_matches(['.', '-']).to_string();
-    if name.is_empty() || name == ".." {
-        return Err("Clone remote does not contain a usable repository name".to_string());
-    }
-    Ok(name)
-}
-
-fn bounded_clone_output(output: &str) -> String {
-    const LIMIT: usize = 800;
-    let trimmed = output.trim();
-    if trimmed.chars().count() <= LIMIT {
-        return trimmed.to_string();
-    }
-    let bounded = trimmed.chars().take(LIMIT).collect::<String>();
-    format!("{bounded}…")
-}
-
-fn classify_clone_remote_protocol(remote: &str) -> &'static str {
-    if remote.starts_with("https://") {
-        "https"
-    } else if remote.starts_with("ssh://") || remote.contains('@') && remote.contains(':') {
-        "ssh"
-    } else {
-        "unknown"
-    }
-}
-
 fn build_clone_plan(target: PathBuf, remote: String) -> WorkspaceClonePlan {
-    let mut errors = Vec::new();
-    let target_exists = target.exists();
-    if let Err(error) = repository_name_from_remote(&remote) {
-        errors.push(error);
-    }
-    if target.as_os_str().is_empty() {
-        errors.push("Target path is required".to_string());
-    }
-    if target_exists {
-        let validation = validate_workspace_candidate(&target);
-        if validation.valid {
-            errors.push("Target path already contains a compatible Pivan workspace; select it instead of cloning".to_string());
-        } else {
-            errors.push(format!(
-                "Target path already exists and is not a valid workspace: {}",
-                target.display()
-            ));
-        }
-    }
-
-    let parent_path = target
-        .parent()
-        .map(|parent| parent.display().to_string())
-        .unwrap_or_default();
-    if parent_path.is_empty() {
-        errors.push(format!(
-            "Target path has no parent directory: {}",
-            target.display()
-        ));
-    }
-
-    WorkspaceClonePlan {
-        command: clone_command(&remote, &target),
-        remote,
-        target_path: target.display().to_string(),
-        parent_path,
-        target_exists,
-        can_clone: errors.is_empty(),
-        errors,
-    }
+    lifecycle::build_clone_plan(&NativeWorkspace, target, remote)
 }
 
 fn build_scaffold_plan(target: PathBuf) -> WorkspaceScaffoldPlan {
-    let mut errors = Vec::new();
-    let target_exists = target.exists();
-    let target_empty = if target_exists && target.is_dir() {
-        fs::read_dir(&target)
-            .map(|mut entries| entries.next().is_none())
-            .unwrap_or(false)
-    } else {
-        false
-    };
-
-    if target.as_os_str().is_empty() {
-        errors.push("Target path is required".to_string());
-    }
-    if target_exists && !target.is_dir() {
-        errors.push(format!(
-            "Target path is not a directory: {}",
-            target.display()
-        ));
-    } else if target_exists && !target_empty {
-        errors.push(format!(
-            "Target folder is not empty; choose a nonexistent or empty folder: {}",
-            target.display()
-        ));
-    }
-
-    let parent_path = target
-        .parent()
-        .map(|parent| parent.display().to_string())
-        .unwrap_or_default();
-    if parent_path.is_empty() {
-        errors.push(format!(
-            "Target path has no parent directory: {}",
-            target.display()
-        ));
-    } else if let Some(parent) = target.parent() {
-        if !parent.exists() {
-            errors.push(format!(
-                "Parent folder does not exist: {}",
-                parent.display()
-            ));
-        } else if !parent.is_dir() {
-            errors.push(format!(
-                "Parent path is not a directory: {}",
-                parent.display()
-            ));
-        }
-    }
-
-    let entries = WORKSPACE_SCAFFOLD_DIRS
-        .iter()
-        .map(|path| WorkspaceScaffoldPreviewEntry {
-            path: (*path).to_string(),
-            kind: "directory".to_string(),
-        })
-        .chain(
-            WORKSPACE_SCAFFOLD_FILES
-                .iter()
-                .map(|file| WorkspaceScaffoldPreviewEntry {
-                    path: file.path.to_string(),
-                    kind: "file".to_string(),
-                }),
-        )
-        .take(80)
-        .collect::<Vec<_>>();
-
-    WorkspaceScaffoldPlan {
-        target_path: target.display().to_string(),
-        parent_path,
-        can_create: errors.is_empty(),
-        target_exists,
-        target_empty,
-        file_count: WORKSPACE_SCAFFOLD_FILES.len(),
-        directory_count: WORKSPACE_SCAFFOLD_DIRS.len(),
-        entries,
-        errors,
-    }
+    lifecycle::build_scaffold_plan(&NativeWorkspace, target)
 }
 
 fn is_template_required_file(relative: &str) -> bool {
@@ -1833,25 +1108,75 @@ fn is_workspace_root(path: &Path) -> bool {
         && has_harness_agent_tooling_marker(path)
 }
 
-pub(crate) fn validate_new_entry_name(name: &str) -> Result<&str, String> {
-    let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return Err("Name cannot be empty".to_string());
-    }
-    if trimmed == "." || trimmed == ".." {
-        return Err("Invalid name".to_string());
-    }
-    if trimmed.contains('/') || trimmed.contains('\\') {
-        return Err("Name cannot contain path separators".to_string());
+fn run_workspace_clone(target: &Path, remote: &str) -> Result<(), String> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| format!("Target path has no parent directory: {}", target.display()))?;
+    fs::create_dir_all(parent)
+        .map_err(|err| format!("Failed to create {}: {}", parent.display(), err))?;
+
+    let output = crate::managed_git_tools::command("git")
+        .arg("clone")
+        .arg(remote)
+        .arg(target)
+        .output()
+        .map_err(|err| format!("Failed to run git clone: {}", err))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let diagnostic = if stderr.is_empty() && stdout.is_empty() {
+            "git clone failed without stdout or stderr".to_string()
+        } else if stderr.is_empty() {
+            format!("git clone failed: {}", bounded_clone_output(&stdout))
+        } else {
+            format!("git clone failed: {}", bounded_clone_output(&stderr))
+        };
+        return Err(format!(
+            "{}; remote: {}; target: {}; protocol: {}; cloned files, if any, were retained for review",
+            diagnostic,
+            remote,
+            target.display(),
+            classify_clone_remote_protocol(remote)
+        ));
     }
 
-    Ok(trimmed)
+    Ok(())
 }
+
+fn scaffold_preview() -> lifecycle::ScaffoldPreview {
+    let entries = WORKSPACE_SCAFFOLD_DIRS
+        .iter()
+        .map(|path| WorkspaceScaffoldPreviewEntry {
+            path: (*path).to_string(),
+            kind: "directory".to_string(),
+        })
+        .chain(
+            WORKSPACE_SCAFFOLD_FILES
+                .iter()
+                .map(|file| WorkspaceScaffoldPreviewEntry {
+                    path: file.path.to_string(),
+                    kind: "file".to_string(),
+                }),
+        )
+        .take(80)
+        .collect::<Vec<_>>();
+
+    lifecycle::ScaffoldPreview {
+        entries,
+        file_count: WORKSPACE_SCAFFOLD_FILES.len(),
+        directory_count: WORKSPACE_SCAFFOLD_DIRS.len(),
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests;
 
 #[cfg(test)]
 mod tests {
     use pivan_domain::task::metadata::split_prefixed_name;
     use pivan_domain::workspace::LockInfo;
+    use std::process::Command;
     fn read_epic_status(path: &Path) -> Option<String> {
         pivan_application::workspace::metadata::read_epic_status(
             &crate::workspace_scan::FsWorkspaceCatalog,

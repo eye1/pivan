@@ -146,6 +146,79 @@ core-only tests for the precedence and scan result. Root selection, real read
 failure and filesystem alias diagnosis still require the native adapter; the
 port adds real indirection, but not another policy copy or service locator.
 
+## Workspace lifecycle and bounded files (T0979)
+
+Static wiring remains `lib.rs` → `workspace_ops` / `prompt_template_ops` →
+application `workspace::{lifecycle, files}` → `workspace_ops/adapters.rs` /
+`NativePromptRead`. Domain owns shared wire values and lexical rules; there are
+no duplicate DTOs. The scan capability above is reused by lifecycle selection.
+
+- `Selection` exposes runtime, persisted and optional environment roots plus
+  validation, persistence, scanning and publication. Runtime wins, then validated
+  persisted selection (hydrated into runtime), then debug/test-only environment.
+  Production never discovers an implicit workspace. Select validates, persists,
+  scans, then publishes runtime; scan failure leaves the new durable selection
+  but does not publish runtime. Clear deletes durable state before clearing runtime.
+- `Setup` and `SetupFacts` expose fresh plans, clone execution, scaffold resources
+  and local Git initialization. Confirmation precedes any work; plans are re-read
+  on execution. Clone incompatibility is a successful unselected result, not an
+  execution error. All earlier partial artifacts survive later failures; no new
+  cleanup or transactionality is implied. The generated manifest, exact bytes,
+  exclusive creation and Git command arguments remain native. No scaffold content
+  or build-manifest wiring changed.
+- `FileRead` / `FileMutation` are bounded editor capabilities, not a universal
+  filesystem repository. Each call gets the currently selected root. The native
+  adapter canonicalizes existing or allow-missing paths, including existing
+  ancestors; preview may use app worktrees and default-open may use canonical
+  repositories, while writes remain workspace-only. The native admission lease
+  spans each mutation; invalidation precedes stale-content comparison immediately
+  before write. Limits, root-delete refusal, exclusive creation and errors retain
+  their existing order. Canonical paths are observations, not reusable permits.
+- `SearchCatalog` retains native entry ordering, lazy metadata and PathBuf values
+  until display. Application owns depth-first traversal, exclusions, trimmed query,
+  1–500 result cap and final sorting. Root read errors fail; child errors log and
+  retain partial results. The synchronous backend never had cancellation tokens:
+  `useFileSearch` generations continue to reject stale/cancelled results unchanged.
+- `PromptRead` validates fixed GUI IDs before selected-root lookup, checks canonical
+  workspace and prompt-folder containment, then file kind, 256 KiB bound and UTF-8.
+  No arbitrary prompt paths, extra permissions or new error formatting are exposed.
+
+`workspace_selection_diagnostics.rs` remains outer-only: actual filesystem read
+outcomes, OS errors, bounded process-local snapshots and legacy restoration are
+storage-adapter evidence. Reads/rejected operations preserve unknown workspace.json
+fields; successful selection has always replaced that file with workspaceRoot,
+not merged unknown fields. No migration or backfill behavior was added. Watcher
+replacement and maintenance cancellation stay in Tauri composition with unchanged
+ordering; source browser/watch lifecycle belongs to T0980.
+
+### Evidence and local reasoning
+
+All pre-existing native workspace/prompt/diagnostic tests remain. Added native
+`workspace_ops/lifecycle_tests.rs` characterizes selection/create/write/read/clear/
+reselect/delete, rejected outside/stale writes, unrelated bytes and unknown fields,
+persist-before-scan failure, every scaffold byte and retained collision artifacts,
+fixed prompt limits/UTF-8/symlink errors, and real Git clone with a local-only URL
+rewrite (including unchanged selection on clone failure). Core lifecycle tests
+prove failed storage/process outcomes and partial effects; core file tests prove
+prompt and search results. These supplement rather than replace native fixtures.
+
+Maintenance question: “Why was a workspace file write rejected?” Before, one had
+to follow `lib.rs` through workspace_ops global selection, admission, canonical
+checks, content policy and concrete I/O in one large function. Now command wiring
+still starts there, but application `files::write_file` shows the decision/error
+order and lease lifetime without process/storage details. Native `FileRead::resolve`
+selects the exact path authority and the unchanged canonical helpers prove symlink
+rejection. The connected story runs through that same wiring. Diagnosis of OS
+errors, race windows or retention sidecars still requires those adapters; this
+indirection is explicit, not a claim of universal speed improvement.
+
+T0979 added inventory (paths relative to src-tauri/src):
+
+- `workspace_ops/adapters.rs`, `workspace_ops/lifecycle_tests.rs`.
+- `../crates/pivan-domain/src/workspace/files.rs`, `../crates/pivan-domain/src/workspace/lifecycle.rs`.
+- `../crates/pivan-application/src/workspace/files.rs`, `../crates/pivan-application/src/workspace/lifecycle.rs`.
+- `../crates/pivan-application/src/workspace/file_tests.rs`, `../crates/pivan-application/src/workspace/lifecycle_tests.rs`.
+
 ## Enforcement and validation
 
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
@@ -189,12 +262,12 @@ after checking native registration, cfg/feature paths and external callers.
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | T0975, migrated           | `../crates/pivan-domain/src/lib.rs`, `../crates/pivan-domain/src/git_sync/mod.rs`, `../crates/pivan-domain/src/git_sync/paths.rs`, `../crates/pivan-application/src/lib.rs`, `../crates/pivan-application/src/git_sync/mod.rs`: consumed pure Git-sync policy.                                                                                                                                                                                                                                                                                                                                           |
 | T0978, migrated           | `workspace_scan.rs`: concrete catalog/read adapter; `task_identity.rs`: runtime/association readers and compatibility re-exports; `task_metadata.rs`: retained test-only native regressions. Core: `../crates/pivan-domain/src/task/mod.rs`, `../crates/pivan-domain/src/task/identity.rs`, `../crates/pivan-domain/src/task/metadata.rs`, `../crates/pivan-domain/src/task/tests.rs`, `../crates/pivan-domain/src/workspace/mod.rs`, `../crates/pivan-application/src/workspace/mod.rs`, `../crates/pivan-application/src/workspace/metadata.rs`, `../crates/pivan-application/src/workspace/tests.rs`. |
-| T0979                     | `workspace_ops.rs`, `workspace_selection_diagnostics.rs`: workspace lifecycle/files/selection.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| T0979, migrated           | `workspace_ops.rs`, `workspace_selection_diagnostics.rs`, `prompt_template_ops.rs`: native workspace lifecycle/files/selection/prompt adapters; core ownership above.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | T0980                     | `source_browser_ops.rs`, `file_watcher.rs`: source access/watch lifecycle. External tests: `source_browser_ops/tests.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | T0981                     | `git_image.rs`; inspection/diff portions of `git_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | T0982                     | `git_ops.rs`: Git-sync execution, observation, generated-summary recovery and formatting.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | T0983                     | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`: readiness/helper/runtime adapters. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                                                                                            |
-| T0984                     | History/settings/attachment portions of `pi_rpc_ops.rs`; `pi_rpc_diff.rs`, `prompt_template_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| T0984                     | History/settings/attachment portions of `pi_rpc_ops.rs`; `pi_rpc_diff.rs`. Prompt reads migrated in T0979.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | T0985                     | Live lifecycle portions of `pi_rpc_ops.rs`; `session_id_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | T0986                     | `pi_auth_ops.rs`: provider authentication.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | T0987                     | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`.                                                                                                                                                                                                                                                                      |
@@ -216,14 +289,22 @@ after checking native registration, cfg/feature paths and external callers.
   are imports, not duplicate parsing functions. Runtime protocol and canonical
   target reads remain necessary native adapters.
 - `workspace_ops::scan_workspace_from_roots` retains the production/test repository
-  root distinction and existing lifecycle callers; T0979 owns composition cleanup.
-  `workspace_scan` calls its native Git user reader until that ownership migrates.
+  root distinction and existing lifecycle callers; retained as the native scan
+  adapter for T0979 Selection, not duplicate scan policy. T0990 reconciles command
+  composition. `workspace_scan` calls its native Git user reader until T0981.
 - `task_metadata.rs` is compiled only for retained native regression tests. Its
   bindings exercise the real application reader plus native catalog; there is no
   production forwarding layer. Test-only epic/lock bindings likewise preserve
   existing real-adapter coverage.
-- Existing `workspace_ops` cross-ops import exception remains legacy ownership
-  for T0979 and final T0990 ratcheting, not an inner-crate exception.
+- `workspace_ops` command wrappers resolve selected roots and delegate to the core;
+  native storage/manifest/canonicalization helpers remain necessary effects, not
+  temporary inner-policy copies. Its test-only finalize-clone wrapper preserves
+  existing connected fixtures. T0990 reconciles final command composition and the
+  remaining cross-ops exception after later owners migrate. No extra adapter is
+  needed solely for file-count or type symmetry.
+- Workspace lexical policy copies are now rejected in outer Rust source. The core
+  standard-module allowlist includes pure Cell/RefCell values for deterministic
+  in-memory effect fixtures, not synchronization or OS execution capabilities.
 - Extracted lexical functions and repository-facts struct no longer have outer
   copies. Core exports are limited to consumed capability functions/values.
 

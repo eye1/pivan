@@ -158,7 +158,7 @@ def check_core_sources(core: Path = CORE) -> list[str]:
     of the standard root, FFI, generated source or arbitrary macro expansion.
     """
     violations: list[str] = []
-    pure_modules = {"borrow", "cmp", "collections", "convert", "default", "fmt",
+    pure_modules = {"borrow", "cell", "cmp", "collections", "convert", "default", "fmt",
                     "hash", "iter", "marker", "mem", "num", "ops", "option",
                     "path", "result", "slice", "str", "string", "vec"}
     pure_macros = {"assert", "assert_eq", "assert_ne", "debug_assert", "debug_assert_eq",
@@ -237,6 +237,16 @@ def check_core_dependencies(metadata: dict, core: Path = CORE,
     return violations
 
 
+def check_workspace_policy_copies(paths: list[Path]) -> list[str]:
+    """Migrated lexical rules have one inner owner; native ports are not copies."""
+    migrated = r"(?:prompt_relative_path|validate_new_entry_name|should_skip_search_directory|repository_name_from_remote|normalize_workspace_candidate)"
+    violations = []
+    for path in paths:
+        if re.search(r"\bfn\s+" + migrated + r"\s*\(", path.read_text()):
+            violations.append(f"{path}: workspace policy must use its inner owner")
+    return violations
+
+
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
@@ -245,6 +255,7 @@ def main() -> int:
         [p for p in rust_paths if p not in test_modules]))
     violations.extend(check_ops_boundaries())
     violations.extend(check_core_sources())
+    violations.extend(check_workspace_policy_copies(sorted(TAURI_SRC.rglob("*.rs"))))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),

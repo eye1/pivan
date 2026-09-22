@@ -66,6 +66,20 @@ class CoreBoundaryTests(unittest.TestCase):
             stderr=subprocess.PIPE,
         ))
 
+    def test_workspace_policy_copies_are_rejected_but_imports_are_allowed(self):
+        native = self.root / "workspace.rs"
+        native.write_text("use pivan_domain::workspace::files::validate_new_entry_name;\n")
+        self.assertEqual(guard.check_workspace_policy_copies([native]), [])
+        native.write_text("fn validate_new_entry_name(name: &str) {}\n")
+        self.assertTrue(guard.check_workspace_policy_copies([native]))
+
+    def test_pure_cell_values_do_not_enable_native_effects(self):
+        source = self.core / "pivan-application/src/lib.rs"
+        source.write_text("use std::cell::RefCell;\n")
+        self.assertEqual(guard.check_core_sources(self.core), [])
+        source.write_text("use std::cell::RefCell;\nuse std::fs;\n")
+        self.assertTrue(guard.check_core_sources(self.core))
+
     def test_pure_workspace_is_accepted(self):
         self.assertEqual(guard.check_core_sources(self.core), [])
         self.assertEqual(guard.check_core_dependencies(self.metadata(), self.core), [])
