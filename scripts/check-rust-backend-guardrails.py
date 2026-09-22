@@ -318,6 +318,22 @@ def check_pi_history_boundaries(paths: list[Path]) -> list[str]:
     return violations
 
 
+def check_pi_live_boundaries(paths: list[Path]) -> list[str]:
+    """Normalized facts have one owner; wire adapters cannot regain UI authority."""
+    violations = []
+    for path in paths:
+        text = "\n".join(line for _, line in production_lines(path))
+        if re.search(r"\b(?:enum\s+(?:PiRpcEvent|PiRpcSkippedReason)|struct\s+ToolCallAccumulatorEntry|fn\s+(?:streaming_tool_call_update_id|final_tool_call_args_and_name))\b", text):
+            violations.append(f"{path}: live Pi policy must use its inner owner")
+        if path.parent.name == "pi_live" and path.name in {"wire.rs", "commands.rs"}:
+            if re.search(r"\b(?:tauri|AppHandle|Emitter|task_start|task_successor|task_created|pi_rpc_ops)\b", text):
+                violations.append(f"{path}: Pi wire adapters must not acquire UI/session authority")
+        if path.parent.name == "pi_live" and path.name == "events.rs":
+            if re.search(r"\b(?:task_start|task_successor|task_created|task_resource_fence)\b", text):
+                violations.append(f"{path}: Tauri projection must not acquire lifecycle authority")
+    return violations
+
+
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
@@ -332,6 +348,7 @@ def main() -> int:
     violations.extend(check_git_sync_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_readiness_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_pi_history_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_pi_live_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),

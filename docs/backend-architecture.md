@@ -606,6 +606,103 @@ T0984 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-domain/src/pi_history/mod.rs`, `../crates/pivan-domain/src/pi_history/settings.rs`, `../crates/pivan-domain/src/pi_history/attachments.rs`, `../crates/pivan-domain/src/pi_history/diff.rs`.
 - `../crates/pivan-application/src/pi_history/mod.rs`, `../crates/pivan-application/src/pi_history/settings.rs`, `../crates/pivan-application/src/pi_history/attachments.rs`, `../crates/pivan-application/src/pi_history/tests.rs`.
 
+## Live Pi lifecycle (T0985)
+
+Static wiring: `lib.rs` retains the registered start/send/abort/close commands.
+`pi_rpc_ops.rs` supplies native startup, process installation, command-channel and
+live-stream adapters to application `pi_live::{start, install, send, run}`.
+Domain `pi_live` owns normalized event values, command intent and the existing
+256-byte tool-argument accumulation/final-argument precedence. No Tauri, process,
+filesystem, thread or lock type enters the application contracts.
+
+- **Startup:** the native entrypoint resolves the selected workspace and checks
+  existing worker authority before admission. Application holds opaque admission
+  through runtime/guard/channel/shell-context preparation, launch and installation;
+  it then transfers the lease and channels into the registered session. Preparation
+  and launch errors return unchanged and drop the lease. Native launch retains
+  task-start/successor authority checks around the actual spawn, process-group
+  recording, and kill/wait on failed ownership recording. No new retry or authority
+  cache is introduced. Shell context keys and late source-context reload stay native.
+- **Installation:** application captures native pipes, registers, then starts
+  workers. Registration failure kills/waits only the newly owned child. The same
+  stderr and stdout threads, 500 ms initial-prompt sender and session-map lock
+  scopes remain. Lease/channel attachment still occurs after worker startup; this
+  structural change does not claim to fix that existing race or change ordering.
+- **Command acceptance:** native `pi_live/commands.rs` classifies wire intent and
+  encodes the existing aliases. Application cancels successor evidence best-effort
+  before abort/identity change; identity changes invalidate start then creation
+  channels with unchanged error propagation before write. Writes return transport
+  success, never run completion. Pi and the frontend retain active-prompt rejection
+  and current-failure reconciliation. Dedicated answer/abort writers and close
+  signalling remain native mechanisms with their distinct legacy error strings.
+- **Stream:** native `pi_live/wire.rs` decodes LF/CRLF JSONL, blank/skipped records,
+  diagnostics and correlation. Application receives events/skip/EOF/read errors,
+  publishes facts in order and owns running/error/idle statuses. Only
+  `AgentSettled` publishes done then idle and settles channels normally;
+  `AgentEnd`, assistant failure, retry, compaction and command responses do not.
+  Explicit transport errors publish error then error status and cancel channels.
+  Failed start-channel settlement does not suppress successor settlement; each
+  retains its original diagnostic. EOF observes registration/exit, publishes any
+  unexpected-exit failure then disconnected, removes the handle and kills/waits.
+  Read errors retain their distinct error/remove/stop sequence without inventing
+  a disconnected event. Removed sessions suppress unexpected-EOF errors.
+- **Projection:** native `pi_live/events.rs` owns Tauri names, payload omission,
+  response mapping, sanitized diagnostics and real file preimage/diff effects.
+  The stream adapter owns per-worker accumulators/pending edits; domain handles
+  byte thresholds and authoritative final arguments. Event delivery remains
+  best-effort; failed delivery cannot acquire task authority or change cleanup.
+  The adapter has no navigation, launch or channel-settlement capability.
+- **Resources:** idle still retains admission. Explicit close removes the handle,
+  invalidates channels/signals the child and removes numeric cockpit registration;
+  Drop removes shell context and managed-Python shim. Historical process-group
+  receipts remain for retention safety. `session_id_ops.rs` stays outer-only:
+  atomic allocation/map locking has no independent policy to extract.
+  `tool_boundary_guard.rs` remains the app-owned atomic preference-file adapter;
+  tool restart/task authority remains with its established owners.
+
+Compatibility caveats are deliberately not fixes: missing pipe capture returns
+before explicit kill/wait; failed startup does not roll back the numeric cockpit
+registration; native projection does not deduplicate duplicate `agent_settled`
+records (Pi/frontend own normal one-run reconciliation). Production requests all
+three pipes. Tests distinguish these facts from registration-failure cleanup,
+normal one-settlement streams and no leaked admission on failed preparation.
+No new data schema, resource deletion, provider call or UI intent is authorized.
+
+### Evidence and local reasoning
+
+Before extraction, answering “why does agent_end not settle?” required following
+raw mapping, the mixed EventLoopEmitter and stdout channel logic in one native
+module. Now domain facts and application `project`/`run` expose terminality and
+ordered effects without reading JSON, Tauri or child ownership. Core tests cover
+admission failure/transfer, missing pipes/registration failure, acceptance versus
+completion, cancellation, settlement failures and distinct EOF/read errors.
+The native adapter still must be read for exact framing, error text, scheduling,
+lock and file-diff semantics: indirection is explicit, not a claim of eliminating
+that complexity or a measured speed improvement.
+
+Existing native protocol/shell/diff/command and `lib.rs` connected tests are
+preserved. Added native lifecycle characterization proves real duplicate-child
+cleanup and EOF shell-context cleanup. The raw-driver story executes actual native
+start/send/abort/close commands through real admission, runtime selection, child
+JSONL, application and Tauri delivery: failed preparation releases admission;
+stream/retry remains active; rejected prompt preserves correlation; recovery and
+abort each settle once; idle retains admission; close removes context/child and
+releases admission. Authored bytes and retained transcript reads remain unchanged.
+The external driver adds lifecycle/hold scenarios without contacting a provider.
+
+No temporary production forwarders were added. `handle_stdout_line` is retained
+only under cfg(test) for unchanged decoder/projection assertions; real production
+uses the stream adapter. Native type imports avoid duplicate models. Final
+composition reconciliation belongs to T0990. The ratchet rejects outer copies
+of normalized event/accumulation policy, UI/channel authority in wire adapters and
+channel authority in Tauri projection; Cargo/source guards continue independently.
+
+T0985 added inventory (paths relative to src-tauri/src):
+
+- `pi_live/wire.rs`, `pi_live/commands.rs`, `pi_live/events.rs`, `pi_live/tests.rs`.
+- `../crates/pivan-domain/src/pi_live/mod.rs`.
+- `../crates/pivan-application/src/pi_live/mod.rs`, `../crates/pivan-application/src/pi_live/tests.rs`.
+
 ## Enforcement and validation
 
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
@@ -655,7 +752,7 @@ after checking native registration, cfg/feature paths and external callers.
 | T0982, migrated           | `git_ops.rs`, `git_ops/sync.rs`: native admission and concrete effects; application sync/manual capability and tests listed above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | T0983, migrated           | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`, `app_operations.rs`, `diagnostic_probe.rs`: readiness/helper/runtime adapters; core contract above. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                           |
 | T0984, migrated           | `pi_history.rs`, `pi_attachments.rs`, `pi_protocol.rs`, `pi_rpc_diff.rs`: native history/storage/encoding/wire adapters; core contracts and tests listed above. Prompt reads migrated in T0979.                                                                                                                                                                                                                                                                                                                                                                                                          |
-| T0985                     | Live lifecycle portions of `pi_rpc_ops.rs`; `session_id_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| T0985, migrated           | `pi_rpc_ops.rs`: native startup/process/stream/command/shell-context adapters; `session_id_ops.rs`: outer atomic identity registry; inner contracts and adapter inventory above.                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | T0986                     | `pi_auth_ops.rs`: provider authentication.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | T0987                     | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`.                                                                                                                                                                                                                                                                      |
 | T0988                     | `ci_monitor_ops.rs`, `remote_ci_ops.rs`, `local_ci_history.rs`, `task_retention_ops.rs`: CI/maintenance scheduling. Retention admission coordinates with T0987.                                                                                                                                                                                                                                                                                                                                                                                                                                          |

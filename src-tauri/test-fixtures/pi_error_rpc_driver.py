@@ -3,7 +3,8 @@
 
 No provider calls, credentials, task writes or normalized GUI events. Prepare a
 new scratch root, launch with its bin/pi and HOME, then send quota/auth/retry.
-Create ROOT/release-retry to permit the recovering attempt to finish.
+Create ROOT/release-retry to permit recovery. lifecycle additionally streams text
+and tool facts; hold waits for abort. Active prompts are rejected with correlation.
 """
 import json
 import os
@@ -46,6 +47,7 @@ def rpc():
     session = Path(args[args.index("--session") + 1]) if "--session" in args else folder / (str(uuid.uuid4()) + ".jsonl")
     state = {"name": "Pi error fixture", "active": False}
     lock = threading.Lock()
+    cancelled = threading.Event()
     model = {"id": "smoke", "provider": "fixture", "name": "Protocol fixture (no provider)", "contextWindow": 200000, "maxTokens": 4096, "reasoning": True, "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
 
     def persist(entry):
@@ -75,16 +77,24 @@ def rpc():
         persist({"type": "message", "message": {"role": "user", "content": message, "timestamp": time.time_ns() // 1000000}})
         emit({"type": "agent_start"})
         emit({"type": "turn_start"})
+        if message == "lifecycle":
+            emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "Live lifecycle fixture is streaming."}})
+            emit({"type": "tool_execution_start", "toolCallId": "fixture-tool", "toolName": "bash", "args": {"command": "fixture-only; no subprocess"}})
+            emit({"type": "tool_execution_update", "toolCallId": "fixture-tool", "toolName": "bash", "args": {}, "partialResult": {"content": [{"type": "text", "text": "streamed fixture output"}]}})
+            emit({"type": "tool_execution_end", "toolCallId": "fixture-tool", "toolName": "bash", "isError": False, "result": {"content": [{"type": "text", "text": "fixture complete"}]}})
         error = QUOTA if message == "quota" else AUTH if message == "auth" else "Temporary provider refusal; retry scheduled"
         attempt = assistant(error)
-        retry = message == "retry"
+        retry = message in {"retry", "lifecycle", "hold"}
         emit({"type": "agent_end", "messages": [attempt], "willRetry": retry})
         if retry:
             emit({"type": "auto_retry_start", "attempt": 1, "maxAttempts": 3, "delayMs": 2000, "errorMessage": error})
             deadline = time.monotonic() + 120
-            while not (root / "release-retry").exists() and time.monotonic() < deadline:
-                time.sleep(0.05)
-            if not (root / "release-retry").exists():
+            while (message == "hold" or not (root / "release-retry").exists()) and time.monotonic() < deadline:
+                if cancelled.wait(0.05):
+                    break
+            if cancelled.is_set():
+                emit({"type": "auto_retry_end", "success": False, "attempt": 1, "finalError": "Fixture aborted"})
+            elif not (root / "release-retry").exists():
                 emit({"type": "auto_retry_end", "success": False, "attempt": 1, "finalError": "Fixture retry release timed out"})
             else:
                 emit({"type": "agent_start"})
@@ -98,6 +108,13 @@ def rpc():
     for line in sys.stdin:
         request = json.loads(line)
         kind = request.get("type")
+        with (root / "requests.jsonl").open("a") as capture:
+            capture.write(json.dumps(request) + "\n")
+        if kind == "prompt" and state["active"]:
+            emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture already active"})
+            continue
+        if kind == "abort":
+            cancelled.set()
         data = {}
         if kind == "set_session_name":
             state["name"] = request["name"]
@@ -118,6 +135,8 @@ def rpc():
             data = model
         emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
         if kind == "prompt":
+            cancelled.clear()
+            state["active"] = True
             threading.Thread(target=run, args=(request.get("message", ""),), daemon=True).start()
 
 
