@@ -36,8 +36,8 @@ import {
   type KanbanStartHitlGates,
   type KanbanStartSessionOverrides,
   type KanbanStartNavigationOptions,
-  deriveSingleCardDispatcherEligibility,
 } from "../../lib/kanbanScheduler";
+import { deriveSingleCardDispatcherEligibility } from "../../features/kanban";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../../promptTemplates/kanbanDispatcherPrompt";
 import { buildTaskPiRpcShellContext } from "../../lib/piRpcShellContext";
 import {
