@@ -503,7 +503,10 @@ describe("KanbanBoardPane", () => {
     expect(css).toMatch(/\.kanban-card \.kanban-card-title-row\s*\{[^}]*flex-wrap: nowrap;/);
     expect(css).toMatch(/\.kanban-card > \.kanban-card-overlays:empty\s*\{[^}]*display: none;/);
     expect(css).toMatch(
-      /\.kanban-card > \.kanban-card-actions\s*\{[^}]*gap: 4px;[^}]*padding-top: 4px;/,
+      /\.kanban-card > \.kanban-card-actions\s*\{[^}]*gap: 4px;[^}]*padding-top: 4px;[^}]*flex-wrap: nowrap;/,
+    );
+    expect(css).toMatch(
+      /\.kanban-card > \.kanban-card-actions > \.kanban-card-action-buttons\s*\{[^}]*display: flex;[^}]*justify-content: flex-end;[^}]*flex-wrap: wrap;[^}]*min-width: 0;[^}]*margin-left: auto;/,
     );
     expect(css).toMatch(
       /\.kanban-card > \.kanban-card-actions \.compact-button\s*\{[^}]*padding: 3px 7px;/,
