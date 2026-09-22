@@ -94,7 +94,11 @@ describe("ordinary launch lifetime", () => {
       expect(effects).not.toContain("prompt:hello");
       lifetime.ready();
       await pending;
-      expect(effects.slice(5)).toEqual(
+      expect(effects).toContain("preferences");
+      expect(effects.filter((effect) => effect.startsWith("name:"))).toEqual(
+        resume === "selected" ? [] : ["name:Pi 1"],
+      );
+      expect(effects.slice(resume === "selected" ? 4 : 5)).toEqual(
         resume === "selected"
           ? ["history:7", "get_state", "get_messages", "running", "prompt:hello"]
           : ["list_sessions", "running", "prompt:hello"],
@@ -126,15 +130,17 @@ describe("ordinary launch lifetime", () => {
       expect(effects).toEqual(before);
     },
   );
-  it("disposal cancels readiness and does not send a late resume or prompt", async () => {
+  it.each(["selected", "picker"] as const)("disposal cancels readiness for %s", async (resume) => {
     const { ports, effects } = ordinary();
     const lifetime = createLaunchLifetime();
-    const pending = launchOrdinarySession({ ...request, resume: "picker" }, lifetime, ports);
+    const pending = launchOrdinarySession({ ...request, resume }, lifetime, ports);
     await reachConnected(effects);
     lifetime.cancel();
     lifetime.ready();
     await pending;
     expect(effects).not.toContain("list_sessions");
+    expect(effects).not.toContain("history:7");
+    expect(effects).not.toContain("get_state");
     expect(effects).not.toContain("prompt:hello");
   });
   it("reports name failure without connection and suppresses errors after disposal", async () => {
