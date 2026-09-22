@@ -10,12 +10,8 @@ use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
 use crate::{
-    task_metadata::{
-        derive_task_completed_at, read_task_created_by, read_task_created_date,
-        read_task_creation_state, read_task_kanban_metadata, read_task_status,
-    },
-    EpicSummary, FileSearchResult, FileTreeEntry, LockInfo, RepoSummary, TaskSummary,
-    WorkspaceCurrentUser, WorkspaceSummary, MAX_FILE_SIZE, MAX_PREVIEW_FILE_SIZE,
+    FileSearchResult, FileTreeEntry, WorkspaceCurrentUser, WorkspaceSummary, MAX_FILE_SIZE,
+    MAX_PREVIEW_FILE_SIZE,
 };
 
 const DEFAULT_WORKSPACE_REMOTE: &str = "git@github.com:OWNER/pivan-workspace.git";
@@ -652,31 +648,14 @@ fn scan_workspace_from_roots(
     root_path: PathBuf,
     repositories_root: &Path,
 ) -> Result<WorkspaceSummary, String> {
-    if !root_path.exists() {
-        return Err(format!("Workspace does not exist: {}", root_path.display()));
-    }
-    if !root_path.is_dir() {
-        return Err(format!(
-            "Workspace is not a directory: {}",
-            root_path.display()
-        ));
-    }
-
-    let current_user = read_workspace_current_user(&root_path);
-    let epics = scan_epics(&root_path.join("epics"))?;
-    let repos = scan_repos(repositories_root)?;
-
-    Ok(WorkspaceSummary {
-        root: root_path.display().to_string(),
-        repositories_root: repositories_root.display().to_string(),
-        epics,
-        repos,
-        current_user,
-        historical_task_paths: crate::task_identity::read_historical_paths(&root_path)?,
-    })
+    pivan_application::workspace::scan_workspace(
+        &crate::workspace_scan::FsWorkspaceCatalog,
+        root_path,
+        repositories_root,
+    )
 }
 
-fn read_workspace_current_user(workspace_root: &Path) -> WorkspaceCurrentUser {
+pub(crate) fn read_workspace_current_user(workspace_root: &Path) -> WorkspaceCurrentUser {
     match run_git_command(workspace_root, &["config", "user.name"]) {
         Ok(output) => {
             let name = output.trim().to_string();
@@ -1854,250 +1833,6 @@ fn is_workspace_root(path: &Path) -> bool {
         && has_harness_agent_tooling_marker(path)
 }
 
-fn scan_epics(epics_root: &Path) -> Result<Vec<EpicSummary>, String> {
-    if !epics_root.exists() {
-        return Ok(Vec::new());
-    }
-
-    let mut epics = Vec::new();
-    for entry in read_sorted_dirs(epics_root)? {
-        let file_name = entry.file_name().to_string_lossy().to_string();
-        if !file_name.starts_with('E') {
-            continue;
-        }
-
-        let (id, slug) = split_prefixed_name(&file_name, '-');
-        let status_text = read_epic_status(&entry.path().join("epic.md"));
-        let tasks = scan_tasks(&entry.path())?;
-        epics.push(EpicSummary {
-            id,
-            slug,
-            path: entry.path().display().to_string(),
-            status_text,
-            tasks,
-        });
-    }
-
-    Ok(epics)
-}
-
-fn read_epic_status(epic_md_path: &Path) -> Option<String> {
-    let content = fs::read_to_string(epic_md_path).ok()?;
-    content.lines().find_map(|line| {
-        line.strip_prefix("**Status:**")
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty())
-    })
-}
-
-fn clean_task_excerpt_line(line: &str) -> Option<String> {
-    let mut cleaned = line.trim();
-    if cleaned.is_empty() || cleaned.starts_with("← ") || cleaned.starts_with('→') {
-        return None;
-    }
-    cleaned = cleaned.trim_start_matches(['-', '*', ' ']).trim();
-    if cleaned.starts_with("[ ]") || cleaned.starts_with("[x]") || cleaned.starts_with("[X]") {
-        cleaned = cleaned[3..].trim();
-    }
-    cleaned = cleaned
-        .trim_start_matches(|ch: char| ch.is_ascii_digit() || ['.', ')'].contains(&ch))
-        .trim();
-    let cleaned = cleaned
-        .replace('`', "")
-        .replace("**", "")
-        .replace("__", "")
-        .trim()
-        .to_string();
-    if cleaned.is_empty() || cleaned.starts_with('#') {
-        None
-    } else {
-        Some(cleaned)
-    }
-}
-
-fn extract_markdown_section(content: &str, heading: &str) -> Option<String> {
-    let target = format!("## {}", heading);
-    let mut in_section = false;
-    let mut lines = Vec::new();
-
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed == target {
-            in_section = true;
-            continue;
-        }
-        if in_section && trimmed.starts_with("## ") {
-            break;
-        }
-        if in_section {
-            lines.push(line);
-        }
-    }
-
-    let mut excerpt_parts = Vec::new();
-    for line in lines {
-        if let Some(cleaned) = clean_task_excerpt_line(line) {
-            excerpt_parts.push(cleaned);
-            if excerpt_parts.join(" ").chars().count() >= 220 {
-                break;
-            }
-        } else if !excerpt_parts.is_empty() {
-            break;
-        }
-    }
-
-    let excerpt = excerpt_parts.join(" ");
-    if excerpt.is_empty() {
-        None
-    } else {
-        Some(trim_excerpt(&excerpt, 220))
-    }
-}
-
-fn trim_excerpt(value: &str, max_chars: usize) -> String {
-    let mut output: String = value.chars().take(max_chars).collect();
-    if value.chars().count() > max_chars {
-        output = output
-            .trim_end_matches(|ch: char| ch.is_whitespace() || ch == ',' || ch == ';')
-            .to_string();
-        output.push('…');
-    }
-    output
-}
-
-fn read_optional_section(path: &Path, heading: &str) -> Option<String> {
-    let content = fs::read_to_string(path).ok()?;
-    extract_markdown_section(&content, heading)
-}
-
-fn read_first_optional_section(path: &Path, headings: &[&str]) -> Option<String> {
-    let content = fs::read_to_string(path).ok()?;
-    headings
-        .iter()
-        .find_map(|heading| extract_markdown_section(&content, heading))
-}
-
-fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
-    let mut tasks = Vec::new();
-
-    for entry in read_sorted_dirs(epic_path)? {
-        let file_name = entry.file_name().to_string_lossy().to_string();
-        if !crate::task_identity::task_directory_candidate(&file_name) {
-            continue;
-        }
-
-        let task_path = entry.path();
-        if crate::task_identity::task_parts(&file_name).is_none() || task_path.is_symlink() {
-            return Err(format!(
-                "Invalid task directory {}. {}",
-                task_path.display(),
-                crate::task_identity::MIGRATION_GUIDANCE
-            ));
-        }
-        let (id, slug) = split_prefixed_name(&file_name, '-');
-        let checklist_path = task_path.join("checklist.md");
-        let has_checklist = checklist_path.exists();
-        let tech_spec_path = task_path.join("tech-spec.md");
-        let has_tech_spec = tech_spec_path.is_file();
-        let (status_text, progress_text, progress_percent) = if has_checklist {
-            read_task_status(&checklist_path)
-        } else {
-            (None, None, None)
-        };
-        let plan_path = Some(task_path.join("plan.md"));
-        let goal_text = read_optional_section(&checklist_path, "Goal");
-        let whats_left_text =
-            read_first_optional_section(&checklist_path, &["👉 What's left", "What's left"]);
-        let notes_text = read_optional_section(&checklist_path, "Notes");
-        let plan_goal_text = plan_path
-            .as_ref()
-            .and_then(|path| read_optional_section(path, "Goal"));
-        let plan_summary_text = plan_path
-            .as_ref()
-            .and_then(|path| read_optional_section(path, "Approach"));
-        let lock = read_task_lock(&task_path.join(".lock"));
-        let kanban = read_task_kanban_metadata(&task_path);
-        let task_creation_state = read_task_creation_state(&checklist_path, plan_path.as_deref());
-        let created_by = if has_checklist {
-            read_task_created_by(&checklist_path)
-        } else {
-            None
-        };
-        let created_date = if has_checklist {
-            read_task_created_date(&checklist_path)
-        } else {
-            None
-        };
-        let completed_at =
-            derive_task_completed_at(&task_path, status_text.as_deref(), kanban.as_ref());
-
-        tasks.push(TaskSummary {
-            id,
-            slug,
-            path: task_path.display().to_string(),
-            has_checklist,
-            has_tech_spec,
-            status_text,
-            progress_text,
-            progress_percent,
-            task_creation_state,
-            created_by,
-            created_date,
-            completed_at,
-            goal_text,
-            whats_left_text,
-            notes_text,
-            plan_goal_text,
-            plan_summary_text,
-            lock,
-            kanban,
-        });
-    }
-
-    Ok(tasks)
-}
-
-fn scan_repos(repos_root: &Path) -> Result<Vec<RepoSummary>, String> {
-    if !repos_root.exists() {
-        return Ok(Vec::new());
-    }
-
-    let mut repos = Vec::new();
-    for entry in read_sorted_dirs(repos_root)? {
-        let path = entry.path();
-        repos.push(RepoSummary {
-            name: entry.file_name().to_string_lossy().to_string(),
-            path: path.display().to_string(),
-            is_git_repo: path.join(".git").exists(),
-        });
-    }
-
-    Ok(repos)
-}
-
-fn read_sorted_dirs(path: &Path) -> Result<Vec<fs::DirEntry>, String> {
-    let mut entries = fs::read_dir(path)
-        .map_err(|err| format!("Failed to read {}: {}", path.display(), err))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|err| format!("Failed to enumerate {}: {}", path.display(), err))?;
-
-    entries.retain(|entry| entry.path().is_dir());
-    entries.sort_by_key(|entry| entry.file_name());
-    Ok(entries)
-}
-
-fn split_prefixed_name(name: &str, delimiter: char) -> (String, String) {
-    match name.split_once(delimiter) {
-        Some((prefix, rest)) => (prefix.to_string(), rest.to_string()),
-        None => (name.to_string(), String::new()),
-    }
-}
-
-fn read_task_lock(lock_path: &Path) -> Option<LockInfo> {
-    let content = fs::read_to_string(lock_path).ok()?;
-    serde_json::from_str::<LockInfo>(&content).ok()
-}
-
 pub(crate) fn validate_new_entry_name(name: &str) -> Result<&str, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
@@ -2115,6 +1850,20 @@ pub(crate) fn validate_new_entry_name(name: &str) -> Result<&str, String> {
 
 #[cfg(test)]
 mod tests {
+    use pivan_domain::task::metadata::split_prefixed_name;
+    use pivan_domain::workspace::LockInfo;
+    fn read_epic_status(path: &Path) -> Option<String> {
+        pivan_application::workspace::metadata::read_epic_status(
+            &crate::workspace_scan::FsWorkspaceCatalog,
+            path,
+        )
+    }
+    fn read_task_lock(path: &Path) -> Option<LockInfo> {
+        pivan_application::workspace::metadata::read_task_lock(
+            &crate::workspace_scan::FsWorkspaceCatalog,
+            path,
+        )
+    }
     use super::*;
 
     struct CwdGuard(PathBuf);
@@ -2724,6 +2473,86 @@ mod tests {
     // -----------------------------------------------------------------------
     // Scan workspace with temp dir
     // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_scan_story_preserves_inputs_and_rescans_only_explicit_edit() {
+        let _guard = crate::test_support::env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        create_current_harness_root(dir.path());
+        let root = dir.path().canonicalize().unwrap();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &root);
+        set_runtime_workspace_root(root.clone());
+        let task = root.join("epics/E0001-example/T0001-example");
+        fs::create_dir_all(&task).unwrap();
+        fs::create_dir_all(root.join(".pivan")).unwrap();
+        let files = [
+            (
+                task.join("checklist.md"),
+                "## Status: 🟡 Not started\n**Progress:** 0%\n",
+            ),
+            (
+                task.join("plan.md"),
+                "## Stub notice\nThis is a remote-published Pivan task stub\n",
+            ),
+            (task.join("kanban.json"), "malformed"),
+            (task.join(".lock"), "malformed"),
+            (
+                root.join(".pivan/task-id-associations.json"),
+                r#"{"schemaVersion":1,"paths":{"epics/E0001-example/T001-example":"epics/E0001-example/T0001-example"}}"#,
+            ),
+        ];
+        for (path, text) in &files {
+            fs::write(path, text).unwrap();
+        }
+        let before = scan_current_workspace().unwrap();
+        let json = serde_json::to_value(&before).unwrap();
+        let summary = &json["epics"][0]["tasks"][0];
+        assert_eq!(summary["taskCreationState"], "creating");
+        assert_eq!(summary["progressPercent"], 0);
+        assert!(summary["lock"].is_null());
+        assert!(summary["completedAt"].is_null());
+        assert!(summary["kanban"]["warnings"][0]
+            .as_str()
+            .unwrap()
+            .starts_with("Could not parse schemaVersion 1 kanban.json:"));
+        assert_eq!(before.historical_task_paths.len(), 1);
+        for (path, text) in &files {
+            assert_eq!(fs::read_to_string(path).unwrap(), *text);
+        }
+        // Supported native editor path, including admission and stale-write check.
+        write_workspace_file(
+            task.join("checklist.md").display().to_string(),
+            "## Status: ✅ Done\n**Progress:** 100%\n**Task creation state:** finalized\n".into(),
+            Some(files[0].1.into()),
+        )
+        .unwrap();
+        let after = scan_current_workspace().unwrap();
+        assert_eq!(after.epics[0].tasks[0].task_creation_state, "finalized");
+        assert_eq!(after.epics[0].tasks[0].progress_percent, Some(100));
+        assert_eq!(after.historical_task_paths, before.historical_task_paths);
+        for (path, text) in &files[1..] {
+            assert_eq!(fs::read_to_string(path).unwrap(), *text);
+        }
+        assert!(!task.join("trace.md").exists());
+        assert!(!task.join("tech-spec.md").exists());
+    }
+
+    #[test]
+    fn test_scan_rejects_historical_selectors_and_non_directory_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("epics/E0001-example/T001-example");
+        fs::create_dir_all(&old).unwrap();
+        let error = scan_workspace(dir.path().to_path_buf()).err().unwrap();
+        assert!(error.starts_with("Invalid task directory "));
+        assert!(error.contains(crate::task_identity::MIGRATION_GUIDANCE));
+        let file = dir.path().join("file");
+        fs::write(&file, "untouched").unwrap();
+        assert_eq!(
+            scan_workspace(file.clone()).err().unwrap(),
+            format!("Workspace is not a directory: {}", file.display())
+        );
+        assert_eq!(fs::read_to_string(file).unwrap(), "untouched");
+    }
 
     #[test]
     fn test_scan_workspace_empty() {

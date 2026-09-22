@@ -2667,11 +2667,17 @@ name = "pivan-application"
 version = "0.1.0"
 dependencies = [
  "pivan-domain",
+ "serde_json",
 ]
 
 [[package]]
 name = "pivan-domain"
 version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "pkg-config"

@@ -88,6 +88,30 @@ class CoreBoundaryTests(unittest.TestCase):
                 manifest.write_text(original + f'\n[{section}]\nta = {{ package = "tauri", path = "../tauri" }}\n')
                 self.assertTrue(guard.check_core_dependencies(self.metadata(), self.core))
 
+    def test_selected_graph_keeps_target_dev_build_and_transitive_edges(self):
+        self.package("tauri")
+        self.package("helper", 'hidden = { package = "tauri", path = "../tauri" }\n')
+        manifest = self.core / "pivan-domain/Cargo.toml"
+        manifest.write_text(manifest.read_text() + '\n[target.\'cfg(windows)\'.dev-dependencies]\nh = { package = "helper", path = "../helper" }\n')
+        metadata = self.metadata()
+        selected = guard.selected_core_packages(self.root / "Cargo.toml")
+        violations = guard.check_core_dependencies(metadata, self.core, selected)
+        self.assertTrue(any("forbidden resolved dependency tauri" in v for v in violations))
+
+    def test_local_package_cannot_impersonate_reviewed_registry_parser(self):
+        self.package("serde")
+        manifest = self.core / "pivan-domain/Cargo.toml"
+        manifest.write_text(manifest.read_text() + 'serde = { path = "../serde" }\n')
+        self.assertTrue(any("forbidden resolved dependency serde" in v
+                            for v in guard.check_core_dependencies(self.metadata(), self.core)))
+
+    def test_clock_features_are_rejected_even_before_resolved_edge_walk(self):
+        self.package("chrono")
+        manifest = self.core / "pivan-domain/Cargo.toml"
+        manifest.write_text(manifest.read_text() + 'chrono = { path = "../chrono" }\n')
+        self.assertTrue(any("chrono must disable defaults" in v
+                            for v in guard.check_core_dependencies(self.metadata(), self.core)))
+
     def test_core_build_script_is_rejected(self):
         (self.core / "pivan-domain/build.rs").write_text("fn main() {}\n")
         self.assertTrue(any("build scripts" in v for v in guard.check_core_dependencies(self.metadata(), self.core)))
@@ -103,6 +127,7 @@ class CoreBoundaryTests(unittest.TestCase):
             'extern crate std as platform;',
             'fn bad() { std :: env :: var("HOME"); }',
             'fn bad() { std::time::Instant::now(); }',
+            'fn bad() { chrono::Utc::now(); }',
             'fn bad() { std::thread::spawn(|| {}); }',
             'fn bad() { std::path::Path::new("x").exists(); }',
             'fn bad() { std::path::absolute("relative"); }',
@@ -136,7 +161,7 @@ class CoreBoundaryTests(unittest.TestCase):
         tests.write_text('fn fixture() { Some(1).unwrap(); }')
         production = nested / "production.rs"
         production.write_text('use crate::git_ops;\nfn bad() { Some(1).unwrap(); }')
-        with patch.object(guard, "ROOT", self.root), patch.object(guard, "TAURI_SRC", src):
+        with patch.object(guard, "ROOT", self.root), patch.object(guard, "TAURI_SRC", src), patch.object(guard, "CORE", self.core):
             self.assertEqual(guard.nested_test_modules(), {tests})
             paths = [p for p in src.rglob("*.rs") if p not in guard.nested_test_modules()]
             self.assertEqual(len(guard.check_forbidden_production_patterns(paths)), 1)

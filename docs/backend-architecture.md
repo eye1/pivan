@@ -10,7 +10,8 @@ outer infrastructure/transport/composition. Capability modules live inside:
 - `crates/pivan-application`: staged use-case decisions; depends only on domain.
 - `src/`: existing adapters, command registration and legacy capability code.
 
-Dependencies point inward. The initial core has **no third-party dependencies**.
+Dependencies point inward. The core uses reviewed pure serde/JSON and chrono
+parsing dependencies; core chrono disables default/clock features.
 Do not move TypeScript, Python/Bash harness or Pi-owned policy here to fill layers.
 Not every operation needs every layer, a trait or duplicate wire models.
 
@@ -84,10 +85,72 @@ entrypoint. Two-tip observation semantics and exact warning/recovery effects
 still require reading the adapter; that indirection is real, not a claimed speed
 metric or completed execution migration. T0982 owns that next boundary.
 
+## Task metadata and workspace scanning (T0978)
+
+Static wiring: the existing `lib.rs::scan_current_workspace` command delegates to
+`workspace_ops::scan_current_workspace`. Selected-root resolution stays there;
+`scan_workspace_from_roots` calls application `workspace::scan_workspace` with
+`workspace_scan::FsWorkspaceCatalog`. Selection/scaffold/clone callers reuse this
+same scanner. No command names, arguments, JSON fields or root authority change.
+
+The application accepts explicit workspace/repository paths and `WorkspaceCatalog`
+(including `TaskRead`). Directory enumeration, native filename sorting before
+lossy display conversion, path facts, Git user lookup and canonical association
+checks are outer effects. Only direct epic/task/repository children are scanned;
+legacy workspace-contained repositories remain excluded. The use case assembles
+the existing shared serde summary values, not a second transport model.
+
+Domain `task::identity` interprets strict four-digit selectors and historical
+association content. Ordered lexical association outcomes let the adapter check
+each canonical directory before consuming the next outcome: an earlier missing
+target still wins over a later malformed mapping. Aliases remain evidence, not
+selectors. Association size/symlink/file checks stay native.
+
+Domain `task::metadata` owns tolerant text and Kanban interpretation. Application
+`workspace::metadata` owns reads and their lazy precedence:
+
+- First status/progress line wins, including the legacy progress-number rule.
+- Explicit creation markers precede (and avoid reading) plan stub evidence;
+  absent/unreadable markerless files remain finalized.
+- Missing/unreadable Kanban is absent; malformed/schema-invalid readable Kanban
+  yields the original warning-bearing empty value. Checklist PR fallback reads
+  only when no repository already has a PR. Legacy deadline is inert/omitted.
+- Completion requires successful Done status; latest valid Done transition wins
+  without reading trace, otherwise latest canonical trace heading is used.
+- Missing epic/repository directories are empty; catalog/enumeration and invalid
+  task/association errors propagate, not partial success. Git user failure stays
+  a summary value. Optional file failures retain their original defaults.
+
+Repeated reads are intentionally preserved, not replaced by an atomic snapshot
+or cached authorization. Scanning has no write capability and does not change
+selection, task-start authority or resource lifetimes.
+
+### Evidence and local reasoning
+
+Native `workspace_ops::tests::test_scan_story_preserves_inputs_and_rescans_only_explicit_edit`
+uses the real selected-root command, scanner and filesystem adapter, then the
+supported native editor write (with stale-write comparison), then rescans. It
+checks creating/finalized status, progress, malformed metadata, alias projection
+and task/association bytes; only the explicit edit changes task content.
+Existing 29 metadata and workspace/identity adapter regressions remain, including
+shared frontend/harness serde fixtures. Added association tests protect oversized
+and symlink refusals plus first-error precedence. Core tests supplement these with
+content-only parser cases, full serialized task-summary parity, fake-catalog
+refusals/rescans and lazy-read checks. No existing expectation was weakened.
+
+Maintenance question: “Why is this task creating?” Previously this required
+following the native command into workspace scanning and filesystem-bound
+`task_metadata.rs`, then setting up native temp-directory tests. Now the answer
+is in domain marker/stub rules and application `read_task_creation_state`, with
+core-only tests for the precedence and scan result. Root selection, real read
+failure and filesystem alias diagnosis still require the native adapter; the
+port adds real indirection, but not another policy copy or service locator.
+
 ## Enforcement and validation
 
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
-runs just the core. `cargo tree` for those packages has only application → domain.
+runs just the core. `cargo tree` for those packages contains application → domain
+and the reviewed serialization/parsing closure, without Tauri/native effects.
 Local/hosted fmt, clippy, build, test, udeps and nightly coverage explicitly select
 all workspace members. Tauri packaging still builds the existing outer app.
 
@@ -96,9 +159,12 @@ retains production unsafe-pattern checks and the existing ops import restriction
 (including its legacy workspace_ops exception). Explicit nested `cfg(test)`
 module declarations, not filenames, provide test context. The script checks
 resolved Cargo edges of all kinds/targets, so renaming an external dependency or
-introducing it transitively does not hide it. The initial inner dependency
-allowlist is deliberately empty except application → domain; future pure library
-additions require a reviewed allowlist extension.
+introducing it transitively does not hide it. The inner dependency
+allowlist permits application → domain and the reviewed registry parsing closure;
+local same-named packages cannot impersonate it. Per-core `cargo tree` selection
+includes all target/dev/build edges without mistaking outer chrono clock-feature
+unification for a core dependency. Core chrono declarations must disable default
+and clock features. Future libraries require a reviewed allowlist extension.
 
 The inner source ratchet rejects direct effects, effectful Path queries, FFI,
 build scripts, source symlinks, standard-root aliases/group imports, external
@@ -119,22 +185,22 @@ Associated inline and external tests follow their capability. This is the
 T0975 baseline; each successor updates its row and removes obsolete paths only
 after checking native registration, cfg/feature paths and external callers.
 
-| Owner                     | Current files / responsibility                                                                                                                                                                                                                                                                                                      |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T0975, migrated           | `../crates/pivan-domain/src/lib.rs`, `../crates/pivan-domain/src/git_sync/mod.rs`, `../crates/pivan-domain/src/git_sync/paths.rs`, `../crates/pivan-application/src/lib.rs`, `../crates/pivan-application/src/git_sync/mod.rs`: consumed pure Git-sync policy.                                                                      |
-| T0978                     | `task_metadata.rs`, `task_identity.rs`; metadata/scanning portions of `workspace_ops.rs`.                                                                                                                                                                                                                                           |
-| T0979                     | `workspace_ops.rs`, `workspace_selection_diagnostics.rs`: workspace lifecycle/files/selection.                                                                                                                                                                                                                                      |
-| T0980                     | `source_browser_ops.rs`, `file_watcher.rs`: source access/watch lifecycle. External tests: `source_browser_ops/tests.rs`.                                                                                                                                                                                                           |
-| T0981                     | `git_image.rs`; inspection/diff portions of `git_ops.rs`.                                                                                                                                                                                                                                                                           |
-| T0982                     | `git_ops.rs`: Git-sync execution, observation, generated-summary recovery and formatting.                                                                                                                                                                                                                                           |
-| T0983                     | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`: readiness/helper/runtime adapters. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                       |
-| T0984                     | History/settings/attachment portions of `pi_rpc_ops.rs`; `pi_rpc_diff.rs`, `prompt_template_ops.rs`.                                                                                                                                                                                                                                |
-| T0985                     | Live lifecycle portions of `pi_rpc_ops.rs`; `session_id_ops.rs`.                                                                                                                                                                                                                                                                    |
-| T0986                     | `pi_auth_ops.rs`: provider authentication.                                                                                                                                                                                                                                                                                          |
-| T0987                     | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`. |
-| T0988                     | `ci_monitor_ops.rs`, `remote_ci_ops.rs`, `local_ci_history.rs`, `task_retention_ops.rs`: CI/maintenance scheduling. Retention admission coordinates with T0987.                                                                                                                                                                     |
-| T0989                     | `app_operations.rs`, `dev_process_ops.rs`, `diagnostic_probe.rs`, `memory_footprint.rs`, `memory_ops.rs`, `memory_reclaim_ops.rs`, `screenshot_ops.rs`, `single_instance.rs`, `state_log.rs`, `webview_origin.rs`: native diagnostics/platform services. Platform effects remain outer.                                             |
-| T0990 / outer composition | `lib.rs`, `main.rs`, `dev_bridge.rs`, `../build.rs`: Tauri transport/registration, development control, build-time native FFI/configuration. Reconcile all remaining boundary exceptions, not a mandate to move platform code inward.                                                                                               |
+| Owner                     | Current files / responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T0975, migrated           | `../crates/pivan-domain/src/lib.rs`, `../crates/pivan-domain/src/git_sync/mod.rs`, `../crates/pivan-domain/src/git_sync/paths.rs`, `../crates/pivan-application/src/lib.rs`, `../crates/pivan-application/src/git_sync/mod.rs`: consumed pure Git-sync policy.                                                                                                                                                                                                                                                                                                                                           |
+| T0978, migrated           | `workspace_scan.rs`: concrete catalog/read adapter; `task_identity.rs`: runtime/association readers and compatibility re-exports; `task_metadata.rs`: retained test-only native regressions. Core: `../crates/pivan-domain/src/task/mod.rs`, `../crates/pivan-domain/src/task/identity.rs`, `../crates/pivan-domain/src/task/metadata.rs`, `../crates/pivan-domain/src/task/tests.rs`, `../crates/pivan-domain/src/workspace/mod.rs`, `../crates/pivan-application/src/workspace/mod.rs`, `../crates/pivan-application/src/workspace/metadata.rs`, `../crates/pivan-application/src/workspace/tests.rs`. |
+| T0979                     | `workspace_ops.rs`, `workspace_selection_diagnostics.rs`: workspace lifecycle/files/selection.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| T0980                     | `source_browser_ops.rs`, `file_watcher.rs`: source access/watch lifecycle. External tests: `source_browser_ops/tests.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| T0981                     | `git_image.rs`; inspection/diff portions of `git_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| T0982                     | `git_ops.rs`: Git-sync execution, observation, generated-summary recovery and formatting.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| T0983                     | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`: readiness/helper/runtime adapters. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                                                                                            |
+| T0984                     | History/settings/attachment portions of `pi_rpc_ops.rs`; `pi_rpc_diff.rs`, `prompt_template_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| T0985                     | Live lifecycle portions of `pi_rpc_ops.rs`; `session_id_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| T0986                     | `pi_auth_ops.rs`: provider authentication.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| T0987                     | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`.                                                                                                                                                                                                                                                                      |
+| T0988                     | `ci_monitor_ops.rs`, `remote_ci_ops.rs`, `local_ci_history.rs`, `task_retention_ops.rs`: CI/maintenance scheduling. Retention admission coordinates with T0987.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| T0989                     | `app_operations.rs`, `dev_process_ops.rs`, `diagnostic_probe.rs`, `memory_footprint.rs`, `memory_ops.rs`, `memory_reclaim_ops.rs`, `screenshot_ops.rs`, `single_instance.rs`, `state_log.rs`, `webview_origin.rs`: native diagnostics/platform services. Platform effects remain outer.                                                                                                                                                                                                                                                                                                                  |
+| T0990 / outer composition | `lib.rs`, `main.rs`, `dev_bridge.rs`, `../build.rs`: Tauri transport/registration, development control, build-time native FFI/configuration. Reconcile all remaining boundary exceptions, not a mandate to move platform code inward.                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### Temporary coexistence adapters / removal conditions
 
@@ -145,8 +211,19 @@ after checking native registration, cfg/feature paths and external callers.
 - `git_ops::is_harness_path` is a pre-existing naming wrapper used by pending and
   cleanup selection. T0982 reconciles it with the execution capability after
   checking those callers; no new forwarding stack was introduced.
+- `task_identity.rs` re-exports consumed identity symbols for existing lifecycle
+  callers; T0987 reconciles those paths when lifecycle authority migrates. These
+  are imports, not duplicate parsing functions. Runtime protocol and canonical
+  target reads remain necessary native adapters.
+- `workspace_ops::scan_workspace_from_roots` retains the production/test repository
+  root distinction and existing lifecycle callers; T0979 owns composition cleanup.
+  `workspace_scan` calls its native Git user reader until that ownership migrates.
+- `task_metadata.rs` is compiled only for retained native regression tests. Its
+  bindings exercise the real application reader plus native catalog; there is no
+  production forwarding layer. Test-only epic/lock bindings likewise preserve
+  existing real-adapter coverage.
 - Existing `workspace_ops` cross-ops import exception remains legacy ownership
-  for T0978/T0979 and final T0990 ratcheting, not an inner-crate exception.
+  for T0979 and final T0990 ratcheting, not an inner-crate exception.
 - Extracted lexical functions and repository-facts struct no longer have outer
   copies. Core exports are limited to consumed capability functions/values.
 

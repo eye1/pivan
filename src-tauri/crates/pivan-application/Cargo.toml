@@ -6,3 +6,4 @@ publish = false
 
 [dependencies]
 pivan-domain = { path = "../pivan-domain" }
+serde_json = "1"

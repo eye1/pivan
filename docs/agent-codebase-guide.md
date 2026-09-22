@@ -39,7 +39,7 @@ src-tauri/src/
 │                          prerequisites, screenshots, task operations, and session IDs
 ├── dev_bridge.rs          development bridge and smoke command server
 ├── file_watcher.rs        filesystem watcher integration
-├── task_metadata.rs       task/checklist/kanban metadata parsing
+├── workspace_scan.rs      native catalog/read adapter for core workspace scanning
 └── small support modules  exec env, state log, single instance, etc.
 ```
 
@@ -84,7 +84,7 @@ Practical defaults:
 `scan_current_workspace` reads the harness workspace and returns a `WorkspaceSummary`:
 
 - `epics/E**/` directories become `EpicSummary` records.
-- `T**/` directories become `TaskSummary` records with status/progress parsed from the latest checklist.
+- `T**/` directories become `TaskSummary` records with status/progress parsed from the root checklist.
 - direct children under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}` become `RepoSummary` records; `<workspace>/repos` is not scanned.
 
 The GUI re-scans at startup, on focus, and from file-watcher events across the selected workspace, canonical repositories root, and app-owned worktrees root. The Rust file watcher is the canonical refresh source for task artifacts, open-tab cleanup, project-tree changes, git status refreshes, selected `.git` metadata changes, and pending native git sync path tracking. Checklist parsing reads status from the first `**Status:** ...` or `## Status: ...` line and progress from the first number in `**Progress:** ...`.
@@ -134,7 +134,7 @@ Do not maintain an exhaustive per-file Kanban inventory in this guide; it drifts
 - Eligibility public adapter and pure contract: `src/features/kanban/index.ts` and `src/features/kanban/domain/index.ts`.
 - Remaining board/scheduler/transition logic: `src/lib/kanban*.ts` (T0995 migration owner).
 - Orchestration: `src/store/thunks/kanbanThunks.ts` and related slices/selectors in `src/store/`.
-- Parsed task metadata: `src-tauri/src/task_metadata.rs`.
+- Parsed task metadata: `src-tauri/crates/pivan-domain/src/task/metadata.rs`; read orchestration in `pivan-application/src/workspace/metadata.rs`. See [backend wiring and contracts](backend-architecture.md#task-metadata-and-workspace-scanning-t0978).
 - Workspace helper used by task runs: `scripts/kanban_session_transition.py`.
 
 Recent shared Kanban/Cockpit detail work illustrates why category routing is safer than a file table: `src/components/kanban/KanbanTaskDetailContent.tsx` may be extracted or reshaped without changing the durable ownership rule. Inspect `components/kanban/` and `lib/kanban*.ts` before editing, and use [`state-architecture.md`](state-architecture.md) for slice/state rules.
