@@ -1,0 +1,363 @@
+use super::*;
+use tauri::test::{mock_builder, mock_context, noop_assets};
+use tauri::Listener;
+
+#[test]
+fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() {
+    use crate::test_support::{env_guard, EnvVarGuard, IsolatedWorkspaceRootGuard};
+    use std::os::fd::AsRawFd;
+    let _env = env_guard();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("scenario");
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let prepared = Command::new("python3")
+        .arg(manifest.join("test-fixtures/pi_error_rpc_driver.py"))
+        .arg("--prepare")
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert!(
+        prepared.status.success(),
+        "{}",
+        String::from_utf8_lossy(&prepared.stderr)
+    );
+    let workspace = root.join("workspace");
+    let _roots = IsolatedWorkspaceRootGuard::set(&workspace, &root.join("home"));
+    let _runtime = EnvVarGuard::set(
+        "PIVAN_HARNESS_RUNTIME_ROOT",
+        manifest.join("../tools/pivan-harness/runtime"),
+    );
+    let _source = EnvVarGuard::set("PIVAN_PI_RPC_SOURCE", "system");
+    let _repositories = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.join("repositories"));
+    let _worktrees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", root.join("worktrees"));
+    let _path = EnvVarGuard::set(
+        "PATH",
+        format!(
+            "{}:{}",
+            root.join("bin").display(),
+            std::env::var("PATH").unwrap()
+        ),
+    );
+    let authored = fs::read(workspace.join("AGENTS.md")).unwrap();
+    let exclusive_available = || {
+        let file = fs::File::open(&workspace).unwrap();
+        unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
+    };
+    let app = mock_builder()
+        .manage(RpcGlobalState::new())
+        .manage(crate::session_id_ops::SessionIdState::default())
+        .manage(crate::tool_boundary_guard::ToolBoundaryGuardState::default())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let state = app.state::<RpcGlobalState>();
+    let start = |id: &str| {
+        crate::pi_rpc_start_session_inner(
+            id.into(),
+            None,
+            None,
+            None,
+            crate::task_start_ops::StartAuthority::default(),
+            app.handle().clone(),
+            app.state::<RpcGlobalState>(),
+        )
+    };
+    let error = start("failed-start").unwrap_err();
+    assert!(error.contains("preference is not initialized"));
+    assert!(state.0.lock().unwrap().is_empty());
+    assert!(exclusive_available(), "failed preparation leaked admission");
+    assert!(
+        !root.join("last-session-path").exists(),
+        "failure launched a child"
+    );
+    app.state::<crate::tool_boundary_guard::ToolBoundaryGuardState>()
+        .publish(&root.join("cache"), false)
+        .unwrap();
+    let (sender, receiver) = mpsc::channel();
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    for name in [
+        "pi-rpc:status",
+        "pi-rpc:done",
+        "pi-rpc:progress",
+        "pi-rpc:tool-use",
+        "pi-rpc:text",
+        "pi-rpc:response",
+    ] {
+        let sender = sender.clone();
+        let captured = captured.clone();
+        app.listen(name, move |event| {
+            let value: JsonValue = serde_json::from_str(event.payload()).unwrap();
+            captured.lock().unwrap().push((name, value.clone()));
+            sender.send((name, value)).unwrap();
+        });
+    }
+    let wait = |predicate: &dyn Fn(&str, &JsonValue) -> bool| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let (name, value) = receiver
+                .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+                .expect("fixture event timed out");
+            if predicate(name, &value) {
+                break;
+            }
+        }
+    };
+    let numeric = start("story").unwrap();
+    let (pid, context) = {
+        let sessions = state.0.lock().unwrap();
+        let handle = sessions.get("story").unwrap();
+        assert!(handle.resource_lease.is_some());
+        (handle.child_pid, handle.shell_context_path.clone().unwrap())
+    };
+    assert!(!exclusive_available());
+    crate::pi_rpc_send_input(
+        "story".into(),
+        "lifecycle".into(),
+        None,
+        None,
+        app.state::<RpcGlobalState>(),
+    )
+    .unwrap();
+    wait(&|name, value| name == "pi-rpc:progress" && value["eventType"] == "auto_retry_start");
+    {
+        let facts = captured.lock().unwrap();
+        assert!(facts.iter().any(|(name, _)| *name == "pi-rpc:tool-use"));
+        assert!(facts.iter().any(|(name, _)| *name == "pi-rpc:text"));
+        assert!(!facts
+            .iter()
+            .any(|(name, value)| *name == "pi-rpc:done" || value["status"] == "idle"));
+    }
+    crate::pi_rpc_send_raw_inner(
+        "story".into(),
+        r#"{"type":"prompt","message":"rejected","id":"active-rejection"}"#.into(),
+        app.handle().clone(),
+        app.state::<RpcGlobalState>(),
+    )
+    .unwrap();
+    wait(&|name, value| {
+        name == "pi-rpc:response"
+            && value["responseId"] == "active-rejection"
+            && value["success"] == false
+    });
+    fs::write(root.join("release-retry"), "release").unwrap();
+    wait(&|name, value| name == "pi-rpc:status" && value["status"] == "idle");
+    assert!(
+        !exclusive_available(),
+        "idle session released admission early"
+    );
+    crate::pi_rpc_send_input(
+        "story".into(),
+        "hold".into(),
+        None,
+        None,
+        app.state::<RpcGlobalState>(),
+    )
+    .unwrap();
+    wait(&|name, value| name == "pi-rpc:progress" && value["eventType"] == "auto_retry_start");
+    crate::pi_rpc_send_abort("story".into(), app.state::<RpcGlobalState>()).unwrap();
+    wait(&|name, value| name == "pi-rpc:status" && value["status"] == "idle");
+    crate::pi_rpc_close_session_inner(
+        "story".into(),
+        app.handle().clone(),
+        app.state::<RpcGlobalState>(),
+    )
+    .unwrap();
+    wait(&|name, value| name == "pi-rpc:status" && value["status"] == "disconnected");
+    assert!(state.0.lock().unwrap().is_empty());
+    assert!(!app
+        .state::<crate::session_id_ops::SessionIdState>()
+        .has_rpc_session(numeric));
+    assert!(!context.exists());
+    assert!(exclusive_available());
+    let exited = (0..100).any(|_| {
+        if Command::new("/bin/kill")
+            .args(["-0", &pid.to_string()])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+        {
+            std::thread::sleep(Duration::from_millis(20));
+            false
+        } else {
+            true
+        }
+    });
+    assert!(exited);
+    assert_eq!(fs::read(workspace.join("AGENTS.md")).unwrap(), authored);
+    let session = fs::read_to_string(root.join("last-session-path")).unwrap();
+    let before = fs::read(&session).unwrap();
+    let history = crate::pi_history::load_session_activity(Path::new(&session), 120, None).unwrap();
+    assert!(!serde_json::to_string(&history).unwrap().is_empty());
+    assert_eq!(fs::read(&session).unwrap(), before);
+    let facts = captured.lock().unwrap();
+    assert_eq!(
+        facts
+            .iter()
+            .filter(|(name, _)| *name == "pi-rpc:done")
+            .count(),
+        2
+    );
+    for (index, (name, _)) in facts.iter().enumerate() {
+        if *name == "pi-rpc:done" {
+            assert_eq!(facts[index + 1].1["status"], "idle");
+        }
+    }
+}
+
+#[test]
+fn raw_lifecycle_keeps_acceptance_retry_and_compaction_nonterminal() {
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "lifecycle".into(), 42);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    for name in [
+        "pi-rpc:agent-start",
+        "pi-rpc:agent-end",
+        "pi-rpc:done",
+        "pi-rpc:status",
+        "pi-rpc:response",
+        "pi-rpc:compaction-end",
+    ] {
+        let observed = observed.clone();
+        app.listen(name, move |event| {
+            observed.lock().unwrap().push((
+                name,
+                serde_json::from_str::<JsonValue>(event.payload()).unwrap(),
+            ))
+        });
+    }
+    let mut tools = HashMap::new();
+    let mut edits = HashMap::new();
+    for record in [
+        r#"{"type":"response","command":"prompt","id":"accepted","success":true}"#,
+        r#"{"type":"agent_start"}"#,
+        r#"{"type":"agent_end","willRetry":true}"#,
+        r#"{"type":"response","command":"prompt","id":"rejected","success":false,"error":"already running"}"#,
+        r#"{"type":"auto_retry_start","attempt":1,"maxAttempts":3,"delayMs":10}"#,
+        r#"{"type":"auto_compaction_end","aborted":false,"willRetry":false}"#,
+    ] {
+        assert_eq!(
+            handle_stdout_line(record, &emitter, &mut tools, &mut edits),
+            None
+        );
+    }
+    assert!(!observed
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|(name, payload)| *name == "pi-rpc:done" || payload["status"] == "idle"));
+    assert_eq!(
+        handle_stdout_line(
+            "{\"type\":\"agent_settled\"}\r\n",
+            &emitter,
+            &mut tools,
+            &mut edits
+        ),
+        Some(false)
+    );
+    let observed = observed.lock().unwrap();
+    assert_eq!(
+        observed
+            .iter()
+            .filter(|(name, _)| *name == "pi-rpc:done")
+            .count(),
+        1
+    );
+    assert_eq!(observed[observed.len() - 2].0, "pi-rpc:done");
+    assert_eq!(observed.last().unwrap().1["status"], "idle");
+    let rejection = observed
+        .iter()
+        .find(|(_, payload)| payload["responseId"] == "rejected")
+        .unwrap();
+    assert_eq!(rejection.1["success"], false);
+}
+
+#[test]
+fn duplicate_registration_stops_owned_child_and_preserves_original_handle() {
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let state = RpcGlobalState::new().0;
+    let mut original = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    register_session_handle(
+        "same",
+        &state,
+        original.stdin.take().unwrap(),
+        original.id(),
+        None,
+    )
+    .unwrap();
+    let child = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    assert_eq!(
+        run_event_loop(
+            "same",
+            None,
+            child,
+            app.handle().clone(),
+            state.clone(),
+            1,
+            None
+        ),
+        Err("RPC session same is already registered".into())
+    );
+    assert_eq!(
+        state.lock().unwrap().get("same").unwrap().child_pid,
+        original.id()
+    );
+    assert_ne!(original.id(), pid);
+    assert!(Command::new("/bin/kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| !status.success()));
+    remove_session_handle(&state, "same");
+    stop_child(&mut original);
+}
+
+#[test]
+fn unexpected_eof_reports_error_before_disconnect_and_removes_resources() {
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "eof".into(), 42);
+    let statuses = Arc::new(Mutex::new(Vec::new()));
+    let captured = statuses.clone();
+    app.listen("pi-rpc:status", move |event| {
+        captured.lock().unwrap().push(
+            serde_json::from_str::<JsonValue>(event.payload()).unwrap()["status"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        )
+    });
+    let state = RpcGlobalState::new().0;
+    let mut child = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let context = directory.path().join("context.sh");
+    fs::write(&context, "fixture").unwrap();
+    register_session_handle(
+        "eof",
+        &state,
+        child.stdin.take().unwrap(),
+        child.id(),
+        Some(context.clone()),
+    )
+    .unwrap();
+    run_stdout_event_loop(&mut child, std::io::Cursor::new(""), emitter, state.clone());
+    assert_eq!(
+        *statuses.lock().unwrap(),
+        ["connecting", "connected", "error", "disconnected"]
+    );
+    assert!(state.lock().unwrap().is_empty());
+    assert!(!context.exists());
+    assert!(child.try_wait().unwrap().is_some());
+}

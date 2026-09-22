@@ -128,6 +128,22 @@ class CoreBoundaryTests(unittest.TestCase):
         native.write_text("#[cfg(test)]\nfn hydrated_entry_matches() {}\n")
         self.assertEqual(guard.check_pi_history_boundaries([native]), [])
 
+    def test_live_pi_values_and_wire_projection_authority_are_ratchets(self):
+        native = self.root / "pi_live" / "wire.rs"
+        native.parent.mkdir()
+        native.write_text("use pivan_domain::pi_live::PiRpcEvent;\n")
+        self.assertEqual(guard.check_pi_live_boundaries([native]), [])
+        for source in ("enum PiRpcEvent {}", "struct ToolCallAccumulatorEntry {}",
+                       "fn final_tool_call_args_and_name() {}", "use tauri::AppHandle;",
+                       "use crate::task_successor;", "use crate::pi_rpc_ops;"):
+            native.write_text(source)
+            self.assertTrue(guard.check_pi_live_boundaries([native]), source)
+        native = native.with_name("events.rs")
+        native.write_text("use tauri::{AppHandle, Emitter};\n")
+        self.assertEqual(guard.check_pi_live_boundaries([native]), [])
+        native.write_text("fn project() { task_start::settle(); }\n")
+        self.assertTrue(guard.check_pi_live_boundaries([native]))
+
     def test_only_qualified_reviewed_json_value_macro_is_allowed(self):
         source = self.core / "pivan-domain/src/lib.rs"
         source.write_text('fn value() { let _ = serde_json::json!({"retained": true}); }')

@@ -9,3 +9,4 @@ pub mod workspace;
 pub mod readiness;
 
 pub mod pi_history;
+pub mod pi_live;
