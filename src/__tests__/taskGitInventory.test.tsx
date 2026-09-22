@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
-import { deriveKanbanCards } from "../lib/kanbanBoard";
+import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
+import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import { listAllGitChanges } from "../services/git";
 import { computeFileWatchRoutes, isGitSurfaceLive } from "../store/fileWatcherRoutes";
 import { gitSlice } from "../store/slices/gitSlice";

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
-import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTaskDialog";
+import { StartTaskConfirmationDialog } from "../features/kanban/ui/KanbanStartTaskDialog";
 import { renderWithProviders } from "./test-utils";
 import { makeTaskSummary } from "./factories/index";
-import type { KanbanStartHitlGates } from "../lib/kanbanScheduler";
+import type { KanbanStartHitlGates } from "../features/kanban/model/kanbanScheduler";
 
 function renderStartDialog(opts?: {
   defaultQaSmokeGate?: boolean;

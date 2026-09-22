@@ -1,10 +1,5 @@
-import type {
-  CiMonitorRecord,
-  EpicSummary,
-  KanbanMetadata,
-  TaskSummary,
-  WorkspaceSummary,
-} from "../../types";
+import type { CiMonitorRecord, EpicSummary, TaskSummary, WorkspaceSummary } from "../../types";
+import type { KanbanMetadata } from "../../shared/kanban";
 import { makeCiMonitorRecord } from "./ci";
 import { makeEpicSummary } from "./epic";
 import { makeKanbanMetadata } from "./kanban";

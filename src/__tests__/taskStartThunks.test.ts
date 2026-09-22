@@ -7,15 +7,15 @@ import {
   makeKanbanMetadata,
 } from "./factories/index";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
-import { reconcileTaskStarts } from "../store/thunks/taskStartThunks";
+import { reconcileTaskStarts } from "../features/kanban/events/taskStartThunks";
 import { pendingTaskStarts, taskStartOperation } from "../services/taskStart";
-import { startKanbanSchedulerDispatcher } from "../store/thunks/kanbanThunks";
+import { startKanbanSchedulerDispatcher } from "../features/kanban/state/kanbanThunks";
 vi.mock("../services/taskStart", () => ({
   pendingTaskStarts: vi.fn(),
   taskStartOperation: vi.fn(),
 }));
 const { launch } = vi.hoisted(() => ({ launch: vi.fn<() => Promise<void>>() }));
-vi.mock("../store/thunks/kanbanThunks", () => ({
+vi.mock("../features/kanban/state/kanbanThunks", () => ({
   startKanbanSchedulerDispatcher: vi.fn(
     () => () => Object.assign(Promise.resolve(), { unwrap: launch }),
   ),

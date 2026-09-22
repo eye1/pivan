@@ -29,7 +29,7 @@ import { useDevBridge } from "./hooks/useDevBridge";
 import { useCiFailureMonitor } from "./hooks/useCiFailureMonitor";
 import { useRemoteCiMonitor } from "./hooks/useRemoteCiMonitor";
 import { useTaskRetention } from "./hooks/useTaskRetention";
-import { useTaskSuccessors } from "./hooks/useTaskSuccessors";
+import { useTaskSuccessors } from "./features/kanban/events/useTaskSuccessors";
 import { useStartupGateState } from "./hooks/useStartupGateState";
 
 function App() {

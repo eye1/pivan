@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildKanbanSchedulerFiles } from "../lib/kanbanMetadataWriter";
-import { parseKanbanJsonContent } from "../lib/kanbanJson";
-import { deriveKanbanVelocity, getDisplayExecutionTimeMedianMs } from "../lib/kanbanVelocity";
-import type { KanbanSchedulerRunState } from "../lib/kanbanSchedulerTypes";
+import { buildKanbanSchedulerFiles } from "../features/kanban/model/kanbanMetadataWriter";
+import { parseKanbanJsonContent } from "../features/kanban/model/kanbanJson";
+import {
+  deriveKanbanVelocity,
+  getDisplayExecutionTimeMedianMs,
+} from "../features/kanban/model/kanbanVelocity";
+import type { KanbanSchedulerRunState } from "../features/kanban/domain/schedulerTypes";
 import {
   makeEpicSummary,
   makeKanbanMetadata,

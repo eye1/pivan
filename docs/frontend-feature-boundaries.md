@@ -33,6 +33,13 @@ listener under explicit operator approval; already-admitted credential operation
 retain their semantics. Existing connected stories, direct workflow tests and
 native-adapter contract fixtures distinguish frontend evidence from native authority.
 
+## Kanban workflows (T0995)
+
+[Kanban workflows](kanban-workflows.md) owns Start/Resume coordination, narrow
+capabilities, real codecs, feature-local board/state/event adapters, exact await
+failure semantics and connected/durable evidence boundaries. Saved Resume HITL gates
+are preserved under explicit operator approval. Native admission remains unchanged.
+
 ## Pilot contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,
@@ -42,10 +49,9 @@ native-adapter contract fixtures distinguish frontend evidence from native autho
   mixed legacy task DTO; domain must never import it.
 - `src/shared/taskCreation.ts`: pure creation-state contract used by Kanban and guided
   creation. Missing/legacy state remains finalized unless exactly `creating`.
-- Legacy `lib/kanbanScheduler.ts` retains session traceability, reconciliation and
-  prompt/metadata routing, not eligibility ownership. Its remaining workflows belong
-  to T0995. `lib/taskCreationState.ts` is a temporary re-export for existing callers;
-  the inventory assigns removal to T0995 after cross-feature consumers migrate.
+- `features/kanban/model/kanbanScheduler.ts` retains traceability and reconciliation
+  projections, not eligibility ownership. T0995 migrated the remaining workflow owners
+  and removed `lib/taskCreationState.ts` after all consumers switched to the shared contract.
 
 Eligibility is explanatory UI policy, never native admission. No commands, metadata,
 reason strings, selection state, prompts or persisted formats change. The native
@@ -63,8 +69,8 @@ edge and removal owner; this is a migration ledger, not a directory-wide suppres
 - Domain imports only its own domain and explicitly pure shared contracts, no packages,
   UI, state, services, root DTOs or browser/global effects.
 - Application imports its own domain/application and pure shared contracts. Outbound
-  capability types belong inward, not to adapters. Session events use this boundary;
-  the pure Kanban eligibility pilot still needs no application layer.
+  capability types belong inward, not to adapters. Session and Kanban execution
+  workflows use this boundary; outer Kanban codecs/projections remain explicitly outer.
 - Outer feature adapters/UI/state may use frameworks and own inward modules. Other
   features use named public entrypoints through an explicitly acyclic public dependency
   list. App composition may wire feature public contracts, never private modules.

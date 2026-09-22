@@ -1,10 +1,10 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { KanbanCardView } from "../components/kanban/KanbanCardView";
-import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
-import { deriveKanbanCards } from "../lib/kanbanBoard";
+import { KanbanCardView } from "../features/kanban/ui/KanbanCardView";
+import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
+import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import { piSessionStatusClass } from "../features/session-launch/domain/shellModel";
-import { selectKanbanDispatcherStatus } from "../store/selectors/kanbanSessionSelectors";
+import { selectKanbanDispatcherStatus } from "../features/kanban/state/kanbanSessionSelectors";
 import {
   agentIdle,
   userLiveSessionChanged,
@@ -26,7 +26,7 @@ import {
   makeTaskSummary,
 } from "./factories/index";
 import { readAppCssWithImports, renderWithProviders } from "./test-utils";
-import type { KanbanMetadata } from "../types";
+import type { KanbanMetadata } from "../shared/kanban";
 
 function setStatus(
   store: ReturnType<typeof createTestStore>,

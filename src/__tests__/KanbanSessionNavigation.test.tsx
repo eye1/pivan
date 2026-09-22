@@ -1,13 +1,13 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { KanbanCardView } from "../components/kanban/KanbanCardView";
+import { KanbanCardView } from "../features/kanban/ui/KanbanCardView";
 import {
   PiSessionShellProvider,
   PiSessionHarnessDock,
   PiSessionsSidebarPane,
 } from "../surfaces/PiSessionPanel";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
-import { deriveKanbanCards } from "../lib/kanbanBoard";
+import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import {
   agentIdle,
   piRpcSessionRegistered,

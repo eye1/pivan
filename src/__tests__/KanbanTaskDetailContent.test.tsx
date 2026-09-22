@@ -2,8 +2,8 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { summaryRefreshed } from "../store/slices/workspaceSlice";
 import { describe, expect, it, vi } from "vitest";
-import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
-import { deriveKanbanCards } from "../lib/kanbanBoard";
+import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
+import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import {
   makeKanbanGuardrail,
   makeKanbanMetadata,

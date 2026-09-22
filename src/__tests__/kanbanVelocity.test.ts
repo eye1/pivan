@@ -3,14 +3,14 @@ import {
   deriveKanbanVelocity,
   describeVelocityBucket,
   formatExecutionTimeDuration,
-} from "../lib/kanbanVelocity";
+} from "../features/kanban/model/kanbanVelocity";
 import {
   makeEpicSummary,
   makeTaskSummary,
   makeWorkspaceSummary,
   makeKanbanMetadata as makeMetadata,
 } from "./factories/index";
-import { resolveLegacyImplementationStart } from "../lib/kanbanImplementationTimestamp";
+import { resolveLegacyImplementationStart } from "../features/kanban/model/kanbanImplementationTimestamp";
 
 // These historical chart fixtures now carry an explicitly materialized start.
 // Raw legacy-only metadata is tested separately below using makeMetadata.

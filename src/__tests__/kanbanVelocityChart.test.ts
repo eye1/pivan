@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EChartsOption } from "echarts";
-import { deriveKanbanVelocity } from "../lib/kanbanVelocity";
-import { buildKanbanVelocityChartOption } from "../lib/kanbanVelocityChart";
+import { deriveKanbanVelocity } from "../features/kanban/model/kanbanVelocity";
+import { buildKanbanVelocityChartOption } from "../features/kanban/model/kanbanVelocityChart";
 import {
   makeEpicSummary,
   makeTaskSummary,

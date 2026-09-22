@@ -7,9 +7,9 @@ import {
   makeKanbanMetadata,
 } from "./factories/index";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
-import { reconcileTaskSuccessors } from "../store/thunks/taskSuccessorThunks";
+import { reconcileTaskSuccessors } from "../features/kanban/events/taskSuccessorThunks";
 import { pendingTaskSuccessors, taskSuccessorOperation } from "../services/taskSuccessor";
-import { startKanbanSchedulerDispatcher } from "../store/thunks/kanbanThunks";
+import { startKanbanSchedulerDispatcher } from "../features/kanban/state/kanbanThunks";
 import wire from "../../tools/pivan-harness/tests/fixtures/task-successor-v1.json";
 
 vi.mock("../services/taskSuccessor", () => ({
@@ -17,7 +17,7 @@ vi.mock("../services/taskSuccessor", () => ({
   taskSuccessorOperation: vi.fn(),
 }));
 const { launch } = vi.hoisted(() => ({ launch: vi.fn<() => Promise<void>>() }));
-vi.mock("../store/thunks/kanbanThunks", () => ({
+vi.mock("../features/kanban/state/kanbanThunks", () => ({
   startKanbanSchedulerDispatcher: vi.fn(
     () => () => Object.assign(Promise.resolve(), { unwrap: launch }),
   ),

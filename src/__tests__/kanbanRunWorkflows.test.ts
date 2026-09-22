@@ -1,0 +1,298 @@
+import { describe, expect, it, vi } from "vitest";
+import { createKanbanRunWorkflows } from "../features/kanban/application/runWorkflows";
+import type { KanbanRunCapabilities } from "../features/kanban/application/runCapabilities";
+import { kanbanRunCodecs } from "../features/kanban/adapters/runCodecs";
+import {
+  applyDefaultPiModelPreference,
+  formatPiModelLabel,
+} from "../features/session-launch/adapters/defaultModel";
+import {
+  applyDefaultPiThinkingLevelPreference,
+  applyPiThinkingLevelForActiveModel,
+} from "../features/session-launch/adapters/defaultThinking";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories";
+import { formatError } from "../lib/format";
+import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+
+vi.mock("../services/promptTemplates", () => ({
+  readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
+    id,
+    path: `/fixture/${id}`,
+    relativePath: id,
+    content: (
+      {
+        "kanban-dispatcher":
+          "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{executionNotesBlock}} {{pivanTaskBacklinkBlock}} {{terminalVerifierCommand}}",
+        "kanban-preflight-resume": "{{taskId}} {{runId}}",
+        "kanban-running-resume": "{{taskId}} {{cockpitSessionId}} {{rpcSessionId}} {{runId}}",
+        "kanban-interrupted-resume": "{{taskId}} {{runId}}",
+        "kanban-clean-session-resume":
+          "{{taskId}} {{rpcSessionId}} {{sessionPath}} {{resumeInstruction}}",
+      } as Record<string, string>
+    )[id],
+  })),
+}));
+
+// No React, Redux or whole-store setup. Codecs and session preference collaborators are real.
+// IO/facts below are simulated capabilities, never native persistence/atomicity evidence.
+function fixture(failure?: string) {
+  const task = makeTaskSummary({
+    id: "T0995",
+    slug: "fixture",
+    path: "/ws/epics/E0005-fixture/T0995-fixture",
+    kanban: makeKanbanMetadata({
+      scheduler: null,
+      currentLane: "Intake",
+      successor: "epics/E0005-fixture/T0996-fixture",
+    }),
+  });
+  const files = new Map([
+    [`${task.path}/kanban.json`, JSON.stringify(task.kanban)],
+    [`${task.path}/trace.md`, "# Trace\n"],
+  ]);
+  const events: string[] = [];
+  const counts = new Map<string, number>();
+  const step = (name: string) => {
+    events.push(name);
+    const count = (counts.get(name) ?? 0) + 1;
+    counts.set(name, count);
+    if (failure === `${name}:${count}`) throw new Error(`failure at ${failure}`);
+  };
+  const ports: KanbanRunCapabilities = {
+    files: {
+      read: async (path) => {
+        step(`read:${path.split("/").pop()}`);
+        if (!files.has(path)) throw new Error("missing");
+        return files.get(path)!;
+      },
+      write: async (path, content) => {
+        step(`write:${path.split("/").pop()}`);
+        files.set(path, content);
+      },
+      create: async (parent, name, content) => {
+        step(`create:${name}`);
+        files.set(`${parent}/${name}`, content);
+      },
+      scan: async () => {
+        step("scan");
+        return { epics: [{ tasks: [task] }] };
+      },
+    },
+    admission: {
+      claim: async (_path, token) => {
+        step(token ? "release" : "claim");
+        return "claim-token";
+      },
+      ready: async (_session, _event, operation) => {
+        step(`ready:${operation}`);
+        return { status: "claimed" };
+      },
+      successor: async (_id, operation) => {
+        step(`successor:${operation}`);
+        return { status: "claimed", taskPath: task.path };
+      },
+      start: async () => {
+        step("start:verify");
+        return { status: "claimed", taskPath: task.path };
+      },
+    },
+    sessions: {
+      buildPath: async () => {
+        step("buildPath");
+        return "/fixture/session.jsonl";
+      },
+      resolvePath: async () => {
+        step("resolvePath");
+        return "/fixture/session.jsonl";
+      },
+      loadActivity: async () => {
+        step("history");
+        return { entries: [] };
+      },
+      input: async () => {
+        step("input");
+      },
+      request: async (_id, json) => {
+        step(JSON.parse(json).type);
+      },
+      response: async () => {
+        step("get_state");
+        return {
+          sessionId: "fixture",
+          command: "get_state",
+          data: { sessionName: "Retained name", model: { provider: "fixture", id: "model" } },
+        };
+      },
+      start: async () => {
+        step("launch");
+        return 12;
+      },
+    },
+    preferences: {
+      defaultModel: () => null,
+      defaultThinking: () => null,
+      modelLabel: formatPiModelLabel,
+      applyModel: applyDefaultPiModelPreference,
+      applyThinking: applyPiThinkingLevelForActiveModel,
+      applyDefaultThinking: applyDefaultPiThinkingLevelPreference,
+    },
+    codecs: kanbanRunCodecs,
+    facts: {
+      refreshWorkspace: async () => {
+        step("refresh");
+      },
+      connecting: () => {
+        step("connecting");
+      },
+      registerSession: () => {
+        step("registered");
+      },
+      activateTask: async () => {
+        step("activate");
+      },
+      initialPrompt: () => {
+        step("initialPrompt");
+      },
+      running: () => {
+        step("running");
+      },
+      history: () => {
+        step("historyLoaded");
+      },
+      userInput: () => {
+        step("userInput");
+      },
+      error: () => {
+        events.push("error");
+      },
+    },
+    clock: {
+      timestamp: () => "2026-09-22 19:00",
+      runId: () => "workflow-fixture",
+      uniqueSuffix: () => "unique",
+      implementationStartedAt: () => "2026-09-22T17:00:00Z",
+    },
+    formatError,
+  };
+  return {
+    task,
+    ports,
+    files,
+    events,
+    workflow: createKanbanRunWorkflows(ports),
+    metadata: () => JSON.parse(files.get(`${task.path}/kanban.json`)!),
+  };
+}
+describe("Kanban Start/Resume application contracts", () => {
+  it.each(["kanban-preflight-resume", "kanban-dispatcher", "kanban-running-resume"] as const)(
+    "template transport failure %s preserves the launch boundary",
+    async (id) => {
+      const reader = vi.mocked(readWorkspacePromptTemplate);
+      const original = reader.getMockImplementation()!;
+      reader.mockImplementation(async (requested) => {
+        if (requested === id) throw new Error(`missing template ${id}`);
+        return original(requested);
+      });
+      try {
+        const f = fixture();
+        await expect(f.workflow.start({ task: f.task })).rejects.toContain(
+          `missing template ${id}`,
+        );
+        expect(f.events.includes("launch")).toBe(id === "kanban-running-resume");
+        expect(f.events.includes("release")).toBe(id !== "kanban-running-resume");
+      } finally {
+        reader.mockImplementation(original);
+      }
+    },
+  );
+  it.each([
+    "claim:1",
+    "scan:1",
+    "read:trace.md:1",
+    "buildPath:1",
+    "write:kanban.json:1",
+    "write:trace.md:1",
+    "refresh:1",
+  ])(
+    "prelaunch failure %s does not start a worker and releases only an acquired claim",
+    async (failure) => {
+      const f = fixture(failure);
+      await expect(f.workflow.start({ task: f.task })).rejects.toContain(failure);
+      expect(f.events).not.toContain("launch");
+      expect(f.events).not.toContain("input");
+      expect(f.events.filter((e) => e === "release")).toHaveLength(failure === "claim:1" ? 0 : 1);
+      expect(f.metadata().successor).toBe(f.task.kanban?.successor);
+    },
+  );
+  it.each([
+    "launch:1",
+    "write:kanban.json:2",
+    "refresh:2",
+    "set_session_name:1",
+    "activate:1",
+    "input:1",
+    "read:trace.md:2",
+    "write:kanban.json:3",
+    "write:trace.md:2",
+    "read:kanban.json:3",
+    "refresh:3",
+  ])("uncertain startup at %s retains the claim without retry", async (failure) => {
+    const f = fixture(failure);
+    await expect(f.workflow.start({ task: f.task })).rejects.toContain(failure);
+    expect(f.events.filter((e) => e === "launch")).toHaveLength(1);
+    expect(f.events.filter((e) => e === "input").length).toBeLessThanOrEqual(1);
+    expect(f.events).not.toContain("release");
+    expect(f.metadata().scheduler.piSessionPath).toBe("/fixture/session.jsonl");
+  });
+  it("keeps the existing partial metadata write on trace failure; does not pretend to roll it back", async () => {
+    const f = fixture("write:trace.md:1");
+    await expect(f.workflow.start({ task: f.task })).rejects.toContain("write:trace.md:1");
+    expect(f.metadata().scheduler.runState).toBe("preflight");
+    expect(f.files.get(`${f.task.path}/trace.md`)).toBe("# Trace\n");
+  });
+  it("native successor revocation after preflight prevents startup and reports skipped", async () => {
+    const f = fixture("successor:begin:1");
+    await expect(
+      f.workflow.start({ task: f.task, successorRequestId: "request" }),
+    ).rejects.toContain("successor:begin:1");
+    expect(f.events).not.toContain("launch");
+    expect(f.events).toContain("successor:finish");
+    expect(f.events).toContain("release");
+  });
+  it("verifies automatic claims before writing and preserves saved gates rather than caller overrides", async () => {
+    const f = fixture();
+    f.task.kanban!.hitlGates = { reviewPr: true, qaManualSmoke: false, deployRelease: true };
+    await f.workflow.start({
+      task: f.task,
+      taskStartClaim: { sessionId: "origin", requestId: "request" },
+      hitlGates: { reviewPr: false },
+    });
+    expect(f.events.indexOf("start:verify")).toBeLessThan(f.events.indexOf("write:kanban.json"));
+    expect(f.metadata().hitlGates).toEqual(f.task.kanban!.hitlGates);
+    expect(f.events.filter((e) => e === "launch")).toHaveLength(1);
+  });
+  it("release failure after successful startup remains a failure, never an automatic second launch", async () => {
+    const f = fixture("release:1");
+    await expect(f.workflow.start({ task: f.task })).rejects.toContain("release:1");
+    expect(f.metadata().scheduler.runState).toBe("running");
+    expect(f.events.filter((e) => e === "launch")).toHaveLength(1);
+  });
+  it.each([
+    "resolvePath:1",
+    "launch:2",
+    "history:1",
+    "resume_session:1",
+    "get_state:2",
+    "activate:2",
+    "input:2",
+  ])("Resume failure %s has no retry or fabricated saved completion", async (failure) => {
+    const f = fixture(failure);
+    await f.workflow.start({ task: f.task });
+    const before = f.files.get(`${f.task.path}/kanban.json`);
+    await expect(
+      f.workflow.resume({ task: { ...f.task, kanban: f.metadata() } }),
+    ).rejects.toContain(failure);
+    expect(f.files.get(`${f.task.path}/kanban.json`)).toBe(before);
+    expect(f.events.filter((e) => e === "launch").length).toBeLessThanOrEqual(2);
+  });
+});

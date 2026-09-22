@@ -39,6 +39,12 @@ ActivityFeed/PiActivityEntry retain the same exact-file complexity baseline at t
 new locations, with no threshold increase or directory-wide exception. Shared pure
 activity/model contracts inherit ambient-effect and React/JSX checks.
 
+T0995 adds real-config Kanban application outward/type-import rejection, event-only
+ready/start/successor reconciliation controls and relocated UI raw-transport probes.
+Feature model helpers retain their previous non-React/JSX restrictions without claiming
+ambient-effect purity. Shared schema contracts are pure leaves; native admission wrappers
+remain platform services. See [Kanban workflows](kanban-workflows.md).
+
 ## Custom architecture checks
 
 | Rule ID                                               | Routing                                                                                                                                                                                                  | Supported enforcement                                                                                                   |

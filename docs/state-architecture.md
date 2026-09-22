@@ -124,6 +124,13 @@ owns Redux state nor replaces native admission. See
 real/replaced story boundary and successor owners. A13–A15 restrictions also route
 through feature UI/hooks/state/event directories; domain cannot import the store.
 
+Kanban Start/Resume sequencing now lives in `features/kanban/application/` behind
+narrow capabilities. `features/kanban/state/kanbanThunks.ts` composes existing state
+owners and translates user landing; `features/kanban/events/` never dispatches UI
+intent. See [Kanban workflows](kanban-workflows.md) for failure ordering and the
+operator-approved saved-HITL preservation fix. No new slice or persisted selection
+is introduced.
+
 ## Slice boundaries
 
 Current root reducer entries are registered in `src/store/store.ts`. The table below names ownership at a stable level; inspect each slice file for exact fields/actions.

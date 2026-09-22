@@ -1,4 +1,4 @@
-import type { TaskSummary } from "../../types";
+import type { KanbanTask as TaskSummary } from "./domain/runContract";
 import {
   evaluateDispatcherEligibility,
   type KanbanEligibilityInput,

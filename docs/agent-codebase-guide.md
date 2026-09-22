@@ -52,8 +52,9 @@ public APIs, behavioral evidence and successor migration contract. The exact che
 browser-source inventory and temporary edges are in `tooling/frontend-ownership.json`.
 Kanban eligibility now lives in `src/features/kanban/domain/`, consumed through the
 outer `src/features/kanban/index.ts` TaskSummary adapter. Pure creation-state policy
-is shared in `src/shared/taskCreation.ts`; other Kanban workflows remain in their
-legacy owners pending T0995. This pilot does not move native admission authority.
+is shared in `src/shared/taskCreation.ts`. [Kanban workflows](kanban-workflows.md)
+owns Start/Resume capabilities, codecs, board/state/event adapters and the approved
+Resume HITL-preservation correction. Native admission authority is unchanged.
 
 Session interaction ownership and public API routing are in
 [session-interaction.md](session-interaction.md): feature-local UI/hooks/domain,
@@ -141,14 +142,14 @@ Supported runtime sources include Pi prompt/RPC activity, `pi-rpc:done`/idle, Pi
 
 Do not maintain an exhaustive per-file Kanban inventory in this guide; it drifts as focused components are extracted. Use these durable routes instead:
 
-- Board and detail UI: `src/components/KanbanBoardPane.tsx` plus `src/components/kanban/`.
+- Board and detail UI: `src/features/kanban/ui/`.
 - Eligibility public adapter and pure contract: `src/features/kanban/index.ts` and `src/features/kanban/domain/index.ts`.
-- Remaining board/scheduler/transition logic: `src/lib/kanban*.ts` (T0995 migration owner).
-- Orchestration: `src/store/thunks/kanbanThunks.ts` and related slices/selectors in `src/store/`.
+- Board/scheduler/serialization projections: `src/features/kanban/model/` and `prompts/`.
+- Orchestration: `src/features/kanban/application/`, composed by `state/kanbanThunks.ts`; native-driven reconciliation lives in `events/`.
 - Parsed task metadata: `src-tauri/crates/pivan-domain/src/task/metadata.rs`; read orchestration in `pivan-application/src/workspace/metadata.rs`. See [backend wiring and contracts](backend-architecture.md#task-metadata-and-workspace-scanning-t0978).
 - Workspace helper used by task runs: `scripts/kanban_session_transition.py`.
 
-Recent shared Kanban/Cockpit detail work illustrates why category routing is safer than a file table: `src/components/kanban/KanbanTaskDetailContent.tsx` may be extracted or reshaped without changing the durable ownership rule. Inspect `components/kanban/` and `lib/kanban*.ts` before editing, and use [`state-architecture.md`](state-architecture.md) for slice/state rules.
+Kanban/Cockpit share the public `features/kanban/ui/KanbanTaskDetailContent.tsx` surface. Inspect [Kanban ownership](kanban-workflows.md) and the checked source inventory before editing; [state architecture](state-architecture.md) retains slice/state rules.
 
 ### Task-run duration and legacy compatibility
 

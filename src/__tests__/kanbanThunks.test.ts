@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { LIVE_COCKPIT_TAB_ID, type KanbanMetadata, type TaskSummary } from "../types";
+import { LIVE_COCKPIT_TAB_ID, type TaskSummary } from "../types";
+import type { KanbanMetadata } from "../shared/kanban";
 import type { AppDispatch } from "../store/store";
 import { createTestStore } from "./factories/store";
 import { kanbanStartClaim } from "../services/taskReady";
@@ -10,12 +11,12 @@ import {
   makeEpicSummary,
 } from "./factories/index";
 import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
-import { persistGuidedCreatePlanningSessionCost } from "../store/thunks/kanbanCostThunks";
+import { persistGuidedCreatePlanningSessionCost } from "../features/kanban/state/kanbanCostThunks";
 import {
   persistKanbanSchedulerSessionCost,
   resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,
-} from "../store/thunks/kanbanThunks";
+} from "../features/kanban/state/kanbanThunks";
 import {
   createWorkspaceFile,
   readWorkspaceFile,

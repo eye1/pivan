@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { parseKanbanJsonContent, stringifyKanbanMetadata } from "../lib/kanbanJson";
+import {
+  parseKanbanJsonContent,
+  stringifyKanbanMetadata,
+} from "../features/kanban/model/kanbanJson";
 import { makeKanbanMetadata } from "./factories/index";
 import chainWire from "../../tools/pivan-harness/tests/fixtures/task-chain-v1.json";
 

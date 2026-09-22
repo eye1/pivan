@@ -153,7 +153,7 @@ vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
   usePiSessionShell: vi.fn(() => shell.value),
 }));
 
-vi.mock("../components/KanbanBoardPane", async () => {
+vi.mock("../features/kanban/ui/KanbanBoardPane", async () => {
   const React = await vi.importActual<typeof import("react")>("react");
 
   return {

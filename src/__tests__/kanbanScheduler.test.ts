@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { KanbanMetadata, TaskSummary } from "../types";
+import type { TaskSummary } from "../types";
+import type { KanbanMetadata } from "../shared/kanban";
 import {
   assertKanbanFinalizationState,
   buildKanbanSchedulerFiles,
@@ -9,14 +10,14 @@ import {
   deriveKanbanSessionTraceability,
   formatSchedulerSessionCost,
   normalizeKanbanStartHitlGates,
-} from "../lib/kanbanScheduler";
+} from "../features/kanban/model/kanbanScheduler";
 import { deriveSingleCardDispatcherEligibility } from "../features/kanban/index";
 import {
   updateKanbanPlanningSessionCostContent,
   updateKanbanSchedulerSessionCostContent,
-} from "../lib/kanbanMetadataWriter";
-import { renderSingleCardDispatcherPrompt } from "../promptTemplates/kanbanDispatcherPrompt";
-import { buildKanbanRunningResumePrompt } from "../promptTemplates/kanbanHandoffPrompts";
+} from "../features/kanban/model/kanbanMetadataWriter";
+import { renderSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
+import { buildKanbanRunningResumePrompt } from "../features/kanban/prompts/kanbanHandoffPrompts";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
