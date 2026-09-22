@@ -6,6 +6,7 @@ import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import type { EpicSummary, WorkspaceSummary } from "../types";
 import {
   guidedCreateTaskCategoryGuidance,
+  guidedCreateTaskCategoryLabel,
   guidedCreateTaskCategorySpec,
   validateGuidedCreateTaskIntake,
   type GuidedCreateTaskIntake,
@@ -105,9 +106,7 @@ function buildGuidedCreateTaskPromptValues({
   const target = intake.target;
   const category = guidedCreateTaskCategorySpec(intake.category);
   const templateSummary =
-    intake.category === "general"
-      ? "none (general task)"
-      : (category?.label ?? "unknown quick template");
+    intake.category === "general" ? "none (general task)" : guidedCreateTaskCategoryLabel(intake);
   const frictionLookbackLine = category?.requiresFrictionLookback
     ? `\n- Friction lookback: ${intake.frictionLookbackSessions} recent Pi sessions maximum`
     : "";
@@ -125,6 +124,7 @@ function buildGuidedCreateTaskPromptValues({
   const categoryGuidance = guidedCreateTaskCategoryGuidance({
     category: intake.category,
     frictionLookbackSessions: intake.frictionLookbackSessions,
+    epicTemplate: intake.epicTemplate,
   });
   return {
     startedIso: now.toISOString(),

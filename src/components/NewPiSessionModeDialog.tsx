@@ -12,6 +12,8 @@ import { guidedCreateAutostartChosen, newSessionEpicChosen } from "../store/slic
 import { selectNewSessionEpicId } from "../store/selectors/uiPrefsSelectors";
 import type { PiResumeSessionSummary } from "../types/piRpc";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
+import { useEpicTaskTemplates } from "../hooks/useEpicTaskTemplates";
+import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../lib/epicTaskTemplates";
 import {
   PiSessionOverridesFieldset,
   type PiSessionOverrides,
@@ -88,6 +90,19 @@ export function NewPiSessionModeDialog({
     useState<GuidedCreateTaskTemplateId>("general");
   const [frictionLookbackSessions, setFrictionLookbackSessions] = useState<number>(10);
   const [targetMode, setTargetMode] = useState<"existing" | "new">("existing");
+  const [selectedTemplate, setSelectedTemplate] = useState<EpicTaskTemplate>();
+  const templates = useEpicTaskTemplates(
+    workspace?.root,
+    targetMode === "existing" &&
+      mode === "create-task" &&
+      epics.some((epic) => epic.id === existingEpicId)
+      ? existingEpicId
+      : undefined,
+  );
+  const activeTemplate =
+    selectedTemplate && templates.catalog.templates.includes(selectedTemplate)
+      ? selectedTemplate
+      : undefined;
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [resumeSessions, setResumeSessions] = useState<PiResumeSessionSummary[]>([]);
@@ -114,11 +129,23 @@ export function NewPiSessionModeDialog({
         description: category.description,
         filterText: `${category.id} ${category.label} ${category.description}`,
       })),
+      ...templates.catalog.templates.map((template) => ({
+        id: template.id,
+        label: template.name,
+        description: template.description,
+        filterText: `${template.name} ${template.description} ${template.relativePath}`,
+      })),
     ],
-    [],
+    [templates.catalog.templates],
   );
-  const selectedTaskTypeOption =
-    taskTypeOptions.find((option) => option.id === createTaskCategory) ?? GENERAL_TASK_TYPE_OPTION;
+  const selectedTaskTypeOption = (isEpicTaskTemplateId(createTaskCategory) && !activeTemplate
+    ? undefined
+    : taskTypeOptions.find((option) => option.id === createTaskCategory)) ?? {
+    id: createTaskCategory,
+    label: "Unavailable epic template — choose a task type",
+    description: "The selected template is no longer loaded for this target.",
+    filterText: "unavailable",
+  };
   const selectedEpic = epics.find((epic) => epic.id === existingEpicId) ?? null;
   const epicRequiredError =
     mode === "epic-assistant" && !selectedEpic
@@ -129,6 +156,7 @@ export function NewPiSessionModeDialog({
       idea: createTaskIdea,
       autostartImplementation,
       category: createTaskCategory,
+      epicTemplate: isEpicTaskTemplateId(createTaskCategory) ? activeTemplate : undefined,
       frictionLookbackSessions:
         createTaskCategory === "friction-scan" ? frictionLookbackSessions : undefined,
       target:
@@ -136,6 +164,7 @@ export function NewPiSessionModeDialog({
     }),
     [
       autostartImplementation,
+      activeTemplate,
       createTaskCategory,
       existingEpicId,
       createTaskIdea,
@@ -303,13 +332,39 @@ export function NewPiSessionModeDialog({
             createTaskIdea={createTaskIdea}
             createTaskIdeaRef={createTaskIdeaRef}
             starting={starting}
-            onCreateTaskCategoryChange={setCreateTaskCategory}
+            onCreateTaskCategoryChange={(category) => {
+              setCreateTaskCategory(category);
+              setSelectedTemplate(
+                templates.catalog.templates.find((template) => template.id === category),
+              );
+            }}
             onFrictionLookbackSessionsChange={setFrictionLookbackSessions}
             onCreateTaskEpicIdChange={chooseExistingEpic}
             onCreateTaskIdeaChange={setCreateTaskIdea}
             onTargetModeChange={setTargetMode}
             onPickerOpenChange={handleFilterablePickerOpenChange}
           />
+        ) : null}
+
+        {mode === "create-task" ? (
+          <>
+            {templates.loading ? <p role="status">Loading epic task templates…</p> : null}
+            {templates.error ? (
+              <p className="modal-error" role="alert">
+                Epic templates unavailable: {templates.error}. Fix the folder or reopen Create task
+                to retry; built-ins remain available.
+              </p>
+            ) : null}
+            {templates.catalog.diagnostics.length ? (
+              <ul className="modal-error-list" aria-label="Epic template diagnostics">
+                {templates.catalog.diagnostics.map((diagnostic) => (
+                  <li key={diagnostic.relativePath}>
+                    {diagnostic.relativePath}: {diagnostic.message}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
         ) : null}
 
         {mode === "resume" ? (

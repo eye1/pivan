@@ -17,6 +17,10 @@ vi.mock("../services/piRpc", () => ({
   piRpcGetAvailableModelsSnapshot: vi.fn().mockResolvedValue({ models: [] }),
 }));
 
+vi.mock("../services/epicTaskTemplates", () => ({
+  listEpicTaskTemplates: vi.fn().mockResolvedValue({ templates: [], diagnostics: [] }),
+}));
+
 const workspaceA = makeWorkspaceSummary({
   root: "/workspace-a",
   epics: [

@@ -230,7 +230,8 @@ export function NewPiSessionCreateTaskFields({
       <FilterableSingleSelectField<TaskTypeOption>
         label="Task type"
         items={taskTypeOptions}
-        selectedKey={createTaskCategory}
+        selectedKey={taskTypeOptions.includes(selectedTaskTypeOption) ? createTaskCategory : ""}
+        missingSelectionLabel={selectedTaskTypeOption.label}
         getKey={(option) => option.id}
         getLabel={(option) => option.label}
         getFilterText={(option) => option.filterText}

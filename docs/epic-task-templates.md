@@ -1,0 +1,69 @@
+# Epic-local task templates
+
+Create task always offers General and its four built-in types. An existing epic
+can add guidance-only presets from `epics/<E000N-slug>/task-templates/*.md`.
+These are workspace-authored content, not installed scaffold defaults. They do
+not replace the common guided-creation contract, add form fields, supply the
+required rough idea, or grant execution/release consent.
+
+## Author a preset
+
+Create a UTF-8 file such as `task-templates/full-release.md` inside the epic:
+
+```markdown
+---
+name: Full release of Pivan
+description: Form a release task from the current repository runbook.
+---
+
+Read this epic's repos.md to resolve the repository, then its docs/release-notes.md
+Release/version cut runbook and this epic's release policy. Clarify version and
+scope before forming the ticket. Selection is not release execution consent.
+```
+
+The metadata is a **literal frontmatter subset, not YAML**. Start with an exact
+`---` line, provide exactly one `name:` and one `description:` line in either order,
+then an exact closing `---`. Values are trimmed literal single-line text: quotes,
+colons, braces and YAML-looking values are not decoded or expanded. No comments,
+extra fields, blank metadata lines, escapes, arrays or multiline values are
+supported. Name is 1–120 printable Unicode characters; description is 1–300.
+The Markdown body must be nonblank and contain no NUL. LF and CRLF are accepted.
+Guidance is literal, including `{{placeholder}}` text; it is not recursively rendered.
+
+Files are limited to 64 KiB including metadata. Stems must be 1–80 ASCII letters,
+digits, hyphens or underscores, with lowercase `.md` extension. Only immediate
+files are discovered, in filename order, with at most 64 total directory entries
+(including ignored non-Markdown entries). Duplicate display names are allowed;
+identities are `epic:<epic-id>:<stem>`, so `general.md` cannot shadow General.
+
+## Loading, diagnostics and recovery
+
+Open Create task and choose the existing epic. Definitions reload on dialog open
+or target/workspace change, not continuously while open. New epic has no local
+presets. Reopen after editing/removing a file. No app restart is required.
+
+Missing folders preserve the normal picker. Invalid files produce source-relative
+diagnostics while valid presets and built-ins remain usable. Unreadable folders,
+excess entries, missing/ambiguous epics or unavailable native commands show an
+error rather than pretending the catalog is empty. Fix the named file/folder,
+reduce entries or restore permissions, then reopen to retry. Symlinks (including
+epic/template directories and files), nonregular Markdown entries, unsafe names,
+invalid UTF-8 and oversized content are rejected. Discovery uses the native
+selected workspace, not arbitrary frontend paths; the expected root is only a
+stale-request token. Epic enumeration is bounded to 4096 immediate entries.
+
+A custom selection carries the validated workspace/epic-bound content snapshot
+shown by the picker. Changing target or reloading invalidates the old snapshot;
+**Unavailable epic template** remains visible and Proceed is disabled until a
+valid type is explicitly selected. Loading/error states never silently replace a
+custom selection with General, nor launch another epic's guidance. Built-ins do
+not depend on successful custom discovery. Independently captured Autostart
+implementation behavior is unchanged.
+
+## Release pilot and testing
+
+The E0005 workspace pilot is `epics/E0005-pivan/task-templates/full-release.md`.
+It routes through `repos.md` to the current [release runbook](release-notes.md#releaseversion-cut-runbook)
+and epic policy rather than duplicating commands, signing pins or versions.
+Selecting it does not authorize a release. Test intake and prompt dispatch with
+fixtures/mocks; never publish or execute a release ticket merely to smoke the picker.

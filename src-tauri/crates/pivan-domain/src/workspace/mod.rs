@@ -1,6 +1,7 @@
 //! Workspace values and pure policy; serde is the existing native wire contract.
 pub mod files;
 pub mod lifecycle;
+pub mod task_templates;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize)]

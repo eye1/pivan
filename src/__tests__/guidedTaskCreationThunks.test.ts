@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
 import { configureTaskAutostart } from "../services/taskReady";
 import { guidedCreateAutostartChosen } from "../store/slices/uiPrefsSlice";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
@@ -92,6 +93,56 @@ afterEach(() => {
 });
 
 describe("startGuidedCreateTaskSession", () => {
+  it("dispatches the pilot snapshot and custom session label without authorizing autostart", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const epicTemplate = makeReleaseTemplate(workspace.root, "E0007");
+    const payload = await store
+      .dispatch(
+        startGuidedCreateTaskSession({
+          intake: {
+            ...intake,
+            category: epicTemplate.id,
+            epicTemplate,
+          },
+        }),
+      )
+      .unwrap();
+    expect(payload.prompt).toContain(epicTemplate.guidance);
+    expect(piRpcSendInputMock).toHaveBeenCalledWith(payload.rpcSessionId, payload.prompt);
+    expect(piRpcSendRawAndWaitForResponseMock).toHaveBeenCalledWith(
+      payload.rpcSessionId,
+      JSON.stringify({
+        type: "set_session_name",
+        name: "Create task · Full release of Pivan · E0007",
+      }),
+      ["set_session_name"],
+    );
+    expect(configureTaskAutostart).not.toHaveBeenCalled();
+    expect(payload.prompt).not.toContain("pivan-harness task-start");
+  });
+  it("rejects a foreign pilot before creating a session or configuring consent", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const epicTemplate = makeReleaseTemplate("/foreign", "E0007");
+    await expect(
+      store
+        .dispatch(
+          startGuidedCreateTaskSession({
+            intake: {
+              ...intake,
+              category: epicTemplate.id,
+              epicTemplate,
+              autostartImplementation: true,
+            },
+          }),
+        )
+        .unwrap(),
+    ).rejects.toBeTruthy();
+    expect(piRpcStartSessionMock).not.toHaveBeenCalled();
+    expect(configureTaskAutostart).not.toHaveBeenCalled();
+    expect(piRpcSendInputMock).not.toHaveBeenCalled();
+  });
   it("captures session consent before the prompt, independently of later global preferences", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
