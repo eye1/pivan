@@ -1,3 +1,4 @@
+import itertools
 import json
 import os
 from pathlib import Path
@@ -60,6 +61,46 @@ class TestLocalFullCiApplicability(unittest.TestCase):
             with self.subTest(path=path):
                 result = self.assert_decision([path], profile="full")
                 self.assertIn("fail closed", result.reason)
+
+    def test_exact_owned_scripts_select_domain_stages_in_both_tiers(self):
+        ownership = {
+            "scripts/check-rust-backend-guardrails.py": ("rust", "src-tauri/src/lib.rs"),
+            "scripts/tests/test_rust_backend_guardrails.py": ("rust", "src-tauri/src/lib.rs"),
+            "scripts/coverage.sh": ("frontend", "src/App.tsx"),
+            "scripts/task_worktree.sh": ("harness", "tools/pivan-harness/cli.py"),
+        }
+        for path, (domain, source) in ownership.items():
+            for spelling in (path, "./" + path, path.replace("/", "\\")):
+                for extra in ([], [source], ["docs/guide.md", ".github/pr-assets/T1009/smoke.png", "release-notes/unreleased/T1009.md"]):
+                    with self.subTest(path=spelling, extra=extra):
+                        result = self.assert_decision([spelling, *extra], profile=domain, domains=(domain,))
+                        self.assertEqual(result.release_notes_changed, any(p.startswith("release-notes/") for p in extra))
+                        for tier in ("fast", "final"):
+                            payload = result.to_payload(tier)
+                            self.assertEqual(payload["profile"], domain)
+                            self.assertFalse(payload["classification_failed"])
+                            self.assertEqual(payload["stages"], list(local_ci.evaluate([source]).stages_for(tier)))
+                            self.assertNotIn("Frontend coverage", payload["stages"])
+                            self.assertNotIn("Rust coverage", payload["stages"])
+        for a, b in itertools.combinations(ownership, 2):
+            domains = tuple(sorted({ownership[p][0] for p in (a, b)}))
+            with self.subTest(pair=(a, b)):
+                self.assert_decision([a, b], profile=domains[0] if len(domains) == 1 else "full", domains=domains)
+
+    def test_owned_scripts_plus_near_misses_or_ci_controls_stay_full(self):
+        for unknown in (
+            "scripts/coverage.sh.bak", "scripts/coverage.py", "scripts/task_worktree.sh.old",
+            "scripts/task_worktree.py", "scripts/check-rust-backend-guardrails-extra.py",
+            "scripts/tests/test_rust_backend_guardrails_extra.py", "other/coverage.sh",
+            "scripts/new-rust-helper.py", "scripts/ci_path_classifier.py",
+            "scripts/local_full_ci_applicability.py", "scripts/local-full-ci.sh",
+            "package.json", "package-lock.json", ".github/workflows/ci.yaml", "unknown.config",
+        ):
+            with self.subTest(path=unknown):
+                result = self.assert_decision(["scripts/coverage.sh", unknown], profile="full", domains=("frontend",))
+                self.assertIn(unknown, result.reason)
+                for tier in ("fast", "final"):
+                    self.assertEqual(result.stages_for(tier), local_ci.fail_closed("error").stages_for(tier))
 
     def test_empty_delta_is_not_applicable(self):
         self.assert_decision([], profile="none", required=False)
