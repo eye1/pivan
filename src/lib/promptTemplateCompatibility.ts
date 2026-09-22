@@ -1,10 +1,10 @@
 import { buildSingleCardDispatcherPrompt as buildSingleCardDispatcherPromptFromScheduler } from "./kanbanScheduler";
 import { buildSingleCardDispatcherPrompt as buildSingleCardDispatcherPromptFromTemplate } from "./kanbanPromptTemplate";
 import { PromptTemplateRenderError } from "./workspacePromptRenderer";
-import { buildEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
-import { guidedCreateTaskCategoryGuidance } from "../promptTemplates/guidedCreateTaskPrompt";
-import { buildGuidedCreateTaskPrompt } from "../promptTemplates/guidedCreateTaskPromptBuilder";
-import { buildHarnessSyncRepairPrompt } from "../promptTemplates/harnessSyncRepairPrompt";
+import { buildEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
+import { guidedCreateTaskCategoryGuidance } from "../features/session-launch/prompts/guidedCreateTaskPrompt";
+import { buildGuidedCreateTaskPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
+import { buildHarnessSyncRepairPrompt } from "../features/session-launch/prompts/harnessSyncRepairPrompt";
 import { renderSingleCardDispatcherPrompt } from "../promptTemplates/kanbanDispatcherPrompt";
 import {
   buildKanbanCleanSessionResumePrompt,

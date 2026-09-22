@@ -1,24 +1,30 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { GuidedCreateTaskIntake, GuidedCreateTaskTemplateId } from "../lib/guidedTaskCreation";
+import type {
+  GuidedCreateTaskIntake,
+  GuidedCreateTaskTemplateId,
+} from "../../../lib/guidedTaskCreation";
 import {
   GUIDED_CREATE_TASK_CATEGORIES,
   validateGuidedCreateTaskIntake,
-} from "../lib/guidedTaskCreation";
-import type { NewPiSessionMode } from "../lib/newPiSessionModes";
-import { piRpcListSessionsSnapshot } from "../services/piRpc";
-import type { EpicSummary, WorkspaceSummary } from "../types";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { guidedCreateAutostartChosen, newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
-import { selectNewSessionEpicId } from "../store/selectors/uiPrefsSelectors";
-import type { PiResumeSessionSummary } from "../types/piRpc";
-import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
-import { useEpicTaskTemplates } from "../hooks/useEpicTaskTemplates";
-import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../lib/epicTaskTemplates";
+} from "../../../lib/guidedTaskCreation";
+import type { NewPiSessionMode } from "../../../lib/newPiSessionModes";
+import { piRpcListSessionsSnapshot } from "../../../services/piRpc";
+import type { EpicSummary, WorkspaceSummary } from "../../../types";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import {
+  guidedCreateAutostartChosen,
+  newSessionEpicChosen,
+} from "../../../store/slices/uiPrefsSlice";
+import { selectNewSessionEpicId } from "../../../store/selectors/uiPrefsSelectors";
+import type { PiResumeSessionSummary } from "../../../types/piRpc";
+import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
+import { useEpicTaskTemplates } from "../../../hooks/useEpicTaskTemplates";
+import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../../../lib/epicTaskTemplates";
 import {
   PiSessionOverridesFieldset,
   type PiSessionOverrides,
   type PiSessionOverridesFieldsetHandle,
-} from "./PiSessionOverridesFieldset";
+} from "../../../components/PiSessionOverridesFieldset";
 import {
   EpicAssistantFields,
   MODE_LABELS,

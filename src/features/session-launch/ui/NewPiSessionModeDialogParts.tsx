@@ -1,11 +1,11 @@
 import type { RefObject } from "react";
-import type { GuidedCreateTaskTemplateId } from "../lib/guidedTaskCreation";
-import { GUIDED_CREATE_TASK_FRICTION_LOOKBACKS } from "../lib/guidedTaskCreation";
-import { formatRelativeTime } from "../lib/format";
-import type { NewPiSessionMode } from "../lib/newPiSessionModes";
-import type { EpicSummary } from "../types";
-import type { PiResumeSessionSummary } from "../types/piRpc";
-import { FilterableSingleSelectField } from "./FilterableSingleSelectField";
+import type { GuidedCreateTaskTemplateId } from "../../../lib/guidedTaskCreation";
+import { GUIDED_CREATE_TASK_FRICTION_LOOKBACKS } from "../../../lib/guidedTaskCreation";
+import { formatRelativeTime } from "../../../lib/format";
+import type { NewPiSessionMode } from "../../../lib/newPiSessionModes";
+import type { EpicSummary } from "../../../types";
+import type { PiResumeSessionSummary } from "../../../types/piRpc";
+import { FilterableSingleSelectField } from "../../../components/FilterableSingleSelectField";
 
 export const MODE_LABELS: Record<NewPiSessionMode, string> = {
   "create-task": "Create task",

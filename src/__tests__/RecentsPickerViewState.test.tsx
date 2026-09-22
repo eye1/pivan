@@ -5,7 +5,10 @@ import { createTestStore } from "./factories/store";
 import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
 import { RecentsPickerModal } from "../components/RecentsPickerModal";
-import { PiSessionShellContext, type PiSessionShellContextValue } from "../hooks/usePiSessionShell";
+import {
+  PiSessionShellContext,
+  type PiSessionShellContextValue,
+} from "../features/session-launch/hooks/usePiSessionShell";
 import { fileOpened } from "../store/slices/recentsSlice";
 import { tabMarkdownModeChanged, tabOpened, userTabActivated } from "../store/slices/tabsSlice";
 import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";

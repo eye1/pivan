@@ -6,7 +6,7 @@ import {
   PiSessionHarnessDock,
   PiSessionsSidebarPane,
 } from "../surfaces/PiSessionPanel";
-import { usePiSessionShell } from "../hooks/usePiSessionShell";
+import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { deriveKanbanCards } from "../lib/kanbanBoard";
 import {
   agentIdle,

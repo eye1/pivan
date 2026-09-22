@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { KanbanCardView } from "../components/kanban/KanbanCardView";
 import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
 import { deriveKanbanCards } from "../lib/kanbanBoard";
-import { piSessionStatusClass } from "../lib/piSessionShellModel";
+import { piSessionStatusClass } from "../features/session-launch/domain/shellModel";
 import { selectKanbanDispatcherStatus } from "../store/selectors/kanbanSessionSelectors";
 import {
   agentIdle,

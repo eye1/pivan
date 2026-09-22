@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { PiSessionShellContextValue } from "../../hooks/usePiSessionShell";
+import type { PiSessionShellContextValue } from "../../features/session-launch/hooks/usePiSessionShell";
 
 /** An inactive shell with per-instance spies; module registration stays in the consumer. */
 export function createPiSessionShellMock(overrides: Partial<PiSessionShellContextValue> = {}) {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createWorkspaceMocks } from "./factories/workspaceMocks";
 import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
-import type { PiSessionTabView } from "../hooks/usePiSessionShell";
+import type { PiSessionTabView } from "../features/session-launch/hooks/usePiSessionShell";
 
 const tab: PiSessionTabView = {
   sessionId: "pi-1",

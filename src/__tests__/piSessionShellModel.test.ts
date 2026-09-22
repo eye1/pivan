@@ -8,7 +8,7 @@ import {
   shouldAutoFocusRegisteredPiSession,
   type PiSessionTabInfo,
   type RegisteredPiSessionTab,
-} from "../lib/piSessionShellModel";
+} from "../features/session-launch/domain/shellModel";
 
 const registeredTabs: RegisteredPiSessionTab[] = [
   {

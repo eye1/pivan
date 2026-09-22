@@ -246,6 +246,29 @@ describe("startGuidedCreateTaskSession", () => {
     expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
+  it("retains connected landing and prompt facts when prompt transport rejects", async () => {
+    piRpcSendInputMock.mockRejectedValueOnce(new Error("prompt rejected"));
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const result = await store.dispatch(startGuidedCreateTaskSession({ intake }));
+    expect(result.type).toBe("guidedTaskCreation/startSession/rejected");
+    const state = store.getState();
+    expect(state.harness.piRpcSessionIdByCockpitId[42]).toBe("guided-create-task-20260615-230000Z");
+    expect(state.harness.piRpcSessionLabelByCockpitId[42]).toBe(
+      "Create task · increase test coverage · E0007",
+    );
+    expect(state.harness.liveCockpitSessionId).toBe(42);
+    expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    expect(
+      state.piRpc.sessions["guided-create-task-20260615-230000Z"].activityLog.some(
+        (entry) => entry.type === "initial-prompt",
+      ),
+    ).toBe(true);
+    expect(state.uiPrefs.workspaceError).toBe(
+      "Failed to start guided task creation: prompt rejected",
+    );
+  });
+
   it("applies a saved default model before sending the guided initial prompt", async () => {
     piRpcGetAvailableModelsSnapshotMock.mockResolvedValueOnce({
       models: [{ provider: "openai", id: "gpt-5" }],

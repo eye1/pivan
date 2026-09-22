@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCockpitOptimizationToolbarAction } from "../hooks/useCockpitOptimizationToolbarAction";
 import { handlePiRpcResponse } from "./factories/sessionEventAdapterHarness";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
-import type { PiSessionShellContextValue } from "../hooks/usePiSessionShell";
+import type { PiSessionShellContextValue } from "../features/session-launch/hooks/usePiSessionShell";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import {
   activityLoaded,

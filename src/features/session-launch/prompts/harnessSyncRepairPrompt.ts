@@ -1,7 +1,7 @@
-import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
-import type { GitRepoStatus, MultiRepoGitStatus } from "../types";
-import type { HarnessDivergenceIndicatorView } from "../store/selectors/gitSelectors";
+import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
+import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
+import type { GitRepoStatus, MultiRepoGitStatus } from "../../../types";
+import type { HarnessDivergenceIndicatorView } from "../../../store/selectors/gitSelectors";
 
 const DEFAULT_CHANGED_FILE_LIMIT = 12;
 

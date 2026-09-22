@@ -1,0 +1,92 @@
+import type { LaunchLifetime } from "./lifetime";
+
+export interface OrdinaryLaunchRequest {
+  sessionId: string;
+  sessionName: string;
+  initialPrompt?: string;
+  resume: "selected" | "picker" | null;
+}
+
+/** Capabilities carry semantic outcomes, never React setters or a Redux store. */
+export interface OrdinaryLaunchCapabilities {
+  start(): Promise<number>;
+  name(name: string): Promise<void>;
+  configure(isCurrent: () => boolean): Promise<string[]>;
+  connected(cockpitSessionId: number, warnings: string[]): void;
+  recordInitialPrompt(cockpitSessionId: number, prompt: string): void;
+  resumeSelected(cockpitSessionId: number): Promise<void>;
+  sendRaw(json: string): Promise<void>;
+  running(): void;
+  sendPrompt(prompt: string): Promise<void>;
+  failed(error: unknown, context: string): void;
+}
+
+/** The shell creates/selects its pending tab synchronously before calling this. */
+export async function launchOrdinarySession(
+  request: OrdinaryLaunchRequest,
+  lifetime: LaunchLifetime,
+  ports: OrdinaryLaunchCapabilities,
+): Promise<void> {
+  let cockpitSessionId: number;
+  try {
+    cockpitSessionId = await ports.start();
+  } catch (error) {
+    if (lifetime.isCurrent()) ports.failed(error, "start AI session");
+    lifetime.cancel();
+    return;
+  }
+  if (!lifetime.isCurrent()) return;
+  try {
+    await ports.name(request.sessionName);
+  } catch (error) {
+    if (lifetime.isCurrent()) ports.failed(error, "initialize AI session name");
+    lifetime.cancel();
+    return;
+  }
+  if (!lifetime.isCurrent()) return;
+  const warnings = await ports.configure(lifetime.isCurrent);
+  if (!lifetime.isCurrent()) return;
+  if (request.initialPrompt) ports.recordInitialPrompt(cockpitSessionId, request.initialPrompt);
+  ports.connected(cockpitSessionId, warnings);
+  if (request.resume) {
+    if (!(await lifetime.waitUntilReady()) || !lifetime.isCurrent()) return;
+    try {
+      if (request.resume === "selected") {
+        await ports.resumeSelected(cockpitSessionId);
+        if (!lifetime.isCurrent()) return;
+        await ports.sendRaw(JSON.stringify({ type: "get_state" }));
+        if (!lifetime.isCurrent()) return;
+        await ports.sendRaw(JSON.stringify({ type: "get_messages" }));
+      } else {
+        await ports.sendRaw(JSON.stringify({ type: "list_sessions" }));
+      }
+    } catch (error) {
+      if (lifetime.isCurrent()) {
+        ports.failed(
+          error,
+          request.resume === "selected" ? "resume selected session" : "open resume picker",
+        );
+      }
+    }
+  }
+  if (request.initialPrompt && lifetime.isCurrent()) {
+    ports.running();
+    await ports.sendPrompt(request.initialPrompt);
+  }
+}
+
+export interface CloseSessionCapabilities {
+  clearPresentation(): void;
+  clearFacts(): void;
+  closeNative(): Promise<void>;
+}
+
+export async function closeSession(
+  lifetime: LaunchLifetime | undefined,
+  ports: CloseSessionCapabilities,
+) {
+  ports.clearPresentation();
+  ports.clearFacts();
+  lifetime?.cancel();
+  await ports.closeNative();
+}

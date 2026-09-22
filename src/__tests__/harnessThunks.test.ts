@@ -65,7 +65,7 @@ vi.mock("../services/piRpc", () => ({
 import { taskCreationDeliveryRecorded } from "../store/slices/sessionsSlice";
 import { taskCreatedSnapshot, type TaskCreatedReceipt } from "../services/taskCreated";
 import receiptFixture from "../../tools/pivan-harness/tests/fixtures/task-created-v1.json";
-import { rememberAutomaticSessionName } from "../store/piSessionNaming";
+import { rememberAutomaticSessionName } from "../features/session-launch/adapters/sessionNaming";
 import { invalidatePiSessionMutation } from "../services/piRpcMutations";
 
 const TASK_PATH = "/ws/epics/E0001-test-epic/T0001-test-task";

@@ -12,11 +12,11 @@ import {
   GUIDED_CREATE_TASK_CHAIN_CONTRACT,
   GUIDED_CREATE_TASK_CHAIN_TITLE,
   renderGuidedCreateTaskPrompt,
-} from "../promptTemplates/guidedCreateTaskPrompt";
+} from "../features/session-launch/prompts/guidedCreateTaskPrompt";
 import {
   buildGuidedCreateTaskPrompt,
   buildWorkspaceGuidedCreateTaskPrompt,
-} from "../promptTemplates/guidedCreateTaskPromptBuilder";
+} from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import type { WorkspaceSummary } from "../types";
 

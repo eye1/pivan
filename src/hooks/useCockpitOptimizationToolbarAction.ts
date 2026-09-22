@@ -17,7 +17,7 @@ import {
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import type { RootState } from "../store/store";
-import type { PiSessionShellContextValue } from "./usePiSessionShell";
+import type { PiSessionShellContextValue } from "../features/session-launch/hooks/usePiSessionShell";
 
 const COCKPIT_OPTIMIZATION_ACTION_LABEL = "Analyze Cockpit optimization opportunities";
 

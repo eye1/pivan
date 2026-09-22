@@ -265,7 +265,11 @@ export default tseslint.config(
   // through the controlled-view useEffect in the component, never from
   // store code. This structurally enforces the A15 one-way gate.
   {
-    files: ["src/store/**/*.ts", "src/features/*/state/**/*.ts"],
+    files: [
+      "src/store/**/*.ts",
+      "src/features/*/state/**/*.ts",
+      "src/features/session-launch/adapters/sessionNaming.ts",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -342,6 +346,7 @@ export default tseslint.config(
     files: [
       "src/{lib,harness,parsers}/**/*.{ts,tsx}",
       "src/features/*/{domain,application}/**/*.{ts,tsx}",
+      "src/features/session-launch/adapters/default{Model,Thinking}.ts",
       ...pureSharedFiles,
     ],
     rules: {
