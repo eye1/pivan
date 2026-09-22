@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { approveTaskChain, taskChainSnapshot, type ChainNode } from "../../services/taskStart";
-import { configureTaskSuccessor } from "../../services/taskSuccessor";
+import { revokeTaskSuccessor } from "../../services/taskSuccessor";
 import { formatError } from "../../lib/format";
 import type { TaskSummary } from "../../types";
 import type {
@@ -78,7 +78,7 @@ export function StartTaskConfirmationDialog({
             );
           await approveTaskChain(chain);
         } else {
-          await configureTaskSuccessor(task.path, null);
+          await revokeTaskSuccessor(task.path);
         }
       }
       onStart({ qaManualSmoke, reviewPr, deployRelease }, overridesRef.current?.buildOverrides(), {

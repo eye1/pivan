@@ -72,6 +72,19 @@ describe("validation command documentation", () => {
     expect(workflow).toContain("cargo llvm-cov");
   });
 
+  it("documents focused isolation and bounded recovery without weakening final evidence", () => {
+    const workflow = readFileSync("docs/agent-task-workflow.md", "utf8");
+    expect(workflow).toContain("scripts/local-full-ci.sh --focused -- npx vitest run");
+    expect(workflow).toContain("scripts/local-full-ci.sh --focused -- python3 -m pytest");
+    expect(workflow).toMatch(/one same-content retry.*without an extra approval stop/);
+    expect(workflow).toMatch(/Stop on repeated, ambiguous or safety-sensitive failures/);
+    expect(workflow).toMatch(
+      /complete required final profile passes on the final synchronized head/,
+    );
+    expect(workflow).toMatch(/stack dump alone never classifies the failure/);
+    expect(workflow).not.toContain("rerun final validation only if branch content changes");
+  });
+
   it("canonical format:js script is cacheless (no --cache flag)", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8"));
     expect(pkg.scripts["format:js"]).toBeDefined();

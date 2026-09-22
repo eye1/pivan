@@ -93,25 +93,12 @@ pub(crate) async fn task_chain_snapshot(
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-pub(crate) async fn task_chain_configure(
-    predecessor: String,
-    successor: Option<String>,
-) -> Result<Value, String> {
+pub(crate) async fn task_chain_revoke(predecessor: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let workspace = crate::workspace_ops::current_workspace_root()?;
-        match successor {
-            Some(successor)
-                if std::path::Path::new(&predecessor)
-                    .join("kanban.json")
-                    .exists() =>
-            {
-                crate::task_start::require_runtime()?;
-                crate::task_successor::configure_declared(&workspace, &predecessor, &successor)
-            }
-            successor => {
-                crate::task_successor::configure(&workspace, &predecessor, successor.as_deref())
-            }
-        }
+        crate::task_successor::revoke(
+            &crate::workspace_ops::current_workspace_root()?,
+            &predecessor,
+        )
     })
     .await
     .map_err(|e| e.to_string())?

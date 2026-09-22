@@ -153,63 +153,6 @@ pub(crate) fn approve_chain(workspace: &Path, snapshot: &[ChainNode]) -> Result<
     })
 }
 
-/// Explicit single-link dialog consent; descendants are not newly authorized by this control.
-pub(crate) fn configure_declared(
-    workspace: &Path,
-    predecessor: &str,
-    successor: &str,
-) -> Result<Value, String> {
-    let path = task(workspace, predecessor)?;
-    let target = task(workspace, successor)?;
-    transaction(workspace, |root, ledger| {
-        approvable(&path)?;
-        let descendants = chain_snapshot(workspace, successor)?;
-        if descendants.iter().any(|node| node.task_path == predecessor) {
-            return Err("Successor cycle/self-link is forbidden".into());
-        }
-        if ledger.edges.len() >= 128
-            && !ledger
-                .edges
-                .iter()
-                .any(|edge| edge.predecessor == predecessor)
-        {
-            return Err("Successor edge capacity reached".into());
-        }
-        let predecessor_identity = directory_identity(&path)?;
-        let successor_identity = directory_identity(&target)?;
-        let revision = ledger
-            .edges
-            .iter()
-            .find(|edge| {
-                edge.enabled
-                    && edge.declared
-                    && edge.predecessor == predecessor
-                    && edge.successor == successor
-                    && edge.predecessor_identity == predecessor_identity
-                    && edge.successor_identity == successor_identity
-            })
-            .map(|edge| edge.revision.clone())
-            .map_or_else(|| identity(root), Ok)?;
-        let mut metadata: Value = read(&path.join("kanban.json"))?;
-        metadata["successor"] = json!(target
-            .strip_prefix(workspace)
-            .map_err(|_| "Foreign workspace")?
-            .to_string_lossy());
-        write(&path.join("kanban.json"), &metadata)?;
-        ledger.edges.retain(|edge| edge.predecessor != predecessor);
-        ledger.edges.push(Edge {
-            predecessor: predecessor.into(),
-            successor: successor.into(),
-            revision,
-            predecessor_identity,
-            successor_identity,
-            enabled: true,
-            declared: true,
-        });
-        Ok(json!({"status":"authorized"}))
-    })
-}
-
 /// Invoked only for a live native session after canonical finalizer acknowledgment and settlement.
 /// Older run records remain immutable. No directory scan/terminal catch-up is performed.
 pub(crate) fn complete_session(

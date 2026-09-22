@@ -52,13 +52,23 @@ def main():
     def state(index):
         path = tasks[index-1] / "kanban.json"
         return json.loads(path.read_text()) if path.exists() else {}
-    def authorize(previous, following):
-        selector = f'.kanban-card-main[title*="T{previous:04d}"]'
-        bridge("wait-for-selector", selector, "15000")
-        bridge("click-selector", selector)
-        bridge("set-input-value", 'input[aria-label="Successor task"]', str(tasks[following-1]))
-        bridge("click-selector", '.kanban-detail-section:has(input[aria-label="Successor task"]) button')
-        bridge("wait-for-text", "Authorized link", "5000")
+    def seed_legacy_history():
+        # Historical v1 consent is still supported, but no UI creates it anymore.
+        # Seed only this disposable fixture, before any task is started.
+        path = workspace / ".pivan/task-successors/ledger.json"
+        assert not path.exists(), "Refuse to overwrite retained successor evidence"
+        def identity(task):
+            stat = task.stat()
+            return f"{stat.st_dev}:{stat.st_ino}"
+        edges = []
+        for previous, following in [(1,2),(2,3),(4,5),(6,7),(8,9),(10,11),(12,13)]:
+            predecessor, successor = tasks[previous-1], tasks[following-1]
+            edges.append({"predecessor":str(predecessor), "successor":str(successor),
+                          "revision":f"fixture-legacy-{previous}", "enabled":True,
+                          "predecessorIdentity":identity(predecessor),
+                          "successorIdentity":identity(successor)})
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"edges":edges, "runs":[]}))
     def start(index, task_only=False):
         bridge("click-selector", f'.kanban-card:has(.kanban-card-main[title*="T{index:04d}"]) .kanban-card-actions button:last-child', idempotent=True)
         if task_only:
@@ -74,7 +84,7 @@ def main():
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
     if not args.chains:
-        for previous, following in [(1,2),(2,3),(4,5),(6,7),(8,9),(10,11),(12,13)]: authorize(previous, following)
+        seed_legacy_history()
     bridge("click-selector", '.kanban-card-main[title*="T0002"]')
     bridge("capture-self", str(root / "screenshots/authorized.png"))
     before = bridge("get-state")["result"]
