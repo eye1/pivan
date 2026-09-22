@@ -5,3 +5,5 @@ pub mod git_sync;
 pub mod source_browser;
 pub mod watching;
 pub mod workspace;
+
+pub mod readiness;

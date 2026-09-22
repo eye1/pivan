@@ -445,6 +445,83 @@ T0982 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/git_sync/manual.rs`.
 - `../crates/pivan-application/src/git_sync/manual/tests.rs`.
 
+## Runtime readiness and operational adapters (T0983)
+
+Static wiring remains `lib.rs` → `prerequisite_ops::{NativePrerequisites,
+NativePiReadiness}` → application `readiness` → focused native probes. Shared
+report/diagnostic serde values and pure compatibility/report evaluation live in
+domain `readiness`; there is no second transport DTO. Native `PiCommandSpec`
+remains opaque to the use case; only source/path report identity enters policy.
+
+- `PiReadinessProbes` supplies diagnostic observations, global selected-model
+  settings, runtime resolution, version, catalog and non-refreshing auth checks.
+  Application preserves the lazy order: diagnostics/settings, resolve, version,
+  RPC, then auth only for an unambiguous selected model. Missing runtime, failed
+  version and failed RPC return before later probes. Catalog entries never prove
+  credentials; zero models, missing default and auth refusal retain their distinct
+  reports. No provider refresh, credential read or installer capability is exposed.
+- `PrerequisiteProbes` composes the existing bounded native checks in the same
+  order (SSH/auth before Git), while report order remains Git/access/SSH/keychain/
+  gh/runtime/system Pi/Python/Node/npm/template/validation. Either SSH or gh auth
+  can satisfy transport readiness. Probe-specific path/OS diagnostics and scaffold
+  drift presentation stay outer; pure Git/SSH/keychain/Python/Node/npm evaluation,
+  final readiness and setup-log aggregation have one domain owner.
+- `exec_env`, `managed_git_tools`, `managed_python`, `pi_runtime`,
+  `runtime_cli_tools`, `harness_runtime` and `diagnostic_probe` remain concrete
+  outer adapters. They own executable discovery, exact managed selection, process
+  environments, package paths, filesystem identities/cache and authorized temporary
+  wrapper materialization. Git/gh minimum/fallback policy remains embedded Python
+  owned, not copied into Rust. An invalid explicit managed Python selection fails
+  with repair guidance rather than silently using PATH Python; Git/gh still permit
+  only the existing validated compatible fallback. No limits/minimums change.
+- `app_operations::Operation` remains the typed, allowlisted native transport for
+  v1 requests. JSON decoding/correlation, operation/effect validation, output bounds,
+  deadlines, process groups and retention parent-stream ownership stay outer.
+  Domain `readiness::validation::ValidationEvaluation` interprets only the observed
+  exit code and diagnostic strings: completed transport with nonzero validation
+  is failure, retaining the exact 4000-character error tail. Cancellation/timeout
+  still report uncertain effects; callers must reconcile, not blindly retry.
+  Other capability ports already consume this adapter (for example Git summary
+  regeneration); no universal subprocess interface or legacy CLI fallback is added.
+
+### Evidence, local reasoning and coexistence
+
+All 25 original native readiness tests retain their expectations. Two connected
+fixtures in `prerequisite_ops/readiness_tests.rs` exercise actual selected fake Pi,
+version/RPC/auth/report wiring and actual v1 validation transport. They protect
+settings/auth/workspace bytes while changing only fixture executable availability
+or response. Existing managed-tool, environment and runtime fixtures remain; app
+transport tests additionally protect oversized output and nonzero evaluation versus
+successful transport, alongside retained timeout/cancellation/parent-stream tests.
+Core-only tests exercise missing/version/RPC/auth failures, lazy target selection,
+probe/report order, serialization fields/nulls, compatibility and bounded failure
+text. These supplement real native wiring rather than replacing it with mocks.
+
+Question: “Why does an invalid managed tool not silently fall back?” Before, one
+had to follow readiness/About into the command-domain Python predicate, executable
+selection and managed launcher. Now Python compatibility is readable/testable in
+`readiness::evaluate_managed_python` and the same predicate is consumed directly by
+About and readiness. Native exact selection and `managed_python::owned_command`
+still explain execution refusal; Git/gh fallback still requires the Python-owned
+selector and existing adapter tests. This is intentionally not a new Rust policy
+copy. Application probes make aggregation and early exits locally testable, but
+OS errors, runtime selection and generated wrappers still require adapter reading;
+no artificial timing improvement is claimed.
+
+Removed native compatibility/readiness/aggregation copies and the unused native
+Python version constant after caller checks. Report/diagnostic re-exports preserve
+existing composition imports without duplicate types; T0990 reconciles those
+imports. Existing discovery and helper adapters are permanent outer owners, not
+unfinished temporary layers. Auth/RPC JSON decoding remains native. The remaining
+explicit setup-git confirmation/mutation stays in its native command and is not
+reachable through either read-only probe contract.
+
+T0983 added inventory (paths relative to src-tauri/src):
+
+- `prerequisite_ops/readiness_tests.rs`.
+- `../crates/pivan-domain/src/readiness.rs`, `../crates/pivan-domain/src/readiness/validation.rs`.
+- `../crates/pivan-application/src/readiness.rs`, `../crates/pivan-application/src/readiness/tests.rs`.
+
 ## Enforcement and validation
 
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
@@ -492,13 +569,13 @@ after checking native registration, cfg/feature paths and external callers.
 | T0980, migrated           | `source_browser_ops.rs`, `file_watcher.rs`: native source effects/watch lifetime; core capability contracts above. External tests: `source_browser_ops/tests.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | T0981, migrated           | `git_image.rs`; inspection/diff adapters in `git_ops.rs` and `git_ops/inspection.rs`; core contracts above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | T0982, migrated           | `git_ops.rs`, `git_ops/sync.rs`: native admission and concrete effects; application sync/manual capability and tests listed above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| T0983                     | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`: readiness/helper/runtime adapters. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                                                                                            |
+| T0983, migrated           | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`, `app_operations.rs`, `diagnostic_probe.rs`: readiness/helper/runtime adapters; core contract above. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                           |
 | T0984                     | History/settings/attachment portions of `pi_rpc_ops.rs`; `pi_rpc_diff.rs`. Prompt reads migrated in T0979.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | T0985                     | Live lifecycle portions of `pi_rpc_ops.rs`; `session_id_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | T0986                     | `pi_auth_ops.rs`: provider authentication.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | T0987                     | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`.                                                                                                                                                                                                                                                                      |
 | T0988                     | `ci_monitor_ops.rs`, `remote_ci_ops.rs`, `local_ci_history.rs`, `task_retention_ops.rs`: CI/maintenance scheduling. Retention admission coordinates with T0987.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| T0989                     | `app_operations.rs`, `dev_process_ops.rs`, `diagnostic_probe.rs`, `memory_footprint.rs`, `memory_ops.rs`, `memory_reclaim_ops.rs`, `screenshot_ops.rs`, `single_instance.rs`, `state_log.rs`, `webview_origin.rs`: native diagnostics/platform services. Platform effects remain outer.                                                                                                                                                                                                                                                                                                                  |
+| T0989                     | `dev_process_ops.rs`, `memory_footprint.rs`, `memory_ops.rs`, `memory_reclaim_ops.rs`, `screenshot_ops.rs`, `single_instance.rs`, `state_log.rs`, `webview_origin.rs`: native diagnostics/platform services. Platform effects remain outer.                                                                                                                                                                                                                                                                                                                                                              |
 | T0990 / outer composition | `lib.rs`, `main.rs`, `dev_bridge.rs`, `../build.rs`: Tauri transport/registration, development control, build-time native FFI/configuration. Reconcile all remaining boundary exceptions, not a mandate to move platform code inward.                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### Temporary coexistence adapters / removal conditions

@@ -6,3 +6,5 @@ pub mod source_browser;
 pub mod task;
 pub mod watching;
 pub mod workspace;
+
+pub mod readiness;
