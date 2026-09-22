@@ -12,6 +12,8 @@ import {
 } from "../lib/guidedTaskCreation";
 import {
   GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP,
+  GUIDED_CREATE_TASK_CHAIN_CONTRACT,
+  GUIDED_CREATE_TASK_CHAIN_TITLE,
   GUIDED_CREATE_TASK_DEVIATION_CONTRACT,
   GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS,
   GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL,
@@ -140,10 +142,14 @@ function buildGuidedCreateTaskPromptValues({
       "Execution-first task formation — analysis happens before the ticket unless an exception applies",
       GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS,
     ),
-    readyToCreateContractBlock: renderContractBlock(
-      "Ready-to-create contract — for an existing target epic, do not create the task until every item is gathered, resolved, or explicitly marked unavailable with no material assumption being encoded",
-      GUIDED_CREATE_TASK_REQUIRED_CONTRACT,
-    ),
+    // Keep the established placeholder so maintained/custom templates need no syntax migration.
+    readyToCreateContractBlock: [
+      renderContractBlock(
+        "Ready-to-create contract — for an existing target epic, do not create the task until every item is gathered, resolved, or explicitly marked unavailable with no material assumption being encoded",
+        GUIDED_CREATE_TASK_REQUIRED_CONTRACT,
+      ),
+      renderContractBlock(GUIDED_CREATE_TASK_CHAIN_TITLE, GUIDED_CREATE_TASK_CHAIN_CONTRACT),
+    ].join("\n\n"),
     artifactOwnershipBlock: renderContractBlock(
       "Task artifact ownership — avoid duplicating the task contract across files",
       GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP,
@@ -208,7 +214,7 @@ function autostartHandoffPrompt(intake: GuidedCreateTaskIntake): string {
   return `\n\nAutostart implementation — captured operator opt-in for this creation session:
 - For EACH eligible ticket published by this session, finish all creator-owned writes, applicable tech spec, explicit finalized creation state, checklist verification, plan/checklist lint, navigation checks, progress sync and final creation sweep BEFORE handoff.
 - Then call: pivan-harness task-start "<absolute-created-task-path>". This separate verified helper/native handoff is not stub publication. Never republish a ticket to request launch.
-- To prepare a linear chain, set each optional kanban.json successor to its full workspace-relative epics/E000N-slug/TNNNN-slug path; omit successor at chain end. Declarations alone grant no authority. This opted-in initial start approves the unchanged declared snapshot once; successors wait for authoritative finalization and settlement, with no manual registration steps.
+- For a requested executable chain, finish declaration and verification of ALL members under the common chain contract before handing off only the initial task; do not independently start downstream members. This opted-in initial start approves the unchanged declared snapshot once; successors wait for authoritative finalization and settlement, with no manual registration steps.
 - The app uses normal Kanban Start in a separate background session with saved HITL gates and app-default model/thinking. Do not implement in this clarification session or weaken task/epic gates.
 - Once requested, stop writing that ticket, including later sweeps: an implementation worker may already own it. Complete any other tickets independently, then summarize without rewriting handed-off task state.
 - Report the helper's actual per-ticket disposition. Submitted/claimed/unknown is NOT started; never blindly retry an uncertain launch. Preserve created tickets on skipped/rejected/failed/unavailable outcomes and point to normal Kanban Start or Resume after inspecting recorded scheduler/session evidence.
