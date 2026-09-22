@@ -3,6 +3,9 @@
 //! these decisions never authorize a later mutation of a changed repository.
 use pivan_domain::git_sync::{DivergenceDecision, PullStage, RepositoryFacts};
 
+pub mod execution;
+pub mod manual;
+
 pub fn evaluate_pull(facts: &RepositoryFacts) -> PullStage {
     if facts.behind == 0 {
         PullStage::UpToDate

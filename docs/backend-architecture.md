@@ -50,7 +50,8 @@ rename parsing, orphan-lock filesystem checks and status-only Git diff inspectio
 remain outer responsibilities. New decisions are not serialized or durable
 mutation permits. There is no cached authorization, shortened lease, moved
 subprocess call, new recovery attempt, changed error/no-op text or protocol.
-Retries, fresh Git operations and generated-summary recovery stay in the adapter.
+T0982 moves retry/recovery sequencing into the application capability below;
+concrete Git operations and summary-helper execution remain native.
 
 ### Behavioral evidence and local reasoning
 
@@ -83,7 +84,7 @@ the decision and allowlist can be read and tested in the two `git_sync` capabili
 modules with no Tauri/process setup. Command wiring remains in the same outer
 entrypoint. Two-tip observation semantics and exact warning/recovery effects
 still require reading the adapter; that indirection is real, not a claimed speed
-metric or completed execution migration. T0982 owns that next boundary.
+metric. T0982 completes the execution boundary described below.
 
 ## Task metadata and workspace scanning (T0978)
 
@@ -351,8 +352,8 @@ parallel callback is an explicit indirection cost, not a claim of faster executi
 
 Removed native status assembly/filtering, text policy, parser, URL-normalizer and
 sort-key copies after command/caller checks. `collect_git_changes` remains only
-for commit preflight and uses the single domain parser; T0982 reconciles it when
-mutation execution migrates. Shared `current_branch`, `run_git`, root admission
+for the manual commit adapter's change count and uses the single domain parser;
+it remains a real observation helper, not a duplicate use case. Shared `current_branch`, `run_git`, root admission
 and discovery helpers stay native; their real sync/inspection callers prevent
 blind deletion. The workspace scanner's current-user Git config reader is
 outer-only (no inner policy worth extracting), not an unfinished inspection API.
@@ -363,6 +364,86 @@ T0981 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-domain/src/git_inspection.rs`.
 - `../crates/pivan-application/src/git_inspection.rs`.
 - `../crates/pivan-application/src/git_inspection/tests.rs`.
+
+## Git synchronization execution (T0982)
+
+Static wiring: unchanged `lib.rs` commands → `git_ops` native admission →
+application `git_sync::{execution, manual}` → `git_ops/sync.rs::NativeSync`.
+Native sync retains `GIT_SYNC_LOCK`, selected-root lookup and the resource lease
+around the **entire** synchronous use case. Manual commits retain their existing
+resource lease and root validation without acquiring a new sync mutex. No Tauri,
+process, filesystem, runtime environment or lease implementation leaks inward.
+
+- `WorkspacePaths` resolves the Git root, maps pending paths and filters orphan
+  task locks against actual root checklists. `GitMutation` provides fresh Git
+  observations and fixed mutations, not arbitrary Git argv. `SummaryWorkspace`
+  provides actual checklist discovery, status-only conflict evidence, marker
+  validation and the versioned `summaries.regenerate` app operation. `SyncEffects`
+  is only a static bound for these related roles, not a service locator or an
+  authorization token. A root/fact returned earlier does not waive a later check.
+- Application owns pull/no-op/refusal precedence, operational path selection,
+  main alignment, three push attempts, best-effort fetch/abort, twenty rebase
+  continuation iterations, generated-only classification, regeneration and
+  stage ordering. It consumes the pilot's distinct pending/local-ahead policy.
+  Native Git argument construction, two-tip diff interpretation, status-only
+  file evidence and process/error conversion retain their original behavior.
+- Mixed authored/generated conflicts refuse **before** checkout, regeneration
+  or staging. Generated recovery still restores upstream inputs before resolving
+  checklist targets; a missing checklist can therefore leave that partial
+  restore. After regeneration, only existing generated targets pass the marker
+  guard before staging. Unsafe/failing rebase repair aborts best-effort; failure
+  to abort does not replace the original error. No new rollback is implied.
+- Main operational alignment re-reads requested status after fetch/alignment.
+  Manual selected commits use path-limited commit argv and preserve unrelated
+  staged entries. Native operational commits retain their historical whole-index
+  commit behavior after staging eligible paths; this refactor does not promise
+  selected-only commit semantics for that path. Dirty authored files are not
+  newly staged. Manual all commits intentionally stage all admitted repo changes.
+- Existing String results, warnings, no-ops and failure formatting stay exact.
+  A successful warning/refusal is still not a successful mutation. Partial
+  fetch/index/restore/commit effects remain observable if a later step fails.
+  No retry count, scheduler, permission, cleanup, timeout or wire shape changes.
+
+### Evidence, local reasoning and remaining indirection
+
+All 76 baseline real-Git fixtures retain their expectations. Additional native
+stories prove a real pre-commit failure releases mutex/admission while retaining
+only the already-staged operational edit, then retries successfully to a local
+bare remote; manual-all response/no-op parity; and selected commit exact paths,
+remote ref equality and unchanged unrelated staged entries. Existing real hooks
+prove post-fetch branch rechecks; generated/mixed conflicts, orphan locks,
+marker failures and unsafe-ahead refusals remain connected adapter evidence.
+
+Core ordered-effect tests inject fetch, push, pull, abort, generation, marker and
+continuation failures. They prove bounded retries, refusal before destructive
+recovery, re-observation before stage and permitted partial effects without Tauri
+or Git. These are safety ordering tests, not replacements for native fixtures.
+
+Question: “Why cannot mixed authored/generated conflicts auto-resolve?” Before,
+one followed the native entrypoint through retry, conflict classification,
+regeneration and marker/staging functions amid process/filesystem details. Now
+`execution::resolve_generated_summary_conflict_set` and its caller show the
+classification/refusal/abort sequence with core-only failure tests. Domain
+eligibility remains the single policy source. Exact OS/Git errors, status-only
+conflict parsing, lease admission and helper behavior still require the native
+adapter and connected tests. The three port roles add explicit indirection; no
+speed metric or atomicity improvement is claimed.
+
+Removed production copies of retry/recovery/selection/alignment and the
+`is_harness_path` forwarding function after native registration and caller checks.
+The seven `sync_test_bindings` functions and test-only allowlist import preserve
+existing real fixtures, not a production forwarding stack. Existing command
+composition wrappers retain leases; T0990 reconciles final composition. Shared
+Git/root/status/diff helpers have real inspection or mutation callers and remain
+native. No temporary production adapter requires a future migration.
+
+T0982 added inventory (paths relative to src-tauri/src):
+
+- `git_ops/sync.rs`.
+- `../crates/pivan-application/src/git_sync/execution.rs`.
+- `../crates/pivan-application/src/git_sync/execution/tests.rs`.
+- `../crates/pivan-application/src/git_sync/manual.rs`.
+- `../crates/pivan-application/src/git_sync/manual/tests.rs`.
 
 ## Enforcement and validation
 
@@ -410,7 +491,7 @@ after checking native registration, cfg/feature paths and external callers.
 | T0979, migrated           | `workspace_ops.rs`, `workspace_selection_diagnostics.rs`, `prompt_template_ops.rs`: native workspace lifecycle/files/selection/prompt adapters; core ownership above.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | T0980, migrated           | `source_browser_ops.rs`, `file_watcher.rs`: native source effects/watch lifetime; core capability contracts above. External tests: `source_browser_ops/tests.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | T0981, migrated           | `git_image.rs`; inspection/diff adapters in `git_ops.rs` and `git_ops/inspection.rs`; core contracts above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| T0982                     | `git_ops.rs`: Git-sync execution, observation, generated-summary recovery and formatting.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| T0982, migrated           | `git_ops.rs`, `git_ops/sync.rs`: native admission and concrete effects; application sync/manual capability and tests listed above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | T0983                     | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`: readiness/helper/runtime adapters. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                                                                                            |
 | T0984                     | History/settings/attachment portions of `pi_rpc_ops.rs`; `pi_rpc_diff.rs`. Prompt reads migrated in T0979.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | T0985                     | Live lifecycle portions of `pi_rpc_ops.rs`; `session_id_ops.rs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -422,13 +503,10 @@ after checking native registration, cfg/feature paths and external callers.
 
 ### Temporary coexistence adapters / removal conditions
 
-- `git_ops::is_operational_local_ahead_path` remains a necessary effect adapter:
-  domain lexical classification → observed Git status-only diff. T0982 removes
-  or relocates it when execution/observation ports migrate; it is not a duplicate
-  pure allowlist.
-- `git_ops::is_harness_path` is a pre-existing naming wrapper used by pending and
-  cleanup selection. T0982 reconciles it with the execution capability after
-  checking those callers; no new forwarding stack was introduced.
+- T0982 reconciled Git-sync coexistence: local-ahead classification now consumes
+  domain policy in application execution and requests native status-only evidence;
+  `is_harness_path` is removed from production. Test-only compatibility bindings
+  are retained for unchanged connected fixtures, not pending production migration.
 - `task_identity.rs` re-exports consumed identity symbols for existing lifecycle
   callers; T0987 reconciles those paths when lifecycle authority migrates. These
   are imports, not duplicate parsing functions. Runtime protocol and canonical
