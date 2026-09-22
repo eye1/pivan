@@ -98,6 +98,21 @@ Use the chosen `UDEPS_TOOLCHAIN` instead of the default in those commands when o
 
 Nightly macOS validation is separate from push CI. The scheduled workflow runs at 02:00 UTC with a Linux change-gate job that skips macOS allocation when `main` already matches the latest successful scheduled validation, retries commits until a scheduled run succeeds, and manual dispatch always runs. The conditional macOS job performs full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
 
+### Isolated focused checks and failure recovery
+
+Use the canonical runner's focused mode for Vitest/pytest diagnosis, with an explicit argv delimiter:
+
+```bash
+/bin/bash scripts/local-full-ci.sh --focused -- npx vitest run src/__tests__/validationCommandDocs.test.ts
+/bin/bash scripts/local-full-ci.sh --focused -- python3 -m pytest tools/pivan-harness/tests/ci/test_harness_workflow.py -q
+```
+
+This reuses the routing scrub, managed Python adapter and invocation cleanup above, runs from the source checkout, preserves argument boundaries and child status, and performs no classification, dependency installation or builds. Do not copy unset lists or parse shell functions. Focused success is not final-profile evidence. An already-executed Bash startup hook cannot be undone; onward nested-shell reinjection is removed.
+
+Portable final pytest uses child-only `-o faulthandler_timeout=120`. Set `PIVAN_LOCAL_CI_STACK_SECONDS` to a finite positive number for shorter diagnostic experiments; this explicit CLI option wins over pytest configuration and `PYTEST_ADDOPTS` diagnostic settings without modifying or evaluating caller options. A stack dump reports a slow test, not failure, cancellation or retry permission. It does not extend assertion timeouts or change pytest's exit status. Full stack logs belong in task scratch, not unbounded chat output.
+
+After failed/interrupted validation, retain the command, tested head and original log, then gather bounded diagnostics using the isolated focused path. If evidence supports a transient timing/infrastructure condition and no explicit gate prohibits recovery, one same-content retry is allowed without an extra approval stop. Record classification, retry count and result. Repair deterministic assertion/build/config failures rather than retrying them to green. Stop on repeated, ambiguous or safety-sensitive failures; explicit task/operator and failed-guardrail gates still apply. Failure/interruption stays failed/incomplete until the complete required final profile passes on the final synchronized head. Focused success is never a substitute, and the presence of a stack dump alone never classifies the failure.
+
 Useful targeted local commands from the repo root:
 
 ```bash
@@ -122,7 +137,7 @@ The normal successful source-task path targets one complete feature-branch CI ru
 
 1. Complete implementation and any local source commits needed to get a clean branch for synchronization.
 2. Fetch and merge current `origin/main` before publication.
-3. Run required post-sync validation, including the final `npm run ci:local-full` change-aware profile on the synchronized branch. Do not run an avoidable pre-sync final profile; rerun final validation only if branch content changes afterward.
+3. Run required post-sync validation, including the final `npm run ci:local-full` change-aware profile on the synchronized branch. Avoid pre-sync final runs and repeating successful validation on unchanged content. Failed/interrupted runs use the bounded [diagnosis and recovery policy](#isolated-focused-checks-and-failure-recovery); content changes require fresh final-head evidence.
 4. Run final applicable smoke against the synchronized branch.
 5. For visual smoke, run `scripts/pr_smoke_assets.sh` before the first branch push and review the generated durable links. PR screenshot assets are retention-limited review evidence; remove tracked `.github/pr-assets` files older than 30 days with `python3 scripts/pr_smoke_assets_retention.py --days 30` (dry-run) and `--execute` only when the task explicitly includes cleanup.
 6. Commit all reviewed source, docs, release-note, and smoke-asset deliverables locally.
