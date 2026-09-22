@@ -1,0 +1,69 @@
+//! Read-only workspace summary values; serde is the existing native wire contract.
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSummary {
+    pub root: String,
+    pub repositories_root: String,
+    pub epics: Vec<EpicSummary>,
+    pub repos: Vec<RepoSummary>,
+    pub current_user: WorkspaceCurrentUser,
+    pub historical_task_paths: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceCurrentUser {
+    pub name: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpicSummary {
+    pub id: String,
+    pub slug: String,
+    pub path: String,
+    pub status_text: Option<String>,
+    pub tasks: Vec<TaskSummary>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockInfo {
+    pub owner: String,
+    pub started: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskSummary {
+    pub id: String,
+    pub slug: String,
+    pub path: String,
+    pub has_checklist: bool,
+    pub has_tech_spec: bool,
+    pub status_text: Option<String>,
+    pub progress_text: Option<String>,
+    pub progress_percent: Option<u8>,
+    pub task_creation_state: String,
+    pub created_by: Option<String>,
+    pub created_date: Option<String>,
+    pub completed_at: Option<String>,
+    pub goal_text: Option<String>,
+    pub whats_left_text: Option<String>,
+    pub notes_text: Option<String>,
+    pub plan_goal_text: Option<String>,
+    pub plan_summary_text: Option<String>,
+    pub lock: Option<LockInfo>,
+    pub kanban: Option<crate::task::metadata::KanbanMetadata>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoSummary {
+    pub name: String,
+    pub path: String,
+    pub is_git_repo: bool,
+}

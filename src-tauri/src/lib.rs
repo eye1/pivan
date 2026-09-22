@@ -29,6 +29,7 @@ mod source_browser_ops;
 mod state_log;
 mod task_created;
 mod task_identity;
+#[cfg(test)]
 mod task_metadata;
 mod task_resource_fence;
 mod task_retention_ops;
@@ -38,11 +39,12 @@ mod task_successor;
 mod tool_boundary_guard;
 mod webview_origin;
 mod workspace_ops;
+mod workspace_scan;
 mod workspace_selection_diagnostics;
 
 use local_ci_history::{init_local_ci_history, LocalCiHistory, LocalCiHistoryErrorRequest};
 use pi_rpc_ops::RpcGlobalState;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use session_id_ops::SessionIdState;
 use state_log::{append_state_log_line, init_state_log};
 use std::sync::Arc;
@@ -203,72 +205,7 @@ struct FileSearchResult {
     relative_path: String,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WorkspaceSummary {
-    root: String,
-    repositories_root: String,
-    epics: Vec<EpicSummary>,
-    repos: Vec<RepoSummary>,
-    current_user: WorkspaceCurrentUser,
-    historical_task_paths: std::collections::BTreeMap<String, String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WorkspaceCurrentUser {
-    name: Option<String>,
-    error: Option<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct EpicSummary {
-    id: String,
-    slug: String,
-    path: String,
-    status_text: Option<String>,
-    tasks: Vec<TaskSummary>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct LockInfo {
-    owner: String,
-    started: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TaskSummary {
-    id: String,
-    slug: String,
-    path: String,
-    has_checklist: bool,
-    has_tech_spec: bool,
-    status_text: Option<String>,
-    progress_text: Option<String>,
-    progress_percent: Option<u8>,
-    task_creation_state: String,
-    created_by: Option<String>,
-    created_date: Option<String>,
-    completed_at: Option<String>,
-    goal_text: Option<String>,
-    whats_left_text: Option<String>,
-    notes_text: Option<String>,
-    plan_goal_text: Option<String>,
-    plan_summary_text: Option<String>,
-    lock: Option<LockInfo>,
-    kanban: Option<task_metadata::KanbanMetadata>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RepoSummary {
-    name: String,
-    path: String,
-    is_git_repo: bool,
-}
+use pivan_domain::workspace::{WorkspaceCurrentUser, WorkspaceSummary};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

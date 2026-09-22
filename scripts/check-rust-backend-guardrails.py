@@ -19,6 +19,31 @@ TAURI_SRC = ROOT / "src-tauri" / "src"
 BUILD_RS = ROOT / "src-tauri" / "build.rs"
 CORE = ROOT / "src-tauri" / "crates"
 CORE_NAMES = ("pivan-domain", "pivan-application")
+# Reviewed pure parsing/serialization closure, including their compile-time derives.
+# Only registry packages qualify; a same-named local adapter is not trusted.
+PURE_PACKAGES = {"serde", "serde_core", "serde_derive", "serde_json", "chrono",
+                 "num-traits", "autocfg", "itoa", "memchr", "zmij", "ryu",
+                 "proc-macro2", "quote", "syn", "unicode-ident"}
+
+
+def selected_core_packages(manifest: Path) -> dict[str, set[tuple[str, str]]]:
+    """Resolve the actual per-core build closure, not outer feature unification.
+
+    cargo metadata includes chrono's outer clock features even though the core
+    explicitly disables them. cargo tree -p uses the selected package's features;
+    all target, dev and build edges remain included.
+    """
+    selected = {}
+    for name in CORE_NAMES:
+        output = subprocess.check_output(
+            ["cargo", "tree", "--manifest-path", str(manifest), "--locked",
+             "-p", name, "--target", "all", "--edges", "normal,build,dev",
+             "--prefix", "none", "--format", "{p}"], text=True,
+            stderr=subprocess.PIPE,
+        )
+        selected[name] = {(parts[0], parts[1].removeprefix("v"))
+                          for line in output.splitlines() if len(parts := line.split()) >= 2}
+    return selected
 
 PRODUCTION_FORBIDDEN = re.compile(
     r"(?P<pattern>\.(?:unwrap|expect)\s*\(|\b(?:panic|dbg|todo|unimplemented)!\s*\()"
@@ -110,7 +135,7 @@ def nested_test_modules() -> set[Path]:
     tests: set[Path] = set()
     production: set[Path] = set()
     declaration = re.compile(r'(?:#\[path\s*=\s*"([^"\n]+)"\]\s*)?mod\s+(\w+)\s*;')
-    for parent in TAURI_SRC.rglob("*.rs"):
+    for parent in list(TAURI_SRC.rglob("*.rs")) + list(CORE.rglob("*.rs")):
         text = parent.read_text()
         for match in declaration.finditer(text):
             base = parent.parent if parent.name in ("lib.rs", "main.rs", "mod.rs") else parent.with_suffix("")
@@ -128,8 +153,8 @@ def nested_test_modules() -> set[Path]:
 def check_core_sources(core: Path = CORE) -> list[str]:
     """Fail-closed source ratchet for the small migrated core, including tests.
 
-    This is not a general Rust parser/security sandbox. Dependency-free inner
-    code allows a narrow syntax rule: explicit pure standard modules, no alias
+    This is not a general Rust parser/security sandbox. Migrated inner
+    code follows a narrow syntax rule: explicit pure standard modules, no alias
     of the standard root, FFI, generated source or arbitrary macro expansion.
     """
     violations: list[str] = []
@@ -152,6 +177,7 @@ def check_core_sources(core: Path = CORE) -> list[str]:
             text = trivia.sub(lambda m: "\n" * m[0].count("\n"), path.read_text())
             patterns = [r'\bunsafe\b', r'\bextern\b', r'#\s*\[\s*path\b',
                         r'\bmacro_rules\s*!', r'\b(?:std|core|alloc)\s*(?:as\b|;)',
+                        r'(?:\.|::)\s*(?:now|today|now_utc|now_local)\s*\(',
                         r'(?:\.|::)\s*(?:exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link|absolute)\s*\(']
             for pattern in patterns:
                 if re.search(pattern, text):
@@ -165,7 +191,8 @@ def check_core_sources(core: Path = CORE) -> list[str]:
     return violations
 
 
-def check_core_dependencies(metadata: dict, core: Path = CORE) -> list[str]:
+def check_core_dependencies(metadata: dict, core: Path = CORE,
+                            selected: dict[str, set[tuple[str, str]]] | None = None) -> list[str]:
     """Inspect resolved edges of every kind/target, including renamed/transitive deps."""
     violations: list[str] = []
     packages = {p["id"]: p for p in metadata["packages"]}
@@ -177,6 +204,12 @@ def check_core_dependencies(metadata: dict, core: Path = CORE) -> list[str]:
             violations.append(f"{name}: missing canonical workspace member")
             continue
         package = matches[0]
+        for dependency in package.get("dependencies", []):
+            if dependency["name"] == "chrono" and (
+                dependency.get("uses_default_features", True)
+                or set(dependency.get("features", [])) - {"std", "alloc"}
+            ):
+                violations.append(f"{name}: chrono must disable defaults and clock features")
         ids[name] = package["id"]
         if any("custom-build" in t["kind"] or t.get("proc_macro", False)
                or "proc-macro" in t["kind"] for t in package["targets"]):
@@ -193,8 +226,13 @@ def check_core_dependencies(metadata: dict, core: Path = CORE) -> list[str]:
             visited.add(current)
             for edge in nodes[current]["deps"]:
                 dependency = edge["pkg"]
-                if dependency not in allowed:
-                    violations.append(f"{name}: forbidden resolved dependency {packages[dependency]['name']}")
+                package = packages[dependency]
+                if selected is not None and (package["name"], package["version"]) not in selected[name]:
+                    continue
+                pure = (package["name"] in PURE_PACKAGES
+                        and (package.get("source") or "").startswith("registry+"))
+                if dependency not in allowed and not pure:
+                    violations.append(f"{name}: forbidden resolved dependency {package['name']}")
                 pending.append(dependency)
     return violations
 
@@ -213,7 +251,10 @@ def main() -> int:
              "--format-version", "1", "--locked"],
             check=True, capture_output=True, text=True,
         )
-        violations.extend(check_core_dependencies(json.loads(result.stdout)))
+        violations.extend(check_core_dependencies(
+            json.loads(result.stdout),
+            selected=selected_core_packages(ROOT / "src-tauri/Cargo.toml"),
+        ))
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
         violations.append(f"cannot verify resolved core dependency graph: {error}")
 
