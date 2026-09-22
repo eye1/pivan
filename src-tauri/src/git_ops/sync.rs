@@ -1,9 +1,23 @@
 //! Fixed Git/filesystem/app-operation adapters for synchronization.
 //! Command construction and native partial-effect semantics stay here.
-use super::*;
+use super::{
+    checkout_head, checkout_ours, collect_git_changes, current_branch,
+    ensure_generated_summary_paths_marker_free, epic_status_commit_diff_is_status_only,
+    epic_status_conflict_slug, epic_status_dirty_diff_is_status_only, epics_with_tasks,
+    filter_task_locks_without_root_checklist, first_task_id_for_epic, git_add_paths,
+    has_staged_changes, has_staged_changes_for_paths, is_rebase_in_progress,
+    pending_repo_relative_paths, remote_changed_paths_since_head, resolve_git_root, run_git,
+    run_git_command, run_git_command_dynamic, run_git_output, run_sync_progress,
+    selected_status_paths_for_commit, sync_commit_message, task_ids_for_epic, unmerged_paths,
+    unpushed_commit_count, workspace_status_lines, workspace_sync_state,
+};
 use pivan_application::git_sync::execution::{
     GitMutation, RebaseContinuation, SummaryWorkspace, WorkspacePaths,
 };
+use pivan_application::git_sync::manual;
+use pivan_domain::git_sync::RepositoryFacts as WorkspaceSyncState;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 pub(super) struct NativeSync;
 
