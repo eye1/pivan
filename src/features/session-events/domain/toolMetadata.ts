@@ -1,4 +1,4 @@
-import type { PiRpcToolUsePayload } from "../types/piRpc";
+import type { PiRpcToolUsePayload } from "../../../types/piRpc";
 
 export interface PiRpcToolInfo {
   name: string;

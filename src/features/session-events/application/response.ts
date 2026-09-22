@@ -1,31 +1,13 @@
-import type { AppDispatch } from "../store/store";
-import { sanitizePiDiagnostic } from "../lib/piDiagnostic";
-import {
-  clearActivity,
-  sessionError,
-  sessionDiagnostic,
-  sessionPathUpdated,
-  statusReceived,
-  turnIdle,
-} from "../store/slices/piRpcSlice";
+import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
+import { confirmedPiSessionName } from "../../../lib/piSessionName";
+import { normalizeThinkingLevel } from "../../../shared/piThinkingLevel";
 import type {
   AvailableModel,
   PiResumeSessionSummary,
   PiRpcResponsePayload,
   TreeEntry,
-} from "../types/piRpc";
-import type { PiRpcEventSetters } from "./usePiRpcEvents";
-import { refreshPiRpcCommands, refreshPiRpcSessionSnapshot } from "../services/piRpcRefresh";
-import { confirmedPiSessionName } from "../lib/piSessionName";
-import { normalizeThinkingLevel } from "../lib/piSessionStatus";
-
-interface CommandEntry {
-  name: string;
-  description: string;
-  source: string;
-}
-
-export type SetRpcCommands = (commands: CommandEntry[]) => void;
+} from "../../../types/piRpc";
+import type { SessionEventContext } from "./contracts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -129,7 +111,7 @@ export function isTerminalPiRpcResponseFailure(
 
 function normalizeRpcCommands(
   commands: Array<{ name: string; description?: string; source?: string }> | undefined,
-): CommandEntry[] {
+): Array<{ name: string; description: string; source: string }> {
   return (commands ?? []).map((x) => ({
     name: x.name,
     description: x.description ?? "",
@@ -145,19 +127,67 @@ function formatModelLabel(
   return modelId ? `${model.provider}/${modelId}` : null;
 }
 
+function publishStateResponse(
+  data: unknown,
+  sessionId: string,
+  facts: SessionEventContext["facts"],
+  present: SessionEventContext["present"],
+): void {
+  const state = data as {
+    model?: { provider?: string; id?: string; modelId?: string } | null;
+    tokensUsed?: number;
+    contextWindow?: number;
+    cost?: number;
+    messageCount?: number;
+    sessionName?: string;
+    sessionFile?: unknown;
+    isStreaming?: boolean;
+    isCompacting?: boolean;
+    pendingMessageCount?: number;
+  };
+  // Pi owns this reference, including absence for an ephemeral/new session.
+  // Preserve literal path characters; recording metadata is not an access check.
+  facts.sessionPathUpdated({
+    sessionId,
+    sessionPath:
+      typeof state?.sessionFile === "string" && state.sessionFile.trim() ? state.sessionFile : null,
+  });
+  const modelLabel = formatModelLabel(state?.model);
+  if (modelLabel) {
+    present({ kind: "currentModel", value: modelLabel });
+    present({ kind: "thinkingCapabilitiesRequested", value: modelLabel });
+  }
+  if (typeof state?.cost === "number") present({ kind: "sessionCost", value: state.cost });
+  if (typeof state?.messageCount === "number")
+    present({ kind: "turnCount", value: state.messageCount });
+  const used = state?.tokensUsed ?? 0;
+  const ctx = state?.contextWindow ?? 0;
+  present({ kind: "contextPct", value: ctx > 0 ? Math.round((used / ctx) * 100) : 0 });
+  present({ kind: "confirmedSessionName", value: confirmedPiSessionName(state) });
+  if (state?.isStreaming || state?.isCompacting || (state?.pendingMessageCount ?? 0) > 0) {
+    facts.statusReceived({
+      sessionId,
+      status: state.isCompacting
+        ? "Pi is compacting"
+        : `Pi is still active${state.pendingMessageCount ? ` · ${state.pendingMessageCount} pending` : ""}`,
+      running: true,
+    });
+  }
+}
+
 export function handlePiRpcResponse({
   payload,
   sessionId,
-  dispatch,
-  setters,
-  setRpcCommands,
+  facts,
+  present,
+  effects,
   runActive = false,
 }: {
   payload: PiRpcResponsePayload;
   sessionId: string;
-  dispatch: AppDispatch;
-  setters: PiRpcEventSetters;
-  setRpcCommands: SetRpcCommands;
+  facts: SessionEventContext["facts"];
+  present: SessionEventContext["present"];
+  effects: Pick<SessionEventContext["effects"], "refreshSnapshot" | "refreshCommands">;
   runActive?: boolean;
 }): void {
   const { command, data } = payload;
@@ -165,74 +195,30 @@ export function handlePiRpcResponse({
   if (payload.success === false) {
     const message = piRpcResponseErrorMessage(payload);
     if (isTerminalPiRpcResponseFailure(payload, runActive)) {
-      dispatch(sessionError({ sessionId, message }));
+      facts.sessionError({ sessionId, message });
     } else {
-      dispatch(sessionDiagnostic({ sessionId, message: `${command}: ${message}` }));
+      facts.sessionDiagnostic({ sessionId, message: `${command}: ${message}` });
     }
     return;
   }
 
   if (command === "get_state") {
-    const state = data as {
-      model?: { provider?: string; id?: string; modelId?: string } | null;
-      tokensUsed?: number;
-      contextWindow?: number;
-      cost?: number;
-      messageCount?: number;
-      sessionName?: string;
-      sessionFile?: unknown;
-      isStreaming?: boolean;
-      isCompacting?: boolean;
-      pendingMessageCount?: number;
-    };
-    // Pi owns this reference, including absence for an ephemeral/new session.
-    // Preserve literal path characters; recording metadata is not an access check.
-    dispatch(
-      sessionPathUpdated({
-        sessionId,
-        sessionPath:
-          typeof state?.sessionFile === "string" && state.sessionFile.trim()
-            ? state.sessionFile
-            : null,
-      }),
-    );
-    const modelLabel = formatModelLabel(state?.model);
-    if (modelLabel) {
-      setters.setCurrentModel(modelLabel);
-      setters.refreshThinkingCapabilities?.(modelLabel);
-    }
-    if (typeof state?.cost === "number") setters.setSessionCost(state.cost);
-    if (typeof state?.messageCount === "number") setters.setTurnCount(state.messageCount);
-    const used = state?.tokensUsed ?? 0;
-    const ctx = state?.contextWindow ?? 0;
-    setters.setContextPct(ctx > 0 ? Math.round((used / ctx) * 100) : 0);
-    setters.setConfirmedSessionName(confirmedPiSessionName(state));
-    if (state?.isStreaming || state?.isCompacting || (state?.pendingMessageCount ?? 0) > 0) {
-      dispatch(
-        statusReceived({
-          sessionId,
-          status: state.isCompacting
-            ? "Pi is compacting"
-            : `Pi is still active${state.pendingMessageCount ? ` · ${state.pendingMessageCount} pending` : ""}`,
-          running: true,
-        }),
-      );
-    }
+    publishStateResponse(data, sessionId, facts, present);
     return;
   }
 
   if (command === "set_model" || command === "cycle_model") {
     const modelLabel = formatModelLabel(data as { provider?: string; id?: string } | null);
     if (modelLabel) {
-      setters.setCurrentModel(modelLabel);
-      setters.refreshThinkingCapabilities?.(modelLabel);
+      present({ kind: "currentModel", value: modelLabel });
+      present({ kind: "thinkingCapabilitiesRequested", value: modelLabel });
     }
     return;
   }
 
   if (command === "get_available_models") {
     const models = data as { models?: AvailableModel[] };
-    if (models?.models) setters.setAvailableModels(models.models);
+    if (models?.models) present({ kind: "availableModels", value: models.models });
     return;
   }
 
@@ -240,7 +226,7 @@ export function handlePiRpcResponse({
     const commands = data as {
       commands?: Array<{ name: string; description?: string; source?: string }>;
     };
-    setRpcCommands(normalizeRpcCommands(commands?.commands));
+    present({ kind: "rpcCommands", value: normalizeRpcCommands(commands?.commands) });
     return;
   }
 
@@ -248,12 +234,12 @@ export function handlePiRpcResponse({
     const sessions = data as {
       sessions?: PiResumeSessionSummary[];
     };
-    if (sessions?.sessions) setters.setResumeSessions(sessions.sessions);
+    if (sessions?.sessions) present({ kind: "resumeSessions", value: sessions.sessions });
     return;
   }
 
   if (command === "set_session_name") {
-    refreshPiRpcSessionSnapshot(sessionId);
+    effects.refreshSnapshot(sessionId);
     return;
   }
 
@@ -265,13 +251,13 @@ export function handlePiRpcResponse({
     command === "fork"
   ) {
     if (command === "new_session" || command === "clone" || command === "fork") {
-      dispatch(clearActivity(sessionId));
+      facts.clearActivity(sessionId);
     }
-    setters.prepareSessionNameChange();
-    dispatch(turnIdle(sessionId));
-    setters.setInputText("");
-    setters.inputRef.current?.focus();
-    refreshPiRpcSessionSnapshot(sessionId);
+    present({ kind: "sessionNameChanging" });
+    facts.turnIdle(sessionId);
+    present({ kind: "inputText", value: "" });
+    present({ kind: "focusInput" });
+    effects.refreshSnapshot(sessionId);
     return;
   }
 
@@ -282,10 +268,10 @@ export function handlePiRpcResponse({
       contextUsage?: { tokens?: number; contextWindow?: number; percent?: number };
       assistantMessages?: number;
     };
-    if (typeof stats?.cost === "number") setters.setSessionCost(stats.cost);
-    setters.setContextPct(stats?.contextUsage?.percent ?? 0);
+    if (typeof stats?.cost === "number") present({ kind: "sessionCost", value: stats.cost });
+    present({ kind: "contextPct", value: stats?.contextUsage?.percent ?? 0 });
     if (typeof stats?.assistantMessages === "number") {
-      setters.setTurnCount(stats.assistantMessages);
+      present({ kind: "turnCount", value: stats.assistantMessages });
     }
     return;
   }
@@ -293,8 +279,11 @@ export function handlePiRpcResponse({
   if (command === "get_settings") {
     const settings = data as { settings?: Record<string, unknown> };
     if (settings?.settings) {
-      setters.setSettingsData(settings.settings);
-      setters.setCurrentThinkingLevel(normalizeThinkingLevel(settings.settings.thinkingLevel));
+      present({ kind: "settings", value: settings.settings });
+      present({
+        kind: "currentThinkingLevel",
+        value: normalizeThinkingLevel(settings.settings.thinkingLevel),
+      });
     }
     return;
   }
@@ -302,25 +291,25 @@ export function handlePiRpcResponse({
   if (command === "set_setting") {
     const setting = data as { key?: string; value?: unknown };
     if (setting?.key) {
-      setters.setSettingsData((prev) => (prev ? { ...prev, [setting.key!]: setting.value } : null));
+      present({ kind: "settingChanged", key: setting.key, value: setting.value });
       if (setting.key === "thinkingLevel") {
-        setters.setCurrentThinkingLevel(normalizeThinkingLevel(setting.value));
+        present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(setting.value) });
       }
-      refreshPiRpcCommands(sessionId);
+      effects.refreshCommands(sessionId);
     }
     return;
   }
 
   if (command === "get_session_tree") {
     const tree = data as { entries?: TreeEntry[] };
-    if (tree?.entries) setters.setTreeEntries(tree.entries);
+    if (tree?.entries) present({ kind: "treeEntries", value: tree.entries });
     return;
   }
 
   if (command === "compact") {
-    setters.setIsCompacting(false);
-    setters.setCompactionLabel(null);
-    refreshPiRpcSessionSnapshot(sessionId);
+    present({ kind: "isCompacting", value: false });
+    present({ kind: "compactionLabel", value: null });
+    effects.refreshSnapshot(sessionId);
     return;
   }
 }

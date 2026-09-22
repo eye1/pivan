@@ -53,14 +53,24 @@
       "task": "T0991",
       "responsibility": "Pi event ingestion, routing and reconciliation",
       "files": [
-        "src/hooks/piRpcEventRouter.ts",
-        "src/hooks/piRpcEventRouting.ts",
-        "src/hooks/piRpcResponseHandlers.ts",
+        "src/features/session-events/application/contracts.ts",
+        "src/features/session-events/application/facts.ts",
+        "src/features/session-events/application/index.ts",
+        "src/features/session-events/application/response.ts",
+        "src/features/session-events/application/router.ts",
+        "src/features/session-events/application/workflow.ts",
+        "src/features/session-events/domain/routing.ts",
+        "src/features/session-events/domain/toolMetadata.ts",
+        "src/features/session-events/events/contextAdapter.ts",
+        "src/features/session-events/events/effectsAdapter.ts",
+        "src/features/session-events/events/factsAdapter.ts",
+        "src/features/session-events/events/presentationAdapter.ts",
+        "src/features/session-events/events/subscriptions.ts",
+        "src/features/session-events/index.ts",
         "src/hooks/usePiRpcEvents.ts",
         "src/lib/aiActivityMessageIdentity.ts",
         "src/lib/piRpcActivityLog.ts",
         "src/lib/piRpcAssistantMessage.ts",
-        "src/lib/piRpcToolMetadata.ts",
         "src/lib/piStreamingToolArgs.ts",
         "src/lib/piToolIdentity.ts",
         "src/services/piRpcEvents.ts",
@@ -80,7 +90,6 @@
         "src/lib/guidedTaskCreation.ts",
         "src/lib/newPiSessionModes.ts",
         "src/lib/piRpcShellContext.ts",
-        "src/lib/piSessionName.ts",
         "src/lib/piSessionOverrides.ts",
         "src/lib/piSessionShellModel.ts",
         "src/lib/promptTemplateCompatibility.ts",
@@ -95,8 +104,7 @@
         "src/services/promptTemplates.ts",
         "src/store/piSessionNaming.ts",
         "src/store/thunks/guidedTaskCreationThunks.ts",
-        "src/store/thunks/piResumeSessionThunks.ts",
-        "src/types/piRpc.ts"
+        "src/store/thunks/piResumeSessionThunks.ts"
       ]
     },
     "session-interaction": {
@@ -132,7 +140,6 @@
         "src/lib/pendingToolElapsed.ts",
         "src/lib/pi.ts",
         "src/lib/piAuthDialogModel.ts",
-        "src/lib/piDiagnostic.ts",
         "src/lib/piImageAttachments.ts",
         "src/lib/piMarkdown.ts",
         "src/lib/piPromptHistory.ts",
@@ -409,27 +416,43 @@
         "src/hooks/useModalEscapeClose.ts",
         "src/hooks/usePanelResize.ts",
         "src/lib/format.ts",
+        "src/lib/piDiagnostic.ts",
+        "src/lib/piSessionName.ts",
         "src/lib/pivanStorage.ts",
         "src/lib/taskCreationState.ts",
         "src/lib/taskIdentity.ts",
         "src/parsers/path-helpers.ts",
         "src/parsers/status-helpers.ts",
+        "src/shared/piThinkingLevel.ts",
         "src/shared/taskCreation.ts",
         "src/sharedComponents.tsx",
         "src/styles/20-shared-controls.css",
         "src/styles/80-pickers.css",
+        "src/types.ts",
         "src/types/mark.js.d.ts",
         "src/types/mjs-modules.d.ts",
-        "src/types.ts",
+        "src/types/piRpc.ts",
+        "src/types/piRpcDiff.ts",
         "src/utils.ts"
       ]
     }
   },
   "publicEntrypoints": {
-    "kanban": ["src/features/kanban/index.ts", "src/features/kanban/domain/index.ts"]
+    "kanban": ["src/features/kanban/index.ts", "src/features/kanban/domain/index.ts"],
+    "session-events": [
+      "src/features/session-events/index.ts",
+      "src/features/session-events/application/index.ts"
+    ]
   },
   "publicDependencies": {},
-  "pureShared": ["src/shared/taskCreation.ts"],
+  "pureShared": [
+    "src/shared/taskCreation.ts",
+    "src/types/piRpc.ts",
+    "src/types/piRpcDiff.ts",
+    "src/lib/piDiagnostic.ts",
+    "src/lib/piSessionName.ts",
+    "src/shared/piThinkingLevel.ts"
+  ],
   "legacyEdges": {
     "src/components/AboutDialog.tsx": {
       "removeBy": "T1002",
@@ -667,35 +690,6 @@
       "removeBy": "T0995",
       "targets": ["src/types.ts"]
     },
-    "src/hooks/piRpcEventRouter.ts": {
-      "removeBy": "T0991",
-      "targets": [
-        "src/lib/diffRecords.ts",
-        "src/lib/piDiagnostic.ts",
-        "src/services/piRpcRefresh.ts",
-        "src/store/slices/diffRecordsSlice.ts",
-        "src/store/slices/harnessSlice.ts",
-        "src/store/slices/piRpcSlice.ts",
-        "src/store/slices/sessionsSlice.ts",
-        "src/store/store.ts",
-        "src/store/thunks/harnessThunks.ts",
-        "src/store/thunks/kanbanCostThunks.ts",
-        "src/store/thunks/kanbanThunks.ts",
-        "src/types/piRpc.ts"
-      ]
-    },
-    "src/hooks/piRpcResponseHandlers.ts": {
-      "removeBy": "T0991",
-      "targets": [
-        "src/lib/piDiagnostic.ts",
-        "src/lib/piSessionName.ts",
-        "src/lib/piSessionStatus.ts",
-        "src/services/piRpcRefresh.ts",
-        "src/store/slices/piRpcSlice.ts",
-        "src/store/store.ts",
-        "src/types/piRpc.ts"
-      ]
-    },
     "src/hooks/useCiFailureMonitor.ts": {
       "removeBy": "T1001",
       "targets": ["src/store/hooks.ts", "src/store/store.ts"]
@@ -787,23 +781,7 @@
     },
     "src/hooks/usePiRpcEvents.ts": {
       "removeBy": "T0991",
-      "targets": [
-        "src/lib/nativeGitSync.ts",
-        "src/lib/networkAvailability.ts",
-        "src/lib/pi.ts",
-        "src/lib/uiResponsivenessProfiler.ts",
-        "src/services/git.ts",
-        "src/services/piRpcRefresh.ts",
-        "src/store/slices/gitSlice.ts",
-        "src/store/slices/networkAvailabilitySlice.ts",
-        "src/store/slices/piRpcSlice.ts",
-        "src/store/slices/uiPrefsSlice.ts",
-        "src/store/store.ts",
-        "src/store/thunks/gitThunks.ts",
-        "src/store/thunks/harnessThunks.ts",
-        "src/store/thunks/taskReadyThunks.ts",
-        "src/types/piRpc.ts"
-      ]
+      "targets": ["src/lib/pi.ts", "src/store/store.ts"]
     },
     "src/hooks/useRemoteCiMonitor.ts": {
       "removeBy": "T1001",
@@ -929,10 +907,6 @@
     "src/lib/piRpcAssistantMessage.ts": {
       "removeBy": "T0991",
       "targets": ["src/store/slices/piRpcSlice.ts"]
-    },
-    "src/lib/piRpcToolMetadata.ts": {
-      "removeBy": "T0991",
-      "targets": ["src/types/piRpc.ts"]
     },
     "src/lib/piSessionTaskInference.ts": {
       "removeBy": "T0996",
@@ -1412,6 +1386,43 @@
     "src/types.ts": {
       "removeBy": "T1003",
       "targets": ["src/types/workspaceSelectionDiagnostics.ts"]
+    },
+    "src/features/session-events/events/contextAdapter.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/store/store.ts"]
+    },
+    "src/features/session-events/events/effectsAdapter.ts": {
+      "removeBy": "T1003",
+      "targets": [
+        "src/store/store.ts",
+        "src/services/piRpcRefresh.ts",
+        "src/lib/diffRecords.ts",
+        "src/store/thunks/harnessThunks.ts",
+        "src/store/thunks/kanbanCostThunks.ts",
+        "src/store/thunks/kanbanThunks.ts",
+        "src/store/thunks/taskReadyThunks.ts",
+        "src/store/slices/uiPrefsSlice.ts",
+        "src/store/slices/gitSlice.ts",
+        "src/store/slices/networkAvailabilitySlice.ts",
+        "src/store/thunks/gitThunks.ts",
+        "src/services/git.ts",
+        "src/lib/nativeGitSync.ts",
+        "src/lib/networkAvailability.ts"
+      ]
+    },
+    "src/features/session-events/events/factsAdapter.ts": {
+      "removeBy": "T1003",
+      "targets": [
+        "src/store/slices/piRpcSlice.ts",
+        "src/store/slices/harnessSlice.ts",
+        "src/store/slices/sessionsSlice.ts",
+        "src/store/slices/diffRecordsSlice.ts",
+        "src/store/store.ts"
+      ]
+    },
+    "src/features/session-events/events/subscriptions.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/services/piRpcEvents.ts", "src/lib/uiResponsivenessProfiler.ts"]
     }
   }
 }

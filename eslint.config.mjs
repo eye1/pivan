@@ -1,5 +1,5 @@
 import js from "@eslint/js";
-import { frontendBoundaries } from "./tooling/frontend-boundaries.mjs";
+import { frontendBoundaries, pureSharedFiles } from "./tooling/frontend-boundaries.mjs";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import sonarjs from "eslint-plugin-sonarjs";
@@ -171,7 +171,6 @@ export default tseslint.config(
       "src/components/ActivityFeed.tsx",
       "src/components/PiActivityEntry.tsx",
       "src/components/kanban/KanbanTaskDetailContent.tsx",
-      "src/hooks/piRpcResponseHandlers.ts",
       "src/hooks/useDevBridge.ts",
     ],
     rules: {
@@ -324,8 +323,7 @@ export default tseslint.config(
       "src/store/harnessListener.ts",
       "src/store/fileWatcherListener.ts",
       "src/hooks/usePiRpcEvents.ts",
-      "src/hooks/piRpcEventRouter.ts",
-      "src/hooks/piRpcResponseHandlers.ts",
+      "src/features/session-events/application/**/*.ts",
       "src/features/*/events/**/*.{ts,tsx}",
     ],
     plugins: {
@@ -344,7 +342,7 @@ export default tseslint.config(
     files: [
       "src/{lib,harness,parsers}/**/*.{ts,tsx}",
       "src/features/*/{domain,application}/**/*.{ts,tsx}",
-      "src/shared/taskCreation.ts",
+      ...pureSharedFiles,
     ],
     rules: {
       "no-restricted-imports": [
@@ -399,7 +397,7 @@ export default tseslint.config(
     rules: { "frontend-boundaries/imports": "error" },
   },
   {
-    files: ["src/features/*/{domain,application}/**/*.{ts,tsx}", "src/shared/taskCreation.ts"],
+    files: ["src/features/*/{domain,application}/**/*.{ts,tsx}", ...pureSharedFiles],
     rules: {
       "no-restricted-globals": [
         "error",

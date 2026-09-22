@@ -31,10 +31,6 @@ export const EMPTY_PI_SESSION_STATUS_SNAPSHOT: PiSessionStatusSnapshot = {
   sessionCost: 0,
 };
 
-export function normalizeThinkingLevel(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
 /** Clamp context % to [0, 100]; non-finite values render as 0 (General-tab semantics). */
 export function clampContextPct(contextPct: number): number {
   if (!Number.isFinite(contextPct)) return 0;

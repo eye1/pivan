@@ -129,8 +129,14 @@ for (const file of [
   "src/store/harnessListener.ts",
   "src/store/fileWatcherListener.ts",
   "src/hooks/usePiRpcEvents.ts",
-  "src/hooks/piRpcEventRouter.ts",
-  "src/hooks/piRpcResponseHandlers.ts",
+  "src/features/session-events/application/router.ts",
+  "src/features/session-events/application/response.ts",
+  "src/features/session-events/application/workflow.ts",
+  "src/features/session-events/events/factsAdapter.ts",
+  "src/features/session-events/events/effectsAdapter.ts",
+  "src/features/session-events/events/presentationAdapter.ts",
+  "src/features/session-events/events/subscriptions.ts",
+  "src/features/session-events/events/contextAdapter.ts",
 ]) {
   it(`enforces external events including deferred callbacks: ${file}`, async () => {
     expect(await count("dispatch(userCockpitShown());", file, eventRule)).toBe(1);

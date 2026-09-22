@@ -122,6 +122,11 @@ Kanban-started Pi RPC sessions store explicit task context in `harnessSlice.piRp
 
 ## Event sources
 
+Frontend session event policy and reconciliation live at
+`src/features/session-events/application/`; `events/` adapts Redux, presentation,
+transport, profiling and clock. `usePiRpcEvents` is the React subscription shell.
+See [session event workflows](session-event-workflows.md) for public APIs and successor routing.
+
 The full contract lives in [`integration-event-sources.md`](integration-event-sources.md). Keep the high-level rule here: external/harness/native events write domain facts only; user gestures own UI intent such as selected task, active tab, cockpit visibility, and live session.
 
 Supported runtime sources include Pi prompt/RPC activity, `pi-rpc:done`/idle, Pi edit-location events, `.lock` watcher events, task artifact watcher events, non-noisy file watcher events, and `.git` metadata watcher events. No external event type may open, hide, retarget, or activate a UI surface.

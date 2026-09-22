@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { mergeCommands, type CommandEntry } from "../lib/pi";
-import { rememberToolInfo, takeToolInfo } from "../lib/piRpcToolMetadata";
-import { handlePiRpcResponse } from "../hooks/piRpcResponseHandlers";
-import { createPiRpcEventRouter } from "../hooks/piRpcEventRouter";
+import { rememberToolInfo, takeToolInfo } from "../features/session-events/domain/toolMetadata";
+import { handlePiRpcResponse } from "./factories/sessionEventAdapterHarness";
+import { createPiRpcEventRouter } from "./factories/sessionEventAdapterHarness";
 import {
   processGuidedTaskCreationEvidence,
   processPiRpcFileEdited,
@@ -15,12 +15,14 @@ import {
   piRpcDiffRecordSessionId,
   resolvePiRpcCockpitSessionId,
   shouldHandlePiRpcSessionEvent,
-} from "../hooks/piRpcEventRouting";
+} from "../features/session-events/domain/routing";
 
 vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcCommands: vi.fn(),
   refreshPiRpcSessionSnapshot: vi.fn(),
   refreshPiRpcStats: vi.fn(),
+  refreshPiRpcState: vi.fn(),
+  refreshPiRpcSettings: vi.fn(),
 }));
 
 vi.mock("../store/thunks/harnessThunks", () => ({
@@ -210,15 +212,6 @@ describe("Pi RPC event router", () => {
       runGitSync: vi.fn(),
       setRpcCommands: vi.fn(),
       setWorkspaceCommands: vi.fn(),
-      state: {
-        turnActiveRef: { current: false },
-        turnIdleSettledRef: { current: false },
-        pendingKanbanCostRefreshRef: { current: false },
-        toolInfoMap: new Map(),
-        seenFileEditedRecordIds: new Set(),
-        getCompactionActive: () => false,
-        setCompactionActive: vi.fn(),
-      },
     });
     const toolInput = {
       command:
@@ -275,15 +268,6 @@ describe("Pi RPC event router", () => {
       runGitSync: vi.fn(),
       setRpcCommands: vi.fn(),
       setWorkspaceCommands: vi.fn(),
-      state: {
-        turnActiveRef: { current: false },
-        turnIdleSettledRef: { current: false },
-        pendingKanbanCostRefreshRef: { current: false },
-        toolInfoMap: new Map(),
-        seenFileEditedRecordIds: new Set(),
-        getCompactionActive: () => false,
-        setCompactionActive: vi.fn(),
-      },
     });
 
     const diffPayload = {
@@ -329,7 +313,6 @@ describe("Pi RPC event router", () => {
     const dispatch = vi.fn();
     const runGitSync = vi.fn();
     const pendingPromptRef = { current: "prompt preview" };
-    let compactionActive = false;
     const router = createPiRpcEventRouter({
       sessionId: "sid-1",
       cockpitSessionId: 4,
@@ -340,17 +323,6 @@ describe("Pi RPC event router", () => {
       runGitSync,
       setRpcCommands: vi.fn(),
       setWorkspaceCommands: vi.fn(),
-      state: {
-        turnActiveRef: { current: false },
-        turnIdleSettledRef: { current: false },
-        pendingKanbanCostRefreshRef: { current: false },
-        toolInfoMap: new Map(),
-        seenFileEditedRecordIds: new Set(),
-        getCompactionActive: () => compactionActive,
-        setCompactionActive: (active) => {
-          compactionActive = active;
-        },
-      },
     });
 
     router.handleStatus({ sessionId: "sid-2", status: "connected" });

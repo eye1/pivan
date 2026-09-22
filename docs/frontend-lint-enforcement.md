@@ -25,14 +25,21 @@ see [feature boundaries](frontend-feature-boundaries.md) for APIs, inventory rat
 exact migration debt and connected behavioral evidence. The exact development-only
 `tooling/frontend-boundaries.mjs` is excluded from production knip, not source code.
 
+T0991 adds real-config session domain/application type/barrel rejection probes and
+valid pure DTO/domain controls. Every session event adapter and application owner is
+covered by the event-only rule. Approved pure-shared leaves inherit ambient-effect
+and React/JSX restrictions directly from the checked inventory; no blanket exemption
+was added. The old response complexity hotspot was removed after separating state
+projection. See [session workflows](session-event-workflows.md) for exact ownership.
+
 ## Custom architecture checks
 
-| Rule ID                                               | Routing                                                                                                                                                                               | Supported enforcement                                                                                                   |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `no-user-action-in-effect/no-user-dispatch-in-effect` | TS/TSX except `src/__tests__/` and store TS                                                                                                                                           | User-intent dispatch in React effects violates A14/A15.                                                                 |
-| `no-harness-ui-dispatch/no-harness-ui-dispatch`       | `store/thunks/harnessThunks.ts`, `store/harnessListener.ts`, `store/fileWatcherListener.ts`, `hooks/usePiRpcEvents.ts`, `hooks/piRpcEventRouter.ts`, `hooks/piRpcResponseHandlers.ts` | External events write domain facts, not user-intent actions/thunks.                                                     |
-| `no-app-tsx-prop-relay/no-app-tsx-prop-relay`         | `src/App.tsx` only                                                                                                                                                                    | No React useEffect or literal `handlers={{...}}` relay objects; use lifecycle hooks and direct surface dispatch.        |
-| `no-component-export/no-component-export`             | Component/surface TSX                                                                                                                                                                 | No lowercase runtime named exports of helpers/values. Component exports and explicit TS type-only exports remain valid. |
+| Rule ID                                               | Routing                                                                                                                                                                                                  | Supported enforcement                                                                                                   |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `no-user-action-in-effect/no-user-dispatch-in-effect` | TS/TSX except `src/__tests__/` and store TS                                                                                                                                                              | User-intent dispatch in React effects violates A14/A15.                                                                 |
+| `no-harness-ui-dispatch/no-harness-ui-dispatch`       | `store/thunks/harnessThunks.ts`, `store/harnessListener.ts`, `store/fileWatcherListener.ts`, `hooks/usePiRpcEvents.ts`, `features/session-events/application/**/*.ts`, `features/*/events/**/*.{ts,tsx}` | External events write domain facts, not user-intent actions/thunks.                                                     |
+| `no-app-tsx-prop-relay/no-app-tsx-prop-relay`         | `src/App.tsx` only                                                                                                                                                                                       | No React useEffect or literal `handlers={{...}}` relay objects; use lifecycle hooks and direct surface dispatch.        |
+| `no-component-export/no-component-export`             | Component/surface TSX                                                                                                                                                                                    | No lowercase runtime named exports of helpers/values. Component exports and explicit TS type-only exports remain valid. |
 
 The effect/App checks resolve **lexical imports from React**: named `useEffect`,
 named aliases, default/namespace imports, and static `.useEffect`/`['useEffect']`.
