@@ -15,6 +15,44 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 
 describe("real-config resolved feature boundaries", () => {
   it.each(["domain", "application"])(
+    "enforces onboarding %s authority and pure inputs",
+    async (layer) => {
+      const file = `src/features/onboarding/${layer}/probe.ts`;
+      for (const code of [
+        "export * from '../../../services/workspace';",
+        "export * from '../adapters/setupNative';",
+        "export * from '../hooks/useWorkspaceSetupFlow';",
+        "export * from '../diagnostics';",
+        "export type { WorkspaceSetupState } from '../../../types';",
+        "import type { ReactNode } from 'react';",
+      ])
+        expect(await messages(code, file)).toHaveLength(1);
+      expect(await messages("export * from '../domain/workspaceActionGate';", file)).toEqual([]);
+      expect(await messages("export * from '../../../shared/onboarding';", file)).toEqual([]);
+      expect(
+        await messages("const time = Date.now();", file, "no-restricted-globals"),
+      ).toHaveLength(1);
+    },
+  );
+  it("exposes onboarding diagnostics without allowing workflow internals or raw UI transport", async () => {
+    expect(
+      await messages("export * from './features/onboarding/diagnostics';", "src/App.tsx"),
+    ).toEqual([]);
+    expect(
+      await messages(
+        "export * from './features/onboarding/application/setupWorkflow';",
+        "src/App.tsx",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import { invoke } from '@tauri-apps/api/core'; invoke('cmd');",
+        "src/features/onboarding/ui/WorkspaceSetupWizard.tsx",
+        "no-raw-tauri-invoke/no-raw-tauri-invoke",
+      ),
+    ).toHaveLength(1);
+  });
+  it.each(["domain", "application"])(
     "enforces Git %s capabilities and pure contracts",
     async (layer) => {
       const file = `src/features/git/${layer}/probe.ts`;

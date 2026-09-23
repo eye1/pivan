@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { WorkspaceSelectionDiagnosticsPanel } from "../components/WorkspaceSelectionDiagnosticsPanel";
-import { formatWorkspaceSelectionDiagnostics } from "../lib/workspaceSelectionDiagnostics";
+import { WorkspaceSelectionDiagnosticsPanel } from "../features/onboarding/ui/WorkspaceSelectionDiagnosticsPanel";
+import { formatWorkspaceSelectionDiagnostics } from "../features/onboarding/domain/workspaceSelectionDiagnostics";
 import type { WorkspaceSelectionDiagnostics } from "../types/workspaceSelectionDiagnostics";
 
 const diagnostics: WorkspaceSelectionDiagnostics = {

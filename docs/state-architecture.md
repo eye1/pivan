@@ -114,6 +114,14 @@ This avoids feedback loops where a programmatic `treeRef.open()` fires `onToggle
 
 ---
 
+## Onboarding form and workflow boundary
+
+[Onboarding workflows](onboarding-workflows.md) retains local form/review/readiness
+values in the React controller. A per-mount application workflow owns only review
+validity generations and disposal, never shadow form values. It returns native
+selection/setup facts before success callbacks. App's root-keyed startup/Continue
+anyway gate and workspace Redux integration remain unchanged; no persistence added.
+
 ## Feature eligibility boundary
 
 Kanban eligibility is a pure read-only decision through

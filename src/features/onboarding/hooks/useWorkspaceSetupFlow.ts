@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   PiReadinessReport,
   PrerequisiteCheckReport,
@@ -7,41 +7,26 @@ import type {
   WorkspaceSetupState,
   WorkspaceSummary,
   WorkspaceValidationResult,
-} from "../types";
+} from "../../../types";
+import { setupNative } from "../adapters/setupNative";
 import {
-  cloneWorkspace,
-  createWorkspaceScaffold,
-  getWorkspaceSetupState,
-  pickDirectory,
-  pickWorkspaceRoot,
-  prepareWorkspaceClone,
-  prepareWorkspaceScaffold,
-  runPrerequisiteChecks,
-  selectWorkspaceRoot,
-  validateWorkspaceRoot,
-} from "../services/workspace";
-import { formatError } from "../lib/format";
-import { captureStartupDiagnostics } from "../lib/startupDiagnostics";
-import { evaluateStartupReadiness } from "../lib/startupReadiness";
-import { runPiReadinessCheck } from "../services/piReadiness";
+  createSetupWorkflow,
+  type ConnectedWorkspace,
+  type ReviewedPlan,
+} from "../application/setupWorkflow";
+import { evaluateWorkspaceActionGate } from "../domain/workspaceActionGate";
+import { formatError } from "../../../lib/format";
+import { captureStartupDiagnostics } from "../diagnostics";
+import { evaluateStartupReadiness } from "../domain/startupReadiness";
 import {
   formatCommand,
   joinPath,
   lastPathSegment,
   parentPath,
   repositoryNameFromRemote,
-} from "../lib/workspaceSetupHelpers";
+} from "../domain/workspaceSetupHelpers";
 
 export type SetupStep = "select" | "clone" | "create";
-
-const WORKSPACE_ACTION_PREREQUISITES = new Set(["git", "github-access", "python3"]);
-
-type WorkspaceActionGate = {
-  blocked: boolean;
-  checking: boolean;
-  reasons: string[];
-  summary: string | null;
-};
 
 type UseWorkspaceSetupFlowOptions = {
   onWorkspaceReady: (summary: WorkspaceSummary) => void;
@@ -60,9 +45,14 @@ export function useWorkspaceSetupFlow({
   const [cloneTargetTouched, setCloneTargetTouched] = useState(false);
   const [createTarget, setCreateTarget] = useState("");
   const [validation, setValidation] = useState<WorkspaceValidationResult | null>(null);
-  const [clonePlan, setClonePlan] = useState<WorkspaceClonePlan | null>(null);
+  const [cloneReview, setCloneReview] = useState<ReviewedPlan<WorkspaceClonePlan> | null>(null);
+  const clonePlan = cloneReview?.plan ?? null;
   const [cloneValidation, setCloneValidation] = useState<WorkspaceValidationResult | null>(null);
-  const [scaffoldPlan, setScaffoldPlan] = useState<WorkspaceScaffoldPlan | null>(null);
+  const [scaffoldReview, setScaffoldReview] = useState<ReviewedPlan<WorkspaceScaffoldPlan> | null>(
+    null,
+  );
+  const scaffoldPlan = scaffoldReview?.plan ?? null;
+  const workflow = useRef<ReturnType<typeof createSetupWorkflow<WorkspaceSummary>> | null>(null);
   const [prerequisiteReport, setPrerequisiteReport] = useState<PrerequisiteCheckReport | null>(
     null,
   );
@@ -74,34 +64,41 @@ export function useWorkspaceSetupFlow({
   const [message, setMessage] = useState<string | null>(null);
 
   const refreshPrerequisites = async (workspacePath?: string | null) => {
+    const session = workflow.current;
+    if (!session?.isActive()) return;
     setChecksBusy(true);
     try {
-      const report = await runPrerequisiteChecks(workspacePath || undefined);
-      setPrerequisiteReport(report);
+      const report = await setupNative.runPrerequisiteChecks(workspacePath || undefined);
+      if (session.isActive()) setPrerequisiteReport(report);
     } catch (error) {
-      setMessage(formatError(error, "run prerequisite checks"));
+      if (session.isActive()) setMessage(formatError(error, "run prerequisite checks"));
     } finally {
-      setChecksBusy(false);
+      if (session.isActive()) setChecksBusy(false);
     }
   };
 
   const refreshPiReadiness = async () => {
+    const session = workflow.current;
+    if (!session?.isActive()) return;
     setPiBusy(true);
     setPiError(null);
     try {
-      setPiReport(await runPiReadinessCheck());
+      const report = await setupNative.runPiReadinessCheck();
+      if (session.isActive()) setPiReport(report);
     } catch (error) {
-      setPiError(formatError(error, "check Pi readiness"));
+      if (session.isActive()) setPiError(formatError(error, "check Pi readiness"));
     } finally {
-      setPiBusy(false);
+      if (session.isActive()) setPiBusy(false);
     }
   };
 
   useEffect(() => {
-    let cancelled = false;
-    void getWorkspaceSetupState()
+    const session = createSetupWorkflow(setupNative);
+    workflow.current = session;
+    void setupNative
+      .getWorkspaceSetupState()
       .then((state) => {
-        if (cancelled) return;
+        if (!session.isActive()) return;
         setSetupState(state);
         if (state.workspaceRoot) {
           setSelectedPath(state.workspaceRoot);
@@ -110,27 +107,20 @@ export function useWorkspaceSetupFlow({
         setCloneRemote(state.cloneRemote);
         setCloneTarget(state.recommendedPath);
         setCreateTarget(state.recommendedPath);
-        setClonePlan({
-          remote: state.cloneRemote,
-          targetPath: state.recommendedPath,
-          parentPath: "",
-          command: state.cloneCommand,
-          canClone: false,
-          targetExists: false,
-          errors: [],
-        });
-        void prepareWorkspaceScaffold(state.recommendedPath)
-          .then(setScaffoldPlan)
+        setCloneReview(null);
+        void session
+          .prepareScaffold(state.recommendedPath)
+          .then((review) => {
+            if (review) setScaffoldReview(review);
+          })
           .catch(() => undefined);
         void refreshPrerequisites(state.workspaceRoot);
         void refreshPiReadiness();
       })
       .catch((error) => {
-        if (!cancelled) setMessage(formatError(error, "load workspace setup"));
+        if (session.isActive()) setMessage(formatError(error, "load workspace setup"));
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => session.dispose();
   }, []);
 
   const displayedCommand = useMemo(() => {
@@ -154,26 +144,10 @@ export function useWorkspaceSetupFlow({
       }),
     [checksBusy, piBusy, piReport, prerequisiteReport, setupState],
   );
-  const workspaceActionGate = useMemo<WorkspaceActionGate>(() => {
-    if (checksBusy || !prerequisiteReport) {
-      return {
-        blocked: true,
-        checking: true,
-        reasons: ["Prerequisite checks are still running."],
-        summary: "Workspace actions unlock after Git, GitHub access, and Python checks finish.",
-      };
-    }
-    const blockers = prerequisiteReport.checks.filter(
-      (check) => WORKSPACE_ACTION_PREREQUISITES.has(check.id) && check.status !== "passed",
-    );
-    const reasons = blockers.map((check) => `${check.title}: ${check.status}`);
-    return {
-      blocked: blockers.length > 0,
-      checking: false,
-      reasons,
-      summary: blockers.length ? `Resolve required setup first: ${reasons.join("; ")}.` : null,
-    };
-  }, [checksBusy, prerequisiteReport]);
+  const workspaceActionGate = useMemo(
+    () => evaluateWorkspaceActionGate(prerequisiteReport, checksBusy),
+    [checksBusy, prerequisiteReport],
+  );
   const heroEyebrow = rememberedWorkspace ? "Workspace startup" : "First-run setup";
   const heroTitle = rememberedWorkspace
     ? "Opening your remembered Pivan workspace"
@@ -201,16 +175,17 @@ export function useWorkspaceSetupFlow({
     return true;
   };
 
-  const refreshConnectedSetupState = async (summary: WorkspaceSummary) => {
-    const refreshed = await getWorkspaceSetupState();
-    setSetupState(refreshed);
-    setSelectedPath(summary.root);
-    setValidation(refreshed.validation);
-    return refreshed;
+  const publishConnectedWorkspace = (result: ConnectedWorkspace<WorkspaceSummary>) => {
+    setSetupState(result.setupState);
+    setSelectedPath(result.summary.root);
+    setValidation(result.setupState.validation);
+    onWorkspaceReady(result.summary);
   };
 
   const validateSelectedPath = async (path: string) => {
-    const result = await validateWorkspaceRoot(path);
+    const session = workflow.current;
+    const result = await setupNative.validateWorkspaceRoot(path);
+    if (!session?.isActive()) return;
     setValidation(result);
     setMessage(
       result.valid
@@ -223,11 +198,13 @@ export function useWorkspaceSetupFlow({
   };
 
   const handlePickSelected = async () => {
-    if (guardWorkspaceAction()) return;
+    const session = workflow.current;
+    if (!session?.isActive() || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
-      const path = await pickWorkspaceRoot();
+      const path = await setupNative.pickWorkspaceRoot();
+      if (!session.isActive()) return;
       if (!path) {
         setMessage("Choose a folder to validate an existing Pivan workspace.");
         return;
@@ -236,43 +213,46 @@ export function useWorkspaceSetupFlow({
       setValidation(null);
       await validateSelectedPath(path);
     } catch (error) {
-      setMessage(formatError(error, "choose workspace folder"));
+      if (session.isActive()) setMessage(formatError(error, "choose workspace folder"));
     } finally {
-      setBusy(false);
+      if (session.isActive()) setBusy(false);
     }
   };
 
   const handleValidateSelected = async () => {
-    if (!selectedPath || guardWorkspaceAction()) return;
+    const session = workflow.current;
+    if (!session?.isActive() || !selectedPath || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
       await validateSelectedPath(selectedPath);
     } catch (error) {
-      setMessage(formatError(error, "validate workspace"));
+      if (session.isActive()) setMessage(formatError(error, "validate workspace"));
     } finally {
-      setBusy(false);
+      if (session.isActive()) setBusy(false);
     }
   };
 
   const handleConnectSelected = async () => {
-    if (guardWorkspaceAction()) return;
+    const session = workflow.current;
+    if (!session?.isActive() || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
-      const summary = await selectWorkspaceRoot(selectedPath);
-      await refreshConnectedSetupState(summary);
-      onWorkspaceReady(summary);
+      const result = await session.connect(selectedPath, workspaceActionGate);
+      if (result) publishConnectedWorkspace(result);
     } catch (error) {
-      setMessage(formatError(error, "connect workspace"));
+      if (session.isActive()) setMessage(formatError(error, "connect workspace"));
     } finally {
-      setBusy(false);
+      if (session.isActive()) setBusy(false);
     }
   };
 
   const prepareCloneTarget = async (targetPath: string, remote = cloneRemote) => {
-    const plan = await prepareWorkspaceClone(targetPath, remote);
-    setClonePlan(plan);
+    const review = await workflow.current?.prepareClone(targetPath, remote);
+    if (!review) return;
+    setCloneReview(review);
+    const { plan } = review;
     setMessage(
       plan.canClone
         ? "Review the command below, then confirm only if this target path is correct."
@@ -281,11 +261,15 @@ export function useWorkspaceSetupFlow({
   };
 
   const handlePickCloneDestination = async () => {
-    if (guardWorkspaceAction()) return;
+    const session = workflow.current;
+    if (!session?.isActive() || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
-      const selectedParent = await pickDirectory("Choose destination folder for repository clone");
+      const selectedParent = await setupNative.pickDirectory(
+        "Choose destination folder for repository clone",
+      );
+      if (!session.isActive()) return;
       if (!selectedParent) {
         setMessage("Choose a destination folder before reviewing the clone command.");
         return;
@@ -296,32 +280,35 @@ export function useWorkspaceSetupFlow({
       );
       setCloneTarget(targetPath);
       setCloneTargetTouched(false);
-      setClonePlan(null);
+      session.invalidateClone();
+      setCloneReview(null);
       setCloneValidation(null);
       await prepareCloneTarget(targetPath, cloneRemote);
     } catch (error) {
-      setMessage(formatError(error, "choose clone destination"));
+      if (session.isActive()) setMessage(formatError(error, "choose clone destination"));
     } finally {
-      setBusy(false);
+      if (session.isActive()) setBusy(false);
     }
   };
 
   const handlePrepareClone = async () => {
-    if (guardWorkspaceAction()) return;
+    const session = workflow.current;
+    if (!session?.isActive() || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
       await prepareCloneTarget(cloneTarget, cloneRemote);
     } catch (error) {
-      setMessage(formatError(error, "prepare clone"));
+      if (session.isActive()) setMessage(formatError(error, "prepare clone"));
     } finally {
-      setBusy(false);
+      if (session.isActive()) setBusy(false);
     }
   };
 
   const handleCloneRemoteChange = (remote: string) => {
+    workflow.current?.invalidateClone();
     setCloneRemote(remote);
-    setClonePlan(null);
+    setCloneReview(null);
     setCloneValidation(null);
     if (!cloneTargetTouched) {
       const name = repositoryNameFromRemote(remote);
@@ -331,37 +318,39 @@ export function useWorkspaceSetupFlow({
   };
 
   const handleCloneTargetChange = (targetPath: string) => {
+    workflow.current?.invalidateClone();
     setCloneTarget(targetPath);
     setCloneTargetTouched(true);
-    setClonePlan(null);
+    setCloneReview(null);
     setCloneValidation(null);
   };
 
   const handleClone = async () => {
-    if (!clonePlan || guardWorkspaceAction()) return;
+    const session = workflow.current;
+    if (!session?.isActive() || !clonePlan || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
-      const result = await cloneWorkspace(clonePlan.targetPath, true, clonePlan.remote);
-      if (!result.selected || !result.workspace) {
+      const result = await session.confirmClone(cloneReview, workspaceActionGate);
+      if (!result) return;
+      if (result.kind === "incompatible") {
         setCloneValidation(result.validation);
-        setMessage(
-          `Clone completed, but the repository is not a compatible Pivan workspace. The cloned files were retained at ${result.targetPath}.`,
-        );
+        setMessage(result.message);
         return;
       }
-      await refreshConnectedSetupState(result.workspace);
-      onWorkspaceReady(result.workspace);
+      publishConnectedWorkspace(result);
     } catch (error) {
-      setMessage(formatError(error, "clone workspace"));
+      if (session.isActive()) setMessage(formatError(error, "clone workspace"));
     } finally {
-      setBusy(false);
+      if (session.isActive()) setBusy(false);
     }
   };
 
   const prepareScaffoldTarget = async (targetPath: string) => {
-    const plan = await prepareWorkspaceScaffold(targetPath);
-    setScaffoldPlan(plan);
+    const review = await workflow.current?.prepareScaffold(targetPath);
+    if (!review) return;
+    setScaffoldReview(review);
+    const { plan } = review;
     setMessage(
       plan.canCreate
         ? "Review the scaffold summary, then confirm only if this empty destination is correct."
@@ -370,53 +359,57 @@ export function useWorkspaceSetupFlow({
   };
 
   const handlePickCreateDestination = async () => {
-    if (guardWorkspaceAction()) return;
+    const session = workflow.current;
+    if (!session?.isActive() || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
-      const selectedParent = await pickDirectory(
+      const selectedParent = await setupNative.pickDirectory(
         "Choose destination folder for new Pivan workspace",
       );
+      if (!session.isActive()) return;
       if (!selectedParent) {
         setMessage("Choose a destination folder before reviewing the workspace scaffold.");
         return;
       }
       const targetPath = joinPath(selectedParent, lastPathSegment(setupState?.recommendedPath));
       setCreateTarget(targetPath);
-      setScaffoldPlan(null);
+      session.invalidateScaffold();
+      setScaffoldReview(null);
       await prepareScaffoldTarget(targetPath);
     } catch (error) {
-      setMessage(formatError(error, "choose scaffold destination"));
+      if (session.isActive()) setMessage(formatError(error, "choose scaffold destination"));
     } finally {
-      setBusy(false);
+      if (session.isActive()) setBusy(false);
     }
   };
 
   const handlePrepareScaffold = async () => {
-    if (guardWorkspaceAction()) return;
+    const session = workflow.current;
+    if (!session?.isActive() || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
       await prepareScaffoldTarget(createTarget);
     } catch (error) {
-      setMessage(formatError(error, "prepare workspace scaffold"));
+      if (session.isActive()) setMessage(formatError(error, "prepare workspace scaffold"));
     } finally {
-      setBusy(false);
+      if (session.isActive()) setBusy(false);
     }
   };
 
   const handleCreateScaffold = async () => {
-    if (!scaffoldPlan || guardWorkspaceAction()) return;
+    const session = workflow.current;
+    if (!session?.isActive() || !scaffoldPlan || guardWorkspaceAction()) return;
     setBusy(true);
     setMessage(null);
     try {
-      const summary = await createWorkspaceScaffold(scaffoldPlan.targetPath, true);
-      await refreshConnectedSetupState(summary);
-      onWorkspaceReady(summary);
+      const result = await session.confirmScaffold(scaffoldReview, workspaceActionGate);
+      if (result) publishConnectedWorkspace(result);
     } catch (error) {
-      setMessage(formatError(error, "create workspace scaffold"));
+      if (session.isActive()) setMessage(formatError(error, "create workspace scaffold"));
     } finally {
-      setBusy(false);
+      if (session.isActive()) setBusy(false);
     }
   };
 

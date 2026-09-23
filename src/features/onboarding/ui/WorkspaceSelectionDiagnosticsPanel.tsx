@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { WorkspaceSelectionDiagnostics } from "../types/workspaceSelectionDiagnostics";
-import { formatWorkspaceSelectionDiagnostics } from "../lib/workspaceSelectionDiagnostics";
+import type { WorkspaceSelectionDiagnostics } from "../../../types/workspaceSelectionDiagnostics";
+import { formatWorkspaceSelectionDiagnostics } from "../domain/workspaceSelectionDiagnostics";
 import "./WorkspaceSelectionDiagnosticsPanel.css";
 
 export function WorkspaceSelectionDiagnosticsPanel({

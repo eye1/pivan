@@ -6,8 +6,8 @@ import {
   type RuntimeToolDiagnostic,
 } from "../services/about";
 import { getMemorySnapshot, openWorkspacePathInDefaultApp } from "../services/workspace";
-import { getLatestStartupDiagnostics } from "../lib/startupDiagnostics";
-import { formatWorkspaceSelectionDiagnostics } from "../lib/workspaceSelectionDiagnostics";
+import { getLatestStartupDiagnostics } from "../features/onboarding/diagnostics";
+import { formatWorkspaceSelectionDiagnostics } from "../features/onboarding/domain/workspaceSelectionDiagnostics";
 import {
   buildMemoryDiagnosticExport,
   getMemoryDiagnosticDomStats,
@@ -15,7 +15,7 @@ import {
 } from "../lib/memoryDiagnosticExport";
 import { getUiResponsivenessProfilerSummary } from "../lib/uiResponsivenessProfiler";
 import { getWebviewOriginIdentity } from "../lib/webviewOrigin";
-import type { StartupReadinessWarning } from "../lib/startupReadiness";
+import type { StartupReadinessWarning } from "../features/onboarding/domain/startupReadiness";
 import { useAppSelector } from "../store/hooks";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import { useWebContentMemoryReclaim } from "../hooks/useWebContentMemoryReclaim";

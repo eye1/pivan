@@ -108,6 +108,13 @@ capability workflows, scheduling and UI under `features/git/`. Native services a
 process cleanup stay platform-owned. `app/commands/fileEntryThunks.ts` composes
 Workspace IO, Editor tabs and Git selection without a feature dependency cycle.
 
+## Onboarding boundary
+
+[Onboarding workflows](onboarding-workflows.md) routes setup/readiness policy,
+prepare/confirm capability sequencing, React form lifetime and public diagnostics
+under `features/onboarding/`. Shared wire contracts keep native transport unchanged;
+App still consumes the wizard's workspace-ready/startup callbacks.
+
 ## Workspace model
 
 `scan_current_workspace` reads the harness workspace and returns a `WorkspaceSummary`:

@@ -3,7 +3,7 @@ import type {
   PrerequisiteCheckReport,
   PrerequisiteCheckResult,
   WorkspaceSetupState,
-} from "../types";
+} from "../../../shared/onboarding";
 
 type StartupReadinessBlocker = {
   id: string;

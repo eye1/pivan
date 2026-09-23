@@ -1,8 +1,8 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
-import type { PiReadinessReport, PrerequisiteCheckResult } from "../types";
-import { formatError } from "../lib/format";
-import { runPiReadinessCheck } from "../services/piReadiness";
+import type { PiReadinessReport, PrerequisiteCheckResult } from "../../../types";
+import { formatError } from "../../../lib/format";
+import { runPiReadinessCheck } from "../../../services/piReadiness";
 
 function statusLabel(status: PrerequisiteCheckResult["status"]) {
   switch (status) {

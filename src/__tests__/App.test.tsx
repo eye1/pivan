@@ -243,7 +243,7 @@ vi.mock("../surfaces/PiSessionPanel", () => ({
   PiSessionShellProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
-vi.mock("../components/WorkspaceSetupWizard", () => ({
+vi.mock("../features/onboarding/ui/WorkspaceSetupWizard", () => ({
   WorkspaceSetupWizard: ({
     onContinueAnyway,
     onStartupReady,

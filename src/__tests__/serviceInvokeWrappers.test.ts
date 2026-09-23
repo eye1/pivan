@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setupNative } from "../features/onboarding/adapters/setupNative";
+import { createSetupWorkflow } from "../features/onboarding/application/setupWorkflow";
+import { evaluateWorkspaceActionGate } from "../features/onboarding/domain/workspaceActionGate";
 import {
   listAllGitChanges,
   readGitHeadFile,
@@ -67,6 +70,47 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 describe("service invoke wrappers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("preserves onboarding review/confirm payloads through the real capability adapter", async () => {
+    const path = "/fixture with spaces/workspace";
+    const remote = "https://host/team/workspace.git";
+    const plan = {
+      targetPath: path,
+      remote,
+      parentPath: "/fixture with spaces",
+      command: ["git", "clone", remote, path],
+      canClone: true,
+      targetExists: false,
+      errors: [],
+    };
+    const workspace = { root: path, epics: [], repos: [] };
+    const validation = { path, valid: true, markers: [], errors: [] };
+    const setupState = {
+      hasWorkspace: true,
+      workspaceRoot: path,
+      validation,
+      recommendedPath: path,
+      cloneRemote: remote,
+      cloneCommand: plan.command,
+    };
+    mockInvoke
+      .mockResolvedValueOnce(plan)
+      .mockResolvedValueOnce({ targetPath: path, selected: true, validation, workspace })
+      .mockResolvedValueOnce(setupState);
+    const workflow = createSetupWorkflow(setupNative);
+    const review = await workflow.prepareClone(path, remote);
+    expect(
+      await workflow.confirmClone(
+        review,
+        evaluateWorkspaceActionGate({ checks: [], setupLog: [] }, false),
+      ),
+    ).toEqual({ kind: "connected", summary: workspace, setupState });
+    expect(mockInvoke.mock.calls).toEqual([
+      ["prepare_workspace_clone", { targetPath: path, remote }],
+      ["clone_workspace", { targetPath: path, remote, confirmed: true }],
+      ["get_workspace_setup_state"],
+    ]);
   });
 
   it("calls git commands with the expected payloads", async () => {

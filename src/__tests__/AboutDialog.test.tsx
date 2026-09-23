@@ -6,7 +6,7 @@ import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import type { AboutInfo, RuntimeToolDiagnostic } from "../services/about";
-import { captureStartupDiagnostics } from "../lib/startupDiagnostics";
+import { captureStartupDiagnostics } from "../features/onboarding/diagnostics";
 
 const {
   mockCleanupStalePiRpcChildren,
