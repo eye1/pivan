@@ -23,7 +23,7 @@ Kanban and Cockpit details have no manual successor section, input or authorize/
 Dependency ordering, executable declarations and execution consent are separate decisions. During intake, clarify an ambiguous dependency-only request before claiming completeness; do not silently turn blockers into a chain. An explicit request for an executable linear chain authorizes its declarations without a second approval question, but grants no execution authority.
 
 1. Resolve this document from the Pivan source repository in the active epic's repo catalog before metadata mutation. If documentation or canonical validation is unavailable, stop with that limitation rather than inventing a command or claiming completion.
-2. Finish and publish every intended ticket contract first. Retain the exact ordered list of full workspace-relative task paths, including its expected member count. Cross-epic links within the same workspace are supported; duplicates are not.
+2. Finish and publish every intended ticket contract first, including the [bounded task-needed fix clause](#bounded-task-needed-fixes-in-new-chain-contracts) for applicable new members. Retain the exact ordered list of full workspace-relative task paths, including its expected member count. Cross-epic links within the same workspace are supported; duplicates are not.
 3. Read and preflight every full schema-v1 `kanban.json` and intended edge before writing any link. Use canonical record writers/parsers to add only `successor` pointing to the next intended member. Omit it on the terminal member (including a one-member chain); `null` is invalid. The field example above is never a replacement record. Preserve all other valid metadata, including gates, scheduler, repositories, costs and existing correct declarations. Stop rather than silently removing an unexpected live edge or changing approval-bearing metadata outside the request.
 4. Each downstream checklist must have the agreeing task-level `Blocked by: E000N/TNNNN — <reason>` directly under its status, using its predecessor's epic/task IDs. Preserve unrelated legitimate blockers. Blockers express dependencies; they do not substitute for successor metadata.
 5. Before reporting completion, validate every **complete record** through the canonical Kanban schema (`pivan-harness kanban-json-validate <task>/kanban.json`) as well as ordinary checklist verification. Compare declarations and read-only root traversal against the exact intended order and count: every target exists inside the same workspace; no duplicate member, cycle/self-link, malformed/absolute/escaping path, missing edge, wrong order, unexpected tail or predecessor mismatch is allowed. A root with no successor discovers only itself, even if thirteen checklists describe a sequence. Partial records and partial chains fail completion verification.
@@ -38,6 +38,23 @@ Report these facts separately:
 - **Execution started:** none unless startup is confirmed; requested/claimed/unknown is not started.
 
 Declaration-only creation never invokes `task-start`, `--approve-chain` or successor registration. Source tests or a source merge do not install the updated prompt/scaffold/runtime or prove the operator's app behavior. Regression fixtures must be isolated from live chains and should verify metadata preservation and absence of authority side effects.
+
+### Bounded task-needed fixes in new chain contracts
+
+For future chain tickets, with or without autostart, put explicit bounded repair authority once in each applicable member's `plan.md` (or a clearly linked shared chain contract) and point to it from the technical execution packet. Authorize small, localized, reviewable corrections directly necessary to implement or reliably validate **that member**, including pre-existing bugs and test flakiness, when intended behavior is clear and the task goal, acceptance and safety boundaries remain intact. After execution is authorized, no extra HITL turn is needed solely because an eligible fix was unplanned or corrects an observed buggy outcome.
+
+Make this a narrow explicit exception to refactor behavior preservation, not public/API redesign authority or a contradictory requirement to seek approval for every discovered bugfix. Preserve specific operator exclusions and saved task/epic/repo gates; clarify actual conflicts during planning. Require diagnosis/necessity rationale, bounded-impact evidence, relevant regression coverage and successful applicable validation in `trace.md`. Record material technical-contract changes in `tech-spec.md` and task state before phase completion or handoff.
+
+| Scenario | Contract boundary |
+| --- | --- |
+| Pre-existing off-by-one bug blocks this slice; intended result is established | Eligible with a localized repair, regression and passing validation. |
+| Flaky clock/fixture blocks trustworthy validation of this member | Eligible deterministic isolation that preserves assertions and coverage. |
+| Unrelated cleanup or a bug needed only by another member | Outside authority; defer or obtain separate scope authorization. |
+| Ambiguous intended behavior, compatibility/API redesign or material expansion | Clarify; a short diff does not make it bounded. |
+| Explicit operator prohibition or saved QA/review/deploy/close gate | Remains binding; the default clause cannot override it. |
+| Skipping/quarantining tests, weakening assertions, changing expectations merely to pass, ignoring failures or rerunning until green | Not a repair; required revalidation cannot be bypassed. |
+
+This is prospective contract-writing guidance, not execution/start/chain-approval/merge/deploy/release or protected-branch/failed-guardrail bypass permission. Do not retrofit existing tickets, change their saved gates or broaden standalone-task authority. Declaration and execution consent remain separate as above; rendered-text tests do not prove future model adherence.
 
 ## Operator-directed coding requests
 

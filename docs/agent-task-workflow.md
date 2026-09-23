@@ -4,9 +4,9 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
 
 ## Routine release exception
 
-For version/release-note-only release tasks, follow the [four-step release runbook](release-notes.md#releaseversion-cut-runbook) instead of the local CI/app-smoke portions below. Record exact source-SHA provenance before preparation and after the ordinary checked version PR merge. Hosted CI uses normal task-linked asynchronous hygiene, not a green prerequisite; pending/unavailable observations alone do not cause Pi waits or operator resume requests. Do not rerun local CI suites; retain production build and final artifact verification. Require the pinned **Codexa Pivan** app signature inside an **unsigned, non-notarized PKG**, with no unsigned-app fallback. Never launch/quit/restart/install the local app or open its installer during a release. Record artifact-only smoke in place of About/screenshot smoke.
+Version/notes-only releases **must follow the [four-step release runbook](release-notes.md#releaseversion-cut-runbook)** instead of implementation CI/app smoke: exact source provenance, ordinary checked PR, production build, pinned **Codexa Pivan** app signature in an **unsigned, non-notarized PKG**, and artifact-only verification. No local-suite rerun, unsigned-app fallback, app launch/quit/restart/install or installer opening. Hosted CI is registered asynchronous hygiene; pending-only protection refusals route to runner-owned merge pending, never bypass or completion.
 
-This release-only operator policy does not change ordinary implementation validation, worktree/PR/protected-branch gates or publication authority. A task changing application, dependency, workflow or packaging implementation is not a routine release cut. Known failures and explicit human gates remain stops; a pending-required-check protection refusal uses runner-owned merge pending without claiming unfinished release work complete. When the active full-release run authorizes lifecycle close and evidence is complete, use the canonical finalizer without inventing a separate close question; this never authorizes closing the running app. Command details and certificate pins have one owner: `release-notes.md`.
+Implementation changes cannot use this exception. Worktree/PR/protection/publication, known-failure and explicit human gates remain. Evidence-backed lifecycle close follows the active full-release authorization and canonical finalizer without an invented extra question; task close never means closing the app. The runbook owns exact commands, pins and recovery.
 
 ## Mandatory task path
 
@@ -34,9 +34,9 @@ Tasks that touch `src-tauri/workspace-scaffold/**`, the embedded scaffold manife
 
 ## Worktree guardrails
 
-`pivan-harness task-source-setup <task-path>` is the model-proof first command for task workers: it resolves the source repo from the epic catalog or `--repo`, delegates creation/reuse to `task-worktree`, writes root task-scratch aliases (`tmp/<epic-id>/<task-id>/source-worktree` for the first/one-repo convenience path and `tmp/<epic-id>/<task-id>/source-worktrees/<repo>` for explicit repo selection), upserts `kanban.json.repositories[]` when present, appends concise trace evidence, and prints the next short `git -C ...` command. For ambiguous multi-repo epics, pass `--repo <name>`. In later Pi RPC Bash calls, prefer quoted `$PIVAN_SOURCE_WORKTREE` when it is set; when it is unset, choose a concrete indexed repo with `PIVAN_SOURCE_REPO_<N>_NAME`/`PIVAN_SOURCE_REPO_<N>_WORKTREE` and state that repo per command.
+The [mandatory setup](#mandatory-task-path) resolves catalog/`--repo` source, delegates worktrees, upserts `kanban.json.repositories[]`, appends trace and prints the next command. Aliases are `tmp/<epic-id>/<task-id>/source-worktree` (first/one repo) and `source-worktrees/<repo>` (explicit selection). Pass `--repo <name>` for ambiguous catalogs. Use quoted `$PIVAN_SOURCE_WORKTREE` when set; otherwise select and name a concrete indexed `PIVAN_SOURCE_REPO_<N>_NAME`/`_WORKTREE`, never guess an unset default.
 
-`pivan-harness task-worktree` resolves primary clones from `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<normalized-repo>` and creates or verifies `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main` for GUI, workspace, and arbitrary cataloged repositories. It refuses unsafe primary state, normalizes path segments collision-safely, creates `.metadata_never_index` at the canonical root and repository parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/worktree facts. `scripts/task_worktree.sh` is the repo-local GUI compatibility wrapper. Existing legacy roots are scanned only for bounded migration/cleanup.
+`task-worktree` creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, creates `.metadata_never_index` at root/repo parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. `scripts/task_worktree.sh` is the GUI compatibility wrapper. Legacy-root scans are bounded migration/cleanup only.
 
 Git worktree lifecycle belongs exclusively to Pivan's generic helper. The repository-owned `scripts/prepare_dev_checkout.sh` performs a separate Pivan development-preparation step: it installs checkout-local ignored dependencies when needed, checks Node/npm/Rust and smoke helpers, and prints isolated dev-smoke commands; `--check` is a non-mutating preflight.
 
@@ -50,7 +50,7 @@ Commit only source/docs/script deliverables from the task branch. Do not manuall
 
 CI is the source of truth for routine remote guardrails. It classifies changed paths, keeps docs/release-note-only pushes lightweight, and runs source-impacting push checks on Linux only: Node format/lint/TypeScript/Vite build, uninstrumented Vitest split into `1/2` and `2/2` shards, knip, portable harness tooling checks, and split Rust format/backend guardrails, clippy, build, and test jobs. Routine push CI intentionally omits coverage and macOS runners.
 
-The workflow cache contract is intentionally explicit and narrow. Node jobs use the built-in `actions/setup-node` npm cache keyed by `package-lock.json`; workflows must not cache `node_modules`. Rust/Tauri jobs use the already-adopted Rust toolchain setup action cache for the `src-tauri` workspace, including target artifacts, with routine matrix-specific cache keys and a separate nightly macOS key so warm cache reuse never crosses OS or matrix job boundaries.
+Caches: `actions/setup-node` npm cache keys on `package-lock.json`; never cache `node_modules`. The adopted Rust setup action caches `src-tauri` including target artifacts, with routine matrix-specific and separate nightly macOS keys—no cross-OS/matrix reuse.
 
 Local validation has two change-aware tiers. From the repo root:
 
@@ -64,12 +64,12 @@ Both tiers classify committed branch changes plus staged, unstaged, and untracke
 
 Four exact script paths share domain ownership in local fast/final and hosted CI:
 
-| Exact path | Domain / relevant test enrollment |
-| --- | --- |
-| `scripts/check-rust-backend-guardrails.py` | Rust; guardrail and its unittest run in fast/final Rust and hosted Rust guardrails |
-| `scripts/tests/test_rust_backend_guardrails.py` | Rust; same guardrail unittest enrollment |
-| `scripts/coverage.sh` | Frontend; isolated `coverageScript.test.ts` subprocess fixtures run in normal Vitest without real coverage |
-| `scripts/task_worktree.sh` | Harness; `test_task_worktree_wrapper.py` runs portable safety/compatibility fixtures in final harness and hosted harness pytest |
+| Exact path                                      | Domain / relevant test enrollment                                                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/check-rust-backend-guardrails.py`      | Rust; guardrail and its unittest run in fast/final Rust and hosted Rust guardrails                                              |
+| `scripts/tests/test_rust_backend_guardrails.py` | Rust; same guardrail unittest enrollment                                                                                        |
+| `scripts/coverage.sh`                           | Frontend; isolated `coverageScript.test.ts` subprocess fixtures run in normal Vitest without real coverage                      |
+| `scripts/task_worktree.sh`                      | Harness; `test_task_worktree_wrapper.py` runs portable safety/compatibility fixtures in final harness and hosted harness pytest |
 
 These are exact-path exceptions, not script prefixes or filename patterns. Same-domain
 source and neutral docs/release assets stay narrow. Cross-domain local changes still
@@ -78,26 +78,15 @@ means source-impacting, not necessarily all jobs). Unknown/similarly named scrip
 classifier/runner changes and discovery failures remain conservative. Fast validation
 is still iteration feedback; final harness/frontend suites prove the script fixtures.
 
-Local validation allocates invocation-owned classification scratch with a portable trailing-X template under the caller's existing temporary root. Overlapping or nested invocations do not share decision files or delete each other's scratch; no `TMPDIR` relocation is required. Success, failure, and catchable interruption clean owned scratch without changing child `TMPDIR`. This does not make simultaneous dependency installs or builds in one checkout safe.
+Classification scratch is invocation-owned (portable trailing-X template under the existing temp root), isolated across overlapping/nested runs and cleaned on success/failure/catchable interruption. Child `TMPDIR` is unchanged; no relocation is needed. Concurrent installs/builds in one checkout remain unsafe.
 
 Local validation resolves its checkout before clearing inherited Pi routing: workspace/repository/worktree roots, task/epic/repo identity, GUI/task-created-channel routing, harness Python/runtime/package overrides, and every `PIVAN_SOURCE_*` key. It also removes `BASH_ENV` so nested test shells cannot reload session context. The same child boundary wraps test suites; fixtures may still create their own routing environment. TMPDIR, compiler/cache overrides, unrelated `PIVAN_*` build controls and the caller shell remain unchanged. Before scrubbing, the runner captures `PIVAN_HARNESS_PYTHON` when present and creates an invocation-owned `python3`-only PATH adapter. This preserves the managed venv for probes and nested Python commands without exposing session routing or selecting different Node/Git tools. The adapter is removed on exit/interruption; ordinary contributor invocations retain their original PATH. A Bash startup hook may already have executed before the runner starts; this boundary does not undo arbitrary pre-entry side effects.
 
-Portable Python CI uses Python 3.12 and the pinned dependency closure in
-`scripts/pivan-python-requirements.txt`, shared with the managed local runtime.
-Routine Linux and nightly macOS jobs both execute
-`python3 -m pytest tools/pivan-harness/tests -q`; finalizer regressions exercise both
-direct Git and source-owned Git adapters on either OS, without depending on an
-older installed app's wrappers. Source-helper version probes use isolated Python
-mode so caller `PYTHONPATH`/startup hooks cannot affect readiness; actual helper
-children retain their requested environment. Ordinary contributor environments
-remain supported; use the same Python minor and dependency pins when reproducing CI.
-Platform differences remain intentional (Ubuntu push checks versus macOS local/app
-and nightly validation). An aggregate green workflow with a skipped harness job is
-not Python-pass evidence: inspect the job result and tested SHA.
+Portable CI uses Python 3.12 and `scripts/pivan-python-requirements.txt`, matching managed local pins. Linux push and macOS nightly both run `python3 -m pytest tools/pivan-harness/tests -q`; finalizer tests cover direct/source-owned Git adapters, not old installed wrappers. Source-helper version probes use isolated Python (no caller `PYTHONPATH`/startup hooks); actual children retain requested environments. Ordinary contributors remain supported; reproduce with matching minor/pins. Ubuntu versus macOS differences are intentional. Inspect job result/SHA: aggregate green with skipped harness is not Python-pass evidence.
 
 Harness/full **final** profiles check usable `python3 -m pytest --version` before npm installation, project checks or nightly probes, using the same selected Python as the suite. Pivan invocations use the captured installer-managed interpreter; a missing/broken selected path never silently falls back to ambient Python. Missing or broken pytest fails with interpreter context and installer-repair guidance for managed invocations, or checkout-local setup guidance for ordinary contributors; the runner never installs Python modules. Profiles that do not select pytest do not acquire this prerequisite.
 
-Local validation suppresses Python bytecode before classification and in child Python commands; standalone applicability inspection also suppresses repository import caches. Existing untracked `*.pyc`/`*.pyo` files are ignored, not deleted. Tracked bytecode changes and non-bytecode files inside `__pycache__` remain visible to Git discovery; explicit path inputs retain normal fail-closed classification.
+Runner/standalone applicability suppress Python bytecode. Existing untracked `*.pyc`/`*.pyo` are ignored, not deleted; tracked bytecode and non-bytecode `__pycache__` files stay visible. Explicit paths retain fail-closed classification.
 
 The final frontend profile runs cacheless JS/TS/CSS/MD formatting (`format:js`), ESLint, TypeScript/Vite build, uninstrumented Vitest, dead-code detection (`knip --production`), and release-note validation. The final Rust profile runs rustfmt, backend guardrails, clippy, build, serial tests, `cargo-udeps`, and release-note validation. The final harness profile runs portable harness pytest, Bash syntax, source CLI diagnostics, and release-note validation. The complete fail-closed profile runs all non-coverage domain stages plus the non-interactive Tauri release app build through `./build-prod.sh --bundles app`, proving the release binary and macOS `.app` bundle without generating the raw Tauri DMG or invoking DMG Finder/AppleScript helpers. If local prerequisites such as `pytest`, the udeps toolchain, or `cargo-udeps` are missing, install them and rerun; do not claim the profile passed from partial evidence.
 
@@ -149,7 +138,7 @@ For docs-only changes, a normal local set is formatting or targeted Prettier, `g
 
 ## Single-publish PR handoff
 
-The normal successful source-task path targets one complete feature-branch CI run plus one complete post-merge `main` CI run. Use this order before the first planned branch publication:
+Target one complete feature-branch CI run plus one complete post-merge `main` CI run on the normal successful path. Before first publication:
 
 1. Complete implementation and any local source commits needed to get a clean branch for synchronization.
 2. Fetch and merge current `origin/main` before publication.
@@ -187,15 +176,13 @@ Do not launch `src-tauri/target/debug/Pivan` directly; without Vite the webview 
 
 ### Visual changes
 
-- Launch the app with the current repo-local dev or production flow.
-- Exercise the changed behavior and adjacent surfaces likely to regress.
-- Save a targeted app-window screenshot under `tmp/screenshots/` with the task ID and timestamp.
-- Record the exact path in task state.
-- If automatic visual smoke produced screenshots, run:
-  ```bash
-  scripts/pr_smoke_assets.sh --task T0123 --label "Scenario label" --screenshot "$SCREENSHOT"
-  ```
-  Commit the generated `.github/pr-assets/<task-id>/` files and include the printed durable GitHub links in the PR body/comment. These tracked assets are retained for current review rather than permanent archival; `scripts/pr_smoke_assets_retention.py` lists/removes tracked assets older than 30 days by each file's last Git commit date.
+Use the current repo-local dev/prod flow; exercise changed behavior and adjacent surfaces. Save a task-ID/timestamp app-window screenshot under `tmp/screenshots/`, inspect it, and record its exact path and visual analysis in task state. For automatic captures, run:
+
+```bash
+scripts/pr_smoke_assets.sh --task T0123 --label "Scenario label" --screenshot "$SCREENSHOT"
+```
+
+Commit the generated `.github/pr-assets/<task-id>/` files and include the printed durable GitHub links in the PR body/comment. These tracked assets are retained for current review rather than permanent archival; `scripts/pr_smoke_assets_retention.py` lists/removes tracked assets older than 30 days by each file's last Git commit date.
 
 ### Non-visual or docs-only changes
 
@@ -225,16 +212,10 @@ python3 scripts/collect_release_note_fragments.py --check
 
 ## PR and close readiness
 
-Before opening/updating a PR, sync the branch with the intended base:
+Follow [single-publish ordering](#single-publish-pr-handoff), including `git fetch origin main && git merge origin/main --no-edit` before final validation. From the harness checkout use the explicit source worktree and a body file in task scratch:
 
 ```bash
-git fetch origin main && git merge origin/main --no-edit
-```
-
-Then use the shared helper from the harness checkout with the explicit source worktree:
-
-```bash
-pivan-harness task-pr --repo "$HOME/Library/Application Support/com.pivan.app/worktrees/pivan/e0007-t0123-task-slug" --task /path/to/pivan-workspace/epics/E0007-repohub-gui/T0123-short-task-title --title "T0123 — Short task title" --body-file /tmp/pr-body.md
+pivan-harness task-pr --repo "$PIVAN_SOURCE_WORKTREE" --task "$PIVAN_TASK_PATH" --title "T0123 — Short task title" --body-file "$PIVAN_TASK_SCRATCH/pr-body.md"
 ```
 
 The PR body should include:

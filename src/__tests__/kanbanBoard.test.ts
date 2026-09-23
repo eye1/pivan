@@ -432,12 +432,158 @@ describe("kanbanBoard derivation", () => {
     expect(isKanbanCardVisibleForTaskAge(undatedCard!, "all", nowMs)).toBe(true);
   });
 
+  describe("lifecycle-aware task age", () => {
+    const nowMs = Date.parse("2026-07-16T12:00:00Z");
+    const old = "2000-01-01T00:00:00Z";
+    const recent = "2026-07-16T10:00:00Z";
+    const done = (at: string | null) => ({
+      at,
+      fromLane: "Review/PR",
+      toLane: "Done",
+      reason: null,
+    });
+    const visible = (overrides: Parameters<typeof makeTaskSummary>[0]) =>
+      isKanbanCardVisibleForTaskAge({ task: makeTaskSummary(overrides) }, "1d", nowMs);
+
+    it.each([1, 2, 3, 7, 14, 30] as const)(
+      "uses an inclusive rolling %i-day cutoff for every approved source",
+      (days) => {
+        const cutoff = nowMs - days * 24 * 60 * 60 * 1000;
+        for (const offset of [-1, 0, 1]) {
+          const at = new Date(cutoff + offset).toISOString();
+          const candidates = [
+            makeTaskSummary({ createdDate: at, kanban: null }),
+            makeTaskSummary({
+              createdDate: old,
+              kanban: testKanbanMetadata({ implementationStartedAt: at }),
+            }),
+            makeTaskSummary({
+              createdDate: old,
+              kanban: testKanbanMetadata({ transitions: [done(at)] }),
+            }),
+          ];
+          for (const task of candidates) {
+            expect(isKanbanCardVisibleForTaskAge({ task }, `${days}d`, nowMs)).toBe(offset >= 0);
+          }
+        }
+      },
+    );
+
+    it.each([null, undefined, "", "not-a-date"])(
+      "allows lifecycle evidence independently of creation %s",
+      (createdDate) => {
+        expect(
+          visible({ createdDate, kanban: testKanbanMetadata({ implementationStartedAt: recent }) }),
+        ).toBe(true);
+        expect(
+          visible({
+            createdDate,
+            kanban: testKanbanMetadata({
+              implementationStartedAt: "invalid",
+              currentLane: "Coding",
+              transitions: [done(null), done("invalid"), done(recent), done(old)],
+            }),
+          }),
+        ).toBe(true);
+      },
+    );
+
+    it.each([
+      null,
+      undefined,
+      "",
+      "invalid",
+      "2026-07-16",
+      "2026-07-16T10:00:00",
+      "2026-02-30T10:00:00Z",
+    ])("ignores invalid lifecycle instants %s without masking another valid source", (at) => {
+      const kanban = testKanbanMetadata({
+        implementationStartedAt: at,
+        transitions: [done(at ?? null)],
+      });
+      expect(visible({ createdDate: old, kanban })).toBe(false);
+      expect(visible({ createdDate: recent, kanban })).toBe(true);
+      expect(
+        visible({ createdDate: old, kanban: { ...kanban, implementationStartedAt: recent } }),
+      ).toBe(true);
+    });
+
+    it("compares explicit offset instants and keeps creation-only UTC date semantics", () => {
+      expect(
+        visible({
+          createdDate: null,
+          kanban: testKanbanMetadata({ implementationStartedAt: "2026-07-15T14:00:00+02:00" }),
+        }),
+      ).toBe(true);
+      expect(
+        visible({
+          createdDate: null,
+          kanban: testKanbanMetadata({ transitions: [done("2026-07-15T07:59:59-04:00")] }),
+        }),
+      ).toBe(false);
+      const task = makeTaskSummary({ createdDate: "2026-07-15", kanban: null });
+      expect(
+        isKanbanCardVisibleForTaskAge({ task }, "1d", Date.parse("2026-07-16T00:00:00Z")),
+      ).toBe(true);
+      expect(
+        isKanbanCardVisibleForTaskAge({ task }, "1d", Date.parse("2026-07-16T00:00:00.001Z")),
+      ).toBe(false);
+    });
+
+    it("does not treat resumes, scheduler activity, cancellation or fallback completion as evidence", () => {
+      const task = makeTaskSummary({
+        createdDate: old,
+        completedAt: recent,
+        kanban: testKanbanMetadata({
+          implementationStartedAt: old,
+          lastUpdated: recent,
+          scheduler: {
+            runState: "succeeded",
+            started: recent,
+            lastHeartbeat: recent,
+            runId: null,
+            attempt: null,
+            controller: null,
+            taskPath: null,
+            version: null,
+            piSession: null,
+            piSessionName: null,
+            piSessionPath: null,
+            continuationOf: null,
+            executionModel: null,
+            sessionCostUsd: null,
+            pauseRequested: null,
+            stopRequested: null,
+            stopReason: null,
+            lastOutcome: null,
+          },
+          transitions: [
+            done(old),
+            { ...done(recent), toLane: "Coding", fromLane: "Done", phase: "implementation" },
+            { ...done(recent), toLane: "Cancelled" },
+            { ...done(recent), toLane: "Intake", phase: "done" },
+          ],
+        }),
+      });
+      expect(isKanbanCardVisibleForTaskAge({ task }, "1d", nowMs)).toBe(false);
+      expect(isKanbanCardVisibleForTaskAge({ task }, "all", nowMs)).toBe(true);
+      expect(visible({ createdDate: null, completedAt: recent, kanban: null })).toBe(false);
+    });
+  });
+
   it("sorts Kanban cards by Created at newest first while preserving stable fallbacks", () => {
     const cards = deriveKanbanCards([
       makeEpicSummary({
         tasks: [
           makeTaskSummary({ id: "T0001", createdDate: "2026-07-14T12:00:00Z" }),
-          makeTaskSummary({ id: "T0002", createdDate: null }),
+          makeTaskSummary({
+            id: "T0002",
+            createdDate: null,
+            kanban: testKanbanMetadata({
+              currentLane: "Coding",
+              implementationStartedAt: "2099-01-01T00:00:00Z",
+            }),
+          }),
           makeTaskSummary({ id: "T0003", createdDate: "2026-07-16" }),
           makeTaskSummary({ id: "T0004", createdDate: "not-a-date" }),
           makeTaskSummary({ id: "T0005", createdDate: "2026-07-16T00:00:00Z" }),
