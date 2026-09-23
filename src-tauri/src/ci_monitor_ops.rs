@@ -11,7 +11,12 @@ use pivan_domain::ci_monitor::HarnessCiStatus;
 pub(crate) use pivan_domain::ci_monitor::{
     local_history_observation, CiMonitorSnapshot, CiMonitorStartRequest, PrCiStatus,
 };
-pub(crate) use scheduler::*;
+pub(crate) use scheduler::{
+    request_scheduler_run, run_ci_monitor_scheduler, scheduler_channel, scheduler_interval,
+    stop_scheduler, CiMonitorSchedulerState,
+};
+#[cfg(test)]
+use scheduler::{CiMonitorScheduler, CiMonitorSchedulerCommand};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 

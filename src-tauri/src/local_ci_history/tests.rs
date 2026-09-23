@@ -1,7 +1,10 @@
 use super::storage::{history_dir, prune_history};
 use super::*;
 use chrono::NaiveDate;
-use pivan_domain::local_ci_history::*;
+use pivan_domain::local_ci_history::{
+    bounded_diagnostic, classify_history_line, LocalCiHistoryCategory, LocalCiHistoryCheck,
+    MAX_DIAGNOSTIC_CHARS,
+};
 use serde_json::Value;
 use std::fs;
 use std::path::Path;

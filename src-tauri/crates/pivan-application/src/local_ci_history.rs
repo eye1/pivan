@@ -1,5 +1,8 @@
 //! Same-session recovery: only a successful append may change the recovery latch.
-use pivan_domain::local_ci_history::*;
+use pivan_domain::local_ci_history::{
+    bounded_diagnostic, classify_history_line, LocalCiHistoryEvent, LocalCiHistoryObservation,
+    LOCAL_CI_HISTORY_SCHEMA_VERSION,
+};
 use std::collections::HashSet;
 
 pub trait HistoryAppend {

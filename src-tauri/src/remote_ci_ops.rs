@@ -9,7 +9,12 @@ use pivan_domain::remote_ci::unavailable_snapshot;
 pub(crate) use pivan_domain::remote_ci::{
     RemoteCiMonitorObservation, RemoteCiMonitorSnapshot, RemoteCiMonitorStartRequest,
 };
-pub(crate) use scheduler::*;
+#[cfg(test)]
+use scheduler::RemoteCiMonitorScheduler;
+pub(crate) use scheduler::{
+    request_scheduler_run, run_remote_ci_monitor_scheduler, scheduler_channel, scheduler_interval,
+    stop_scheduler, RemoteCiMonitorSchedulerState,
+};
 use serde_json::Value;
 use std::path::Path;
 use std::process::Command;

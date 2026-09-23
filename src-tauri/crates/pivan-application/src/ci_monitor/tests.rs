@@ -1,4 +1,5 @@
 use super::*;
+use pivan_domain::ci_monitor::parse_pr_ci_status;
 use pivan_domain::local_ci_history::{LocalCiHistoryErrorRequest, LocalCiHistoryObservation};
 
 struct Check {
