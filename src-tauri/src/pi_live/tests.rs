@@ -2,6 +2,49 @@ use super::*;
 use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri::Listener;
 
+fn prepare_raw_driver(root: &Path) {
+    let prepared = Command::new("python3")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("test-fixtures/pi_error_rpc_driver.py"))
+        .arg("--prepare")
+        .arg(root)
+        .output()
+        .unwrap();
+    assert!(
+        prepared.status.success(),
+        "{}",
+        String::from_utf8_lossy(&prepared.stderr)
+    );
+}
+
+#[test]
+fn prepared_driver_uses_preparation_interpreter_instead_of_child_python_path() {
+    use std::os::unix::fs::PermissionsExt;
+    let _env = crate::test_support::env_guard();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("scenario with 'quotes'");
+    prepare_raw_driver(&root);
+    // The real session prepends an app-managed Python shim. Linux CI does not
+    // have that installation; the substitute Pi endpoint must not depend on it.
+    let shim = root.join("bin/python3");
+    fs::write(
+        &shim,
+        "#!/bin/sh\necho 'unavailable app-managed Python' >&2\nexit 127\n",
+    )
+    .unwrap();
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o700)).unwrap();
+    let output = Command::new(root.join("bin/pi"))
+        .arg("--version")
+        .env("PATH", root.join("bin"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "fixture launcher depended on child PATH: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "0.85.1");
+}
+
 #[test]
 fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() {
     use crate::test_support::{env_guard, EnvVarGuard, IsolatedWorkspaceRootGuard};
@@ -10,17 +53,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("scenario");
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let prepared = Command::new("python3")
-        .arg(manifest.join("test-fixtures/pi_error_rpc_driver.py"))
-        .arg("--prepare")
-        .arg(&root)
-        .output()
-        .unwrap();
-    assert!(
-        prepared.status.success(),
-        "{}",
-        String::from_utf8_lossy(&prepared.stderr)
-    );
+    prepare_raw_driver(&root);
     let workspace = root.join("workspace");
     let _roots = IsolatedWorkspaceRootGuard::set(&workspace, &root.join("home"));
     let _runtime = EnvVarGuard::set(
@@ -90,12 +123,17 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
             sender.send((name, value)).unwrap();
         });
     }
-    let wait = |predicate: &dyn Fn(&str, &JsonValue) -> bool| {
+    let wait = |stage: &str, predicate: &dyn Fn(&str, &JsonValue) -> bool| {
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         loop {
             let (name, value) = receiver
                 .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
-                .expect("fixture event timed out");
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "fixture event failed during {stage}: {error}; observed events: {:#?}",
+                        captured.lock().unwrap()
+                    )
+                });
             if predicate(name, &value) {
                 break;
             }
@@ -117,7 +155,9 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
-    wait(&|name, value| name == "pi-rpc:progress" && value["eventType"] == "auto_retry_start");
+    wait("initial retry", &|name, value| {
+        name == "pi-rpc:progress" && value["eventType"] == "auto_retry_start"
+    });
     {
         let facts = captured.lock().unwrap();
         assert!(facts.iter().any(|(name, _)| *name == "pi-rpc:tool-use"));
@@ -133,13 +173,15 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
-    wait(&|name, value| {
+    wait("active prompt rejection", &|name, value| {
         name == "pi-rpc:response"
             && value["responseId"] == "active-rejection"
             && value["success"] == false
     });
     fs::write(root.join("release-retry"), "release").unwrap();
-    wait(&|name, value| name == "pi-rpc:status" && value["status"] == "idle");
+    wait("recovery settlement", &|name, value| {
+        name == "pi-rpc:status" && value["status"] == "idle"
+    });
     assert!(
         !exclusive_available(),
         "idle session released admission early"
@@ -152,16 +194,22 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
-    wait(&|name, value| name == "pi-rpc:progress" && value["eventType"] == "auto_retry_start");
+    wait("held retry", &|name, value| {
+        name == "pi-rpc:progress" && value["eventType"] == "auto_retry_start"
+    });
     crate::pi_rpc_send_abort("story".into(), app.state::<RpcGlobalState>()).unwrap();
-    wait(&|name, value| name == "pi-rpc:status" && value["status"] == "idle");
+    wait("abort settlement", &|name, value| {
+        name == "pi-rpc:status" && value["status"] == "idle"
+    });
     crate::pi_rpc_close_session_inner(
         "story".into(),
         app.handle().clone(),
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
-    wait(&|name, value| name == "pi-rpc:status" && value["status"] == "disconnected");
+    wait("close disconnect", &|name, value| {
+        name == "pi-rpc:status" && value["status"] == "disconnected"
+    });
     assert!(state.0.lock().unwrap().is_empty());
     assert!(!app
         .state::<crate::session_id_ops::SessionIdState>()
