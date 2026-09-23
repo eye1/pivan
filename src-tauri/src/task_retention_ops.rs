@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
-const WAKE_CHECK: Duration = Duration::from_secs(60);
+use pivan_application::task_retention::{self as application, Maintenance};
+#[cfg(test)]
+use pivan_domain::task_retention::delay;
 
 #[derive(Default)]
 pub(crate) struct Scheduler {
@@ -124,42 +126,46 @@ pub(crate) fn stop(
     Ok(())
 }
 
-fn delay(last: Option<SystemTime>, now: SystemTime, interval: Duration) -> Duration {
-    match last {
-        None => Duration::ZERO,
-        Some(last) => interval.saturating_sub(now.duration_since(last).unwrap_or_default()),
-    }
-}
-
-fn run_loop<N, F>(
-    receive: Receiver<()>,
-    cancelled: &AtomicBool,
-    interval: Duration,
-    mut now: N,
-    mut run: F,
-) where
+fn run_loop<N, F>(receive: Receiver<()>, cancelled: &AtomicBool, interval: Duration, now: N, run: F)
+where
     N: FnMut() -> SystemTime,
     F: FnMut(),
 {
-    let mut last = None;
-    loop {
-        if cancelled.load(Ordering::Acquire) || receive.try_recv().is_ok() {
-            break;
-        }
-        let remaining = delay(last, now(), interval);
-        if remaining.is_zero() {
-            run();
-            // Reset after completion; a wake never stacks missed daily runs.
-            last = Some(now());
-        }
-        if cancelled.load(Ordering::Acquire) {
-            break;
-        }
-        let wait = delay(last, now(), interval).min(WAKE_CHECK);
-        match receive.recv_timeout(wait) {
-            Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-        }
+    application::run(
+        interval,
+        &mut NativeMaintenance {
+            receive,
+            cancelled,
+            now,
+            run,
+        },
+    );
+}
+
+struct NativeMaintenance<'a, N, F> {
+    receive: Receiver<()>,
+    cancelled: &'a AtomicBool,
+    now: N,
+    run: F,
+}
+impl<N: FnMut() -> SystemTime, F: FnMut()> Maintenance for NativeMaintenance<'_, N, F> {
+    fn cancelled(&mut self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+    fn stop_requested(&mut self) -> bool {
+        self.receive.try_recv().is_ok()
+    }
+    fn sample_clock(&mut self) -> SystemTime {
+        (self.now)()
+    }
+    fn sweep(&mut self) {
+        (self.run)();
+    }
+    fn wait(&mut self, duration: Duration) -> bool {
+        matches!(
+            self.receive.recv_timeout(duration),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        )
     }
 }
 
