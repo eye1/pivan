@@ -48,6 +48,15 @@ Shared session/diff facts retain one state owner; app composition binds workspac
 receipt, naming and Kanban effects without a public feature cycle. The only approved
 behavior correction rejects late activation after origin removal or RPC remapping.
 
+## Workspace browsing (T0997)
+
+[Workspace browsing](workspace-browsing.md) owns Workspace/Sources UI, file-entry and
+selection state, public refresh/reveal commands, pure watcher routes and keyed
+scheduling. Typed subscriptions remain platform; cross-feature watcher dispatch and
+selected-workspace retention lifetime are app composition. Operator-approved
+instance cleanup cancels queued work and isolates stale disposers; no other behavior
+or native authority changes. Exact successor edges remain in the checked inventory.
+
 ## Pilot contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,

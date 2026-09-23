@@ -3,9 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import { listAllGitChanges } from "../services/git";
-import { computeFileWatchRoutes, isGitSurfaceLive } from "../store/fileWatcherRoutes";
+import {
+  computeFileWatchRoutes,
+  isGitSurfaceLive,
+} from "../features/workspace/domain/fileWatcherRoutes";
 import { gitSlice } from "../store/slices/gitSlice";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { loadAllGitStatus } from "../store/thunks/gitThunks";
 import type { GitRepoStatus } from "../types";
 import {

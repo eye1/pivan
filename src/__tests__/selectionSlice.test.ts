@@ -4,8 +4,8 @@ import {
   epicSelected,
   userTaskOpened,
   userSelectionCleared,
-} from "../store/slices/selectionSlice";
-import type { SelectionState } from "../store/slices/selectionSlice";
+} from "../features/workspace/state/selectionSlice";
+import type { SelectionState } from "../features/workspace/state/selectionSlice";
 
 const empty: SelectionState = { epicId: null, taskPath: null, browsedPath: null };
 

@@ -214,6 +214,12 @@ The driver refuses publication unless the selected workspace has its disposable 
 
 ## File watcher artifact and git metadata refresh
 
+[Workspace browsing](workspace-browsing.md) owns the pure route snapshot and keyed
+queue. `services/fileWatcher.ts` supplies typed native subscriptions;
+`app/events/fileWatcher.ts` composes cross-feature fact refreshes. Disposal cancels
+queued frontend callbacks for that instance and cannot stop a replacement listener;
+already-started native operations remain unchanged.
+
 Task artifact writes do not need explicit agent events. The Rust file watcher emits `file-changed` / `directory-changed`, and the frontend file-watcher listener uses keyed, bounded coalescing so sustained events cannot postpone selected-workspace work indefinitely. Loaded artifacts for the live Cockpit session and path-matched registered guided Create sessions, plus clean open tabs, receive a final 250 ms quiet-window reread; per-session generation checks reject stale async completions, while dirty editor buffers remain untouched. When the same artifact event requires a workspace-summary scan, that potentially blocking scan is deferred behind the artifact refresh window. Existing-file content writes do not reload Files directory listings; create/delete/unknown paths still refresh the affected expanded directory.
 
 The listener refreshes:

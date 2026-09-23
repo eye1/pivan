@@ -5,7 +5,7 @@ import { store, type RootState } from "../store/store";
 import {
   startFileWatcherListener,
   syncNativeGitStartupForWorkspaceRoot,
-} from "../store/fileWatcherListener";
+} from "../app/events/fileWatcher";
 import { useAppSelector } from "../store/hooks";
 
 export function useAppListeners() {

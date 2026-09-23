@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestStore } from "./factories/store";
 import * as service from "../services/sourceBrowser";
-import { sourceBrowserSlice } from "../store/slices/sourceBrowserSlice";
+import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
 import {
   SOURCES_ROOT,
   loadSourceDirectory,
   refreshSources,
   toggleSourceDirectory,
-} from "../store/thunks/sourceBrowserThunks";
+} from "../features/workspace/state/sourceBrowserThunks";
 import {
   openFile,
   refreshActiveTab,
@@ -15,8 +15,11 @@ import {
   saveTabContent,
 } from "../store/thunks/tabsThunks";
 import { tabEditorSnapshotCaptured } from "../store/slices/tabsSlice";
-import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
-import { createEntry, deleteEntry } from "../store/thunks/fileEntryThunks";
+import {
+  createEntryRequestSet,
+  deleteEntryRequestSet,
+} from "../features/workspace/state/modalSlice";
+import { createEntry, deleteEntry } from "../features/workspace/state/fileEntryThunks";
 vi.mock("../services/sourceBrowser");
 vi.mock("../services/workspace");
 const checkout = "/configured repos/app";

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "@testing-library/react";
 import { createTestStore } from "./factories/index";
 import { renderHookWithProviders } from "./test-utils";
-import { useFileSearch } from "../hooks/useFileSearch";
+import { useFileSearch } from "../features/workspace/hooks/useFileSearch";
 
 const { mockSearchWorkspaceFiles } = vi.hoisted(() => ({
   mockSearchWorkspaceFiles: vi.fn(),

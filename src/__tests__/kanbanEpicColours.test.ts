@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { assignEpicColours, epicColourIdentity, epicPillColours } from "../shared/epicColours";
 import {
-  assignEpicColours,
-  epicColourIdentity,
-  epicPillColours,
-} from "../features/kanban/model/kanbanEpicColours";
-import { workspaceLoaded, summaryRefreshed, workspaceSlice } from "../store/slices/workspaceSlice";
+  workspaceLoaded,
+  summaryRefreshed,
+  workspaceSlice,
+} from "../features/workspace/state/workspaceSlice";
 import { makeEpicSummary, makeWorkspaceSummary } from "./factories/index";
 
 // WCAG relative luminance from the actual opaque HSL presentation tokens.

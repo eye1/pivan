@@ -8,7 +8,7 @@ import {
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import {
   selectCockpitIsPlanning,
   selectCockpitTaskPath,

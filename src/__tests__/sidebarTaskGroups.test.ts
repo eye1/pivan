@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupSidebarEpics } from "../lib/sidebarTaskGroups";
+import { groupSidebarEpics } from "../features/workspace/model/sidebarTaskGroups";
 import type { EpicSummary, TaskSummary } from "../types";
 
 function task(overrides: Partial<TaskSummary> = {}): TaskSummary {

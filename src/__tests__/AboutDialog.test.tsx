@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { AboutDialog } from "../components/AboutDialog";
 import { installClipboardMock, readAppCssWithImports, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import type { AboutInfo, RuntimeToolDiagnostic } from "../services/about";
 import { captureStartupDiagnostics } from "../lib/startupDiagnostics";

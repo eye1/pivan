@@ -6,7 +6,7 @@ import {
   makeTaskSummary,
   makeKanbanMetadata,
 } from "./factories/index";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { reconcileTaskStarts } from "../features/kanban/events/taskStartThunks";
 import { pendingTaskStarts, taskStartOperation } from "../services/taskStart";
 import { startKanbanSchedulerDispatcher } from "../features/kanban/state/kanbanThunks";

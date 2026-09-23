@@ -3,7 +3,7 @@ import {
   computeFileWatchRoutes,
   type FileWatchEvent,
   type FileWatchRouterState,
-} from "../store/fileWatcherRoutes";
+} from "../features/workspace/domain/fileWatcherRoutes";
 import type { OpenTab, ProjectFileTab, TaskArtifactTab } from "../types";
 
 const ROOT = "/ws";

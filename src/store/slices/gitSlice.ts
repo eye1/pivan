@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { GitPreview } from "../../types/gitPreview";
 import type { MultiRepoGitStatus } from "../../types";
 import { projectGitChanges, type GitStatusInventory } from "../../lib/gitInventory";
-import { workspaceLoaded, summaryRefreshed } from "./workspaceSlice";
+import { workspaceLoaded, summaryRefreshed } from "../../features/workspace/state/workspaceSlice";
 
 export interface GitSyncDiagnostic {
   source: "pi-start" | "pi-turn-done" | "harness-cleanup";

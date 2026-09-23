@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactElement } from "react";
 import { fireEvent, screen } from "@testing-library/react";
-import { CreateEntryModal } from "../components/CreateEntryModal";
-import { DeleteEntryModal } from "../components/DeleteEntryModal";
-import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
+import { CreateEntryModal } from "../features/workspace/ui/CreateEntryModal";
+import { DeleteEntryModal } from "../features/workspace/ui/DeleteEntryModal";
+import {
+  createEntryRequestSet,
+  deleteEntryRequestSet,
+} from "../features/workspace/state/modalSlice";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/index";
 
@@ -12,7 +15,7 @@ const thunkMocks = vi.hoisted(() => ({
   deleteEntry: vi.fn(() => ({ type: "modal/deleteEntry/mock" })),
 }));
 
-vi.mock("../store/thunks/fileEntryThunks", () => ({
+vi.mock("../features/workspace/state/fileEntryThunks", () => ({
   createEntry: thunkMocks.createEntry,
   deleteEntry: thunkMocks.deleteEntry,
 }));

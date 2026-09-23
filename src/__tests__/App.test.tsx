@@ -111,7 +111,7 @@ vi.mock("../store/slices/sessionsSlice", () => ({
   sessionsSlice: { reducer: (s: unknown) => s ?? { byId: {} } },
 }));
 
-vi.mock("../store/slices/selectionSlice", () => ({
+vi.mock("../features/workspace/state/selectionSlice", () => ({
   epicSelected: vi.fn(() => ({ type: "selection/epicSelected", payload: {} })),
   taskOpened: vi.fn(() => ({ type: "selection/taskOpened", payload: {} })),
   taskBrowsed: vi.fn(() => ({ type: "selection/taskBrowsed", payload: {} })),
@@ -125,7 +125,7 @@ vi.mock("../features/cockpit/state/sessionsSelectors", () => ({
   selectCockpitDiffSelection: () => null,
 }));
 
-vi.mock("../store/selectors/selectionSelectors", () => ({
+vi.mock("../features/workspace/state/selectionSelectors", () => ({
   selectSelectedEpicId: () => null,
   selectSelectedTaskPath: () => null,
   selectBrowsedTaskPath: () => null,
@@ -145,7 +145,7 @@ vi.mock("../hooks/useUiPreferences", () => ({
   }),
 }));
 
-vi.mock("../hooks/useFileSearch", () => ({
+vi.mock("../features/workspace/hooks/useFileSearch", () => ({
   useFileSearch: () => ({
     isFileSearchVisible: false,
     setIsFileSearchVisible: vi.fn(),

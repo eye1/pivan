@@ -28,7 +28,7 @@ import {
 import { selectCockpitDiffSelection, selectCockpitFollowLatest } from "../state/sessionsSelectors";
 import { openTaskArtifactForTask } from "../../../store/thunks/tabsThunks";
 import { resumeKanbanSchedulerDispatcher } from "../../kanban/state/kanbanThunks";
-import { revealFileInProjectBrowser } from "../../../store/thunks/workspaceThunks";
+import { revealFileInProjectBrowser } from "../../workspace";
 import { cockpitFollowLatestSet } from "../../../store/slices/sessionsSlice";
 import {
   cockpitAiActivityCategoryEnabledSet,

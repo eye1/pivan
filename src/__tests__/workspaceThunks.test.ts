@@ -3,7 +3,7 @@ import {
   hydrateSelectedWorkspace,
   loadWorkspaceFromCurrentDirectory,
   refreshWorkspaceSummary,
-} from "../store/thunks/workspaceThunks";
+} from "../features/workspace/state/workspaceThunks";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 

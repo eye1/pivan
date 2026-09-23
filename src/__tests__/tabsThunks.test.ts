@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { configureStore } from "@reduxjs/toolkit";
 import { tabsSlice } from "../store/slices/tabsSlice";
-import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceSlice, workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { recentsSlice } from "../store/slices/recentsSlice";
 import {

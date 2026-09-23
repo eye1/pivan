@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import {
   processGuidedTaskCreationEvidence,

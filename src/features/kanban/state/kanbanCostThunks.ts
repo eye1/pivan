@@ -8,7 +8,7 @@ import {
 } from "../../../services/workspace";
 import type { RootState } from "../../../store/store";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
-import { refreshWorkspaceSummary } from "../../../store/thunks/workspaceThunks";
+import { refreshWorkspaceSummary } from "../../workspace";
 
 async function readOptionalWorkspaceFile(path: string) {
   try {
