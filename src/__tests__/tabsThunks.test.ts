@@ -45,7 +45,7 @@ function createStore(preloadedState?: Partial<Pick<RootState, "tabs" | "uiPrefs"
       uiPrefs: uiPrefsSlice.reducer,
       recents: recentsSlice.reducer,
     },
-    preloadedState,
+    preloadedState: preloadedState as Pick<RootState, "tabs" | "uiPrefs"> | undefined,
   });
 }
 
@@ -77,7 +77,7 @@ function createCockpitStore(
       order: ["tab-1"],
       activeTabId,
       previousActiveTabId,
-    } as RootState["tabs"],
+    } as unknown as RootState["tabs"],
   });
 }
 
