@@ -13,6 +13,8 @@ policy, mutation admission, wire payload or persisted format changes.
   render-ready facts; action names, loading/selection rules and request IDs remain.
 - `hooks/useGitAutoLoad.ts`, `useDiffPathSync.ts`, `useTaskGitInventory.ts`: existing
   React lifetimes. `ui/DiffRepoGroup.tsx` and `GitImagePreview.tsx` are public surfaces.
+  `ui/GitDiffViewer.tsx` owns editor diff presentation from explicit Git values,
+  without a Redux or shell dependency; see [editor composition](frontend-app-composition.md#editor-composition-responsibilities-t1018).
   Image refresh identity, binary fallback, selected-file dialog, commit gates and
   local notice state are unchanged.
 - `domain/gitInventory.ts`, `gitSync.ts`, `taskGitState.ts`: pure inventory,

@@ -38,6 +38,68 @@ is enforced for type imports and re-exports as well as value imports. Shared and
 platform modules cannot depend on feature policy or app implementation (only outer
 Redux adapters may reference the erased state contract).
 
+## Editor composition responsibilities (T1018)
+
+`surfaces/EditorArea.tsx` still composes the shell, active keyed tab, shortcuts,
+launch dialogs and status/preferences surfaces. It no longer implements diff rows
+or board commands/toolbar markup:
+
+- `features/git/ui/GitDiffViewer.tsx` owns selected-file text/image/loading/notice
+  presentation. Its explicit values include `GitPreview`; it needs no Redux store,
+  Kanban or session context. The shell retains Git selection and cleanup lifetime.
+- `features/editor/ui/AgentDiffViewer.tsx` owns the agent-tab edit strip and preview.
+  It receives the existing typed tab plus select/shift callbacks. Pagination and
+  contiguous-total policy come directly from `shared/editWindow`, not Cockpit.
+  EditorArea still dispatches tab selection/window updates to their sole owner.
+- `app/EditorKanban.tsx` owns the board's cross-feature Redux reads and explicit
+  task/artifact/Start/Resume commands, and exports the filter/velocity toolbar.
+  Only hide-board, filter publication and remote-repair intent cross its shell
+  boundary. Start/Resume still unwrap and propagate rejections; feature workflows
+  and the confirmation dialog retain all admission and launch policy.
+- `app/hooks/useEditorKanban.ts` owns the landing anchor, filter-toolbar publication
+  and velocity visibility at the unconditional EditorArea lifetime. The anchor
+  still includes activation request identity: repeated explicit navigation leaves
+  the board, external facts do not. Actual filter values, including task age, stay
+  inside the existing board. Velocity is still rendered directly at its original
+  shell position, with no pass-through overlay component or additional provider.
+
+The session provider, its dock/fallback portal switching, draft state, component
+keys, DOM wrappers/classes and keyboard/native subscriptions are unchanged.
+Board-only Redux reads subscribe with the board adapter; no native subscription
+moves. The existing portal changes host across surface navigation, so textarea DOM
+identity is not promised; draft continuity is. No new store, persistence or feature
+dependency edge was added. The inventory admits only the two new feature views;
+Kanban composition remains app-owned rather than a new feature-to-app entrypoint.
+
+### Connected evidence and change-impact probes
+
+At `419f94c9`, the protected baseline passed 10 suites / 278 tests. The extended
+`appComposition.test.tsx` passes against both original and extracted EditorArea:
+real App/store/provider/portal, toolbar/filter/velocity, confirmation/cancel,
+removed-task/empty-board state, artifact navigation, edit window/total selection,
+Git preview/refresh identity, draft/selection continuity and teardown. Only native
+invoke/listen/window/dialog boundaries are replaced. Git reads use production
+adapters; no extracted collaborator is mocked. These simulated session facts are
+not native launch or durable filesystem proof. `editorDiffPresentation.test.tsx`
+adds real-renderer empty/loading/image/fallback/stale/Pi-tool hunk cases with no
+store or session setup. Existing focused tests remain supplemental and unchanged.
+
+- **Diff presentation:** before, read/edit the mixed 827-line shell, with Kanban,
+  launch and monitoring dependencies, plus shared rendering. After, presentation
+  changes require the corresponding Git/editor view and its focused contract test;
+  shared renderer/pagination remain relevant only when that behavior changes.
+  There are no unrelated feature edges in either view. Cost: two explicit feature
+  view imports and one preview prop; shell input/selection changes still need shell
+  inspection. This is separation of change context, not merely reduced line count.
+- **Toolbar/artifact navigation:** before, inspect shell diff rendering and all
+  shell selectors to trace a board action. After, `app/EditorKanban.tsx` names the
+  real board/editor/workspace APIs; the hook is needed only for visibility/lifetime
+  changes. Toolbar markup or artifact-command changes require no diff internals.
+  Cost: one board adapter boundary, three callback props and the small state hook;
+  full connected confidence still needs real App/native fixtures. Cross-surface
+  shortcut/provider changes deliberately remain shell work. No universal controller
+  or pass-through hook was introduced.
+
 ## Shared and platform ownership
 
 Native invoke/listen wrappers stay under `services/`, now uniformly platform-owned.
