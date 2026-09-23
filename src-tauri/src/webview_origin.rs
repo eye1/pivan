@@ -84,6 +84,25 @@ mod tests {
     }
 
     #[test]
+    fn invalid_optional_headers_are_omitted_without_changing_body_or_origin() {
+        let response = build_asset_response(Some((
+            b"asset".to_vec(),
+            "bad\r\nheader".into(),
+            Some("bad\r\ncsp".into()),
+        )));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.body(), b"asset");
+        assert!(!response.headers().contains_key(header::CONTENT_TYPE));
+        assert!(!response
+            .headers()
+            .contains_key(header::CONTENT_SECURITY_POLICY));
+        assert_eq!(
+            response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+            PIVAN_ORIGIN
+        );
+    }
+
+    #[test]
     fn missing_asset_fails_closed() {
         let response = build_asset_response(None);
 

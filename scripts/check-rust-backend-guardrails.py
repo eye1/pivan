@@ -376,6 +376,16 @@ def check_ci_maintenance_boundaries(paths: list[Path]) -> list[str]:
     return violations
 
 
+def check_native_diagnostics_boundaries(paths: list[Path]) -> list[str]:
+    """Diagnostic classification stays inward; native handles/effects stay outer."""
+    violations = []
+    for path in paths:
+        text = "\n".join(line for _, line in production_lines(path))
+        if re.search(r"\b(?:fn\s+(?:looks_defunct|looks_like_pi_command|direct_pi_child_rows|stable_values)|struct\s+StalePiChildCleanupResult)\b", text):
+            violations.append(f"{path}: native diagnostic policy must use its inner owner")
+    return violations
+
+
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
@@ -394,6 +404,7 @@ def main() -> int:
     violations.extend(check_pi_auth_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_task_authority_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_ci_maintenance_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_native_diagnostics_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),

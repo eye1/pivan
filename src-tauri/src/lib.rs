@@ -1531,6 +1531,43 @@ mod tests {
     }
 
     #[test]
+    fn native_diagnostics_command_story_preserves_fixture_and_denies_self_cleanup() {
+        let dir = tempfile::tempdir().unwrap();
+        let protected = dir.path().join("keep.txt");
+        std::fs::write(&protected, "protected").unwrap();
+        let snapshot = tauri::async_runtime::block_on(get_memory_snapshot()).unwrap();
+        let snapshot = serde_json::to_value(snapshot).unwrap();
+        assert_eq!(snapshot["appPid"], std::process::id());
+        assert!(snapshot["processes"].is_object());
+        assert!(snapshot["primaryFootprintStatus"].is_string());
+        let cleanup = tauri::async_runtime::block_on(cleanup_stale_pi_rpc_children(vec![
+            std::process::id(),
+            std::process::id(),
+        ]))
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(cleanup).unwrap(),
+            serde_json::json!({
+                "inspectedPids": [std::process::id()], "candidatePids": [],
+                "signaledPids": [], "remainingPids": [], "beforeCount": 0,
+                "signaledCount": 0, "remainingCount": 0,
+            })
+        );
+        let out = dir.path().join("capture.png");
+        let result = write_self_screenshot(
+            out.display().to_string(),
+            "data:image/png;base64,iVBORw0KGgo=".into(),
+        )
+        .unwrap();
+        let result = serde_json::to_value(result).unwrap();
+        assert_eq!(result["captureOwnerPid"], std::process::id());
+        assert_eq!(result["captureMethod"], "self-dom");
+        assert_eq!(result["fileSize"], 8);
+        assert_eq!(std::fs::read(out).unwrap(), b"\x89PNG\r\n\x1a\n");
+        assert_eq!(std::fs::read_to_string(protected).unwrap(), "protected");
+    }
+
+    #[test]
     fn main_window_state_flags_track_native_placement_only() {
         let flags = main_window_state_flags();
         assert!(flags.contains(StateFlags::SIZE));
