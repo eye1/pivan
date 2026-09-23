@@ -57,6 +57,417 @@ def source_code(text: str) -> str:
     return TRIVIA.sub(lambda m: "\n" * m[0].count("\n"), text)
 
 
+def load_inventory(text: str) -> dict:
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"duplicate backend inventory key: {key}")
+            result[key] = value
+        return result
+    return json.loads(text, object_pairs_hook=unique)
+
+
+def rust_tokens(text: str) -> list[str]:
+    """Lex source, not expanded Rust. Keep literals opaque for #[path] handling."""
+    tokens = []
+    i = 0
+    while i < len(text):
+        if text[i].isspace():
+            i += 1
+            continue
+        if text.startswith('//', i):
+            end = text.find('\n', i)
+            i = len(text) if end < 0 else end
+            continue
+        if text.startswith('/*', i):
+            depth = 1
+            i += 2
+            while depth and i < len(text):
+                if text.startswith('/*', i):
+                    depth += 1
+                    i += 2
+                elif text.startswith('*/', i):
+                    depth -= 1
+                    i += 2
+                else:
+                    i += 1
+            if depth:
+                raise ValueError('unterminated block comment')
+            continue
+        raw = re.match(r'(?:br|cr|r)(\#*)"', text[i:])
+        if raw:
+            end = text.find('"' + raw[1], i + raw.end())
+            if end < 0:
+                raise ValueError('unterminated raw string')
+            end += 1 + len(raw[1])
+            tokens.append(text[i:end])
+            i = end
+            continue
+        literal = re.match(r'''(?:b|c)?"(?:\\.|[^"\\])*"|b?'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|.)|[^'\\])' ''', text[i:], re.S | re.X)
+        if literal:
+            tokens.append(literal[0])
+            i += literal.end()
+            continue
+        word = re.match(r'(?:r#)?[^\W\d]\w*|::', text[i:])
+        if word:
+            tokens.append(word[0].removeprefix('r#'))
+            i += word.end()
+        else:
+            if text[i] == '"':
+                raise ValueError('unterminated string')
+            tokens.append(text[i])
+            i += 1
+    return tokens
+
+
+def group_end(tokens: list[str], start: int) -> int:
+    pairs = {'(': ')', '[': ']', '{': '}'}
+    stack = [pairs[tokens[start]]]
+    for i in range(start + 1, len(tokens)):
+        token = tokens[i]
+        if token in pairs:
+            stack.append(pairs[token])
+        elif token in pairs.values():
+            if token != stack.pop():
+                raise ValueError('mismatched Rust delimiter')
+            if not stack:
+                return i
+    raise ValueError('unterminated Rust delimiter')
+
+
+def cfg_test_only(attribute: list[str]) -> bool:
+    """Prove cfg false with test=false; unknown platform/feature atoms stay both."""
+    def values(tokens):
+        if tokens == ['test']:
+            return {False}
+        if len(tokens) >= 3 and tokens[0] in ('all', 'any', 'not') and tokens[1] == '(':
+            groups, start, depth = [], 2, 0
+            for i in range(2, len(tokens) - 1):
+                if tokens[i] == '(':
+                    depth += 1
+                elif tokens[i] == ')':
+                    depth -= 1
+                elif tokens[i] == ',' and depth == 0:
+                    groups.append(values(tokens[start:i]))
+                    start = i + 1
+            if start < len(tokens) - 1:
+                groups.append(values(tokens[start:-1]))
+            if tokens[0] == 'not' and len(groups) == 1:
+                return {not value for value in groups[0]}
+            result = {tokens[0] == 'all'}
+            for group in groups:
+                result = {a and b if tokens[0] == 'all' else a or b for a in result for b in group}
+            return result
+        return {True, False}
+    return attribute[:2] == ['cfg', '('] and values(attribute[2:-1]) == {False}
+
+
+def use_leaves(tokens: list[str], prefix: tuple = ()) -> list[tuple[tuple, str]]:
+    """Expand use groups and aliases without importing guessed glob exports."""
+    result = []
+    i = 0
+    path = prefix
+
+    def leaf(value, alias=None):
+        if len(value) > 1 and value[-1] == 'self':
+            value = value[:-1]
+        return value, alias or value[-1]
+    while i < len(tokens):
+        token = tokens[i]
+        if token == '::':
+            i += 1
+        elif token == '{':
+            end = group_end(tokens, i)
+            result.extend(use_leaves(tokens[i + 1:end], path))
+            i = end + 1
+            path = prefix
+        elif token == ',':
+            if path != prefix:
+                result.append(leaf(path))
+            path = prefix
+            i += 1
+        elif token == 'as':
+            if not path or i + 1 >= len(tokens):
+                raise ValueError('unsupported use alias')
+            result.append(leaf(path, tokens[i + 1]))
+            path = prefix
+            i += 2
+        elif token == '*':
+            result.append((path + ('*',), '*'))
+            path = prefix
+            i += 1
+        elif not re.fullmatch(r'[^\W\d]\w*', token):
+            raise ValueError(f'unsupported use tree token {token!r}')
+        else:
+            path += (token,)
+            i += 1
+    if path != prefix:
+        result.append(leaf(path))
+    return result
+
+
+class CapabilityGraph:
+    """Bounded source-reference graph. No type inference, Cargo or macro expansion.
+
+    Module keys include crate identity. Files own capabilities; inline modules
+    inherit their file owner. Imports are conservatively unioned within a module
+    (including block-local imports); ambiguous local aliases are rejected.
+    """
+
+    def __init__(self, root: Path, inventory: dict):
+        self.root = root
+        self.inventory = inventory
+        self.owners = {}
+        self.modules = {}
+        self.imports = {}
+        self.items = {}
+        self.references = []
+        self.errors = []
+        self.observed = {}
+        self.loaded = set()
+        for owner in inventory.get('owners', []):
+            for path in owner['paths']:
+                if path in self.owners:
+                    self.errors.append(f'{path}: duplicate capability owner')
+                self.owners[path] = owner['layer'] + ':' + owner['capability']
+        roots = {'pivan_lib': 'src/lib.rs', 'pivan_binary': 'src/main.rs',
+                 'pivan_domain': 'crates/pivan-domain/src/lib.rs',
+                 'pivan_application': 'crates/pivan-application/src/lib.rs'}
+        for crate, rel in roots.items():
+            if (root / rel).is_file():
+                self.load((crate,), root / rel, (root / rel).parent)
+        for source, module, reference in self.references:
+            try:
+                targets = self.resolve(module, reference, ())
+                for target in targets:
+                    if self.owners.get(source) != self.owners.get(target):
+                        self.observed.setdefault(source, {}).setdefault(target, set()).add('::'.join(reference))
+            except ValueError as error:
+                self.errors.append(f'{source}: reference {"::".join(reference)}: {error}')
+
+    def load(self, module: tuple, path: Path, directory: Path):
+        rel = str(path.relative_to(self.root))
+        ancestors = [self.root / p for p in path.relative_to(self.root).parents]
+        if (any(p.is_symlink() for p in (path, *ancestors))
+                or not path.resolve().is_relative_to(self.root.resolve())):
+            self.errors.append(f'{rel}: module source escapes root or is symlinked')
+            return
+        if module in self.modules:
+            self.errors.append(f'{rel}: duplicate/conditional module declaration {"::".join(module)}')
+            return
+        if path in self.loaded:
+            self.errors.append(f'{rel}: source loaded under multiple module identities')
+            return
+        self.loaded.add(path)
+        self.modules[module] = rel
+        self.imports[module] = {}
+        self.items[module] = set()
+        if rel not in self.owners:
+            self.errors.append(f'{rel}: missing capability owner')
+        elif self.owners[rel].startswith('test:'):
+            self.errors.append(f'{rel}: production module has test owner')
+        try:
+            self.scan(rust_tokens(path.read_text()), module, path, directory)
+        except (OSError, ValueError) as error:
+            self.errors.append(f'{rel}: unsupported capability source: {error}')
+
+    def scan(self, tokens: list[str], module: tuple, path: Path, directory: Path):
+        rel = str(path.relative_to(self.root))
+        i = 0
+        attributes = []
+        while i < len(tokens):
+            token = tokens[i]
+            if token == '#' and tokens[i + 1:i + 2] == ['[']:
+                end = group_end(tokens, i + 1)
+                attribute = tokens[i + 2:end]
+                attributes.append(attribute)
+                if attribute and attribute[0] == 'cfg_attr' and 'path' in attribute:
+                    raise ValueError('conditional module paths are unsupported')
+                i = end + 1
+                continue
+            if any(cfg_test_only(attribute) for attribute in attributes):
+                # Skip precisely one item including all its attributes/body.
+                while i < len(tokens) and tokens[i] not in ('{', ';'):
+                    if tokens[i] in ('(', '['):
+                        i = group_end(tokens, i)
+                    i += 1
+                if i == len(tokens):
+                    raise ValueError('unterminated cfg(test) item')
+                i = group_end(tokens, i) + 1 if tokens[i] == '{' else i + 1
+                attributes = []
+                continue
+            if token == 'pub':
+                i += 1
+                if tokens[i:i + 1] == ['(']:
+                    i = group_end(tokens, i) + 1
+                continue
+            for attribute in attributes:
+                if attribute and attribute[0] not in ('cfg', 'path'):
+                    # Visible procedural/derive paths count; expansions do not.
+                    self.scan(attribute, module, path, directory)
+            if token == 'mod' and i + 2 < len(tokens):
+                name, delimiter = tokens[i + 1:i + 3]
+                child = module + (name,)
+                if delimiter == ';':
+                    paths = [a for a in attributes if a and a[0] == 'path']
+                    if paths:
+                        if len(paths) != 1 or len(paths[0]) != 3 or paths[0][1] != '=':
+                            raise ValueError('unsupported module path attribute')
+                        value = json.loads(paths[0][2])
+                        if not isinstance(value, str) or Path(value).is_absolute() or '..' in Path(value).parts:
+                            raise ValueError('module path must stay inside its source directory')
+                        candidate = path.parent / value
+                    else:
+                        candidates = [directory / (name + '.rs'), directory / name / 'mod.rs']
+                        existing = [p for p in candidates if p.is_file()]
+                        if len(existing) != 1:
+                            raise ValueError(f'missing/ambiguous module {name}')
+                        candidate = existing[0]
+                    child_dir = candidate.parent if candidate.name == 'mod.rs' else candidate.with_suffix('')
+                    self.load(child, candidate, child_dir)
+                    i += 3
+                elif delimiter == '{':
+                    if child in self.modules:
+                        raise ValueError(f'duplicate inline module {name}')
+                    if any(a and a[0] == 'path' for a in attributes):
+                        raise ValueError('path attributes on inline modules are unsupported')
+                    self.modules[child] = rel
+                    self.imports[child] = {}
+                    self.items[child] = set()
+                    end = group_end(tokens, i + 2)
+                    self.scan(tokens[i + 3:end], child, path, directory / name)
+                    i = end + 1
+                else:
+                    raise ValueError('unsupported module declaration')
+                attributes = []
+                continue
+            attributes = []
+            if token == 'use':
+                end = i + 1
+                while end < len(tokens) and tokens[end] != ';':
+                    end += 1
+                if end == len(tokens):
+                    raise ValueError('unterminated use tree')
+                for reference, alias in use_leaves(tokens[i + 1:end]):
+                    self.references.append((rel, module, reference))
+                    if alias in ('*', '_'):
+                        continue
+                    previous = self.imports[module].get(alias)
+                    if previous is not None and previous != reference:
+                        raise ValueError(f'ambiguous module/block import alias {alias}')
+                    self.imports[module][alias] = reference
+                i = end + 1
+                continue
+            if token in ('fn', 'struct', 'enum', 'trait', 'type', 'const', 'static', 'union') and i + 1 < len(tokens):
+                self.items[module].add(tokens[i + 1])
+            if token in ('macro_rules', 'extern') and tokens[i + 1:i + 2] in (['!'], ['crate']):
+                raise ValueError('macro definitions and extern crate aliases are unsupported')
+            if token == 'include' and tokens[i + 1:i + 2] == ['!']:
+                end = group_end(tokens, i + 2)
+                reviewed = rust_tokens('include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"))')
+                if rel != 'src/workspace_ops.rs' or tokens[i:end + 1] != reviewed:
+                    raise ValueError('source include is unsupported (only fixed scaffold-data generation is reviewed)')
+                i = end + 1
+                continue
+            if token in ('{', '(', '['):
+                end = group_end(tokens, i)
+                self.scan(tokens[i + 1:end], module, path, directory)
+                i = end + 1
+                continue
+            if re.fullmatch(r'[^\W\d]\w*', token) and tokens[i + 1:i + 2] == ['::']:
+                reference = [token]
+                end = i + 1
+                while end + 1 < len(tokens) and tokens[end] == '::' and re.fullmatch(r'[^\W\d]\w*', tokens[end + 1]):
+                    reference.append(tokens[end + 1])
+                    end += 2
+                self.references.append((rel, module, tuple(reference)))
+                i = end
+                continue
+            i += 1
+
+    def resolve(self, module: tuple, reference: tuple, trail: tuple) -> set[str]:
+        """Follow use aliases/re-exports with provenance; unknown local roots fail."""
+        if not reference:
+            return {self.modules[module]}
+        first, *tail = reference
+        if first == 'crate':
+            return self.descend((module[0],), tuple(tail), trail)
+        if first in ('self', 'super'):
+            base = module
+            parts = reference
+            while parts and parts[0] in ('self', 'super'):
+                if parts[0] == 'super':
+                    if len(base) == 1:
+                        raise ValueError('super escapes crate root')
+                    base = base[:-1]
+                parts = parts[1:]
+            return self.descend(base, parts, trail)
+        if (first,) in self.modules:
+            return self.descend((first,), tuple(tail), trail)
+        if module + (first,) in self.modules:
+            return self.descend(module + (first,), tuple(tail), trail)
+        if first in self.imports[module]:
+            key = (module, first)
+            if key in trail:
+                # `use external::Value` binds Value, not external; a root alias
+                # such as `use std as std` is external and outside this graph.
+                raise ValueError(f'cyclic/ambiguous import alias {first}')
+            target = self.imports[module][first]
+            if target == reference and len(reference) == 1:
+                return set()
+            return self.resolve(module, target + tuple(tail), trail + (key,))
+        if first in self.items[module]:
+            return {self.modules[module]}
+        # Only this resolved external prelude glob is currently reviewed.
+        # Other glob roots require explicit coverage, not guessed imports.
+        if '*' in reference and reference != ('rayon', 'prelude', '*'):
+            raise ValueError('unsupported external/unknown glob import')
+        # Non-local external crate/type roots are outside source ownership.
+        return set()
+
+    def descend(self, module: tuple, parts: tuple, trail: tuple) -> set[str]:
+        if not parts:
+            return {self.modules[module]}
+        first, *tail = parts
+        if first == '*':
+            raise ValueError('unsupported local module glob import')
+        child = module + (first,)
+        if child in self.modules:
+            return self.descend(child, tuple(tail), trail)
+        if first in self.imports[module]:
+            key = (module, first)
+            if key in trail:
+                raise ValueError(f'cyclic import/re-export {first}')
+            targets = self.resolve(module, self.imports[module][first] + tuple(tail), trail + (key,))
+            return {self.modules[module]} | targets
+        if first not in self.items[module]:
+            raise ValueError(f'unresolved local module/item {first}')
+        return {self.modules[module]}
+
+    def check(self) -> list[str]:
+        errors = list(self.errors)
+        declared = self.inventory.get('capabilityEdges', {})
+        if not isinstance(declared, dict):
+            return errors + ['capabilityEdges must be an exact source/target object']
+        for source, targets in declared.items():
+            if source not in self.owners or not isinstance(targets, dict) or not targets:
+                return errors + [f'{source}: stale/invalid capability edge source']
+        for source, targets in self.observed.items():
+            for target, references in targets.items():
+                if target not in declared.get(source, {}):
+                    errors.append(f'{source} ({self.owners.get(source)}): undeclared capability edge '
+                                  f'{target} ({self.owners.get(target)}) via {", ".join(sorted(references))}')
+        for source, targets in declared.items():
+            for target, edge in targets.items():
+                if target not in self.observed.get(source, {}):
+                    errors.append(f'{source}: stale capability edge {target}')
+                if (not isinstance(edge, dict) or edge.get('owner') != self.owners.get(target)
+                        or not isinstance(edge.get('reason'), str) or not edge['reason'].strip()):
+                    errors.append(f'{source}: wrong-owner/unjustified capability edge {target}')
+        return errors
+
+
 def native_ops_edges(path: Path) -> set[str]:
     """Explicit/grouped/aliased/qualified references all contain the owner token."""
     text = source_code("\n".join(line for _, line in production_lines(path)))
@@ -257,8 +668,15 @@ def check_workspace_members(metadata: dict) -> list[str]:
     packages = {p["id"]: Path(p["manifest_path"]).resolve() for p in metadata["packages"]}
     actual = {packages[member] for member in metadata["workspace_members"]}
     defaults = {packages[member] for member in metadata["workspace_default_members"]}
-    return [] if actual == defaults == expected else [
+    violations = [] if actual == defaults == expected else [
         "workspace members/defaults must exactly include reviewed outer, domain and application packages"]
+    for package in metadata['packages']:
+        if package['id'] not in metadata['workspace_members']:
+            continue
+        for dependency in package.get('dependencies', []):
+            if dependency['name'] in CORE_NAMES and dependency.get('rename'):
+                violations.append(f"{package['id']}: renamed core crate is unsupported by capability reference coverage")
+    return violations
 
 
 def check_core_dependencies(metadata: dict, core: Path = CORE,
@@ -467,9 +885,10 @@ def main() -> int:
     violations.extend(check_forbidden_production_patterns(
         [p for p in rust_paths if p not in test_modules]))
     try:
-        inventory = json.loads(OWNERSHIP.read_text())
+        inventory = load_inventory(OWNERSHIP.read_text())
         violations.extend(check_ownership(inventory, rust_paths))
         violations.extend(check_ops_boundaries(inventory))
+        violations.extend(CapabilityGraph(ROOT / 'src-tauri', inventory).check())
     except (OSError, ValueError, TypeError, KeyError) as error:
         violations.append(f"cannot verify backend ownership: {error}")
     violations.extend(check_composition())

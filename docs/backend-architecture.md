@@ -1148,7 +1148,93 @@ registry/channel lock scope, claim precedence, refusal with protected bytes, poi
 locks, and owned-child cleanup after process-record failure. Existing raw-driver,
 transport and successor stories remain. Exact ops edges plus focused negative
 fixtures reject returning command-transport dependencies and a reverse dependency
-from native task-start authority into the registry.
+from native task-start authority into the registry. T1022 additionally resolves
+non-ops names and import/re-export routes, as described below.
+
+## Capability reference enforcement (T1022)
+
+`CapabilityGraph` in `scripts/check-rust-backend-guardrails.py` starts at the native
+library/binary and both core crate roots. Actual external/inline `mod` declarations,
+including literal `#[path = "..."]`, determine module identity. The checked inventory
+is the **single capability/layer authority**; filenames and `*_ops` suffixes do not
+infer ownership. Inline modules inherit their file owner. Test-like names never
+confer an exemption; a production module labeled as test is rejected.
+
+The additive schema-v1 `capabilityEdges` map records exact source file → target file
+relationships, each with the expected `layer:capability` and a nonblank reviewed
+reason. Paths are relative to `src-tauri`. All observed cross-owner references
+(including cross-layer references within a capability) require an entry. Same-owner
+helpers are implicit. Module declarations establish identity, not usage edges;
+actual composition imports/calls/registration arguments have exact entries, not a
+blanket composition exception. Removing a reference makes its entry stale; changing
+a target's owner requires edge review. Duplicate JSON keys, missing/duplicate/stale
+inventory paths, empty/unknown edge sources and unjustified edges fail.
+
+The baseline reconciles 248 cross-owner file edges across 121 production module
+identities. Native adapters consume application contracts/domain values, composition
+wires named owners, and shared native effects keep their documented reasons.
+Cross-capability core reuse is limited to the exact CI/history, source-browser/file,
+task-authority/identity and workspace/task-metadata relationships in the inventory.
+Existing outer cycles are **not** globally banned or newly expanded. In particular,
+`pi_rpc_ops → task_start` is permitted, but `pi_rpc_ops → task_start_ops` is not,
+even though the two target files share a capability. A same-owner facade re-export
+retains the ultimate target provenance, so it cannot hide that removed edge.
+
+### Supported source syntax and deliberate limits
+
+- The tokenizer handles nested block/line comments, escaped and raw strings,
+  character/byte literals, lifetimes and raw identifiers. Literal contents cannot
+  fabricate references. Source fixtures are parsed, never executed.
+- Imports support nested groups, `self`, `as`, module/crate aliases and explicit
+  symbol re-exports. Qualified references support `crate::`, `self::`, repeated
+  `super::`, canonical workspace crate names and imported aliases. Re-export chains
+  retain intermediary and final owner edges; cycles fail with a diagnostic. Module
+  identity, not symbol basename, disambiguates files. Diagnostics name source,
+  reference, target file and capability.
+- All platform/feature production cfg branches are unioned. An item is excluded only
+  when its cfg is provably false with `test=false`, treating other predicates as
+  unknown; `all(test, unix)` is excluded but `any(test, unix)` is not. This covers
+  inline/external test modules and test-only functions. Inventory and the independent
+  core purity checks still cover test sources. Build glue remains inventoried and
+  separately checked, outside the runtime reference graph. Unreachable files do not
+  acquire production semantics merely by appearing in the inventory.
+- Block-local imports are conservatively unioned in their enclosing module;
+  conflicting alias meanings fail rather than attempting Rust lexical/type inference.
+  Duplicate/conditional module identities, conditional path attributes, ambiguous or
+  missing module files, unresolved local items, source escape/symlinks, macro
+  definitions, `extern crate` aliases and renamed core Cargo dependencies fail.
+- Local **module** globs are rejected. Resolved item/enum-variant imports and the
+  existing `rayon::prelude::*` endpoint are supported; unknown external globs fail.
+  Ordinary macro arguments and visible derive/attribute paths are scanned, but
+  macro/procedural expansion is not analyzed. The exact existing scaffold-data
+  `include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"))` in
+  `workspace_ops.rs` is the sole reviewed generated-source exception. Other
+  `include!` forms fail; `include_str!`/`include_bytes!` are opaque data, not Rust.
+- This is a source-reference architecture ratchet, **not** a Rust compiler, call
+  graph, security sandbox or transitive effect proof. Type inference, method dispatch,
+  arbitrary function/type forwarding and external crate semantics are not modeled.
+  New syntax outside this contract requires explicit coverage/review, not an
+  automatic allowlist refresh. Cargo/compiler/core rules remain independent gates.
+
+### Maintaining edges and regression evidence
+
+When adding a capability, register its files/layer/role, declare its modules and
+add only the exact intended cross-owner edges with reasons. Inspect the checker
+reference diagnostics and the target implementation before accepting an edge.
+Do not generate permissions simply to silence failures. Ownership changes, file
+moves and re-export changes require reviewing both the source and resolved target.
+The older `nativeOpsEdges` stays as an independent, stricter suffix-token ratchet
+(including same-capability ops references); it is not a second ownership map.
+It is not removed until separate replacement coverage justifies that migration.
+
+Before T1022, non-ops dependencies such as a newly named authority/command module
+could evade the ops token rule. Fixtures now demonstrate rejection for direct,
+grouped/renamed/qualified, nested and multi-hop re-export routes, while allowing
+same-owner helpers and the exact native claim seam. They also protect cfg unions,
+comments/literals, basename collisions, unknown owners, stale/unjustified edges,
+owner drift and unsupported constructs. All preexisting Cargo/core/composition
+fixtures remain. The unchanged local fast/final Rust and hosted Rust guardrail
+entrypoints execute this suite; the exact script paths retain Rust classification.
 
 ## Enforcement and validation
 
