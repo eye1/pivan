@@ -241,6 +241,7 @@
         "src/features/editor/ui/MarkdownPreviewPane.tsx",
         "src/features/editor/ui/RecentsPickerModal.tsx",
         "src/features/editor/ui/TabEditorPane.tsx",
+        "src/features/editor/ui/AgentDiffViewer.tsx",
         "src/styles/40-editor-toolbar.css",
         "src/styles/60-editor-markdown.css"
       ]
@@ -271,7 +272,8 @@
         "src/features/git/ui/DiffFileListItem.tsx",
         "src/features/git/ui/DiffRepoGroup.tsx",
         "src/features/git/ui/GitImagePreview.css",
-        "src/features/git/ui/GitImagePreview.tsx"
+        "src/features/git/ui/GitImagePreview.tsx",
+        "src/features/git/ui/GitDiffViewer.tsx"
       ]
     },
     "onboarding": {
@@ -349,6 +351,8 @@
       "files": [
         "src/App.css",
         "src/App.tsx",
+        "src/app/EditorKanban.tsx",
+        "src/app/hooks/useEditorKanban.ts",
         "src/app/commands/fileEntryThunks.ts",
         "src/app/events/fileWatcher.ts",
         "src/app/hooks/useTaskRetention.ts",
@@ -602,7 +606,8 @@
       "src/features/editor/state/tabsSelectors.ts",
       "src/features/editor/state/tabsSlice.ts",
       "src/features/editor/ui/RecentsPickerModal.tsx",
-      "src/features/editor/ui/TabEditorPane.tsx"
+      "src/features/editor/ui/TabEditorPane.tsx",
+      "src/features/editor/ui/AgentDiffViewer.tsx"
     ],
     "git": [
       "src/features/git/commands.ts",
@@ -618,7 +623,8 @@
       "src/features/git/state/harnessGitCleanupScheduler.ts",
       "src/features/git/state/harnessGitRefreshScheduler.ts",
       "src/features/git/ui/DiffRepoGroup.tsx",
-      "src/features/git/ui/GitImagePreview.tsx"
+      "src/features/git/ui/GitImagePreview.tsx",
+      "src/features/git/ui/GitDiffViewer.tsx"
     ],
     "onboarding": [
       "src/features/onboarding/diagnostics.ts",

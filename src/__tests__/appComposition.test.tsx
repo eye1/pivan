@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { expect, it, vi } from "vitest";
 import App from "../App";
@@ -13,6 +13,9 @@ import {
   sessionConnected,
 } from "../features/session-interaction/state/piRpcSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { makeTaskSummary, makeEpicSummary, makeKanbanMetadata } from "./factories/index";
+import { agentDiffTabOpened, gitDiffTabOpened } from "../features/editor/state/tabsSlice";
+import { gitSlice } from "../features/git/state/gitSlice";
 
 // Only the native/environment boundary is replaced. App, feature UI/workflows,
 // registered reducers, selectors, providers and portals are production modules.
@@ -36,7 +39,18 @@ vi.mock("@tauri-apps/api/window", () => ({
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));
 
 it("connects the actual shell, settings and lifecycle without replacing feature modules", async () => {
-  const workspace = makeWorkspaceSummary();
+  const task = makeTaskSummary({
+    slug: "composition-task",
+    statusText: "🟡 Not started",
+    progressPercent: 0,
+    kanban: makeKanbanMetadata({
+      modeType: "Dispatcher-managed",
+      autonomyLevel: "A3",
+      currentLane: "Intake",
+      substate: "Ready",
+    }),
+  });
+  const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] });
   const unexpected = new Set<string>();
   native.invoke.mockImplementation(async (command: string) => {
     switch (command) {
@@ -44,6 +58,14 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
         return workspace;
       case "read_workspace_file":
         return "# Composition document\n\nProtected fixture content.";
+      case "read_git_head_file":
+        return "old git";
+      case "read_git_working_tree_file":
+        return "new git";
+      case "pi_rpc_get_available_models_snapshot":
+        return { models: [] };
+      case "pi_rpc_get_settings_snapshot":
+        return { settings: {} };
       case "pi_rpc_send_raw":
         return undefined;
       case "pi_rpc_task_created_snapshot":
@@ -112,6 +134,86 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   expect(await screen.findByPlaceholderText("Type a message for pi...")).toHaveValue(
     "unsent session draft",
   );
+  // Both extracted seams remain real, with the existing provider/draft alive.
+  fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
+  const filters = screen.getByRole("button", { name: "Filters" });
+  expect(filters).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(filters);
+  expect(filters).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Velocity" }));
+  expect(screen.getByRole("dialog", { name: /velocity/i })).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: "6", metaKey: true });
+  expect(screen.queryByRole("dialog", { name: /velocity/i })).not.toBeInTheDocument();
+  const card = screen.getByText("composition-task").closest("article")!;
+  const beforeCancel = store.getState();
+  fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
+  const startDialog = await screen.findByRole("form", { name: "Kanban start task confirmation" });
+  fireEvent.click(within(startDialog).getByRole("button", { name: "Cancel" }));
+  expect(store.getState()).toBe(beforeCancel);
+  expect(native.invoke.mock.calls.some(([name]) => name === "pi_rpc_start_session")).toBe(false);
+  fireEvent.click(within(card).getByText("Details"));
+  act(() => store.dispatch(workspaceLoaded({ ...workspace, epics: [] })));
+  expect(screen.queryByLabelText("Kanban task detail")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Start task" })).not.toBeInTheDocument();
+  expect(store.getState().selection).toEqual(selection);
+  act(() => store.dispatch(workspaceLoaded(workspace)));
+  fireEvent.click(
+    within(screen.getByText("composition-task").closest("article")!).getByText("Details"),
+  );
+  fireEvent.click(within(screen.getByLabelText("Kanban task detail")).getByText("Checklist"));
+  await waitFor(() =>
+    expect(store.getState().tabs.activeTabId).toBe(`task-artifact:${task.path}/checklist.md`),
+  );
+  expect(screen.queryByRole("button", { name: "Filters" })).not.toBeInTheDocument();
+  expect(store.getState().selection).toEqual(selection);
+
+  await act(async () => {
+    store.dispatch(
+      agentDiffTabOpened({
+        path: "/ws/edits.ts",
+        edits: Array.from({ length: 7 }, (_, index) => ({
+          ts: index + 1,
+          before: `version ${index}`,
+          after: `version ${index + 1}`,
+          source: "pi-rpc" as const,
+        })),
+      }),
+    );
+  });
+  expect(screen.getByTestId("agent-read-only-diff-viewer")).toHaveTextContent("version 7");
+  fireEvent.click(screen.getByRole("button", { name: /older/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^edit 1 ·/ }));
+  expect(store.getState().tabs.byId["agent-diff:/ws/edits.ts"]).toMatchObject({
+    agentDiffSelectedIndex: 0,
+    agentDiffWindowStart: 0,
+  });
+  expect(screen.getByTestId("agent-read-only-diff-viewer")).toHaveTextContent("version 1");
+  fireEvent.click(screen.getByRole("button", { name: /newer/ }));
+  fireEvent.click(screen.getByRole("button", { name: "All edits" }));
+  expect(store.getState().tabs.byId["agent-diff:/ws/edits.ts"]).toMatchObject({
+    agentDiffSelectedIndex: "total",
+    agentDiffWindowStart: 2,
+  });
+  await act(async () => {
+    store.dispatch(gitDiffTabOpened({ path: "/ws/diff.ts" }));
+  });
+  const gitViewer = screen.getByTestId("git-read-only-diff-viewer");
+  await waitFor(() => expect(gitViewer).toHaveTextContent("new git"));
+  expect(screen.queryByTestId("agent-read-only-diff-viewer")).not.toBeInTheDocument();
+  act(() => {
+    store.dispatch(gitSlice.actions.gitDiffLoadStarted({ path: "/ws/diff.ts", requestId: "b" }));
+  });
+  expect(screen.getByTestId("git-read-only-diff-viewer")).toBe(gitViewer);
+  fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
+  expect(screen.queryByTestId("git-read-only-diff-viewer")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Open live cockpit" }));
+  // The existing portal switches between dock and fallback host; the provider,
+  // not textarea DOM identity, owns draft continuity across those switches.
+  expect(screen.getByPlaceholderText("Type a message for pi...")).toHaveValue(
+    "unsent session draft",
+  );
+
   fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
   await screen.findByRole("dialog");
   const qaGate = screen.getByRole("checkbox", { name: /QA.*smoke/i });

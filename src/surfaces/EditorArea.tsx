@@ -4,7 +4,6 @@ import {
   selectActiveTab,
   selectActiveTabId,
   selectActiveTabEditorViewState,
-  selectTabActivationRequestId,
 } from "../features/editor/state/tabsSelectors";
 import {
   selectAllReposGitStatus,
@@ -15,36 +14,20 @@ import {
   selectIsLoadingDiff,
   selectDiffNotice,
 } from "../features/git/state/gitSelectors";
-import {
-  openTaskArtifactForTask,
-  refreshActiveTab,
-  userOpenCockpit,
-} from "../features/editor/commands";
+import { refreshActiveTab, userOpenCockpit } from "../features/editor/commands";
 import { requestHarnessGitCleanup } from "../features/git/state/harnessGitCleanupScheduler";
-import {
-  tabMarkdownModeChanged,
-  agentDiffTabUpdated,
-  userTabActivated,
-} from "../features/editor/state/tabsSlice";
-import { userCockpitShown } from "../store/slices/uiPrefsSlice";
+import { tabMarkdownModeChanged, agentDiffTabUpdated } from "../features/editor/state/tabsSlice";
 import type { RootState } from "../store/store";
-import type { AgentDiffTab, MarkdownMode } from "../shared/editorTabs";
-import type { EditRecord } from "../shared/cockpitFacts";
-import type { TaskSummary } from "../types";
-import type {
-  KanbanStartHitlGates,
-  KanbanStartSessionOverrides,
-  KanbanStartNavigationOptions,
-} from "../features/kanban/model/kanbanScheduler";
+import type { MarkdownMode } from "../shared/editorTabs";
+import { AgentDiffViewer } from "../features/editor/ui/AgentDiffViewer";
+import { GitDiffViewer } from "../features/git/ui/GitDiffViewer";
+import { EditorKanbanBoard, EditorKanbanToolbar } from "../app/EditorKanban";
+import { useEditorKanban } from "../app/hooks/useEditorKanban";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../features/editor/domain/tabView";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
-import {
-  KanbanBoardPane,
-  type KanbanFilterToolbarState,
-} from "../features/kanban/ui/KanbanBoardPane";
 import { KanbanVelocityDialog } from "../features/kanban/ui/KanbanVelocityDialog";
 import { AboutDialog } from "../features/preferences/ui/AboutDialog";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
@@ -53,22 +36,9 @@ import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
 import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
-import { GitImagePreview } from "../features/git/ui/GitImagePreview";
-import { ReadOnlyDiffViewer } from "../shared/ui/ReadOnlyDiffViewer";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
 import { WorkspaceCiIndicator } from "../features/monitoring/ui/WorkspaceCiIndicator";
-import { relativeTime } from "../utils";
-import { openTaskByPath } from "../features/workspace/state/selectionThunks";
-import {
-  resumeKanbanSchedulerDispatcher,
-  startKanbanSchedulerDispatcher,
-} from "../features/kanban/state/kanbanThunks";
-import { selectActivePiRpcCockpitSessionIds } from "../store/selectors/harnessSelectors";
-import { selectHighlightedTaskPath } from "../features/workspace/state/selectionSelectors";
-import {
-  selectCiMonitorRecordsByTaskPath,
-  selectWorkspaceCiMonitorRecord,
-} from "../features/monitoring/state/ciMonitorSelectors";
+import { selectWorkspaceCiMonitorRecord } from "../features/monitoring/state/ciMonitorSelectors";
 import {
   selectRemoteCiMonitorInFlight,
   selectRemoteCiMonitorLastError,
@@ -78,198 +48,20 @@ import { onShowAbout } from "../services/about";
 import { useEditorPiSessionLaunchActions } from "../features/session-launch/hooks/useEditorPiSessionLaunchActions";
 import { useCockpitOptimizationToolbarAction } from "../features/cockpit/hooks/useCockpitOptimizationToolbarAction";
 
-import { useEditWindow } from "../shared/ui/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../features/monitoring/hooks/useNetworkAvailabilityRecovery";
-import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../features/cockpit/domain/cockpit";
-import { inferLanguage } from "../parsers/path-helpers";
-import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
-
-function AgentDiffViewer({
-  tab,
-  isActive,
-  onSelectEdit,
-  onShiftWindow,
-}: {
-  tab: AgentDiffTab;
-  isActive: boolean;
-  onSelectEdit: (idx: number | "total") => void;
-  onShiftWindow: (delta: number) => void;
-}) {
-  const edits: EditRecord[] = tab.agentDiffEdits;
-  const selectedEditIndex = tab.agentDiffSelectedIndex;
-  const windowStart = tab.agentDiffWindowStart;
-  const canShowTotalDiff = canShowAllEdits(edits);
-  const { visibleEdits, olderCount, newerCount, original, modified } = useEditWindow(
-    edits,
-    selectedEditIndex,
-    windowStart,
-    { allowTotal: canShowTotalDiff },
-  );
-  const effectiveSelectedEditIndex =
-    !canShowTotalDiff && selectedEditIndex === "total" ? edits.length - 1 : selectedEditIndex;
-  const selectedEdit: EditRecord | undefined =
-    effectiveSelectedEditIndex === "total"
-      ? edits[edits.length - 1]
-      : typeof effectiveSelectedEditIndex === "number"
-        ? edits[effectiveSelectedEditIndex]
-        : undefined;
-  const usePiToolHunkDiff = selectedEdit?.source === "pi-rpc-tool-result-diff";
-
-  if (!isActive) {
-    return <div className="agent-diff-viewer agent-diff-viewer--inactive" />;
-  }
-
-  return (
-    <div className="agent-diff-viewer">
-      <div className="agent-diff-edit-tabs">
-        {olderCount > 0 && (
-          <button
-            className="agent-diff-overflow"
-            onClick={() => onShiftWindow(-DIFF_EDIT_WINDOW_SIZE)}
-          >
-            ◄ +{olderCount} older
-          </button>
-        )}
-        {visibleEdits.map((e, i) => {
-          const absIdx = windowStart + i;
-          return (
-            <button
-              key={absIdx}
-              className={`agent-diff-edit-tab${selectedEditIndex === absIdx ? " active" : ""}`}
-              onClick={() => onSelectEdit(absIdx)}
-            >
-              edit {absIdx + 1} · {relativeTime(e.ts)}
-            </button>
-          );
-        })}
-        {newerCount > 0 && (
-          <button
-            className="agent-diff-overflow"
-            onClick={() => onShiftWindow(DIFF_EDIT_WINDOW_SIZE)}
-          >
-            +{newerCount} newer ►
-          </button>
-        )}
-        {edits.length > 1 && canShowTotalDiff && (
-          <button
-            className={`agent-diff-edit-tab total${selectedEditIndex === "total" ? " active" : ""}`}
-            onClick={() => onSelectEdit("total")}
-          >
-            All edits
-          </button>
-        )}
-      </div>
-      <div className="editor-pane diff-editor-pane">
-        <ReadOnlyDiffViewer
-          key={`agent-diff:${tab.id}:${String(effectiveSelectedEditIndex)}`}
-          original={original}
-          modified={modified}
-          splitView
-          className={usePiToolHunkDiff ? "pi-tool-diff-agent" : undefined}
-          testId={usePiToolHunkDiff ? "pi-tool-diff-agent" : "agent-read-only-diff-viewer"}
-          hunkDiffPayload={
-            usePiToolHunkDiff && selectedEdit
-              ? {
-                  before: selectedEdit.before,
-                  after: selectedEdit.after,
-                  source: selectedEdit.source,
-                  toolCallId: selectedEdit.toolCallId,
-                  toolName: selectedEdit.toolName,
-                  hunks: selectedEdit.hunks ?? [],
-                }
-              : undefined
-          }
-        />
-      </div>
-    </div>
-  );
-}
-
-function DiffViewerPane({
-  selectedDiffPath,
-  originalContent,
-  modifiedContent,
-  diffNotice,
-  isLoadingDiff,
-  isActive,
-}: {
-  selectedDiffPath: string | null;
-  originalContent: string | null;
-  modifiedContent: string | null;
-  diffNotice: string | null;
-  isLoadingDiff: boolean;
-  isActive: boolean;
-}) {
-  const preview = useAppSelector((state) => state.git.diffPreview);
-  const selectedDiffLanguage = selectedDiffPath ? inferLanguage(selectedDiffPath) : "plaintext";
-
-  if (!isActive) {
-    return <div className="diff-viewer-pane diff-viewer-pane--inactive" />;
-  }
-
-  const hasLoadedComparison = originalContent !== null && modifiedContent !== null;
-  return isLoadingDiff && !hasLoadedComparison ? (
-    <EmptyState title="Loading diff" body="Preparing HEAD vs working-tree comparison…" />
-  ) : selectedDiffPath ? (
-    <div className="diff-viewer-pane">
-      {diffNotice ? (
-        <div className="diff-meta-row">
-          <span className="muted-note">{diffNotice}</span>
-        </div>
-      ) : null}
-      <div className="editor-pane diff-editor-pane">
-        {preview ? (
-          <GitImagePreview key={selectedDiffPath} preview={preview} path={selectedDiffPath} />
-        ) : (
-          <ReadOnlyDiffViewer
-            key={`git-diff:${selectedDiffPath}`}
-            original={originalContent ?? ""}
-            modified={modifiedContent ?? ""}
-            splitView={false}
-            testId="git-read-only-diff-viewer"
-            enableSyntaxHighlight
-            syntaxHighlightLanguage={selectedDiffLanguage}
-          />
-        )}
-      </div>
-    </div>
-  ) : (
-    <EmptyState
-      title="Pick a changed file"
-      body="Select a file from the left to inspect its diff against HEAD."
-    />
-  );
-}
-
-const KANBAN_EMPTY_ANCHOR = "__kanban-empty-anchor__";
-
-type KanbanAnchor = {
-  tabId: string;
-  activationRequestId: number;
-};
+import { DIFF_EDIT_WINDOW_SIZE } from "../shared/editWindow";
 
 export function EditorArea() {
   const dispatch = useAppDispatch();
   useNetworkAvailabilityRecovery();
-  // Kanban is the app landing surface on fresh launch/restart. Anchor it to the
-  // empty-tab state only; explicit tab/cockpit navigation changes the active
-  // anchor and therefore leaves the board without any harness-driven UI action.
-  const [kanbanAnchor, setKanbanAnchor] = useState<KanbanAnchor | null>({
-    tabId: KANBAN_EMPTY_ANCHOR,
-    activationRequestId: 0,
-  });
+  const kanban = useEditorKanban();
+  const { visible: showKanbanBoard, open: openKanbanBoard, hide: hideKanbanBoard } = kanban;
   const [showAbout, setShowAbout] = useState(false);
   const [showAppSettings, setShowAppSettings] = useState(false);
-  const [kanbanFilterToolbarState, setKanbanFilterToolbarState] =
-    useState<KanbanFilterToolbarState | null>(null);
-  const [showKanbanVelocity, setShowKanbanVelocity] = useState(false);
   const { openPiSession, canOpenPiSession } = usePiSessionShell();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
-  const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
   const harnessDivergenceIndicator = useAppSelector(selectHarnessDivergenceIndicator);
-  const liveCockpitSessionIds = useAppSelector(selectActivePiRpcCockpitSessionIds);
-  const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
   const workspaceCiMonitorRecord = useAppSelector(selectWorkspaceCiMonitorRecord);
   const ciMonitorInFlight = useAppSelector((s: RootState) => s.ciMonitor.inFlight);
   const ciMonitorLastSweepAt = useAppSelector((s: RootState) => s.ciMonitor.lastSweepAt);
@@ -281,11 +73,6 @@ export function EditorArea() {
   // Tabs — from Redux
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
-  const tabActivationRequestId = useAppSelector(selectTabActivationRequestId);
-  const currentKanbanAnchor = activeTabId ?? KANBAN_EMPTY_ANCHOR;
-  const showKanbanBoard =
-    kanbanAnchor?.tabId === currentKanbanAnchor &&
-    kanbanAnchor.activationRequestId === tabActivationRequestId;
 
   const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
   const markdownModesByPath = useAppSelector((s: RootState) => s.tabs.markdownModeByPath ?? {});
@@ -294,6 +81,7 @@ export function EditorArea() {
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
   const diffOriginalContent = useAppSelector(selectDiffOriginalContent);
   const diffModifiedContent = useAppSelector(selectDiffModifiedContent);
+  const diffPreview = useAppSelector((state) => state.git.diffPreview);
   const diffNotice = useAppSelector(selectDiffNotice);
   const isLoadingDiff = useAppSelector(selectIsLoadingDiff);
   const activeGitDiffPath = activeTab?.kind === "git-diff" ? activeTab.path : null;
@@ -340,16 +128,6 @@ export function EditorArea() {
 
   const activeTabEditorViewState = useAppSelector(selectActiveTabEditorViewState);
 
-  const openKanbanBoard = useCallback(() => {
-    setShowKanbanVelocity(false);
-    setKanbanAnchor({ tabId: currentKanbanAnchor, activationRequestId: tabActivationRequestId });
-  }, [currentKanbanAnchor, tabActivationRequestId]);
-
-  const hideKanbanBoard = useCallback(() => {
-    setShowKanbanVelocity(false);
-    setKanbanAnchor(null);
-  }, []);
-
   const piSessionLaunchActions = useEditorPiSessionLaunchActions({
     workspaceRoot,
     allReposGitStatus,
@@ -371,11 +149,6 @@ export function EditorArea() {
     isLiveCockpitSurfaceVisible: !showKanbanBoard && activeTab?.kind === "live-cockpit",
     openPiSession,
   });
-
-  const handleKanbanFilterToolbarStateChange = useCallback(
-    (state: KanbanFilterToolbarState | null) => setKanbanFilterToolbarState(state),
-    [],
-  );
 
   useEffect(() => {
     const openAbout = () => setShowAbout(true);
@@ -423,33 +196,6 @@ export function EditorArea() {
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, [handleCockpitOpen, handleNewPiSession, openKanbanBoard]);
-
-  function openKanbanTask(task: TaskSummary) {
-    void dispatch(openTaskByPath({ taskPath: task.path }));
-    dispatch(userCockpitShown());
-    dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-    hideKanbanBoard();
-  }
-
-  async function startKanbanDispatcherForTask(
-    task: TaskSummary,
-    hitlGates: KanbanStartHitlGates,
-    sessionOverrides?: KanbanStartSessionOverrides,
-    navigation?: KanbanStartNavigationOptions,
-  ) {
-    await dispatch(
-      startKanbanSchedulerDispatcher({ task, hitlGates, sessionOverrides, navigation }),
-    ).unwrap();
-  }
-
-  async function resumeKanbanDispatcherForTask(task: TaskSummary) {
-    await dispatch(resumeKanbanSchedulerDispatcher({ task })).unwrap();
-  }
-
-  function openKanbanArtifact(task: TaskSummary, fileName: string) {
-    hideKanbanBoard();
-    void dispatch(openTaskArtifactForTask({ task, fileName }));
-  }
 
   const showRefreshButton =
     !showKanbanBoard && Boolean(activeTab?.isMarkdown && activeTab.kind !== "live-cockpit");
@@ -547,63 +293,11 @@ export function EditorArea() {
             ) : null}
 
             {showKanbanBoard ? (
-              <>
-                <button
-                  type="button"
-                  className={`editor-action-btn${kanbanFilterToolbarState && !kanbanFilterToolbarState.filtersCollapsed ? " active" : ""}`}
-                  onClick={() => kanbanFilterToolbarState?.toggleFilters()}
-                  title="Filters"
-                  aria-label="Filters"
-                  aria-expanded={
-                    kanbanFilterToolbarState ? !kanbanFilterToolbarState.filtersCollapsed : false
-                  }
-                  aria-controls="kanban-filter-panel"
-                >
-                  <svg
-                    viewBox="0 0 16 16"
-                    width="14"
-                    height="14"
-                    aria-hidden="true"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M2.5 3.5h11" />
-                    <path d="M5.5 7.5h5" />
-                    <path d="M7.3 11.5h1.4" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  className={`editor-action-btn${showKanbanVelocity ? " active" : ""}`}
-                  onClick={() => setShowKanbanVelocity(true)}
-                  title="Velocity"
-                  aria-label="Velocity"
-                  aria-pressed={showKanbanVelocity}
-                >
-                  <svg
-                    viewBox="0 0 16 16"
-                    width="14"
-                    height="14"
-                    aria-hidden="true"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M2.5 13.5h11" />
-                    <path d="M4 11V7.5" />
-                    <path d="M8 11V4.5" />
-                    <path d="M12 11V6" />
-                    <path d="M3 7.5h2" />
-                    <path d="M7 4.5h2" />
-                    <path d="M11 6h2" />
-                  </svg>
-                </button>
-              </>
+              <EditorKanbanToolbar
+                filterToolbar={kanban.filterToolbar}
+                velocityOpen={kanban.velocityOpen}
+                onOpenVelocity={() => kanban.setVelocityOpen(true)}
+              />
             ) : null}
           </div>
 
@@ -704,19 +398,12 @@ export function EditorArea() {
 
       <div className="panel-body editor-surface">
         {showKanbanBoard ? (
-          <KanbanBoardPane
-            workspace={workspaceSummary}
-            selectedTaskPath={highlightedTaskPath}
-            onOpenTask={openKanbanTask}
-            onOpenArtifact={openKanbanArtifact}
-            onStartDispatcher={startKanbanDispatcherForTask}
-            onResumeDispatcher={resumeKanbanDispatcherForTask}
-            liveCockpitSessionIds={liveCockpitSessionIds}
-            ciMonitorRecordsByTaskPath={ciMonitorRecordsByTaskPath}
+          <EditorKanbanBoard
+            hideBoard={hideKanbanBoard}
             onRemoteCiRepair={(task, request) => {
               void piSessionLaunchActions.startRemoteCiRepair(task, request);
             }}
-            onFilterToolbarStateChange={handleKanbanFilterToolbarStateChange}
+            onFilterToolbarStateChange={kanban.onFilterToolbarStateChange}
           />
         ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">
@@ -748,7 +435,8 @@ export function EditorArea() {
                 }}
               />
             ) : activeTab.kind === "git-diff" ? (
-              <DiffViewerPane
+              <GitDiffViewer
+                preview={diffPreview}
                 selectedDiffPath={selectedDiffPath}
                 originalContent={diffOriginalContent}
                 modifiedContent={diffModifiedContent}
@@ -785,10 +473,10 @@ export function EditorArea() {
         )}
       </div>
 
-      {showKanbanVelocity && showKanbanBoard ? (
+      {kanban.velocityOpen && showKanbanBoard ? (
         <KanbanVelocityDialog
           workspace={workspaceSummary}
-          onClose={() => setShowKanbanVelocity(false)}
+          onClose={() => kanban.setVelocityOpen(false)}
         />
       ) : null}
       {showAbout ? <AboutDialog onClose={() => setShowAbout(false)} /> : null}

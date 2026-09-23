@@ -23,7 +23,10 @@ semantics are unchanged.
   project physical/virtual tabs. No new persistence or recents migration. The existing
   modal is Workspace-owned, not an editor copy.
 - `ui/`: TabEditorPane retains its active-only Monaco lifetime, autosave debounce,
-  snapshots, preview scroll and restore timing. MarkdownPreviewPane chooses structured
+  snapshots, preview scroll and restore timing. AgentDiffViewer owns agent-tab
+  presentation using shared edit pagination and explicit selection callbacks;
+  [editor composition](frontend-app-composition.md#editor-composition-responsibilities-t1018)
+  records its connected evidence and shell boundary. MarkdownPreviewPane chooses structured
   versus fallback rendering. RecentsPickerModal retains keyboard/selection behavior.
 - `shared/editorTabs.ts`: shared OpenTab discriminants and view snapshot format; the root
   DTO barrel re-exports them for existing consumers. Edit revision is separate transient
