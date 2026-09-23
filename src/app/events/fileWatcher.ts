@@ -9,7 +9,7 @@ import {
   computeFileWatchRoutes,
   isGitSurfaceLive,
 } from "../../features/workspace/domain/fileWatcherRoutes";
-import { refreshOpenCleanTabsFromDisk } from "../../store/thunks/tabsThunks";
+import { refreshOpenCleanTabsFromDisk } from "../../features/editor/commands";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "../../features/workspace";
 import { loadAllGitStatus, loadDiff, runHarnessGitCleanup } from "../../store/thunks/gitThunks";
 import { gitSyncPathsMarked } from "../../store/slices/gitSlice";
@@ -20,7 +20,7 @@ import {
 import { classifyGitSyncPath } from "../../lib/gitSync";
 import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
 import { isNativePiGitSyncEnabled } from "../../lib/nativeGitSync";
-import { wasRecentlySaved } from "../../store/recentlySaved";
+import { wasRecentlySaved } from "../../features/editor/saveEcho";
 import { recordLocalCiHistoryError, requestCiMonitorRun } from "../../services/ciMonitor";
 import { tracePerformance } from "../../lib/performanceTrace";
 import { profileUiEventHandler, recordUiProfilerTiming } from "../../lib/uiResponsivenessProfiler";

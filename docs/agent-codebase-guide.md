@@ -86,6 +86,13 @@ Practical defaults:
 - New Tauri calls go through `services/`; do not call raw `invoke()` from components.
 - Update specialized docs instead of duplicating their details here.
 
+## Editor document boundary
+
+[Editor documents](editor-documents.md) routes public document commands, framework-free
+capability operations, tabs/recents state, shared renderers and the approved autosave
+completion correction. EditorArea stays app composition; Monaco owns live text and
+view mechanics. Shared OpenTab formats live in `src/shared/editorTabs.ts`.
+
 ## Workspace browsing boundary
 
 [Workspace browsing](workspace-browsing.md) routes feature-local UI/state/models,
@@ -125,7 +132,7 @@ Epic assistants read notes only when relevant or requested and tolerate missing/
 - **Pi session shell:** Sidebar AI Sessions lists live sessions; Cockpit Session hosts the full Pi Harness UI.
 - **Task Cockpit:** read-only task/activity tabs derived from the live Pi RPC session and task artifacts.
 
-`OpenTab` is a discriminated union in `types.ts`; render by `kind`, not by string-matching IDs. Diff surfaces use static React tables and fail closed to metadata for large payloads rather than building huge Monaco render trees.
+`OpenTab` is a discriminated union in `shared/editorTabs.ts` (re-exported by `types.ts`); render by `kind`, not by string-matching IDs. Diff surfaces use static React tables and fail closed to metadata for large payloads rather than building huge Monaco render trees.
 
 ## Live cockpit and Pi RPC
 

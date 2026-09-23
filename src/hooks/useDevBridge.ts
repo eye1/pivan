@@ -16,10 +16,10 @@ import type {
   PiRpcSessionState,
 } from "../features/session-interaction/state/piRpcSlice";
 import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
-import { selectActiveTabId, selectOpenTabs } from "../store/selectors/tabsSelectors";
+import { selectActiveTabId, selectOpenTabs } from "../features/editor/state/tabsSelectors";
 import { selectSelectedDiffPath } from "../store/selectors/gitSelectors";
-import { gitDiffTabOpened, userTabClosed } from "../store/slices/tabsSlice";
-import { userToggleCockpit } from "../store/thunks/tabsThunks";
+import { gitDiffTabOpened, userTabClosed } from "../features/editor/state/tabsSlice";
+import { userToggleCockpit } from "../features/editor/commands";
 import { getWebviewOriginIdentity } from "../lib/webviewOrigin";
 import {
   getUiResponsivenessProfilerSummary,

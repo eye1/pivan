@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderMermaid } from "../components/mermaidRenderer";
+import { renderMermaid } from "../shared/ui/mermaidRenderer";
 
 const { initialize, render } = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn() }));
 vi.mock("mermaid", () => ({ default: { initialize, render } }));

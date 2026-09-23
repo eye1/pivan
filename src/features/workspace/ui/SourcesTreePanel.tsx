@@ -6,11 +6,7 @@ import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { sourceBrowserSlice } from "../state/sourceBrowserSlice";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../state/modalSlice";
 import { SOURCES_ROOT, refreshSources, toggleSourceDirectory } from "../state/sourceBrowserThunks";
-import {
-  openFile,
-  openFileWithSystemApp,
-  refreshActiveTab,
-} from "../../../store/thunks/tabsThunks";
+import { openFile, openFileWithSystemApp, refreshActiveTab } from "../../editor/commands";
 import { ProjectTreePanel } from "./ProjectTreePanel";
 import { checkoutForPath } from "../domain/sourceCapabilities";
 

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
+import { ReadOnlyDiffViewer } from "../shared/ui/ReadOnlyDiffViewer";
 
 describe("ReadOnlyDiffViewer", () => {
   it("renders a static side-by-side diff for non-empty changes", () => {

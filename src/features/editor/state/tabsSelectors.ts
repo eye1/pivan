@@ -1,8 +1,8 @@
 import { createSelector } from "@reduxjs/toolkit";
-import type { RootState } from "../store";
-import type { OpenTab, LiveCockpitTab } from "../../types";
-import { LIVE_COCKPIT_TAB_ID } from "../../types";
-import { selectCockpitVisible } from "./uiPrefsSelectors";
+import type { RootState } from "../../../store/store";
+import type { OpenTab, LiveCockpitTab } from "../../../shared/editorTabs";
+import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
+import { selectCockpitVisible } from "../../../store/selectors/uiPrefsSelectors";
 
 const selectTabsById = (s: RootState) => s.tabs.byId;
 const selectTabsOrder = (s: RootState) => s.tabs.order;

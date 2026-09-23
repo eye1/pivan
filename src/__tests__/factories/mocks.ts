@@ -26,7 +26,7 @@ export function mockSharedComponents() {
  * Mock parser modules that cockpit/surface tests commonly need.
  */
 export function mockParsers() {
-  vi.mock("../../features/cockpit/domain/checklist-parser", () => ({
+  vi.mock("../../shared/documents/checklist-parser", () => ({
     parseChecklistDocument: vi.fn(() => ({
       sections: [],
       whatsLeft: [],
@@ -45,7 +45,7 @@ export function mockParsers() {
     sortPhaseHeadingSections: vi.fn((s) => s),
   }));
 
-  vi.mock("../../features/cockpit/domain/trace-parser", () => ({
+  vi.mock("../../shared/documents/trace-parser", () => ({
     parseTraceDocument: vi.fn(() => ({
       entries: [],
       hasStructuredSurface: false,

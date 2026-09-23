@@ -57,6 +57,15 @@ selected-workspace retention lifetime are app composition. Operator-approved
 instance cleanup cancels queued work and isolates stale disposers; no other behavior
 or native authority changes. Exact successor edges remain in the checked inventory.
 
+## Editor documents (T0998)
+
+[Editor documents](editor-documents.md) owns document capability workflows, pure
+routing/view models, tabs/recents state and document UI. Shared parsers/renderers and
+tab DTOs eliminate reverse feature dependencies; EditorArea remains app composition.
+The operator-approved autosave correction preserves newer local text/dirty state when
+an older save completes. Connected, use-case and native-adapter evidence remain distinct
+from disposable native smoke. Exact compatibility edges and public APIs are checked.
+
 ## Pilot contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,

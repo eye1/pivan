@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 async function loadRecentlySaved() {
   vi.resetModules();
-  return import("../store/recentlySaved");
+  return import("../features/editor/saveEcho");
 }
 
 afterEach(() => {

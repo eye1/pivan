@@ -39,7 +39,7 @@ import {
   turnRunning,
   userInputSent,
 } from "../../session-interaction/state/piRpcSlice";
-import { userTabActivated } from "../../../store/slices/tabsSlice";
+import { userTabActivated } from "../../editor/state/tabsSlice";
 import {
   cockpitRailPanelSet,
   sidebarViewChanged,

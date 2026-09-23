@@ -5,7 +5,7 @@ import type {
   ParsedChecklistItem,
   ParsedChecklistSection,
   TaskSummary,
-} from "../../../types";
+} from "../../types";
 import {
   isPhaseHeading,
   isSectionBodyComplete,
@@ -14,8 +14,8 @@ import {
   prioritizeIncompleteItems,
   sortPhaseHeadingSections,
   summarizeChecklistItems,
-} from "../domain/checklist-parser";
-import { MarkdownContent, TaskProgressBar, TaskStatusBadge } from "../../../sharedComponents";
+} from "../documents/checklist-parser";
+import { MarkdownContent, TaskProgressBar, TaskStatusBadge } from "../../sharedComponents";
 
 // TaskStatusCockpitMeta
 

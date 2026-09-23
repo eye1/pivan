@@ -11,13 +11,13 @@ import {
 import { normalizeNewFileName } from "../../../parsers/path-helpers";
 import { formatError } from "../../../lib/format";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
-import { userTabClosed, userTabActivated } from "../../../store/slices/tabsSlice";
+import { userTabClosed, userTabActivated } from "../../editor/state/tabsSlice";
 import { gitDiffPathSelected } from "../../../store/slices/gitSlice";
 import { createEntryRequestSet, deleteEntryRequestSet } from "./modalSlice";
 import { expandedPathsSet, projectSelectedPathSet } from "./workspaceSlice";
 import { ensureDirectoryLoaded } from "./workspaceThunks";
-import { openFile } from "../../../store/thunks/tabsThunks";
-import { selectOpenTabs } from "../../../store/selectors/tabsSelectors";
+import { openFile } from "../../editor/commands";
+import { selectOpenTabs } from "../../editor/state/tabsSelectors";
 
 /**
  * Create a file or directory entry in the workspace.

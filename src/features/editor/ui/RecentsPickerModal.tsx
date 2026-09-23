@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import {
-  selectRecentsEntries,
-  selectRecentsPickerVisible,
-} from "../store/selectors/recentsSelectors";
-import { userRecentsPickerHidden } from "../store/slices/uiPrefsSlice";
-import { openFile } from "../store/thunks/tabsThunks";
-import type { RecentsEntry } from "../store/slices/recentsSlice";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { selectRecentsEntries, selectRecentsPickerVisible } from "../state/recentsSelectors";
+import { userRecentsPickerHidden } from "../../../store/slices/uiPrefsSlice";
+import { openFile } from "../state/tabsThunks";
+import type { RecentsEntry } from "../state/recentsSlice";
 
 /**
  * RecentsPickerModal — floating picker for recently-viewed files.

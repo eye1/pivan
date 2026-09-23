@@ -1,15 +1,12 @@
 import { type RefObject, useMemo, useRef } from "react";
-import type { OpenTab } from "../types";
-import {
-  isChecklistPath,
-  isTracePath,
-  parseChecklistDocument,
-  parseTraceDocument,
-} from "../parsers/index";
-import { ChecklistStructuredPane } from "../features/cockpit/ui/StructuredChecklistPane";
-import { TracePreviewPane } from "../features/cockpit/ui/StructuredTracePane";
-import { MarkdownContent } from "../sharedComponents";
-import { MarkdownSearchBar } from "./MarkdownSearchBar";
+import type { OpenTab } from "../../../shared/editorTabs";
+import { isChecklistPath, isTracePath } from "../../../parsers/path-helpers";
+import { parseChecklistDocument } from "../../../shared/documents/checklist-parser";
+import { parseTraceDocument } from "../../../shared/documents/trace-parser";
+import { ChecklistStructuredPane } from "../../../shared/ui/StructuredChecklistPane";
+import { TracePreviewPane } from "../../../shared/ui/StructuredTracePane";
+import { MarkdownContent } from "../../../sharedComponents";
+import { MarkdownSearchBar } from "../../../shared/ui/MarkdownSearchBar";
 
 // MarkdownPreviewPane — used by EditorArea for normal .md file preview
 

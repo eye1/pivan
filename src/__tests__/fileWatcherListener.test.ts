@@ -65,7 +65,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   ),
 }));
 
-vi.mock("../store/recentlySaved", () => ({
+vi.mock("../features/editor/saveEcho", () => ({
   wasRecentlySaved: () => false,
 }));
 
@@ -75,7 +75,7 @@ vi.mock("../services/ciMonitor", () => ({
   requestCiMonitorRun: () => mockRequestCiMonitorRun(),
 }));
 
-vi.mock("../store/thunks/tabsThunks", () => ({
+vi.mock("../features/editor/commands", () => ({
   refreshOpenCleanTabsFromDisk: (payload: unknown) => mockRefreshOpenCleanTabs(payload),
 }));
 

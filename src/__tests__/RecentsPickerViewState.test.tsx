@@ -4,13 +4,17 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createTestStore } from "./factories/store";
 import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
-import { RecentsPickerModal } from "../components/RecentsPickerModal";
+import { RecentsPickerModal } from "../features/editor/ui/RecentsPickerModal";
 import {
   PiSessionShellContext,
   type PiSessionShellContextValue,
 } from "../features/session-launch/hooks/usePiSessionShell";
-import { fileOpened } from "../store/slices/recentsSlice";
-import { tabMarkdownModeChanged, tabOpened, userTabActivated } from "../store/slices/tabsSlice";
+import { fileOpened } from "../features/editor/state/recentsSlice";
+import {
+  tabMarkdownModeChanged,
+  tabOpened,
+  userTabActivated,
+} from "../features/editor/state/tabsSlice";
 import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
 import type { OpenTab } from "../types";
 

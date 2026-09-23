@@ -1,5 +1,5 @@
 import { diffLines, type Change } from "diff";
-import type { PiRpcDiffPayload } from "../types";
+import type { PiRpcDiffPayload } from "../../types";
 
 export const DEFAULT_DIFF_MAX_RENDERABLE_LINES = 20_000;
 export const DEFAULT_DIFF_MAX_RENDERABLE_CHARS = 1_500_000;

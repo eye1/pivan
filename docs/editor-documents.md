@@ -1,0 +1,109 @@
+# Editor documents and presentation
+
+T0998 separates document decisions/IO sequencing from Redux, Monaco and Markdown
+presentation. It also fixes the operator-approved pre-existing autosave race where
+an older completion replaced newer unsaved keystrokes. Native writes and backend
+semantics are unchanged.
+
+## Ownership and API
+
+- `src/features/editor/commands.ts`: public open, system-open, save, explicit refresh,
+  fact-only clean-tab refresh, artifact-open and user cockpit-tab intent commands.
+  Other features do not import private thunks or adapters. This module imports no UI.
+- `application/documents.ts`: `createDocumentOperations(DocumentIO)` owns open/revisit,
+  Sources routing, save acknowledgement/error handling and refresh generations.
+  `DocumentState` supplies only document facts/callbacks, not a root store or React setters.
+- `domain/documents.ts`: open requests, routing, read-ready tab construction and refresh
+  eligibility/freshness. `domain/tabView.ts` and `domain/markdownLinks.ts` are pure view
+  rules/link resolution. These modules have no React, Redux, Tauri, timers or Monaco.
+- `adapters/documentIO.ts`: existing workspace/Sources native wrappers, preserving their
+  wire payloads, rejection behavior and image capability. `saveEcho.ts` owns the existing
+  two-second workspace-save marker (before writing, cleared on failure).
+- `state/`: tabs/recents remain the same root reducers/actions and state owners; selectors
+  project physical/virtual tabs. No new persistence or recents migration. The existing
+  modal is Workspace-owned, not an editor copy.
+- `ui/`: TabEditorPane retains its active-only Monaco lifetime, autosave debounce,
+  snapshots, preview scroll and restore timing. MarkdownPreviewPane chooses structured
+  versus fallback rendering. RecentsPickerModal retains keyboard/selection behavior.
+- `shared/editorTabs.ts`: shared OpenTab discriminants and view snapshot format; the root
+  DTO barrel re-exports them for existing consumers. Edit revision is separate transient
+  slice metadata, not a new OpenTab wire field or duplicate text buffer.
+- `shared/documents/`, `shared/ui/`, `shared/rendering/`: shared checklist/trace parsing
+  and rendering, Markdown search, Mermaid lazy/sanitized rendering, static diff rows and
+  syntax coloring. Git/Cockpit still own feature-specific diff/session policy.
+  `shared/editWindow.ts` holds only reusable pagination/contiguous-edit projection.
+- `surfaces/EditorArea.tsx` remains app composition: it mounts the same keyed document,
+  Git, Cockpit, session and Kanban surfaces. `shared/ui/globalDrag.ts` is explicitly
+  effectful presentation, separated from the old mixed `lib/editor.ts` module.
+
+The checked inventory declares all public state/selector/UI contracts and an acyclic
+feature graph pointing **toward editor**, never editor back into Workspace/Cockpit.
+Shared renderer modules carry no feature navigation/IO policy. Exact remaining outer
+edges (root store/hooks, preferences, native wrappers, formatting and shared UI) are
+listed in `tooling/frontend-ownership.json`; T1003 owns final app/platform/shared
+composition, T1002 retains preferences, and T0999 owns the existing Git URL resolver.
+No directory-wide dependency exclusion was introduced. A13–A17 rules continue at moved
+paths, including shared renderer UI/logic; inward/private/type-import rejection fixtures
+exercise the real ESLint configuration.
+
+## Compatibility and concurrency
+
+Catalog-known project paths acquire an explicit source checkout; ordinary watcher/Pi
+refresh never reads Sources. Existing source tabs refresh only on explicit revisit or
+source refresh. Read-only artifacts/images reject save. Unknown/binary files use the
+system app. Errors remain workspace notices, and best-effort bulk refresh ignores failed
+reads without activating a tab. Generations reject an older refresh; current existence,
+path, saved content and dirty state are rechecked before publication.
+
+Keystrokes remain in Monaco. The first edit in a burst marks Redux dirty, without copying
+text per key. Starting autosave re-arms that notification so the first edit during IO
+advances a transient revision. Save completion acknowledges the disk content but only
+replaces the released content snapshot/clears dirty when the captured revision still
+matches. A newer local buffer is therefore not mistaken for the completed write.
+Existing direct saved actions without a revision keep their compatibility behavior.
+The next autosave reads the live buffer. Native write ordering, cancellation, durability
+and external-writer coordination are not redesigned or certified by this correction.
+
+The existing explicit active-Markdown refresh path and open-request timing are preserved;
+they are not claimed to acquire the bulk-refresh generation contract. No broad concurrency
+or native atomicity claim follows from this extraction.
+
+## Protected evidence
+
+Baseline `fefe537d`: six existing suites, 132 passing tests. Before extraction the new
+connected delayed-save story failed with **newer unsaved edit → first edit**. Its assertion
+was preserved; the approved correction makes it pass.
+
+| Boundary                                              | Real collaborators                                                                                                                                                                   | Replaced/limits                                                                                                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `editorDocumentStory.test.tsx`                        | Public commands, application/domain, production native wrappers, Redux selectors/reducers, subscribed TabEditorPane, actual debounce/completion wiring                               | Tauri invoke, imperative Monaco view and clock; fake files are not durable disk proof                                                                   |
+| Protected story                                       | Open/edit/autosave/close/reopen identity and text; failed-save buffer, dirty refresh, read-only rejection, unrelated selection/file; delayed save preserves newer text and next save | Original expectations retained, no workflow or reducer doubles                                                                                          |
+| Existing tabs/EditorArea/TabEditorPane/Sources suites | Existing real command/reducer and presentation boundaries                                                                                                                            | Existing service/view doubles preserved; static-prop view tests alone do not prove subscribed completion                                                |
+| `documentOperations.test.ts`                          | Framework-independent workflows and real routing/freshness models                                                                                                                    | Narrow outward state and IO capabilities; closed/dirty/saved-during-read rejection, Sources revisit/exclusion, readonly/image/system routing and errors |
+| Shared IO contract in same suite                      | Same text/error scenarios against capability double and production adapter                                                                                                           | Only native invoke replaced for adapter; explicit workspace/source command/payload assertions, not native persistence                                   |
+| Renderer/dependency suites                            | Same structured/fallback, lazy/rendering, diff limits and real ESLint/import resolution                                                                                              | Parser mocks only relocated to their direct modules; graph valid controls updated to the actual new owners                                              |
+
+Final isolated dev-app smoke supplies separate real disk-before/after evidence and
+inspected UI screenshots. Test doubles are never substituted for that gate.
+
+## Change-impact probe (not a new feature)
+
+Probe: explain changing one document-routing decision without reading unrelated renderers
+or transport implementations.
+
+Before: `store/thunks/tabsThunks.ts` mixed tab policy, routing, native calls, error display,
+root Redux and cockpit intent. Reasoning required the mixed root DTO/path barrel and both
+service wrappers; tests required a Redux store plus multiple service mocks.
+
+After: begin at `commands.ts`, then the `OpenDocumentRequest`/`documentRoute` contract.
+Routing and opened-tab decisions live together in `domain/documents.ts`; the application
+contract states effects, rejection and refresh freshness. Direct scenarios need only
+capabilities and model literals. The Redux adapter matters only for changed state effects;
+transport/renderers do not need edits or implementation reads. Existing connected tests
+remain the integration anchors. This adds one intentional state adapter seam, not a
+universal service framework. Shared presentation removed the prior editor↔Cockpit ownership
+pressure rather than hiding it in an import exemption.
+
+Old physical paths were removed after updating static/lazy/test imports and source-path
+fitness tests. Root type and Cockpit edit-window re-exports remain live, explicit
+compatibility contracts; they are not abandoned duplicate implementations.

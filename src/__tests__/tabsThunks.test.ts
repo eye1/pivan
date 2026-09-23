@@ -1,16 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { configureStore } from "@reduxjs/toolkit";
-import { tabsSlice } from "../store/slices/tabsSlice";
+import { tabsSlice } from "../features/editor/state/tabsSlice";
 import { workspaceSlice, workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
-import { recentsSlice } from "../store/slices/recentsSlice";
+import { recentsSlice } from "../features/editor/state/recentsSlice";
 import {
   openFile,
   openFileWithSystemApp,
   userOpenCockpit,
   userToggleCockpit,
   saveTabContent,
-} from "../store/thunks/tabsThunks";
+} from "../features/editor/commands";
 import { makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 

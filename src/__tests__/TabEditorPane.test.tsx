@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
-import { TabEditorPane } from "../surfaces/TabEditorPane";
-import { tabOpened } from "../store/slices/tabsSlice";
-import type { OpenTab, TabEditorViewState } from "../types";
+import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
+import { tabOpened } from "../features/editor/state/tabsSlice";
+import type { OpenTab, TabEditorViewState } from "../shared/editorTabs";
 
 const editorMock = vi.hoisted(() => ({
   current: null as null | {

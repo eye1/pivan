@@ -10,7 +10,7 @@ import {
   PiSessionsSidebarPane,
 } from "../surfaces/PiSessionPanel";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
-import { tabsSlice } from "../store/slices/tabsSlice";
+import { tabsSlice } from "../features/editor/state/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";

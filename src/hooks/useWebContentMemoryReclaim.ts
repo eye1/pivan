@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import type { RootState } from "../store/store";
-import { selectOpenTabs } from "../store/selectors/tabsSelectors";
+import { selectOpenTabs } from "../features/editor/state/tabsSelectors";
 import {
   cleanupStalePiRpcChildren,
   getMemorySnapshot,
