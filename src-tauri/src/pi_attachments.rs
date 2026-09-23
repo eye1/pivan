@@ -3,9 +3,7 @@ use base64::Engine;
 use pivan_domain::pi_history::attachments::{
     prompt_image_extension, supported_prompt_image_mime_type, MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES,
 };
-pub(crate) use pivan_domain::pi_history::attachments::{
-    PiRpcPromptImageInput, PiRpcTempImageAttachment,
-};
+use pivan_domain::pi_history::attachments::{PiRpcPromptImageInput, PiRpcTempImageAttachment};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

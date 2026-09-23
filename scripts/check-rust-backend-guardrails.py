@@ -48,7 +48,20 @@ def selected_core_packages(manifest: Path) -> dict[str, set[tuple[str, str]]]:
 PRODUCTION_FORBIDDEN = re.compile(
     r"(?P<pattern>\.(?:unwrap|expect)\s*\(|\b(?:panic|dbg|todo|unimplemented)!\s*\()"
 )
-OPS_IMPORT = re.compile(r"^\s*use\s+crate::(?P<module>[A-Za-z0-9_]+_ops)\b")
+OWNERSHIP = ROOT / "src-tauri/backend-ownership.json"
+# Preserve line boundaries while ignoring comments and literal protocol/diagnostic text.
+TRIVIA = re.compile(r'//[^\n]*|/\*.*?\*/|r(\#*)".*?"\1|"(?:\\.|[^"\\])*"', re.S)
+
+
+def source_code(text: str) -> str:
+    return TRIVIA.sub(lambda m: "\n" * m[0].count("\n"), text)
+
+
+def native_ops_edges(path: Path) -> set[str]:
+    """Explicit/grouped/aliased/qualified references all contain the owner token."""
+    text = source_code("\n".join(line for _, line in production_lines(path)))
+    own = path.relative_to(TAURI_SRC).parts[0].removesuffix(".rs")
+    return set(re.findall(r'\b\w+_ops\b', text)) - {own}
 
 
 def brace_delta(line: str) -> int:
@@ -104,37 +117,83 @@ def check_forbidden_production_patterns(paths: list[Path]) -> list[str]:
     return violations
 
 
-def check_ops_boundaries() -> list[str]:
-    violations: list[str] = []
+def check_ops_boundaries(inventory: dict | None = None) -> list[str]:
+    """Permanent exact native edges, not a blanket workspace_ops migration exception."""
+    edges = (inventory or {}).get("nativeOpsEdges", {})
+    violations = []
+    tests = nested_test_modules()
     for path in sorted(TAURI_SRC.rglob("*.rs")):
-        # Apply the existing ops-to-ops rule recursively, not to composition
-        # (lib.rs) or non-ops support modules with legitimate adapter imports.
-        if not any(part.removesuffix(".rs").endswith("_ops")
-                   for part in path.relative_to(TAURI_SRC).parts):
+        if path in tests:
             continue
-        for number, line in enumerate(path.read_text().splitlines(), start=1):
-            match = OPS_IMPORT.search(line)
-            if not match:
-                continue
-            module = match.group("module")
-            if module == "workspace_ops":
-                continue
-            rel = path.relative_to(ROOT)
-            violations.append(
-                f"{rel}:{number}: cross-domain ops import `{module}` is not allowed"
-            )
+        rel = str(path.relative_to(ROOT / "src-tauri"))
+        observed = native_ops_edges(path)
+        declared = edges.get(rel, {})
+        for owner in sorted(observed - declared.keys()):
+            violations.append(f"{rel}: undeclared native ops edge {owner}")
+        for owner, reason in declared.items():
+            if owner not in observed or not isinstance(reason, str) or not reason.strip():
+                violations.append(f"{rel}: stale/unjustified native ops edge {owner}")
+    for rel in edges:
+        if not (ROOT / "src-tauri" / rel).is_file():
+            violations.append(f"{rel}: stale native edge source")
+    return violations
+
+
+def check_ownership(inventory: dict, paths: list[Path]) -> list[str]:
+    """Every source (including tests/build glue) has exactly one durable owner."""
+    violations = []
+    declared = {}
+    if inventory.get("schemaVersion") != 1:
+        violations.append("unsupported backend ownership schema")
+    for group in inventory.get("owners", []):
+        layer = group.get("layer")
+        if layer not in {"domain", "application", "outer", "test"} or not group.get("capability") or not group.get("role"):
+            violations.append("invalid backend capability/layer/role")
+        for rel in group.get("paths", []):
+            if rel in declared:
+                violations.append(f"{rel}: duplicate backend owner")
+            declared[rel] = layer
+            if rel.startswith("crates/"):
+                expected = "domain" if rel.startswith("crates/pivan-domain/") else "application"
+                if layer != expected:
+                    violations.append(f"{rel}: wrong inner layer {layer}")
+            elif layer in {"domain", "application"}:
+                violations.append(f"{rel}: native source mislabeled as inner")
+    actual = {str(path.relative_to(ROOT / "src-tauri")) for path in paths}
+    for rel in sorted(actual - declared.keys()):
+        violations.append(f"{rel}: missing backend owner")
+    for rel in sorted(declared.keys() - actual):
+        violations.append(f"{rel}: stale backend owner")
+    for path in paths:
+        if path.is_symlink():
+            violations.append(f"{path}: backend source symlink is forbidden")
+    return violations
+
+
+def check_composition() -> list[str]:
+    text = source_code("\n".join(line for _, line in production_lines(TAURI_SRC / "lib.rs")))
+    allowed = {"run", "main_window_state_flags", "start_workspace_runtime", "build_app_menu",
+               "setup_app_runtime", "set_dock_badge", "set_app_dock_icon"}
+    violations = []
+    for name in set(re.findall(r'\bfn\s+(\w+)', text)) - allowed - {"set_dev_dock_badge", "set_app_dock_icon_from_png"}:
+        violations.append(f"lib.rs: non-composition function {name}")
+    if re.search(r'#\[tauri::command\]|\b(?:struct|enum)\s', text):
+        violations.append("lib.rs: command/value ownership belongs in transport or capability")
+    for path in TAURI_SRC.rglob("*.rs"):
+        if re.search(r'pub(?:\([^)]*\))?\s+use\s+pivan_domain::', source_code(path.read_text())):
+            violations.append(f"{path}: obsolete native core re-export; import the domain owner")
     return violations
 
 
 def nested_test_modules() -> set[Path]:
     """Recognize explicit cfg(test) external modules, not test-like filenames.
 
-    Existing top-level files keep their previous checks. Only nested declarations
-    gain test context; an ordinary declaration of the same file cancels exemption.
+    Explicit top-level test support is also test-only. An ordinary declaration
+    of the same file cancels exemption; a test-like filename alone grants nothing.
     """
     tests: set[Path] = set()
     production: set[Path] = set()
-    declaration = re.compile(r'(?:#\[path\s*=\s*"([^"\n]+)"\]\s*)?mod\s+(\w+)\s*;')
+    declaration = re.compile(r'(?:#\[path\s*=\s*"([^"\n]+)"\]\s*)?(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;')
     for parent in list(TAURI_SRC.rglob("*.rs")) + list(CORE.rglob("*.rs")):
         text = parent.read_text()
         for match in declaration.finditer(text):
@@ -147,7 +206,7 @@ def nested_test_modules() -> set[Path]:
                 tests.add(candidate)
             else:
                 production.add(candidate)
-    return {path for path in tests - production if path.parent != TAURI_SRC}
+    return tests - production
 
 
 def check_core_sources(core: Path = CORE) -> list[str]:
@@ -165,7 +224,6 @@ def check_core_sources(core: Path = CORE) -> list[str]:
                    "debug_assert_ne", "matches", "vec", "format", "write", "writeln",
                    "panic", "unreachable"}
     # Preserve newlines for diagnostics; remove comments/strings before syntax checks.
-    trivia = re.compile(r'//[^\n]*|/\*.*?\*/|r(\#*)".*?"\1|"(?:\\.|[^"\\])*"', re.S)
     for name in CORE_NAMES:
         for entry in (core / name).rglob("*"):
             if entry.is_symlink():
@@ -174,7 +232,7 @@ def check_core_sources(core: Path = CORE) -> list[str]:
             if not path.resolve().is_relative_to((core / name).resolve()):
                 violations.append(f"{path}: source escapes core crate")
                 continue
-            text = trivia.sub(lambda m: "\n" * m[0].count("\n"), path.read_text())
+            text = source_code(path.read_text())
             patterns = [r'\bunsafe\b', r'\bextern\b', r'#\s*\[\s*path\b',
                         r'\bmacro_rules\s*!', r'\b(?:std|core|alloc)\s*(?:as\b|;)',
                         r'(?:\.|::)\s*(?:now|today|now_utc|now_local)\s*\(',
@@ -191,6 +249,16 @@ def check_core_sources(core: Path = CORE) -> list[str]:
                 if match[1] not in pure_macros and not qualified_json:
                     violations.append(f"{path}: unapproved inner macro {match[1]}")
     return violations
+
+
+def check_workspace_members(metadata: dict) -> list[str]:
+    expected = {(ROOT / "src-tauri" / rel).resolve() for rel in (
+        "Cargo.toml", "crates/pivan-domain/Cargo.toml", "crates/pivan-application/Cargo.toml")}
+    packages = {p["id"]: Path(p["manifest_path"]).resolve() for p in metadata["packages"]}
+    actual = {packages[member] for member in metadata["workspace_members"]}
+    defaults = {packages[member] for member in metadata["workspace_default_members"]}
+    return [] if actual == defaults == expected else [
+        "workspace members/defaults must exactly include reviewed outer, domain and application packages"]
 
 
 def check_core_dependencies(metadata: dict, core: Path = CORE,
@@ -392,7 +460,13 @@ def main() -> int:
     test_modules = nested_test_modules()
     violations.extend(check_forbidden_production_patterns(
         [p for p in rust_paths if p not in test_modules]))
-    violations.extend(check_ops_boundaries())
+    try:
+        inventory = json.loads(OWNERSHIP.read_text())
+        violations.extend(check_ownership(inventory, rust_paths))
+        violations.extend(check_ops_boundaries(inventory))
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        violations.append(f"cannot verify backend ownership: {error}")
+    violations.extend(check_composition())
     violations.extend(check_core_sources())
     violations.extend(check_workspace_policy_copies(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_source_watch_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
@@ -411,8 +485,10 @@ def main() -> int:
              "--format-version", "1", "--locked"],
             check=True, capture_output=True, text=True,
         )
+        metadata = json.loads(result.stdout)
+        violations.extend(check_workspace_members(metadata))
         violations.extend(check_core_dependencies(
-            json.loads(result.stdout),
+            metadata,
             selected=selected_core_packages(ROOT / "src-tauri/Cargo.toml"),
         ))
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:

@@ -172,13 +172,13 @@ impl PlannerEvidence for Channel {
         &self,
         workspace: &Path,
         task: &str,
-    ) -> Result<Vec<crate::task_successor::ChainNode>, String> {
+    ) -> Result<Vec<pivan_domain::task_authority::ChainNode>, String> {
         crate::task_successor::chain_snapshot(workspace, task)
     }
     fn approve_chain(
         &self,
         workspace: &Path,
-        chain: &[crate::task_successor::ChainNode],
+        chain: &[pivan_domain::task_authority::ChainNode],
     ) -> Result<(), String> {
         crate::task_successor::approve_chain(workspace, chain).map(|_| ())
     }

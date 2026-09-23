@@ -82,7 +82,7 @@ pub(crate) async fn task_start_operation(
 #[tauri::command]
 pub(crate) async fn task_chain_snapshot(
     task_path: String,
-) -> Result<Vec<crate::task_successor::ChainNode>, String> {
+) -> Result<Vec<pivan_domain::task_authority::ChainNode>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         crate::task_successor::chain_snapshot(
             &crate::workspace_ops::current_workspace_root()?,
@@ -106,7 +106,7 @@ pub(crate) async fn task_chain_revoke(predecessor: String) -> Result<Value, Stri
 
 #[tauri::command]
 pub(crate) async fn task_chain_approve(
-    snapshot: Vec<crate::task_successor::ChainNode>,
+    snapshot: Vec<pivan_domain::task_authority::ChainNode>,
 ) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         crate::task_start::require_runtime()?;

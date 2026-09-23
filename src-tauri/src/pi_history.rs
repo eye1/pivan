@@ -4,11 +4,13 @@ use crate::pi_protocol::{
     is_tool_call_type, message_content_text, tool_call_block_id, tool_call_block_input,
     tool_call_block_name, tool_failure_detail,
 };
-use crate::pi_rpc_diff::{diff_payload_from_pi_tool_diff, PiRpcDiffPayload};
+use crate::pi_rpc_diff::diff_payload_from_pi_tool_diff;
+use pivan_domain::pi_history::diff::PiRpcDiffPayload;
 #[cfg(test)]
 use pivan_domain::pi_history::settings::frontend_to_settings_key;
-pub(crate) use pivan_domain::pi_history::settings::parse_settings_response;
-pub(crate) use pivan_domain::pi_history::PiRpcActivityHydrateRef;
+#[cfg(test)]
+use pivan_domain::pi_history::settings::parse_settings_response;
+use pivan_domain::pi_history::PiRpcActivityHydrateRef;
 use serde_json::Value as JsonValue;
 use std::collections::HashMap;
 use std::fs;

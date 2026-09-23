@@ -17,13 +17,13 @@ use crate::workspace_ops::{
     current_workspace_root, ensure_workspace_path_allow_missing, pivan_repositories_root,
     pivan_worktrees_root,
 };
-use crate::MAX_FILE_SIZE;
 use pivan_application::git_inspection;
 #[cfg(test)]
 use pivan_domain::git_inspection::normalize_git_hub_remote;
 use pivan_domain::git_inspection::{
     parse_git_status_line, GitChangedFile, GitRepoCandidate, GitRepoStatus, GitRootKind,
 };
+use pivan_domain::workspace::files::MAX_FILE_SIZE;
 pub(crate) mod inspection;
 
 static GIT_SYNC_LOCK: Mutex<()> = Mutex::new(());

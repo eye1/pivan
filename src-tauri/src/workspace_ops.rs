@@ -1,7 +1,8 @@
 mod adapters;
 use adapters::NativeWorkspace;
 use pivan_application::workspace::{files, lifecycle};
-pub(crate) use pivan_domain::workspace::files::infer_asset_mime_type;
+#[cfg(test)]
+use pivan_domain::workspace::files::infer_asset_mime_type;
 use pivan_domain::workspace::files::normalize_workspace_candidate;
 #[cfg(test)]
 use pivan_domain::workspace::files::{
@@ -9,7 +10,7 @@ use pivan_domain::workspace::files::{
 };
 #[cfg(test)]
 use pivan_domain::workspace::lifecycle::repository_name_from_remote;
-pub(crate) use pivan_domain::workspace::lifecycle::{
+use pivan_domain::workspace::lifecycle::{
     bounded_clone_output, classify_clone_remote_protocol, clone_command, WorkspaceClonePlan,
     WorkspaceCloneRemoteOption, WorkspaceCloneResult, WorkspaceMarkerStatus, WorkspaceScaffoldPlan,
     WorkspaceScaffoldPreviewEntry, WorkspaceValidationResult, DEFAULT_WORKSPACE_RELATIVE_PATH,
@@ -24,7 +25,8 @@ use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use crate::{FileSearchResult, FileTreeEntry, WorkspaceCurrentUser, WorkspaceSummary};
+use pivan_domain::workspace::files::{FileSearchResult, FileTreeEntry};
+use pivan_domain::workspace::{WorkspaceCurrentUser, WorkspaceSummary};
 
 // Durable persistence for the operator-selected workspace root. Stored under the
 // macOS app-support directory so a Finder/Spotlight launch (no env var, no
@@ -1871,7 +1873,7 @@ mod tests {
         fs::create_dir_all(&old).unwrap();
         let error = scan_workspace(dir.path().to_path_buf()).err().unwrap();
         assert!(error.starts_with("Invalid task directory "));
-        assert!(error.contains(crate::task_identity::MIGRATION_GUIDANCE));
+        assert!(error.contains(pivan_domain::task::identity::MIGRATION_GUIDANCE));
         let file = dir.path().join("file");
         fs::write(&file, "untouched").unwrap();
         assert_eq!(

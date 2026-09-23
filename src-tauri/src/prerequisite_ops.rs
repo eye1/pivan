@@ -15,7 +15,7 @@ use pivan_domain::readiness::{
     PI_FOUND_OFF_PATH_EXPLANATION, PI_INSTALL_COMMAND, PI_NOT_FOUND_SUMMARY, PI_OFF_PATH_NOTE,
     PI_PROVIDERS_DOCS_URL, UNIFIED_INSTALLER_DOCS_URL,
 };
-pub(crate) use pivan_domain::readiness::{
+use pivan_domain::readiness::{
     PiReadinessReport, PrerequisiteCheckReport, PrerequisiteCheckResult,
 };
 use serde_json::Value as JsonValue;

@@ -8,10 +8,10 @@ use std::process::Command;
 
 use base64::Engine;
 use pivan_application::source_browser::{self, SourceAccess};
-pub(crate) use pivan_domain::source_browser::SourceRequest;
+use pivan_domain::source_browser::SourceRequest;
 
 use crate::workspace_ops::{pivan_repositories_root, pivan_worktrees_root};
-use crate::FileTreeEntry;
+use pivan_domain::workspace::files::FileTreeEntry;
 
 struct NativeSource;
 
@@ -64,7 +64,7 @@ impl SourceAccess for NativeSource {
             let bytes = fs::read(path).map_err(|e| e.to_string())?;
             Ok(format!(
                 "data:{};base64,{}",
-                crate::workspace_ops::infer_asset_mime_type(path),
+                pivan_domain::workspace::files::infer_asset_mime_type(path),
                 base64::engine::general_purpose::STANDARD.encode(bytes)
             ))
         } else {

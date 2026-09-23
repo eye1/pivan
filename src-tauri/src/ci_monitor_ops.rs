@@ -8,9 +8,7 @@ use pivan_application::ci_monitor::{self as application, LocalCheck, Monitor};
 use pivan_domain::ci_monitor::CiMonitorTaskCandidate;
 #[cfg(test)]
 use pivan_domain::ci_monitor::HarnessCiStatus;
-pub(crate) use pivan_domain::ci_monitor::{
-    local_history_observation, CiMonitorSnapshot, CiMonitorStartRequest, PrCiStatus,
-};
+use pivan_domain::ci_monitor::{CiMonitorSnapshot, CiMonitorStartRequest, PrCiStatus};
 pub(crate) use scheduler::{
     request_scheduler_run, run_ci_monitor_scheduler, scheduler_channel, scheduler_interval,
     stop_scheduler, CiMonitorSchedulerState,
