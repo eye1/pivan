@@ -11,8 +11,8 @@ import {
   buildKanbanPreflightResumePrompt,
   buildKanbanRunningResumePrompt,
 } from "../features/kanban/prompts/kanbanHandoffPrompts";
-import { buildLocalHarnessCheckRepairPrompt } from "../promptTemplates/localHarnessCheckRepairPrompt";
-import { buildRemoteCiRepairPrompt } from "../promptTemplates/remoteCiRepairPrompt";
+import { buildLocalHarnessCheckRepairPrompt } from "../features/monitoring/prompts/localHarnessCheckRepairPrompt";
+import { buildRemoteCiRepairPrompt } from "../features/monitoring/prompts/remoteCiRepairPrompt";
 
 // Legacy synchronous prompt builders remain exported for focused unit tests and
 // diff-stability while runtime call sites use selected-workspace templates.

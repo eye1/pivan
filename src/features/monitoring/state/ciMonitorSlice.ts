@@ -1,5 +1,9 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { CiMonitorRecord, CiMonitorSnapshot, WorkspaceCiMonitorRecord } from "../../types";
+import type {
+  CiMonitorRecord,
+  CiMonitorSnapshot,
+  WorkspaceCiMonitorRecord,
+} from "../../../shared/monitoring";
 
 interface CiMonitorSliceState {
   recordsByTaskPath: Record<string, CiMonitorRecord>;

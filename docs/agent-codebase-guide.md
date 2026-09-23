@@ -118,6 +118,14 @@ prepare/confirm capability sequencing, React form lifetime and public diagnostic
 under `features/onboarding/`. Shared wire contracts keep native transport unchanged;
 App still consumes the wizard's workspace-ready/startup callbacks.
 
+## Monitoring boundary
+
+[Monitoring workflows](monitoring-workflows.md) routes local/remote subscription
+lifetimes, pure indicator/network decisions, state adapters and repair diagnostics
+under `features/monitoring/`. Native services remain platform-owned; session-launch
+retains repair confirmation and execution. Local and remote scheduler authority is
+unchanged, and their state/lifetimes remain independent.
+
 ## Workspace model
 
 `scan_current_workspace` reads the harness workspace and returns a `WorkspaceSummary`:

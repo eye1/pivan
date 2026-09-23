@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeWorkspaceCiIndicator } from "../lib/workspaceCiIndicator";
+import { describeWorkspaceCiIndicator } from "../features/monitoring/domain/workspaceCiIndicator";
 import type { WorkspaceCiMonitorRecord } from "../types";
 
 function record(overrides: Partial<WorkspaceCiMonitorRecord> = {}): WorkspaceCiMonitorRecord {

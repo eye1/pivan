@@ -6,10 +6,11 @@ import {
   makePivanWorkspaceWithTasks,
 } from "./factories/index";
 import { renderHookWithProviders } from "./test-utils";
-import { useRemoteCiMonitor } from "../hooks/useRemoteCiMonitor";
-import { ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS } from "../lib/remoteCiMonitorPolicy";
+import { useRemoteCiMonitor } from "../features/monitoring/hooks/useRemoteCiMonitor";
+import { ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS } from "../features/monitoring/domain/remoteCiMonitorPolicy";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import type { RemoteCiMonitorSnapshot, WorkspaceSummary } from "../types";
+import type { WorkspaceSummary } from "../types";
+import type { RemoteCiMonitorSnapshot } from "../shared/monitoring";
 import type { KanbanRemoteCiRequest } from "../shared/kanban";
 
 const {

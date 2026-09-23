@@ -82,6 +82,15 @@ Review generations reject superseded scaffold results and disposal suppresses
 frontend follow-ups under explicit operator approval. Existing native operations,
 confirmation, auth distinctions and single form-state ownership remain unchanged.
 
+## Monitoring workflows (T1001)
+
+[Monitoring workflows](monitoring-workflows.md) owns separate framework-free local
+and remote subscription lifetimes, pure diagnostic/view projections and existing
+state/UI adapters. Shared wire contracts preserve native transport; public repair
+builders feed session-launch without moving launch authority or creating a cycle.
+Connected snapshot/recovery/disposal stories and production-adapter fixtures retain
+behavior and distinguish frontend history callbacks from native persistence.
+
 ## Pilot contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,

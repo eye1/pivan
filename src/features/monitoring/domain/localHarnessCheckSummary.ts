@@ -1,4 +1,4 @@
-import type { WorkspaceCiMonitorRecord } from "../types";
+import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 
 /** Presentation only: never use this conservative prose to classify or repair a failure. */
 export function localHarnessCheckSummary(record: WorkspaceCiMonitorRecord): string {

@@ -1,11 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { RemoteCiMonitorSnapshot } from "../types";
-
-export type StartRemoteCiMonitorSchedulerRequest = {
-  workspaceRoot: string;
-  intervalMs?: number;
-};
+import type {
+  RemoteCiMonitorSnapshot,
+  StartRemoteCiMonitorSchedulerRequest,
+} from "../shared/monitoring";
 
 export function startRemoteCiMonitorScheduler(request: StartRemoteCiMonitorSchedulerRequest) {
   return invoke<void>("start_remote_ci_monitor_scheduler", { request });

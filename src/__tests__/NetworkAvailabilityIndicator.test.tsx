@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
-import { networkUnavailableDetected } from "../store/slices/networkAvailabilitySlice";
+import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
+import { networkUnavailableDetected } from "../features/monitoring/state/networkAvailabilitySlice";
 import { renderWithProviders } from "./test-utils";
 
 describe("NetworkAvailabilityIndicator", () => {

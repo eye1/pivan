@@ -3,7 +3,7 @@ import {
   ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS,
   createRemoteCiIdleSnapshot,
   remoteCiActiveRequestKey,
-} from "../lib/remoteCiMonitorPolicy";
+} from "../features/monitoring/domain/remoteCiMonitorPolicy";
 import type { WorkspaceSummary } from "../types";
 
 function workspaceWithActiveRequests(activeRequests: unknown[]): WorkspaceSummary {

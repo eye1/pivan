@@ -1,4 +1,4 @@
-import type { RootState } from "../store";
+import type { RootState } from "../../../store/store";
 
 export const selectRemoteCiMonitorSnapshot = (state: RootState) =>
   state.remoteCiMonitor?.snapshot ?? null;

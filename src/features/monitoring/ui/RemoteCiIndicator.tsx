@@ -1,6 +1,6 @@
-import { describeRemoteCiIndicator } from "../lib/remoteCiIndicator";
-import type { RemoteCiMonitorSnapshot } from "../types";
-import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
+import { describeRemoteCiIndicator } from "../domain/remoteCiIndicator";
+import type { RemoteCiMonitorSnapshot } from "../../../shared/monitoring";
+import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 
 const TONE_CLASS = {
   success: "workspace-ci-indicator--success",

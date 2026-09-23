@@ -1,13 +1,13 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { syncWorkspaceOnPiStart } from "../../services/git";
-import { classifyNetworkFailure } from "../../lib/networkAvailability";
-import type { RootState } from "../store";
+import { syncWorkspaceOnPiStart } from "../../../services/git";
+import { classifyNetworkFailure } from "../domain/networkAvailability";
+import type { RootState } from "../../../store/store";
 import {
   networkAvailabilityCleared,
   networkRecoveryCheckFinished,
   networkRecoveryCheckStarted,
   networkUnavailableDetected,
-} from "../slices/networkAvailabilitySlice";
+} from "./networkAvailabilitySlice";
 
 export const runNetworkAvailabilityRecoveryCheck = createAsyncThunk<void, void>(
   "networkAvailability/runRecoveryCheck",

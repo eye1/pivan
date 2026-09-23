@@ -314,31 +314,32 @@
       "task": "T1001",
       "responsibility": "Local/remote CI and network monitoring",
       "files": [
-        "src/components/NetworkAvailabilityIndicator.tsx",
-        "src/components/RemoteCiIndicator.tsx",
-        "src/components/WorkspaceCiIndicator.tsx",
-        "src/hooks/useCiFailureMonitor.ts",
-        "src/hooks/useNetworkAvailabilityRecovery.ts",
-        "src/hooks/useRemoteCiMonitor.ts",
-        "src/lib/ciMonitor.ts",
-        "src/lib/localCiHistoryPolicy.ts",
-        "src/lib/localHarnessCheckDiagnostics.ts",
-        "src/lib/localHarnessCheckSummary.ts",
-        "src/lib/networkAvailability.ts",
-        "src/lib/remoteCiIndicator.ts",
-        "src/lib/remoteCiMonitorPolicy.ts",
-        "src/lib/workspaceCiIndicator.ts",
-        "src/promptTemplates/localHarnessCheckRepairPrompt.ts",
-        "src/promptTemplates/remoteCiRepairPrompt.ts",
-        "src/services/ciMonitor.ts",
-        "src/services/remoteCiMonitor.ts",
-        "src/store/selectors/ciMonitorSelectors.ts",
-        "src/store/selectors/networkAvailabilitySelectors.ts",
-        "src/store/selectors/remoteCiMonitorSelectors.ts",
-        "src/store/slices/ciMonitorSlice.ts",
-        "src/store/slices/networkAvailabilitySlice.ts",
-        "src/store/slices/remoteCiMonitorSlice.ts",
-        "src/store/thunks/networkAvailabilityThunks.ts"
+        "src/features/monitoring/application/localMonitor.ts",
+        "src/features/monitoring/application/remoteMonitor.ts",
+        "src/features/monitoring/domain/ciMonitor.ts",
+        "src/features/monitoring/domain/localCiHistoryPolicy.ts",
+        "src/features/monitoring/domain/localHarnessCheckDiagnostics.ts",
+        "src/features/monitoring/domain/localHarnessCheckSummary.ts",
+        "src/features/monitoring/domain/networkAvailability.ts",
+        "src/features/monitoring/domain/remoteCiIndicator.ts",
+        "src/features/monitoring/domain/remoteCiMonitorPolicy.ts",
+        "src/features/monitoring/domain/workspaceCiIndicator.ts",
+        "src/features/monitoring/domain/workspaceInput.ts",
+        "src/features/monitoring/hooks/useCiFailureMonitor.ts",
+        "src/features/monitoring/hooks/useNetworkAvailabilityRecovery.ts",
+        "src/features/monitoring/hooks/useRemoteCiMonitor.ts",
+        "src/features/monitoring/prompts/localHarnessCheckRepairPrompt.ts",
+        "src/features/monitoring/prompts/remoteCiRepairPrompt.ts",
+        "src/features/monitoring/state/ciMonitorSelectors.ts",
+        "src/features/monitoring/state/ciMonitorSlice.ts",
+        "src/features/monitoring/state/networkAvailabilitySelectors.ts",
+        "src/features/monitoring/state/networkAvailabilitySlice.ts",
+        "src/features/monitoring/state/networkAvailabilityThunks.ts",
+        "src/features/monitoring/state/remoteCiMonitorSelectors.ts",
+        "src/features/monitoring/state/remoteCiMonitorSlice.ts",
+        "src/features/monitoring/ui/NetworkAvailabilityIndicator.tsx",
+        "src/features/monitoring/ui/RemoteCiIndicator.tsx",
+        "src/features/monitoring/ui/WorkspaceCiIndicator.tsx"
       ]
     },
     "preferences": {
@@ -399,10 +400,12 @@
       "responsibility": "Enumerated environment and transport support",
       "files": [
         "src/lib/webviewOrigin.ts",
+        "src/services/ciMonitor.ts",
         "src/services/devProcessCleanup.ts",
         "src/services/fileWatcher.ts",
         "src/services/git.ts",
         "src/services/piReadiness.ts",
+        "src/services/remoteCiMonitor.ts",
         "src/services/sourceBrowser.ts",
         "src/services/stateLog.ts",
         "src/services/taskReady.ts",
@@ -448,6 +451,7 @@
         "src/shared/epicColours.ts",
         "src/shared/git.ts",
         "src/shared/kanban.ts",
+        "src/shared/monitoring.ts",
         "src/shared/onboarding.ts",
         "src/shared/pendingToolElapsed.ts",
         "src/shared/pi.ts",
@@ -609,19 +613,44 @@
       "src/features/onboarding/diagnostics.ts",
       "src/features/onboarding/domain/startupReadiness.ts",
       "src/features/onboarding/domain/workspaceSelectionDiagnostics.ts"
+    ],
+    "monitoring": [
+      "src/features/monitoring/domain/networkAvailability.ts",
+      "src/features/monitoring/hooks/useCiFailureMonitor.ts",
+      "src/features/monitoring/hooks/useNetworkAvailabilityRecovery.ts",
+      "src/features/monitoring/hooks/useRemoteCiMonitor.ts",
+      "src/features/monitoring/prompts/localHarnessCheckRepairPrompt.ts",
+      "src/features/monitoring/prompts/remoteCiRepairPrompt.ts",
+      "src/features/monitoring/state/ciMonitorSelectors.ts",
+      "src/features/monitoring/state/ciMonitorSlice.ts",
+      "src/features/monitoring/state/networkAvailabilitySlice.ts",
+      "src/features/monitoring/state/remoteCiMonitorSelectors.ts",
+      "src/features/monitoring/state/remoteCiMonitorSlice.ts",
+      "src/features/monitoring/ui/NetworkAvailabilityIndicator.tsx",
+      "src/features/monitoring/ui/RemoteCiIndicator.tsx",
+      "src/features/monitoring/ui/WorkspaceCiIndicator.tsx"
     ]
   },
   "publicDependencies": {
-    "cockpit": ["kanban", "session-interaction", "session-launch", "workspace", "editor", "git"],
+    "cockpit": [
+      "kanban",
+      "session-interaction",
+      "session-launch",
+      "workspace",
+      "editor",
+      "git",
+      "monitoring"
+    ],
     "preferences": ["session-interaction", "session-launch", "editor", "git", "onboarding"],
     "kanban": ["session-interaction", "session-launch", "workspace", "editor", "git"],
     "session-interaction": ["editor"],
     "editor": [],
-    "session-launch": ["session-interaction", "editor"],
+    "session-launch": ["session-interaction", "editor", "monitoring"],
     "onboarding": ["session-interaction"],
-    "session-events": ["kanban", "session-interaction", "editor", "git"],
+    "session-events": ["kanban", "session-interaction", "editor", "git", "monitoring"],
     "workspace": ["editor"],
-    "git": ["workspace", "editor"]
+    "git": ["workspace", "editor", "monitoring"],
+    "monitoring": []
   },
   "pureShared": [
     "src/shared/taskCreation.ts",
@@ -655,7 +684,8 @@
     "src/shared/git.ts",
     "src/types/gitPreview.ts",
     "src/shared/onboarding.ts",
-    "src/types/workspaceSelectionDiagnostics.ts"
+    "src/types/workspaceSelectionDiagnostics.ts",
+    "src/shared/monitoring.ts"
   ],
   "legacyEdges": {
     "src/features/kanban/adapters/runCodecs.ts": {
@@ -796,10 +826,8 @@
     "src/features/session-events/events/effectsAdapter.ts": {
       "removeBy": "T1003",
       "targets": [
-        "src/lib/networkAvailability.ts",
         "src/services/git.ts",
         "src/services/piRpcRefresh.ts",
-        "src/store/slices/networkAvailabilitySlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/store.ts",
         "src/store/thunks/harnessThunks.ts"
@@ -840,8 +868,6 @@
         "src/lib/newPiSessionModes.ts",
         "src/lib/piRpcShellContext.ts",
         "src/lib/piSessionOverrides.ts",
-        "src/promptTemplates/localHarnessCheckRepairPrompt.ts",
-        "src/promptTemplates/remoteCiRepairPrompt.ts",
         "src/store/hooks.ts",
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/thunks/guidedTaskCreationThunks.ts",
@@ -1118,7 +1144,6 @@
         "src/parsers/index.ts",
         "src/sharedComponents.tsx",
         "src/store/hooks.ts",
-        "src/store/selectors/ciMonitorSelectors.ts",
         "src/store/selectors/harnessSelectors.ts",
         "src/store/slices/sessionsSlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
@@ -1296,52 +1321,50 @@
       "removeBy": "T1003",
       "targets": [
         "src/lib/format.ts",
-        "src/lib/networkAvailability.ts",
         "src/lib/performanceTrace.ts",
         "src/services/git.ts",
-        "src/store/slices/networkAvailabilitySlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/store.ts"
       ]
     },
-    "src/components/NetworkAvailabilityIndicator.tsx": {
-      "removeBy": "T1001",
+    "src/features/monitoring/ui/NetworkAvailabilityIndicator.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/store/hooks.ts", "src/components/CopyableStatusTooltip.tsx"]
+    },
+    "src/features/monitoring/hooks/useCiFailureMonitor.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/store/hooks.ts", "src/services/ciMonitor.ts"]
+    },
+    "src/features/monitoring/hooks/useNetworkAvailabilityRecovery.ts": {
+      "removeBy": "T1003",
       "targets": ["src/store/hooks.ts"]
     },
-    "src/hooks/useCiFailureMonitor.ts": {
-      "removeBy": "T1001",
-      "targets": ["src/store/hooks.ts", "src/store/store.ts"]
+    "src/features/monitoring/hooks/useRemoteCiMonitor.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/store/hooks.ts", "src/services/remoteCiMonitor.ts"]
     },
-    "src/hooks/useNetworkAvailabilityRecovery.ts": {
-      "removeBy": "T1001",
-      "targets": ["src/store/hooks.ts"]
-    },
-    "src/hooks/useRemoteCiMonitor.ts": {
-      "removeBy": "T1001",
-      "targets": ["src/store/hooks.ts", "src/store/store.ts"]
-    },
-    "src/promptTemplates/localHarnessCheckRepairPrompt.ts": {
-      "removeBy": "T1001",
+    "src/features/monitoring/prompts/localHarnessCheckRepairPrompt.ts": {
+      "removeBy": "T1003",
       "targets": ["src/lib/workspacePromptRenderer.ts", "src/services/promptTemplates.ts"]
     },
-    "src/promptTemplates/remoteCiRepairPrompt.ts": {
-      "removeBy": "T1001",
+    "src/features/monitoring/prompts/remoteCiRepairPrompt.ts": {
+      "removeBy": "T1003",
       "targets": ["src/services/promptTemplates.ts"]
     },
-    "src/store/selectors/ciMonitorSelectors.ts": {
-      "removeBy": "T1001",
+    "src/features/monitoring/state/ciMonitorSelectors.ts": {
+      "removeBy": "T1003",
       "targets": ["src/store/store.ts"]
     },
-    "src/store/selectors/networkAvailabilitySelectors.ts": {
-      "removeBy": "T1001",
+    "src/features/monitoring/state/networkAvailabilitySelectors.ts": {
+      "removeBy": "T1003",
       "targets": ["src/store/store.ts"]
     },
-    "src/store/selectors/remoteCiMonitorSelectors.ts": {
-      "removeBy": "T1001",
+    "src/features/monitoring/state/remoteCiMonitorSelectors.ts": {
+      "removeBy": "T1003",
       "targets": ["src/store/store.ts"]
     },
-    "src/store/thunks/networkAvailabilityThunks.ts": {
-      "removeBy": "T1001",
+    "src/features/monitoring/state/networkAvailabilityThunks.ts": {
+      "removeBy": "T1003",
       "targets": ["src/services/git.ts", "src/store/store.ts"]
     },
     "src/components/AboutDialog.tsx": {
@@ -1472,6 +1495,14 @@
     "src/features/onboarding/ui/PiReadinessPanel.tsx": {
       "removeBy": "T1003",
       "targets": ["src/types.ts", "src/lib/format.ts", "src/services/piReadiness.ts"]
+    },
+    "src/features/monitoring/ui/RemoteCiIndicator.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/components/CopyableStatusTooltip.tsx"]
+    },
+    "src/features/monitoring/ui/WorkspaceCiIndicator.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/components/CopyableStatusTooltip.tsx"]
     }
   }
 }

@@ -58,6 +58,13 @@ rendering keeps non-React/JSX restrictions. Shared tab DTOs, document parsers an
 path/edit-window models inherit inward/ambient-effect checks. The editor public graph
 has no reverse dependency on its feature consumers. See [Editor documents](editor-documents.md).
 
+T1001 adds monitoring domain/application type/re-export/private-import rejection
+and valid shared-wire/pure-projection controls. Moved UI/hooks/state retain existing
+transport, A13–A15 and component-export checks; monitoring domain gains inward and
+ambient-effect checks rather than merely retaining the former non-React rule.
+Native services remain platform adapters. Exact T1003 shell/platform/shared edges
+are inventoried, not blanket exclusions. See [Monitoring workflows](monitoring-workflows.md).
+
 ## Custom architecture checks
 
 | Rule ID                                               | Routing                                                                                                                                                                                               | Supported enforcement                                                                                                   |

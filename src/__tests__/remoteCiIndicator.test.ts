@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { describeRemoteCiIndicator } from "../lib/remoteCiIndicator";
-import type { RemoteCiMonitorSnapshot } from "../types";
+import { describeRemoteCiIndicator } from "../features/monitoring/domain/remoteCiIndicator";
+import type { RemoteCiMonitorSnapshot } from "../shared/monitoring";
 
 function snapshot(overrides: Partial<RemoteCiMonitorSnapshot> = {}): RemoteCiMonitorSnapshot {
   return {

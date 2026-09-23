@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import {
   describeWorkspaceCiIndicator,
   type WorkspaceCiIndicatorView,
-} from "../lib/workspaceCiIndicator";
-import type { WorkspaceCiMonitorRecord } from "../types";
-import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
+} from "../domain/workspaceCiIndicator";
+import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
+import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 
 const WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS = 60_000;
 

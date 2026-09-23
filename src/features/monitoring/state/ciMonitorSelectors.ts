@@ -1,4 +1,4 @@
-import type { RootState } from "../store";
+import type { RootState } from "../../../store/store";
 
 export const selectCiMonitorRecordsByTaskPath = (state: RootState) =>
   state.ciMonitor.recordsByTaskPath;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { classifyNetworkFailure } from "../lib/networkAvailability";
+import { classifyNetworkFailure } from "../features/monitoring/domain/networkAvailability";
 import { syncWorkspaceOnPiStart } from "../services/git";
 import {
   networkAvailabilityCleared,
@@ -7,9 +7,9 @@ import {
   networkRecoveryCheckFinished,
   networkRecoveryCheckStarted,
   networkUnavailableDetected,
-} from "../store/slices/networkAvailabilitySlice";
-import { selectNetworkAvailabilityIndicator } from "../store/selectors/networkAvailabilitySelectors";
-import { runNetworkAvailabilityRecoveryCheck } from "../store/thunks/networkAvailabilityThunks";
+} from "../features/monitoring/state/networkAvailabilitySlice";
+import { selectNetworkAvailabilityIndicator } from "../features/monitoring/state/networkAvailabilitySelectors";
+import { runNetworkAvailabilityRecoveryCheck } from "../features/monitoring/state/networkAvailabilityThunks";
 import { createTestStore } from "./factories/index";
 
 vi.mock("../services/git", () => ({

@@ -213,11 +213,11 @@ vi.mock("../hooks/useCockpitSessionState", () => ({
   }),
 }));
 
-vi.mock("../hooks/useCiFailureMonitor", () => ({
+vi.mock("../features/monitoring/hooks/useCiFailureMonitor", () => ({
   useCiFailureMonitor: vi.fn(),
 }));
 
-vi.mock("../hooks/useRemoteCiMonitor", () => ({
+vi.mock("../features/monitoring/hooks/useRemoteCiMonitor", () => ({
   useRemoteCiMonitor: vi.fn(),
 }));
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildRemoteCiRepairPrompt } from "../promptTemplates/remoteCiRepairPrompt";
+import { buildRemoteCiRepairPrompt } from "../features/monitoring/prompts/remoteCiRepairPrompt";
 import { makeTaskSummary } from "./factories/index";
 
 vi.mock("../services/promptTemplates", () => ({

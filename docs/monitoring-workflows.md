@@ -1,0 +1,100 @@
+# Frontend monitoring workflows
+
+T1001 gives local Check, task-linked remote CI and network recovery an explicit
+frontend owner. Native schedulers, hosted-CI policy, history persistence and repair
+session admission are unchanged. There is no shared generic monitor or new polling.
+
+## Contracts and single owners
+
+| Boundary                     | Owner / contract                                                                                                                                                                                            |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local subscription lifetime  | `features/monitoring/application/localMonitor.ts`: subscribe before start, publish matching snapshots, classify network failures, retain best-effort orchestration-error reports, dispose late registration |
+| Remote subscription lifetime | `features/monitoring/application/remoteMonitor.ts`: inactive request key publishes idle and stops; active key subscribes before start, rejects foreign/late snapshots and reports errors                    |
+| React lifetime and clock     | `features/monitoring/hooks/`: local depends on workspace object, remote on root and sorted active-request key; recovery retains its existing one-minute timer                                               |
+| Pure decisions               | `features/monitoring/domain/`: local/remote indicator projections, local diagnostic/history classification, network classification, tracked PR collection and request-key policy                            |
+| State and recovery adapter   | `features/monitoring/state/`: existing `ciMonitor`, `remoteCiMonitor`, `networkAvailability` reducer/action names and state shapes; recovery remains a thin Redux/native adapter                            |
+| Indicator rendering          | `features/monitoring/ui/`: existing local visibility delay, independent remote status and network recovery presentation                                                                                     |
+| Repair diagnostics           | `features/monitoring/prompts/`: unchanged text/template and diagnostic caps; session-launch consumes these public builders, owning confirmation/launch/cancellation                                         |
+| Native transport             | `services/ciMonitor.ts`, `services/remoteCiMonitor.ts`: unchanged command names, payloads and event envelopes                                                                                               |
+| Wire values                  | `shared/monitoring.ts`: framework-free snapshot, request and tracked-PR shapes; `types.ts` retains the existing DTO facade for other consumers                                                              |
+
+Application capabilities expose subscription, start/stop, clocks and fact outputs,
+not Redux/React or native implementations. Local and remote capabilities stay separate:
+only local reports orchestration errors to local history and classifies network
+failures. Remote monitoring never interprets task close gates. `MonitorWorkspace`
+is the structural metadata subset consumed inward, not the mixed shell DTO.
+
+The public entrypoint list is exact in `tooling/frontend-ownership.json`: shell
+hooks/UI, externally consumed slices/selectors, network classification and repair
+builders. Lifecycles are private to the feature. No runtime barrel eagerly imports
+all owners. Git and session-event adapters consume public network facts/classification;
+session-launch consumes public repair builders. Monitoring has no reverse feature
+dependency. Harness divergence remains the existing Git-owned indicator, not CI state.
+
+## Preserved lifecycle and error semantics
+
+- Missing workspace does nothing. Remote idle stops without subscribing. Active
+  remote request-key changes restart only the remote lifetime; unrelated workspace
+  object refreshes retain its existing key-based behavior.
+- Listener registration precedes native scheduler start. Late registration is
+  unlistened without starting. Disposal stops the respective native scheduler and
+  ignores later snapshots/start failures; it does not cancel already-admitted work.
+- Snapshot roots must match the lifetime. Local unavailable does not clear an outage;
+  healthy non-unavailable local state does. Local-harness errors are not misreported
+  as GitHub transport failures. Existing network classification order is unchanged.
+- Listener/start errors retain their exact messages/stages. Local history append
+  failures remain best-effort and cannot replace the visible monitor error. This
+  frontend boundary does not guarantee native disk persistence.
+- Local failure visibility retains the 60-second delay, recoverable-warning
+  suppression and immediate hiding on recovery. Remote failure remains independent.
+  Only explicit repair gestures navigate/open confirmation; snapshots never navigate.
+
+## Behavioral evidence and protected expectations
+
+Baseline: `509504bcbbf43018b5a8bcee19716a88e71cd934`. Nine existing suites passed
+62 tests before extraction. `monitoringStory.test.tsx` was added and passed on the
+unchanged implementation before source movement. Its initial fixture assumptions
+were corrected to existing behavior (cloud CI label and the existing `git` substring
+classification of a github.com DNS message), not by changing production code.
+
+| Evidence                              | Real collaborators                                                                                             | External replacement / limit                                                                                                                                                                 |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `monitoringStory.test.tsx`            | Both hooks/lifecycles, request-key policy, classification, production reducers/selectors, all three indicators | Native service endpoints and clock; unavailable → recovery → workspace switch/dispose protects distinct status and unchanged tabs/selection/live session. Not real scheduler or JSONL proof. |
+| Existing hook/component/policy suites | Production hooks, state, classification and indicator decisions                                                | Native services and fake timers; protected expectations retained, only imports adapted                                                                                                       |
+| `EditorArea.test.tsx` repair anchors  | Real local badge/footer, dialog/cancel, launch hook, prompt builders and Redux landing                         | Prompt transport/session opener and unrelated expensive surfaces are doubled; remote board trigger is doubled. Confirms FE repair contract, not native Pi startup.                           |
+| `monitoringLifecycles.test.ts`        | Framework-free operations plus production native wrappers and real policy                                      | Low-level Tauri invoke/listen and clock; proves request/error/event compatibility, disposal, idle, foreign/late rejection and best-effort history failure. No disk-integrity claim.          |
+| `ciMonitorService.test.ts`            | Production adapter serialization/event mapping                                                                 | Tauri boundary doubled; explicit command/payload compatibility                                                                                                                               |
+| `frontendFeatureBoundaries.test.ts`   | Actual ESLint config and complete production inventory                                                         | Rejected synthetic imports test inward/type/re-export/private/transport boundaries alongside valid controls                                                                                  |
+
+The expanded focused run passed 501 tests in 23 suites. No existing expectation
+was weakened or replaced with a mocked in-boundary collaborator. Real native history
+storage remains documented by [local CI history](local-ci-history.md) and its existing
+native fixtures; callback assertions are not proof that JSONL was appended.
+
+## Change-impact probe and successor routing
+
+Probe, not an implemented behavior change: explain a new local indicator visibility
+condition while retaining remote behavior and native scheduling.
+
+Before: callers led to horizontal `lib/workspaceCiIndicator.ts`,
+`lib/localCiHistoryPolicy.ts`, `lib/localHarnessCheckSummary.ts`, mixed `types.ts`
+and the React hook to distinguish timing/classification from display policy.
+Testing lifetime decisions required mounting React/Redux and faking native services.
+
+After: the indicator's pure input/output and helper closure live together under
+`features/monitoring/domain/`, using only the shared snapshot contract. A new pure
+condition needs no transport, Redux or unrelated remote implementation read/edit.
+The UI still owns delay/interaction; the explicit local capability contract explains
+error/time/fact effects without reading Redux. Direct lifetime fixtures require
+capabilities (or actual adapters with doubled transport), not a React provider.
+The connected story remains necessary and unchanged. Projection helpers already
+existed: their improvement is cohesive discoverability/enforced direction, not a
+claim of fewer policy files; the meaningful new seam is deterministic lifecycle use.
+
+All 23 obsolete paths were migrated with resolved production/test imports; no
+compatibility files were retained. The existing root type facade is still used and
+must not be deleted. Remaining exact outer edges have T1003 removal ownership:
+store hooks/root state, shared CopyableStatusTooltip, prompt renderer/template
+transport, CI services and Git recovery transport. These are app/platform/shared
+composition seams, not permission for inward imports or blanket exclusions. T1002
+preferences/diagnostics consumes public APIs rather than recreating monitor ownership.

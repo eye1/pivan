@@ -10,9 +10,9 @@ import {
 } from "../../../lib/newPiSessionModes";
 import { buildWorkspaceEpicAssistantPrompt } from "../prompts/epicAssistantPrompt";
 import { buildEpicPiRpcShellContext } from "../../../lib/piRpcShellContext";
-import { buildRemoteCiRepairPrompt } from "../../../promptTemplates/remoteCiRepairPrompt";
+import { buildRemoteCiRepairPrompt } from "../../monitoring/prompts/remoteCiRepairPrompt";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../prompts/harnessSyncRepairPrompt";
-import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../../promptTemplates/localHarnessCheckRepairPrompt";
+import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../monitoring/prompts/localHarnessCheckRepairPrompt";
 import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
 import { useAppDispatch } from "../../../store/hooks";
 import { startGuidedCreateTaskSession } from "../../../store/thunks/guidedTaskCreationThunks";

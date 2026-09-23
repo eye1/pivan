@@ -1,4 +1,5 @@
-import type { CiMonitorRecord, CiMonitorSnapshot, WorkspaceCiMonitorRecord } from "../../types";
+import type { CiMonitorRecord, WorkspaceCiMonitorRecord } from "../../types";
+import type { CiMonitorSnapshot } from "../../shared/monitoring";
 
 export function makeWorkspaceCiMonitorRecord(
   overrides: Partial<WorkspaceCiMonitorRecord> = {},

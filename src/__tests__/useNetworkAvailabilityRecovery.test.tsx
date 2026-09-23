@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
+import { useNetworkAvailabilityRecovery } from "../features/monitoring/hooks/useNetworkAvailabilityRecovery";
 
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
@@ -14,7 +14,7 @@ vi.mock("../store/hooks", () => ({
   useAppSelector: () => mocks.outage,
 }));
 
-vi.mock("../store/thunks/networkAvailabilityThunks", () => ({
+vi.mock("../features/monitoring/state/networkAvailabilityThunks", () => ({
   runNetworkAvailabilityRecoveryCheck: mocks.runNetworkAvailabilityRecoveryCheck,
 }));
 

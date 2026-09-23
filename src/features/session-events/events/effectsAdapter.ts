@@ -25,11 +25,11 @@ import { gitSyncDiagnosticCleared, gitSyncDiagnosticSet } from "../../git/state/
 import {
   networkAvailabilityCleared,
   networkUnavailableDetected,
-} from "../../../store/slices/networkAvailabilitySlice";
+} from "../../monitoring/state/networkAvailabilitySlice";
 import { flushPendingGitSync, loadAllGitStatus } from "../../git/commands";
 import { syncWorkspaceOnPiStart } from "../../../services/git";
 import { isNativePiGitSyncEnabled } from "../../git/nativeSync";
-import { classifyNetworkFailure } from "../../../lib/networkAvailability";
+import { classifyNetworkFailure } from "../../monitoring/domain/networkAvailability";
 function isGitIndexLockContention(message: string): boolean {
   const normalized = message.replace(/\\/g, "/").toLowerCase();
   return (
