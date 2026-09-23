@@ -1,4 +1,7 @@
-import { parseChecklistDocument, summarizeChecklistItems } from "./checklist-parser";
+import {
+  parseChecklistDocument,
+  summarizeChecklistItems,
+} from "../../../shared/documents/checklist-parser";
 import { countFrictionEntries } from "./friction-parser";
 import { makeTaskArtifactTab } from "./taskCockpitShell";
 

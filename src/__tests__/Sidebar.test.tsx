@@ -5,7 +5,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { renderWithProviders } from "./test-utils";
 import { Sidebar } from "../surfaces/Sidebar";
-import { tabsSlice } from "../store/slices/tabsSlice";
+import { tabsSlice } from "../features/editor/state/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
@@ -14,7 +14,7 @@ import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { refreshSources } from "../features/workspace/state/sourceBrowserThunks";
-import { refreshActiveTab } from "../store/thunks/tabsThunks";
+import { refreshActiveTab } from "../features/editor/commands";
 
 const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
   mockRequestHarnessGitCleanup: vi.fn(),
@@ -31,8 +31,8 @@ vi.mock("../features/workspace/state/sourceBrowserThunks", async (importOriginal
   refreshSources: vi.fn(() => ({ type: "sourceBrowser/refresh/mock" })),
 }));
 
-vi.mock("../store/thunks/tabsThunks", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../store/thunks/tabsThunks")>()),
+vi.mock("../features/editor/commands", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/editor/commands")>()),
   refreshActiveTab: vi.fn(() => ({ type: "tabs/refreshActiveTab/mock" })),
 }));
 

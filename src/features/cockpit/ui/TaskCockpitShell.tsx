@@ -1,6 +1,6 @@
 import { visibleCockpitTabs, type CockpitTabId } from "../domain/taskCockpitShell";
 import type { EpicSummary, TaskSummary } from "../../../types";
-import { TaskStatusCockpitMeta } from "./StructuredChecklistPane";
+import { TaskStatusCockpitMeta } from "../../../shared/ui/StructuredChecklistPane";
 
 export function TaskCockpitHeader({
   epic,

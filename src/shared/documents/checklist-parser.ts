@@ -2,7 +2,7 @@ import type {
   ParsedChecklistDocument,
   ParsedChecklistItem,
   ParsedChecklistSection,
-} from "../../../shared/taskArtifacts";
+} from "../taskArtifacts";
 
 // Checklist parsing — canonical schema v1.
 // With rh-checklist.py guaranteeing the format, we can use exact section

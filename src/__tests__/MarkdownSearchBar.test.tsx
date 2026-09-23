@@ -1,7 +1,7 @@
 import { createRef } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MarkdownSearchBar } from "../components/MarkdownSearchBar";
+import { MarkdownSearchBar } from "../shared/ui/MarkdownSearchBar";
 import { installScrollIntoViewMock } from "./test-utils";
 
 const { mockMark, mockUnmark } = vi.hoisted(() => ({

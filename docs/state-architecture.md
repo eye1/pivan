@@ -151,6 +151,14 @@ and app composition owns Git/Cockpit/CI effects. Instance disposal cancels queue
 frontend refreshes and cannot stop a replacement; already-started native work is
 not cancelled. Retention stays an app selected-workspace lifetime adapter.
 
+## Editor document boundary
+
+[Editor documents](editor-documents.md) owns tabs/recents reducers, selectors and public
+commands under `features/editor/`. Framework-independent document operations receive
+narrow capabilities, never RootState. Live text remains in Monaco; transient dirty
+revisions distinguish newer edits from an older save completion. No text-per-keystroke
+Redux mirror or persistence is added. The existing Workspace modal owner is unchanged.
+
 ## Slice boundaries
 
 Current root reducer entries are registered in `src/store/store.ts`. The table below names ownership at a stable level; inspect each slice file for exact fields/actions.
@@ -160,11 +168,11 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | `harness`         | Cockpit session statuses/activity, live session id, Pi RPC cockpit-id mappings, dispatcher/Kanban context                                                                            | `src/store/slices/harnessSlice.ts`, `src/store/selectors/harnessSelectors.ts`                                                            |
 | `sessions`        | Per-cockpit task path, cockpit diff selection/follow flag, task artifact content paths/text, including optional `tech-spec.md`                                                       | `src/store/slices/sessionsSlice.ts`, `src/features/cockpit/state/sessionsSelectors.ts`, `src/features/cockpit/state/cockpitSelectors.ts` |
 | `selection`       | Selected epic/task and browsed task path                                                                                                                                             | `src/features/workspace/state/selectionSlice.ts`, `src/features/workspace/state/selectionSelectors.ts`                                   |
-| `tabs`            | Open tabs/order, active tab, activation request sequence, markdown modes, editor view snapshots, tab content metadata                                                                | `src/store/slices/tabsSlice.ts`, `src/store/selectors/tabsSelectors.ts`                                                                  |
+| `tabs`            | Open tabs/order, active tab, activation request sequence, markdown modes, editor view snapshots, tab content metadata                                                                | `src/features/editor/state/tabsSlice.ts`, `src/features/editor/state/tabsSelectors.ts`                                                   |
 | `git`             | Multi-repo status, selected diff, diff payload text, loading/notice state, native git sync queue/in-flight state                                                                     | `src/store/slices/gitSlice.ts`, `src/store/selectors/gitSelectors.ts`, `src/store/thunks/gitThunks.ts`                                   |
 | `workspace`       | Workspace summary, directory entries/loading, expanded paths, controlled project-tree selection                                                                                      | `src/features/workspace/state/workspaceSlice.ts`, public `src/features/workspace/index.ts`                                               |
 | `uiPrefs`         | User preferences and UI intent: sidebar view/width/hidden state, hide-done, cockpit rail/visibility, model/thinking defaults, picker visibility, notifications, workspace error      | `src/store/slices/uiPrefsSlice.ts`, `src/store/selectors/uiPrefsSelectors.ts`                                                            |
-| `recents`         | Bounded recent file entries and positions                                                                                                                                            | `src/store/slices/recentsSlice.ts`, `src/store/selectors/recentsSelectors.ts`                                                            |
+| `recents`         | Bounded recent file entries and positions                                                                                                                                            | `src/features/editor/state/recentsSlice.ts`, `src/features/editor/state/recentsSelectors.ts`                                             |
 | `modal`           | Create/delete file-entry modal requests                                                                                                                                              | `src/features/workspace/state/modalSlice.ts`                                                                                             |
 | `piRpc`           | Pi RPC connection/running status, activity log, selected/effective model and thinking facts, selected-model thinking capabilities, streaming text/thinking/tool/question/error state | `src/features/session-interaction/state/piRpcSlice.ts`, `src/features/session-interaction/state/piRpcSelectors.ts`                       |
 | `diffRecords`     | Full before/after edit records keyed by id with session/path indexes                                                                                                                 | `src/store/slices/diffRecordsSlice.ts`, `src/shared/diffRecords.ts`                                                                      |
@@ -227,7 +235,7 @@ Do not add `extraReducers` to coordinate UI flows. Prefer selectors for invarian
 ## Editor content rule
 
 - In-progress editor text is local to the editor component.
-- Debounced autosave dispatches `tabs/contentSaved({ tabId, content })`.
+- Debounced autosave dispatches `tabs/tabContentSaved({ tabId, content, editRevision })`; a stale revision acknowledges saved text without overwriting newer local/released text or clearing dirty.
 - Disk open/refresh dispatches `tabs/contentLoaded`/refresh actions.
 - Dirty state is derived locally by comparing local content to saved tab content; never store `isDirty` in Redux.
 

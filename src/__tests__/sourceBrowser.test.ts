@@ -13,8 +13,8 @@ import {
   refreshActiveTab,
   refreshOpenCleanTabsFromDisk,
   saveTabContent,
-} from "../store/thunks/tabsThunks";
-import { tabEditorSnapshotCaptured } from "../store/slices/tabsSlice";
+} from "../features/editor/commands";
+import { tabEditorSnapshotCaptured } from "../features/editor/state/tabsSlice";
 import {
   createEntryRequestSet,
   deleteEntryRequestSet,

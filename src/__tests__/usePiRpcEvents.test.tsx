@@ -34,7 +34,7 @@ import {
   harnessSlice,
 } from "../store/slices/harnessSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
-import { tabsSlice } from "../store/slices/tabsSlice";
+import { tabsSlice } from "../features/editor/state/tabsSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { gitSlice, gitSyncDiagnosticSet } from "../store/slices/gitSlice";

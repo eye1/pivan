@@ -52,6 +52,12 @@ A13–A15, view-handle and non-React restrictions. The exact relocated
 colours and task identity inherit pure-shared effect restrictions; no thresholds
 or directory exclusions were weakened. See [Workspace browsing](workspace-browsing.md).
 
+T0998 adds editor domain/application/private-IO rejection with valid command/model
+controls. Moved shared UI keeps component-export and raw-transport guards; shared
+rendering keeps non-React/JSX restrictions. Shared tab DTOs, document parsers and
+path/edit-window models inherit inward/ambient-effect checks. The editor public graph
+has no reverse dependency on its feature consumers. See [Editor documents](editor-documents.md).
+
 ## Custom architecture checks
 
 | Rule ID                                               | Routing                                                                                                                                                                                               | Supported enforcement                                                                                                   |

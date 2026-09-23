@@ -8,7 +8,7 @@ import {
   processTaskActivatedForLivePiRpcSession,
   refreshCockpitContentForTouchedFiles,
 } from "../store/thunks/harnessThunks";
-import { selectVisibleTabs } from "../store/selectors/tabsSelectors";
+import { selectVisibleTabs } from "../features/editor/state/tabsSelectors";
 import { selectCockpitTaskPath } from "../features/cockpit/state/cockpitSelectors";
 import { diffPayloadIdentity } from "../shared/diffRecords";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";

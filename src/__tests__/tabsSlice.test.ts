@@ -13,8 +13,9 @@ import {
   tabsRefreshedFromDisk,
   userTabActivated,
   userTabClosed,
-} from "../store/slices/tabsSlice";
-import type { EditRecord, OpenTab, TabEditorViewState } from "../types";
+} from "../features/editor/state/tabsSlice";
+import type { OpenTab, TabEditorViewState } from "../shared/editorTabs";
+import type { EditRecord } from "../shared/cockpitFacts";
 
 function makeTab(overrides: Partial<OpenTab> = {}): OpenTab {
   return {

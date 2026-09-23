@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Components } from "react-markdown";
-import { MermaidPreview } from "./components/MermaidPreview";
+import { MermaidPreview } from "./shared/ui/MermaidPreview";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { OpenTab, TaskSummary } from "./types";

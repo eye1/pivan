@@ -21,7 +21,7 @@ import { useDiffPathSync } from "./hooks/useDiffPathSync";
 import { useFileSearchAutoFocus } from "./features/workspace/hooks/useFileSearchAutoFocus";
 import { CreateEntryModal } from "./features/workspace/ui/CreateEntryModal";
 import { DeleteEntryModal } from "./features/workspace/ui/DeleteEntryModal";
-import { RecentsPickerModal } from "./components/RecentsPickerModal";
+import { RecentsPickerModal } from "./features/editor/ui/RecentsPickerModal";
 import { NotificationBanner } from "./components/NotificationBanner";
 import { useShellLayout } from "./hooks/useShellLayout";
 import { useAppLifecycle } from "./hooks/useAppLifecycle";

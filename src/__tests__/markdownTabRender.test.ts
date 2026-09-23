@@ -3,7 +3,7 @@ import {
   resolveTabMarkdownMode,
   shouldRenderMarkdownEditorPane,
   shouldRenderMarkdownPreviewPane,
-} from "../lib/editor";
+} from "../features/editor/domain/tabView";
 import type { MarkdownMode, OpenTab } from "../types";
 
 const tab = (id: string): Pick<OpenTab, "id"> => ({ id });

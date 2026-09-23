@@ -8,7 +8,7 @@ import { EditorArea } from "../surfaces/EditorArea";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import type { GitRepoStatus, OpenTab, MarkdownMode } from "../types";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
-import { tabsSlice, userTabActivated } from "../store/slices/tabsSlice";
+import { tabsSlice, userTabActivated } from "../features/editor/state/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import {
   harnessSlice,
@@ -20,7 +20,7 @@ import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { gitSlice } from "../store/slices/gitSlice";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
-import { recentsSlice } from "../store/slices/recentsSlice";
+import { recentsSlice } from "../features/editor/state/recentsSlice";
 import { ciMonitorSlice } from "../store/slices/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "../store/slices/remoteCiMonitorSlice";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
@@ -120,7 +120,7 @@ vi.mock("@monaco-editor/react", () => ({
   default: () => <div data-testid="mock-editor" />,
 }));
 
-vi.mock("../components/ReadOnlyDiffViewer", async (importOriginal) => {
+vi.mock("../shared/ui/ReadOnlyDiffViewer", async (importOriginal) => {
   const { ReadOnlyDiffViewer: RealDiffViewer } = await importOriginal();
   return {
     ReadOnlyDiffViewer: (props: {
@@ -289,13 +289,13 @@ vi.mock("../features/kanban/ui/KanbanBoardPane", async () => {
   };
 });
 
-vi.mock("../components/MarkdownPreviewPane", () => ({
+vi.mock("../features/editor/ui/MarkdownPreviewPane", () => ({
   MarkdownPreviewPane: ({ tab }: { tab: OpenTab }) => (
     <div data-testid="mock-markdown-preview">{tab.name}</div>
   ),
 }));
 
-vi.mock("../lib/editor", () => ({
+vi.mock("../features/editor/domain/tabView", () => ({
   resolveTabMarkdownMode: vi.fn(() => "source" as MarkdownMode),
   shouldRenderMarkdownEditorPane: vi.fn(() => true),
   shouldRenderMarkdownPreviewPane: vi.fn(() => false),

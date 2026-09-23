@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { tabOpened, gitDiffTabOpened } from "../store/slices/tabsSlice";
-import { refreshActiveTab, refreshOpenCleanTabsFromDisk } from "../store/thunks/tabsThunks";
+import { tabOpened, gitDiffTabOpened } from "../features/editor/state/tabsSlice";
+import { refreshActiveTab, refreshOpenCleanTabsFromDisk } from "../features/editor/commands";
 import type { RootState } from "../store/store";
 import { createTestStore } from "./factories/index";
 

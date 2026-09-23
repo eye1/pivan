@@ -1,4 +1,4 @@
-import type { ParsedTraceDocument, ParsedTraceEntry } from "../../../shared/taskArtifacts";
+import type { ParsedTraceDocument, ParsedTraceEntry } from "../taskArtifacts";
 
 // Trace parsing
 

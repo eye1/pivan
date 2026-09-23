@@ -1,13 +1,13 @@
 import { useCallback } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useAppDispatch } from "../../../store/hooks";
-import { openFile } from "../../../store/thunks/tabsThunks";
+import { openFile } from "../../editor/commands";
 import { cockpitAiToolInspected, workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
 import { cockpitDiffSelected } from "../../../store/slices/sessionsSlice";
 import { gitDiffPathSelected } from "../../../store/slices/gitSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
 import { formatError } from "../../../lib/format";
-import { resolveMarkdownLinkTarget } from "../../../lib/markdownLinks";
+import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
 import { piRpcHydrateActivityEntry } from "../../../services/piRpc";
 import {
   compactHydrationStarted,

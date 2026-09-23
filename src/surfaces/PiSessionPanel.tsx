@@ -26,7 +26,7 @@ import {
   userCockpitShown,
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
-import { userTabActivated } from "../store/slices/tabsSlice";
+import { userTabActivated } from "../features/editor/state/tabsSlice";
 import {
   piRpcStartSession,
   piRpcCloseSession,

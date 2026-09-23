@@ -48,7 +48,7 @@ import { deriveSessionElapsed } from "../../../shared/piSessionStatus";
 import { hydrateCompactActivity } from "../application/hydrateActivity";
 import { submitSessionPrompt } from "../application/inputCommands";
 import { derivePromptHistoryEntriesFromActivityLog } from "../domain/piPromptHistory";
-import { resolveMarkdownLinkTarget } from "../../../lib/markdownLinks";
+import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import {
   cockpitAiMessageInspected,
@@ -57,7 +57,7 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
 import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSessionThunks";
-import { openFile } from "../../../store/thunks/tabsThunks";
+import { openFile } from "../../editor/commands";
 
 // ── Extracted sub-components ──
 

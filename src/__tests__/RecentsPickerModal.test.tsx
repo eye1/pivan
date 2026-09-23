@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { RecentsPickerModal } from "../components/RecentsPickerModal";
-import { fileOpened } from "../store/slices/recentsSlice";
+import { RecentsPickerModal } from "../features/editor/ui/RecentsPickerModal";
+import { fileOpened } from "../features/editor/state/recentsSlice";
 import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
 import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";

@@ -4,7 +4,7 @@ import {
   buildHunkDiffRows,
   buildPreviewRows,
   rowsWithContext,
-} from "../lib/diffRows";
+} from "../shared/rendering/diffRows";
 
 describe("diff row builders", () => {
   it("handles empty strings and trailing newlines", () => {

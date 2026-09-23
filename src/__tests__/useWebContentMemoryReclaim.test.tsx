@@ -13,7 +13,7 @@ import {
   sessionConnecting,
   sessionConnected,
 } from "../features/session-interaction/state/piRpcSlice";
-import { tabOpened } from "../store/slices/tabsSlice";
+import { tabOpened } from "../features/editor/state/tabsSlice";
 import { createTestStore } from "./factories/store";
 import { memorySnapshot } from "./factories/memorySnapshot";
 import { makeProjectFileTab } from "./factories/tab";

@@ -188,7 +188,12 @@ export default tseslint.config(
   },
   // Custom rule: no-component-export
   {
-    files: ["src/components/**/*.tsx", "src/surfaces/**/*.tsx", "src/features/*/ui/**/*.tsx"],
+    files: [
+      "src/components/**/*.tsx",
+      "src/surfaces/**/*.tsx",
+      "src/features/*/ui/**/*.tsx",
+      "src/shared/ui/**/*.tsx",
+    ],
     plugins: {
       "no-component-export": {
         rules: {
@@ -354,6 +359,7 @@ export default tseslint.config(
       "src/features/kanban/model/**/*.{ts,tsx}",
       "src/features/cockpit/model/**/*.{ts,tsx}",
       "src/features/workspace/model/**/*.{ts,tsx}",
+      "src/shared/rendering/**/*.{ts,tsx}",
       ...pureSharedFiles,
     ],
     rules: {
@@ -392,6 +398,7 @@ export default tseslint.config(
     files: [
       "src/{components,surfaces,hooks}/**/*.{ts,tsx}",
       "src/features/*/{ui,hooks,events}/**/*.{ts,tsx}",
+      "src/shared/ui/**/*.{ts,tsx}",
     ],
     plugins: {
       "no-raw-tauri-invoke": {

@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState } from "react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
+import { useAppSelector } from "../store/hooks";
+import { selectActiveTab } from "../features/editor/state/tabsSelectors";
+import { userTabClosed } from "../features/editor/state/tabsSlice";
+import {
+  openFile,
+  refreshOpenCleanTabsFromDisk,
+  saveTabContent,
+} from "../features/editor/commands";
+import { createTestStore } from "./factories/store";
+import { renderWithProviders } from "./test-utils";
+
+// Real document commands, native service wrappers, Redux and React editor wiring.
+// Only native transport, Monaco's imperative view and time are replaced.
+// This in-memory fixture is NOT durable filesystem or real Monaco evidence.
+const transport = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: transport.invoke }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
+vi.mock("@monaco-editor/react", () => ({
+  default: function EditorView(props: {
+    defaultValue: string;
+    onChange: (value: string) => void;
+    onMount: (editor: unknown) => void;
+    options: { readOnly: boolean };
+  }) {
+    const [value, setValue] = useState(props.defaultValue);
+    const content = useRef(value);
+    const editor = useRef({
+      getValue: () => content.current,
+      setValue: (next: string) => {
+        content.current = next;
+        setValue(next);
+      },
+      getPosition: () => null,
+      getSelection: () => null,
+      getScrollTop: () => 0,
+      getScrollLeft: () => 0,
+      saveViewState: () => null,
+      restoreViewState: () => {},
+      setScrollTop: () => {},
+      setScrollLeft: () => {},
+      focus: () => {},
+    });
+    const { onMount } = props;
+    useEffect(() => onMount(editor.current), [onMount]);
+    return (
+      <textarea
+        aria-label="Document buffer"
+        readOnly={props.options.readOnly}
+        value={value}
+        onChange={(event) => {
+          content.current = event.target.value;
+          setValue(event.target.value);
+          props.onChange(event.target.value);
+        }}
+      />
+    );
+  },
+}));
+
+function ConnectedEditor() {
+  const tab = useAppSelector(selectActiveTab);
+  return tab ? <TabEditorPane key={tab.id} tab={tab} markdownMode="source" /> : null;
+}
+
+const path = "/fixture/document.txt";
+const otherPath = "/fixture/unrelated.txt";
+let files: Map<string, string>;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  files = new Map([
+    [path, "original"],
+    [otherPath, "untouched"],
+  ]);
+  transport.invoke.mockReset();
+  transport.invoke.mockImplementation(
+    async (command: string, args: { path: string; content?: string }) => {
+      if (command === "read_workspace_file") return files.get(args.path);
+      if (command === "write_workspace_file") {
+        files.set(args.path, args.content!);
+        return;
+      }
+      throw new Error(`Unexpected native command: ${command}`);
+    },
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
+
+async function openEditor() {
+  const store = createTestStore();
+  await store.dispatch(openFile({ path, source: "project" }));
+  renderWithProviders(<ConnectedEditor />, { store });
+  const id = store.getState().tabs.activeTabId!;
+  return { store, id };
+}
+
+it("preserves the connected open/edit/autosave/close/reopen story and unrelated state", async () => {
+  const { store, id } = await openEditor();
+  const selection = store.getState().selection;
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "edited" } });
+  expect(store.getState().tabs.byId[id].isDirty).toBe(true);
+  expect(store.getState().tabs.byId[id].content).toBe("original");
+  await act(() => vi.advanceTimersByTimeAsync(750));
+  expect(files.get(path)).toBe("edited");
+  expect(store.getState().tabs.byId[id]).toMatchObject({
+    content: "edited",
+    savedContent: "edited",
+    isDirty: false,
+  });
+  act(() => {
+    store.dispatch(userTabClosed(id));
+  });
+  await act(async () => {
+    await store.dispatch(openFile({ path, source: "project" }));
+  });
+  expect(store.getState().tabs.activeTabId).toBe(id);
+  expect(screen.getByRole("textbox")).toHaveValue("edited");
+  expect(files.get(otherPath)).toBe("untouched");
+  expect(store.getState().selection).toEqual(selection);
+});
+
+it("preserves a failed-save buffer against external refresh and rejects read-only writes", async () => {
+  const { store, id } = await openEditor();
+  transport.invoke.mockRejectedValueOnce(new Error("write denied"));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "unsaved" } });
+  await act(() => vi.advanceTimersByTimeAsync(750));
+  expect(screen.getByRole("textbox")).toHaveValue("unsaved");
+  expect(store.getState().tabs.byId[id]).toMatchObject({ savedContent: "original", isDirty: true });
+  expect(store.getState().uiPrefs.workspaceError).toContain("write denied");
+  files.set(path, "external");
+  await act(async () => {
+    await store.dispatch(refreshOpenCleanTabsFromDisk(path));
+  });
+  expect(screen.getByRole("textbox")).toHaveValue("unsaved");
+  await act(async () => {
+    await store.dispatch(openFile({ path: otherPath, source: "task-artifact" }));
+  });
+  const readonlyId = store.getState().tabs.activeTabId!;
+  await act(async () => {
+    await store.dispatch(
+      saveTabContent({ tabId: readonlyId, path: otherPath, content: "forbidden" }),
+    );
+  });
+  expect(files.get(otherPath)).toBe("untouched");
+  expect(store.getState().tabs.byId[readonlyId].isReadOnly).toBe(true);
+});
+
+describe("delayed document IO safety baseline", () => {
+  it("does not overwrite newer keystrokes when an older autosave finishes", async () => {
+    const { store, id } = await openEditor();
+    let finishWrite!: () => void;
+    transport.invoke.mockImplementationOnce(
+      (_command: string, args: { path: string; content: string }) =>
+        new Promise<void>((resolve) => {
+          finishWrite = () => {
+            files.set(args.path, args.content);
+            resolve();
+          };
+        }),
+    );
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "first edit" } });
+    await act(() => vi.advanceTimersByTimeAsync(750));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "newer unsaved edit" } });
+    expect(screen.getByRole("textbox")).toHaveValue("newer unsaved edit");
+    await act(async () => {
+      finishWrite();
+    });
+    expect(files.get(path)).toBe("first edit");
+    expect(screen.getByRole("textbox")).toHaveValue("newer unsaved edit");
+    expect(store.getState().tabs.byId[id].isDirty).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(750));
+    expect(files.get(path)).toBe("newer unsaved edit");
+    expect(files.get(otherPath)).toBe("untouched");
+  });
+});

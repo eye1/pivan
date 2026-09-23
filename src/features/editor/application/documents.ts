@@ -1,0 +1,145 @@
+import type { OpenTab } from "../../../shared/editorTabs";
+import {
+  acceptsDocumentRefresh,
+  documentRoute,
+  openedDocument,
+  refreshableDocuments,
+  type OpenDocumentRequest,
+  type RefreshRequest,
+} from "../domain/documents";
+
+/** Native transport and echo suppression are outer capabilities, not editor policy. */
+export interface DocumentIO {
+  readText(path: string, checkout?: string): Promise<string>;
+  readImage(path: string, checkout?: string): Promise<string>;
+  writeText(path: string, content: string, checkout?: string): Promise<void>;
+  openExternal(path: string, checkout?: string): Promise<void>;
+  noteSaved(path: string): void;
+  forgetSaved(path: string): void;
+}
+export interface DocumentState {
+  tabs(): Record<string, OpenTab>;
+  catalog(): readonly { path: string }[];
+  editRevision(tabId: string): number;
+  activate(tabId: string): void;
+  opened(tab: OpenTab): void;
+  recent(path: string, source: "project" | "task-artifact"): void;
+  saved(tabId: string, content: string, editRevision: number): void;
+  refreshed(tabs: OpenTab[]): void;
+  loaded(tabId: string, content: string): void;
+  clearError(): void;
+  reportError(error: unknown, context: string): void;
+}
+export type SaveDocumentRequest = { tabId: string; path: string; content: string };
+
+/** One refresh generation owner per editor command composition, never per React render. */
+export function createDocumentOperations(io: DocumentIO) {
+  const generations = new Map<string, number>();
+
+  async function openExternal(
+    request: { path: string; sourceCheckout?: string },
+    state: DocumentState,
+  ) {
+    try {
+      await io.openExternal(request.path, request.sourceCheckout);
+      state.clearError();
+    } catch (error) {
+      state.reportError(error, `open file ${request.path}`);
+    }
+  }
+
+  async function refresh(request: RefreshRequest, state: DocumentState) {
+    const tabs = refreshableDocuments(Object.values(state.tabs()), request);
+    const requests = tabs.map((tab) => {
+      const generation = (generations.get(tab.id) ?? 0) + 1;
+      generations.set(tab.id, generation);
+      return { tab, generation };
+    });
+    const refreshed = await Promise.all(
+      requests.map(async ({ tab, generation }) => {
+        try {
+          const update = tab.isImage
+            ? await io
+                .readImage(tab.path, tab.sourceCheckout)
+                .then((imageUrl) => (imageUrl !== tab.imageUrl ? { ...tab, imageUrl } : null))
+            : await io
+                .readText(tab.path, tab.sourceCheckout)
+                .then((content) =>
+                  content !== tab.savedContent || content !== tab.content
+                    ? { ...tab, content, savedContent: content, isDirty: false }
+                    : null,
+                );
+          if (
+            generations.get(tab.id) !== generation ||
+            !acceptsDocumentRefresh(tab, state.tabs()[tab.id])
+          )
+            return null;
+          return update;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const changed = refreshed.filter((tab): tab is OpenTab => tab !== null);
+    if (changed.length) state.refreshed(changed);
+  }
+
+  async function open(request: OpenDocumentRequest, state: DocumentState) {
+    const route = documentRoute(request, state.catalog());
+    if (route.external) {
+      await openExternal(route, state);
+      return;
+    }
+    const existing = state.tabs()[route.tabId];
+    if (existing) {
+      state.activate(route.tabId);
+      if (existing.sourceCheckout) await refresh({ sourcePath: request.path }, state);
+      if (request.source !== "task-cockpit") state.recent(request.path, request.source);
+      return;
+    }
+    try {
+      const content = route.image ? "" : await io.readText(route.path, route.sourceCheckout);
+      const imageUrl = route.image ? await io.readImage(route.path, route.sourceCheckout) : null;
+      state.opened(openedDocument(route, content, imageUrl));
+      if (request.source !== "task-cockpit") state.recent(request.path, request.source);
+      state.clearError();
+    } catch (error) {
+      state.reportError(error, `open file ${request.path}`);
+    }
+  }
+
+  async function save({ tabId, path, content }: SaveDocumentRequest, state: DocumentState) {
+    const tab = state.tabs()[tabId];
+    const revision = state.editRevision(tabId);
+    if (tab && (tab.path !== path || tab.isReadOnly)) return;
+    if (!tab?.sourceCheckout) io.noteSaved(path);
+    try {
+      await io.writeText(path, content, tab?.sourceCheckout);
+      state.saved(tabId, content, revision);
+      state.clearError();
+    } catch (error) {
+      io.forgetSaved(path);
+      state.reportError(error, `save file ${path}`);
+    }
+  }
+
+  async function refreshActive(activeId: string | null, state: DocumentState) {
+    const tab = activeId ? state.tabs()[activeId] : undefined;
+    if (!tab || tab.isDirty || tab.kind === "live-cockpit" || tab.kind === "git-diff") return;
+    if (tab.sourceCheckout) {
+      await refresh({ sourcePath: tab.path }, state);
+      return;
+    }
+    if (tab.isMarkdown) {
+      try {
+        const content = await io.readText(tab.path);
+        state.loaded(tab.id, content);
+        state.clearError();
+      } catch (error) {
+        state.reportError(error, `refresh ${tab.path}`);
+      }
+    }
+  }
+
+  return { open, openExternal, save, refresh, refreshActive };
+}

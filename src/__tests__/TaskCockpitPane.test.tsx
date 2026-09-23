@@ -104,7 +104,7 @@ vi.mock("../sharedComponents", () => ({
 }));
 
 // Mock sub-components
-vi.mock("../features/cockpit/ui/StructuredChecklistPane", () => ({
+vi.mock("../shared/ui/StructuredChecklistPane", () => ({
   ChecklistStructuredPane: vi.fn(() => <div data-testid="checklist-pane" />),
   ChecklistSummaryInfoBar: vi.fn(() => <div data-testid="checklist-infobar" />),
   ChecklistSummaryBadge: vi.fn(() => null),
@@ -113,7 +113,7 @@ vi.mock("../features/cockpit/ui/StructuredChecklistPane", () => ({
   TaskStatusCockpitMeta: vi.fn(() => null),
 }));
 
-vi.mock("../features/cockpit/ui/StructuredTracePane", () => ({
+vi.mock("../shared/ui/StructuredTracePane", () => ({
   TracePreviewPane: vi.fn(() => <div data-testid="trace-pane" />),
 }));
 
