@@ -89,6 +89,43 @@ const guidedCreatePromptSeed = readFileSync(
   "utf8",
 );
 
+// Independent semantic checks: parity alone would accept a shared but incomplete policy.
+function expectBoundedChainFixAuthority(prompt: string) {
+  expect(prompt.split("For future chain tickets only")).toHaveLength(2);
+  const scenarios = {
+    "current member pre-existing defect":
+      /directly necessary to implement or reliably validate that current member, including pre-existing bugs/,
+    "task-needed flaky fixture": /deterministic isolation of a flaky clock\/fixture can qualify/,
+    "clear intent and preserved acceptance":
+      /clear intended behavior and preserved task goal, acceptance criteria and safety boundaries/,
+    "unrelated or successor-only work":
+      /unrelated cleanup and work needed only by another chain member are outside this authority/,
+    "ambiguous or expanded behavior":
+      /Ambiguous behavior, public\/API redesign, material scope growth/,
+    "explicit exclusions and gates":
+      /Specific operator exclusions and saved task\/epic\/repo human gates still win/,
+    "no failure suppression":
+      /skipping\/quarantining tests, weakening assertions, changing expectations merely to pass, ignoring failures or rerunning until green cannot substitute for repair and required revalidation/,
+    "repair evidence":
+      /diagnosis and necessity rationale, bounded-impact evidence, relevant regression coverage and successful applicable validation in trace\.md/,
+    "durable authority and packet pointer":
+      /once in plan\.md or a clearly linked shared chain contract, and expose a pointer from the technical execution packet/,
+    "no redundant permission turn":
+      /no additional HITL turn solely because it was unplanned or corrects an observed buggy outcome/,
+    "consistent refactor exception":
+      /explicit exception to refactor behavior-preservation wording; do not pair this authority with blanket separate-approval requirements/,
+    "prospective and chain-only":
+      /Do not retrofit existing tickets or broaden standalone-task authority/,
+    "no runtime or safety authority":
+      /grants no start, chain-approval, merge, deploy\/release, protected-branch or failed-guardrail bypass permission/,
+    "material packet updates":
+      /material technical-contract changes in tech-spec\.md and task state before phase completion or handoff/,
+  };
+  for (const [scenario, requirement] of Object.entries(scenarios)) {
+    expect(prompt, scenario).toMatch(requirement);
+  }
+}
+
 function expectPostCreationArtifactLinks(prompt: string) {
   expect(prompt).toContain("clickable Markdown links");
   expect(prompt).toContain("using actual created paths");
@@ -300,7 +337,10 @@ describe("guided task creation prompt", () => {
           ];
           for (const prompt of prompts) {
             expect(prompt.split(GUIDED_CREATE_TASK_CHAIN_TITLE)).toHaveLength(2);
-            for (const rule of GUIDED_CREATE_TASK_CHAIN_CONTRACT) expect(prompt).toContain(rule);
+            for (const rule of GUIDED_CREATE_TASK_CHAIN_CONTRACT) {
+              expect(prompt.split(rule)).toHaveLength(2);
+            }
+            expectBoundedChainFixAuthority(prompt);
             expect(prompt).toContain("Clarify ambiguous dependency-only requests before creation");
             expect(prompt).toContain("read docs/task-successors.md");
             expect(prompt).toContain("terminal successor omitted (not null)");
@@ -336,6 +376,56 @@ describe("guided task creation prompt", () => {
       }
     }
   });
+
+  it("keeps creation-only docs aligned without changing generic executor policy", () => {
+    const lifecycle = readFileSync(
+      "src-tauri/workspace-scaffold/.agents/skills/rh-task/task-lifecycle.md",
+      "utf8",
+    );
+    const creation = lifecycle
+      .split("### Requested executable chains")[1]
+      .split("## Start a new iteration")[0];
+    const recipe = readFileSync("docs/task-successors.md", "utf8");
+    for (const text of [creation, recipe]) {
+      expect(text).toContain("Bounded task-needed fixes in new chain contracts");
+      expect(text).toContain("pre-existing bugs and test flakiness");
+      expect(text).toContain("regression coverage");
+      expect(text).toContain("saved");
+      expect(text).toContain("HITL turn");
+      expect(text).toContain("retrofit existing tickets");
+    }
+    expect(lifecycle.split("## Start a new iteration")[1]).not.toContain("task-needed");
+  });
+
+  it.each([false, true])(
+    "retains bounded chain scope for epic-local intake (autostart=%s)",
+    async (autostartImplementation) => {
+      const epicTemplate = makeReleaseTemplate(workspace.root, workspace.epics[0].id);
+      const intake: GuidedCreateTaskIntake = {
+        idea: "Plan a chain using the epic-local template",
+        category: epicTemplate.id,
+        epicTemplate,
+        target: { mode: "existing", epicId: workspace.epics[0].id },
+        autostartImplementation,
+      };
+      vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+        id: "guided-create-task",
+        relativePath: ".agents/prompts/guided-create-task.md",
+        path: "/workspace/.agents/prompts/guided-create-task.md",
+        content: guidedCreatePromptSeed,
+      });
+      for (const prompt of [
+        buildGuidedCreateTaskPrompt({ workspace, intake }),
+        await buildWorkspaceGuidedCreateTaskPrompt({ workspace, intake }),
+      ]) {
+        expectBoundedChainFixAuthority(prompt);
+        expect(prompt.includes("Then call: pivan-harness task-start")).toBe(
+          autostartImplementation,
+        );
+        expect(prompt).toContain(epicTemplate.guidance);
+      }
+    },
+  );
 
   it("validates idea and existing epic selection", () => {
     const intake: GuidedCreateTaskIntake = {
