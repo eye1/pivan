@@ -144,6 +144,18 @@ class CoreBoundaryTests(unittest.TestCase):
         native.write_text("fn project() { task_start::settle(); }\n")
         self.assertTrue(guard.check_pi_live_boundaries([native]))
 
+    def test_provider_auth_policy_and_chat_authority_are_ratchets(self):
+        native = self.root / "pi_auth_ops.rs"
+        native.write_text("use pivan_application::pi_auth;\n")
+        self.assertEqual(guard.check_pi_auth_boundaries([native]), [])
+        for source in ("struct PiAuthProviderOption {}", "struct PiAuthOperationResult {}",
+                       "fn requested_operation_id() {}", "fn operation_result() {}",
+                       "fn start() { pi_rpc_ops::start(); }", "use crate::task_start::Launch;"):
+            native.write_text(source)
+            self.assertTrue(guard.check_pi_auth_boundaries([native]), source)
+        native.write_text("#[cfg(test)]\nfn operation_result() {}\n")
+        self.assertEqual(guard.check_pi_auth_boundaries([native]), [])
+
     def test_only_qualified_reviewed_json_value_macro_is_allowed(self):
         source = self.core / "pivan-domain/src/lib.rs"
         source.write_text('fn value() { let _ = serde_json::json!({"retained": true}); }')
