@@ -1,0 +1,160 @@
+import { createAsyncThunk } from "@reduxjs/toolkit";
+import { createSourceEntry, deleteSourceEntry } from "../../../services/sourceBrowser";
+import { loadSourceDirectory } from "./sourceBrowserThunks";
+import { sourceBrowserSlice } from "./sourceBrowserSlice";
+import type { RootState } from "../../../store/store";
+import {
+  createWorkspaceDirectory,
+  createWorkspaceFile,
+  deleteWorkspaceEntry,
+} from "../../../services/workspace";
+import { normalizeNewFileName } from "../../../parsers/path-helpers";
+import { formatError } from "../../../lib/format";
+import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
+import { userTabClosed, userTabActivated } from "../../../store/slices/tabsSlice";
+import { gitDiffPathSelected } from "../../../store/slices/gitSlice";
+import { createEntryRequestSet, deleteEntryRequestSet } from "./modalSlice";
+import { expandedPathsSet, projectSelectedPathSet } from "./workspaceSlice";
+import { ensureDirectoryLoaded } from "./workspaceThunks";
+import { openFile } from "../../../store/thunks/tabsThunks";
+import { selectOpenTabs } from "../../../store/selectors/tabsSelectors";
+
+/**
+ * Create a file or directory entry in the workspace.
+ *
+ * Reads the create request from `state.modal.createEntryRequest`.
+ * Tree selection after creation is dispatched to Redux (projectSelectedPathSet)
+ * — the ProjectTreePanel useEffect syncs it to react-arborist.
+ */
+export const createEntry = createAsyncThunk<void, void, { state: RootState }>(
+  "modal/createEntry",
+  async (_unused, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    const request = state.modal.createEntryRequest;
+    if (!request) return;
+
+    const { parentPath, kind, value, sourceCheckout } = request;
+    const trimmedValue = value.trim();
+    if (!trimmedValue) {
+      dispatch(
+        workspaceErrorSet(
+          `Please enter a ${kind === "directory" ? "folder" : `.${kind} file`} name.`,
+        ),
+      );
+      return;
+    }
+
+    try {
+      if (sourceCheckout) {
+        const name = kind === "directory" ? trimmedValue : normalizeNewFileName(trimmedValue, kind);
+        if (!name) throw new Error("Please enter a file name.");
+        const createdPath = await createSourceEntry(
+          sourceCheckout,
+          parentPath,
+          name,
+          kind === "directory",
+        );
+        await dispatch(loadSourceDirectory({ path: parentPath, checkout: sourceCheckout }));
+        dispatch(sourceBrowserSlice.actions.expansionChanged({ path: parentPath, open: true }));
+        dispatch(sourceBrowserSlice.actions.selectionChanged(createdPath));
+        if (kind !== "directory")
+          await dispatch(
+            openFile({ path: createdPath, source: "project", sourceCheckout }),
+          ).unwrap();
+      } else if (kind === "directory") {
+        const createdPath = await createWorkspaceDirectory(parentPath, trimmedValue);
+        await dispatch(ensureDirectoryLoaded({ path: parentPath, forceRefresh: true })).unwrap();
+        const current = state.workspace.expandedPaths;
+        if (!current.includes(parentPath)) {
+          dispatch(expandedPathsSet([...current, parentPath]));
+        }
+        dispatch(projectSelectedPathSet(createdPath));
+      } else {
+        const normalizedName = normalizeNewFileName(trimmedValue, kind);
+        if (!normalizedName) {
+          dispatch(workspaceErrorSet(`Please enter a .${kind} file name.`));
+          return;
+        }
+        const createdPath = await createWorkspaceFile(parentPath, normalizedName, "");
+        await dispatch(ensureDirectoryLoaded({ path: parentPath, forceRefresh: true })).unwrap();
+        const current = state.workspace.expandedPaths;
+        if (!current.includes(parentPath)) {
+          dispatch(expandedPathsSet([...current, parentPath]));
+        }
+        await dispatch(openFile({ path: createdPath, source: "project" })).unwrap();
+      }
+      dispatch(workspaceErrorSet(null));
+      dispatch(createEntryRequestSet(null));
+    } catch (error) {
+      dispatch(
+        workspaceErrorSet(
+          formatError(
+            error,
+            kind === "directory"
+              ? `create folder in ${parentPath}`
+              : `create .${kind} file in ${parentPath}`,
+          ),
+        ),
+      );
+    }
+  },
+);
+
+/**
+ * Delete a file or directory entry from the workspace.
+ *
+ * Reads the delete request from `state.modal.deleteEntryRequest`.
+ * No non-serializable arguments required — everything comes from Redux state.
+ */
+export const deleteEntry = createAsyncThunk<void, void, { state: RootState }>(
+  "modal/deleteEntry",
+  async (_, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    const request = state.modal.deleteEntryRequest;
+    if (!request) return;
+
+    const { parentPath, targetPath, kind, sourceCheckout } = request;
+    try {
+      if (sourceCheckout) {
+        await deleteSourceEntry(sourceCheckout, targetPath);
+        dispatch(sourceBrowserSlice.actions.entryRemoved(targetPath));
+        await dispatch(loadSourceDirectory({ path: parentPath, checkout: sourceCheckout }));
+      } else {
+        await deleteWorkspaceEntry(targetPath);
+        await dispatch(ensureDirectoryLoaded({ path: parentPath, forceRefresh: true })).unwrap();
+      }
+
+      const appTabs = selectOpenTabs(state);
+      const tabsToClose = appTabs.filter(
+        (tab) => tab.path === targetPath || tab.path.startsWith(`${targetPath}/`),
+      );
+      const closedIds = new Set(tabsToClose.map((t) => t.id));
+      for (const tab of tabsToClose) {
+        dispatch(userTabClosed(tab.id));
+      }
+
+      const activeTabId = state.tabs.activeTabId;
+      if (activeTabId && closedIds.has(activeTabId)) {
+        const remaining = appTabs.filter((t) => !closedIds.has(t.id));
+        dispatch(userTabActivated(remaining[remaining.length - 1]?.id ?? null));
+      }
+
+      const selectedDiffPath = state.git.selectedDiffPath;
+      if (
+        selectedDiffPath &&
+        (selectedDiffPath === targetPath || selectedDiffPath.startsWith(`${targetPath}/`))
+      ) {
+        dispatch(gitDiffPathSelected(""));
+      }
+
+      dispatch(workspaceErrorSet(null));
+      dispatch(deleteEntryRequestSet(null));
+    } catch (error) {
+      dispatch(
+        workspaceErrorSet(
+          formatError(error, `delete ${kind === "directory" ? "folder" : "file"} ${targetPath}`),
+        ),
+      );
+    }
+  },
+);

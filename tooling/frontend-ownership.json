@@ -22,7 +22,6 @@
         "src/features/kanban/model/kanbanBlockerPresentation.ts",
         "src/features/kanban/model/kanbanBoard.ts",
         "src/features/kanban/model/kanbanBranchPr.ts",
-        "src/features/kanban/model/kanbanEpicColours.ts",
         "src/features/kanban/model/kanbanImplementationTimestamp.ts",
         "src/features/kanban/model/kanbanJson.ts",
         "src/features/kanban/model/kanbanMetadataWriter.ts",
@@ -45,7 +44,6 @@
         "src/features/kanban/ui/KanbanTaskDetailContent.tsx",
         "src/features/kanban/ui/KanbanVelocityDialog.tsx",
         "src/features/kanban/ui/kanbanBoardUi.ts",
-        "src/hooks/useTaskRetention.ts",
         "src/services/taskCreated.ts",
         "src/services/taskRetention.ts",
         "src/styles/100-kanban.css"
@@ -214,30 +212,32 @@
       "task": "T0997",
       "responsibility": "Workspace/Sources browsing and file watcher composition",
       "files": [
-        "src/components/CreateEntryModal.tsx",
-        "src/components/DeleteEntryModal.tsx",
-        "src/components/EpicTaskGroup.tsx",
-        "src/components/FileContextMenu.tsx",
-        "src/components/FileSearchResults.tsx",
-        "src/components/ProjectTreePanel.tsx",
-        "src/components/SourcesTreePanel.tsx",
-        "src/hooks/useFileContextMenu.ts",
-        "src/hooks/useFileSearch.ts",
-        "src/hooks/useFileSearchAutoFocus.ts",
-        "src/hooks/useWorkspaceAutoRefresh.ts",
-        "src/lib/sidebarTaskGroups.ts",
-        "src/parsers/project-tree.ts",
-        "src/services/sourceBrowser.ts",
-        "src/services/workspace.ts",
-        "src/store/fileWatcherListener.ts",
-        "src/store/fileWatcherRoutes.ts",
-        "src/store/recentlySaved.ts",
-        "src/store/slices/modalSlice.ts",
-        "src/store/slices/sourceBrowserSlice.ts",
-        "src/store/slices/workspaceSlice.ts",
-        "src/store/thunks/fileEntryThunks.ts",
-        "src/store/thunks/sourceBrowserThunks.ts",
-        "src/store/thunks/workspaceThunks.ts",
+        "src/features/workspace/application/watcherQueue.ts",
+        "src/features/workspace/domain/fileWatcherRoutes.ts",
+        "src/features/workspace/domain/sourceCapabilities.ts",
+        "src/features/workspace/hooks/useFileContextMenu.ts",
+        "src/features/workspace/hooks/useFileSearch.ts",
+        "src/features/workspace/hooks/useFileSearchAutoFocus.ts",
+        "src/features/workspace/hooks/useWorkspaceAutoRefresh.ts",
+        "src/features/workspace/index.ts",
+        "src/features/workspace/model/project-tree.ts",
+        "src/features/workspace/model/sidebarTaskGroups.ts",
+        "src/features/workspace/state/fileEntryThunks.ts",
+        "src/features/workspace/state/modalSlice.ts",
+        "src/features/workspace/state/selectionSelectors.ts",
+        "src/features/workspace/state/selectionSlice.ts",
+        "src/features/workspace/state/selectionThunks.ts",
+        "src/features/workspace/state/sourceBrowserSlice.ts",
+        "src/features/workspace/state/sourceBrowserThunks.ts",
+        "src/features/workspace/state/workspaceSlice.ts",
+        "src/features/workspace/state/workspaceThunks.ts",
+        "src/features/workspace/ui/CreateEntryModal.tsx",
+        "src/features/workspace/ui/DeleteEntryModal.tsx",
+        "src/features/workspace/ui/EpicTaskGroup.tsx",
+        "src/features/workspace/ui/FileContextMenu.tsx",
+        "src/features/workspace/ui/FileSearchResults.tsx",
+        "src/features/workspace/ui/ProjectTreePanel.tsx",
+        "src/features/workspace/ui/SourcesTreePanel.tsx",
         "src/styles/30-workspace-sidebar.css"
       ]
     },
@@ -255,6 +255,7 @@
         "src/lib/editor.ts",
         "src/lib/markdownLinks.ts",
         "src/lib/syntaxHighlight.ts",
+        "src/store/recentlySaved.ts",
         "src/store/selectors/recentsSelectors.ts",
         "src/store/selectors/tabsSelectors.ts",
         "src/store/slices/recentsSlice.ts",
@@ -380,6 +381,8 @@
       "files": [
         "src/App.css",
         "src/App.tsx",
+        "src/app/events/fileWatcher.ts",
+        "src/app/hooks/useTaskRetention.ts",
         "src/hooks/useAppLifecycle.ts",
         "src/hooks/useAppListeners.ts",
         "src/hooks/useShellLayout.ts",
@@ -387,11 +390,8 @@
         "src/main.tsx",
         "src/parsers/index.ts",
         "src/store/hooks.ts",
-        "src/store/selectors/selectionSelectors.ts",
-        "src/store/slices/selectionSlice.ts",
         "src/store/store.ts",
         "src/store/thunks/harnessThunks.ts",
-        "src/store/thunks/selectionThunks.ts",
         "src/styles/00-base.css",
         "src/styles/10-shell-frame.css",
         "src/surfaces/Sidebar.tsx",
@@ -404,10 +404,13 @@
       "files": [
         "src/lib/webviewOrigin.ts",
         "src/services/devProcessCleanup.ts",
+        "src/services/fileWatcher.ts",
+        "src/services/sourceBrowser.ts",
         "src/services/stateLog.ts",
         "src/services/taskReady.ts",
         "src/services/taskStart.ts",
         "src/services/taskSuccessor.ts",
+        "src/services/workspace.ts",
         "src/store/staleDevProcessCleanupScheduler.ts"
       ]
     },
@@ -440,6 +443,7 @@
         "src/shared/cockpitActivity.ts",
         "src/shared/cockpitFacts.ts",
         "src/shared/diffRecords.ts",
+        "src/shared/epicColours.ts",
         "src/shared/kanban.ts",
         "src/shared/pendingToolElapsed.ts",
         "src/shared/pi.ts",
@@ -474,7 +478,6 @@
       "src/features/kanban/events/useTaskSuccessors.ts",
       "src/features/kanban/index.ts",
       "src/features/kanban/model/kanbanBoard.ts",
-      "src/features/kanban/model/kanbanEpicColours.ts",
       "src/features/kanban/model/kanbanPromptTemplate.ts",
       "src/features/kanban/model/kanbanScheduler.ts",
       "src/features/kanban/prompts/kanbanDispatcherPrompt.ts",
@@ -534,18 +537,43 @@
       "src/features/cockpit/ui/StructuredChecklistPane.tsx",
       "src/features/cockpit/ui/StructuredTracePane.tsx",
       "src/features/cockpit/ui/TaskCockpitPane.tsx"
+    ],
+    "workspace": [
+      "src/features/workspace/application/watcherQueue.ts",
+      "src/features/workspace/domain/fileWatcherRoutes.ts",
+      "src/features/workspace/hooks/useFileContextMenu.ts",
+      "src/features/workspace/hooks/useFileSearch.ts",
+      "src/features/workspace/hooks/useFileSearchAutoFocus.ts",
+      "src/features/workspace/hooks/useWorkspaceAutoRefresh.ts",
+      "src/features/workspace/index.ts",
+      "src/features/workspace/model/project-tree.ts",
+      "src/features/workspace/model/sidebarTaskGroups.ts",
+      "src/features/workspace/state/modalSlice.ts",
+      "src/features/workspace/state/selectionSelectors.ts",
+      "src/features/workspace/state/selectionSlice.ts",
+      "src/features/workspace/state/selectionThunks.ts",
+      "src/features/workspace/state/sourceBrowserSlice.ts",
+      "src/features/workspace/state/workspaceSlice.ts",
+      "src/features/workspace/ui/CreateEntryModal.tsx",
+      "src/features/workspace/ui/DeleteEntryModal.tsx",
+      "src/features/workspace/ui/EpicTaskGroup.tsx",
+      "src/features/workspace/ui/FileContextMenu.tsx",
+      "src/features/workspace/ui/FileSearchResults.tsx",
+      "src/features/workspace/ui/ProjectTreePanel.tsx",
+      "src/features/workspace/ui/SourcesTreePanel.tsx"
     ]
   },
   "publicDependencies": {
-    "cockpit": ["kanban", "session-interaction", "session-launch"],
+    "cockpit": ["kanban", "session-interaction", "session-launch", "workspace"],
     "preferences": ["session-interaction", "session-launch"],
-    "kanban": ["session-interaction", "session-launch"],
+    "kanban": ["session-interaction", "session-launch", "workspace"],
     "session-interaction": [],
-    "editor": ["kanban", "session-launch", "cockpit"],
+    "editor": ["kanban", "session-launch", "cockpit", "workspace"],
     "session-launch": ["session-interaction"],
     "onboarding": ["session-interaction"],
     "session-events": ["kanban", "session-interaction"],
-    "workspace": ["kanban", "cockpit"]
+    "workspace": [],
+    "git": ["workspace"]
   },
   "pureShared": [
     "src/shared/taskCreation.ts",
@@ -568,7 +596,9 @@
     "src/shared/diffRecords.ts",
     "src/shared/piToolIdentity.ts",
     "src/shared/cockpitFacts.ts",
-    "src/shared/taskArtifacts.ts"
+    "src/shared/taskArtifacts.ts",
+    "src/shared/epicColours.ts",
+    "src/lib/taskIdentity.ts"
   ],
   "legacyEdges": {
     "src/components/AboutDialog.tsx": {
@@ -585,40 +615,20 @@
     "src/components/AppSettingsModal.tsx": {
       "removeBy": "T1002",
       "targets": [
-        "src/lib/piThinkingCapabilities.ts",
         "src/services/piRpc.ts",
         "src/services/workspace.ts",
         "src/store/hooks.ts",
-        "src/store/thunks/toolBoundaryGuardThunks.ts"
+        "src/store/thunks/toolBoundaryGuardThunks.ts",
+        "src/lib/piThinkingCapabilities.ts"
       ]
-    },
-    "src/components/CreateEntryModal.tsx": {
-      "removeBy": "T0997",
-      "targets": ["src/store/hooks.ts", "src/store/store.ts"]
-    },
-    "src/components/DeleteEntryModal.tsx": {
-      "removeBy": "T0997",
-      "targets": ["src/store/hooks.ts", "src/store/store.ts"]
     },
     "src/components/DiffRepoGroup.tsx": {
       "removeBy": "T0999",
-      "targets": [
-        "src/components/FileContextMenu.tsx",
-        "src/hooks/useFileContextMenu.ts",
-        "src/parsers/index.ts"
-      ]
+      "targets": ["src/parsers/index.ts"]
     },
     "src/components/DiffTable.tsx": {
       "removeBy": "T0999",
       "targets": ["src/lib/syntaxHighlight.ts"]
-    },
-    "src/components/EpicTaskGroup.tsx": {
-      "removeBy": "T0997",
-      "targets": ["src/parsers/index.ts"]
-    },
-    "src/components/FileSearchResults.tsx": {
-      "removeBy": "T0997",
-      "targets": ["src/parsers/index.ts"]
     },
     "src/components/HarnessDivergenceIndicator.tsx": {
       "removeBy": "T1002",
@@ -640,10 +650,6 @@
       "removeBy": "T1003",
       "targets": ["src/store/hooks.ts", "src/store/slices/uiPrefsSlice.ts"]
     },
-    "src/components/ProjectTreePanel.tsx": {
-      "removeBy": "T0997",
-      "targets": ["src/parsers/index.ts"]
-    },
     "src/components/ReadOnlyDiffViewer.tsx": {
       "removeBy": "T0999",
       "targets": ["src/lib/syntaxHighlight.ts"]
@@ -651,10 +657,6 @@
     "src/components/RecentsPickerModal.tsx": {
       "removeBy": "T0998",
       "targets": ["src/store/hooks.ts", "src/store/slices/uiPrefsSlice.ts"]
-    },
-    "src/components/SourcesTreePanel.tsx": {
-      "removeBy": "T0997",
-      "targets": ["src/parsers/index.ts", "src/store/hooks.ts", "src/store/thunks/tabsThunks.ts"]
     },
     "src/components/WorkspaceSetupPanels.tsx": {
       "removeBy": "T1000",
@@ -783,7 +785,6 @@
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/store.ts",
         "src/store/thunks/tabsThunks.ts",
-        "src/store/thunks/workspaceThunks.ts",
         "src/surfaces/PiSessionPanel.tsx",
         "src/types.ts"
       ]
@@ -838,10 +839,6 @@
       "removeBy": "T1003",
       "targets": ["src/lib/gitInventory.ts", "src/types.ts"]
     },
-    "src/features/kanban/model/kanbanJson.ts": {
-      "removeBy": "T1003",
-      "targets": ["src/lib/taskIdentity.ts"]
-    },
     "src/features/kanban/model/kanbanVelocity.ts": {
       "removeBy": "T1003",
       "targets": ["src/types.ts"]
@@ -864,8 +861,7 @@
         "src/lib/piSessionTaskAssociation.ts",
         "src/services/workspace.ts",
         "src/store/slices/uiPrefsSlice.ts",
-        "src/store/store.ts",
-        "src/store/thunks/workspaceThunks.ts"
+        "src/store/store.ts"
       ]
     },
     "src/features/kanban/state/kanbanSessionSelectors.ts": {
@@ -886,7 +882,6 @@
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/store.ts",
         "src/store/thunks/harnessThunks.ts",
-        "src/store/thunks/workspaceThunks.ts",
         "src/types.ts"
       ]
     },
@@ -900,10 +895,6 @@
         "src/store/slices/uiPrefsSlice.ts",
         "src/types.ts"
       ]
-    },
-    "src/features/kanban/ui/kanbanBoardUi.ts": {
-      "removeBy": "T1003",
-      "targets": ["src/lib/pivanStorage.ts", "src/types.ts"]
     },
     "src/features/kanban/ui/KanbanCardView.tsx": {
       "removeBy": "T1003",
@@ -929,6 +920,10 @@
     "src/features/kanban/ui/KanbanVelocityDialog.tsx": {
       "removeBy": "T1003",
       "targets": ["src/hooks/useModalEscapeClose.ts", "src/types.ts"]
+    },
+    "src/features/kanban/ui/kanbanBoardUi.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/lib/pivanStorage.ts", "src/types.ts"]
     },
     "src/features/session-events/events/contextAdapter.ts": {
       "removeBy": "T1003",
@@ -1134,6 +1129,110 @@
       "removeBy": "T1003",
       "targets": ["src/sharedComponents.tsx"]
     },
+    "src/features/workspace/hooks/useFileContextMenu.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/hooks/useResolveGitHubUrl.ts"]
+    },
+    "src/features/workspace/hooks/useFileSearch.ts": {
+      "removeBy": "T1003",
+      "targets": [
+        "src/lib/format.ts",
+        "src/services/workspace.ts",
+        "src/store/hooks.ts",
+        "src/store/slices/uiPrefsSlice.ts",
+        "src/types.ts"
+      ]
+    },
+    "src/features/workspace/hooks/useWorkspaceAutoRefresh.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/store/hooks.ts", "src/store/store.ts"]
+    },
+    "src/features/workspace/model/project-tree.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/parsers/path-helpers.ts", "src/types.ts"]
+    },
+    "src/features/workspace/model/sidebarTaskGroups.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/parsers/status-helpers.ts", "src/types.ts"]
+    },
+    "src/features/workspace/state/fileEntryThunks.ts": {
+      "removeBy": "T1003",
+      "targets": [
+        "src/lib/format.ts",
+        "src/parsers/path-helpers.ts",
+        "src/services/sourceBrowser.ts",
+        "src/services/workspace.ts",
+        "src/store/selectors/tabsSelectors.ts",
+        "src/store/slices/gitSlice.ts",
+        "src/store/slices/tabsSlice.ts",
+        "src/store/slices/uiPrefsSlice.ts",
+        "src/store/store.ts",
+        "src/store/thunks/tabsThunks.ts"
+      ]
+    },
+    "src/features/workspace/state/selectionSelectors.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/store/store.ts"]
+    },
+    "src/features/workspace/state/selectionThunks.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/store/store.ts"]
+    },
+    "src/features/workspace/state/sourceBrowserSlice.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/services/sourceBrowser.ts", "src/types.ts"]
+    },
+    "src/features/workspace/state/sourceBrowserThunks.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/services/sourceBrowser.ts", "src/store/store.ts"]
+    },
+    "src/features/workspace/state/workspaceSlice.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/types.ts"]
+    },
+    "src/features/workspace/state/workspaceThunks.ts": {
+      "removeBy": "T1003",
+      "targets": [
+        "src/lib/format.ts",
+        "src/services/workspace.ts",
+        "src/store/slices/uiPrefsSlice.ts",
+        "src/store/store.ts",
+        "src/types.ts"
+      ]
+    },
+    "src/features/workspace/ui/CreateEntryModal.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/store/hooks.ts", "src/store/store.ts"]
+    },
+    "src/features/workspace/ui/DeleteEntryModal.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/store/hooks.ts", "src/store/store.ts"]
+    },
+    "src/features/workspace/ui/EpicTaskGroup.tsx": {
+      "removeBy": "T1003",
+      "targets": [
+        "src/parsers/path-helpers.ts",
+        "src/parsers/status-helpers.ts",
+        "src/sharedComponents.tsx",
+        "src/types.ts"
+      ]
+    },
+    "src/features/workspace/ui/FileContextMenu.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/utils.ts"]
+    },
+    "src/features/workspace/ui/FileSearchResults.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/parsers/path-helpers.ts", "src/sharedComponents.tsx", "src/types.ts"]
+    },
+    "src/features/workspace/ui/ProjectTreePanel.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/parsers/path-helpers.ts", "src/types.ts"]
+    },
+    "src/features/workspace/ui/SourcesTreePanel.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/store/hooks.ts", "src/store/thunks/tabsThunks.ts", "src/types.ts"]
+    },
     "src/hooks/useCiFailureMonitor.ts": {
       "removeBy": "T1001",
       "targets": ["src/store/hooks.ts", "src/store/store.ts"]
@@ -1157,14 +1256,6 @@
         "src/store/selectors/tabsSelectors.ts",
         "src/store/store.ts"
       ]
-    },
-    "src/hooks/useFileContextMenu.ts": {
-      "removeBy": "T0997",
-      "targets": ["src/hooks/useResolveGitHubUrl.ts"]
-    },
-    "src/hooks/useFileSearch.ts": {
-      "removeBy": "T0997",
-      "targets": ["src/store/hooks.ts", "src/store/slices/uiPrefsSlice.ts"]
     },
     "src/hooks/useGitAutoLoad.ts": {
       "removeBy": "T0999",
@@ -1194,23 +1285,11 @@
       "removeBy": "T0999",
       "targets": ["src/store/hooks.ts"]
     },
-    "src/hooks/useTaskRetention.ts": {
-      "removeBy": "T1003",
-      "targets": ["src/store/hooks.ts"]
-    },
     "src/hooks/useWebContentMemoryReclaim.ts": {
       "removeBy": "T1002",
       "targets": [
         "src/services/workspace.ts",
         "src/store/selectors/tabsSelectors.ts",
-        "src/store/store.ts"
-      ]
-    },
-    "src/hooks/useWorkspaceAutoRefresh.ts": {
-      "removeBy": "T0997",
-      "targets": [
-        "src/store/hooks.ts",
-        "src/store/selectors/selectionSelectors.ts",
         "src/store/store.ts"
       ]
     },
@@ -1233,10 +1312,6 @@
     "src/lib/performanceTrace.ts": {
       "removeBy": "T1002",
       "targets": ["src/services/stateLog.ts"]
-    },
-    "src/lib/sidebarTaskGroups.ts": {
-      "removeBy": "T0997",
-      "targets": ["src/parsers/index.ts"]
     },
     "src/lib/webContentMemoryPressure.ts": {
       "removeBy": "T1002",
@@ -1264,24 +1339,6 @@
         "src/components/MermaidPreview.tsx",
         "src/parsers/index.ts",
         "src/services/workspace.ts"
-      ]
-    },
-    "src/store/fileWatcherListener.ts": {
-      "removeBy": "T0997",
-      "targets": [
-        "src/lib/gitSync.ts",
-        "src/lib/nativeGitSync.ts",
-        "src/lib/performanceTrace.ts",
-        "src/lib/uiResponsivenessProfiler.ts",
-        "src/services/ciMonitor.ts",
-        "src/store/harnessGitCleanupScheduler.ts",
-        "src/store/harnessGitRefreshScheduler.ts",
-        "src/store/slices/gitSlice.ts",
-        "src/store/staleDevProcessCleanupScheduler.ts",
-        "src/store/store.ts",
-        "src/store/thunks/gitThunks.ts",
-        "src/store/thunks/harnessThunks.ts",
-        "src/store/thunks/tabsThunks.ts"
       ]
     },
     "src/store/harnessGitCleanupScheduler.ts": {
@@ -1340,10 +1397,6 @@
       "removeBy": "T1003",
       "targets": ["src/store/middleware/actionLog.ts"]
     },
-    "src/store/slices/gitSlice.ts": {
-      "removeBy": "T0999",
-      "targets": ["src/store/slices/workspaceSlice.ts"]
-    },
     "src/store/slices/harnessSlice.ts": {
       "removeBy": "T1003",
       "targets": ["src/store/middleware/actionLog.ts"]
@@ -1360,18 +1413,6 @@
         "src/store/store.ts"
       ]
     },
-    "src/store/thunks/fileEntryThunks.ts": {
-      "removeBy": "T0997",
-      "targets": [
-        "src/parsers/index.ts",
-        "src/store/selectors/tabsSelectors.ts",
-        "src/store/slices/gitSlice.ts",
-        "src/store/slices/tabsSlice.ts",
-        "src/store/slices/uiPrefsSlice.ts",
-        "src/store/store.ts",
-        "src/store/thunks/tabsThunks.ts"
-      ]
-    },
     "src/store/thunks/gitThunks.ts": {
       "removeBy": "T0999",
       "targets": [
@@ -1379,8 +1420,7 @@
         "src/lib/performanceTrace.ts",
         "src/store/slices/networkAvailabilitySlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
-        "src/store/store.ts",
-        "src/store/thunks/workspaceThunks.ts"
+        "src/store/store.ts"
       ]
     },
     "src/store/thunks/guidedTaskCreationThunks.ts": {
@@ -1400,10 +1440,6 @@
       "removeBy": "T0992",
       "targets": ["src/store/store.ts", "src/store/thunks/harnessThunks.ts"]
     },
-    "src/store/thunks/sourceBrowserThunks.ts": {
-      "removeBy": "T0997",
-      "targets": ["src/store/store.ts"]
-    },
     "src/store/thunks/tabsThunks.ts": {
       "removeBy": "T0998",
       "targets": [
@@ -1419,15 +1455,6 @@
     "src/store/thunks/toolBoundaryGuardThunks.ts": {
       "removeBy": "T1003",
       "targets": ["src/store/slices/uiPrefsSlice.ts", "src/store/store.ts"]
-    },
-    "src/store/thunks/workspaceThunks.ts": {
-      "removeBy": "T0997",
-      "targets": [
-        "src/parsers/index.ts",
-        "src/store/slices/selectionSlice.ts",
-        "src/store/slices/uiPrefsSlice.ts",
-        "src/store/store.ts"
-      ]
     },
     "src/surfaces/EditorArea.tsx": {
       "removeBy": "T0998",
@@ -1450,10 +1477,8 @@
         "src/store/selectors/ciMonitorSelectors.ts",
         "src/store/selectors/gitSelectors.ts",
         "src/store/selectors/remoteCiMonitorSelectors.ts",
-        "src/store/selectors/selectionSelectors.ts",
         "src/store/slices/uiPrefsSlice.ts",
-        "src/store/store.ts",
-        "src/store/thunks/selectionThunks.ts"
+        "src/store/store.ts"
       ]
     },
     "src/surfaces/PiSessionPanel.tsx": {

@@ -33,7 +33,7 @@ import {
   harnessSessionEnded,
   harnessSlice,
 } from "../store/slices/harnessSlice";
-import { selectionSlice } from "../store/slices/selectionSlice";
+import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";

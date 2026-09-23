@@ -8,7 +8,7 @@ import {
 import { renderHookWithProviders } from "./test-utils";
 import { useRemoteCiMonitor } from "../hooks/useRemoteCiMonitor";
 import { ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS } from "../lib/remoteCiMonitorPolicy";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import type { RemoteCiMonitorSnapshot, WorkspaceSummary } from "../types";
 import type { KanbanRemoteCiRequest } from "../shared/kanban";
 

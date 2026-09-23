@@ -8,7 +8,7 @@ import {
 } from "./factories/index";
 import { renderHookWithProviders } from "./test-utils";
 import { useCiFailureMonitor } from "../hooks/useCiFailureMonitor";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import type { CiMonitorSnapshot, WorkspaceSummary } from "../types";
 
 const {

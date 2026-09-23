@@ -17,7 +17,7 @@ import {
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 
 let triggerContentResize: () => Promise<void>;
 

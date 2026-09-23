@@ -328,7 +328,7 @@ export default tseslint.config(
     files: [
       "src/store/thunks/harnessThunks.ts",
       "src/store/harnessListener.ts",
-      "src/store/fileWatcherListener.ts",
+      "src/app/events/fileWatcher.ts",
       "src/hooks/usePiRpcEvents.ts",
       "src/features/session-events/application/**/*.ts",
       "src/features/*/events/**/*.{ts,tsx}",
@@ -353,6 +353,7 @@ export default tseslint.config(
       "src/features/session-interaction/adapters/piImageAttachments.ts",
       "src/features/kanban/model/**/*.{ts,tsx}",
       "src/features/cockpit/model/**/*.{ts,tsx}",
+      "src/features/workspace/model/**/*.{ts,tsx}",
       ...pureSharedFiles,
     ],
     rules: {

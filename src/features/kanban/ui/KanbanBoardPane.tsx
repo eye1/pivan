@@ -17,7 +17,7 @@ import {
   type KanbanStartNavigationOptions,
 } from "../model/kanbanScheduler";
 import { KanbanCardView } from "./KanbanCardView";
-import { epicColourIdentity, epicPillColours } from "../model/kanbanEpicColours";
+import { epicColourIdentity, epicPillColours } from "../../../shared/epicColours";
 import { KanbanDetailRail } from "./KanbanDetailRail";
 import { KanbanFilterToggle } from "./KanbanFilters";
 import { StartTaskConfirmationDialog } from "./KanbanStartTaskDialog";

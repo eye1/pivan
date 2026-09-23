@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import { newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
-import { selectionSlice } from "../store/slices/selectionSlice";
+import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import type { WorkspaceSummary } from "../types";
 import { createTestStore } from "./factories/store";
 import {

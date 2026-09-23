@@ -127,7 +127,7 @@ it.each(["src/services/probe.ts", "src/store/thunks/probe.ts", "src/__tests__/pr
 for (const file of [
   "src/store/thunks/harnessThunks.ts",
   "src/store/harnessListener.ts",
-  "src/store/fileWatcherListener.ts",
+  "src/app/events/fileWatcher.ts",
   "src/hooks/usePiRpcEvents.ts",
   "src/features/session-events/application/router.ts",
   "src/features/session-events/application/response.ts",

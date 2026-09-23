@@ -56,13 +56,13 @@ import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { RemoteCiIndicator } from "../components/RemoteCiIndicator";
 import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
 import { relativeTime } from "../utils";
-import { openTaskByPath } from "../store/thunks/selectionThunks";
+import { openTaskByPath } from "../features/workspace/state/selectionThunks";
 import {
   resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,
 } from "../features/kanban/state/kanbanThunks";
 import { selectActivePiRpcCockpitSessionIds } from "../store/selectors/harnessSelectors";
-import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
+import { selectHighlightedTaskPath } from "../features/workspace/state/selectionSelectors";
 import {
   selectCiMonitorRecordsByTaskPath,
   selectWorkspaceCiMonitorRecord,
