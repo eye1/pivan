@@ -843,9 +843,15 @@ pub(crate) fn pi_rpc_get_settings_snapshot() -> Result<serde_json::Value, String
 }
 
 #[tauri::command]
-pub(crate) fn pi_rpc_list_sessions_snapshot() -> Result<serde_json::Value, String> {
-    let content = pi_history::list_sessions_json()?;
-    serde_json::from_str(&content).map_err(|e| format!("Failed to parse sessions: {e}"))
+pub(crate) async fn pi_rpc_list_sessions_snapshot(
+    query: Option<String>,
+) -> Result<serde_json::Value, String> {
+    // Catalog reads must not block the UI/native command thread while typing.
+    tauri::async_runtime::spawn_blocking(move || {
+        pi_history::sessions_snapshot(query.as_deref().unwrap_or(""))
+    })
+    .await
+    .map_err(|error| format!("Failed to load sessions: {error}"))?
 }
 
 #[tauri::command]
@@ -1602,13 +1608,23 @@ mod tests {
         )
         .unwrap();
 
-        let snapshot = pi_rpc_list_sessions_snapshot().unwrap();
+        let snapshot = tauri::async_runtime::block_on(pi_rpc_list_sessions_snapshot(None)).unwrap();
         let sessions = snapshot["sessions"].as_array().unwrap();
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0]["id"], "snapshot");
         assert_eq!(
             sessions[0]["path"].as_str().unwrap(),
             sessions_dir.join("snapshot.jsonl").to_string_lossy()
+        );
+        assert_eq!(
+            tauri::async_runtime::block_on(pi_rpc_list_sessions_snapshot(Some("SNAPSHOT".into())))
+                .unwrap(),
+            snapshot
+        );
+        assert_eq!(
+            tauri::async_runtime::block_on(pi_rpc_list_sessions_snapshot(Some("not-found".into())))
+                .unwrap()["sessions"],
+            serde_json::json!([])
         );
     }
 

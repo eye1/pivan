@@ -106,7 +106,9 @@ export function NewPiSessionModeOptions({
         />
         <span>
           <strong>{MODE_LABELS.resume}</strong>
-          <small>Choose a recent session here, then start directly in its saved history.</small>
+          <small>
+            Choose a recent session or search all local sessions, then resume its saved history.
+          </small>
         </span>
       </label>
       <label className="new-pi-session-mode-option">
@@ -300,7 +302,6 @@ export function NewPiSessionCreateTaskFields({
 
 export function NewPiSessionResumeFields({
   resumeSessions,
-  filteredResumeSessions,
   selectedResumeSessionPath,
   resumeFilter,
   resumeLoading,
@@ -312,7 +313,6 @@ export function NewPiSessionResumeFields({
   onSelectedResumeSessionPathChange,
 }: {
   resumeSessions: PiResumeSessionSummary[];
-  filteredResumeSessions: PiResumeSessionSummary[];
   selectedResumeSessionPath: string;
   resumeFilter: string;
   resumeLoading: boolean;
@@ -331,14 +331,14 @@ export function NewPiSessionResumeFields({
       </p>
       <div className="new-pi-session-resume-toolbar">
         <label className="modal-label" htmlFor="new-pi-session-resume-filter">
-          Filter sessions
+          Search all local sessions
           <input
             id="new-pi-session-resume-filter"
             className="modal-input"
             value={resumeFilter}
             onChange={(event) => onResumeFilterChange(event.target.value)}
             placeholder="Search by label or path…"
-            disabled={starting || resumeLoading || Boolean(resumeError)}
+            disabled={starting}
           />
         </label>
         <button
@@ -353,51 +353,55 @@ export function NewPiSessionResumeFields({
 
       {resumeLoading ? (
         <p className="modal-help-text" role="status">
-          Loading recent AI sessions…
+          {resumeFilter.trim() ? "Searching all local AI sessions…" : "Loading recent AI sessions…"}
         </p>
       ) : null}
       {resumeError ? (
         <p className="modal-error" role="alert">
-          Could not load recent AI sessions: {resumeError}
+          {resumeFilter.trim()
+            ? "Could not search local AI sessions"
+            : "Could not load recent AI sessions"}
+          : {resumeError}
         </p>
       ) : null}
       {!resumeLoading && !resumeError && resumeSessions.length === 0 ? (
-        <p className="modal-help-text">No recent AI sessions are available to resume.</p>
+        <p className="modal-help-text">
+          {resumeFilter.trim()
+            ? "No local sessions match the current search."
+            : "No recent AI sessions are available to resume."}
+        </p>
       ) : null}
       {!resumeLoading && !resumeError && resumeSessions.length > 0 ? (
-        filteredResumeSessions.length > 0 ? (
-          <div
-            className="new-pi-session-resume-list"
-            role="radiogroup"
-            aria-label="Recent AI sessions"
-          >
-            {filteredResumeSessions.map((session) => (
-              <label
-                key={session.path}
-                className={
-                  session.path === selectedResumeSessionPath
-                    ? "new-pi-session-resume-option selected"
-                    : "new-pi-session-resume-option"
-                }
-              >
-                <input
-                  type="radio"
-                  name="new-pi-session-resume-session"
-                  value={session.path}
-                  checked={session.path === selectedResumeSessionPath}
-                  onChange={() => onSelectedResumeSessionPathChange(session.path)}
-                  disabled={starting}
-                />
-                <span>
-                  <strong>{session.label}</strong>
-                  <small>{formatRelativeTime(session.timestamp)}</small>
-                </span>
-              </label>
-            ))}
-          </div>
-        ) : (
-          <p className="modal-help-text">No sessions match the current filter.</p>
-        )
+        <div
+          className="new-pi-session-resume-list"
+          role="radiogroup"
+          aria-label={resumeFilter.trim() ? "Matching local AI sessions" : "Recent AI sessions"}
+        >
+          {resumeSessions.map((session) => (
+            <label
+              key={session.path}
+              className={
+                session.path === selectedResumeSessionPath
+                  ? "new-pi-session-resume-option selected"
+                  : "new-pi-session-resume-option"
+              }
+            >
+              <input
+                type="radio"
+                name="new-pi-session-resume-session"
+                value={session.path}
+                checked={session.path === selectedResumeSessionPath}
+                onChange={() => onSelectedResumeSessionPathChange(session.path)}
+                disabled={starting}
+              />
+              <span>
+                <strong>{session.label}</strong>
+                <small>{formatRelativeTime(session.timestamp)}</small>
+                <small title={session.path}>{session.path}</small>
+              </span>
+            </label>
+          ))}
+        </div>
       ) : null}
       {resumeRequiredError ? <p className="modal-help-text">{resumeRequiredError}</p> : null}
     </div>

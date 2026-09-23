@@ -79,6 +79,30 @@ pub trait SessionCatalog {
     fn read_meta(&mut self, path: &Path) -> (String, String, String);
 }
 pub fn collect_sessions(catalog: &mut impl SessionCatalog, limit: usize) -> Vec<Value> {
+    collect_matching_sessions(catalog, limit, "")
+}
+
+/// Blank queries retain bounded recent discovery. Search evaluates every candidate;
+/// matching labels/paths are never silently truncated to the recent window.
+pub fn search_sessions(
+    catalog: &mut impl SessionCatalog,
+    recent_limit: usize,
+    query: &str,
+) -> Vec<Value> {
+    let query = query.trim().to_lowercase();
+    let limit = if query.is_empty() {
+        recent_limit
+    } else {
+        usize::MAX
+    };
+    collect_matching_sessions(catalog, limit, &query)
+}
+
+fn collect_matching_sessions(
+    catalog: &mut impl SessionCatalog,
+    limit: usize,
+    query: &str,
+) -> Vec<Value> {
     let mut sessions: Vec<(String, String, Value)> = catalog
         .candidates()
         .into_iter()
@@ -86,6 +110,12 @@ pub fn collect_sessions(catalog: &mut impl SessionCatalog, limit: usize) -> Vec<
         .filter_map(|path| {
             let name = path.file_stem()?.to_str()?;
             let (label, created_ts, last_ts) = catalog.read_meta(&path);
+            if !query.is_empty()
+                && !label.to_lowercase().contains(query)
+                && !path.to_string_lossy().to_lowercase().contains(query)
+            {
+                return None;
+            }
             let sort_key = if !last_ts.is_empty() {
                 last_ts.clone()
             } else {

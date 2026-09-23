@@ -42,6 +42,13 @@ describe("piRpc service wrappers", () => {
   });
 
   describe("piRpcListSessionsSnapshot", () => {
+    it("transports an all-local metadata query without changing the summary contract", async () => {
+      mockInvoke.mockResolvedValue({ sessions: [] });
+      await expect(piRpcListSessionsSnapshot(" Older Name ")).resolves.toEqual({ sessions: [] });
+      expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_list_sessions_snapshot", {
+        query: " Older Name ",
+      });
+    });
     it("loads a typed recent session snapshot through the backend", async () => {
       const sessions = [
         {

@@ -199,6 +199,54 @@ fn attachment_rejection_is_before_storage_and_size_limit_is_inclusive() {
         "foreign path"
     );
 }
+struct SearchCatalog {
+    reads: usize,
+}
+impl SessionCatalog for SearchCatalog {
+    fn candidates(&self) -> Vec<PathBuf> {
+        (0..65)
+            .map(|index| PathBuf::from(format!("workspace-{}/session-{index:03}.jsonl", index % 2)))
+            .collect()
+    }
+    fn read_meta(&mut self, path: &Path) -> (String, String, String) {
+        self.reads += 1;
+        let label = if path.ends_with("session-064.jsonl") {
+            "Older saved name"
+        } else {
+            "Duplicate label"
+        };
+        (label.into(), "2026-01-01".into(), String::new())
+    }
+}
+#[test]
+fn recent_catalog_cannot_find_older_session_outside_thirty_candidates() {
+    let mut catalog = SearchCatalog { reads: 0 };
+    let sessions = collect_sessions(&mut catalog, 30);
+    assert_eq!(catalog.reads, 30);
+    assert_eq!(sessions.len(), 30);
+    assert!(!sessions
+        .iter()
+        .any(|session| session["label"] == "Older saved name"));
+}
+
+#[test]
+fn search_covers_all_candidates_by_normalized_label_or_path_without_a_match_cap() {
+    let mut catalog = SearchCatalog { reads: 0 };
+    let older = search_sessions(&mut catalog, 30, "  OLDER saved  ");
+    assert_eq!(catalog.reads, 65);
+    assert_eq!(older.len(), 1);
+    assert_eq!(older[0]["path"], "workspace-0/session-064.jsonl");
+    let paths = search_sessions(&mut catalog, 30, "WORKSPACE-1/");
+    assert_eq!(paths.len(), 32);
+    let duplicates = search_sessions(&mut catalog, 30, "duplicate");
+    assert_eq!(duplicates.len(), 64);
+    assert_eq!(duplicates[0]["path"], "workspace-1/session-063.jsonl");
+    assert!(search_sessions(&mut catalog, 30, "absent").is_empty());
+    catalog.reads = 0;
+    assert_eq!(search_sessions(&mut catalog, 30, " \t ").len(), 30);
+    assert_eq!(catalog.reads, 30);
+}
+
 #[test]
 fn catalog_bounds_before_metadata_and_uses_timestamp_order_inside_candidate_set() {
     struct Catalog {

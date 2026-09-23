@@ -1,6 +1,104 @@
 use super::*;
 use crate::test_support::{env_guard, HomeGuard};
 use tempfile::tempdir;
+
+#[test]
+fn search_snapshot_covers_older_cross_workspace_labels_paths_and_changing_files() {
+    let _env = env_guard();
+    let home = tempdir().unwrap();
+    let _home = HomeGuard::set(home.path());
+    assert_eq!(
+        sessions_snapshot("anything").unwrap()["sessions"],
+        serde_json::json!([])
+    );
+    let root = home.path().join(".pi/agent/sessions");
+    let archive = root.join("other-workspace");
+    fs::create_dir_all(&archive).unwrap();
+    let older = archive.join("older-path.jsonl");
+    fs::write(&older, "{\"type\":\"session_info\",\"name\":\"Archived design\"}\nmalformed\n{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"content\":\"private-body-only\"}}\n").unwrap();
+    fs::File::open(&older)
+        .unwrap()
+        .set_times(fs::FileTimes::new().set_modified(SystemTime::UNIX_EPOCH))
+        .unwrap();
+    for index in 0..40 {
+        fs::write(
+            root.join(format!("recent-{index}.jsonl")),
+            "{\"type\":\"session_info\",\"name\":\"Recent\"}\n",
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        sessions_snapshot("").unwrap()["sessions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        30
+    );
+    assert!(find_session_path_by_name("Archived design")
+        .unwrap()
+        .is_none());
+    let found = sessions_snapshot("  ARCHIVED DESIGN ").unwrap();
+    assert_eq!(found["sessions"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        found["sessions"][0]["path"],
+        older.to_string_lossy().as_ref()
+    );
+    assert_eq!(sessions_snapshot("OLDER-PATH").unwrap(), found);
+    assert_eq!(
+        sessions_snapshot("private-body-only").unwrap()["sessions"],
+        serde_json::json!([])
+    );
+    fs::write(
+        &older,
+        "{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"Fallback prompt\"}}\n",
+    )
+    .unwrap();
+    assert_eq!(
+        sessions_snapshot("fallback prompt").unwrap()["sessions"][0]["label"],
+        "Fallback prompt"
+    );
+    fs::write(&older, "malformed\n").unwrap();
+    assert_eq!(
+        sessions_snapshot("older-path").unwrap()["sessions"][0]["label"],
+        "older-path"
+    );
+    fs::remove_file(&older).unwrap();
+    assert_eq!(
+        sessions_snapshot("older-path").unwrap()["sessions"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        existing_session_file_path(older.to_str().unwrap()).unwrap(),
+        None
+    );
+    // A file lost between enumeration and metadata reading retains the established fallback.
+    assert_eq!(read_session_meta(&older).0, "older-path");
+}
+
+#[test]
+fn search_large_synthetic_catalog_returns_every_match() {
+    let _env = env_guard();
+    let home = tempdir().unwrap();
+    let _home = HomeGuard::set(home.path());
+    let root = home.path().join(".pi/agent/sessions");
+    fs::create_dir_all(&root).unwrap();
+    let entry = "{\"type\":\"message\",\"timestamp\":\"2026-01-01T00:00:00Z\",\"message\":{\"role\":\"assistant\",\"content\":\"synthetic transcript record\"}}\n";
+    let content = format!(
+        "{{\"type\":\"session_info\",\"name\":\"Synthetic match\"}}\n{}",
+        entry.repeat(100)
+    );
+    for index in 0..1000 {
+        fs::write(root.join(format!("synthetic-{index:04}.jsonl")), &content).unwrap();
+    }
+    let started = std::time::Instant::now();
+    let snapshot = sessions_snapshot("synthetic match").unwrap();
+    assert_eq!(snapshot["sessions"].as_array().unwrap().len(), 1000);
+    eprintln!(
+        "T1012 synthetic catalog: 1000 files, 101 records/file, all 1000 matches, elapsed {:?}",
+        started.elapsed()
+    );
+}
+
 #[test]
 fn test_load_session_activity_preserves_tool_result_diff_payload() {
     let dir = tempdir().unwrap();
