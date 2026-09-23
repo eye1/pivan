@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   advanceNativeGitSyncFailure,
   type NativeGitSyncFailureEpisode,
-} from "../lib/nativeGitSyncFailurePolicy";
+} from "../features/git/domain/nativeGitSyncFailurePolicy";
 
 const pi = { source: "pi-turn-done" } as const;
 const scheduled = { source: "harness-cleanup", reasonPath: "scheduled-refresh" } as const;

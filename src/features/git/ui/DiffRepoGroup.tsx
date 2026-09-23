@@ -1,14 +1,11 @@
 import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { dirnamePath, isNewGitStatus } from "../parsers/index";
-import type { GitChangedFile, GitRepoStatus } from "../types";
-import { formatError } from "../lib/format";
+import { dirnamePath, isNewGitStatus } from "../../../parsers/index";
+import type { GitChangedFile, GitRepoStatus } from "../../../shared/git";
+import { formatError } from "../../../lib/format";
 import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";
-import { useFileContextMenu } from "../features/workspace/hooks/useFileContextMenu";
+import { useFileContextMenu } from "../../workspace/hooks/useFileContextMenu";
 import { DiffFileListItem } from "./DiffFileListItem";
-import {
-  FileContextMenu,
-  type FileContextMenuHandlers,
-} from "../features/workspace/ui/FileContextMenu";
+import { FileContextMenu, type FileContextMenuHandlers } from "../../workspace/ui/FileContextMenu";
 
 const DEFAULT_SELECTED_COMMIT_MESSAGE = "wip: commit selected harness files";
 

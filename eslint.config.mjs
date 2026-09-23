@@ -255,7 +255,12 @@ export default tseslint.config(
   // A15: no dispatch(userXxx) inside useEffect — user actions only from user gestures
   {
     files: ["src/**/*.tsx", "src/**/*.ts"],
-    ignores: ["src/__tests__/**", "src/store/**/*.ts", "src/features/*/state/**/*.ts"],
+    ignores: [
+      "src/__tests__/**",
+      "src/store/**/*.ts",
+      "src/features/*/state/**/*.ts",
+      "src/app/commands/fileEntryThunks.ts",
+    ],
     plugins: {
       "no-user-action-in-effect": {
         rules: {
@@ -276,6 +281,7 @@ export default tseslint.config(
     files: [
       "src/store/**/*.ts",
       "src/features/*/state/**/*.ts",
+      "src/app/commands/fileEntryThunks.ts",
       "src/features/session-launch/adapters/sessionNaming.ts",
     ],
     rules: {
@@ -359,6 +365,7 @@ export default tseslint.config(
       "src/features/kanban/model/**/*.{ts,tsx}",
       "src/features/cockpit/model/**/*.{ts,tsx}",
       "src/features/workspace/model/**/*.{ts,tsx}",
+      "src/features/git/nativeSync.ts",
       "src/shared/rendering/**/*.{ts,tsx}",
       ...pureSharedFiles,
     ],

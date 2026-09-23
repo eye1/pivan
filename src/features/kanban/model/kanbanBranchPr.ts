@@ -1,7 +1,7 @@
 import type { GitRepoStatus, MultiRepoGitStatus } from "../../../types";
 import type { KanbanMetadata, KanbanPullRequest, KanbanRepository } from "../../../shared/kanban";
 
-import type { GitStatusInventory } from "../../../lib/gitInventory";
+import type { GitStatusInventory } from "../../git/domain/gitInventory";
 
 type KanbanBranchPrRecord = {
   repoLabel: string;

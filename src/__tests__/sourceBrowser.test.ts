@@ -19,7 +19,7 @@ import {
   createEntryRequestSet,
   deleteEntryRequestSet,
 } from "../features/workspace/state/modalSlice";
-import { createEntry, deleteEntry } from "../features/workspace/state/fileEntryThunks";
+import { createEntry, deleteEntry } from "../app/commands/fileEntryThunks";
 vi.mock("../services/sourceBrowser");
 vi.mock("../services/workspace");
 const checkout = "/configured repos/app";

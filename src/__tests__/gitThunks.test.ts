@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { gitSlice } from "../store/slices/gitSlice";
+import { gitSlice } from "../features/git/state/gitSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { createTestStore } from "./factories/index";
 import {
@@ -9,7 +9,7 @@ import {
   commitAndPushSelectedRepo,
   flushPendingGitSync,
   runHarnessGitCleanup,
-} from "../store/thunks/gitThunks";
+} from "../features/git/commands";
 
 const { gitSyncPathMarked } = gitSlice.actions;
 
@@ -310,6 +310,70 @@ describe("gitThunks", () => {
         retryable: false,
       });
     });
+  });
+
+  it("protects connected refresh → diff → burst → failure/recovery without changing UI intent", async () => {
+    const store = createStore();
+    const statuses = [
+      {
+        repoRoot: "/ws",
+        branch: "main",
+        files: [{ path: "/ws/README.md", repoRelativePath: "README.md", status: "M" }],
+      },
+    ];
+    mockListAllGitChanges.mockResolvedValue(statuses);
+    mockReadGitHeadFile.mockResolvedValue("before");
+    mockReadGitWorkingTreeFile.mockResolvedValue("after");
+    await store.dispatch(loadAllGitStatus());
+    await store.dispatch(loadDiff({ path: "/ws/README.md" }));
+    const intent = {
+      selection: store.getState().selection,
+      tabs: store.getState().tabs,
+      live: store.getState().harness.liveCockpitSessionId,
+      visible: store.getState().uiPrefs.cockpitVisible,
+    };
+    let finish!: (value: typeof statuses) => void;
+    mockListAllGitChanges.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const scanning = store.dispatch(loadAllGitStatus({ background: true }));
+    await store.dispatch(loadAllGitStatus({ background: true }));
+    await store.dispatch(loadAllGitStatus({ background: true }));
+    expect(store.getState().git.isLoadingAllReposGitStatus).toBe(false);
+    expect(mockListAllGitChanges).toHaveBeenCalledTimes(2);
+    finish(statuses);
+    await scanning;
+    expect(mockListAllGitChanges).toHaveBeenCalledTimes(3);
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+    mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error(INDEX_LOCK_ERROR));
+    await store.dispatch(flushPendingGitSync({ sessionId: "connected" }));
+    await store.dispatch(flushPendingGitSync({ sessionId: "connected" }));
+    expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
+      severity: "info",
+      retryable: true,
+    });
+    expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
+    mockSyncWorkspaceOnPiTurnDone.mockResolvedValue("Workspace already up to date.");
+    await store.dispatch(flushPendingGitSync({ sessionId: "connected" }));
+    expect(store.getState().git).toMatchObject({
+      selectedDiffPath: "/ws/README.md",
+      diffOriginalContent: "before",
+      diffModifiedContent: "after",
+      currentGitSyncDiagnostic: null,
+      pendingGitSyncPaths: [],
+      isGitSyncRunning: false,
+      inventory: { statuses, phase: "ready", error: null },
+    });
+    expect({
+      selection: store.getState().selection,
+      tabs: store.getState().tabs,
+      live: store.getState().harness.liveCockpitSessionId,
+      visible: store.getState().uiPrefs.cockpitVisible,
+    }).toEqual(intent);
+    expect(mockCommitAndPushAll).not.toHaveBeenCalled();
+    expect(mockCommitAndPushSelected).not.toHaveBeenCalled();
   });
 
   it("loadAllGitStatus stores grouped repo status and selects the first changed file", async () => {

@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { resolveGitHubUrl } from "../services/git";
+import { resolveGitHubUrl } from "../../../services/git";
 
 /**
  * Wraps resolveGitHubUrl with a stale-request token so that only the most

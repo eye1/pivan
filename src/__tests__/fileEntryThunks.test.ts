@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createEntry, deleteEntry } from "../features/workspace/state/fileEntryThunks";
+import { createEntry, deleteEntry } from "../app/commands/fileEntryThunks";
 import {
   createEntryRequestSet,
   deleteEntryRequestSet,
 } from "../features/workspace/state/modalSlice";
 import { tabOpened } from "../features/editor/state/tabsSlice";
-import { gitDiffPathSelected } from "../store/slices/gitSlice";
+import { gitDiffPathSelected } from "../features/git/state/gitSlice";
 import { createTestStore } from "./factories/index";
 import type { RootState } from "../store/store";
 

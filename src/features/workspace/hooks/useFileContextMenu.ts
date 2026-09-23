@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ActiveFileContextMenu, FileContextMenuTarget } from "../ui/FileContextMenu";
-import { useResolveGitHubUrl } from "../../../hooks/useResolveGitHubUrl";
+import { useResolveGitHubUrl } from "./useResolveGitHubUrl";
 
 export function useFileContextMenu() {
   const [contextMenu, setContextMenu] = useState<ActiveFileContextMenu | null>(null);

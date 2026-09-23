@@ -7,7 +7,7 @@ import { KanbanBoardPane } from "../features/kanban/ui/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
 import { workspaceLoaded, summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { useAppSelector } from "../store/hooks";
-import { gitSlice } from "../store/slices/gitSlice";
+import { gitSlice } from "../features/git/state/gitSlice";
 import {
   createTestStore,
   makeEpicSummary,

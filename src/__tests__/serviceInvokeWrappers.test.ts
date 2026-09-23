@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   listAllGitChanges,
   readGitHeadFile,
+  readGitWorkingTreeFile,
+  readGitImage,
   resolveGitHubUrl,
   commitAndPushAll,
   commitAndPushSelected,
@@ -113,6 +115,25 @@ describe("service invoke wrappers", () => {
     mockInvoke.mockResolvedValueOnce([]);
     await expect(listAllGitChanges(true)).resolves.toEqual([]);
     expect(mockInvoke).toHaveBeenCalledWith("list_all_git_changes", { includeClean: true });
+  });
+
+  it("preserves Git read/error payloads at the native boundary", async () => {
+    const path = "/fixture with spaces/image.png";
+    const preview = { kind: "image", source: "head", mime: "image/png", data: "aGVhZA==" };
+    mockInvoke.mockResolvedValueOnce(preview);
+    await expect(readGitImage(path)).resolves.toBe(preview);
+    expect(mockInvoke).toHaveBeenLastCalledWith("read_git_image", { path });
+    const failure = new Error("Unsupported binary Git preview");
+    mockInvoke.mockRejectedValueOnce(failure);
+    await expect(readGitWorkingTreeFile(path)).rejects.toBe(failure);
+    expect(mockInvoke).toHaveBeenLastCalledWith("read_git_working_tree_file", { path });
+    mockInvoke.mockRejectedValueOnce("Unable to create '/fixture/.git/index.lock': File exists");
+    await expect(syncWorkspaceOnPiTurnDone(["/fixture/README.md"])).rejects.toBe(
+      "Unable to create '/fixture/.git/index.lock': File exists",
+    );
+    expect(mockInvoke).toHaveBeenLastCalledWith("sync_workspace_on_pi_turn_done", {
+      pendingPaths: ["/fixture/README.md"],
+    });
   });
 
   it("calls workspace commands with the expected payloads", async () => {

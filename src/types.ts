@@ -246,29 +246,7 @@ export type ProjectTreeNode = {
   children: ProjectTreeNode[];
 };
 
-export type GitChangedFile = {
-  path: string;
-  repoRelativePath: string;
-  status: string;
-};
-
-type GitRootKind = "harness-control" | "canonical-clone" | "feature-worktree" | "external-local";
-
-export type GitRepoStatus = {
-  repoRoot: string;
-  displayName: string;
-  rootKind: GitRootKind;
-  rootKindLabel: string;
-  repoName: string | null;
-  worktreeName: string | null;
-  branch: string | null;
-  upstream: string | null;
-  aheadBy: number | null;
-  behindBy: number | null;
-  files: GitChangedFile[];
-};
-
-export type MultiRepoGitStatus = GitRepoStatus[];
+export type { GitChangedFile, GitRepoStatus, MultiRepoGitStatus } from "./shared/git";
 
 export type AgentStatus = "busy" | "idle" | "unknown";
 

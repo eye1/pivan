@@ -9,3 +9,4 @@ export {
   revealFileInProjectBrowser,
   syncDirectoryOpenState,
 } from "./state/workspaceThunks";
+export { loadSourceDirectory } from "./state/sourceBrowserThunks";

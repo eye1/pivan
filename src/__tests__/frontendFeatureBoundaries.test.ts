@@ -14,6 +14,69 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 }
 
 describe("real-config resolved feature boundaries", () => {
+  it.each(["domain", "application"])(
+    "enforces Git %s capabilities and pure contracts",
+    async (layer) => {
+      const file = `src/features/git/${layer}/probe.ts`;
+      for (const code of [
+        "import type { RootState } from '../../../store/store';",
+        "export * from '../state/gitSlice';",
+        "export * from '../../../services/git';",
+        "export * from '../nativeSync';",
+        "export * from '../../workspace';",
+        "export type { MultiRepoGitStatus } from '../../../types';",
+        "import type { ReactNode } from 'react';",
+      ])
+        expect(await messages(code, file)).toHaveLength(1);
+      expect(await messages("export * from '../domain/nativeGitSyncFailurePolicy';", file)).toEqual(
+        [],
+      );
+      expect(
+        await messages("export type { MultiRepoGitStatus } from '../../../shared/git';", file),
+      ).toEqual([]);
+      expect(
+        await messages("const time = Date.now();", file, "no-restricted-globals"),
+      ).toHaveLength(1);
+    },
+  );
+  it("exposes Git commands without leaking runtime internals and retains relocated lint coverage", async () => {
+    const file = "src/features/session-events/events/probe.ts";
+    expect(await messages("export * from '../../git/commands';", file)).toEqual([]);
+    for (const target of [
+      "state/gitThunks",
+      "application/statusRuntime",
+      "application/syncRuntime",
+    ])
+      expect(await messages(`export * from '../../git/${target}';`, file)).toHaveLength(1);
+    expect(
+      await messages(
+        "import { invoke } from '@tauri-apps/api/core'; invoke('cmd');",
+        "src/features/git/ui/GitImagePreview.tsx",
+        "no-raw-tauri-invoke/no-raw-tauri-invoke",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import type { OnMount } from '@monaco-editor/react';",
+        "src/features/git/state/gitThunks.ts",
+        "no-restricted-imports",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import type { OnMount } from '@monaco-editor/react';",
+        "src/app/commands/fileEntryThunks.ts",
+        "no-restricted-imports",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import type { ReactNode } from 'react';",
+        "src/features/git/nativeSync.ts",
+        "no-restricted-imports",
+      ),
+    ).toHaveLength(1);
+  });
   it.each(["domain", "application"])("enforces editor %s inward contracts", async (layer) => {
     const file = `src/features/editor/${layer}/probe.ts`;
     for (const code of [
@@ -110,7 +173,7 @@ describe("real-config resolved feature boundaries", () => {
       await messages("export * from '../../workspace/state/workspaceThunks';", file),
     ).toHaveLength(1);
     expect(
-      await messages("export * from '../../workspace/state/fileEntryThunks';", file),
+      await messages("export * from '../../workspace/state/sourceBrowserThunks';", file),
     ).toHaveLength(1);
     const eventFile = "src/app/events/fileWatcher.ts";
     const guard = "no-harness-ui-dispatch/no-harness-ui-dispatch";

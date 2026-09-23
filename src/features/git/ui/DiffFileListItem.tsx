@@ -1,6 +1,6 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
-import type { GitChangedFile } from "../types";
-import { splitFilePath } from "../parsers/path-helpers";
+import type { GitChangedFile } from "../../../shared/git";
+import { splitFilePath } from "../../../parsers/path-helpers";
 
 // DiffFileListItem — rendered inside the sidebar's diff view.
 // Shows filename prominently with directory path in smaller/subtler font.

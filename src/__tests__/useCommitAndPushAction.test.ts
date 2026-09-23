@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";
+import { useCommitAndPushAction } from "../features/git/hooks/useCommitAndPushAction";
 
 describe("useCommitAndPushAction", () => {
   beforeEach(() => {

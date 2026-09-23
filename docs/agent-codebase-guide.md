@@ -101,6 +101,13 @@ public refresh/reveal commands, pure watcher policy/queue and transport composit
 owns subscriptions. `app/hooks/useTaskRetention.ts` owns selected-workspace lifetime.
 Existing reducers, native scope and search semantics remain unchanged.
 
+## Git workflow boundary
+
+[Git workflows](git-workflows.md) routes public commands, Redux projections, native
+capability workflows, scheduling and UI under `features/git/`. Native services and
+process cleanup stay platform-owned. `app/commands/fileEntryThunks.ts` composes
+Workspace IO, Editor tabs and Git selection without a feature dependency cycle.
+
 ## Workspace model
 
 `scan_current_workspace` reads the harness workspace and returns a `WorkspaceSummary`:

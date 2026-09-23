@@ -17,7 +17,7 @@ import {
 } from "../store/slices/harnessSlice";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
-import { gitSlice } from "../store/slices/gitSlice";
+import { gitSlice } from "../features/git/state/gitSlice";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { recentsSlice } from "../features/editor/state/recentsSlice";
@@ -333,7 +333,7 @@ vi.mock("../lib/format", () => ({
   formatRelativeTime: vi.fn(() => "just now"),
 }));
 
-vi.mock("../store/harnessGitCleanupScheduler", () => ({
+vi.mock("../features/git/state/harnessGitCleanupScheduler", () => ({
   requestHarnessGitCleanup: (dispatch: unknown, reasonPath: string, options?: unknown) =>
     mockRequestHarnessGitCleanup(dispatch, reasonPath, options),
 }));

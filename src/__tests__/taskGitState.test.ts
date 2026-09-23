@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTaskGitStateView } from "../lib/taskGitState";
+import { buildTaskGitStateView } from "../features/git/domain/taskGitState";
 import type { GitRepoStatus } from "../types";
 import type { KanbanMetadata } from "../shared/kanban";
 import { makeKanbanMetadata } from "./factories/index";

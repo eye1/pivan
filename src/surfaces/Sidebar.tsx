@@ -10,15 +10,15 @@ import {
   selectIsLoadingAllReposGitStatus,
   selectSelectedDiffPath,
   selectReposWithChanges,
-} from "../store/selectors/gitSelectors";
+} from "../features/git/state/gitSelectors";
 import { sidebarViewChanged, hideDoneToggled } from "../store/slices/uiPrefsSlice";
 import { epicSelected } from "../features/workspace/state/selectionSlice";
-import { gitDiffPathSelected } from "../store/slices/gitSlice";
+import { gitDiffPathSelected } from "../features/git/state/gitSlice";
 import { gitDiffTabOpened } from "../features/editor/state/tabsSlice";
 import { openFile, openFileWithSystemApp } from "../features/editor/commands";
 import { revealFileInProjectBrowser, syncDirectoryOpenState } from "../features/workspace";
-import { commitAndPushRepo, commitAndPushSelectedRepo } from "../store/thunks/gitThunks";
-import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
+import { commitAndPushRepo, commitAndPushSelectedRepo } from "../features/git/commands";
+import { requestHarnessGitCleanup } from "../features/git/state/harnessGitCleanupScheduler";
 import { buildProjectTree } from "../parsers/index";
 import { groupSidebarEpics } from "../features/workspace/model/sidebarTaskGroups";
 import { EmptyState } from "../sharedComponents";
@@ -26,7 +26,7 @@ import { FileSearchResults } from "../features/workspace/ui/FileSearchResults";
 import { ProjectTreePanel } from "../features/workspace/ui/ProjectTreePanel";
 import { SourcesTreePanel } from "../features/workspace/ui/SourcesTreePanel";
 import { EpicTaskGroup } from "../features/workspace/ui/EpicTaskGroup";
-import { DiffRepoGroup } from "../components/DiffRepoGroup";
+import { DiffRepoGroup } from "../features/git/ui/DiffRepoGroup";
 import {
   createEntryRequestSet,
   deleteEntryRequestSet,
