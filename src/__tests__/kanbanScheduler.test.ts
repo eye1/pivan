@@ -6,11 +6,11 @@ import {
   assertKanbanFinalizationState,
   buildKanbanSchedulerFiles,
   buildMissingSessionReconciliationRequest,
-  buildSingleCardDispatcherPrompt,
   deriveKanbanSessionTraceability,
   formatSchedulerSessionCost,
   normalizeKanbanStartHitlGates,
 } from "../features/kanban/model/kanbanScheduler";
+import { buildSingleCardDispatcherPrompt } from "../features/kanban/model/kanbanPromptTemplate";
 import { deriveSingleCardDispatcherEligibility } from "../features/kanban/index";
 import {
   updateKanbanPlanningSessionCostContent,

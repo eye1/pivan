@@ -6,7 +6,8 @@ import {
 import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
 import type { KanbanMetadata } from "../../../shared/kanban";
 import { formatKanbanLane } from "../model/kanbanBoard";
-import { DEFAULT_HITL_GATES, type KanbanStartHitlGates } from "../domain/schedulerTypes";
+import { DEFAULT_HITL_GATES } from "../domain/schedulerTypes";
+import type { KanbanStartHitlGates } from "../domain/startIntent";
 import {
   formatHitlGateSummary,
   formatPolicyExceptions,

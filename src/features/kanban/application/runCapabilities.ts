@@ -4,10 +4,12 @@ import type { KanbanTask, TaskStartClaim } from "../domain/runContract";
 import type {
   BuildKanbanSchedulerFilesInput,
   BuiltKanbanSchedulerFiles,
+} from "../domain/schedulerTypes";
+import type {
   KanbanStartHitlGates,
   KanbanStartSessionOverrides,
   KanbanStartNavigationOptions,
-} from "../domain/schedulerTypes";
+} from "../domain/startIntent";
 
 export type KanbanStartRequest = {
   task: KanbanTask;

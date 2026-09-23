@@ -7,7 +7,7 @@ import type {
   KanbanStartHitlGates,
   KanbanStartSessionOverrides,
   KanbanStartNavigationOptions,
-} from "../model/kanbanScheduler";
+} from "../domain/startIntent";
 import {
   PiSessionOverridesFieldset,
   type PiSessionOverridesFieldsetHandle,

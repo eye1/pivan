@@ -19,7 +19,7 @@ import type {
   KanbanStartHitlGates,
   KanbanStartSessionOverrides,
   KanbanStartNavigationOptions,
-} from "../features/kanban/model/kanbanScheduler";
+} from "../features/kanban/domain/startIntent";
 import type { TaskSummary } from "../types";
 import type { KanbanRemoteCiRequest } from "../shared/kanban";
 

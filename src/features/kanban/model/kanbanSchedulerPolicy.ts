@@ -4,8 +4,8 @@ import { KANBAN_COMPACT_SAFETY_GATES, buildTaskSpecificKanbanPolicy } from "./ka
 import type {
   EffectiveSchedulerRequest,
   KanbanSchedulerUpdateRequest,
-  KanbanStartHitlGates,
 } from "../domain/schedulerTypes";
+import type { KanbanStartHitlGates } from "../domain/startIntent";
 
 export function normalizeSingleLine(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim();

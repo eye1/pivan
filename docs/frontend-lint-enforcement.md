@@ -71,6 +71,14 @@ probes. Pure memory/payload helpers gain inward enforcement; Settings/About/indi
 retain existing UI rules. Browser sampling/instrumentation remains explicitly outer,
 not falsely classified pure. See [Preferences and diagnostics](preferences-diagnostics.md).
 
+T1019 removes unused public-entrypoint and owner-dependency permissions. The inventory
+suite now requires a foreign production consumer for every admitted public module and
+exact equality between declared and resolved feature dependencies. Real-config probes
+reject each retired module through type/value imports, type/value re-exports, import
+types, lazy imports and normalized extension/index paths; positive direct view/provider
+and Start-intent controls remain. Tests may still access feature internals without
+making them public. See [public contracts](frontend-public-contracts.md) for rationale.
+
 ## Custom architecture checks
 
 | Rule ID                                               | Routing                                                                                                                                                                                               | Supported enforcement                                                                                                   |

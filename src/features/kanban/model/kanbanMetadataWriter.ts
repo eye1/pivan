@@ -15,8 +15,8 @@ import {
   type BuildKanbanSchedulerFilesInput,
   type BuiltKanbanSchedulerFiles,
   type EffectiveSchedulerRequest,
-  type KanbanStartHitlGates,
 } from "../domain/schedulerTypes";
+import type { KanbanStartHitlGates } from "../domain/startIntent";
 import {
   effectiveSchedulerRequest,
   normalizeKanbanStartHitlGates,

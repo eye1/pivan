@@ -8,6 +8,17 @@ Tests and `src/piExtensions/**` are explicitly outside the browser inventory.
 [App composition](frontend-app-composition.md) owns the final app/platform/shared
 map, type/runtime distinction, connected evidence and change-impact probes.
 
+## Public contract contraction (T1019)
+
+[Public contracts](frontend-public-contracts.md) records every retained module's actual
+foreign consumer class/rationale, the 131 → 111 permission contraction and repeated
+chain probes. Start intent now has three type-only definitions instead of exposing
+the scheduler facade. Twenty unused public modules and two unused owner admissions
+are private again; direct feature UI/provider/state composition remains supported.
+Inventory tests require actual foreign consumers and exact observed owner dependencies,
+with real-config rejection fixtures for all retired paths. No runtime wrapper or
+behavior change is introduced.
+
 ## Session events (T0991)
 
 Session event routing and reconciliation now live behind the framework-independent

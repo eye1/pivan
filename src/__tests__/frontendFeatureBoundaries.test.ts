@@ -13,7 +13,94 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
   return result.messages.filter((message) => message.ruleId === ruleId);
 }
 
+const retiredPublicEntrypoints = [
+  "features/kanban/domain/index.ts",
+  "features/kanban/index.ts",
+  "features/kanban/model/kanbanScheduler.ts",
+  "features/session-events/application/index.ts",
+  "features/session-launch/application/index.ts",
+  "features/session-launch/index.ts",
+  "features/session-launch/ui/NewPiSessionModeDialogParts.tsx",
+  "features/session-launch/ui/PiSessionShellPresentation.tsx",
+  "lib/guidedTaskCreation.ts",
+  "lib/newPiSessionModes.ts",
+  "store/thunks/guidedTaskCreationThunks.ts",
+  "features/cockpit/domain/cockpit.ts",
+  "features/cockpit/domain/friction-parser.ts",
+  "features/cockpit/domain/taskCockpitShell.ts",
+  "features/cockpit/state/cockpitSelectors.ts",
+  "features/cockpit/state/sessionsSelectors.ts",
+  "features/cockpit/ui/CockpitDiffPane.tsx",
+  "features/editor/state/recentsSelectors.ts",
+  "features/onboarding/domain/startupReadiness.ts",
+  "features/preferences/domain/memorySparkline.ts",
+  "features/preferences/domain/webContentMemoryPressure.ts",
+];
+
 describe("real-config resolved feature boundaries", () => {
+  it.each(retiredPublicEntrypoints)(
+    "keeps retired permission %s private under all access forms",
+    async (file) => {
+      const target = `./${file.replace(/\.tsx?$/, "").replace(/\/index$/, "")}`;
+      for (const code of [
+        `import * as contract from '${target}';`,
+        `import type * as Contract from '${target}';`,
+        `export * from '${target}';`,
+        `export type * from '${target}';`,
+        `const load = () => import('${target}');`,
+        `type Contract = typeof import('${target}');`,
+        `export * from './features/../${file}';`,
+      ]) {
+        const result = await messages(code, "src/App.tsx");
+        expect(result, code).toHaveLength(1);
+        expect(result[0].message).toContain("private");
+      }
+    },
+  );
+  it("retains named Start intent and direct feature view/provider composition", async () => {
+    for (const code of [
+      "import type { KanbanStartHitlGates } from './features/kanban/domain/startIntent';",
+      "export * from './features/kanban/ui/KanbanBoardPane';",
+      "export * from './features/kanban/ui/KanbanVelocityDialog';",
+      "export * from './features/editor/ui/AgentDiffViewer';",
+      "export * from './features/git/ui/GitDiffViewer';",
+      "export * from './surfaces/PiSessionPanel';",
+    ])
+      expect(await messages(code, "src/App.tsx")).toEqual([]);
+    const cockpit = "src/features/cockpit/ui/TaskCockpitPane.tsx";
+    expect(
+      await messages("export * from '../../kanban/ui/KanbanTaskDetailContent';", cockpit),
+    ).toEqual([]);
+    expect(await messages("export * from '../../../surfaces/PiSessionPanel';", cockpit)).toEqual(
+      [],
+    );
+    expect(
+      await messages("export * from '../../kanban/model/kanbanScheduler';", cockpit),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "export * from '../../session-launch/ui/PiSessionShellPresentation';",
+        cockpit,
+      ),
+    ).toHaveLength(1);
+  });
+  it.each([
+    [
+      "src/features/preferences/ui/AppSettingsModal.tsx",
+      "../../session-launch/hooks/usePiSessionShell",
+    ],
+    ["src/features/session-events/events/effectsAdapter.ts", "../../editor/commands"],
+  ])("rejects unused owner admission from %s", async (file, target) => {
+    for (const code of [
+      `import type * as Contract from '${target}';`,
+      `export * from '${target}';`,
+      `const load = () => import('${target}');`,
+    ]) {
+      const result = await messages(code, file);
+      expect(result).toHaveLength(1);
+      expect(result[0].message).toContain("undeclared public");
+    }
+  });
   it("enforces retained app/platform/shared ownership without migration exemptions", async () => {
     for (const file of ["src/services/workspace.ts", "src/sharedComponents.tsx"]) {
       const prefix = file.includes("services/") ? "../" : "./";
@@ -598,9 +685,7 @@ describe("real-config resolved feature boundaries", () => {
         "src/features/editor/ui/probe.ts",
       ),
     ).toHaveLength(1);
-    expect(
-      await messages("export * from './features/session-events/application';", "src/App.tsx"),
-    ).toEqual([]);
+    expect(await messages("export * from './features/session-events';", "src/App.tsx")).toEqual([]);
     expect(
       await messages("const now = Date.now();", "src/types/piRpc.ts", "no-restricted-globals"),
     ).toHaveLength(1);
@@ -644,8 +729,12 @@ describe("real-config resolved feature boundaries", () => {
   });
   it("requires explicit public dependencies rather than allowing arbitrary feature cycles", async () => {
     expect(
-      (await messages("export * from '../../kanban';", "src/features/onboarding/ui/probe.ts"))[0]
-        .message,
+      (
+        await messages(
+          "export * from '../../kanban/domain/startIntent';",
+          "src/features/onboarding/ui/probe.ts",
+        )
+      )[0].message,
     ).toContain("undeclared public");
   });
   it("permits own public entrypoints and app composition, not legacy private shortcuts", async () => {
@@ -657,7 +746,7 @@ describe("real-config resolved feature boundaries", () => {
     ).toEqual([]);
     expect(
       await messages(
-        "import { deriveSingleCardDispatcherEligibility } from './features/kanban';",
+        "import type { KanbanStartHitlGates } from './features/kanban/domain/startIntent';",
         "src/App.tsx",
       ),
     ).toEqual([]);
@@ -804,6 +893,45 @@ it("has no migration exemptions and registers only owned app/type contracts", ()
   }
   expect(files).not.toContain("src/parsers/index.ts");
 });
+it("admits only public entrypoints with an actual foreign production consumer", () => {
+  const consumers = new Map<string, string[]>();
+  for (const file of files.filter((file) => /\.(tsx?|css)$/.test(file))) {
+    for (const target of resolvedImports(file)) {
+      if (ownership.get(file) !== ownership.get(target)) {
+        consumers.set(target, [...(consumers.get(target) ?? []), file]);
+      }
+    }
+  }
+  for (const [owner, entries] of Object.entries(inventory.publicEntrypoints)) {
+    expect(new Set(entries).size, owner).toBe(entries.length);
+    for (const entry of entries) {
+      expect(ownership.get(entry), entry).toBe(owner);
+      expect(
+        consumers.get(entry)?.length ?? 0,
+        `Unused public permission: ${entry}`,
+      ).toBeGreaterThan(0);
+    }
+  }
+});
+
+it("matches declared feature dependencies to the actual resolved production graph", () => {
+  const actual = new Map(
+    Object.keys(inventory.publicDependencies).map((owner) => [owner, new Set<string>()]),
+  );
+  for (const file of files.filter((file) => /\.(tsx?|css)$/.test(file))) {
+    const owner = ownership.get(file)!;
+    for (const target of resolvedImports(file)) {
+      const targetOwner = ownership.get(target)!;
+      if (owner !== targetOwner && actual.has(targetOwner)) actual.get(owner)?.add(targetOwner);
+    }
+  }
+  for (const [owner, dependencies] of actual) {
+    expect([...dependencies].sort(), owner).toEqual(
+      [...inventory.publicDependencies[owner]].sort(),
+    );
+  }
+});
+
 it("checks CSS ownership edges and public feature graph acyclicity", () => {
   for (const file of files.filter((file) => file.endsWith(".css"))) {
     for (const target of resolvedImports(file)) {

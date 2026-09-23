@@ -47,6 +47,13 @@ to T1003; these earlier owners may remove their edges as their public APIs arriv
 Task-created/retention transport and lifetime remain in their existing locations;
 this change does not rewrite receipt/recovery or retention protocols.
 
+T1019 exposes only the three Start gesture types through `domain/startIntent.ts` for
+app command composition. The mixed scheduler facade is private; its duplicate prompt
+builder alias is removed in favor of the existing template owner. Eligibility modules
+remain available within Kanban and to direct tests, not as unused foreign permissions.
+All real commands/views and native contracts remain unchanged. See [public contracts](frontend-public-contracts.md)
+for consumer rationale and repeated protocol/editor probes.
+
 ## Await and failure contract
 
 | Stage                                                                                              | Preserved outcome / authority                                                                                                                                |
