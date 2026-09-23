@@ -12,6 +12,12 @@ Shared render, store, Tauri mock, and DOM setup helpers live in `src/__tests__/t
 4. **Keep factories pure.** No side effects, no store access, no DOM. They just return plain objects.
 5. **Use test utilities for setup.** Component tests should import from `../test-utils` or `./test-utils` when they need a Provider-backed render, Tauri mock, or DOM global mock.
 
+For repeated setup within one suite, prefer a local named builder or a case table
+before adding a shared factory. Keep assertion-specific inputs and outcomes at the
+call site, return fresh state, and preserve deliberately partial fixtures (for
+example the four-reducer navigation store in `tabsThunks.test.ts`). A common
+fixture is not evidence that two integration scenarios are interchangeable.
+
 ## Catalog
 
 ### Primitive builders vs named scenarios

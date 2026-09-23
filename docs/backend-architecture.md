@@ -446,6 +446,62 @@ T0982 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/git_sync/manual.rs`.
 - `../crates/pivan-application/src/git_sync/manual/tests.rs`.
 
+### Consumer bounds without new ports (T1021)
+
+T1021 narrows existing bounds, **not** the native adapter or Git policy. The
+consumer audit found 21 effect-taking functions in `execution.rs`, all requiring
+`SyncEffects` (35 methods: 25 Git, 7 summary, 3 workspace-path operations).
+The following matrix includes transitive requirements; pure formatting/path
+helpers take no port. `G` = `GitMutation`, `S` = `SummaryWorkspace`,
+`W` = `WorkspacePaths`.
+
+| Consumer                                                                                                                            | Required operations (including callees) / effects                                                                                                     | Bound after refinement |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `sync_pull_rebase`                                                                                                                  | Resolve root, fetch, fresh facts/status, classify ahead, fast-forward or retry/recover                                                                | `SyncEffects`          |
+| `commit_and_push_workspace`                                                                                                         | Resolve/map pending paths, status/lock filtering, branch observation, stage/commit, align/push/recover                                                | `SyncEffects`          |
+| `commit_and_push_harness_changes`                                                                                                   | Resolve root, status/lock filtering, operational alignment/commit/push                                                                                | `SyncEffects`          |
+| `sync_selected_paths_from_feature_branch`, `sync_operational_state_paths_to_main`, `sync_operational_state_paths_from_primary_main` | Operational selection includes W lock filtering; alignment/retry includes G and S                                                                     | `SyncEffects`          |
+| `is_dirty_regenerable_generated_summary_path`                                                                                       | `epic_status_dirty_diff_is_status_only`; observation only                                                                                             | G                      |
+| `classify_local_ahead_commits`, `is_operational_local_ahead_path`                                                                   | `unpushed_commit_count`, `local_ahead_paths`, `epic_status_commit_diff_is_status_only` (last helper needs only the last operation); lazy observations | G                      |
+| `commit_selected_workspace_paths`                                                                                                   | `git_add_paths`, `has_staged_changes`, `sync_commit_message`, `commit_index`; stage/whole-index commit, not manual selected commit                    | G                      |
+| `selected_pending_workspace_sync_paths`, `selected_requested_operational_paths`                                                     | `workspace_status_lines`, `filter_task_locks_without_root_checklist`; observations only                                                               | G + W                  |
+| `regenerate_generated_summary_paths`                                                                                                | `epics_with_tasks`, `first_task_id_for_epic`, `task_ids_for_epic`, `run_sync_progress`; discovers and writes generated summaries                      | S                      |
+| `classify_generated_conflicts`                                                                                                      | `epic_status_conflict_slug`; observes conflict evidence                                                                                               | S                      |
+| `build_generated_sync_targets`                                                                                                      | `epics_with_tasks`, `first_task_id_for_epic`, `task_ids_for_epic`; checklist discovery only                                                           | S                      |
+| `resolve_dirty_generated_summary_fast_forward`                                                                                      | Remote paths/status-only evidence, checkout HEAD, fast-forward, summary regeneration; partial restore allowed                                         | G + S                  |
+| `align_primary_main_to_origin_preserving_worktree`                                                                                  | Branch/fetch/ahead/tip/status observations, fast-forward/dirty recovery                                                                               | G + S                  |
+| `push_workspace_commits`, `push_with_rebase_retry`                                                                                  | Unpushed count (first helper), push/fetch/pull/abort and generated rebase recovery                                                                    | G + S                  |
+| `resolve_generated_summary_rebase_conflicts`                                                                                        | Rebase/unmerged observations, conflict-set recovery, continue/skip                                                                                    | G + S                  |
+| `resolve_generated_summary_conflict_set`                                                                                            | S classification/targets/regeneration/existence/markers, G checkout-ours/stage/unmerged observations                                                  | G + S                  |
+
+Fifteen consumers no longer require the complete bundle: three require 7 summary
+methods rather than 35, four require 25 Git methods, two require 28 Git/path
+methods, and six require 32 Git/summary methods. Six outer orchestration functions
+legitimately retain all roles. No methods, traits, forwarding adapters, associated
+types or runtime lookups are added. `NativeSync` and its implementations remain
+unchanged; the existing ordered script fixture still exercises full orchestration.
+Summary-only test implementations compile and exercise classification, target
+building and regeneration without any Git or workspace-path implementation.
+
+Rejected alternatives: a trait per observation would spread one native adapter
+across many tiny contracts; splitting every Git observation from every mutation
+would force coordinated edits to the 25-method native/test implementations,
+while retry/alignment still require both. The existing roles already remove
+unrelated subsystems from these helpers. `SummaryWorkspace` still includes a
+regeneration effect and `GitMutation` still includes observations: these bounds
+are **not read-only security capabilities**. Further segregation needs its own
+consumer evidence, not a claim that observations confer permission.
+
+For a target-discovery error, start at `build_generated_sync_targets` and the seven
+summary operations; neither Git process argv nor root/pending-path mapping is a
+required dependency now. Native checklist discovery still requires connected
+fixtures. For unsafe-ahead refusal, read `classify_local_ahead_commits`, domain
+path policy, and native two-tip diff behavior; do not infer a new authorization or
+atomicity guarantee from a narrower Rust bound. Existing real-Git stories in
+`git_ops.rs` (including T1013's consolidated staged-state/unsafe-ahead story) and
+core ordered-effect tests retain refusal, retry, partial-effect and lease coverage.
+No file ownership or dependency edge changes require an inventory update.
+
 ## Runtime readiness and operational adapters (T0983)
 
 Static wiring remains `lib.rs` → `prerequisite_ops::{NativePrerequisites,
@@ -1092,7 +1148,93 @@ registry/channel lock scope, claim precedence, refusal with protected bytes, poi
 locks, and owned-child cleanup after process-record failure. Existing raw-driver,
 transport and successor stories remain. Exact ops edges plus focused negative
 fixtures reject returning command-transport dependencies and a reverse dependency
-from native task-start authority into the registry.
+from native task-start authority into the registry. T1022 additionally resolves
+non-ops names and import/re-export routes, as described below.
+
+## Capability reference enforcement (T1022)
+
+`CapabilityGraph` in `scripts/check-rust-backend-guardrails.py` starts at the native
+library/binary and both core crate roots. Actual external/inline `mod` declarations,
+including literal `#[path = "..."]`, determine module identity. The checked inventory
+is the **single capability/layer authority**; filenames and `*_ops` suffixes do not
+infer ownership. Inline modules inherit their file owner. Test-like names never
+confer an exemption; a production module labeled as test is rejected.
+
+The additive schema-v1 `capabilityEdges` map records exact source file → target file
+relationships, each with the expected `layer:capability` and a nonblank reviewed
+reason. Paths are relative to `src-tauri`. All observed cross-owner references
+(including cross-layer references within a capability) require an entry. Same-owner
+helpers are implicit. Module declarations establish identity, not usage edges;
+actual composition imports/calls/registration arguments have exact entries, not a
+blanket composition exception. Removing a reference makes its entry stale; changing
+a target's owner requires edge review. Duplicate JSON keys, missing/duplicate/stale
+inventory paths, empty/unknown edge sources and unjustified edges fail.
+
+The baseline reconciles 248 cross-owner file edges across 121 production module
+identities. Native adapters consume application contracts/domain values, composition
+wires named owners, and shared native effects keep their documented reasons.
+Cross-capability core reuse is limited to the exact CI/history, source-browser/file,
+task-authority/identity and workspace/task-metadata relationships in the inventory.
+Existing outer cycles are **not** globally banned or newly expanded. In particular,
+`pi_rpc_ops → task_start` is permitted, but `pi_rpc_ops → task_start_ops` is not,
+even though the two target files share a capability. A same-owner facade re-export
+retains the ultimate target provenance, so it cannot hide that removed edge.
+
+### Supported source syntax and deliberate limits
+
+- The tokenizer handles nested block/line comments, escaped and raw strings,
+  character/byte literals, lifetimes and raw identifiers. Literal contents cannot
+  fabricate references. Source fixtures are parsed, never executed.
+- Imports support nested groups, `self`, `as`, module/crate aliases and explicit
+  symbol re-exports. Qualified references support `crate::`, `self::`, repeated
+  `super::`, canonical workspace crate names and imported aliases. Re-export chains
+  retain intermediary and final owner edges; cycles fail with a diagnostic. Module
+  identity, not symbol basename, disambiguates files. Diagnostics name source,
+  reference, target file and capability.
+- All platform/feature production cfg branches are unioned. An item is excluded only
+  when its cfg is provably false with `test=false`, treating other predicates as
+  unknown; `all(test, unix)` is excluded but `any(test, unix)` is not. This covers
+  inline/external test modules and test-only functions. Inventory and the independent
+  core purity checks still cover test sources. Build glue remains inventoried and
+  separately checked, outside the runtime reference graph. Unreachable files do not
+  acquire production semantics merely by appearing in the inventory.
+- Block-local imports are conservatively unioned in their enclosing module;
+  conflicting alias meanings fail rather than attempting Rust lexical/type inference.
+  Duplicate/conditional module identities, conditional path attributes, ambiguous or
+  missing module files, unresolved local items, source escape/symlinks, macro
+  definitions, `extern crate` aliases and renamed core Cargo dependencies fail.
+- Local **module** globs are rejected. Resolved item/enum-variant imports and the
+  existing `rayon::prelude::*` endpoint are supported; unknown external globs fail.
+  Ordinary macro arguments and visible derive/attribute paths are scanned, but
+  macro/procedural expansion is not analyzed. The exact existing scaffold-data
+  `include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"))` in
+  `workspace_ops.rs` is the sole reviewed generated-source exception. Other
+  `include!` forms fail; `include_str!`/`include_bytes!` are opaque data, not Rust.
+- This is a source-reference architecture ratchet, **not** a Rust compiler, call
+  graph, security sandbox or transitive effect proof. Type inference, method dispatch,
+  arbitrary function/type forwarding and external crate semantics are not modeled.
+  New syntax outside this contract requires explicit coverage/review, not an
+  automatic allowlist refresh. Cargo/compiler/core rules remain independent gates.
+
+### Maintaining edges and regression evidence
+
+When adding a capability, register its files/layer/role, declare its modules and
+add only the exact intended cross-owner edges with reasons. Inspect the checker
+reference diagnostics and the target implementation before accepting an edge.
+Do not generate permissions simply to silence failures. Ownership changes, file
+moves and re-export changes require reviewing both the source and resolved target.
+The older `nativeOpsEdges` stays as an independent, stricter suffix-token ratchet
+(including same-capability ops references); it is not a second ownership map.
+It is not removed until separate replacement coverage justifies that migration.
+
+Before T1022, non-ops dependencies such as a newly named authority/command module
+could evade the ops token rule. Fixtures now demonstrate rejection for direct,
+grouped/renamed/qualified, nested and multi-hop re-export routes, while allowing
+same-owner helpers and the exact native claim seam. They also protect cfg unions,
+comments/literals, basename collisions, unknown owners, stale/unjustified edges,
+owner drift and unsupported constructs. All preexisting Cargo/core/composition
+fixtures remain. The unchanged local fast/final Rust and hosted Rust guardrail
+entrypoints execute this suite; the exact script paths retain Rust classification.
 
 ## Enforcement and validation
 

@@ -378,7 +378,8 @@ describe("kanbanScheduler", () => {
     );
     expect(scaffoldSkill).toContain("known failed required CI/guardrails");
     expect(scaffoldSkill).toContain("unregistered pending evidence");
-    expect(scaffoldSkill).toContain("open/unmerged PRs");
+    expect(scaffoldSkill).toContain("Hard stops remain:");
+    expect(scaffoldSkill).toContain("open PRs without runner ownership");
   });
 
   it("requires visual screenshot analysis in Kanban task-run prompts", () => {
