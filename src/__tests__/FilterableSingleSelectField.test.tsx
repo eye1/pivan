@@ -22,6 +22,7 @@ type FieldProps = {
   getKey: (option: Option) => string;
   getLabel: (option: Option) => string;
   getFilterText: (option: Option) => string;
+  getOptionClassName: (option: Option) => string | undefined;
   onChange: (option: Option) => void;
   onOpenChange: (open: boolean) => void;
   disabled: boolean;
@@ -67,6 +68,9 @@ describe("FilterableSingleSelectField", () => {
     fireEvent.click(input);
     const listbox = await screen.findByRole("listbox", { name: "Task type options" });
     expect(listbox).toHaveClass("filterable-single-select-list");
+    expect(within(listbox).getByRole("option", { name: "improve documentation" }).className).toBe(
+      "filterable-single-select-option",
+    );
 
     fireEvent.change(input, { target: { value: "documentation" } });
     expect(within(listbox).getByRole("option", { name: "improve documentation" })).toBeTruthy();
@@ -114,6 +118,28 @@ describe("FilterableSingleSelectField", () => {
     );
     expect(onOpenChange).toHaveBeenCalledWith(true);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("adds optional row presentation without changing the input or interaction classes", () => {
+    const { onChange } = renderField({
+      selectedKey: "docs",
+      getOptionClassName: (option) => (option.id === "docs" ? "custom-option" : undefined),
+    });
+    const input = screen.getByRole("combobox", { name: "Task type" });
+    fireEvent.click(input);
+    const option = screen.getByRole("option", { name: "improve documentation" });
+    expect(option).toHaveClass("custom-option", "selected", "active");
+    expect(option).toHaveAttribute("aria-selected", "true");
+    expect(input).toHaveAttribute("aria-activedescendant", option.id);
+    expect(input).not.toHaveClass("custom-option");
+    expect(screen.getByRole("option", { name: "friction scan" })).not.toHaveClass("custom-option");
+
+    fireEvent.change(input, { target: { value: "documentation" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(screen.getByRole("option")).toHaveClass("custom-option", "active", "selected");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledWith(OPTIONS[1]);
+    expect(input).not.toHaveClass("custom-option");
   });
 
   it("keeps disabled and empty pickers closed", () => {
