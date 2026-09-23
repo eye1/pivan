@@ -84,6 +84,8 @@ pub trait SummaryWorkspace {
 }
 
 /// The statically wired native adapter implements these three focused roles.
+/// Only orchestration needing all three uses this bundle; helpers name their
+/// required existing roles. Narrower bounds do not imply read-only authority.
 /// This bound conveys no admission authority; callers retain their outer lease.
 pub trait SyncEffects: GitMutation + SummaryWorkspace + WorkspacePaths {}
 impl<T: GitMutation + SummaryWorkspace + WorkspacePaths> SyncEffects for T {}
@@ -306,7 +308,7 @@ pub fn is_regenerable_generated_summary_path(rel: &str) -> bool {
 }
 
 pub fn is_dirty_regenerable_generated_summary_path(
-    effects: &impl SyncEffects,
+    effects: &impl GitMutation,
     repo_root: &Path,
     rel: &str,
 ) -> Result<bool, String> {
@@ -320,7 +322,7 @@ pub fn is_dirty_regenerable_generated_summary_path(
 }
 
 pub fn resolve_dirty_generated_summary_fast_forward(
-    effects: &impl SyncEffects,
+    effects: &(impl GitMutation + SummaryWorkspace),
     repo_root: &Path,
     dirty_status: &[String],
 ) -> Result<Option<GeneratedConflictResolution>, String> {
@@ -383,7 +385,7 @@ pub fn resolve_dirty_generated_summary_fast_forward(
 }
 
 pub fn regenerate_generated_summary_paths(
-    effects: &impl SyncEffects,
+    effects: &impl SummaryWorkspace,
     repo_root: &Path,
     generated_paths: &[String],
     report: &mut GeneratedConflictResolution,
@@ -448,7 +450,7 @@ pub fn commit_and_push_workspace(
 }
 
 pub fn selected_pending_workspace_sync_paths(
-    effects: &impl SyncEffects,
+    effects: &(impl GitMutation + WorkspacePaths),
     repo_root: &Path,
     pending_rel_paths: &HashSet<String>,
 ) -> Result<Vec<String>, String> {
@@ -489,7 +491,7 @@ pub fn sync_selected_paths_from_feature_branch(
 }
 
 pub fn commit_selected_workspace_paths(
-    effects: &impl SyncEffects,
+    effects: &impl GitMutation,
     repo_root: &Path,
     selected_paths: &[String],
 ) -> Result<usize, String> {
@@ -506,7 +508,7 @@ pub fn commit_selected_workspace_paths(
 }
 
 pub fn push_workspace_commits(
-    effects: &impl SyncEffects,
+    effects: &(impl GitMutation + SummaryWorkspace),
     repo_root: &Path,
     committed_files: usize,
 ) -> Result<String, String> {
@@ -624,7 +626,7 @@ pub fn validate_operational_state_paths(
 }
 
 pub fn selected_requested_operational_paths(
-    effects: &impl SyncEffects,
+    effects: &(impl GitMutation + WorkspacePaths),
     repo_root: &Path,
     paths: &[String],
 ) -> Result<Vec<String>, String> {
@@ -682,7 +684,7 @@ pub fn operational_existing_commits_pushed_message(
 }
 
 pub fn align_primary_main_to_origin_preserving_worktree(
-    effects: &impl SyncEffects,
+    effects: &(impl GitMutation + SummaryWorkspace),
     repo_root: &Path,
 ) -> Result<Option<String>, String> {
     if effects.current_branch(repo_root)?.as_deref() != Some("main") {
@@ -789,7 +791,7 @@ pub fn status_line_path(line: &str) -> Option<String> {
 }
 
 pub fn classify_local_ahead_commits(
-    effects: &impl SyncEffects,
+    effects: &impl GitMutation,
     repo_root: &Path,
 ) -> Result<LocalAheadClassification, String> {
     let count = effects.unpushed_commit_count(repo_root)?;
@@ -822,7 +824,7 @@ pub fn classify_local_ahead_commits(
 }
 
 pub fn is_operational_local_ahead_path(
-    effects: &impl SyncEffects,
+    effects: &impl GitMutation,
     repo_root: &Path,
     rel: &str,
 ) -> Result<bool, String> {
@@ -836,7 +838,7 @@ pub fn is_operational_local_ahead_path(
 }
 
 pub fn push_with_rebase_retry(
-    effects: &impl SyncEffects,
+    effects: &(impl GitMutation + SummaryWorkspace),
     repo_root: &Path,
 ) -> Result<Option<GeneratedConflictResolution>, String> {
     let mut last_err = None;
@@ -882,7 +884,7 @@ pub fn push_with_rebase_retry(
 }
 
 pub fn resolve_generated_summary_rebase_conflicts(
-    effects: &impl SyncEffects,
+    effects: &(impl GitMutation + SummaryWorkspace),
     repo_root: &Path,
 ) -> Result<Option<GeneratedConflictResolution>, String> {
     if !effects.is_rebase_in_progress(repo_root)? {
@@ -942,7 +944,7 @@ pub fn resolve_generated_summary_rebase_conflicts(
 }
 
 pub fn resolve_generated_summary_conflict_set(
-    effects: &impl SyncEffects,
+    effects: &(impl GitMutation + SummaryWorkspace),
     repo_root: &Path,
     unresolved_paths: &[String],
 ) -> Result<GeneratedConflictResolution, String> {
@@ -1013,7 +1015,7 @@ pub fn resolve_generated_summary_conflict_set(
 }
 
 pub fn classify_generated_conflicts(
-    effects: &impl SyncEffects,
+    effects: &impl SummaryWorkspace,
     repo_root: &Path,
     unresolved_paths: &[String],
 ) -> Result<GeneratedConflictPlan, String> {
@@ -1036,7 +1038,7 @@ pub fn classify_generated_conflicts(
 }
 
 pub fn build_generated_sync_targets(
-    effects: &impl SyncEffects,
+    effects: &impl SummaryWorkspace,
     repo_root: &Path,
     plan: &GeneratedConflictPlan,
 ) -> Result<BTreeSet<(String, String)>, String> {
