@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import { isEpicTaskTemplateId } from "../domain/epicTaskTemplates";
 import type { GuidedCreateTaskTemplateId } from "../../../lib/guidedTaskCreation";
 import { GUIDED_CREATE_TASK_FRICTION_LOOKBACKS } from "../../../lib/guidedTaskCreation";
 import { formatRelativeTime } from "../../../lib/format";
@@ -235,6 +236,9 @@ export function NewPiSessionCreateTaskFields({
         getKey={(option) => option.id}
         getLabel={(option) => option.label}
         getFilterText={(option) => option.filterText}
+        getOptionClassName={(option) =>
+          isEpicTaskTemplateId(option.id) ? "guided-create-epic-template-option" : undefined
+        }
         onChange={(option) => onCreateTaskCategoryChange(option.id)}
         disabled={starting}
         placeholder="Search by task type or ID…"

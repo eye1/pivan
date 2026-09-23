@@ -20,6 +20,7 @@ type FilterableSingleSelectFieldProps<T> = {
   getKey: (item: T) => string;
   getLabel: (item: T) => string;
   getFilterText: (item: T) => string;
+  getOptionClassName?: (item: T) => string | undefined;
   onChange: (item: T) => void;
   disabled?: boolean;
   placeholder?: string;
@@ -50,6 +51,7 @@ export function FilterableSingleSelectField<T>({
   getKey,
   getLabel,
   getFilterText,
+  getOptionClassName,
   onChange,
   disabled = false,
   placeholder = "Filter options…",
@@ -315,6 +317,7 @@ export function FilterableSingleSelectField<T>({
                       "filterable-single-select-option",
                       selected ? "selected" : "",
                       active ? "active" : "",
+                      getOptionClassName?.(item),
                     ]
                       .filter(Boolean)
                       .join(" ")}
