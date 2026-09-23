@@ -29,6 +29,14 @@ def run(args, cwd=None, check=False, env=None):
     return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=check, env=env)
 
 
+def create_stub(ws: Path, *, env=None):
+    return run(
+        ["python3", "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
+         "new-task", "--title", "New Task", "--json"],
+        cwd=ws, env=env,
+    )
+
+
 def git(cwd: Path, *args: str, check: bool = True):
     return run(["git", *args], cwd=cwd, check=check)
 
@@ -474,18 +482,7 @@ class TestCreateTaskStub(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_name:
             ws, _remote = init_repo_with_remote(Path(tmp_name))
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-            )
+            result = create_stub(ws)
 
             self.assertEqual(result.returncode, 0, result.stderr)
             payload = json.loads(result.stdout)
@@ -563,19 +560,7 @@ class TestCreateTaskStub(unittest.TestCase):
             env["HOME"] = str(tmp / "empty-home")
             env["XDG_CONFIG_HOME"] = str(tmp / "empty-xdg")
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-                env=env,
-            )
+            result = create_stub(ws, env=env)
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("git config user.name", result.stderr)
@@ -606,19 +591,7 @@ class TestCreateTaskStub(unittest.TestCase):
             env["REAL_GIT"] = real_git or "git"
             env["GIT_WRAPPER_LOG"] = str(log)
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-                env=env,
-            )
+            result = create_stub(ws, env=env)
 
             self.assertEqual(result.returncode, 0, result.stderr)
             commands = log.read_text().splitlines()
@@ -633,18 +606,7 @@ class TestCreateTaskStub(unittest.TestCase):
             audit.parent.mkdir()
             audit.write_text("local audit artifact\n")
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-            )
+            result = create_stub(ws)
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("leaving unrelated untracked paths", result.stderr)
@@ -671,18 +633,7 @@ class TestCreateTaskStub(unittest.TestCase):
             trace = ws / "epics/E9999-test-epic/T0001-existing-task/trace.md"
             trace.write_text(trace.read_text() + "\nlocal trace noise\n")
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-            )
+            result = create_stub(ws)
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("leaving unrelated tracked paths unstaged", result.stderr)
@@ -720,18 +671,7 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertIn("M README.md", dirty_before)
             self.assertIn("M epics/E9999-test-epic/INDEX.md", dirty_before)
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-            )
+            result = create_stub(ws)
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("reconciling deterministic generated summary paths", result.stderr)
@@ -751,18 +691,7 @@ class TestCreateTaskStub(unittest.TestCase):
             with (ws / "README.md").open("a") as readme:
                 readme.write("\nlocal generated-summary edit\n")
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-            )
+            result = create_stub(ws)
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("working tree has changes", result.stderr)
@@ -775,18 +704,7 @@ class TestCreateTaskStub(unittest.TestCase):
             with (ws / "epics/E9999-test-epic/INDEX.md").open("a") as index:
                 index.write("\nlocal target-epic generated-summary edit\n")
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-            )
+            result = create_stub(ws)
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("working tree has changes", result.stderr)
@@ -799,18 +717,7 @@ class TestCreateTaskStub(unittest.TestCase):
             conflict = ws / "epics" / "E9999-test-epic" / "T0001-new-task"
             conflict.write_text("local conflicting task path\n")
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-            )
+            result = create_stub(ws)
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("working tree has changes", result.stderr)
@@ -838,18 +745,7 @@ class TestCreateTaskStub(unittest.TestCase):
             kanban = ws / "epics" / "E9999-test-epic" / "T0001-existing-task" / "kanban.json"
             kanban.write_text("# Kanban — local untracked task-state noise\n")
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-            )
+            result = create_stub(ws)
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("leaving unrelated untracked paths", result.stderr)
@@ -870,18 +766,7 @@ class TestCreateTaskStub(unittest.TestCase):
             other_task.mkdir(parents=True)
             (other_task / "kanban.json").write_text("# Kanban — other epic untracked state\n")
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-            )
+            result = create_stub(ws)
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("leaving unrelated untracked paths", result.stderr)
@@ -901,18 +786,7 @@ class TestCreateTaskStub(unittest.TestCase):
             subpath.mkdir(parents=True)
             (subpath / "plan.md").write_text("local conflicting target task content\n")
 
-            result = run(
-                [
-                    "python3",
-                    "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic",
-                    "new-task",
-                    "--title",
-                    "New Task",
-                    "--json",
-                ],
-                cwd=ws,
-            )
+            result = create_stub(ws)
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("working tree has changes", result.stderr)

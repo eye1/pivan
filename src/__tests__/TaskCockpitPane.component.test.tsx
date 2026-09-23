@@ -235,7 +235,10 @@ function cockpitTabLabels() {
   );
 }
 
-function renderCockpitWithAiActivity(activityLog: unknown[]) {
+function renderCockpitWithAiActivity(
+  activityLog: unknown[],
+  overrides: Record<string, unknown> = {},
+) {
   return renderCockpit({
     harness: {
       liveCockpitSessionId: 1,
@@ -263,6 +266,7 @@ function renderCockpitWithAiActivity(activityLog: unknown[]) {
         },
       },
     },
+    ...overrides,
   });
 }
 
@@ -1336,66 +1340,39 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("renders below-threshold hints in widgets when completed activity falls under thresholds", () => {
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+    renderCockpitWithAiActivity([
+      // Below-threshold tool call (4999 ms)
+      { type: "tool-use", id: "short", name: "bash", input: { command: "echo ok" }, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "short",
+        toolName: "bash",
+        content: "ok",
+        isError: false,
+        durationMs: 4999,
+        ts: 100,
       },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
-        },
+      // Below-threshold tool result (1 byte)
+      {
+        type: "tool-result",
+        toolUseId: "tiny",
+        toolName: "write",
+        content: "x",
+        isError: false,
+        ts: 200,
       },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              // Below-threshold tool call (4999 ms)
-              { type: "tool-use", id: "short", name: "bash", input: { command: "echo ok" }, ts: 1 },
-              {
-                type: "tool-result",
-                toolUseId: "short",
-                toolName: "bash",
-                content: "ok",
-                isError: false,
-                durationMs: 4999,
-                ts: 100,
-              },
-              // Below-threshold tool result (1 byte)
-              {
-                type: "tool-result",
-                toolUseId: "tiny",
-                toolName: "write",
-                content: "x",
-                isError: false,
-                ts: 200,
-              },
-              // Below-threshold file read (10 bytes)
-              {
-                type: "tool-result",
-                toolUseId: "small-read",
-                toolName: "read",
-                filePath: "/ws/small.txt",
-                content: "",
-                isError: false,
-                readSize: { lines: 1, chars: 10, bytes: 10, label: "1 line · 10 chars" },
-                ts: 300,
-              },
-            ],
-          },
-        },
+      // Below-threshold file read (10 bytes)
+      {
+        type: "tool-result",
+        toolUseId: "small-read",
+        toolName: "read",
+        filePath: "/ws/small.txt",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 10, bytes: 10, label: "1 line · 10 chars" },
+        ts: 300,
       },
-    });
+    ]);
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
@@ -1437,81 +1414,54 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("renders mixed threshold totals from all eligible General widget records", () => {
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+    renderCockpitWithAiActivity([
+      {
+        type: "tool-result",
+        toolUseId: "short-tool",
+        toolName: "bash",
+        content: "short",
+        isError: false,
+        durationMs: 4999,
+        ts: 100,
       },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
-        },
+      {
+        type: "tool-result",
+        toolUseId: "slow-tool",
+        toolName: "bash",
+        content: "x".repeat(4096),
+        isError: false,
+        durationMs: 5000,
+        ts: 200,
       },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              {
-                type: "tool-result",
-                toolUseId: "short-tool",
-                toolName: "bash",
-                content: "short",
-                isError: false,
-                durationMs: 4999,
-                ts: 100,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "slow-tool",
-                toolName: "bash",
-                content: "x".repeat(4096),
-                isError: false,
-                durationMs: 5000,
-                ts: 200,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "tiny-result",
-                toolName: "write",
-                content: "x",
-                isError: false,
-                ts: 300,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "small-read",
-                toolName: "read",
-                filePath: "/ws/small.txt",
-                content: "",
-                isError: false,
-                readSize: { lines: 1, chars: 1000, bytes: 1500, label: "1 line" },
-                ts: 400,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "large-read",
-                toolName: "read",
-                filePath: "/ws/large.txt",
-                content: "",
-                isError: false,
-                readSize: { lines: 1, chars: 3000, bytes: 3000, label: "1 line" },
-                ts: 500,
-              },
-            ],
-          },
-        },
+      {
+        type: "tool-result",
+        toolUseId: "tiny-result",
+        toolName: "write",
+        content: "x",
+        isError: false,
+        ts: 300,
       },
-    });
+      {
+        type: "tool-result",
+        toolUseId: "small-read",
+        toolName: "read",
+        filePath: "/ws/small.txt",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 1000, bytes: 1500, label: "1 line" },
+        ts: 400,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "large-read",
+        toolName: "read",
+        filePath: "/ws/large.txt",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 3000, bytes: 3000, label: "1 line" },
+        ts: 500,
+      },
+    ]);
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
@@ -1865,58 +1815,33 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("opens Largest files read name/path text through the normal project file tab path", async () => {
-    const { store } = renderCockpit({
-      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
+    const { store } = renderCockpitWithAiActivity(
+      [
+        {
+          type: "tool-use",
+          id: "read-source",
+          name: "read",
+          input: { path: "/ws/repohub-gui/src/App.tsx" },
+          ts: 1000,
         },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              {
-                type: "tool-use",
-                id: "read-source",
-                name: "read",
-                input: { path: "/ws/repohub-gui/src/App.tsx" },
-                ts: 1000,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "read-source",
-                toolName: "read",
-                filePath: "/ws/repohub-gui/src/App.tsx",
-                content: "",
-                isError: false,
-                readSize: {
-                  lines: 10,
-                  chars: 100,
-                  bytes: 2048,
-                  label: "10 lines · 100 chars · 2 KB",
-                },
-                ts: 1001,
-              },
-            ],
+        {
+          type: "tool-result",
+          toolUseId: "read-source",
+          toolName: "read",
+          filePath: "/ws/repohub-gui/src/App.tsx",
+          content: "",
+          isError: false,
+          readSize: {
+            lines: 10,
+            chars: 100,
+            bytes: 2048,
+            label: "10 lines · 100 chars · 2 KB",
           },
+          ts: 1001,
         },
-      },
-    });
+      ],
+      { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
     const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
@@ -1945,52 +1870,27 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("opens Context files read name/path text through the normal project file tab path", async () => {
-    const { store } = renderCockpit({
-      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
+    const { store } = renderCockpitWithAiActivity(
+      [
+        {
+          type: "tool-use",
+          id: "read-command",
+          name: "read",
+          input: { path: "/ws/.agents/commands/rh-task-state.md" },
+          ts: 1000,
         },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              {
-                type: "tool-use",
-                id: "read-command",
-                name: "read",
-                input: { path: "/ws/.agents/commands/rh-task-state.md" },
-                ts: 1000,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "read-command",
-                toolName: "read",
-                filePath: "/ws/.agents/commands/rh-task-state.md",
-                content: "# Task State",
-                isError: false,
-                ts: 1001,
-              },
-            ],
-          },
+        {
+          type: "tool-result",
+          toolUseId: "read-command",
+          toolName: "read",
+          filePath: "/ws/.agents/commands/rh-task-state.md",
+          content: "# Task State",
+          isError: false,
+          ts: 1001,
         },
-      },
-    });
+      ],
+      { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
     const skillsWidget = document.querySelector(".task-cockpit-skills-widget");
@@ -2019,53 +1919,28 @@ describe("TaskCockpitPane — with data", () => {
   it("renders Pivan context file reads and opens them through the normal project file tab path", async () => {
     const pivanKanbanPath =
       "/ws/epics/E0013-ai-garmin-connect-trainer/T0090-document-developer-process-guardrails/kanban.json";
-    const { store } = renderCockpit({
-      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
+    const { store } = renderCockpitWithAiActivity(
+      [
+        {
+          type: "tool-use",
+          id: "read-pivan-kanban",
+          name: "read",
+          input: { path: pivanKanbanPath },
+          ts: 1000,
         },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              {
-                type: "tool-use",
-                id: "read-pivan-kanban",
-                name: "read",
-                input: { path: pivanKanbanPath },
-                ts: 1000,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "read-pivan-kanban",
-                toolName: "read",
-                filePath: pivanKanbanPath,
-                content: "{}",
-                isError: false,
-                readSize: { lines: 1, chars: 2, bytes: 2, label: "1 line · 2 chars" },
-                ts: 1001,
-              },
-            ],
-          },
+        {
+          type: "tool-result",
+          toolUseId: "read-pivan-kanban",
+          toolName: "read",
+          filePath: pivanKanbanPath,
+          content: "{}",
+          isError: false,
+          readSize: { lines: 1, chars: 2, bytes: 2, label: "1 line · 2 chars" },
+          ts: 1001,
         },
-      },
-    });
+      ],
+      { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
     const skillsWidget = document.querySelector(".task-cockpit-skills-widget") as HTMLElement;
@@ -2324,50 +2199,23 @@ describe("TaskCockpitPane — with data", () => {
       "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (/Users/example/Library).";
     const command = 'ls "/Users/example/Library/Application Support"';
 
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+    renderCockpitWithAiActivity([
+      {
+        type: "tool-call-streaming",
+        id: "bash-boundary",
+        name: "bash",
+        partialArgs: JSON.stringify({ command }),
+        ts: 1000,
       },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
-        },
+      {
+        type: "tool-result",
+        toolUseId: "bash-boundary",
+        toolName: "bash",
+        content: boundaryError,
+        isError: true,
+        ts: 1001,
       },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              {
-                type: "tool-call-streaming",
-                id: "bash-boundary",
-                name: "bash",
-                partialArgs: JSON.stringify({ command }),
-                ts: 1000,
-              },
-              {
-                type: "tool-result",
-                toolUseId: "bash-boundary",
-                toolName: "bash",
-                content: boundaryError,
-                isError: true,
-                ts: 1001,
-              },
-            ],
-          },
-        },
-      },
-    });
+    ]);
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
@@ -2411,34 +2259,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ];
 
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
-        },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: failedActivity,
-          },
-        },
-      },
-    });
+    renderCockpitWithAiActivity(failedActivity);
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
@@ -2462,34 +2283,7 @@ describe("TaskCockpitPane — with data", () => {
       ts: 1000 + index,
     }));
 
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
-        },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: toolActivity,
-          },
-        },
-      },
-    });
+    renderCockpitWithAiActivity(toolActivity);
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
@@ -2582,7 +2376,6 @@ describe("TaskCockpitPane — with data", () => {
         ?.textContent?.replace(/\s+/g, " "),
     ).toBe("3 reads · 8.8 KB");
     expect(within(largestFileRows[0] as HTMLElement).queryByText(/^read$/)).toBeNull();
-    expect(within(largestFileRows[0] as HTMLElement).queryByText(/^read$/)).toBeNull();
     expect(largestFileRows[1].textContent).toContain("Other.tsx");
     expect(largestFileRows[1].textContent).toContain("1 read");
     expect(
@@ -2596,7 +2389,7 @@ describe("TaskCockpitPane — with data", () => {
     const readActivity: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
       type: "tool-result" as const,
       toolUseId: `read-${index}`,
-      toolName: index % 2 === 0 ? "read" : "read",
+      toolName: "read",
       filePath: `/ws/src/file-${index}.ts`,
       content: "",
       isError: false,
@@ -2613,34 +2406,7 @@ describe("TaskCockpitPane — with data", () => {
       ts: 2000,
     });
 
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
-        },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: readActivity,
-          },
-        },
-      },
-    });
+    renderCockpitWithAiActivity(readActivity);
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
@@ -2659,60 +2425,33 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("shows compacted session-wide exact rows and unavailable counts in Largest tool results", () => {
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+    renderCockpitWithAiActivity([
+      {
+        type: "compact",
+        id: "old-bash",
+        title: "Result: bash",
+        detail: "older compacted output preview",
+        meta: "compacted",
+        originalType: "tool-result",
+        ts: 1000,
+        toolUseId: "old-bash",
+        toolName: "bash",
+        exactResultBytes: 4096,
+        isError: false,
       },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
-        },
+      {
+        type: "compact",
+        id: "old-unavailable",
+        title: "Result: bash",
+        detail: "older compacted output without exact bytes",
+        meta: "999 KB",
+        originalType: "tool-result",
+        ts: 1001,
+        toolUseId: "old-unavailable",
+        toolName: "bash",
+        isError: false,
       },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              {
-                type: "compact",
-                id: "old-bash",
-                title: "Result: bash",
-                detail: "older compacted output preview",
-                meta: "compacted",
-                originalType: "tool-result",
-                ts: 1000,
-                toolUseId: "old-bash",
-                toolName: "bash",
-                exactResultBytes: 4096,
-                isError: false,
-              },
-              {
-                type: "compact",
-                id: "old-unavailable",
-                title: "Result: bash",
-                detail: "older compacted output without exact bytes",
-                meta: "999 KB",
-                originalType: "tool-result",
-                ts: 1001,
-                toolUseId: "old-unavailable",
-                toolName: "bash",
-                isError: false,
-              },
-            ],
-          },
-        },
-      },
-    });
+    ]);
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
@@ -2954,37 +2693,10 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("opens Markdown links in latest assistant preview even when no task is selected", async () => {
-    renderCockpit({
-      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
-        },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              { type: "text", delta: "Open [external](https://example.com)", ts: 1000 },
-            ],
-          },
-        },
-      },
-    });
+    renderCockpitWithAiActivity(
+      [{ type: "text", delta: "Open [external](https://example.com)", ts: 1000 }],
+      { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     fireEvent.click(screen.getByRole("button", { name: "external" }));
@@ -3018,41 +2730,16 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("routes workspace-relative and file URL links from completed latest assistant preview", async () => {
-    const { store } = renderCockpit({
-      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
-      harness: {
-        liveCockpitSessionId: 1,
-        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-            cockpitFollowLatest: true,
-          },
+    const { store } = renderCockpitWithAiActivity(
+      [
+        {
+          type: "text",
+          delta: "Open [workspace](docs/readme.md) and [file](file:///ws/README.md)",
+          ts: 1000,
         },
-      },
-      piRpc: {
-        sessions: {
-          "rpc-1": {
-            sessionId: "rpc-1",
-            isConnected: true,
-            isRunning: false,
-            status: "idle",
-            activeQuestion: null,
-            error: null,
-            activityLog: [
-              {
-                type: "text",
-                delta: "Open [workspace](docs/readme.md) and [file](file:///ws/README.md)",
-                ts: 1000,
-              },
-            ],
-          },
-        },
-      },
-    });
+      ],
+      { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     fireEvent.click(screen.getByRole("button", { name: "workspace" }));

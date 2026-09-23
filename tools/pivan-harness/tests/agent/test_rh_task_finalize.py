@@ -397,7 +397,7 @@ class TestTaskFinalize(unittest.TestCase):
             mod.register_base_remote_ci = original_register
             tmp.cleanup()
 
-    def test_finalization_accepts_repository_pr_body_backlink_pending_pr_metadata(self):
+    def assert_pending_pr_finalizes(self, *, task_link, ci, transitions=None):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
         v1 = make_workspace(
@@ -413,11 +413,12 @@ class TestTaskFinalize(unittest.TestCase):
                     "number": 12,
                     "url": "https://github.com/example-org/repohub-gui/pull/12",
                     "state": "merged",
-                    "ci": "feature hosted CI pending as registered async hygiene",
-                    "taskLink": "included in PR body",
+                    "ci": ci,
+                    "taskLink": task_link,
                 }],
             }],
             remote_ci={"activeRequests": [], "runHistory": []},
+            transitions=transitions,
         )
         pr_json = v1 / "tmp" / "pr-12-pending.json"
         pr_json.parent.mkdir()
@@ -445,27 +446,16 @@ class TestTaskFinalize(unittest.TestCase):
             mod.register_base_remote_ci = original_register
             tmp.cleanup()
 
+    def test_finalization_accepts_repository_pr_body_backlink_pending_pr_metadata(self):
+        self.assert_pending_pr_finalizes(
+            task_link="included in PR body",
+            ci="feature hosted CI pending as registered async hygiene",
+        )
+
     def test_finalization_accepts_transition_registered_pending_pr_metadata(self):
-        tmp = tempfile.TemporaryDirectory()
-        root = Path(tmp.name)
-        v1 = make_workspace(
-            root,
-            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
-            last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
-            repositories=[{
-                "name": "repohub-gui",
-                "baseBranch": "main",
-                "featureBranch": "feature",
-                "deployTarget": None,
-                "pullRequests": [{
-                    "number": 12,
-                    "url": "https://github.com/example-org/repohub-gui/pull/12",
-                    "state": "merged",
-                    "ci": "feature hosted CI pending as registered async hygiene",
-                    "taskLink": "present",
-                }],
-            }],
-            remote_ci={"activeRequests": [], "runHistory": []},
+        self.assert_pending_pr_finalizes(
+            task_link="present",
+            ci="feature hosted CI pending as registered async hygiene",
             transitions=[{
                 "at": "2026-08-11T13:39:07+02:00",
                 "fromLane": "Coding",
@@ -473,53 +463,11 @@ class TestTaskFinalize(unittest.TestCase):
                 "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E9999-T0999-example-org-repohub-gui-feature-abc123.",
             }],
         )
-        pr_json = v1 / "tmp" / "pr-12-pending.json"
-        pr_json.parent.mkdir()
-        pr_json.write_text(json.dumps({
-            "number": 12,
-            "state": "MERGED",
-            "url": "https://github.com/example-org/repohub-gui/pull/12",
-            "headRefName": "feature",
-            "mergedAt": "2026-08-10T07:53:51Z",
-            "mergeCommit": {"oid": "merge-sha"},
-            "statusCheckRollup": [
-                {"name": "Rust Clippy", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/101"},
-                {"name": "Rust Build", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/102"},
-            ],
-        }) + "\n")
-        original_register = mod.register_base_remote_ci
-        mod.register_base_remote_ci = lambda ctx, pr_json, result: True
-        try:
-            ctx = mod.resolve_context(v1)
-            result = mod.finalize(ctx, close_authorized=True, pr_json=pr_json, current_owner="tester")
-            self.assertEqual(result.outcome, "finalized")
-            self.assertEqual(result.terminal_result, "close-eligible")
-            self.assertFalse((v1 / ".lock").exists())
-        finally:
-            mod.register_base_remote_ci = original_register
-            tmp.cleanup()
 
     def test_finalization_accepts_task_linked_async_hygiene_pending_pr_metadata(self):
-        tmp = tempfile.TemporaryDirectory()
-        root = Path(tmp.name)
-        v1 = make_workspace(
-            root,
-            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
-            last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
-            repositories=[{
-                "name": "repohub-gui",
-                "baseBranch": "main",
-                "featureBranch": "feature",
-                "deployTarget": None,
-                "pullRequests": [{
-                    "number": 12,
-                    "url": "https://github.com/example-org/repohub-gui/pull/12",
-                    "state": "merged",
-                    "ci": "local CI green; hosted remote CI async hygiene (Rust Build pending at last one-shot check)",
-                    "taskLink": "present",
-                }],
-            }],
-            remote_ci={"activeRequests": [], "runHistory": []},
+        self.assert_pending_pr_finalizes(
+            task_link="present",
+            ci="local CI green; hosted remote CI async hygiene (Rust Build pending at last one-shot check)",
             transitions=[{
                 "at": "2026-08-19T13:06:16+02:00",
                 "fromLane": "Coding",
@@ -527,31 +475,6 @@ class TestTaskFinalize(unittest.TestCase):
                 "reason": "PR #12 opened with task backlink, local CI/smoke/release-note evidence, head abc123; hosted feature CI currently in progress and registered for task-linked async hygiene.",
             }],
         )
-        pr_json = v1 / "tmp" / "pr-12-pending.json"
-        pr_json.parent.mkdir()
-        pr_json.write_text(json.dumps({
-            "number": 12,
-            "state": "MERGED",
-            "url": "https://github.com/example-org/repohub-gui/pull/12",
-            "headRefName": "feature",
-            "mergedAt": "2026-08-10T07:53:51Z",
-            "mergeCommit": {"oid": "merge-sha"},
-            "statusCheckRollup": [
-                {"name": "Rust Clippy", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/101"},
-                {"name": "Rust Build", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/102"},
-            ],
-        }) + "\n")
-        original_register = mod.register_base_remote_ci
-        mod.register_base_remote_ci = lambda ctx, pr_json, result: True
-        try:
-            ctx = mod.resolve_context(v1)
-            result = mod.finalize(ctx, close_authorized=True, pr_json=pr_json, current_owner="tester")
-            self.assertEqual(result.outcome, "finalized")
-            self.assertEqual(result.terminal_result, "close-eligible")
-            self.assertFalse((v1 / ".lock").exists())
-        finally:
-            mod.register_base_remote_ci = original_register
-            tmp.cleanup()
 
     def test_close_finalization_repairs_stale_index_row_idempotently(self):
         tmp = tempfile.TemporaryDirectory()
