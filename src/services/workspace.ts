@@ -14,75 +14,8 @@ import type {
   WorkspaceValidationResult,
 } from "../types";
 
-interface MemoryProcessBucket {
-  count: number;
-}
-
-interface MemoryFootprintBucket {
-  count: number;
-  totalKb: number | null;
-  largestKb: number | null;
-}
-
-interface MemoryProcessSummary {
-  pid: number;
-  ppid: number;
-  footprintKb: number | null;
-  processIdentity: string | null;
-  elapsedSeconds: number | null;
-  stat: string;
-  commandBasename: string;
-}
-
-interface MemoryProcessDetails {
-  webContent: MemoryProcessSummary[];
-  webKitGpu: MemoryProcessSummary[];
-  webKitNetworking: MemoryProcessSummary[];
-  directPiChildren: MemoryProcessSummary[];
-  otherDirectChildren: MemoryProcessSummary[];
-  defunctDirectChildren: MemoryProcessSummary[];
-}
-
-export interface MemorySnapshot {
-  appPid: number;
-  appIdentity: string | null;
-  attributionStatus: string;
-  sampleId: string | null;
-  measuredAtMs: number | null;
-  webContentCount: number;
-  webContent: MemoryProcessBucket;
-  webKitGpu: MemoryProcessBucket;
-  webKitNetworking: MemoryProcessBucket;
-  directPiChildren: MemoryProcessBucket;
-  defunctDirectPiChildren: number;
-  otherDirectChildren: MemoryProcessBucket;
-  processes: MemoryProcessDetails;
-  footprintStatus: string;
-  footprintError: string | null;
-  footprintTotalKb: number | null;
-  appFootprintKb: number | null;
-  webContentFootprint: MemoryFootprintBucket;
-  webKitGpuFootprint: MemoryFootprintBucket;
-  webKitNetworkingFootprint: MemoryFootprintBucket;
-  footprintAgeMs: number | null;
-  footprintDurationMs: number | null;
-  primaryFootprintStatus?: string;
-  primaryFootprintError?: string | null;
-  primaryFootprintDurationMs?: number | null;
-  diagnosticFootprintStatus?: string;
-  diagnosticFootprintError?: string | null;
-  diagnosticFootprintDurationMs?: number | null;
-}
-
-export interface StalePiChildCleanupResult {
-  inspectedPids: number[];
-  candidatePids: number[];
-  signaledPids: number[];
-  remainingPids: number[];
-  beforeCount: number;
-  signaledCount: number;
-  remainingCount: number;
-}
+import type { MemorySnapshot, StalePiChildCleanupResult } from "../shared/diagnostics";
+export type { MemorySnapshot, StalePiChildCleanupResult } from "../shared/diagnostics";
 
 export function getMemorySnapshot() {
   return invoke<MemorySnapshot>("get_memory_snapshot");

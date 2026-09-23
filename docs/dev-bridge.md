@@ -334,7 +334,7 @@ PIVAN_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh get-memory
 PIVAN_DEV_BRIDGE_PORT=18371 npm run memory-retention:smoke -- \
   --port 18371 \
   --out tmp/memory-retention-smoke.json \
-  --diff-path src/components/MemoryIndicator.tsx \
+  --diff-path src/features/preferences/ui/MemoryIndicator.tsx \
   --settle-ms 750
 ```
 

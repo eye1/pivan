@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { AppSettingsModal } from "../components/AppSettingsModal";
+import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { applyToolBoundaryGuard } from "../store/thunks/toolBoundaryGuardThunks";

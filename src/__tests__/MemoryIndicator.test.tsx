@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryIndicator } from "../components/MemoryIndicator";
-import { selectMemoryDisplay } from "../lib/memoryDisplay";
+import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
+import { selectMemoryDisplay } from "../features/preferences/domain/memoryDisplay";
 import type { MemorySnapshot } from "../services/workspace";
 import { footprintBucket, memorySnapshot as snapshot } from "./factories/memorySnapshot";
 

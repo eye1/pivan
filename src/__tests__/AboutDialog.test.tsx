@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { AboutDialog } from "../components/AboutDialog";
+import { AboutDialog } from "../features/preferences/ui/AboutDialog";
+import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { installClipboardMock, readAppCssWithImports, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
@@ -34,6 +35,8 @@ vi.mock("../services/workspace", () => ({
   getMemorySnapshot: mockGetMemorySnapshot,
   openWorkspacePathInDefaultApp: mockOpenWorkspacePath,
   restartAppForMemoryReclaim: mockRestartApp,
+  resetWorkspaceAndRestart: mockRestartApp,
+  getPivanWorktreeRootInfo: vi.fn(async () => ({ root: "/fixture/worktrees" })),
 }));
 
 const appCssSource = readAppCssWithImports();
@@ -230,6 +233,38 @@ beforeEach(() => {
 });
 
 describe("AboutDialog", () => {
+  it("preserves the connected settings → remount → export → cancel journey", async () => {
+    localStorage.clear();
+    localStorage.setItem("pivan.unrelated", "keep");
+    const store = createTestStore();
+    const settings = renderWithProviders(<AppSettingsModal onClose={() => {}} />, { store });
+    const gate = screen.getByRole("checkbox", { name: /Default QA manual smoke/ });
+    fireEvent.click(gate);
+    expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);
+    expect(localStorage.getItem("pivan.kanban-default-qa-smoke-gate")).toBe("true");
+    expect(localStorage.getItem("pivan.unrelated")).toBe("keep");
+    settings.unmount();
+    const remount = renderWithProviders(<AppSettingsModal onClose={() => {}} />, { store });
+    expect(screen.getByRole("checkbox", { name: /Default QA manual smoke/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Reset workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(mockRestartApp).not.toHaveBeenCalled();
+    remount.unmount();
+    const before = store.getState();
+    renderWithProviders(<AboutDialog onClose={() => {}} />, { store });
+    await screen.findByText("0.1.0");
+    fireEvent.click(screen.getByRole("button", { name: "Copy memory export" }));
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
+    const report = JSON.parse(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]);
+    expect(report.schemaVersion).toBe("pivan.memory-diagnostic.v2");
+    expect(report.bounds.rawPromptContentIncluded).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel restart" }));
+    expect(mockRestartApp).not.toHaveBeenCalled();
+    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
+    expect(store.getState()).toEqual(before);
+    expect(localStorage.getItem("pivan.unrelated")).toBe("keep");
+  });
   it("shows exactly six effective tools and copies the displayed snapshot including failures and full paths", async () => {
     renderAboutDialog();
     const section = screen.getByRole("heading", { name: "Runtime CLI tools" }).closest("section")!;

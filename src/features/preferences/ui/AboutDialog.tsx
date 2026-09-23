@@ -4,21 +4,27 @@ import {
   getRuntimeCliTools,
   type AboutInfo,
   type RuntimeToolDiagnostic,
-} from "../services/about";
-import { getMemorySnapshot, openWorkspacePathInDefaultApp } from "../services/workspace";
-import { getLatestStartupDiagnostics } from "../features/onboarding/diagnostics";
-import { formatWorkspaceSelectionDiagnostics } from "../features/onboarding/domain/workspaceSelectionDiagnostics";
+} from "../../../services/about";
+import { getMemorySnapshot, openWorkspacePathInDefaultApp } from "../../../services/workspace";
+import { getLatestStartupDiagnostics } from "../../onboarding/diagnostics";
+import { formatWorkspaceSelectionDiagnostics } from "../../onboarding/domain/workspaceSelectionDiagnostics";
 import {
-  buildMemoryDiagnosticExport,
   getMemoryDiagnosticDomStats,
   getMemoryDiagnosticLifecycleStats,
-} from "../lib/memoryDiagnosticExport";
-import { getUiResponsivenessProfilerSummary } from "../lib/uiResponsivenessProfiler";
-import { getWebviewOriginIdentity } from "../lib/webviewOrigin";
-import type { StartupReadinessWarning } from "../features/onboarding/domain/startupReadiness";
-import { useAppSelector } from "../store/hooks";
-import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
+} from "../../../lib/memoryDiagnosticExport";
+import { getUiResponsivenessProfilerSummary } from "../../../lib/uiResponsivenessProfiler";
+import { getWebviewOriginIdentity } from "../../../lib/webviewOrigin";
+import {
+  buildDiagnosticSummary,
+  formatRuntimeTool,
+  valueOrDash,
+  warningDetails,
+} from "../domain/aboutSummary";
+import { useAppSelector } from "../../../store/hooks";
+import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { useWebContentMemoryReclaim } from "../hooks/useWebContentMemoryReclaim";
+
+import { collectMemoryDiagnostic, copyDiagnosticText } from "../application/diagnosticExport";
 
 const APP_SHORTCUTS = [
   { keys: "⌘1", action: "Toggle Sidebar Tasks" },
@@ -30,59 +36,6 @@ const APP_SHORTCUTS = [
   { keys: "⌘E", action: "Open Recent files" },
   { keys: "⌘⇧N", action: "New AI Session" },
 ];
-
-function valueOrDash(value: string | null | undefined) {
-  return value && value.trim() ? value : "—";
-}
-
-function warningDetails(warning: StartupReadinessWarning) {
-  return [
-    warning.outputSummary ? `Details: ${warning.outputSummary}` : null,
-    warning.remediationCommand ? `Remediation: ${warning.remediationCommand}` : null,
-    warning.docsUrl ? `Docs: ${warning.docsUrl}` : null,
-    warning.command ? `Command: ${warning.command}` : null,
-  ].filter((detail): detail is string => Boolean(detail));
-}
-
-function buildDiagnosticSummary(
-  info: AboutInfo,
-  repoPath: string | null,
-  startupWarnings: StartupReadinessWarning[],
-  tools: RuntimeToolDiagnostic[] | null,
-  toolError: string | null,
-) {
-  const startupWarningLines = startupWarnings.length
-    ? startupWarnings.flatMap((warning) => [
-        `Startup warning: ${warning.title} [${warning.status}]`,
-        `  ${warning.explanation}`,
-        ...warningDetails(warning).map((detail) => `  ${detail}`),
-      ])
-    : ["Startup warnings: none captured"];
-
-  return [
-    `${info.appName} ${info.version}`,
-    `Build mode: ${info.buildMode}`,
-    `Commit: ${valueOrDash(info.commitSha)}`,
-    `Workspace: ${valueOrDash(info.workspaceRoot)}`,
-    `Repo: ${valueOrDash(repoPath)}`,
-    `Dev instance: ${valueOrDash(info.devInstanceId)}`,
-    `Dev port: ${valueOrDash(info.devPort)}`,
-    `Bridge port: ${valueOrDash(info.devBridgePort)}`,
-    `Runtime: ${info.os}/${info.arch} pid ${info.pid}`,
-    `Pi runtime: ${info.piRuntime.activeSource}`,
-    `Bundled Pi: ${valueOrDash(info.piRuntime.bundled.version)} at ${valueOrDash(info.piRuntime.bundled.path)}`,
-    "Runtime CLI tools:",
-    ...(tools
-      ? tools.map((tool) => `${tool.label}: ${formatRuntimeTool(tool)}`)
-      : [toolError ? `Unavailable: ${toolError}` : "Loading…"]),
-    ...startupWarningLines,
-    formatWorkspaceSelectionDiagnostics(info.workspaceSelectionDiagnostics),
-  ].join("\n");
-}
-
-function formatRuntimeTool(tool: RuntimeToolDiagnostic) {
-  return `${tool.source} · ${tool.status} · ${valueOrDash(tool.version)} · ${valueOrDash(tool.path)}${tool.reason ? ` — ${tool.reason}` : ""}`;
-}
 
 export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [tools, setTools] = useState<RuntimeToolDiagnostic[] | null>(null);
@@ -147,22 +100,25 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const diagnosticSummary = useMemo(
     () =>
       aboutInfo
-        ? buildDiagnosticSummary(aboutInfo, repoPath, startupWarnings, tools, toolError)
+        ? buildDiagnosticSummary(
+            aboutInfo,
+            repoPath,
+            startupWarnings,
+            tools,
+            toolError,
+            formatWorkspaceSelectionDiagnostics(aboutInfo.workspaceSelectionDiagnostics),
+          )
         : "",
     [aboutInfo, repoPath, startupWarnings, tools, toolError],
   );
 
   async function copyDiagnostics() {
-    if (!diagnosticSummary || !navigator.clipboard) {
-      setCopyStatus("failed");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(diagnosticSummary);
-      setCopyStatus("copied");
-    } catch {
-      setCopyStatus("failed");
-    }
+    setCopyStatus(
+      await copyDiagnosticText(
+        () => diagnosticSummary,
+        navigator.clipboard ? (value) => navigator.clipboard.writeText(value) : undefined,
+      ),
+    );
   }
 
   function currentLifecycleStats() {
@@ -179,16 +135,18 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   async function buildCurrentMemoryExport(generatedVia: "about-dialog" | "script") {
     if (!aboutInfo) throw new Error("About info is not loaded");
     const lifecycle = currentLifecycleStats();
-    const memory = await getMemorySnapshot();
-    return buildMemoryDiagnosticExport({
-      about: aboutInfo,
-      memory,
-      dom: getMemoryDiagnosticDomStats(lifecycle),
-      profiler: getUiResponsivenessProfilerSummary(15),
-      webview: getWebviewOriginIdentity(window.location),
-      generatedVia,
-      profilerLimit: 15,
-    });
+    return collectMemoryDiagnostic(
+      { generatedVia, profilerLimit: 15 },
+      {
+        load: async () => ({ about: aboutInfo, memory: await getMemorySnapshot() }),
+        sample: () => ({
+          dom: getMemoryDiagnosticDomStats(lifecycle),
+          profiler: getUiResponsivenessProfilerSummary(15),
+          webview: getWebviewOriginIdentity(window.location),
+        }),
+        timestamp: () => new Date().toISOString(),
+      },
+    );
   }
 
   async function copyMemoryDiagnostics() {
@@ -196,13 +154,12 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
       setMemoryCopyStatus("failed");
       return;
     }
-    try {
-      const report = await buildCurrentMemoryExport("about-dialog");
-      await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
-      setMemoryCopyStatus("copied");
-    } catch {
-      setMemoryCopyStatus("failed");
-    }
+    setMemoryCopyStatus(
+      await copyDiagnosticText(
+        async () => JSON.stringify(await buildCurrentMemoryExport("about-dialog"), null, 2),
+        (value) => navigator.clipboard.writeText(value),
+      ),
+    );
   }
 
   function closeDialog() {

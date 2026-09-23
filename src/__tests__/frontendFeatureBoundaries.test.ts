@@ -15,6 +15,43 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 
 describe("real-config resolved feature boundaries", () => {
   it.each(["domain", "application"])(
+    "enforces preferences %s effects and capability direction",
+    async (layer) => {
+      const file = `src/features/preferences/${layer}/probe.ts`;
+      for (const code of [
+        "export type { MemorySnapshot } from '../../../services/workspace';",
+        "export * from '../../../lib/memoryDiagnosticExport';",
+        "export * from '../../../lib/uiResponsivenessProfiler';",
+        "export * from '../hooks/useWebContentMemoryReclaim';",
+        "import type { RootState } from '../../../store/store';",
+      ])
+        expect(await messages(code, file)).toHaveLength(1);
+      expect(await messages("export * from '../../../shared/diagnostics';", file)).toEqual([]);
+      expect(await messages("export * from '../domain/memoryDisplay';", file)).toEqual([]);
+      expect(
+        await messages("const storage = localStorage;", file, "no-restricted-globals"),
+      ).toHaveLength(1);
+    },
+  );
+  it("keeps preferences workflows private and UI native transport guarded", async () => {
+    expect(
+      await messages(
+        "export * from './features/preferences/application/memoryReclaim';",
+        "src/App.tsx",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages("export * from './features/preferences/ui/AboutDialog';", "src/App.tsx"),
+    ).toEqual([]);
+    expect(
+      await messages(
+        "import { invoke } from '@tauri-apps/api/core'; invoke('cmd');",
+        "src/features/preferences/ui/AboutDialog.tsx",
+        "no-raw-tauri-invoke/no-raw-tauri-invoke",
+      ),
+    ).toHaveLength(1);
+  });
+  it.each(["domain", "application"])(
     "enforces monitoring %s capability direction",
     async (layer) => {
       const file = `src/features/monitoring/${layer}/probe.ts`;

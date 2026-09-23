@@ -5,7 +5,7 @@ import {
   formatMemoryKb,
   recordMemoryObservation,
   type MemoryTrendState,
-} from "../lib/memoryTrend";
+} from "../features/preferences/domain/memoryTrend";
 
 function footprintSeries(valuesMb: number[], intervalMs = 30_000): MemoryTrendState {
   return valuesMb.reduce(

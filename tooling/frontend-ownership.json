@@ -346,28 +346,33 @@
       "task": "T1002",
       "responsibility": "Preferences, About and diagnostics",
       "files": [
-        "src/components/AboutDialog.tsx",
-        "src/components/AppSettingsModal.tsx",
-        "src/components/HarnessDivergenceIndicator.tsx",
-        "src/components/MemoryIndicator.tsx",
+        "src/features/preferences/ui/AboutDialog.tsx",
+        "src/features/preferences/ui/AppSettingsModal.tsx",
+        "src/features/preferences/ui/HarnessDivergenceIndicator.tsx",
+        "src/features/preferences/ui/MemoryIndicator.tsx",
         "src/hooks/useDevBridge.ts",
-        "src/hooks/useWebContentMemoryReclaim.ts",
-        "src/lib/actionLogPayload.ts",
+        "src/features/preferences/hooks/useWebContentMemoryReclaim.ts",
+        "src/features/preferences/domain/actionLogPayload.ts",
         "src/lib/captureColor.ts",
         "src/lib/captureSelfScreenshot.ts",
         "src/lib/memoryDiagnosticExport.ts",
-        "src/lib/memoryDisplay.ts",
-        "src/lib/memorySparkline.ts",
-        "src/lib/memoryTrend.ts",
+        "src/features/preferences/domain/memoryDisplay.ts",
+        "src/features/preferences/domain/memorySparkline.ts",
+        "src/features/preferences/domain/memoryTrend.ts",
         "src/lib/performanceTrace.ts",
         "src/lib/uiResponsivenessProfiler.ts",
-        "src/lib/webContentMemoryPressure.ts",
+        "src/features/preferences/domain/webContentMemoryPressure.ts",
         "src/services/about.ts",
         "src/services/devBridgeEvents.ts",
         "src/store/middleware/actionLog.ts",
         "src/store/middleware/uiProfiler.ts",
         "src/store/selectors/uiPrefsSelectors.ts",
-        "src/store/slices/uiPrefsSlice.ts"
+        "src/store/slices/uiPrefsSlice.ts",
+        "src/features/preferences/application/memoryReclaim.ts",
+        "src/features/preferences/application/diagnosticExport.ts",
+        "src/features/preferences/domain/memoryDiagnosticExport.ts",
+        "src/features/preferences/domain/preferenceCodec.ts",
+        "src/features/preferences/domain/aboutSummary.ts"
       ]
     },
     "app": {
@@ -488,7 +493,8 @@
         "src/types/piRpc.ts",
         "src/types/piRpcDiff.ts",
         "src/types/workspaceSelectionDiagnostics.ts",
-        "src/utils.ts"
+        "src/utils.ts",
+        "src/shared/diagnostics.ts"
       ]
     }
   },
@@ -629,6 +635,19 @@
       "src/features/monitoring/ui/NetworkAvailabilityIndicator.tsx",
       "src/features/monitoring/ui/RemoteCiIndicator.tsx",
       "src/features/monitoring/ui/WorkspaceCiIndicator.tsx"
+    ],
+    "preferences": [
+      "src/features/preferences/ui/AboutDialog.tsx",
+      "src/features/preferences/ui/AppSettingsModal.tsx",
+      "src/features/preferences/ui/HarnessDivergenceIndicator.tsx",
+      "src/features/preferences/ui/MemoryIndicator.tsx",
+      "src/features/preferences/domain/actionLogPayload.ts",
+      "src/features/preferences/domain/memoryDisplay.ts",
+      "src/features/preferences/domain/memorySparkline.ts",
+      "src/features/preferences/domain/memoryTrend.ts",
+      "src/features/preferences/domain/webContentMemoryPressure.ts",
+      "src/features/preferences/domain/memoryDiagnosticExport.ts",
+      "src/features/preferences/domain/preferenceCodec.ts"
     ]
   },
   "publicDependencies": {
@@ -685,7 +704,8 @@
     "src/types/gitPreview.ts",
     "src/shared/onboarding.ts",
     "src/types/workspaceSelectionDiagnostics.ts",
-    "src/shared/monitoring.ts"
+    "src/shared/monitoring.ts",
+    "src/shared/diagnostics.ts"
   ],
   "legacyEdges": {
     "src/features/kanban/adapters/runCodecs.ts": {
@@ -1367,73 +1387,65 @@
       "removeBy": "T1003",
       "targets": ["src/services/git.ts", "src/store/store.ts"]
     },
-    "src/components/AboutDialog.tsx": {
-      "removeBy": "T1002",
+    "src/features/preferences/ui/AboutDialog.tsx": {
+      "removeBy": "T1003",
       "targets": [
-        "src/features/onboarding/diagnostics.ts",
-        "src/features/onboarding/domain/startupReadiness.ts",
-        "src/features/onboarding/domain/workspaceSelectionDiagnostics.ts",
+        "src/hooks/useModalEscapeClose.ts",
+        "src/lib/memoryDiagnosticExport.ts",
+        "src/lib/uiResponsivenessProfiler.ts",
         "src/lib/webviewOrigin.ts",
+        "src/services/about.ts",
         "src/services/workspace.ts",
         "src/store/hooks.ts"
       ]
     },
-    "src/components/AppSettingsModal.tsx": {
-      "removeBy": "T1002",
+    "src/features/preferences/ui/AppSettingsModal.tsx": {
+      "removeBy": "T1003",
       "targets": [
-        "src/lib/piThinkingCapabilities.ts",
+        "src/hooks/useModalEscapeClose.ts",
         "src/services/piRpc.ts",
         "src/services/workspace.ts",
         "src/store/hooks.ts",
-        "src/store/thunks/toolBoundaryGuardThunks.ts"
+        "src/store/selectors/uiPrefsSelectors.ts",
+        "src/store/slices/uiPrefsSlice.ts",
+        "src/store/thunks/toolBoundaryGuardThunks.ts",
+        "src/types.ts"
       ]
     },
-    "src/components/HarnessDivergenceIndicator.tsx": {
-      "removeBy": "T1002",
-      "targets": ["src/store/hooks.ts"]
+    "src/features/preferences/ui/HarnessDivergenceIndicator.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/components/CopyableStatusTooltip.tsx", "src/store/hooks.ts"]
     },
-    "src/components/MemoryIndicator.tsx": {
-      "removeBy": "T1002",
-      "targets": ["src/services/workspace.ts"]
+    "src/features/preferences/ui/MemoryIndicator.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/components/CopyableStatusTooltip.tsx", "src/services/workspace.ts"]
     },
     "src/hooks/useDevBridge.ts": {
-      "removeBy": "T1002",
+      "removeBy": "T1003",
       "targets": ["src/lib/webviewOrigin.ts", "src/services/workspace.ts", "src/store/hooks.ts"]
     },
-    "src/hooks/useWebContentMemoryReclaim.ts": {
-      "removeBy": "T1002",
+    "src/features/preferences/hooks/useWebContentMemoryReclaim.ts": {
+      "removeBy": "T1003",
       "targets": ["src/services/workspace.ts", "src/store/store.ts"]
     },
     "src/lib/memoryDiagnosticExport.ts": {
-      "removeBy": "T1002",
+      "removeBy": "T1003",
       "targets": ["src/lib/webviewOrigin.ts", "src/services/workspace.ts"]
     },
-    "src/lib/memoryDisplay.ts": {
-      "removeBy": "T1002",
-      "targets": ["src/services/workspace.ts"]
-    },
     "src/lib/performanceTrace.ts": {
-      "removeBy": "T1002",
+      "removeBy": "T1003",
       "targets": ["src/services/stateLog.ts"]
     },
-    "src/lib/webContentMemoryPressure.ts": {
-      "removeBy": "T1002",
-      "targets": ["src/services/workspace.ts"]
-    },
-    "src/services/about.ts": {
-      "removeBy": "T1002",
-      "targets": ["src/types/workspaceSelectionDiagnostics.ts"]
-    },
     "src/store/middleware/actionLog.ts": {
-      "removeBy": "T1002",
+      "removeBy": "T1003",
       "targets": ["src/services/stateLog.ts", "src/store/store.ts"]
     },
     "src/store/middleware/uiProfiler.ts": {
-      "removeBy": "T1002",
+      "removeBy": "T1003",
       "targets": ["src/store/store.ts"]
     },
     "src/store/selectors/uiPrefsSelectors.ts": {
-      "removeBy": "T1002",
+      "removeBy": "T1003",
       "targets": ["src/store/store.ts"]
     },
     "src/store/staleDevProcessCleanupScheduler.ts": {

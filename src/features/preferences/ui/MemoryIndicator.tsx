@@ -3,11 +3,11 @@ import {
   acceptMemoryAttempt,
   emptyMemoryDisplayState,
   formatMeasurementAge,
-} from "../lib/memoryDisplay";
-import { memorySparklinePoints } from "../lib/memorySparkline";
-import { MEMORY_TREND_CONSTANTS, formatMemoryKb } from "../lib/memoryTrend";
-import { getMemorySnapshot } from "../services/workspace";
-import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
+} from "../domain/memoryDisplay";
+import { memorySparklinePoints } from "../domain/memorySparkline";
+import { MEMORY_TREND_CONSTANTS, formatMemoryKb } from "../domain/memoryTrend";
+import { getMemorySnapshot } from "../../../services/workspace";
+import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 
 export function MemoryIndicator() {
   const [memory, setMemory] = useState(emptyMemoryDisplayState);

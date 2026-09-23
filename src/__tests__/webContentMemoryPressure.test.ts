@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyWebContentMemoryPressure } from "../lib/webContentMemoryPressure";
+import { classifyWebContentMemoryPressure } from "../features/preferences/domain/webContentMemoryPressure";
 import type { ProjectFileTab } from "../shared/editorTabs";
 import { memorySnapshot } from "./factories/memorySnapshot";
 
