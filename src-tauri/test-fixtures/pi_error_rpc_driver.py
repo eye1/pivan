@@ -9,6 +9,7 @@ and tool facts; hold waits for abort. Active prompts are rejected with correlati
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import threading
@@ -33,7 +34,15 @@ def prepare(root):
     state_dir.mkdir(parents=True)
     (state_dir / "workspace.json").write_text(json.dumps({"workspaceRoot": str(workspace)}))
     subprocess.run(["git", "init", "-b", "main", str(workspace)], check=True, capture_output=True)
-    (root / "bin/pi").symlink_to(Path(__file__).resolve())
+    # Native Pi children intentionally receive an app-managed python3 PATH shim.
+    # This external Pi substitute must use the interpreter that prepared it,
+    # even on source/CI hosts without an installed Pivan Python runtime.
+    launcher = root / "bin/pi"
+    launcher.write_text(
+        f"#!/bin/sh\nexec {shlex.quote(sys.executable)} "
+        f"{shlex.quote(str(Path(__file__).resolve()))} \"$@\"\n"
+    )
+    launcher.chmod(0o700)
     print(workspace)
 
 
