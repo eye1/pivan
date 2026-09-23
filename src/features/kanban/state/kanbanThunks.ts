@@ -1,4 +1,5 @@
 import { kanbanRunCodecs } from "../adapters/runCodecs";
+import { kanbanSessionOperations } from "../adapters/sessionOperations";
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { kanbanStartClaim, taskReadyOperation } from "../../../services/taskReady";
 import { taskSuccessorOperation } from "../../../services/taskSuccessor";
@@ -27,8 +28,6 @@ import {
   piRpcLoadSessionActivity,
   piRpcResolveSessionPath,
   piRpcSendInput,
-  piRpcSendRawAndWaitForResponse,
-  piRpcSendRawAndWaitForResponsePayload,
   piRpcStartSession,
 } from "../../../services/piRpc";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../../../store/slices/harnessSlice";
@@ -96,8 +95,7 @@ function createRunCapabilities(
       resolvePath: piRpcResolveSessionPath,
       loadActivity: piRpcLoadSessionActivity,
       input: piRpcSendInput,
-      request: piRpcSendRawAndWaitForResponse,
-      response: piRpcSendRawAndWaitForResponsePayload,
+      ...kanbanSessionOperations,
       start: piRpcStartSession,
     },
     preferences: {

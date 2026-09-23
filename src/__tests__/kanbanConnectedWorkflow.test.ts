@@ -14,7 +14,7 @@ import { kanbanStartClaim } from "../services/taskReady";
 import { piRpcSendInput, piRpcStartSession } from "../services/piRpc";
 import type { KanbanMetadata } from "../shared/kanban";
 
-// Real workflows, policy, serializers, preference collaborators, activation and reducers.
+// Real workflows, semantic session adapter, policy, codecs, preferences, activation and reducers.
 // Only native/RPC/filesystem/template transport is replaced. This is NOT disk evidence.
 const boundary = vi.hoisted(() => ({ files: new Map<string, string>(), order: [] as string[] }));
 const task = makeTaskSummary({
@@ -93,10 +93,13 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendRawAndWaitForResponse: vi.fn(async (_id: string, raw: string) => {
     boundary.order.push(JSON.parse(raw).type);
   }),
-  piRpcSendRawAndWaitForResponsePayload: vi.fn(async () => ({
-    command: "get_state",
-    data: { sessionName: "Fixture retained name", model: { provider: "fixture", id: "model" } },
-  })),
+  piRpcSendRawAndWaitForResponsePayload: vi.fn(async () => {
+    boundary.order.push("get_state");
+    return {
+      command: "get_state",
+      data: { sessionName: "Fixture retained name", model: { provider: "fixture", id: "model" } },
+    };
+  }),
   piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
   piRpcGetAvailableThinkingLevels: vi.fn(async () => ({ levels: [] })),
   piRpcGetSettingsSnapshot: vi.fn(async () => ({ settings: {} })),
@@ -164,6 +167,11 @@ describe("connected Kanban workflow baseline", () => {
     expect(boundary.order.lastIndexOf("input")).toBeGreaterThan(
       boundary.order.indexOf("resume_session"),
     );
+    expect(
+      boundary.order.filter((event) =>
+        ["set_session_name", "get_state", "resume_session", "input"].includes(event),
+      ),
+    ).toEqual(["set_session_name", "get_state", "input", "resume_session", "get_state", "input"]);
   });
   it.each(
     Array.from({ length: 8 }, (_, mask) => ({

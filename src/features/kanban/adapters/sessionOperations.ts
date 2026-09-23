@@ -1,0 +1,56 @@
+import type { KanbanSessionOperations } from "../application/runCapabilities";
+import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../../lib/piSessionName";
+import {
+  piRpcSendRawAndWaitForResponse,
+  piRpcSendRawAndWaitForResponsePayload,
+} from "../../../services/piRpc";
+
+/** Wire compatibility only: no workflow policy, state, retries or admission authority. */
+export const kanbanSessionOperations: KanbanSessionOperations = {
+  async readCurrentModel(sessionId) {
+    const response = await piRpcSendRawAndWaitForResponsePayload(
+      sessionId,
+      JSON.stringify({ type: "get_state" }),
+      ["get_state"],
+      3_000,
+    );
+    // The model query intentionally remains lenient, unlike Resume name confirmation.
+    const data = response.data as {
+      model?: { provider?: string; id?: string; modelId?: string } | null;
+    };
+    const model = data?.model;
+    if (!model?.provider) return null;
+    const id = model.id ?? model.modelId;
+    return id ? { provider: `${model.provider}`, id: `${id}` } : null;
+  },
+  setModel(sessionId, model) {
+    return piRpcSendRawAndWaitForResponse(
+      sessionId,
+      JSON.stringify({ type: "set_model", provider: model.provider, modelId: model.id }),
+      ["set_model"],
+    );
+  },
+  setSessionName(sessionId, name) {
+    return piRpcSendRawAndWaitForResponse(
+      sessionId,
+      JSON.stringify({ type: "set_session_name", name }),
+      ["set_session_name"],
+    );
+  },
+  resumeSession(sessionId, sessionPath) {
+    return piRpcSendRawAndWaitForResponse(
+      sessionId,
+      JSON.stringify({ type: "resume_session", sessionPath }),
+      ["resume_session", "switch_session"],
+    );
+  },
+  async readSessionName(sessionId) {
+    const response = await piRpcSendRawAndWaitForResponsePayload(
+      sessionId,
+      JSON.stringify({ type: "get_state" }),
+      ["get_state"],
+    );
+    assertSuccessfulPiNameResponse(response, "get_state");
+    return confirmedPiSessionName(response.data);
+  },
+};

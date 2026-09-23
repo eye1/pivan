@@ -112,16 +112,22 @@ function fixture(failure?: string) {
       input: async () => {
         step("input");
       },
-      request: async (_id, json) => {
-        step(JSON.parse(json).type);
+      setSessionName: async () => {
+        step("setName");
       },
-      response: async () => {
-        step("get_state");
-        return {
-          sessionId: "fixture",
-          command: "get_state",
-          data: { sessionName: "Retained name", model: { provider: "fixture", id: "model" } },
-        };
+      setModel: async () => {
+        step("setModel");
+      },
+      resumeSession: async () => {
+        step("resumeSession");
+      },
+      readCurrentModel: async () => {
+        step("readModel");
+        return { provider: "fixture", id: "model" };
+      },
+      readSessionName: async () => {
+        step("readName");
+        return "Retained name";
       },
       start: async () => {
         step("launch");
@@ -184,6 +190,78 @@ function fixture(failure?: string) {
   };
 }
 describe("Kanban Start/Resume application contracts", () => {
+  it.each([null, new Error("model unavailable")])(
+    "keeps model absence/failure fallback policy semantic: %s",
+    async (outcome) => {
+      const f = fixture();
+      f.ports.sessions.readCurrentModel = async () => {
+        if (outcome instanceof Error) throw outcome;
+        return outcome;
+      };
+      await f.workflow.start({ task: f.task });
+      expect(f.metadata().scheduler.executionModel).toContain(
+        "Pi default/configured model — unresolved",
+      );
+      expect(f.metadata().scheduler.executionModel).toContain(
+        outcome ? "model unavailable" : "get_state returned no model",
+      );
+      expect(f.events.filter((e) => e === "input")).toHaveLength(1);
+    },
+  );
+  it("falls back after a semantic model override failure before thinking and initial input", async () => {
+    const f = fixture("setModel:1");
+    f.ports.preferences.applyThinking = async ({ modelLabel }) => {
+      f.events.push("thinking");
+      expect(modelLabel).toBe("requested/model");
+      return { applied: true, warning: null };
+    };
+    await createKanbanRunWorkflows(f.ports).start({
+      task: f.task,
+      sessionOverrides: { model: { provider: "requested", id: "model" }, thinkingLevel: "high" },
+    });
+    expect(f.metadata().scheduler.executionModel).toBe("fixture/model (Pi current model)");
+    expect(f.metadata().scheduler.lastOutcome).toContain("Model override could not be applied");
+    expect(f.events.indexOf("readModel")).toBeGreaterThan(f.events.indexOf("setModel"));
+    expect(f.events.indexOf("thinking")).toBeGreaterThan(f.events.indexOf("readModel"));
+    expect(f.events.indexOf("input")).toBeGreaterThan(f.events.indexOf("thinking"));
+  });
+  it("names only an unnamed Resume and waits for confirmation before publishing or input", async () => {
+    const f = fixture();
+    await f.workflow.start({ task: f.task });
+    f.events.length = 0;
+    f.ports.sessions.readSessionName = async () => null;
+    let confirm!: () => void;
+    const naming = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          confirm = resolve;
+        }),
+    );
+    f.ports.sessions.setSessionName = naming;
+    const resumed = f.workflow.resume({ task: { ...f.task, kanban: f.metadata() } });
+    await vi.waitFor(() => expect(naming).toHaveBeenCalledWith(expect.any(String), "Pi 12"));
+    expect(f.events).not.toContain("registered");
+    expect(f.events).not.toContain("input");
+    confirm();
+    await resumed;
+    expect(f.metadata().scheduler.piSessionName).toBe("Pi 12");
+    expect(f.events.filter((e) => e === "input")).toHaveLength(1);
+  });
+  it("rejects failed Resume name confirmation without publishing, input or metadata overwrite", async () => {
+    const f = fixture();
+    await f.workflow.start({ task: f.task });
+    const before = f.files.get(`${f.task.path}/kanban.json`);
+    f.events.length = 0;
+    f.ports.sessions.readSessionName = async () => {
+      throw new Error("name not confirmed");
+    };
+    await expect(
+      f.workflow.resume({ task: { ...f.task, kanban: f.metadata() } }),
+    ).rejects.toContain("name not confirmed");
+    expect(f.events).not.toContain("registered");
+    expect(f.events).not.toContain("input");
+    expect(f.files.get(`${f.task.path}/kanban.json`)).toBe(before);
+  });
   it.each(["kanban-preflight-resume", "kanban-dispatcher", "kanban-running-resume"] as const)(
     "template transport failure %s preserves the launch boundary",
     async (id) => {
@@ -228,7 +306,7 @@ describe("Kanban Start/Resume application contracts", () => {
     "launch:1",
     "write:kanban.json:2",
     "refresh:2",
-    "set_session_name:1",
+    "setName:1",
     "activate:1",
     "input:1",
     "read:trace.md:2",
@@ -281,8 +359,8 @@ describe("Kanban Start/Resume application contracts", () => {
     "resolvePath:1",
     "launch:2",
     "history:1",
-    "resume_session:1",
-    "get_state:2",
+    "resumeSession:1",
+    "readName:1",
     "activate:2",
     "input:2",
   ])("Resume failure %s has no retry or fabricated saved completion", async (failure) => {
