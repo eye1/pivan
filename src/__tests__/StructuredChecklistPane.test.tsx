@@ -4,7 +4,7 @@ import {
   ChecklistStructuredPane,
   TaskStatusCockpitMeta,
 } from "../shared/ui/StructuredChecklistPane";
-import type { ParsedChecklistDocument, ParsedChecklistItem } from "../types";
+import type { ParsedChecklistDocument, ParsedChecklistItem } from "../shared/taskArtifacts";
 import { makeTaskArtifactTab, makeTaskSummary } from "./factories/index";
 
 // ---------------------------------------------------------------------------

@@ -2,7 +2,9 @@ import { useCallback, useState } from "react";
 import type { NewPiSessionModeDialogStart } from "../ui/NewPiSessionModeDialog";
 import type { PiSessionShellContextValue } from "./usePiSessionShell";
 import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
-import type { MultiRepoGitStatus, TaskSummary, WorkspaceCiMonitorRecord } from "../../../types";
+import type { MultiRepoGitStatus } from "../../../shared/git";
+import type { TaskSummary } from "../../../types";
+import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import {
   buildEpicAssistantPiSessionLabel,
@@ -22,7 +24,7 @@ import {
   sidebarViewChanged,
   userCockpitShown,
 } from "../../../store/slices/uiPrefsSlice";
-import { LIVE_COCKPIT_TAB_ID } from "../../../types";
+import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
 
 type OpenPiSession = PiSessionShellContextValue["openPiSession"];
 type OrdinaryPiSessionOptions = NonNullable<Parameters<OpenPiSession>[0]>;

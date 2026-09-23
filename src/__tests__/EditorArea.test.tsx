@@ -6,8 +6,9 @@ import React from "react";
 import { renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
-import type { GitRepoStatus, OpenTab, MarkdownMode } from "../types";
-import { LIVE_COCKPIT_TAB_ID } from "../types";
+import type { GitRepoStatus } from "../shared/git";
+import type { OpenTab, MarkdownMode } from "../shared/editorTabs";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import { tabsSlice, userTabActivated } from "../features/editor/state/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import {
@@ -26,7 +27,7 @@ import { remoteCiMonitorSlice } from "../features/monitoring/state/remoteCiMonit
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice } from "../store/slices/diffRecordsSlice";
 import { makeProjectFileTab } from "./factories/index";
-import { findTaskForPath } from "../parsers/index";
+import { findTaskForPath } from "../features/workspace/model/project-tree";
 
 const shell = await vi.hoisted(async () => {
   const { createPiSessionShellMock } = await import("./factories/piSessionShellMocks");
@@ -301,8 +302,12 @@ vi.mock("../features/editor/domain/tabView", () => ({
   shouldRenderMarkdownPreviewPane: vi.fn(() => false),
 }));
 
-vi.mock("../parsers/index", () => ({
+vi.mock("../features/workspace/model/project-tree", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/workspace/model/project-tree")>()),
   findTaskForPath: vi.fn(() => null),
+}));
+vi.mock("../parsers/path-helpers", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../parsers/path-helpers")>()),
   inferLanguage: vi.fn(() => "typescript"),
   isExternalUrl: vi.fn(() => false),
   resolveMarkdownPath: vi.fn(() => null),

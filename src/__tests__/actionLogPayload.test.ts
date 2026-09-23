@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { serializeActionLogPayload as serialize } from "../features/preferences/domain/actionLogPayload";
+import { serializeActionLogPayload as serialize } from "../shared/diagnostics/actionLogPayload";
 
 const secret = "T0913_SENTINEL";
 const workspacePrefixes = [

@@ -3,7 +3,7 @@ import { HarnessDivergenceIndicator } from "../features/preferences/ui/HarnessDi
 import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
 import { gitSlice } from "../features/git/state/gitSlice";
 import { networkUnavailableDetected } from "../features/monitoring/state/networkAvailabilitySlice";
-import type { GitRepoStatus } from "../types";
+import type { GitRepoStatus } from "../shared/git";
 import { renderWithProviders } from "./test-utils";
 import { describe, expect, it, vi } from "vitest";
 

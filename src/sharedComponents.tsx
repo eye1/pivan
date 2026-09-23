@@ -3,13 +3,10 @@ import type { Components } from "react-markdown";
 import { MermaidPreview } from "./shared/ui/MermaidPreview";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { OpenTab, TaskSummary } from "./types";
-import {
-  compactStatus,
-  isExternalUrl,
-  resolveMarkdownPath,
-  statusToneClass,
-} from "./parsers/index";
+import type { OpenTab } from "./shared/editorTabs";
+import type { TaskSummary } from "./types";
+import { compactStatus, statusToneClass } from "./parsers/status-helpers";
+import { isExternalUrl, resolveMarkdownPath } from "./parsers/path-helpers";
 import { readWorkspaceAssetDataUrl } from "./services/workspace";
 
 // EmptyState

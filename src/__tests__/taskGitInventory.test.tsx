@@ -10,7 +10,7 @@ import {
 import { gitSlice } from "../features/git/state/gitSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { loadAllGitStatus } from "../features/git/commands";
-import type { GitRepoStatus } from "../types";
+import type { GitRepoStatus } from "../shared/git";
 import {
   createTestStore,
   makeKanbanMetadata,

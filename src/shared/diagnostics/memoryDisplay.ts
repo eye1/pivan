@@ -1,4 +1,4 @@
-import type { MemorySnapshot } from "../../../shared/diagnostics";
+import type { MemorySnapshot } from "../diagnostics";
 import {
   emptyMemoryTrendState,
   recordMemoryObservation,

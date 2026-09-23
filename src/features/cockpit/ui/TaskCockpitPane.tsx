@@ -36,7 +36,7 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import { agentDiffTabOpened } from "../../editor/state/tabsSlice";
 import type { TaskSummary } from "../../../types";
-import { findTaskForPath } from "../../../parsers/index";
+import { findTaskForPath } from "../../workspace/model/project-tree";
 import { countSessionFileEdits } from "../domain/cockpit";
 import { deriveKanbanCards } from "../../kanban/model/kanbanBoard";
 import { EmptyState } from "../../../sharedComponents";

@@ -9,10 +9,7 @@ import {
   applyPiThinkingLevelForActiveModel as applyThinking,
   type DefaultPiThinkingLevel,
 } from "../application/thinkingPreference";
-export {
-  formatPiThinkingLevelLabel,
-  type DefaultPiThinkingLevel,
-} from "../application/thinkingPreference";
+export type { DefaultPiThinkingLevel } from "../application/thinkingPreference";
 
 /**
  * Normalize a Pi-provided thinking-level list into an ordered, deduplicated list.

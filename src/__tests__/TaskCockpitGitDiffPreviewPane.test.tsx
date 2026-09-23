@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { TaskCockpitGitDiffPreviewPane } from "../features/cockpit/ui/TaskCockpitGitDiffPreviewPane";
-import type { GitChangedFile } from "../types";
+import type { GitChangedFile } from "../shared/git";
 
 const selectedFile: GitChangedFile = {
   path: "/worktrees/pivan/e0005/src/App.tsx",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { localHarnessCheckSummary } from "../features/monitoring/domain/localHarnessCheckSummary";
 import { describeWorkspaceCiIndicator } from "../features/monitoring/domain/workspaceCiIndicator";
-import type { WorkspaceCiMonitorRecord } from "../types";
+import type { WorkspaceCiMonitorRecord } from "../shared/monitoring";
 
 const path =
   "/Users/eye1/work/pivan-workspace/epics/E0007-ai-garmin-connect-trainer/T0186-separate-dashboard-features-document-boundaries";

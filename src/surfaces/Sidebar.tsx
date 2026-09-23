@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type TreeApi } from "react-arborist";
-import { type FileSearchResult, type GitChangedFile, type ProjectTreeNode } from "../types";
+import { type FileSearchResult, type ProjectTreeNode } from "../types";
+import { type GitChangedFile } from "../shared/git";
 import { shallowEqual } from "react-redux";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
@@ -19,7 +20,7 @@ import { openFile, openFileWithSystemApp } from "../features/editor/commands";
 import { revealFileInProjectBrowser, syncDirectoryOpenState } from "../features/workspace";
 import { commitAndPushRepo, commitAndPushSelectedRepo } from "../features/git/commands";
 import { requestHarnessGitCleanup } from "../features/git/state/harnessGitCleanupScheduler";
-import { buildProjectTree } from "../parsers/index";
+import { buildProjectTree } from "../features/workspace/model/project-tree";
 import { groupSidebarEpics } from "../features/workspace/model/sidebarTaskGroups";
 import { EmptyState } from "../sharedComponents";
 import { FileSearchResults } from "../features/workspace/ui/FileSearchResults";

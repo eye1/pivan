@@ -3,7 +3,7 @@ import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { deriveDesiredCockpitDiff } from "../domain/diffSelection";
 import { selectCockpitDiffSelection, selectCockpitFollowLatest } from "../state/sessionsSelectors";
 import { cockpitDiffSelected } from "../../../store/slices/sessionsSlice";
-import type { CockpitDiffSelection, CockpitSessionFile } from "../../../types";
+import type { CockpitDiffSelection, CockpitSessionFile } from "../../../shared/cockpitFacts";
 
 function sameSelection(a: CockpitDiffSelection | null, b: CockpitDiffSelection | null): boolean {
   if (a === null && b === null) return true;

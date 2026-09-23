@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { computeEditWindow, DIFF_EDIT_WINDOW_SIZE } from "../editWindow";
-import type { EditRecord } from "../../types";
+import type { EditRecord } from "../cockpitFacts";
 
 /**
  * Shared edit-window hook for both CockpitDiffPane (internal state) and

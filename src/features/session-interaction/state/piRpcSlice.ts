@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { PiRpcDiffPayload } from "../../../types";
+import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type { PiSessionStatusSnapshot } from "../../../shared/piSessionStatus";
 import { finalizeAssistantMessage } from "../../../lib/piRpcAssistantMessage";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";

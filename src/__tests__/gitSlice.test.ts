@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { gitSlice } from "../features/git/state/gitSlice";
 import type { GitState } from "../features/git/state/gitSlice";
-import type { GitRepoStatus } from "../types";
+import type { GitRepoStatus } from "../shared/git";
 
 const { reducer, actions } = gitSlice;
 

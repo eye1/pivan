@@ -1,5 +1,5 @@
 import type { AboutInfo, MemorySnapshot } from "../../../shared/diagnostics";
-import { projectMemoryDiagnosticExport } from "../domain/memoryDiagnosticExport";
+import { projectMemoryDiagnosticExport } from "../../../shared/diagnostics/memoryDiagnosticExport";
 
 export async function collectMemoryDiagnostic<Dom, Profiler, Webview>(
   source: { generatedVia: "about-dialog" | "dev-bridge" | "script"; profilerLimit: number },

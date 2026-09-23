@@ -1,4 +1,4 @@
-import type { GitRepoStatus, MultiRepoGitStatus } from "../../../types";
+import type { GitRepoStatus, MultiRepoGitStatus } from "../../../shared/git";
 import type { KanbanMetadata, KanbanPullRequest, KanbanRepository } from "../../../shared/kanban";
 
 import type { GitStatusInventory } from "../../git/domain/gitInventory";

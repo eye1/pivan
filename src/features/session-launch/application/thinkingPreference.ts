@@ -1,11 +1,6 @@
 import { thinkingLevelListIncludes } from "../../../lib/piThinkingCapabilities";
 
-/** A saved default thinking level is a plain string; `null` means use Pi default. */
-export type DefaultPiThinkingLevel = string | null;
-
-export function formatPiThinkingLevelLabel(level: DefaultPiThinkingLevel): string {
-  return level ?? "Use Pi default";
-}
+export type { DefaultPiThinkingLevel } from "../../../shared/piThinkingLevel";
 
 function formatErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);

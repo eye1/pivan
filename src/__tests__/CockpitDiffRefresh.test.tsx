@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { CockpitDiffPane } from "../features/cockpit/ui/CockpitDiffPane";
-import type { CockpitSessionFile } from "../types";
+import type { CockpitSessionFile } from "../shared/cockpitFacts";
 import { makeEditRecord } from "./factories/index";
 
 function file(path = "/ws/a.ts", count = 8): CockpitSessionFile {

@@ -1,7 +1,8 @@
 import { parseChecklistDocument } from "../../../shared/documents/checklist-parser";
 import { parseTraceDocument } from "../../../shared/documents/trace-parser";
 import { EmptyState, MarkdownContent } from "../../../sharedComponents";
-import type { OpenTab, TaskSummary } from "../../../types";
+import type { OpenTab } from "../../../shared/editorTabs";
+import type { TaskSummary } from "../../../types";
 import { ChecklistStructuredPane } from "../../../shared/ui/StructuredChecklistPane";
 import { TracePreviewPane } from "../../../shared/ui/StructuredTracePane";
 

@@ -1,4 +1,8 @@
-import type { CockpitDiffSelection, CockpitSessionFile, EditRecord } from "../../../types";
+import type {
+  CockpitDiffSelection,
+  CockpitSessionFile,
+  EditRecord,
+} from "../../../shared/cockpitFacts";
 import { relativeTime, workspaceRelativePath } from "../../../utils";
 import { EmptyState } from "../../../sharedComponents";
 

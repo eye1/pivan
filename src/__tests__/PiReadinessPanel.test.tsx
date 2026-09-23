@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PiReadinessPanel } from "../features/onboarding/ui/PiReadinessPanel";
-import type { PiReadinessReport, PrerequisiteCheckResult } from "../types";
+import type { PiReadinessReport, PrerequisiteCheckResult } from "../shared/onboarding";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 

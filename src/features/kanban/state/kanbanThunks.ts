@@ -3,7 +3,8 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import { kanbanStartClaim, taskReadyOperation } from "../../../services/taskReady";
 import { taskSuccessorOperation } from "../../../services/taskSuccessor";
 import { taskStartOperation } from "../../../services/taskStart";
-import { LIVE_COCKPIT_TAB_ID, type TaskSummary } from "../../../types";
+import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
+import { type TaskSummary } from "../../../types";
 import {
   createWorkspaceFile,
   scanCurrentWorkspace,

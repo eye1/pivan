@@ -17,7 +17,7 @@ import {
   piRpcStartSession,
 } from "../../services/piRpc";
 import type { PiSessionOverrides } from "../../lib/piSessionOverrides";
-import { LIVE_COCKPIT_TAB_ID } from "../../types";
+import { LIVE_COCKPIT_TAB_ID } from "../../shared/editorTabs";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
 import {
   initialPromptSent,

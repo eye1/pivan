@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyLocalHarnessCheck } from "../features/monitoring/domain/localCiHistoryPolicy";
-import type { WorkspaceCiMonitorRecord } from "../types";
+import type { WorkspaceCiMonitorRecord } from "../shared/monitoring";
 
 function localHarnessRecord(error: string): WorkspaceCiMonitorRecord {
   return {

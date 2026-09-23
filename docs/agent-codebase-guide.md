@@ -46,11 +46,15 @@ src-tauri/src/
 
 If this map seems stale, trust the live source tree and update this guide only when a durable category or boundary changes.
 
-## Feature ownership pilot
+## Frontend feature ownership
 
-[`frontend-feature-boundaries.md`](frontend-feature-boundaries.md) owns the feature graph,
-public APIs, behavioral evidence and successor migration contract. The exact checked
-browser-source inventory and temporary edges are in `tooling/frontend-ownership.json`.
+[`frontend-feature-boundaries.md`](frontend-feature-boundaries.md) owns the delivered
+feature graph, public APIs and behavioral evidence. The exact checked browser-source
+inventory is `tooling/frontend-ownership.json`; no temporary edges remain.
+[App composition](frontend-app-composition.md) owns app/store/provider lifetimes,
+shared/platform contracts and cycle/import enforcement for retained source paths.
+Prefer the owning feature's domain/application/UI/state modules for new feature work,
+not the older horizontal directory layout shown above.
 Kanban eligibility now lives in `src/features/kanban/domain/`, consumed through the
 outer `src/features/kanban/index.ts` TaskSummary adapter. Pure creation-state policy
 is shared in `src/shared/taskCreation.ts`. [Kanban workflows](kanban-workflows.md)
@@ -164,7 +168,7 @@ Epic assistants read notes only when relevant or requested and tolerate missing/
 - **Pi session shell:** Sidebar AI Sessions lists live sessions; Cockpit Session hosts the full Pi Harness UI.
 - **Task Cockpit:** read-only task/activity tabs derived from the live Pi RPC session and task artifacts.
 
-`OpenTab` is a discriminated union in `shared/editorTabs.ts` (re-exported by `types.ts`); render by `kind`, not by string-matching IDs. Diff surfaces use static React tables and fail closed to metadata for large payloads rather than building huge Monaco render trees.
+`OpenTab` is a discriminated union in `shared/editorTabs.ts`; render by `kind`, not by string-matching IDs. Diff surfaces use static React tables and fail closed to metadata for large payloads rather than building huge Monaco render trees.
 
 ## Live cockpit and Pi RPC
 

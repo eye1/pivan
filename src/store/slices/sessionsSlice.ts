@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { CockpitDiffSelection } from "../../types";
+import type { CockpitDiffSelection } from "../../shared/cockpitFacts";
 
 export interface SessionState {
   taskPath: string | null;

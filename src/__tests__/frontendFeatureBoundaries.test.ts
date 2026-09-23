@@ -14,6 +14,35 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 }
 
 describe("real-config resolved feature boundaries", () => {
+  it("enforces retained app/platform/shared ownership without migration exemptions", async () => {
+    for (const file of ["src/services/workspace.ts", "src/sharedComponents.tsx"]) {
+      const prefix = file.includes("services/") ? "../" : "./";
+      expect(await messages(`export * from '${prefix}features/kanban';`, file)).toHaveLength(1);
+    }
+    const adapter = "src/features/workspace/ui/CreateEntryModal.tsx";
+    expect(await messages("import { store } from '../../../store/store';", adapter)).toHaveLength(
+      1,
+    );
+    expect(await messages("export { store } from '../../../store/store';", adapter)).toHaveLength(
+      1,
+    );
+    expect(
+      await messages("import type { RootState } from '../../../store/store';", adapter),
+    ).toEqual([]);
+    expect(await messages("export * from '../../../hooks/useAppLifecycle';", adapter)).toHaveLength(
+      1,
+    );
+    expect(
+      await messages("export * from '../../../app/commands/fileEntryThunks';", adapter),
+    ).toEqual([]);
+    expect(await messages("export * from './services/window';", "src/App.tsx")).toEqual([]);
+    expect(await messages("import './unclassified';", "src/App.tsx")).toHaveLength(1);
+    expect(await messages("import './parsers/index';", "src/App.tsx")).toHaveLength(1);
+    expect(await messages("const module = import(path);", "src/App.tsx")).toHaveLength(1);
+    expect(
+      await messages("export * from '../../../shared/diagnostics/preferenceCodec';", domain),
+    ).toEqual([]);
+  });
   it.each(["domain", "application"])(
     "enforces preferences %s effects and capability direction",
     async (layer) => {
@@ -27,7 +56,9 @@ describe("real-config resolved feature boundaries", () => {
       ])
         expect(await messages(code, file)).toHaveLength(1);
       expect(await messages("export * from '../../../shared/diagnostics';", file)).toEqual([]);
-      expect(await messages("export * from '../domain/memoryDisplay';", file)).toEqual([]);
+      expect(
+        await messages("export * from '../../../shared/diagnostics/memoryDisplay';", file),
+      ).toEqual([]);
       expect(
         await messages("const storage = localStorage;", file, "no-restricted-globals"),
       ).toHaveLength(1);
@@ -641,9 +672,9 @@ describe("real-config resolved feature boundaries", () => {
         "import { formatError } from '../../../lib/format';",
         "src/features/kanban/ui/probe.ts",
       ),
-    ).toHaveLength(1);
+    ).toEqual([]);
   });
-  it("retains exact legacy allowances without letting new cross-owner edges in", async () => {
+  it("uses permanent public and shared APIs without private cross-owner shortcuts", async () => {
     expect(
       await messages(
         "import { piSessionStatusClass } from '../../session-launch/domain/shellModel';",
@@ -722,7 +753,8 @@ type Inventory = {
   publicEntrypoints: Record<string, string[]>;
   publicDependencies: Record<string, string[]>;
   pureShared: string[];
-  legacyEdges: Record<string, { removeBy: string; targets: string[] }>;
+  appEntrypoints: string[];
+  stateTypeEntrypoints: string[];
 };
 const inventory: Inventory = JSON.parse(readFileSync("tooling/frontend-ownership.json", "utf8"));
 const files = Object.values(inventory.owners).flatMap((owner) => owner.files);
@@ -738,7 +770,8 @@ function productionFiles(directory: string): string[] {
     return entry.isDirectory() ? productionFiles(file) : [file];
   });
 }
-const config = ts.readConfigFile("tsconfig.app.json", ts.sys.readFile);
+const config = ts.readConfigFile("tsconfig.json", ts.sys.readFile);
+if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
 const options = ts.parseJsonConfigFileContent(config.config, ts.sys, process.cwd()).options;
 function resolvedImports(file: string) {
   const text = readFileSync(file, "utf8");
@@ -763,17 +796,13 @@ it("owns every browser production module, style, asset and ambient type exactly 
     expect(owner.responsibility.length).toBeGreaterThan(0);
   }
 });
-it("requires exact live compatibility edges and named removal owners", () => {
-  for (const [from, edge] of Object.entries(inventory.legacyEdges)) {
-    expect(files, from).toContain(from);
-    expect(edge.removeBy).toMatch(/^T\d{4}$/);
-    const actual = resolvedImports(from);
-    for (const target of edge.targets) {
-      expect(files, from).toContain(target);
-      expect(actual, `${from} -> ${target}`).toContain(target);
-    }
-    expect(new Set(edge.targets).size).toBe(edge.targets.length);
+it("has no migration exemptions and registers only owned app/type contracts", () => {
+  expect(inventory).not.toHaveProperty("legacyEdges");
+  for (const file of [...inventory.appEntrypoints, ...inventory.stateTypeEntrypoints]) {
+    expect(ownership.get(file), file).toBe("app");
+    expect(files).toContain(file);
   }
+  expect(files).not.toContain("src/parsers/index.ts");
 });
 it("checks CSS ownership edges and public feature graph acyclicity", () => {
   for (const file of files.filter((file) => file.endsWith(".css"))) {
@@ -784,7 +813,7 @@ it("checks CSS ownership edges and public feature graph acyclicity", () => {
         ownership.get(file) !== ownership.get(target) &&
         ownership.get(target) !== "shared"
       ) {
-        expect(inventory.legacyEdges[file]?.targets, file).toContain(target);
+        throw new Error(`Unapproved CSS ownership edge: ${file} -> ${target}`);
       }
     }
   }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CiMonitorRecord, TaskSummary, WorkspaceSummary } from "../../../types";
+import type { CiMonitorRecord } from "../../../shared/monitoring";
+import type { TaskSummary, WorkspaceSummary } from "../../../types";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import {
   deriveKanbanCards,

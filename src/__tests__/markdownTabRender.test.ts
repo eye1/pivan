@@ -4,7 +4,7 @@ import {
   shouldRenderMarkdownEditorPane,
   shouldRenderMarkdownPreviewPane,
 } from "../features/editor/domain/tabView";
-import type { MarkdownMode, OpenTab } from "../types";
+import type { MarkdownMode, OpenTab } from "../shared/editorTabs";
 
 const tab = (id: string): Pick<OpenTab, "id"> => ({ id });
 

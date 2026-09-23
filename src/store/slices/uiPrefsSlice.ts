@@ -1,13 +1,13 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { SidebarView } from "../../types";
-import type { DefaultPiModel } from "../../features/session-launch/adapters/defaultModel";
-import type { DefaultPiThinkingLevel } from "../../features/session-launch/adapters/defaultThinking";
+import type { DefaultPiModel } from "../../shared/piModel";
+import type { DefaultPiThinkingLevel } from "../../shared/piThinkingLevel";
 import { getPivanStorageItem, setPivanStorageItem } from "../../lib/pivanStorage";
 import {
   decodePreference,
   decodeKanbanStayPreferences,
   encodePreference,
-} from "../../features/preferences/domain/preferenceCodec";
+} from "../../shared/diagnostics/preferenceCodec";
 
 export type CockpitRailPanel =
   | "session"

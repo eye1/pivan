@@ -3,9 +3,9 @@ import {
   acceptMemoryAttempt,
   emptyMemoryDisplayState,
   formatMeasurementAge,
-} from "../domain/memoryDisplay";
+} from "../../../shared/diagnostics/memoryDisplay";
 import { memorySparklinePoints } from "../domain/memorySparkline";
-import { MEMORY_TREND_CONSTANTS, formatMemoryKb } from "../domain/memoryTrend";
+import { MEMORY_TREND_CONSTANTS, formatMemoryKb } from "../../../shared/diagnostics/memoryTrend";
 import { getMemorySnapshot } from "../../../services/workspace";
 import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 

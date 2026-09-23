@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { DiffFileListItem } from "../features/git/ui/DiffFileListItem";
-import type { GitChangedFile } from "../types";
+import type { GitChangedFile } from "../shared/git";
 
 // ---------------------------------------------------------------------------
 // Helpers

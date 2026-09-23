@@ -1,4 +1,8 @@
-import type { CockpitDiffSelection, CockpitSessionFile, EditRecord } from "../../../types";
+import type {
+  CockpitDiffSelection,
+  CockpitSessionFile,
+  EditRecord,
+} from "../../../shared/cockpitFacts";
 import { countSessionFileEdits } from "../domain/cockpit";
 import { CockpitDiffPane } from "./CockpitDiffPane";
 import { CockpitSessionFileList } from "./CockpitSessionFileList";

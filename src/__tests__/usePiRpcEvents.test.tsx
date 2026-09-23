@@ -40,7 +40,7 @@ import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { gitSlice, gitSyncDiagnosticSet } from "../features/git/state/gitSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { diffPayloadIdentity } from "../shared/diffRecords";
-import type { PiRpcDiffPayload } from "../types";
+import type { PiRpcDiffPayload } from "../types/piRpcDiff";
 
 const {
   handlers,

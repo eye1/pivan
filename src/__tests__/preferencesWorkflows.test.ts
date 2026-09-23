@@ -8,7 +8,7 @@ import {
   decodePreference,
   decodeKanbanStayPreferences,
   encodePreference,
-} from "../features/preferences/domain/preferenceCodec";
+} from "../shared/diagnostics/preferenceCodec";
 import { memorySnapshot } from "./factories/memorySnapshot";
 
 function reclaimFixture() {

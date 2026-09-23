@@ -17,15 +17,6 @@ export type WorkspaceSummary = {
   historicalTaskPaths?: Record<string, string>;
 };
 
-export type {
-  WorkspaceValidationResult,
-  WorkspaceSetupState,
-  WorkspaceClonePlan,
-  WorkspaceScaffoldPlan,
-  PrerequisiteCheckResult,
-  PrerequisiteCheckReport,
-  PiReadinessReport,
-} from "./shared/onboarding";
 import type { WorkspaceValidationResult } from "./shared/onboarding";
 
 export type PivanWorktreeRootInfo = {
@@ -50,8 +41,6 @@ type LockInfo = {
   owner: string;
   started: string;
 };
-
-export type { CiMonitorRecord, WorkspaceCiMonitorRecord } from "./shared/monitoring";
 
 type TaskCreationState = "creating" | "finalized";
 
@@ -109,28 +98,4 @@ export type ProjectTreeNode = {
   children: ProjectTreeNode[];
 };
 
-export type { GitChangedFile, GitRepoStatus, MultiRepoGitStatus } from "./shared/git";
-
 export type AgentStatus = "busy" | "idle" | "unknown";
-
-export type { PiRpcDiffPayload } from "./types/piRpcDiff";
-
-export type {
-  EditRecord,
-  DiffRecord,
-  CockpitSessionFile,
-  CockpitTurn,
-  SessionActivity,
-  CockpitDiffSelection,
-} from "./shared/cockpitFacts";
-
-export type { OpenTab, AgentDiffTab, MarkdownMode } from "./shared/editorTabs";
-export { LIVE_COCKPIT_TAB_ID } from "./shared/editorTabs";
-
-export type {
-  ParsedChecklistItem,
-  ParsedChecklistSection,
-  ParsedChecklistDocument,
-  ParsedTraceEntry,
-  ParsedTraceDocument,
-} from "./shared/taskArtifacts";

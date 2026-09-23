@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { PiReadinessReport, PrerequisiteCheckReport, PrerequisiteCheckResult } from "../types";
+import type {
+  PiReadinessReport,
+  PrerequisiteCheckReport,
+  PrerequisiteCheckResult,
+} from "../shared/onboarding";
 import { evaluateStartupReadiness } from "../features/onboarding/domain/startupReadiness";
 
 const pass = (id: string, title = id): PrerequisiteCheckResult => ({

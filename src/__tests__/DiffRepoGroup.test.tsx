@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { installClipboardMock } from "./test-utils";
 import { DiffRepoGroup } from "../features/git/ui/DiffRepoGroup";
-import type { GitRepoStatus } from "../types";
+import type { GitRepoStatus } from "../shared/git";
 
 const { mockResolveGitHubUrl } = vi.hoisted(() => ({
   mockResolveGitHubUrl: vi.fn(),

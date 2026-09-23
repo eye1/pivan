@@ -3,10 +3,10 @@ import type { MemorySnapshot } from "../services/workspace";
 import type { UiProfilerSummary } from "./uiResponsivenessProfiler";
 import type { WebviewOriginIdentity } from "./webviewOrigin";
 
-import { projectMemoryDiagnosticExport } from "../features/preferences/domain/memoryDiagnosticExport";
-import type { MemoryDiagnosticLifecycleStats } from "../features/preferences/domain/memoryDiagnosticExport";
-export { getMemoryDiagnosticLifecycleStats } from "../features/preferences/domain/memoryDiagnosticExport";
-export type { MemoryDiagnosticLifecycleStats } from "../features/preferences/domain/memoryDiagnosticExport";
+import { projectMemoryDiagnosticExport } from "../shared/diagnostics/memoryDiagnosticExport";
+import type { MemoryDiagnosticLifecycleStats } from "../shared/diagnostics/memoryDiagnosticExport";
+export { getMemoryDiagnosticLifecycleStats } from "../shared/diagnostics/memoryDiagnosticExport";
+export type { MemoryDiagnosticLifecycleStats } from "../shared/diagnostics/memoryDiagnosticExport";
 
 type CountRow = { name: string; count: number };
 type MemoryDiagnosticDomStats = ReturnType<typeof getMemoryDiagnosticDomStats>;

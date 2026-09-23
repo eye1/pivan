@@ -3,7 +3,7 @@ import { deriveAiSessionContext } from "../../../shared/aiSessionContext";
 import { buildCockpitOptimizationSessionPrompt } from "../model/cockpitOptimizationSessionPrompt";
 import { buildTaskPiRpcShellContext } from "../../../lib/piRpcShellContext";
 import { resolveActiveCockpitTab } from "../domain/taskCockpitShell";
-import { findTaskForPath } from "../../../parsers/index";
+import { findTaskForPath } from "../../workspace/model/project-tree";
 import {
   selectCockpitFriction,
   selectCockpitTaskPath,

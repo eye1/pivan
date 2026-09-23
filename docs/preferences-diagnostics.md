@@ -3,11 +3,11 @@
 ## Ownership and contracts
 
 `features/preferences/ui/` owns Settings, About, memory and scaffold-divergence
-presentation. `features/preferences/domain/` owns preference JSON codecs, About
-text projection, memory display/trend/sparkline/pressure, action-log payload bounds
-and the v2 memory export projection. These modules have no browser, Redux, Tauri or
-clock dependencies. `shared/diagnostics.ts` owns native wire DTOs; existing typed
-service exports remain compatible.
+presentation. `features/preferences/domain/` owns About text and feature-specific
+sparkline/pressure projections. T1003 assigns the reused JSON codecs, memory
+display/trend, action-log bounds and v2 export projection to `shared/diagnostics/`.
+These modules have no browser, Redux, Tauri or clock dependencies.
+`shared/diagnostics.ts` owns native wire DTOs; typed services remain compatible.
 
 `application/memoryReclaim.ts` owns attempt generation, duplicate-confirm exclusion,
 late-result suppression, cleanup/resnapshot and restart sequencing. Its capabilities
@@ -30,7 +30,7 @@ projection. No new telemetry or generic diagnostic framework is introduced.
 - `store/slices/uiPrefsSlice.ts` remains the sole shared-consumer Redux owner;
   selectors retain their existing API. Preference keys/defaults and the distinction
   between module-initialized and reducer-initialized values are unchanged. The
-  feature codec preserves permissive JSON parsing rather than inventing validation.
+  shared codec preserves permissive JSON parsing rather than inventing validation.
   `lib/pivanStorage.ts` remains the browser namespace/migration/failure adapter.
 - `lib/memoryDiagnosticExport.ts` retains DOM sampling and the clock-defaulted
   browser export API. Its lifecycle and export projections now delegate inward.
@@ -44,11 +44,10 @@ projection. No new telemetry or generic diagnostic framework is introduced.
   their actual readers/ownership. A thin native guard thunk needs no wrapper workflow.
 
 Public feature entrypoints and exact retained outer imports are enumerated in
-`tooling/frontend-ownership.json`. T1003 owns packaging of the enumerated shared
-state/store/hooks, platform services, modal/tooltip leaves and legacy root DTOs.
-Those exact edges are not inward-layer exceptions. Moving shared-consumer state or
-instrumentation under a feature public barrel would create reverse feature cycles;
-this task deliberately does not do so. Removed component/hook/lib paths have no
+`tooling/frontend-ownership.json`. [T1003 app composition](frontend-app-composition.md)
+closes shared state/store/hooks, platform services, modal/tooltip leaves and root DTO
+routing. Shared-consumer state/instrumentation does not live under feature barrels;
+its shared projections now have direct contracts without reverse feature dependencies. Removed component/hook/lib paths have no
 compatibility facades; all runtime, lazy and test imports were migrated.
 
 ## Behavioral evidence
@@ -84,7 +83,7 @@ button-label typo was corrected against the unchanged UI before extraction.
 Representative future change, not implemented: add one diagnostic export field.
 Before, finding policy required reading About's UI formatting/export handler, mixed
 DOM/clock/export lib, service DTOs, profiler and dev-bridge mechanics. After, start at
-`domain/memoryDiagnosticExport.ts` for schema/redaction/bounds; if new external data
+`shared/diagnostics/memoryDiagnosticExport.ts` for schema/redaction/bounds; if new external data
 is needed, change the explicit export input and relevant outer sampler. Both About
 and dev bridge reuse that projection without UI/native implementation reads. Direct
 projection tests need fixture values only; original connected UI tests remain. The

@@ -1,5 +1,5 @@
 import type { RootState } from "../../../store/store";
-import type { CockpitDiffSelection } from "../../../types";
+import type { CockpitDiffSelection } from "../../../shared/cockpitFacts";
 
 function liveSid(s: RootState): number | null {
   return s.harness.liveCockpitSessionId;
