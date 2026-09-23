@@ -156,6 +156,25 @@ mod tests {
     }
 
     #[test]
+    fn append_failure_preserves_unrelated_and_obstructing_files() {
+        let _env = crate::test_support::env_guard();
+        let dir = tempdir().unwrap();
+        let obstruction = dir.path().join(".pivan-state-log");
+        fs::write(&obstruction, "not a directory").unwrap();
+        let protected = dir.path().join("keep.txt");
+        fs::write(&protected, "protected").unwrap();
+        let error = tauri::async_runtime::block_on(append_state_log_line(
+            dir.path().display().to_string(),
+            "entry".into(),
+            Some(true),
+        ))
+        .unwrap_err();
+        assert!(error.starts_with("Failed to create log dir:"));
+        assert_eq!(fs::read_to_string(obstruction).unwrap(), "not a directory");
+        assert_eq!(fs::read_to_string(protected).unwrap(), "protected");
+    }
+
+    #[test]
     fn state_log_dir_uses_env_override_when_set() {
         let _env = crate::test_support::env_guard();
         let dir = tempdir().unwrap();

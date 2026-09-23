@@ -8,26 +8,7 @@ use std::time::{Duration, Instant};
 pub(super) const TIMEOUT: Duration = Duration::from_millis(7_500);
 const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Process {
-    pub(super) pid: u32,
-    pub(super) kind: Kind,
-    pub(super) service: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Kind {
-    App,
-    WebContent,
-    Gpu,
-    Networking,
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct Usage {
-    pub(super) start: u64,
-    pub(super) footprint_kb: u64,
-}
+pub(super) use pivan_domain::native_diagnostics::{Kind, Process, Usage};
 
 pub(super) fn parse_domain(raw: &str, app_pid: u32) -> Result<Vec<Process>, String> {
     let lines: Vec<_> = raw.lines().collect();

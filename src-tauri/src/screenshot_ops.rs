@@ -77,6 +77,34 @@ mod tests {
     }
 
     #[test]
+    fn rejected_payload_preserves_files_but_retains_created_parent() {
+        let dir = tempfile::tempdir().unwrap();
+        let protected = dir.path().join("keep.txt");
+        std::fs::write(&protected, "protected").unwrap();
+        let out = dir.path().join("new/self.png");
+        for (data, error) in [
+            ("not a data URL", "must be a PNG data URL"),
+            ("data:image/png;base64,!", "failed to decode"),
+            ("data:image/png;base64,bm90IHBuZw==", "not a PNG image"),
+        ] {
+            assert!(super::write_self_screenshot(out.to_str().unwrap(), data)
+                .err()
+                .unwrap()
+                .contains(error));
+            assert!(out.parent().unwrap().is_dir());
+            assert!(!out.exists());
+        }
+        std::fs::write(&out, "existing").unwrap();
+        assert!(super::write_self_screenshot(out.to_str().unwrap(), "invalid").is_err());
+        assert_eq!(std::fs::read_to_string(out).unwrap(), "existing");
+        assert_eq!(std::fs::read_to_string(protected).unwrap(), "protected");
+        assert!(super::write_self_screenshot(" ", "invalid")
+            .err()
+            .unwrap()
+            .contains("required"));
+    }
+
+    #[test]
     fn detects_png_signature() {
         let dir = tempfile::tempdir().unwrap();
         let png = dir.path().join("ok.png");
