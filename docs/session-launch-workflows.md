@@ -33,6 +33,14 @@ loading retains its existing cockpit inference/artifact/diff owners; launch awai
 it through a capability rather than importing Redux into the workflow. Event listener
 readiness still comes from T0991's real event subscription through the panel callback.
 
+T1019 tightens cross-owner admission without changing these internal APIs. Application
+workflows, the preference-composition index, presentation parts, guided thunk and
+feature-local intake helpers have only owning-feature/test callers and are no longer
+public imports. Existing naming/preference adapters, context/provider, shell status
+projection and shell-facing UI/hooks remain public for actual consumers. The
+[public contract inventory](frontend-public-contracts.md) records every retained
+consumer class; no facade or new provider lifetime is introduced.
+
 ## Behavior matrix
 
 | Flow                              | Preserved sequencing and outcome                                                                                                                                                                                        |

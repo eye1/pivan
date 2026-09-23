@@ -11,12 +11,12 @@ import {
   type KanbanLaneId,
 } from "../model/kanbanBoard";
 import { EmptyState } from "../../../sharedComponents";
-import {
-  deriveKanbanSessionTraceability,
-  type KanbanStartHitlGates,
-  type KanbanStartSessionOverrides,
-  type KanbanStartNavigationOptions,
-} from "../model/kanbanScheduler";
+import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
+import type {
+  KanbanStartHitlGates,
+  KanbanStartSessionOverrides,
+  KanbanStartNavigationOptions,
+} from "../domain/startIntent";
 import { KanbanCardView } from "./KanbanCardView";
 import { epicColourIdentity, epicPillColours } from "../../../shared/epicColours";
 import { KanbanDetailRail } from "./KanbanDetailRail";

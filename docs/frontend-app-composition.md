@@ -100,6 +100,17 @@ store or session setup. Existing focused tests remain supplemental and unchanged
   shortcut/provider changes deliberately remain shell work. No universal controller
   or pass-through hook was introduced.
 
+## Public contract follow-up (T1019)
+
+EditorKanban now imports the three Start-intent types directly from
+`features/kanban/domain/startIntent.ts`, not the mixed scheduler facade. The scheduler
+is private after removing a duplicate prompt compatibility import/re-export. No
+provider, callback signature, Redux owner or UI markup changed. Unused launch and
+Cockpit implementation permissions are revoked while actual public context/provider,
+selector, command and view consumers remain valid. See [public contracts](frontend-public-contracts.md)
+for the complete retained-consumer rationale, exact removed edges, repeated probes,
+abstraction costs and qualitative reassessment.
+
 ## Shared and platform ownership
 
 Native invoke/listen wrappers stay under `services/`, now uniformly platform-owned.

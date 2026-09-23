@@ -1,4 +1,3 @@
-import { buildSingleCardDispatcherPrompt as buildSingleCardDispatcherPromptFromScheduler } from "../features/kanban/model/kanbanScheduler";
 import { buildSingleCardDispatcherPrompt as buildSingleCardDispatcherPromptFromTemplate } from "../features/kanban/model/kanbanPromptTemplate";
 import { PromptTemplateRenderError } from "./workspacePromptRenderer";
 import { buildEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
@@ -19,7 +18,6 @@ import { buildRemoteCiRepairPrompt } from "../features/monitoring/prompts/remote
 // Reference them from production entry analysis so dead-code checks do not
 // mistake that compatibility surface for accidental exports.
 void [
-  buildSingleCardDispatcherPromptFromScheduler,
   buildSingleCardDispatcherPromptFromTemplate,
   PromptTemplateRenderError,
   buildEpicAssistantPrompt,

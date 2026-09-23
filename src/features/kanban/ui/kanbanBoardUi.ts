@@ -11,7 +11,7 @@ import type {
   KanbanStartHitlGates,
   KanbanStartSessionOverrides,
   KanbanStartNavigationOptions,
-} from "../model/kanbanScheduler";
+} from "../domain/startIntent";
 import { getPivanStorageItem, setPivanStorageItem } from "../../../lib/pivanStorage";
 
 const KANBAN_FILTER_PREF_KEY = "kanban-filters";

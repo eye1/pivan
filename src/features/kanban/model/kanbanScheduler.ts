@@ -4,13 +4,7 @@ import { normalizeSingleLine } from "./kanbanSchedulerPolicy";
 import type { KanbanSchedulerRunState } from "../domain/schedulerTypes";
 import { buildKanbanInterruptedResumePrompt } from "../prompts/kanbanHandoffPrompts";
 
-export type {
-  KanbanStartHitlGates,
-  KanbanStartSessionOverrides,
-  KanbanStartNavigationOptions,
-} from "../domain/schedulerTypes";
 export { normalizeKanbanStartHitlGates } from "./kanbanSchedulerPolicy";
-export { buildSingleCardDispatcherPrompt } from "./kanbanPromptTemplate";
 export { assertKanbanFinalizationState, buildKanbanSchedulerFiles } from "./kanbanMetadataWriter";
 
 const TERMINAL_LIFECYCLE_STATUS_MARKERS = ["✅ Done", "❌ Cancelled"];

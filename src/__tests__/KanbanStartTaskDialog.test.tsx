@@ -3,7 +3,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { StartTaskConfirmationDialog } from "../features/kanban/ui/KanbanStartTaskDialog";
 import { renderWithProviders } from "./test-utils";
 import { makeTaskSummary } from "./factories/index";
-import type { KanbanStartHitlGates } from "../features/kanban/model/kanbanScheduler";
+import type { KanbanStartHitlGates } from "../features/kanban/domain/startIntent";
 
 function renderStartDialog(opts?: {
   defaultQaSmokeGate?: boolean;
