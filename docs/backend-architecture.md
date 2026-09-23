@@ -756,6 +756,13 @@ Core-only tests protect result defaults, lazy ID generation, registry/write erro
 remove-before-cancel, stream ordering, absent-result failure and lost event delivery.
 No existing assertions were weakened or replaced by mock-only evidence.
 
+Isolated app smoke additionally exposed an unchanged frontend response-acknowledgment
+race. The operator authorized its narrow correction in this slice: exact prompt
+identity and live operation correlation prevent a late write acknowledgment/error
+from clearing a newer prompt or overwriting terminal/cancelled state. See
+[session interaction](session-interaction.md#auth-response-settlement-t0986).
+Rust/helper behavior remains structural; this frontend correction is explicit.
+
 Question: “Why cannot logout remove environment credentials?” Before, command
 tracing entered provider policy embedded among child/registry/Tauri coordination.
 Now application `logout` exposes only the typed provider request and outcome; its

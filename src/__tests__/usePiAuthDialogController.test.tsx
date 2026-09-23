@@ -37,10 +37,12 @@ const unlisten = vi.fn();
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 function setup(overrides: Partial<PiAuthDialogProps> = {}) {
@@ -275,6 +277,96 @@ describe("Pi auth dialog controller lifecycle", () => {
     expect(result.current.state.currentPrompt).toBeNull();
     emit(operationId, { type: "prompt", prompt: { id: "next", type: "text", message: "Next" } });
     expect(result.current.state.promptValue).toBe("");
+  });
+
+  it.each(["resolve", "reject"] as const)(
+    "preserves a newer prompt and its input when an earlier response %ss",
+    async (settlement) => {
+      const response = deferred<void>();
+      vi.mocked(auth.piAuthRespondPrompt).mockReturnValueOnce(response.promise);
+      const { result } = setup();
+      const operationId = await start(result);
+      emit(operationId, {
+        type: "prompt",
+        prompt: { id: "first", type: "manual_code", message: "First code" },
+      });
+      act(() => result.current.actions.changePromptValue("fixture-code"));
+      const staleSubmit = result.current.actions.submitPrompt;
+      act(() => result.current.actions.submitPrompt());
+      const next = { id: "next", type: "secret" as const, message: "Next secret" };
+      emit(operationId, { type: "prompt", prompt: next });
+      act(() => result.current.actions.changePromptValue("next-fixture-value"));
+      await act(async () => {
+        if (settlement === "resolve") response.resolve();
+        else response.reject(new Error("Late fixture write failure"));
+      });
+      expect(result.current.state.currentPrompt).toEqual(next);
+      expect(result.current.state.promptValue).toBe("next-fixture-value");
+      expect(result.current.state.message).toBe("Next secret");
+      act(() => staleSubmit());
+      expect(auth.piAuthRespondPrompt).toHaveBeenCalledTimes(1);
+      expect(auth.piAuthRespondPrompt).toHaveBeenCalledWith({
+        operationId,
+        promptId: "first",
+        value: "fixture-code",
+      });
+    },
+  );
+
+  it.each([
+    ["complete", "resolve"],
+    ["complete", "reject"],
+    ["failed", "resolve"],
+    ["failed", "reject"],
+    ["cancel", "resolve"],
+    ["cancel", "reject"],
+    ["replacement", "resolve"],
+    ["replacement", "reject"],
+  ] as const)("ignores response %s / late %s settlement", async (ending, settlement) => {
+    const response = deferred<void>();
+    vi.mocked(auth.piAuthRespondPrompt).mockReturnValueOnce(response.promise);
+    const { result, props } = setup();
+    const operationId = await start(result);
+    const prompt = { id: "prompt-1", type: "text" as const, message: "Original" };
+    emit(operationId, { type: "prompt", prompt });
+    act(() => result.current.actions.changePromptValue("fixture-response"));
+    act(() => result.current.actions.submitPrompt());
+    if (ending === "complete") emit(operationId, { type: "complete", result: operationResult });
+    else if (ending === "failed") emit(operationId, { type: "failed", message: "Provider failed" });
+    else {
+      act(() => result.current.actions.close());
+      if (ending === "replacement") {
+        act(() => result.current.actions.selectMethod(provider, "oauth"));
+        await waitFor(() => expect(auth.piAuthStartLogin).toHaveBeenCalledTimes(2));
+        const replacementId = vi.mocked(auth.piAuthStartLogin).mock.calls[1][0].operationId;
+        expect(replacementId).not.toBe(operationId);
+        // Same prompt ID/object is not permission to settle an earlier operation.
+        emit(replacementId, { type: "prompt", prompt });
+        act(() => result.current.actions.changePromptValue("replacement-input"));
+      }
+    }
+    const expected = result.current.state;
+    await act(async () => {
+      if (settlement === "resolve") response.resolve();
+      else response.reject(new Error("Late fixture write failure"));
+    });
+    expect(result.current.state).toEqual(expected);
+    expect(props.onComplete).toHaveBeenCalledTimes(ending === "complete" ? 1 : 0);
+  });
+
+  it("keeps the current prompt retryable when its response fails", async () => {
+    const response = deferred<void>();
+    vi.mocked(auth.piAuthRespondPrompt).mockReturnValueOnce(response.promise);
+    const { result } = setup();
+    const operationId = await start(result);
+    const prompt = { id: "current", type: "secret" as const, message: "Secret" };
+    emit(operationId, { type: "prompt", prompt });
+    act(() => result.current.actions.changePromptValue("fixture-secret"));
+    act(() => result.current.actions.submitPrompt());
+    await act(async () => response.reject(new Error("Fixture write failed")));
+    expect(result.current.state.currentPrompt).toEqual(prompt);
+    expect(result.current.state.promptValue).toBe("fixture-secret");
+    expect(result.current.state.message).toContain("Fixture write failed");
   });
 
   it("clears the API key on successful settlement and closes one-shot work without a live cancel", async () => {
