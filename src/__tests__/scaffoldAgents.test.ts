@@ -30,12 +30,10 @@ const scaffoldPlugins = readFileSync(resolve(scaffoldRoot, ".agents/skills/plugi
 describe("workspace scaffold AGENTS.md skill read guidance", () => {
   it("matches the canonical baseline task-skill read contract", () => {
     expect(scaffoldAgents).toContain(
-      "Core Pivan task/epic/state/conflict guidance lives in `.agents/skills/`",
+      "Canonical task/epic/state/conflict guidance lives in `.agents/skills/`",
     );
     expect(scaffoldAgents).toContain("### Baseline skill reads for traceability");
-    expect(scaffoldAgents).toContain(
-      "At session start or resume in this workspace, explicitly read these skill docs",
-    );
+    expect(scaffoldAgents).toContain("At session start or resume, explicitly read");
     expect(scaffoldAgents).toContain("`.agents/skills/rh-task/SKILL.md`");
     expect(scaffoldAgents).toContain("`.agents/skills/rh-task/task-state.md`");
   });
@@ -49,21 +47,24 @@ describe("workspace scaffold AGENTS.md skill read guidance", () => {
   });
 
   it("keeps helper reads scoped instead of loading every skill", () => {
-    expect(scaffoldAgents).toContain("Do not read every skill at startup");
-    expect(scaffoldAgents).toContain("read helper refs only when their workflow is invoked");
+    expect(scaffoldAgents).toContain("not every skill at startup");
+    expect(scaffoldAgents).toContain("Read helper references only when invoked");
   });
 
   it("requires delivery-engineering only alongside clean-code for new-epic creation", () => {
     expect(scaffoldAgents).toContain("### Conditional engineering skill reads");
     expect(scaffoldAgents).toContain(
-      "Before coding/refactoring, explicitly read `.agents/skills/clean-code/SKILL.md` with the read tool",
+      "Before coding/refactoring, explicitly read `.agents/skills/clean-code/SKILL.md`",
     );
     expect(scaffoldAgents).toContain(
-      "Before designing or creating a new epic, explicitly read both `.agents/skills/clean-code/SKILL.md` and `.agents/skills/delivery-engineering/SKILL.md`",
+      "Before designing/creating a new epic, explicitly read both that skill and `.agents/skills/delivery-engineering/SKILL.md`",
     );
-    expect(scaffoldAgents).toContain("not universal startup reads");
+    expect(scaffoldAgents).toContain("Use the read tool.");
     expect(scaffoldAgents).toContain(
-      "Ordinary task creation in an existing epic does not trigger either new-epic read",
+      "Docs-only, research-only and bounded mechanical work is exempt unless it grows into implementation",
+    );
+    expect(scaffoldAgents).toContain(
+      "ordinary task creation in an existing epic does not trigger new-epic reads",
     );
 
     const baselineReadSection = scaffoldAgents
@@ -74,7 +75,7 @@ describe("workspace scaffold AGENTS.md skill read guidance", () => {
 
     expect(taskSkill).toContain("## Clean-code preread before implementation");
     expect(taskSkill).toContain(
-      "Before the first implementation or refactoring edit to source, tests, scripts, schemas, build/config implementation, or packaged behavior",
+      "Before the first source/test/script/schema/build/config/packaged-behavior implementation or refactoring edit",
     );
     expect(taskSkill).not.toContain("delivery-engineering");
     expect(kanbanPrompt).not.toContain("delivery-engineering");

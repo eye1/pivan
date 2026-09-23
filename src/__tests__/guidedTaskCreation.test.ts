@@ -670,10 +670,16 @@ describe("guided task creation prompt", () => {
         content: guidedCreatePromptSeed,
       });
       const prompts = [
-        buildGuidedCreateTaskPrompt(input),
-        await buildWorkspaceGuidedCreateTaskPrompt(input),
+        {
+          prompt: buildGuidedCreateTaskPrompt(input),
+          proposalGate: "friction-scan-surfaced harness findings route to 🔵 Proposed",
+        },
+        {
+          prompt: await buildWorkspaceGuidedCreateTaskPrompt(input),
+          proposalGate: "Only friction-scan findings use 🔵 Proposed and the layer+cost HITL gate",
+        },
       ];
-      for (const prompt of prompts) {
+      for (const { prompt, proposalGate } of prompts) {
         const requiredInstructions = [
           `Inspect at most ${frictionLookbackSessions} recent Pi sessions`,
           "Prefer 1–2 coherent follow-up tasks",
@@ -724,7 +730,7 @@ describe("guided task creation prompt", () => {
         expect(prompt).toContain("concise ranked findings/recommendations list");
         expect(prompt).toContain("Do not default to scanner/tooling improvements");
         expect(prompt).toContain("Pivan questionnaire protocol block");
-        expect(prompt).toContain("friction-scan-surfaced harness findings route to 🔵 Proposed");
+        expect(prompt).toContain(proposalGate);
         expectTechnicalSpecGuidance(prompt);
         expectPostCreationArtifactLinks(prompt);
       }
