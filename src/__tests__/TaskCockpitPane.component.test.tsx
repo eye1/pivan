@@ -19,7 +19,7 @@ import {
   makeTaskSummary,
   makeWorkspaceSummary,
 } from "./factories/index";
-import type { GitRepoStatus } from "../types";
+import type { GitRepoStatus } from "../shared/git";
 import type { KanbanMetadata } from "../shared/kanban";
 import {
   turnIdle,
@@ -50,10 +50,16 @@ const gitServiceMocks = vi.hoisted(() => ({
   listAllGitChanges: vi.fn(async () => []),
   readGitHeadFile: vi.fn(async (path: string) => `head:${path}`),
   readGitWorkingTreeFile: vi.fn(async (path: string) => `worktree:${path}`),
-  commitAndPushAll: vi.fn(async () => "committed"),
-  commitAndPushSelected: vi.fn(async () => "committed selected"),
+  commitAndPushAll: vi.fn<typeof import("../services/git").commitAndPushAll>(
+    async () => "committed",
+  ),
+  commitAndPushSelected: vi.fn<typeof import("../services/git").commitAndPushSelected>(
+    async () => "committed selected",
+  ),
   syncWorkspaceOnPiStart: vi.fn(async () => "up to date"),
-  syncWorkspaceOnPiTurnDone: vi.fn(async () => "synced"),
+  syncWorkspaceOnPiTurnDone: vi.fn<typeof import("../services/git").syncWorkspaceOnPiTurnDone>(
+    async () => "synced",
+  ),
   syncWorkspaceHarnessChanges: vi.fn(async () => "synced"),
 }));
 
@@ -143,8 +149,10 @@ vi.mock("../surfaces/PiSessionPanel", () => ({
 // ---------------------------------------------------------------------------
 
 function renderCockpit(overrides: Record<string, unknown> = {}) {
-  const preloadedState = {
+  const defaults = createTestStore().getState();
+  const preloadedState: Parameters<typeof createTestStore>[0] = {
     harness: {
+      ...defaults.harness,
       sessionStatuses: {},
       sessionActivity: {},
       liveCockpitSessionId: null,
@@ -153,10 +161,12 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
       ...((overrides.harness as object) ?? {}),
     },
     sessions: {
+      ...defaults.sessions,
       byId: {},
       ...((overrides.sessions as object) ?? {}),
     },
     tabs: {
+      ...defaults.tabs,
       byId: {},
       order: [],
       activeTabId: null,
@@ -168,28 +178,33 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
       ...((overrides.tabs as object) ?? {}),
     },
     workspace: {
+      ...defaults.workspace,
       ...((overrides.workspace as object) ?? {}),
     },
     selection: {
+      ...defaults.selection,
       epicId: null,
       taskPath: null,
       browsedPath: null,
       ...((overrides.selection as object) ?? {}),
     },
     git: {
-      ...createTestStore().getState().git,
+      ...defaults.git,
       ...((overrides.git as object) ?? {}),
     },
     uiPrefs: {
+      ...defaults.uiPrefs,
       cockpitAiSelection: null,
       cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
       ...((overrides.uiPrefs as object) ?? {}),
     },
     piRpc: {
+      ...defaults.piRpc,
       sessions: {},
       ...((overrides.piRpc as object) ?? {}),
     },
     diffRecords: {
+      ...defaults.diffRecords,
       byId: {},
       order: [],
       bySessionId: {},
@@ -197,6 +212,7 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
       ...((overrides.diffRecords as object) ?? {}),
     },
     ciMonitor: {
+      ...defaults.ciMonitor,
       recordsByTaskPath: {},
       workspaceHealth: null,
       inFlight: false,
@@ -786,7 +802,7 @@ describe("TaskCockpitPane — with data", () => {
   it.each([
     ["Intake", "🟡 Not started"],
     ["Done", "✅ Done"],
-  ])("omits Start in live %s Details without hiding real gates", (lane, status) => {
+  ] as const)("omits Start in live %s Details without hiding real gates", (lane, status) => {
     const task = makeTaskSummary({
       statusText: status,
       kanban: makeKanbanMetadata({
@@ -842,10 +858,12 @@ describe("TaskCockpitPane — with data", () => {
           taskPath: "/ws/epics/E0007/T0347-cockpit-details-tab-kanban-reuse",
           version: null,
           piSession: "kanban-task-workflow-20260620-0900 cockpit:9",
+          piSessionName: null,
+          piSessionPath: null,
+          continuationOf: null,
           executionModel: "openai/gpt-5.5 (App Settings default)",
           sessionCostUsd: 0.004321,
           started: "2026-06-20 09:00",
-          deadline: "2026-06-20 09:30",
           lastHeartbeat: "2026-06-20 09:10",
           pauseRequested: null,
           stopRequested: null,
