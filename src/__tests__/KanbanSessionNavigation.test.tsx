@@ -21,7 +21,7 @@ import {
   sessionDisconnected,
 } from "../features/session-interaction/state/piRpcSlice";
 import { cockpitRailPanelSet, userCockpitShown } from "../store/slices/uiPrefsSlice";
-import { LIVE_COCKPIT_TAB_ID } from "../types";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import {
   createTestStore,
   makeKanbanMetadata,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applySessionActivityEvent } from "../shared/cockpitActivity";
-import type { SessionActivity } from "../types";
+import type { SessionActivity } from "../shared/cockpitFacts";
 
 type SessionActivityBySession = Record<number, SessionActivity>;
 

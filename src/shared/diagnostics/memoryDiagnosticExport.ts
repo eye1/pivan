@@ -1,4 +1,4 @@
-import type { AboutInfo, MemorySnapshot } from "../../../shared/diagnostics";
+import type { AboutInfo, MemorySnapshot } from "../diagnostics";
 import { selectMemoryDisplay } from "./memoryDisplay";
 
 type MinimalPiRpcSession = {

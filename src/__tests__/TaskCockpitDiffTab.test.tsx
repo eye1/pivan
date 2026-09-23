@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { TaskCockpitDiffTab } from "../features/cockpit/ui/TaskCockpitDiffTab";
-import type { CockpitSessionFile, EditRecord } from "../types";
+import type { CockpitSessionFile, EditRecord } from "../shared/cockpitFacts";
 import { makeEditRecord } from "./factories/index";
 
 const { mockCockpitDiffPane } = vi.hoisted(() => ({

@@ -1,4 +1,4 @@
-import type { MemoryTrendState } from "./memoryTrend";
+import type { MemoryTrendState } from "../../../shared/diagnostics/memoryTrend";
 
 /** Relative footprint history in a 42 × 20 viewport, not a RAM capacity gauge. */
 export function memorySparklinePoints(samples: Readonly<MemoryTrendState["samples"]>) {

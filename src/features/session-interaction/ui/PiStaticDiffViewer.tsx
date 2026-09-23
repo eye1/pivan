@@ -1,12 +1,12 @@
 import { useToolPreviewFollow } from "../hooks/useToolPreviewFollow";
-import type { PiRpcDiffPayload } from "../../../types";
+import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import { buildEditDiffModels } from "../../../shared/pi";
 import {
   buildHunkDiffRows,
   buildPreviewRows,
   type DiffRow,
 } from "../../../shared/rendering/diffRows";
-import { inferLanguage } from "../../../parsers/index";
+import { inferLanguage } from "../../../parsers/path-helpers";
 import { DiffTable } from "../../../shared/ui/DiffTable";
 
 const MAX_PREVIEW_CHARS = 24_000;

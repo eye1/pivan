@@ -16,7 +16,7 @@ import {
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
 } from "./factories/index";
-import type { GitRepoStatus } from "../types";
+import type { GitRepoStatus } from "../shared/git";
 import type { KanbanMetadata } from "../shared/kanban";
 import {
   piRpcGetAvailableModelsSnapshot,

@@ -1,5 +1,5 @@
-import { formatPiModelLabel } from "../../features/session-launch/adapters/defaultModel";
-import { formatPiThinkingLevelLabel } from "../../features/session-launch/adapters/defaultThinking";
+import { formatPiModelLabel } from "../../shared/piModel";
+import { formatPiThinkingLevelLabel } from "../../shared/piThinkingLevel";
 import type { RootState } from "../store";
 import type { WorkspaceSummary } from "../../types";
 

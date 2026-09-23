@@ -14,7 +14,7 @@ import {
   SYNTAX_TOKEN_CLASS_BY_KIND,
   tokenizeSyntaxLine,
 } from "../rendering/syntaxHighlight";
-import type { PiRpcDiffPayload } from "../../types";
+import type { PiRpcDiffPayload } from "../../types/piRpcDiff";
 
 function clickableNewLineProps(
   lineNumber: number | null,

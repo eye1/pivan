@@ -1,4 +1,4 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { startWindowDragging } from "./services/window";
 import { useRef, type MouseEvent, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import "./App.css";
@@ -73,7 +73,7 @@ function App() {
   const startWindowDrag = (event: MouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
-    void getCurrentWindow().startDragging();
+    void startWindowDragging();
   };
 
   // Render

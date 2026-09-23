@@ -28,7 +28,9 @@ import {
 } from "../features/editor/state/tabsSlice";
 import { userCockpitShown } from "../store/slices/uiPrefsSlice";
 import type { RootState } from "../store/store";
-import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
+import type { AgentDiffTab, MarkdownMode } from "../shared/editorTabs";
+import type { EditRecord } from "../shared/cockpitFacts";
+import type { TaskSummary } from "../types";
 import type {
   KanbanStartHitlGates,
   KanbanStartSessionOverrides,
@@ -79,8 +81,8 @@ import { useCockpitOptimizationToolbarAction } from "../features/cockpit/hooks/u
 import { useEditWindow } from "../shared/ui/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../features/monitoring/hooks/useNetworkAvailabilityRecovery";
 import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../features/cockpit/domain/cockpit";
-import { inferLanguage } from "../parsers/index";
-import { LIVE_COCKPIT_TAB_ID } from "../types";
+import { inferLanguage } from "../parsers/path-helpers";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 
 function AgentDiffViewer({
   tab,

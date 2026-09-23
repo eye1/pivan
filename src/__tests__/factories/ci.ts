@@ -1,4 +1,4 @@
-import type { CiMonitorRecord, WorkspaceCiMonitorRecord } from "../../types";
+import type { CiMonitorRecord, WorkspaceCiMonitorRecord } from "../../shared/monitoring";
 import type { CiMonitorSnapshot } from "../../shared/monitoring";
 
 export function makeWorkspaceCiMonitorRecord(

@@ -18,7 +18,7 @@ import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
-import { LIVE_COCKPIT_TAB_ID } from "../types";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import { handlePiRpcResponse } from "../features/session-events/application/response";
 
 const {

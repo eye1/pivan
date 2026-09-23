@@ -1,5 +1,5 @@
 import type { MemorySnapshot } from "../../../shared/diagnostics";
-import { selectMemoryDisplay } from "./memoryDisplay";
+import { selectMemoryDisplay } from "../../../shared/diagnostics/memoryDisplay";
 import type { OpenTab } from "../../../shared/editorTabs";
 
 type SessionLike = {

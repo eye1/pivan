@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { DiffRecord } from "../../types";
+import type { DiffRecord } from "../../shared/cockpitFacts";
 
 interface DiffRecordsState {
   byId: Record<string, DiffRecord>;

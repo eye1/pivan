@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DiffRecord } from "../types";
+import type { DiffRecord } from "../shared/cockpitFacts";
 import {
   canonicalizeDiffPath,
   diffPayloadIdentity,

@@ -1,10 +1,12 @@
 # Frontend feature boundaries
 
-T0977 establishes a working Kanban eligibility boundary, not a whole-frontend rewrite.
-The machine-readable ownership inventory and exact temporary cross-owner edges live
-in `tooling/frontend-ownership.json`. Every browser production file (including CSS,
-assets and ambient types) has one owner and a migration ticket. Tests and
-`src/piExtensions/**` are explicitly outside the browser production inventory.
+T0977 established the feature foundation; T1003 closes the whole-frontend migration.
+The machine-readable ownership inventory and public contracts live in
+`tooling/frontend-ownership.json`, with no temporary cross-owner exemptions. Every
+browser production file (including CSS, assets and ambient types) has one owner.
+Tests and `src/piExtensions/**` are explicitly outside the browser inventory.
+[App composition](frontend-app-composition.md) owns the final app/platform/shared
+map, type/runtime distinction, connected evidence and change-impact probes.
 
 ## Session events (T0991)
 
@@ -95,8 +97,8 @@ behavior and distinguish frontend history callbacks from native persistence.
 
 [Preferences and diagnostics](preferences-diagnostics.md) owns pure preference/export
 projections, capability-driven reclaim/export and feature-local Settings/About/memory
-UI. The existing single Redux owner and shared instrumentation/browser/native
-adapters remain explicit outer contracts. Storage, confirmation, disabled gates and
+UI. Shared-consumer projections/codecs now live in `shared/diagnostics/`; the existing
+single Redux owner and shared instrumentation/browser/native adapters remain explicit outer contracts. Storage, confirmation, disabled gates and
 native authority are unchanged; connected stories and adapter fixtures remain intact.
 
 ## Pilot contract and authority
@@ -120,10 +122,10 @@ introduced for this pure decision.
 ## Allowed graph
 
 The real ESLint config checks resolved imports, type imports, re-exports and literal
-lazy imports. The inventory test rejects missing/duplicate/stale file ownership and
-stale compatibility edges. Relative spellings and TypeScript extension/index resolution
-cannot evade boundaries. New cross-owner legacy imports require an explicit reviewed
-edge and removal owner; this is a migration ledger, not a directory-wide suppression.
+lazy imports using the actual TypeScript config. The inventory test rejects missing,
+duplicate or stale ownership. Relative spellings and TypeScript extension/index
+resolution cannot evade boundaries. Retained paths follow their checked owner, not
+legacy directory exemptions.
 
 - Domain imports only its own domain and explicitly pure shared contracts, no packages,
   UI, state, services, root DTOs or browser/global effects.
@@ -133,9 +135,10 @@ edge and removal owner; this is a migration ledger, not a directory-wide suppres
 - Outer feature adapters/UI/state may use frameworks and own inward modules. Other
   features use named public entrypoints through an explicitly acyclic public dependency
   list. App composition may wire feature public contracts, never private modules.
-- Unmigrated modules retain exact recorded cross-owner edges. Legacy cycles are debt,
-  not evidence of an acyclic migrated architecture. New feature modules cannot inherit
-  those exceptions; the one outer Kanban-to-legacy DTO type edge is explicit.
+- Outer adapters may call the named app command/event entrypoints; pure inward layers
+  may not. Only erased type imports may reference the store contract. The actual
+  browser runtime graph and the feature public-dependency graph are cycle-checked.
+  Shared/platform cannot import feature policy or app implementation.
 - Platform owns transport/environment mechanics; shared owns only genuinely reused
   leaf contracts/presentation. A legacy file's location does not prove purity: storage,
   screenshots, performance diagnostics and runtime helpers are classified honestly.
@@ -145,8 +148,8 @@ feature domain/application, UI/hooks/state and event-owner routes extend them wh
 successors move those responsibilities. No rule or threshold is weakened.
 
 This is a bounded static graph, not whole-program effect/dataflow proof. Computed
-imports are rejected in migrated code; legacy dynamic expressions, reflective access
-and arbitrary hidden effects in third-party code are not purity proofs. TypeScript
+imports are rejected across registered browser code; reflective access and arbitrary
+hidden effects in third-party code are not purity proofs. TypeScript
 and runtime tests remain necessary. Production may not import test/Node/Pi runtime
 modules. CSS assets have owners; CSS import ownership is checked by inventory tests.
 
@@ -196,10 +199,10 @@ The separate domain entrypoint avoids dragging the root DTO/prompt facade into p
 consumers. Narrow input makes absence/defaults and no effects visible; native recovery
 is deliberately not explained by this policy.
 
-## Successor maintenance
+## Ongoing maintenance
 
-Each successor updates exact file ownership/edges and retains the connected anchors
-before moving its own boundary. Owner tickets: session events T0991, session launch
+The terminal composition task removes the migration ledger. Future changes update
+exact file ownership/public contracts and retain connected anchors. Owner tickets: session events T0991, session launch
 T0992, session interaction T0993, Kanban T0995, cockpit T0996, workspace T0997, editor
 T0998, Git T0999, onboarding T1000, monitoring T1001, preferences/diagnostics T1002,
 and enumerated app/platform/shared composition T1003. The last ticket is not an

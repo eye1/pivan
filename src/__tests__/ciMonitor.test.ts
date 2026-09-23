@@ -4,7 +4,8 @@ import {
   ciMonitorSlice,
   ciMonitorSnapshotReceived,
 } from "../features/monitoring/state/ciMonitorSlice";
-import type { CiMonitorRecord, WorkspaceSummary } from "../types";
+import type { CiMonitorRecord } from "../shared/monitoring";
+import type { WorkspaceSummary } from "../types";
 import type { CiMonitorSnapshot } from "../shared/monitoring";
 import { makeKanbanMetadata } from "./factories/index";
 

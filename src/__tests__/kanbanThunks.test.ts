@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { LIVE_COCKPIT_TAB_ID, type TaskSummary } from "../types";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
+import { type TaskSummary } from "../types";
 import type { KanbanMetadata } from "../shared/kanban";
 import type { AppDispatch } from "../store/store";
 import { createTestStore } from "./factories/store";

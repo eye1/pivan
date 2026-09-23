@@ -3,7 +3,7 @@ import {
   piRpcSendRawAndWaitForResponse,
 } from "../../../services/piRpc";
 import { applyDefaultPiModelPreference as applyPreference } from "../application/modelPreference";
-export { formatPiModelLabel, type DefaultPiModel } from "../application/modelPreference";
+export { formatPiModelLabel } from "../application/modelPreference";
 
 type ModelPreferenceInput = Parameters<typeof applyPreference>[0];
 export function applyDefaultPiModelPreference(

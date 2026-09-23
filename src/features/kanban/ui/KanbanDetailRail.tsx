@@ -1,4 +1,5 @@
-import type { CiMonitorRecord, TaskSummary } from "../../../types";
+import type { CiMonitorRecord } from "../../../shared/monitoring";
+import type { TaskSummary } from "../../../types";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import type { KanbanCard } from "../model/kanbanBoard";
 import type { ResumeDispatcherHandler } from "./kanbanBoardUi";

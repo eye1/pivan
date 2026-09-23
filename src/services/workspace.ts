@@ -3,16 +3,18 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type {
   FileSearchResult,
   FileTreeEntry,
+  PivanWorktreeRootInfo,
+  WorkspaceCloneResult,
+  WorkspaceSummary,
+} from "../types";
+import type {
   PrerequisiteCheckReport,
   PrerequisiteCheckResult,
-  PivanWorktreeRootInfo,
   WorkspaceClonePlan,
-  WorkspaceCloneResult,
   WorkspaceScaffoldPlan,
   WorkspaceSetupState,
-  WorkspaceSummary,
   WorkspaceValidationResult,
-} from "../types";
+} from "../shared/onboarding";
 
 import type { MemorySnapshot, StalePiChildCleanupResult } from "../shared/diagnostics";
 export type { MemorySnapshot, StalePiChildCleanupResult } from "../shared/diagnostics";

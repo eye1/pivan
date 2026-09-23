@@ -1,11 +1,11 @@
 import type { RefObject } from "react";
+import type { OpenTab } from "../editorTabs";
 import type {
-  OpenTab,
   ParsedChecklistDocument,
   ParsedChecklistItem,
   ParsedChecklistSection,
-  TaskSummary,
-} from "../../types";
+} from "../taskArtifacts";
+import type { TaskSummary } from "../../types";
 import {
   isPhaseHeading,
   isSectionBodyComplete,

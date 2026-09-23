@@ -16,7 +16,7 @@ import {
   userTabActivated,
 } from "../features/editor/state/tabsSlice";
 import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
-import type { OpenTab } from "../types";
+import type { OpenTab } from "../shared/editorTabs";
 
 const writeWorkspaceFileMock = vi.hoisted(() => vi.fn());
 const mountedEditors = vi.hoisted(

@@ -1,6 +1,9 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
-import type { PrerequisiteCheckResult, WorkspaceValidationResult } from "../../../types";
+import type {
+  PrerequisiteCheckResult,
+  WorkspaceValidationResult,
+} from "../../../shared/onboarding";
 import type { WorkspaceSetupFlow } from "../hooks/useWorkspaceSetupFlow";
 import { runGithubAuthSetupGit } from "../../../services/workspace";
 import { PiReadinessPanel } from "./PiReadinessPanel";

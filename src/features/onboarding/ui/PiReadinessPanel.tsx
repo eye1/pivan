@@ -1,6 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
-import type { PiReadinessReport, PrerequisiteCheckResult } from "../../../types";
+import type { PiReadinessReport, PrerequisiteCheckResult } from "../../../shared/onboarding";
 import { formatError } from "../../../lib/format";
 import { runPiReadinessCheck } from "../../../services/piReadiness";
 

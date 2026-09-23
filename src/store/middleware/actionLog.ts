@@ -1,5 +1,5 @@
 import type { Middleware } from "@reduxjs/toolkit";
-import { serializeActionLogPayload } from "../../features/preferences/domain/actionLogPayload";
+import { serializeActionLogPayload } from "../../shared/diagnostics/actionLogPayload";
 import { setPerformanceTraceWorkspaceRoot, tracePerformance } from "../../lib/performanceTrace";
 import { appendStateLogLine } from "../../services/stateLog";
 import { getPivanStorageItem } from "../../lib/pivanStorage";

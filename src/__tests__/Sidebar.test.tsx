@@ -68,12 +68,15 @@ vi.mock("../sharedComponents", () => ({
   TaskStatusBadge: () => null,
 }));
 
-vi.mock("../parsers/index", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../parsers/index")>()),
+vi.mock("../parsers/status-helpers", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../parsers/status-helpers")>()),
   computeEpicProgressPercent: vi.fn(() => 0),
   isCompletedEpic: vi.fn(() => false),
   isNewGitStatus: vi.fn(() => false),
   isOngoingEpic: vi.fn((e: any) => !e.initiative),
+}));
+vi.mock("../features/workspace/model/project-tree", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/workspace/model/project-tree")>()),
   buildProjectTree: vi.fn(() => []),
 }));
 

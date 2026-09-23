@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { MultiRepoGitStatus } from "../types";
+import type { MultiRepoGitStatus } from "../shared/git";
 import type { GitPreview } from "../types/gitPreview";
 
 export function readGitImage(path: string) {

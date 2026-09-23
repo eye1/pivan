@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import ts from "typescript";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -13,7 +13,8 @@ const ownership = new Map(
     value.files.map((file) => [file, owner]),
   ),
 );
-const config = ts.readConfigFile(resolve(root, "tsconfig.app.json"), ts.sys.readFile);
+const config = ts.readConfigFile(resolve(root, "tsconfig.json"), ts.sys.readFile);
+if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
 const options = ts.parseJsonConfigFileContent(config.config, ts.sys, root).options;
 
 function sourcePath(file) {
@@ -41,7 +42,7 @@ function resolveImport(specifier, filename) {
   return null;
 }
 
-function violation(from, to) {
+function violation(from, to, typeOnly) {
   const owner = ownerOf(from);
   const targetOwner = ownerOf(to);
   const layer = layerOf(from);
@@ -60,23 +61,21 @@ function violation(from, to) {
     if (owner === targetOwner && allowedLayers.includes(layerOf(to))) return null;
     return "inward dependency: domain/application may use only own inward layers and approved pure shared contracts";
   }
-  const featureTarget = to.startsWith("src/features/");
-  const featureSource = from.startsWith("src/features/");
+  // Redux inference is an erased type contract, never permission to import the
+  // singleton store into a feature or shared adapter. Inward layers were checked above.
+  if (typeOnly && inventory.stateTypeEntrypoints.includes(to)) return null;
+  if (owner === targetOwner || targetOwner === "shared" || targetOwner === "platform") return null;
+  if (owner === "shared" || owner === "platform")
+    return "shared/platform must not depend on feature policy or app composition";
+  if (targetOwner === "app") {
+    if (inventory.appEntrypoints.includes(to)) return null;
+    return "outer adapters must use a named app composition entrypoint";
+  }
   const publicTarget = (inventory.publicEntrypoints[targetOwner] ?? []).includes(to);
-  if (featureTarget && owner !== targetOwner) {
-    if (!publicTarget) return "cross-feature private import: use a named public entrypoint";
-    if (owner === "app" || (inventory.publicDependencies[owner] ?? []).includes(targetOwner))
-      return null;
-    return "undeclared public feature dependency";
-  }
-  if (featureSource && !featureTarget) {
-    if (inventory.pureShared.includes(to) || inventory.legacyEdges[from]?.targets.includes(to))
-      return null;
-    return "migrated feature cannot acquire unapproved legacy dependencies";
-  }
-  if (owner === targetOwner || targetOwner === "shared" || owner === "app") return null;
-  if (inventory.legacyEdges[from]?.targets.includes(to)) return null;
-  return "new cross-owner legacy edge needs an exact removal owner";
+  if (!publicTarget) return "cross-feature private import: use a named public entrypoint";
+  if (owner === "app" || (inventory.publicDependencies[owner] ?? []).includes(targetOwner))
+    return null;
+  return "undeclared public feature dependency";
 }
 
 export const frontendBoundaries = {
@@ -91,8 +90,8 @@ export const frontendBoundaries = {
     const layer = layerOf(from);
     const pure =
       layer === "domain" || layer === "application" || inventory.pureShared.includes(from);
-    const migrated = from.startsWith("src/features/") || inventory.pureShared.includes(from);
-    function check(node) {
+    const migrated = ownership.has(from) || from.startsWith("src/features/");
+    function check(node, typeOnly = false) {
       if (typeof node?.value !== "string") {
         if (migrated)
           context.report({
@@ -103,7 +102,7 @@ export const frontendBoundaries = {
       }
       const to = resolveImport(node.value, filename);
       const problem = to
-        ? violation(from, to)
+        ? violation(from, to, typeOnly)
         : pure
           ? "inward dependency: no external packages in pure policy"
           : null;
@@ -111,19 +110,23 @@ export const frontendBoundaries = {
     }
     return {
       ImportDeclaration(node) {
-        check(node.source);
+        const typeOnly =
+          node.importKind === "type" ||
+          (node.specifiers.length > 0 &&
+            node.specifiers.every((specifier) => specifier.importKind === "type"));
+        check(node.source, typeOnly);
       },
       ExportNamedDeclaration(node) {
-        if (node.source) check(node.source);
+        if (node.source) check(node.source, node.exportKind === "type");
       },
       ExportAllDeclaration(node) {
-        check(node.source);
+        check(node.source, node.exportKind === "type");
       },
       ImportExpression(node) {
         check(node.source);
       },
       TSImportType(node) {
-        check(node.source);
+        check(node.source, true);
       },
       TSImportEqualsDeclaration(node) {
         if (node.moduleReference.type === "TSExternalModuleReference")

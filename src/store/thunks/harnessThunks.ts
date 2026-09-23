@@ -1,6 +1,6 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
-import type { PiRpcDiffPayload } from "../../types";
+import type { PiRpcDiffPayload } from "../../types/piRpcDiff";
 import { activateCockpitTask } from "../../features/cockpit/application/taskActivation";
 import {
   createCockpitArtifactReads,
@@ -19,7 +19,8 @@ import {
 } from "../slices/sessionsSlice";
 import { taskCreatedSnapshot, type TaskCreatedReceipt } from "../../services/taskCreated";
 import { notificationPush, notificationDismiss } from "../slices/uiPrefsSlice";
-import { findTaskForPath, joinPath } from "../../parsers/index";
+import { findTaskForPath } from "../../features/workspace/model/project-tree";
+import { joinPath } from "../../parsers/path-helpers";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
 import {
   piRpcSendRawAndWaitForResponsePayload,

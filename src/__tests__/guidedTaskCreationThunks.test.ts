@@ -17,7 +17,7 @@ import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { WorkspaceSummary } from "../types";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { AppDispatch, RootState } from "../store/store";
-import { LIVE_COCKPIT_TAB_ID } from "../types";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 
 const piRpcStartSessionMock = vi.hoisted(() => vi.fn());
 const piRpcSendRawMock = vi.hoisted(() => vi.fn());

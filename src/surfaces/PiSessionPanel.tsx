@@ -49,7 +49,7 @@ import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { formatError } from "../lib/format";
 import type { PiResumeSessionSummary } from "../types/piRpc";
 import { renameOperatorSession } from "../features/session-launch/adapters/sessionNaming";
-import { LIVE_COCKPIT_TAB_ID } from "../types";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import {
   PiSessionShellContext,
   PiSessionSelectionContext,

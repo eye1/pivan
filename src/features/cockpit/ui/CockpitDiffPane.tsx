@@ -1,10 +1,14 @@
 import { useMemo } from "react";
-import type { CockpitDiffSelection, CockpitSessionFile, EditRecord } from "../../../types";
+import type {
+  CockpitDiffSelection,
+  CockpitSessionFile,
+  EditRecord,
+} from "../../../shared/cockpitFacts";
 import { relativeTime, workspaceRelativePath } from "../../../utils";
 import { EmptyState } from "../../../sharedComponents";
 import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../domain/cockpit";
 import { useEditWindow } from "../../../shared/ui/useEditWindow";
-import { inferLanguage } from "../../../parsers/index";
+import { inferLanguage } from "../../../parsers/path-helpers";
 import { ReadOnlyDiffViewer } from "../../../shared/ui/ReadOnlyDiffViewer";
 
 // CockpitDiffPane

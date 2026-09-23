@@ -1,7 +1,7 @@
 import type { GitPreview } from "../../../types/gitPreview";
 import { useMemo, useState } from "react";
 import { DiffRepoGroup } from "../../git/ui/DiffRepoGroup";
-import type { GitChangedFile } from "../../../types";
+import type { GitChangedFile } from "../../../shared/git";
 import type { TaskGitStateView } from "../../git/domain/taskGitState";
 import { EmptyState } from "../../../sharedComponents";
 import { TaskCockpitGitDiffPreviewPane } from "./TaskCockpitGitDiffPreviewPane";

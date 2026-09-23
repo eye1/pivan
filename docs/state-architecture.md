@@ -122,6 +122,14 @@ validity generations and disposal, never shadow form values. It returns native
 selection/setup facts before success callbacks. App's root-keyed startup/Continue
 anyway gate and workspace Redux integration remain unchanged; no persistence added.
 
+## App composition boundary
+
+[App composition](frontend-app-composition.md) records the single store/provider graph,
+outer cross-feature command APIs and erased RootState/AppDispatch contract. Shared
+Redux adapters retain existing state homes; inward feature layers cannot import them.
+Runtime module cycles and private cross-feature imports are checked without legacy
+exemptions. Shared preference/diagnostic projections no longer depend on feature policy.
+
 ## Preference and diagnostic boundary
 
 [Preferences and diagnostics](preferences-diagnostics.md) retains uiPrefs as the sole
@@ -338,7 +346,7 @@ The action log is a debug aid, not a runtime requirement. It is separate from th
 - `actionLogMiddleware` registers only when dev/default settings or explicit localStorage override enable it.
 - Backend log append is debug-build gated.
 - Logs write JSONL under `<workspace_root>/.pivan-state-log/` and rotate around 10 MB.
-- Pure payload projections and metadata-only fallback live in `src/features/preferences/domain/actionLogPayload.ts`, directly characterized by `actionLogPayload.test.ts`; middleware owns digest assembly, buffering, and best-effort writes.
+- Pure payload projections and metadata-only fallback live in `src/shared/diagnostics/actionLogPayload.ts`, directly characterized by `actionLogPayload.test.ts`; middleware owns digest assembly, buffering, and best-effort writes.
 - High-frequency Pi RPC stream actions are coalesced before writing.
 - Each slice may register a lightweight `logDigest` when useful.
 

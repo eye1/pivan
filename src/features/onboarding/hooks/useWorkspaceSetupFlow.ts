@@ -5,9 +5,9 @@ import type {
   WorkspaceClonePlan,
   WorkspaceScaffoldPlan,
   WorkspaceSetupState,
-  WorkspaceSummary,
   WorkspaceValidationResult,
-} from "../../../types";
+} from "../../../shared/onboarding";
+import type { WorkspaceSummary } from "../../../types";
 import { setupNative } from "../adapters/setupNative";
 import {
   createSetupWorkflow,

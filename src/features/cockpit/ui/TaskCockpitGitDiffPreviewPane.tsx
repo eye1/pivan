@@ -1,7 +1,7 @@
 import type { GitPreview } from "../../../types/gitPreview";
 import { GitImagePreview } from "../../git/ui/GitImagePreview";
-import type { GitChangedFile } from "../../../types";
-import { inferLanguage } from "../../../parsers/index";
+import type { GitChangedFile } from "../../../shared/git";
+import { inferLanguage } from "../../../parsers/path-helpers";
 import { EmptyState } from "../../../sharedComponents";
 import { ReadOnlyDiffViewer } from "../../../shared/ui/ReadOnlyDiffViewer";
 

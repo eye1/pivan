@@ -17,7 +17,8 @@ import {
 import { loadDiff } from "../../git/commands";
 import type { CockpitDiffSelection } from "../../../shared/cockpitFacts";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import type { GitChangedFile, OpenTab } from "../../../types";
+import type { GitChangedFile } from "../../../shared/git";
+import type { OpenTab } from "../../../shared/editorTabs";
 
 export function useCockpitCommands({
   livePiRpcSessionId,

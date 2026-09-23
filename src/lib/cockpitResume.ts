@@ -1,11 +1,6 @@
 import type { PiRpcActivityEntry } from "../shared/piActivity";
-import type {
-  CockpitTurn,
-  DiffRecord,
-  EditRecord,
-  PiRpcDiffPayload,
-  SessionActivity,
-} from "../types";
+import type { CockpitTurn, DiffRecord, EditRecord, SessionActivity } from "../shared/cockpitFacts";
+import type { PiRpcDiffPayload } from "../types/piRpcDiff";
 import {
   buildPiRpcDiffRecordId,
   canonicalizeDiffPath,
