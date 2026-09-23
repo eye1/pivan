@@ -721,24 +721,7 @@ fn start_ci_monitor_scheduler(
                 request.clone(),
                 Some(&cancelled),
             );
-            if cancelled.load(std::sync::atomic::Ordering::Acquire) {
-                return;
-            }
-            let history = app.state::<LocalCiHistoryState>();
-            if let Some(observation) = ci_monitor_ops::local_history_observation(
-                &request.workspace_root,
-                &snapshot.workspace_health,
-            ) {
-                let _ = history.record_observation(&observation);
-            }
-            if let Err(error) = app.emit("ci-monitor:snapshot", snapshot) {
-                history.record_orchestration_error(LocalCiHistoryErrorRequest {
-                    workspace_root: request.workspace_root.clone(),
-                    monitor_stage: "snapshot-emit".to_string(),
-                    summary: "Local harness check snapshot could not be emitted".to_string(),
-                    error: error.to_string(),
-                });
-            }
+            ci_monitor_ops::deliver_snapshot(&app, &cancelled, &request.workspace_root, snapshot);
         });
     });
     Ok(())
@@ -787,21 +770,7 @@ fn start_remote_ci_monitor_scheduler(
                 request.clone(),
                 Some(&cancelled),
             );
-            if cancelled.load(std::sync::atomic::Ordering::Acquire) {
-                return;
-            }
-            match observation {
-                remote_ci_ops::RemoteCiMonitorObservation::Snapshot(snapshot) => {
-                    let _ = app.emit("remote-ci-monitor:snapshot", snapshot);
-                }
-                remote_ci_ops::RemoteCiMonitorObservation::SuppressedTransient {
-                    error, ..
-                } => {
-                    eprintln!(
-                        "Remote CI observation skipped after transient kanban.json contention: {error}"
-                    );
-                }
-            }
+            remote_ci_ops::deliver_observation(&app, &cancelled, observation);
         });
     });
     Ok(())

@@ -160,7 +160,7 @@ def check_core_sources(core: Path = CORE) -> list[str]:
     violations: list[str] = []
     pure_modules = {"borrow", "cell", "cmp", "collections", "convert", "default", "fmt",
                     "hash", "iter", "marker", "mem", "num", "ops", "option",
-                    "path", "result", "slice", "str", "string", "vec"}
+                    "path", "result", "slice", "str", "string", "time", "vec"}
     pure_macros = {"assert", "assert_eq", "assert_ne", "debug_assert", "debug_assert_eq",
                    "debug_assert_ne", "matches", "vec", "format", "write", "writeln",
                    "panic", "unreachable"}
@@ -362,6 +362,20 @@ def check_task_authority_boundaries(paths: list[Path]) -> list[str]:
     return violations
 
 
+def check_ci_maintenance_boundaries(paths: list[Path]) -> list[str]:
+    """Classifiers have one inner owner; CI adapters cannot acquire launch authority."""
+    violations = []
+    owners = {"ci_monitor_ops", "remote_ci_ops", "local_ci_history", "task_retention_ops"}
+    for path in paths:
+        text = "\n".join(line for _, line in production_lines(path))
+        if re.search(r"\bfn\s+(?:parse_pr_ci_status|classify_history_line|classify_history_event|is_exact_concurrent_kanban_overwrite_error|snapshot_from_raw|local_history_observation)\s*\(", text):
+            violations.append(f"{path}: CI/history policy must use its inner owner")
+        if path.stem in owners or path.parent.name in owners:
+            if re.search(r"\b(?:pi_rpc_ops|task_start|task_successor|task_created)\s*::", text):
+                violations.append(f"{path}: maintenance adapters must not acquire task launch authority")
+    return violations
+
+
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
@@ -379,6 +393,7 @@ def main() -> int:
     violations.extend(check_pi_live_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_pi_auth_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_task_authority_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_ci_maintenance_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),

@@ -66,6 +66,26 @@ class CoreBoundaryTests(unittest.TestCase):
             stderr=subprocess.PIPE,
         ))
 
+    def test_ci_history_policy_and_launch_authority_are_ratchets(self):
+        native = self.root / "remote_ci_ops.rs"
+        native.write_text("use pivan_application::remote_ci;\n")
+        self.assertEqual(guard.check_ci_maintenance_boundaries([native]), [])
+        for source in ("fn parse_pr_ci_status() {}", "fn classify_history_line() {}",
+                       "fn snapshot_from_raw() {}", "use crate::task_start::launch;"):
+            native.write_text(source)
+            self.assertTrue(guard.check_ci_maintenance_boundaries([native]), source)
+        native.write_text("#[cfg(test)]\nfn parse_pr_ci_status() {}\n")
+        self.assertEqual(guard.check_ci_maintenance_boundaries([native]), [])
+
+    def test_time_values_allowed_but_clock_effects_remain_forbidden(self):
+        source = self.core / "pivan-domain/src/lib.rs"
+        source.write_text("use std::time::{Duration, SystemTime};\n")
+        self.assertEqual(guard.check_core_sources(self.core), [])
+        for body in ("std::time::SystemTime::now()", "std::time::Instant::now()",
+                     "std::thread::sleep(std::time::Duration::ZERO)"):
+            source.write_text("fn effect() { " + body + "; }\n")
+            self.assertTrue(guard.check_core_sources(self.core), body)
+
     def test_task_authority_policy_and_ui_authority_are_ratchets(self):
         native = self.root / "task_start.rs"
         native.write_text("use pivan_application::task_authority::start;\n")
