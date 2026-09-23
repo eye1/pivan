@@ -1,6 +1,12 @@
 //! Shared session requests. The model interprets operator intent; native owns provenance,
 //! target/snapshot binding, durable attempt evidence and the final launch boundary.
+use pivan_application::task_authority::start;
+use pivan_domain::task_authority::{
+    valid_request_id as valid_id, StartAttempt as Attempt, StartRequest as Request,
+};
 use serde::{Deserialize, Serialize};
+mod evidence;
+use evidence::NativeStart;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -17,22 +23,6 @@ struct Context {
     task_path: Option<String>,
     run_id: Option<String>,
     session_path: Option<String>,
-}
-#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Request {
-    task_start: u8,
-    id: String,
-    operator_message_id: String,
-    target: String,
-    target_identity: String,
-    action: String,
-    snapshot: Vec<crate::task_successor::ChainNode>,
-}
-struct Attempt {
-    request: Request,
-    status: String,
-    launch_identity: Option<(String, String)>,
 }
 pub(crate) struct Channel {
     pub(crate) directory: PathBuf,
@@ -89,10 +79,6 @@ pub(crate) fn require_runtime() -> Result<(), String> {
                 .into(),
         )
     }
-}
-
-fn valid_id(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
 impl Channel {
@@ -208,24 +194,15 @@ impl Channel {
         let request: Request =
             serde_json::from_value(read(&self.directory.join(format!("request-{id}.json")))?)
                 .map_err(|_| "Invalid task-start request schema")?;
-        if request.task_start != 1
-            || request.id != id
-            || !self.messages.contains(&request.operator_message_id)
-        {
-            return Err("No native operator message for this request; generated input and foreign sessions grant no authority".into());
-        }
-        canonical_target(&self.context.workspace_root, &request.target)?;
-        if crate::task_successor::directory_identity(Path::new(&request.target))?
-            != request.target_identity
-        {
-            return Err("Task directory replaced since request consent".into());
-        }
-        if !matches!(
-            request.action.as_str(),
-            "start" | "approve-chain" | "revoke"
-        ) {
-            return Err("Unsupported task-start action".into());
-        }
+        start::validate_request(
+            &NativeStart {
+                workspace: &self.context.workspace_root,
+                directory: &self.directory,
+            },
+            &request,
+            id,
+            &self.messages,
+        )?;
         Ok(request)
     }
 
@@ -291,26 +268,13 @@ impl Channel {
                 }) {
                     return Err("This message/target/action was already consumed; inspect retained evidence".into());
                 }
-                match request.action.as_str() {
-                    "start" => {
-                        if !request.snapshot.is_empty() {
-                            return Err("Immediate start does not implicitly approve a new chain; use explicit approve-chain intent".into());
-                        }
-                        verify_target(workspace, &request.target)?;
-                    }
-                    "approve-chain" => {
-                        if request.snapshot.first().map(|n| n.task_path.as_str())
-                            != Some(request.target.as_str())
-                        {
-                            return Err("Approval snapshot has a different root".into());
-                        }
-                        crate::task_successor::approve_chain(workspace, &request.snapshot)?;
-                    }
-                    "revoke" => {
-                        crate::task_successor::revoke(workspace, &request.target)?;
-                    }
-                    _ => unreachable!(),
-                }
+                start::apply_request(
+                    &NativeStart {
+                        workspace,
+                        directory: &self.directory,
+                    },
+                    &request,
+                )?;
                 Ok(request)
             })();
             match validation {
@@ -346,31 +310,14 @@ impl Channel {
                 .attempts
                 .get_mut(id)
                 .ok_or("Request has no native claim")?;
-            if matches!(attempt.status.as_str(), "claimed" | "launching") {
-                if outcome == Some("started") {
-                    let (rpc, session) = attempt
-                        .launch_identity
-                        .as_ref()
-                        .ok_or("No native launch commitment")?;
-                    let metadata = read(&Path::new(&attempt.request.target).join("kanban.json"))?;
-                    if metadata["scheduler"]["piSessionPath"] != *session
-                        || !metadata["scheduler"]["piSession"]
-                            .as_str()
-                            .is_some_and(|value| value.starts_with(&format!("{rpc} cockpit:")))
-                    {
-                        return Err(
-                            "No confirmed target session; retained attempt remains uncertain"
-                                .into(),
-                        );
-                    }
-                }
-                attempt.status = if attempt.status == "launching" && outcome == Some("started") {
-                    "started"
-                } else {
-                    "uncertain"
-                }
-                .into();
-            }
+            start::finish(
+                &NativeStart {
+                    workspace,
+                    directory: &self.directory,
+                },
+                attempt,
+                outcome,
+            )?;
         } else {
             return Err("Unsupported task-start operation".into());
         }
@@ -393,31 +340,18 @@ impl Channel {
         }
         let request = self.request(id)?;
         let attempt = self.attempts.get_mut(id).ok_or("Unknown operator intent")?;
-        if attempt.status != "claimed" || attempt.request != request || request.target != target {
-            return Err("Task-start consent already consumed or target changed".into());
-        }
-        let metadata = read(&Path::new(target).join("kanban.json"))?;
-        if metadata["scheduler"]["runState"] != "preflight"
-            || metadata["scheduler"]["piSession"] != rpc
-            || metadata["scheduler"]["piSessionPath"] != session
-        {
-            return Err("Task-start dispatcher identity changed".into());
-        }
-        crate::app_operations::call(
-            &self.context.workspace_root,
-            crate::app_operations::Operation::VerifyTaskReady(Path::new(target)),
-        )?;
-        attempt.status = "launching".into();
-        attempt.launch_identity = Some((rpc.into(), session.into()));
-        write(
-            &self.directory.join(format!("outcome-{id}.json")),
-            &json!({"status":"launching","taskPath":target,"rpcSessionId":rpc,"sessionPath":session}),
-        )?;
-        let result = spawn();
-        if result.is_err() {
-            attempt.status = "uncertain".into();
-        }
-        result
+        start::launch(
+            &NativeStart {
+                workspace: &self.context.workspace_root,
+                directory: &self.directory,
+            },
+            attempt,
+            &request,
+            target,
+            rpc,
+            session,
+            spawn,
+        )
     }
 
     pub(crate) fn invalidate(&mut self) {
