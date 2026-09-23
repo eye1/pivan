@@ -10,7 +10,8 @@
 - `domain/startupReadiness.ts` is the public pure readiness projection, including
   separate model availability/provider authentication and unchanged warning-only
   behavior. `domain/workspaceActionGate.ts` owns Git/GitHub/Python action gating.
-  Selection diagnostics and path/command projections are pure domain modules too.
+  `domain/workspaceSelectionDiagnostics.ts` is the public pure formatter used by
+  About and setup; path/command projections remain private domain modules.
 - `application/setupWorkflow.ts` receives narrow `SetupCapabilities<Workspace>`.
   Prepare returns a reviewed plan plus validity generation; confirm receives that
   explicit snapshot and the current gate. Selection/confirmation refresh setup

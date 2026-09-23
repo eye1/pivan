@@ -607,7 +607,8 @@
       "src/features/onboarding/ui/WorkspaceSetupWizard.tsx",
       "src/features/onboarding/hooks/useStartupGateState.ts",
       "src/features/onboarding/diagnostics.ts",
-      "src/features/onboarding/domain/startupReadiness.ts"
+      "src/features/onboarding/domain/startupReadiness.ts",
+      "src/features/onboarding/domain/workspaceSelectionDiagnostics.ts"
     ]
   },
   "publicDependencies": {
