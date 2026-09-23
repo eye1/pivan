@@ -1,9 +1,6 @@
 # Pivan — Agent Codebase Guide
 
-Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task needs codebase orientation, ownership boundaries, app-surface structure, or runtime architecture context. Prefer durable directories and owner docs over exhaustive per-file inventories; inspect current source for exact filenames before editing.
-
-For the whole-system diagram before diving into source ownership, see [`components-overview.md`](components-overview.md).
-Rust capability contracts, crate direction, explicit Tauri composition and checked complete ownership live in [`backend-architecture.md`](backend-architecture.md).
+After [`pivan-overview.md`](pivan-overview.md), use this for code ownership/runtime orientation. Inspect current source for exact filenames; prefer durable boundaries over exhaustive inventories. See [components](components-overview.md) for the system diagram and [backend architecture](backend-architecture.md) for Rust contracts, crate direction, Tauri composition and checked ownership.
 
 ## Runtime and build boundary
 
@@ -48,24 +45,11 @@ If this map seems stale, trust the live source tree and update this guide only w
 
 ## Frontend feature ownership
 
-[`frontend-feature-boundaries.md`](frontend-feature-boundaries.md) owns the delivered
-feature graph, public APIs and behavioral evidence. The exact checked browser-source
-inventory is `tooling/frontend-ownership.json`; no temporary edges remain.
-[App composition](frontend-app-composition.md) owns app/store/provider lifetimes,
-shared/platform contracts and cycle/import enforcement for retained source paths.
-Prefer the owning feature's domain/application/UI/state modules for new feature work,
-not the older horizontal directory layout shown above.
-Kanban eligibility now lives in `src/features/kanban/domain/`, consumed through the
-outer `src/features/kanban/index.ts` TaskSummary adapter. Pure creation-state policy
-is shared in `src/shared/taskCreation.ts`. [Kanban workflows](kanban-workflows.md)
-owns Start/Resume capabilities, codecs, board/state/event adapters and the approved
-Resume HITL-preservation correction. Native admission authority is unchanged.
+[Feature boundaries](frontend-feature-boundaries.md) owns the delivered graph/APIs/evidence; `tooling/frontend-ownership.json` is the exact checked inventory, with no temporary edges. [App composition](frontend-app-composition.md) owns app/store/provider lifetimes, shared/platform contracts and cycle/import enforcement. Prefer feature-local domain/application/UI/state over the older horizontal layout above.
 
-Session interaction ownership and public API routing are in
-[session-interaction.md](session-interaction.md): feature-local UI/hooks/domain,
-framework-free commands/auth/hydration, and session Redux state. Shared activity
-records/tool/model contracts serve event, launch and cockpit consumers without
-pulling Redux inward. Launch retains provider/draft lifetime.
+[Kanban workflows](kanban-workflows.md) owns Start/Resume, codecs, board/state/events and Resume HITL preservation; native admission authority is unchanged. Eligibility: `src/features/kanban/domain/` through `src/features/kanban/index.ts` TaskSummary adapter; shared creation policy: `src/shared/taskCreation.ts`.
+
+[Session interaction](session-interaction.md) owns UI/hooks/domain, framework-free commands/auth/hydration and session Redux. Shared activity/tool/model contracts keep Redux out of event/launch/cockpit consumers; launch owns provider/draft lifetime.
 
 ## Ownership rules
 
@@ -139,19 +123,15 @@ adapters with exact checked ownership; no duplicate preferences or native author
 
 ## Workspace model
 
-`scan_current_workspace` reads the harness workspace and returns a `WorkspaceSummary`:
+`scan_current_workspace` returns `WorkspaceSummary`: `epics/E**/` → `EpicSummary`, `T**/` → `TaskSummary` (root-checklist status/progress), and direct canonical `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}` children → `RepoSummary`. It does not scan `<workspace>/repos`.
 
-- `epics/E**/` directories become `EpicSummary` records.
-- `T**/` directories become `TaskSummary` records with status/progress parsed from the root checklist.
-- direct children under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}` become `RepoSummary` records; `<workspace>/repos` is not scanned.
-
-The GUI re-scans at startup, on focus, and from file-watcher events across the selected workspace, canonical repositories root, and app-owned worktrees root. The Rust file watcher is the canonical refresh source for task artifacts, open-tab cleanup, project-tree changes, git status refreshes, selected `.git` metadata changes, and pending native git sync path tracking. Checklist parsing reads status from the first `**Status:** ...` or `## Status: ...` line and progress from the first number in `**Progress:** ...`.
+Rescans occur at startup, focus and watcher events across selected workspace/canonical repos/app-owned worktrees. Rust watching owns task artifacts, tab cleanup, tree/git refresh, selected `.git` metadata and pending native-sync paths. Parsing takes the first `**Status:**`/`## Status:` and first number in `**Progress:**`.
 
 ### Epic notes
 
-Each newly created epic includes an empty shared `notes.md` beside `epic.md` and `INDEX.md`. The expanded epic's **notes.md** action opens the existing editable Markdown editor; free-form ideas need no headings or schema. Save/reopen and external refresh use the normal editor lifecycle. Legacy epics may lack notes: opening a missing file reports the normal file error without creating it or migrating the workspace. Existing workspaces require an explicitly scoped, missing-only backfill; opening/upgrading Pivan never backfills notes automatically.
+New epics include empty shared `notes.md` beside epic/INDEX. The expanded epic's **notes.md** action uses the normal Markdown editor/save/reopen/external-refresh lifecycle; no schema/headings required. Missing legacy notes produce a normal file error, never automatic creation/migration. Backfill must be explicitly scoped and missing-only; app opening/upgrading does not do it.
 
-Epic assistants read notes only when relevant or requested and tolerate missing/empty files. Requested assistant edits still require an owning task; ideas never authorize task creation or execution. The historical personal `ideas/` notebook is unchanged. Packaged creation and scaffold prompt updates become normally available through a subsequent runtime/app update, not merely a source merge.
+Assistants read notes only when relevant/requested and tolerate missing/empty files. Edits need an owning task; ideas do not authorize creation/execution. Historical personal `ideas/` is unchanged. Packaged creation/prompts arrive through a later runtime/app update, not source merge alone.
 
 ## App surfaces
 
@@ -185,9 +165,7 @@ Frontend session event policy and reconciliation live at
 transport, profiling and clock. `usePiRpcEvents` is the React subscription shell.
 See [session event workflows](session-event-workflows.md) for public APIs and successor routing.
 
-The full contract lives in [`integration-event-sources.md`](integration-event-sources.md). Keep the high-level rule here: external/harness/native events write domain facts only; user gestures own UI intent such as selected task, active tab, cockpit visibility, and live session.
-
-Supported runtime sources include Pi prompt/RPC activity, `pi-rpc:done`/idle, Pi edit-location events, `.lock` watcher events, task artifact watcher events, non-noisy file watcher events, and `.git` metadata watcher events. No external event type may open, hide, retarget, or activate a UI surface.
+Read [integration event contracts](integration-event-sources.md) for Pi prompt/RPC activity, done/idle, edit locations, lock/artifact/non-noisy file and `.git` watchers. External/harness/native events write domain facts, never UI intent: only user gestures own task/tab/session selection and cockpit visibility. No external event may open/hide/retarget/activate a surface.
 
 ## Kanban and Cockpit source routing
 

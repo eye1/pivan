@@ -10,8 +10,7 @@ use crate::{
     git_ops, kanban_start, memory_ops, memory_reclaim_ops, pi_attachments, pi_history, pi_rpc_ops,
     pi_runtime, prerequisite_ops, prompt_template_ops, remote_ci_ops, runtime_cli_tools,
     screenshot_ops, source_browser_ops, start_workspace_runtime, task_created, task_retention_ops,
-    task_start_ops, task_successor, tool_boundary_guard, workspace_ops,
-    workspace_selection_diagnostics,
+    task_successor, tool_boundary_guard, workspace_ops, workspace_selection_diagnostics,
 };
 use pivan_domain::local_ci_history::LocalCiHistoryErrorRequest;
 use pivan_domain::workspace::files::{FileSearchResult, FileTreeEntry};
@@ -660,12 +659,19 @@ pub(crate) fn set_tool_boundary_guard_enabled(
     state.publish(&cache, enabled)
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct StartAuthority {
+    pub(crate) successor_request_id: Option<String>,
+    pub(crate) task_start_claim: Option<crate::task_start::StartClaim>,
+}
+
 pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
     session_id: String,
     session_prompt: Option<String>,
     session_path: Option<String>,
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
-    authority: task_start_ops::StartAuthority,
+    authority: StartAuthority,
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -695,7 +701,7 @@ pub(crate) fn pi_rpc_start_session(
     session_prompt: Option<String>,
     session_path: Option<String>,
     session_context: Option<pi_rpc_ops::PiRpcShellContextInput>,
-    start_authority: Option<task_start_ops::StartAuthority>,
+    start_authority: Option<StartAuthority>,
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -1733,7 +1739,7 @@ mod tests {
             Some("hello from start".to_string()),
             None,
             None,
-            task_start_ops::StartAuthority::default(),
+            StartAuthority::default(),
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )
@@ -1828,7 +1834,7 @@ mod tests {
             Some("x".repeat(2 * 1024 * 1024)),
             None,
             None,
-            task_start_ops::StartAuthority::default(),
+            StartAuthority::default(),
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )

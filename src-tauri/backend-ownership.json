@@ -211,7 +211,7 @@
       "capability": "pi-live",
       "layer": "test",
       "role": "Child/pipe/lock/channel/session identity and event adapters; Pi owns provider execution.",
-      "paths": ["src/pi_live/tests.rs"]
+      "paths": ["src/pi_live/start_tests.rs", "src/pi_live/tests.rs"]
     },
     {
       "capability": "pi_auth",
@@ -543,7 +543,6 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/pi_rpc_ops.rs": {
-      "task_start_ops": "Pi spawn rechecks the live operator-start channel and exact claim under native commitment; not reusable permission.",
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/prerequisite_ops.rs": {
@@ -559,7 +558,7 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/task_start_ops.rs": {
-      "pi_rpc_ops": "Task-start transport retrieves the registered live Pi session channel; core authority never imports the registry.",
+      "pi_rpc_ops": "Task-start transport uses native registry observations that release the registry before channel work; core authority never imports the registry.",
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/transport.rs": {
@@ -577,7 +576,6 @@
       "session_id_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "source_browser_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "task_retention_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "task_start_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "workspace_ops": "Static Tauri composition/registration/delegation to this native owner."
     },
     "src/workspace_scan.rs": {

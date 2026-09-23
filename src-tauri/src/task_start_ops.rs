@@ -1,44 +1,11 @@
 //! Thin application transport for the session start and declaration authorities.
-use crate::{pi_rpc_ops::RpcGlobalState, task_start::Channel};
-use serde::{Deserialize, Serialize};
+use crate::pi_rpc_ops::RpcGlobalState;
 use serde_json::{json, Value};
-use std::sync::{Arc, Mutex};
 use tauri::State;
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct StartClaim {
-    pub(crate) session_id: String,
-    pub(crate) request_id: String,
-}
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct StartAuthority {
-    pub(crate) successor_request_id: Option<String>,
-    pub(crate) task_start_claim: Option<StartClaim>,
-}
-
-pub(crate) fn channel(
-    state: &RpcGlobalState,
-    session: &str,
-) -> Result<Arc<Mutex<Channel>>, String> {
-    state.0.lock().map_err(|e| e.to_string())?.get(session).and_then(|handle| handle.start_channel.clone()).ok_or_else(|| "Task-start channel unavailable; upgrade app/runtime together or inspect preserved session".into())
-}
 
 #[tauri::command]
 pub(crate) async fn task_start_pending(state: State<'_, RpcGlobalState>) -> Result<Value, String> {
-    let channels: Vec<_> = state
-        .0
-        .lock()
-        .map_err(|e| e.to_string())?
-        .iter()
-        .filter_map(|(id, handle)| {
-            handle
-                .start_channel
-                .as_ref()
-                .map(|channel| (id.clone(), channel.clone()))
-        })
-        .collect();
+    let channels = state.start_channels()?;
     tauri::async_runtime::spawn_blocking(move || {
         let workspace = crate::workspace_ops::current_workspace_root()?;
         let mut pending = Vec::new();
@@ -66,7 +33,7 @@ pub(crate) async fn task_start_operation(
     outcome: Option<String>,
     state: State<'_, RpcGlobalState>,
 ) -> Result<Value, String> {
-    let channel = channel(&state, &session_id)?;
+    let channel = state.start_channel(&session_id)?;
     tauri::async_runtime::spawn_blocking(move || {
         channel.lock().map_err(|e| e.to_string())?.operation(
             &crate::workspace_ops::current_workspace_root()?,

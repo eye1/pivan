@@ -14,6 +14,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// A reference to a live native claim, never a cached authorization token.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct StartClaim {
+    pub(crate) session_id: String,
+    pub(crate) request_id: String,
+}
+
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Context {

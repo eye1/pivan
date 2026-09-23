@@ -1,18 +1,14 @@
 # Pivan
 
-**Kanban + Cockpit for Agentic Coding** — a local-first macOS app that turns AI coding work into an observable, governable loop. Create tasks through guided intake, choose autonomy or human-in-the-loop gates, watch execution live, and review code movement before closing the loop.
-
-> Not an IDE, not a terminal, not Jira. Pivan is the **operator layer** for agentic coding.
+**Kanban + Cockpit for Agentic Coding** — the local-first macOS **operator layer**, not an IDE, terminal or Jira. Guide task intake, select autonomy/human gates, watch agents and review code movement.
 
 ## What Pivan is
 
 **Create Task → Set Gates → Agent Session → Cockpit → Review/Done.**
 
-- **Kanban and guided intake:** cards carry durable task context, workflow state, run policy, and handoff evidence.
-- **Autonomy and HITL gates:** delegate end-to-end execution or require human checks at selected task boundaries.
-- **Live cockpit:** inspect reasoning, tool calls, edits, checks, files, and diffs while agents work.
-- **Worktree parallelism:** task-scoped source worktrees keep concurrent branches separate.
-- **Local-first, git-synced state:** task state lives in versioned files, with no database, cloud storage, or telemetry. Agent providers and Git hosts remain external services; see the [product/data-trust overview](docs/product-overview.md).
+- Cards carry task context, workflow/run policy and evidence; delegate end-to-end or select HITL boundaries.
+- Cockpit shows reasoning, tools, edits, checks, files and diffs; task worktrees isolate parallel branches.
+- Versioned files hold git-synced state: no database, cloud storage or telemetry. Providers/Git hosts are external; see the [data-trust overview](docs/product-overview.md).
 
 Built with Tauri 2, React 19, TypeScript, Redux Toolkit, Vite, and Rust. Agent sessions use Pi RPC, not an embedded terminal. See the [component diagram](docs/components-overview.md) for system responsibilities and boundaries.
 
@@ -22,18 +18,15 @@ Most operators **do not need this source repo**. Follow [normal operator setup](
 
 The installer places the app at `/Applications/Pivan.app`, the versioned harness runtime under `/Library/Pivan/harness`, and its launcher at `/usr/local/bin/pivan-harness`. GUI RPC uses bundled Pi; optional system Pi is not installed by the installer. [SETUP.md](SETUP.md) owns prerequisites, repair, and interactive setup instructions.
 
-Pivan source and the harness/control workspace are separate repositories. The workspace owns `epics/`, task artifacts, skills, and operational sync. Primary source clones and task worktrees live under the app-owned Application Support roots; see [contributor setup and topology](SETUP.md#gui-contributor-setup) for paths and explicit overrides. Production uses the remembered startup workspace selection; `PIVAN_WORKSPACE_ROOT` is a dev/test fallback, not production discovery. Existing nested clones are not migrated automatically.
+Source and control workspace are separate repos; the workspace owns epics/tasks/skills/operational sync. [Contributor topology](SETUP.md#gui-contributor-setup) owns app-managed clone/worktree paths and overrides. Production uses remembered workspace selection, not the dev/test `PIVAN_WORKSPACE_ROOT` fallback. Nested clones are never auto-migrated.
 
 ## Contribute safely
 
 Start with [GUI contributor setup](SETUP.md#gui-contributor-setup). Agents use the compact [agent quickstart](docs/pivan-overview.md), then the task's applicable execution packet and only relevant specialized guides.
 
-Repo changes belong on a task-scoped feature worktree and PR, never a direct push to a protected/base branch. The [task workflow](docs/agent-task-workflow.md) owns source setup, dependency preparation, validation, smoke, publication, and cleanup:
+Repo changes require a task feature worktree and PR, never protected/base direct pushes. **Follow the [task workflow](docs/agent-task-workflow.md)** for setup → `origin/main` sync → final local validation ([remote CI](.github/workflows/ci.yaml)) → smoke → publication/cleanup. Visual smoke needs inspected screenshots/PR assets; non-visual/docs need justified N/A and stronger text evidence. Before close, decide [release-note impact](docs/release-notes.md#close-time-checklist-for-agents): public docs/operator changes need a [fragment](release-notes/README.md).
 
-- Synchronize with `origin/main` before final change-aware local validation; [CI](.github/workflows/ci.yaml) defines remote guardrails.
-- Record final smoke: visual changes need inspected screenshot evidence and PR assets; docs-only/non-visual changes need a reason plus stronger textual evidence.
-- Decide [release-note impact](docs/release-notes.md#close-time-checklist-for-agents) before close; public docs and operator-facing changes require a [task-prefixed fragment](release-notes/README.md).
-- Respect task/HITL, failed-check, review, conflict, protection, and deploy/release gates. Registered hosted CI is asynchronous by default, not permission to bypass a refusal or claim an open PR complete.
+Task/HITL, failure, review/conflict/protection and deploy/release gates remain. Registered hosted CI is normally asynchronous, never permission to bypass refusal or complete an open PR.
 
 For dev launch, bridge control, screenshots, and targeted cleanup, use the [workflow](docs/agent-task-workflow.md#dev-app-and-smoke-evidence) and [smoke bridge guide](docs/dev-bridge.md). Local production install/restart is a separate explicitly authorized action, not a normal task-validation step.
 

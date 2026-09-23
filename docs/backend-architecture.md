@@ -1033,9 +1033,9 @@ import reconciliation below are resolved by this completion; no temporary
 production migration adapter remains. Native selected-root, canonical-path,
 Git-diff, live-session/channel and scheduler adapters remain necessary effects.
 Their exact dependency edges and justification are checked, not a universal
-exception for `workspace_ops`. Native Pi/start-channel coupling remains explicit:
-spawn must recheck the live claim; moving it behind a new service locator would
-hide rather than remove that authority boundary.
+exception for `workspace_ops`. Native Pi/start-channel authority remains explicit:
+spawn rechecks the live claim through the acyclic native seam described below,
+not through command transport or a service locator.
 
 Inputs/results/errors/effect ordering for each capability are documented above.
 Tauri names, argument names and registration order are pinned against the merged
@@ -1055,6 +1055,44 @@ T0989, explicit transport adds one named file but removes root/type re-export
 indirection. The same trade-off holds for the other capability investigations
 above: OS errors, transaction/lock ownership and external helper policy still
 require adapter reading. No speed or stronger atomicity claim is made.
+
+## Native Pi/task-start seam (T1020)
+
+Before: `task_start_ops → pi_rpc_ops::RpcGlobalState` and
+`pi_rpc_ops → task_start_ops::{StartClaim, channel}` formed a reciprocal dependency.
+After:
+
+```text
+transport::StartAuthority → task_start::StartClaim
+transport → pi_rpc_ops::{PiRpcStartup, RpcGlobalState}
+task_start_ops → RpcGlobalState::{start_channel, start_channels}
+pi_rpc_ops → task_start::{StartClaim, Channel} → application::task_authority::start
+```
+
+`StartAuthority` is the unchanged outer command envelope; `StartClaim` belongs to
+the existing native authority owner. Neither grants permission. The single native
+registry clones channel observations and releases its mutex before callers acquire
+channel locks or perform blocking work. No new registry, forwarding module, trait
+container or inner framework dependency is introduced.
+
+The native launch still holds admission, revalidates the supplied claim inside the
+channel mutex, persists commitment, and spawns within that same scope. Claim input
+still takes precedence over successor input; failure never falls through to another
+launch path. Process-group recording and owned-child kill/wait remain in the spawn
+closure. A cloned channel is not cached consent: invalidation, immutable request,
+fresh target identity, dispatcher identity and readiness checks remain authoritative.
+
+To answer “which lock protects startup commitment?”, follow the registry method and
+`Channel::launch`, without opening a Tauri command module. Pending enumeration uses
+the same explicit observation boundary. This reduces unrelated owners in local
+reasoning, not the actual authority checks or any preexisting lifecycle race.
+
+`pi_live/start_tests.rs` characterizes real pending/claim commands, wire parity,
+registry/channel lock scope, claim precedence, refusal with protected bytes, poisoned
+locks, and owned-child cleanup after process-record failure. Existing raw-driver,
+transport and successor stories remain. Exact ops edges plus focused negative
+fixtures reject returning command-transport dependencies and a reverse dependency
+from native task-start authority into the registry.
 
 ## Enforcement and validation
 
