@@ -21,6 +21,17 @@ function record(overrides: Partial<WorkspaceCiMonitorRecord> = {}): WorkspaceCiM
   };
 }
 
+function failedRecord(error: string): WorkspaceCiMonitorRecord {
+  return record({
+    state: "failed",
+    summary: "Local harness checks failed: Harness validation",
+    failingChecks: [
+      { name: "Harness validation", status: "completed", conclusion: "failure", detailsUrl: null },
+    ],
+    error,
+  });
+}
+
 describe("describeWorkspaceCiIndicator", () => {
   it.each([
     ["passed", { state: "passed", summary: "Local harness check passed" }],
@@ -49,22 +60,12 @@ describe("describeWorkspaceCiIndicator", () => {
 
   it("keeps mixed generated-progress and root-layout failures visible and repairable", () => {
     const view = describeWorkspaceCiIndicator(
-      record({
-        state: "failed",
-        summary: "Local harness checks failed: Harness validation",
-        failingChecks: [
-          {
-            name: "Harness validation",
-            status: "completed",
-            conclusion: "failure",
-            detailsUrl: null,
-          },
-        ],
-        error: [
+      failedRecord(
+        [
           "Repairing generated progress summaries before strict harness validation...",
           "ERROR: /workspace/epics/E0007/INDEX.md: canonical task table not found",
         ].join("\n"),
-      }),
+      ),
     );
 
     expect(view.visible).toBe(true);
@@ -83,20 +84,9 @@ describe("describeWorkspaceCiIndicator", () => {
 
   it("hides recoverable scratch local harness failures from the toolbar without repair", () => {
     const view = describeWorkspaceCiIndicator(
-      record({
-        state: "failed",
-        summary: "Local harness checks failed: Harness validation",
-        failingChecks: [
-          {
-            name: "Harness validation",
-            status: "completed",
-            conclusion: "failure",
-            detailsUrl: null,
-          },
-        ],
-        error:
-          "ERROR: /workspace/epics/E0007/T0001/tmp/smoke-workspace/epics/E0007/T0999/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
-      }),
+      failedRecord(
+        "ERROR: /workspace/epics/E0007/T0001/tmp/smoke-workspace/epics/E0007/T0999/kanban.json: repositories[0] schema drift: missing=[], extra=['worktree']",
+      ),
     );
 
     expect(view.visible).toBe(false);
@@ -110,20 +100,9 @@ describe("describeWorkspaceCiIndicator", () => {
 
   it("hides active task lock local harness failures from the toolbar without repair", () => {
     const view = describeWorkspaceCiIndicator(
-      record({
-        state: "failed",
-        summary: "Local harness checks failed: Harness validation",
-        failingChecks: [
-          {
-            name: "Harness validation",
-            status: "completed",
-            conclusion: "failure",
-            detailsUrl: null,
-          },
-        ],
-        error:
-          "WARN: /workspace/epics/E0007/T0583/kanban.json: active-task-lock-warning: E0007/T0583 owner=tester status=🟡 In progress lane=Implementation substate=Running runState=running",
-      }),
+      failedRecord(
+        "WARN: /workspace/epics/E0007/T0583/kanban.json: active-task-lock-warning: E0007/T0583 owner=tester status=🟡 In progress lane=Implementation substate=Running runState=running",
+      ),
     );
 
     expect(view.visible).toBe(false);
@@ -186,20 +165,9 @@ describe("describeWorkspaceCiIndicator", () => {
 
   it("separates compact local presentation from complete technical evidence", () => {
     const view = describeWorkspaceCiIndicator(
-      record({
-        state: "failed",
-        summary: "Local harness checks failed: Harness validation",
-        failingChecks: [
-          {
-            name: "Harness validation",
-            status: "completed",
-            conclusion: "failure",
-            detailsUrl: null,
-          },
-        ],
-        error:
-          "Harness validation exited with 1: validation failed\nVerbose command output line that belongs in the repair prompt rather than the toolbar tooltip",
-      }),
+      failedRecord(
+        "Harness validation exited with 1: validation failed\nVerbose command output line that belongs in the repair prompt rather than the toolbar tooltip",
+      ),
     );
 
     expect(view.visible).toBe(true);
@@ -223,24 +191,14 @@ describe("describeWorkspaceCiIndicator", () => {
 
   it("retains later failures and green-first validation output in technical evidence", () => {
     const view = describeWorkspaceCiIndicator(
-      record({
-        state: "failed",
-        summary: "Local harness checks failed: Harness validation",
-        failingChecks: [
-          {
-            name: "Harness validation",
-            status: "completed",
-            conclusion: "failure",
-            detailsUrl: null,
-          },
-        ],
-        error: [
+      failedRecord(
+        [
           "Harness validation exited with 1: ✅ INDEX.md audit clean",
           "✅ checklist audit clean",
           "ERROR: epics/E0005-pivan/T0123/checklist.md: Expecting ',' delimiter at line 14",
           "failed validation detail: task-state schema mismatch",
         ].join("\n"),
-      }),
+      ),
     );
 
     expect(view.visible).toBe(true);
@@ -279,19 +237,7 @@ describe("describeWorkspaceCiIndicator", () => {
 
   it("keeps a conservative summary when only green diagnostic text was captured", () => {
     const view = describeWorkspaceCiIndicator(
-      record({
-        state: "failed",
-        summary: "Local harness checks failed: Harness validation",
-        failingChecks: [
-          {
-            name: "Harness validation",
-            status: "completed",
-            conclusion: "failure",
-            detailsUrl: null,
-          },
-        ],
-        error: "✅ INDEX.md audit clean\n✅ README.md audit clean",
-      }),
+      failedRecord("✅ INDEX.md audit clean\n✅ README.md audit clean"),
     );
 
     expect(view.visible).toBe(true);

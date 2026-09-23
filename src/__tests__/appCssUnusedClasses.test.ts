@@ -65,11 +65,11 @@ function collectTsFiles(dir: string): string[] {
  * `prefix-${variable}` are NOT detected — classes built this way
  * should be refactored to explicit literals so static analysis works.
  */
-function classUsedInContent(className: string, content: string): boolean {
+function classUsedInFiles(className: string, contents: readonly string[]): boolean {
   const regex = new RegExp(
     `(?:className|class|(?:["'\\\`]))[^"'\`]*\\b${escapeRegex(className)}\\b`,
   );
-  return regex.test(content);
+  return contents.some((content) => regex.test(content));
 }
 
 function escapeRegex(s: string): string {
@@ -104,52 +104,16 @@ describe("App.css dead-class detection", () => {
     const css = readCssWithImports(APP_CSS_PATH);
 
     const allClasses = extractClassNames(css);
-    const tsFiles = collectTsFiles(SRC_DIR);
-
-    // Read all TS/TSX content into a combined search corpus
-    const fileContents = new Map<string, string>();
-    for (const f of tsFiles) {
-      fileContents.set(f, readFileSync(f, "utf-8"));
-    }
-
-    // Build compound-parent map
+    // Keep file boundaries: joining content could create a match across two files.
+    const fileContents = collectTsFiles(SRC_DIR).map((file) => readFileSync(file, "utf-8"));
     const compoundParents = findCompoundParents(css);
-
-    // Check each class
-    const unused: string[] = [];
-
-    for (const cls of allClasses) {
-      // Skip CSS custom properties (variables like --something)
-      if (cls.startsWith("--")) continue;
-
-      // Check direct usage: appears in any TSX/TS file
-      let found = false;
-      for (const [, content] of fileContents) {
-        if (classUsedInContent(cls, content)) {
-          found = true;
-          break;
-        }
-      }
-
-      // If not found directly, check compound-parent chain:
-      // a class is "used" if it's a compound parent of a used child
-      if (!found && compoundParents.has(cls)) {
-        const children = compoundParents.get(cls)!;
-        for (const child of children) {
-          for (const [, content] of fileContents) {
-            if (classUsedInContent(child, content)) {
-              found = true;
-              break;
-            }
-          }
-          if (found) break;
-        }
-      }
-
-      if (!found) {
-        unused.push(cls);
-      }
-    }
+    // Every compound child is also in allClasses. Evaluate its unchanged matcher once,
+    // not again for each parent; only directly used children qualify, not transitive ones.
+    const directlyUsed = new Set(allClasses.filter((cls) => classUsedInFiles(cls, fileContents)));
+    const unused = allClasses.filter((cls) => {
+      if (cls.startsWith("--") || directlyUsed.has(cls)) return false;
+      return ![...(compoundParents.get(cls) ?? [])].some((child) => directlyUsed.has(child));
+    });
 
     if (unused.length > 0) {
       const report = [

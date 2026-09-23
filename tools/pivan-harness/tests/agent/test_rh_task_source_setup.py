@@ -56,6 +56,38 @@ printf '%s\n' "repo=$repo task=$task branch=$branch base=$base" > "$FAKE_ARGS_PA
     return helper
 
 
+def write_kanban(task: Path, **overrides):
+    metadata = {
+        "schemaVersion": 1,
+        "modeType": None,
+        "autonomyLevel": None,
+        "ownerSession": None,
+        "lastUpdated": None,
+        "allowedActions": [],
+        "forbiddenActions": [],
+        "timeBudget": None,
+        "stopConditions": [],
+        "lanePersona": None,
+        "hitlGates": None,
+        "currentLane": "Coding",
+        "substate": "Running",
+        "returnCount": None,
+        "targetReturnLane": None,
+        "repositories": [],
+        "guardrails": [],
+        "handoffNextAction": None,
+        "handoffResumePrompt": None,
+        "handoffEvidence": None,
+        "transitions": [],
+        "pushback": None,
+        "scheduler": None,
+        "warnings": [],
+        "historicalExecutionEvidence": [],
+        **overrides,
+    }
+    task.joinpath("kanban.json").write_text(json.dumps(metadata) + "\n", encoding="utf-8")
+
+
 def run_setup(ws: Path, task: Path, env: dict[str, str], *args: str):
     return subprocess.run(
         [sys.executable, str(CLI), "--workspace", str(ws), "task-source-setup", str(task), *args],
@@ -73,39 +105,7 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
         tmp_path / "workspace",
         repos_md="""# Repo catalog\n\n| | |\n|---|---|\n| **Repo** | `ai-garmin-connect-trainer` |\n""",
     )
-    task.joinpath("kanban.json").write_text(
-        json.dumps(
-            {
-                "schemaVersion": 1,
-                "modeType": "Dispatcher-managed",
-                "autonomyLevel": "A3",
-                "ownerSession": None,
-                "lastUpdated": None,
-                "allowedActions": [],
-                "forbiddenActions": [],
-                "timeBudget": None,
-                "stopConditions": [],
-                "lanePersona": None,
-                "hitlGates": None,
-                "currentLane": "Coding",
-                "substate": "Running",
-                "returnCount": None,
-                "targetReturnLane": None,
-                "repositories": [],
-                "guardrails": [],
-                "handoffNextAction": None,
-                "handoffResumePrompt": None,
-                "handoffEvidence": None,
-                "transitions": [],
-                "pushback": None,
-                "scheduler": None,
-                "warnings": [],
-                "historicalExecutionEvidence": [],
-            }
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+    write_kanban(task, modeType="Dispatcher-managed", autonomyLevel="A3")
     worktree = tmp_path / "real worktree with spaces"
     args_path = tmp_path / "fake-args.txt"
     env = os.environ.copy()
@@ -157,49 +157,15 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     worktree.mkdir()
     (ws / "tmp/E0005/T0825").mkdir(parents=True)
     (ws / "tmp/E0005/T0825" / "source-worktree").symlink_to(worktree, target_is_directory=True)
-    task.joinpath("kanban.json").write_text(
-        json.dumps(
-            {
-                "schemaVersion": 1,
-                "modeType": None,
-                "autonomyLevel": None,
-                "ownerSession": None,
-                "lastUpdated": None,
-                "allowedActions": [],
-                "forbiddenActions": [],
-                "timeBudget": None,
-                "stopConditions": [],
-                "lanePersona": None,
-                "hitlGates": None,
-                "currentLane": "Coding",
-                "substate": "Running",
-                "returnCount": None,
-                "targetReturnLane": None,
-                "repositories": [
-                    {
-                        "name": "pivan",
-                        "baseBranch": "old",
-                        "featureBranch": "old",
-                        "deployTarget": "local",
-                        "pullRequests": [
-                            {"number": 7, "url": "https://github.com/eye1/pivan/pull/7", "state": "OPEN", "ci": None, "taskLink": None}
-                        ],
-                    }
-                ],
-                "guardrails": [],
-                "handoffNextAction": None,
-                "handoffResumePrompt": None,
-                "handoffEvidence": None,
-                "transitions": [],
-                "pushback": None,
-                "scheduler": None,
-                "warnings": [],
-                "historicalExecutionEvidence": [],
-            }
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+    write_kanban(task, repositories=[{
+        "name": "pivan",
+        "baseBranch": "old",
+        "featureBranch": "old",
+        "deployTarget": "local",
+        "pullRequests": [
+            {"number": 7, "url": "https://github.com/eye1/pivan/pull/7", "state": "OPEN", "ci": None, "taskLink": None}
+        ],
+    }])
     env = os.environ.copy()
     env.update(
         {
@@ -232,47 +198,13 @@ def test_task_source_setup_adds_named_alias_without_repointing_existing_default_
     first_worktree.mkdir()
     (ws / "tmp/E0005/T0825").mkdir(parents=True)
     (ws / "tmp/E0005/T0825" / "source-worktree").symlink_to(first_worktree, target_is_directory=True)
-    task.joinpath("kanban.json").write_text(
-        json.dumps(
-            {
-                "schemaVersion": 1,
-                "modeType": None,
-                "autonomyLevel": None,
-                "ownerSession": None,
-                "lastUpdated": None,
-                "allowedActions": [],
-                "forbiddenActions": [],
-                "timeBudget": None,
-                "stopConditions": [],
-                "lanePersona": None,
-                "hitlGates": None,
-                "currentLane": "Coding",
-                "substate": "Running",
-                "returnCount": None,
-                "targetReturnLane": None,
-                "repositories": [
-                    {
-                        "name": "pivan",
-                        "baseBranch": "origin/main",
-                        "featureBranch": "pivan-branch",
-                        "deployTarget": None,
-                        "pullRequests": [],
-                    }
-                ],
-                "guardrails": [],
-                "handoffNextAction": None,
-                "handoffResumePrompt": None,
-                "handoffEvidence": None,
-                "transitions": [],
-                "pushback": None,
-                "scheduler": None,
-                "warnings": [],
-                "historicalExecutionEvidence": [],
-            }
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+    write_kanban(task, repositories=[{
+        "name": "pivan",
+        "baseBranch": "origin/main",
+        "featureBranch": "pivan-branch",
+        "deployTarget": None,
+        "pullRequests": [],
+    }])
     env = os.environ.copy()
     env.update(
         {

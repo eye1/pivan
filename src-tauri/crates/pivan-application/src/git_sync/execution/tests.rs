@@ -308,6 +308,148 @@ impl SummaryWorkspace for Script {
     }
 }
 
+// Deliberately implements neither GitMutation nor WorkspacePaths. If any of
+// these consumers regains the composite bound, these tests fail to compile.
+#[derive(Default)]
+struct SummariesOnly {
+    regenerated: RefCell<Vec<(String, String)>>,
+}
+impl SummaryWorkspace for SummariesOnly {
+    fn epics_with_tasks(&self, _root: &Path) -> Result<Vec<String>, String> {
+        Ok(vec!["E0001-example".into()])
+    }
+    fn first_task_id_for_epic(&self, _root: &Path, epic: &str) -> Result<String, String> {
+        assert_eq!(epic, "E0001-example");
+        Ok("T0001".into())
+    }
+    fn task_ids_for_epic(&self, _root: &Path, epic: &str) -> Result<Vec<String>, String> {
+        assert_eq!(epic, "E0001-example");
+        Ok(vec!["T0002".into(), "T0001".into()])
+    }
+    fn run_sync_progress(&self, _root: &Path, epic: &str, task: &str) -> Result<(), String> {
+        self.regenerated
+            .borrow_mut()
+            .push((epic.into(), task.into()));
+        Ok(())
+    }
+    fn epic_status_conflict_slug(
+        &self,
+        _root: &Path,
+        path: &str,
+    ) -> Result<Option<String>, String> {
+        Ok((path == "epics/E0001-example/epic.md").then(|| "E0001-example".into()))
+    }
+    fn path_exists(&self, _root: &Path, _path: &str) -> bool {
+        panic!("classification/target discovery/regeneration must not check staging paths")
+    }
+    fn ensure_generated_summary_paths_marker_free(
+        &self,
+        _root: &Path,
+        _paths: &[String],
+    ) -> Result<(), String> {
+        panic!("marker validation belongs to conflict-set staging")
+    }
+}
+
+#[test]
+fn summary_classification_and_targets_need_no_git_or_workspace_paths() {
+    let summaries = SummariesOnly::default();
+    let plan = classify_generated_conflicts(
+        &summaries,
+        root(),
+        &[
+            "README.md".into(),
+            "epics/E0001-example/INDEX.md".into(),
+            "epics/E0001-example/epic.md".into(),
+            "authored.md".into(),
+        ],
+    )
+    .unwrap();
+    assert_eq!(plan.unsafe_paths, ["authored.md"]);
+    assert_eq!(plan.safe_paths.len(), 3);
+    assert_eq!(
+        build_generated_sync_targets(&summaries, root(), &plan).unwrap(),
+        BTreeSet::from([
+            ("E0001-example".into(), "T0001".into()),
+            ("E0001-example".into(), "T0002".into()),
+        ]),
+    );
+    assert!(summaries.regenerated.borrow().is_empty());
+}
+
+#[test]
+fn summary_regeneration_needs_no_git_or_workspace_paths() {
+    let summaries = SummariesOnly::default();
+    let mut report = GeneratedConflictResolution::default();
+    regenerate_generated_summary_paths(
+        &summaries,
+        root(),
+        &[
+            "README.md".into(),
+            "epics/E0001-example/INDEX.md".into(),
+            "epics/E0001-example/epic.md".into(),
+        ],
+        &mut report,
+    )
+    .unwrap();
+    assert_eq!(
+        *summaries.regenerated.borrow(),
+        [
+            ("E0001-example".into(), "T0001".into()),
+            ("E0001-example".into(), "T0002".into()),
+        ]
+    );
+    assert_eq!(
+        report.commands,
+        [
+            "pivan-harness sync-progress E0001-example T0001",
+            "pivan-harness sync-progress E0001-example T0002",
+        ]
+    );
+    assert_eq!(
+        regenerate_generated_summary_paths(&summaries, root(), &[], &mut report).unwrap_err(),
+        "no task checklists found to regenerate generated summary files",
+    );
+    assert_eq!(summaries.regenerated.borrow().len(), 2);
+}
+
+#[test]
+fn git_only_consumers_do_not_require_summary_or_path_roles() {
+    // This generic body is checked with only GitMutation, regardless of the
+    // concrete script's additional implementations at the call site.
+    fn exercise(effects: &impl GitMutation) {
+        assert!(is_dirty_regenerable_generated_summary_path(
+            effects,
+            root(),
+            "epics/E0001-example/epic.md"
+        )
+        .unwrap());
+        assert!(
+            is_operational_local_ahead_path(effects, root(), "epics/E0001-example/epic.md")
+                .unwrap()
+        );
+        assert_eq!(
+            classify_local_ahead_commits(effects, root()).unwrap(),
+            LocalAheadClassification::default()
+        );
+        assert_eq!(
+            commit_selected_workspace_paths(effects, root(), &["README.md".into()]).unwrap(),
+            1
+        );
+    }
+    let script = Script::new(vec![
+        ok("epic_status_dirty_diff_is_status_only", Reply::Bool(true)),
+        ok("epic_status_commit_diff_is_status_only", Reply::Bool(true)),
+        ok("unpushed_commit_count", Reply::Count(0)),
+        ok("git_add_paths", Reply::Unit),
+        ok("has_staged_changes", Reply::Bool(true)),
+        ok("sync_commit_message", text("sync")),
+        ok("commit_index", Reply::Unit),
+    ]);
+    exercise(&script);
+    script.finish();
+}
+
 #[test]
 fn fetch_failure_stops_before_observation_and_post_fetch_branch_is_authoritative() {
     let script = Script::new(vec![

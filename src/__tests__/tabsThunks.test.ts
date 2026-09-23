@@ -37,7 +37,7 @@ vi.mock("../services/workspace", () => ({
 
 const WS = makeWorkspaceSummary({ root: "/ws" });
 
-function createStore() {
+function createStore(preloadedState?: Partial<Pick<RootState, "tabs" | "uiPrefs">>) {
   return configureStore({
     reducer: {
       tabs: tabsSlice.reducer,
@@ -45,6 +45,39 @@ function createStore() {
       uiPrefs: uiPrefsSlice.reducer,
       recents: recentsSlice.reducer,
     },
+    preloadedState: preloadedState as Pick<RootState, "tabs" | "uiPrefs"> | undefined,
+  });
+}
+
+function createCockpitStore(
+  cockpitVisible: boolean,
+  activeTabId: string,
+  previousActiveTabId: string | null = null,
+) {
+  // Preserve the intentionally partial state used by these navigation boundary cases.
+  return createStore({
+    uiPrefs: { cockpitVisible } as RootState["uiPrefs"],
+    tabs: {
+      byId: {
+        "tab-1": {
+          id: "tab-1",
+          path: "/ws/readme.md",
+          name: "readme.md",
+          content: "",
+          savedContent: "",
+          isDirty: false,
+          language: "markdown",
+          isMarkdown: true,
+          isImage: false,
+          imageUrl: null,
+          isReadOnly: false,
+          kind: "project-file",
+        },
+      },
+      order: ["tab-1"],
+      activeTabId,
+      previousActiveTabId,
+    } as unknown as RootState["tabs"],
   });
 }
 
@@ -234,40 +267,7 @@ describe("tabsThunks — openFile", () => {
 
 describe("tabsThunks — userOpenCockpit", () => {
   it("opens and activates cockpit from a file tab", async () => {
-    const store = configureStore({
-      reducer: {
-        tabs: tabsSlice.reducer,
-        workspace: workspaceSlice.reducer,
-        uiPrefs: uiPrefsSlice.reducer,
-        recents: recentsSlice.reducer,
-      },
-      preloadedState: {
-        uiPrefs: { cockpitVisible: false } as unknown as ReturnType<
-          typeof uiPrefsSlice.getInitialState
-        >,
-        tabs: {
-          byId: {
-            "tab-1": {
-              id: "tab-1",
-              path: "/ws/readme.md",
-              name: "readme.md",
-              content: "",
-              savedContent: "",
-              isDirty: false,
-              language: "markdown",
-              isMarkdown: true,
-              isImage: false,
-              imageUrl: null,
-              isReadOnly: false,
-              kind: "project-file",
-            },
-          },
-          order: ["tab-1"],
-          activeTabId: "tab-1",
-          previousActiveTabId: null,
-        } as unknown as ReturnType<typeof tabsSlice.getInitialState>,
-      },
-    });
+    const store = createCockpitStore(false, "tab-1");
 
     await store.dispatch(userOpenCockpit());
 
@@ -277,40 +277,7 @@ describe("tabsThunks — userOpenCockpit", () => {
   });
 
   it("keeps cockpit visible and active when repeated from the live cockpit", async () => {
-    const store = configureStore({
-      reducer: {
-        tabs: tabsSlice.reducer,
-        workspace: workspaceSlice.reducer,
-        uiPrefs: uiPrefsSlice.reducer,
-        recents: recentsSlice.reducer,
-      },
-      preloadedState: {
-        uiPrefs: { cockpitVisible: true } as unknown as ReturnType<
-          typeof uiPrefsSlice.getInitialState
-        >,
-        tabs: {
-          byId: {
-            "tab-1": {
-              id: "tab-1",
-              path: "/ws/readme.md",
-              name: "readme.md",
-              content: "",
-              savedContent: "",
-              isDirty: false,
-              language: "markdown",
-              isMarkdown: true,
-              isImage: false,
-              imageUrl: null,
-              isReadOnly: false,
-              kind: "project-file",
-            },
-          },
-          order: ["tab-1"],
-          activeTabId: "task-cockpit:live",
-          previousActiveTabId: "tab-1",
-        } as unknown as ReturnType<typeof tabsSlice.getInitialState>,
-      },
-    });
+    const store = createCockpitStore(true, "task-cockpit:live", "tab-1");
 
     await store.dispatch(userOpenCockpit());
 
@@ -322,19 +289,7 @@ describe("tabsThunks — userOpenCockpit", () => {
 
 describe("tabsThunks — userToggleCockpit", () => {
   it("shows cockpit when hidden", async () => {
-    const store = configureStore({
-      reducer: {
-        tabs: tabsSlice.reducer,
-        workspace: workspaceSlice.reducer,
-        uiPrefs: uiPrefsSlice.reducer,
-        recents: recentsSlice.reducer,
-      },
-      preloadedState: {
-        uiPrefs: { cockpitVisible: false } as unknown as ReturnType<
-          typeof uiPrefsSlice.getInitialState
-        >,
-      },
-    });
+    const store = createStore({ uiPrefs: { cockpitVisible: false } as RootState["uiPrefs"] });
 
     await store.dispatch(userToggleCockpit());
 
@@ -343,40 +298,7 @@ describe("tabsThunks — userToggleCockpit", () => {
   });
 
   it("activates cockpit on first click when cockpit is visible but a file tab is active", async () => {
-    const store = configureStore({
-      reducer: {
-        tabs: tabsSlice.reducer,
-        workspace: workspaceSlice.reducer,
-        uiPrefs: uiPrefsSlice.reducer,
-        recents: recentsSlice.reducer,
-      },
-      preloadedState: {
-        uiPrefs: { cockpitVisible: true } as unknown as ReturnType<
-          typeof uiPrefsSlice.getInitialState
-        >,
-        tabs: {
-          byId: {
-            "tab-1": {
-              id: "tab-1",
-              path: "/ws/readme.md",
-              name: "readme.md",
-              content: "",
-              savedContent: "",
-              isDirty: false,
-              language: "markdown",
-              isMarkdown: true,
-              isImage: false,
-              imageUrl: null,
-              isReadOnly: false,
-              kind: "project-file",
-            },
-          },
-          order: ["tab-1"],
-          activeTabId: "tab-1",
-          previousActiveTabId: null,
-        } as unknown as ReturnType<typeof tabsSlice.getInitialState>,
-      },
-    });
+    const store = createCockpitStore(true, "tab-1");
 
     await store.dispatch(userToggleCockpit());
 
@@ -396,41 +318,7 @@ describe("tabsThunks — userToggleCockpit", () => {
   });
 
   it("restores previous tab when hiding cockpit that was active", async () => {
-    const LIVE_ID = "task-cockpit:live";
-    const store = configureStore({
-      reducer: {
-        tabs: tabsSlice.reducer,
-        workspace: workspaceSlice.reducer,
-        uiPrefs: uiPrefsSlice.reducer,
-        recents: recentsSlice.reducer,
-      },
-      preloadedState: {
-        uiPrefs: { cockpitVisible: true } as unknown as ReturnType<
-          typeof uiPrefsSlice.getInitialState
-        >,
-        tabs: {
-          byId: {
-            "tab-1": {
-              id: "tab-1",
-              path: "/ws/readme.md",
-              name: "readme.md",
-              content: "",
-              savedContent: "",
-              isDirty: false,
-              language: "markdown",
-              isMarkdown: true,
-              isImage: false,
-              imageUrl: null,
-              isReadOnly: false,
-              kind: "project-file",
-            },
-          },
-          order: ["tab-1"],
-          activeTabId: LIVE_ID,
-          previousActiveTabId: "tab-1",
-        } as unknown as ReturnType<typeof tabsSlice.getInitialState>,
-      },
-    });
+    const store = createCockpitStore(true, "task-cockpit:live", "tab-1");
 
     await store.dispatch(userToggleCockpit());
     const state = store.getState() as RootState;

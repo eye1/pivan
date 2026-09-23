@@ -31,6 +31,8 @@ pub(crate) struct PiRpcShellContextInput {
     pub(crate) repo_path: Option<String>,
 }
 
+type SharedStartChannel = Arc<Mutex<crate::task_start::Channel>>;
+
 /// A handle to a running pi RPC session. Stores stdin for command writing.
 /// The stdout reader runs in a background event loop thread.
 pub(crate) struct PiRpcSessionHandle {
@@ -40,7 +42,7 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) task_created_channel: Option<Arc<Mutex<crate::task_created::Channel>>>,
     pub(crate) resource_lease: Option<crate::task_resource_fence::AdmissionLease>,
     pub(crate) successor_channel: Option<PathBuf>,
-    pub(crate) start_channel: Option<Arc<Mutex<crate::task_start::Channel>>>,
+    pub(crate) start_channel: Option<SharedStartChannel>,
     pub(crate) task_path: Option<String>,
 }
 
@@ -188,6 +190,27 @@ impl RpcGlobalState {
     pub(crate) fn new() -> Self {
         RpcGlobalState(Arc::new(Mutex::new(HashMap::new())))
     }
+
+    /// Clone a live observation, releasing the registry before any channel lock/work.
+    /// The channel still revalidates authority at the actual launch boundary.
+    pub(crate) fn start_channel(&self, session: &str) -> Result<SharedStartChannel, String> {
+        self.0.lock().map_err(|e| e.to_string())?.get(session).and_then(|handle| handle.start_channel.clone()).ok_or_else(|| "Task-start channel unavailable; upgrade app/runtime together or inspect preserved session".into())
+    }
+
+    pub(crate) fn start_channels(&self) -> Result<Vec<(String, SharedStartChannel)>, String> {
+        Ok(self
+            .0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .iter()
+            .filter_map(|(id, handle)| {
+                handle
+                    .start_channel
+                    .as_ref()
+                    .map(|channel| (id.clone(), channel.clone()))
+            })
+            .collect())
+    }
 }
 
 #[path = "pi_live/commands.rs"]
@@ -209,7 +232,7 @@ use wire::{
 pub(crate) struct PiRpcStartup<'a> {
     pub(crate) session_file_path: Option<&'a str>,
     pub(crate) successor_request_id: Option<&'a str>,
-    pub(crate) task_start_claim: Option<&'a crate::task_start_ops::StartClaim>,
+    pub(crate) task_start_claim: Option<&'a crate::task_start::StartClaim>,
 }
 
 /// Spawn a pi session via native pi --mode rpc --no-extensions with Pivan's explicit tool-boundary guard.
@@ -464,8 +487,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             Ok(child)
         };
         let child = if let Some(claim) = task_start_claim {
-            let channel =
-                crate::task_start_ops::channel(&RpcGlobalState(state.clone()), &claim.session_id)?;
+            let channel = RpcGlobalState(state.clone()).start_channel(&claim.session_id)?;
             let result = channel.lock().map_err(|e| e.to_string())?.launch(
                 &claim.request_id,
                 shell_context
@@ -1534,6 +1556,9 @@ fn spawn_initial_prompt_sender<R: Runtime>(
 #[cfg(test)]
 #[path = "pi_live/tests.rs"]
 mod lifecycle_tests;
+#[cfg(test)]
+#[path = "pi_live/start_tests.rs"]
+mod start_tests;
 
 #[cfg(test)]
 mod tests {

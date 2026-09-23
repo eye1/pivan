@@ -2,6 +2,8 @@
 import importlib.util
 import json
 import copy
+import contextlib
+import io
 import re
 from pathlib import Path
 import subprocess
@@ -22,7 +24,19 @@ class WorkspaceCoverageTests(unittest.TestCase):
         paths = list(guard.TAURI_SRC.rglob("*.rs")) + list(guard.CORE.rglob("*.rs")) + [guard.BUILD_RS]
         self.assertEqual(guard.check_ownership(inventory, paths), [])
         self.assertEqual(guard.check_ops_boundaries(inventory), [])
+        self.assertEqual(guard.CapabilityGraph(root / 'src-tauri', inventory).check(), [])
         self.assertEqual(guard.check_composition(), [])
+
+    def test_entrypoint_rejects_missing_non_ops_edge_without_executing_fixture_code(self):
+        inventory = guard.load_inventory(guard.OWNERSHIP.read_text())
+        del inventory['capabilityEdges']['src/pi_rpc_ops.rs']['src/task_start.rs']
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'ownership.json'
+            path.write_text(json.dumps(inventory))
+            stderr = io.StringIO()
+            with patch.object(guard, 'OWNERSHIP', path), contextlib.redirect_stderr(stderr):
+                self.assertEqual(guard.main(), 1)
+            self.assertIn('undeclared capability edge src/task_start.rs (outer:task-authority)', stderr.getvalue())
 
     def test_registered_command_names_order_and_argument_names_match_predecessor(self):
         root = SCRIPT.parents[1]
@@ -59,6 +73,9 @@ class WorkspaceCoverageTests(unittest.TestCase):
         metadata = {'packages': [{'id': str(i), 'manifest_path': str(guard.ROOT / 'src-tauri' / p)} for i, p in enumerate(manifests)],
                     'workspace_members': ['0','1','2'], 'workspace_default_members': ['0','1','2']}
         self.assertEqual(guard.check_workspace_members(metadata), [])
+        metadata['packages'][0]['dependencies'] = [{'name': 'pivan-domain', 'rename': 'hidden'}]
+        self.assertTrue(any('renamed core crate' in v for v in guard.check_workspace_members(metadata)))
+        metadata['packages'][0]['dependencies'] = []
         metadata['workspace_default_members'] = ['0']
         self.assertTrue(guard.check_workspace_members(metadata))
         metadata['workspace_default_members'] = ['0','1','2']
@@ -72,7 +89,9 @@ class WorkspaceCoverageTests(unittest.TestCase):
         for path in ('src-tauri/src/transport.rs', 'src-tauri/src/test_support.rs',
                      'src-tauri/backend-ownership.json', 'src-tauri/command-contract.json',
                      'src-tauri/crates/pivan-domain/src/task/metadata.rs',
-                     'src-tauri/crates/pivan-application/src/task_authority/start.rs'):
+                     'src-tauri/crates/pivan-application/src/task_authority/start.rs',
+                     'scripts/check-rust-backend-guardrails.py',
+                     'scripts/tests/test_rust_backend_guardrails.py'):
             self.assertTrue(classify_paths([path]).rust_ci, path)
             self.assertEqual(evaluate([path]).profile, 'rust', path)
 
@@ -88,6 +107,194 @@ class WorkspaceCoverageTests(unittest.TestCase):
             text = (root / file).read_text()
             for command in commands:
                 self.assertIn(command, text, file)
+
+
+class CapabilityReferenceTests(unittest.TestCase):
+    """Source fixtures are parsed only, never compiled or executed."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.src = self.root / 'src-tauri/src'
+        self.src.mkdir(parents=True)
+        self.inventory = {'schemaVersion': 1, 'owners': [], 'capabilityEdges': {}}
+        self.file('lib.rs', 'mod live; mod authority; mod commands; mod facade;', 'composition')
+        self.file('live.rs', '', 'pi-live')
+        self.file('authority.rs', 'pub struct Claim;', 'task-authority')
+        self.file('commands.rs', 'pub fn launch() {}', 'task-authority')
+        self.file('facade.rs', '', 'pi-live')
+
+    def file(self, name, text, owner):
+        path = self.src / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        self.inventory['owners'].append({'layer': 'outer', 'capability': owner,
+                                         'role': 'fixture', 'paths': ['src/' + name]})
+
+    def graph(self):
+        return guard.CapabilityGraph(self.root / 'src-tauri', self.inventory)
+
+    def violations(self, source):
+        (self.src / 'live.rs').write_text(source)
+        return self.graph().check()
+
+    def test_non_ops_group_alias_relative_qualified_and_nested_edges(self):
+        for source in ('use crate::commands::launch;',
+                       'use crate::{commands::{launch as start}};',
+                       'use crate::commands::{self as target}; fn run() { target::launch(); }',
+                       'fn run() { ::crate::commands::launch(); }',
+                       '#[derive(crate::commands::launch)] struct Value;',
+                       '#[cfg_attr(unix, crate::commands::launch)] struct Value;',
+                       'use crate::commands as target; fn run() { target::launch(); }',
+                       'fn run() { crate::commands::launch(); }',
+                       'mod nested { fn run() { super::super::commands::launch(); } }',
+                       'use crate as root; fn run() { root::commands::launch(); }'):
+            with self.subTest(source=source):
+                self.assertTrue(any('src/live.rs' in v and 'src/commands.rs' in v
+                                    and 'task-authority' in v for v in self.violations(source)))
+
+    def test_exact_target_not_capability_wildcard_protects_removed_cycle(self):
+        self.inventory['capabilityEdges'] = {'src/live.rs': {
+            'src/authority.rs': {'owner': 'outer:task-authority', 'reason': 'Native claim observation'}}}
+        self.assertEqual(self.violations('use crate::authority::Claim;'), [])
+        self.assertTrue(self.violations('use crate::commands::launch;'))
+        # Renaming the command module does not grant a suffix-based exemption.
+        (self.src / 'lib.rs').write_text('mod live; mod authority; mod facade; #[path="commands.rs"] mod renamed;')
+        self.assertTrue(any('src/commands.rs' in v for v in self.violations('use crate::renamed::launch;')))
+
+    def test_reexports_cannot_launder_target_through_same_owner_facade(self):
+        (self.src / 'facade.rs').write_text('pub use crate::commands::launch as start;')
+        self.inventory['capabilityEdges'] = {'src/facade.rs': {
+            'src/commands.rs': {'owner': 'outer:task-authority', 'reason': 'Fixture forwarding'}}}
+        for source in ('use crate::facade::start;', 'fn run() { crate::facade::start(); }',
+                       'use crate::facade as renamed; fn run() { renamed::start(); }'):
+            self.assertTrue(any('src/live.rs' in v and 'src/commands.rs' in v
+                                for v in self.violations(source)), source)
+        self.file('middle.rs', 'pub use crate::facade::start as forwarded;', 'pi-live')
+        (self.src / 'lib.rs').write_text('mod live; mod authority; mod commands; mod facade; mod middle;')
+        self.assertTrue(any('src/live.rs' in v and 'src/commands.rs' in v
+                            for v in self.violations('use crate::middle::forwarded;')))
+
+    def test_literals_nested_comments_and_test_items_do_not_invent_edges(self):
+        source = '''// use crate::commands::launch;
+/* outer /* nested */ use crate::commands::launch; */
+const S: &str = r###"use crate::commands; }"###;
+const C: char = '}';
+#[cfg(test)] mod tests { use crate::commands; const S: &str = "}"; }
+#[cfg(test)] fn test_only() { crate::commands::launch(); }
+#[cfg(all(unix, test))] #[derive(crate::commands::launch)] struct TestValue;
+use crate::facade;
+'''
+        self.assertEqual(self.violations(source), [])
+
+    def test_cfg_union_and_test_like_filename_are_production(self):
+        self.file('tests.rs', 'use crate::commands::launch;', 'pi-live')
+        (self.src / 'lib.rs').write_text('mod live; mod authority; mod commands; mod facade; mod tests;')
+        self.assertTrue(any('src/tests.rs' in v for v in self.graph().check()))
+        (self.src / 'lib.rs').write_text('mod live; mod authority; mod commands; mod facade; #[cfg(test)] mod tests;')
+        self.assertEqual(self.graph().check(), [])
+        self.assertTrue(self.violations('#[cfg(any(target_os="never", test))] fn run() { crate::commands::launch(); }'))
+
+    def test_same_owner_helpers_and_identical_basenames_resolve_by_module(self):
+        self.file('live/helper.rs', 'pub fn call() {}', 'pi-live')
+        self.file('authority/helper.rs', 'pub fn call() {}', 'task-authority')
+        (self.src / 'authority.rs').write_text('pub mod helper;')
+        self.assertEqual(self.violations('mod helper; use self::helper::call;'), [])
+        self.assertTrue(any('src/authority/helper.rs' in v
+                            for v in self.violations('use crate::authority::helper::call;')))
+
+    def test_unsupported_syntax_and_missing_modules_fail_explicitly(self):
+        for source in ('use crate::commands::*;', 'include!("hidden.rs");',
+                       'macro_rules! hidden { () => { crate::commands::launch() } }',
+                       '#[cfg_attr(unix, path="hidden.rs")] mod hidden;',
+                       'mod absent;', 'use crate::absent::launch;'):
+            self.assertTrue(self.violations(source), source)
+
+    def test_module_alias_reexports_keep_transitive_provenance(self):
+        (self.src / 'facade.rs').write_text('pub use crate::commands as exposed;')
+        for source in ('use crate::facade::exposed::launch;',
+                       'use crate::facade::{exposed as alias}; fn run() { alias::launch(); }'):
+            self.assertTrue(any('src/live.rs' in v and 'src/commands.rs' in v
+                                for v in self.violations(source)), source)
+
+    def test_supported_enum_and_reviewed_external_glob_but_not_module_glob(self):
+        (self.src / 'authority.rs').write_text('pub enum Choice { One, Two }')
+        self.assertTrue(any('src/authority.rs' in v for v in self.violations(
+            'use crate::authority::Choice; use Choice::*;')))
+        self.assertEqual(self.violations('use rayon::prelude::*;'), [])
+        self.assertEqual(self.violations('use rayon::prelude as parallel; use parallel::*;'), [])
+        for source in ('use crate::facade::*;', 'use unknown::prelude::*;'):
+            self.assertTrue(self.violations(source), source)
+
+    def test_cfg_boolean_exclusion_never_skips_a_production_branch(self):
+        for cfg, excluded in (('test', True), ('all(test, unix)', True),
+                              ('all(unix, any(test, all(test, windows)))', True),
+                              ('any(test, unix)', False), ('not(test)', False),
+                              ('all(unix, not(test))', False)):
+            source = '#[cfg(' + cfg + ')] fn run() { crate::commands::launch(); }'
+            self.assertEqual(bool(self.violations(source)), not excluded, cfg)
+
+    def test_cyclic_alias_ambiguous_alias_and_duplicate_module_fail(self):
+        (self.src / 'facade.rs').write_text('pub use crate::live::looped;')
+        for source in ('pub use crate::facade::looped;',
+                       'use crate::commands as alias; use crate::authority as alias;',
+                       'mod nested {} mod nested {}'):
+            self.assertTrue(self.violations(source), source)
+
+    def test_source_symlink_and_path_escape_are_rejected(self):
+        outside = self.root / 'outside.rs'
+        outside.write_text('pub fn launch() {}')
+        (self.src / 'commands.rs').unlink()
+        (self.src / 'commands.rs').symlink_to(outside)
+        self.assertTrue(any('symlinked' in v for v in self.graph().check()))
+        (self.src / 'commands.rs').unlink()
+        (self.src / 'commands.rs').write_text('pub fn launch() {}')
+        self.assertTrue(self.violations('#[path="../outside.rs"] mod escape;'))
+
+    def test_ownership_change_requires_edge_review_and_stale_sources_fail(self):
+        self.inventory['capabilityEdges'] = {'src/live.rs': {
+            'src/authority.rs': {'owner': 'outer:task-authority', 'reason': 'Reviewed'}}}
+        self.assertEqual(self.violations('use crate::authority;'), [])
+        next(o for o in self.inventory['owners'] if o['paths'] == ['src/authority.rs'])['capability'] = 'new-owner'
+        self.assertTrue(any('wrong-owner' in v for v in self.graph().check()))
+        self.inventory['capabilityEdges'] = {'src/deleted.rs': {}}
+        self.assertTrue(any('stale' in v for v in self.graph().check()))
+
+    def test_stale_unjustified_wrong_owner_and_duplicate_edge_metadata(self):
+        edge = {'owner': 'outer:task-authority', 'reason': 'Native authority'}
+        self.inventory['capabilityEdges'] = {'src/live.rs': {'src/authority.rs': edge}}
+        self.assertTrue(self.violations(''))
+        edge['reason'] = ''
+        self.assertTrue(self.violations('use crate::authority;'))
+        edge.update(reason='Reviewed', owner='outer:wrong')
+        self.assertTrue(self.violations('use crate::authority;'))
+        with self.assertRaisesRegex(ValueError, 'duplicate'):
+            guard.load_inventory('{"capabilityEdges": {"x": {}, "x": {}}}')
+
+    def test_missing_owner_or_test_label_cannot_hide_production(self):
+        self.inventory['owners'] = [o for o in self.inventory['owners'] if o['paths'] != ['src/commands.rs']]
+        self.assertTrue(any('missing' in v for v in self.violations('use crate::commands;')))
+        self.inventory['owners'].append({'layer': 'test', 'capability': 'commands',
+                                         'paths': ['src/commands.rs']})
+        self.assertTrue(any('test owner' in v for v in self.graph().check()))
+
+    def test_core_cross_capability_and_cross_crate_references(self):
+        for crate, text in (('pivan-domain', 'pub mod first; pub mod second;'),
+                            ('pivan-application', 'use pivan_domain::second::Value;')):
+            directory = self.root / 'src-tauri/crates' / crate / 'src'
+            directory.mkdir(parents=True)
+            (directory / 'lib.rs').write_text(text)
+            self.inventory['owners'].append({'layer': crate.removeprefix('pivan-'),
+                'capability': 'core-composition', 'paths': [str((directory / 'lib.rs').relative_to(self.root / 'src-tauri'))]})
+        directory = self.root / 'src-tauri/crates/pivan-domain/src'
+        for name, text in (('first', 'use crate::second::Value;'), ('second', 'pub struct Value;')):
+            (directory / (name + '.rs')).write_text(text)
+            self.inventory['owners'].append({'layer': 'domain', 'capability': name,
+                'paths': ['crates/pivan-domain/src/' + name + '.rs']})
+        errors = self.graph().check()
+        self.assertTrue(any('first.rs' in v and 'domain:second' in v for v in errors))
+        self.assertTrue(any('pivan-application' in v and 'domain:second' in v for v in errors))
 
 
 class CoreBoundaryTests(unittest.TestCase):
@@ -370,6 +577,30 @@ class CoreBoundaryTests(unittest.TestCase):
             self.assertTrue(guard.check_ops_boundaries(inventory))
             path.write_text('fn pure() {}')
             self.assertTrue(guard.check_ops_boundaries(inventory), 'stale edge')
+
+    def test_pi_start_cannot_regain_command_transport_edge(self):
+        inventory = json.loads(guard.OWNERSHIP.read_text())
+        self.assertNotIn('task_start_ops', inventory['nativeOpsEdges']['src/pi_rpc_ops.rs'])
+        src = self.root / 'src-tauri/src'
+        src.mkdir(parents=True)
+        path = src / 'pi_rpc_ops.rs'
+        with patch.object(guard, 'ROOT', self.root), patch.object(guard, 'TAURI_SRC', src), patch.object(guard, 'CORE', self.core):
+            for text in ('use crate::task_start_ops::StartClaim;',
+                         'use crate::{task_start_ops as authority};',
+                         'fn launch() { crate::task_start_ops::channel(); }'):
+                path.write_text(text)
+                self.assertIn('src/pi_rpc_ops.rs: undeclared native ops edge task_start_ops',
+                              guard.check_ops_boundaries(inventory), text)
+                self.assertTrue(guard.check_pi_live_boundaries([path]), text)
+            path.write_text('use crate::{transport as commands};')
+            self.assertTrue(guard.check_pi_live_boundaries([path]))
+            path.write_text('use crate::task_start::StartClaim;')
+            self.assertEqual(guard.check_ops_boundaries(), [])
+            self.assertEqual(guard.check_pi_live_boundaries([path]), [])
+            authority = src / 'task_start.rs'
+            for owner in ('pi_rpc_ops', 'task_start_ops', 'transport'):
+                authority.write_text(f'use crate::{{{owner} as owner}};')
+                self.assertTrue(guard.check_task_authority_boundaries([authority]))
 
     def test_composition_rejects_policy_values_commands_and_native_core_facades(self):
         src = self.root / 'src-tauri/src'

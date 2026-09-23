@@ -89,7 +89,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
             None,
             None,
             None,
-            crate::task_start_ops::StartAuthority::default(),
+            crate::transport::StartAuthority::default(),
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )
