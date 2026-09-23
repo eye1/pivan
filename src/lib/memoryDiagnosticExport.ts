@@ -1,32 +1,14 @@
 import type { AboutInfo } from "../services/about";
 import type { MemorySnapshot } from "../services/workspace";
-import { selectMemoryDisplay } from "./memoryDisplay";
 import type { UiProfilerSummary } from "./uiResponsivenessProfiler";
 import type { WebviewOriginIdentity } from "./webviewOrigin";
 
+import { projectMemoryDiagnosticExport } from "../features/preferences/domain/memoryDiagnosticExport";
+import type { MemoryDiagnosticLifecycleStats } from "../features/preferences/domain/memoryDiagnosticExport";
+export { getMemoryDiagnosticLifecycleStats } from "../features/preferences/domain/memoryDiagnosticExport";
+export type { MemoryDiagnosticLifecycleStats } from "../features/preferences/domain/memoryDiagnosticExport";
+
 type CountRow = { name: string; count: number };
-
-type CountValueRow = { value: string; count: number };
-
-type MinimalPiRpcSession = {
-  activityLog?: unknown[];
-  isConnected?: boolean;
-  isRunning?: boolean;
-  activeQuestion?: unknown;
-  error?: unknown;
-  status?: string;
-};
-
-export type MemoryDiagnosticLifecycleInput = {
-  piRpcSessions: Record<string, MinimalPiRpcSession>;
-  registeredCockpitSessionIds: number[];
-  harnessSessionActivity: Record<number, unknown>;
-  cockpitSessionRecords: Record<number, unknown>;
-  diffRecordIds: string[];
-  diffSessionIndex: Record<number, string[]>;
-};
-
-export type MemoryDiagnosticLifecycleStats = ReturnType<typeof getMemoryDiagnosticLifecycleStats>;
 type MemoryDiagnosticDomStats = ReturnType<typeof getMemoryDiagnosticDomStats>;
 
 export interface MemoryDiagnosticExportInput {
@@ -47,10 +29,6 @@ function topCounts(values: string[], limit = 12): CountRow[] {
     .sort((left, right) => right[1] - left[1])
     .slice(0, limit)
     .map(([name, count]) => ({ name, count }));
-}
-
-function countNamed(values: string[], limit = 12): CountValueRow[] {
-  return topCounts(values, limit).map(({ name, count }) => ({ value: name, count }));
 }
 
 function isElementHidden(element: HTMLElement): boolean {
@@ -75,64 +53,6 @@ function elementBox(element: HTMLElement) {
     clientHeight: element.clientHeight,
     width: Math.round(rect.width),
     height: Math.round(rect.height),
-  };
-}
-
-function estimatedActivityChars(entry: unknown): number {
-  try {
-    return JSON.stringify(entry).length;
-  } catch {
-    return 0;
-  }
-}
-
-function sessionActivityType(entry: unknown): string {
-  return typeof entry === "object" && entry && "type" in entry
-    ? String((entry as { type?: unknown }).type ?? "unknown")
-    : "unknown";
-}
-
-function summarizePiRpcSession(session: MinimalPiRpcSession, index: number) {
-  const activityLog = session.activityLog ?? [];
-  return {
-    ordinal: index + 1,
-    status: session.status ?? "unknown",
-    isConnected: Boolean(session.isConnected),
-    isRunning: Boolean(session.isRunning),
-    hasActiveQuestion: Boolean(session.activeQuestion),
-    hasError: Boolean(session.error),
-    activityLogEntryCount: activityLog.length,
-    activityLogEstimatedChars: activityLog.reduce<number>(
-      (total, entry) => total + estimatedActivityChars(entry),
-      0,
-    ),
-    activityLogTypeCounts: countNamed(activityLog.map(sessionActivityType), 8),
-  };
-}
-
-export function getMemoryDiagnosticLifecycleStats(input: MemoryDiagnosticLifecycleInput) {
-  const sessions = Object.values(input.piRpcSessions);
-  const activityEntries = sessions.flatMap((session) => session.activityLog ?? []);
-  return {
-    piRpcSessionCount: sessions.length,
-    connectedPiRpcSessions: sessions.filter((session) => session.isConnected).length,
-    runningPiRpcSessions: sessions.filter((session) => session.isRunning).length,
-    activeQuestionCount: sessions.filter((session) => session.activeQuestion).length,
-    sessionsWithErrors: sessions.filter((session) => session.error).length,
-    registeredCockpitSessionCount: input.registeredCockpitSessionIds.length,
-    displayedPiTabCount: input.registeredCockpitSessionIds.length,
-    harnessSessionActivityCount: Object.keys(input.harnessSessionActivity).length,
-    cockpitSessionRecordCount: Object.keys(input.cockpitSessionRecords).length,
-    diffRecordCount: input.diffRecordIds.length,
-    diffSessionIndexCount: Object.keys(input.diffSessionIndex).length,
-    activityLogEntryCount: activityEntries.length,
-    activityLogEstimatedChars: activityEntries.reduce<number>(
-      (total, entry) => total + estimatedActivityChars(entry),
-      0,
-    ),
-    activityLogTypeCounts: countNamed(activityEntries.map(sessionActivityType)),
-    statusCounts: countNamed(sessions.map((session) => session.status ?? "unknown")),
-    sessionSummaries: sessions.map(summarizePiRpcSession),
   };
 }
 
@@ -187,77 +107,9 @@ export function getMemoryDiagnosticDomStats(lifecycle: MemoryDiagnosticLifecycle
   };
 }
 
-// Defense at the export boundary: older/native test payloads must not leak
-// removed fields, including nested process records, into the v2 contract.
-function footprintOnly(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(footprintOnly);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([key]) => !/rss|resident/i.test(key))
-        .map(([key, item]) => [key, footprintOnly(item)]),
-    );
-  }
-  return value;
-}
-
 export function buildMemoryDiagnosticExport(input: MemoryDiagnosticExportInput) {
-  const generatedAt = input.generatedAt ?? new Date().toISOString();
-  const diagnosticFootprintStatus =
-    input.memory.diagnosticFootprintStatus ?? input.memory.footprintStatus;
-  const diagnosticFootprintCaveat =
-    diagnosticFootprintStatus === "available"
-      ? "Helper footprint diagnostics were collected separately from the compact primary number."
-      : diagnosticFootprintStatus === "not_applicable"
-        ? "No WebKit GPU/Networking helper footprint processes were present when diagnostics ran."
-        : `Helper footprint diagnostics are partial/unavailable (${diagnosticFootprintStatus || "unknown"}); primary compact footprint may still be valid.`;
-  return {
-    schemaVersion: "pivan.memory-diagnostic.v2",
-    generatedAt,
-    generatedVia: input.generatedVia,
-    redactionPolicy: {
-      promptsTranscriptsToolBodiesFileContents: "excluded",
-      activityLog: "counts-and-estimated-character-size-only",
-      profilerMetadata: "bounded-and-redacted-by-ui-profiler",
-      dom: "counts-classes-and-layout-boxes-only",
-      paths: "about/workspace/repo identity paths may be included for operator attribution",
-    },
-    bounds: {
-      profilerLimit: input.profilerLimit ?? null,
-      domTopLimit: 12,
-      rawPromptContentIncluded: false,
-      rawTranscriptContentIncluded: false,
-      rawToolContentIncluded: false,
-      rawFileContentIncluded: false,
-    },
-    identity: {
-      appName: input.about.appName,
-      packageName: input.about.packageName,
-      version: input.about.version,
-      buildMode: input.about.buildMode,
-      commitSha: input.about.commitSha,
-      workspaceRoot: input.about.workspaceRoot,
-      devInstanceId: input.about.devInstanceId,
-      devPort: input.about.devPort,
-      bridgePort: input.about.devBridgePort,
-      os: input.about.os,
-      arch: input.about.arch,
-      pid: input.about.pid,
-    },
-    webview: input.webview ?? null,
-    memory: footprintOnly(input.memory) as MemorySnapshot,
-    dom: input.dom ?? null,
-    profiler: input.profiler ?? null,
-    interpretation: {
-      primaryMetric: selectMemoryDisplay(input.memory)
-        ? "backend + verified WebContent physical footprint"
-        : "unknown; complete verified physical footprint unavailable",
-      caveats: [
-        diagnosticFootprintCaveat,
-        "WebKit attribution uses the app PID-domain XPC services, validated before and after native footprint collection. Missing or changed ownership is unavailable, never an approximate total.",
-        "Stable WebContent or GPU plateaus are not leak proof without repeated repro growth and settle windows.",
-        "Pi child buckets contain counts and identities only, separate from measured WebKit helpers; defunct children indicate reaping cleanup evidence.",
-      ],
-    },
-  };
+  return projectMemoryDiagnosticExport({
+    ...input,
+    generatedAt: input.generatedAt ?? new Date().toISOString(),
+  });
 }

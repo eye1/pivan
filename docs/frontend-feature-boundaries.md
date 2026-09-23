@@ -91,6 +91,14 @@ builders feed session-launch without moving launch authority or creating a cycle
 Connected snapshot/recovery/disposal stories and production-adapter fixtures retain
 behavior and distinguish frontend history callbacks from native persistence.
 
+## Preferences and diagnostics (T1002)
+
+[Preferences and diagnostics](preferences-diagnostics.md) owns pure preference/export
+projections, capability-driven reclaim/export and feature-local Settings/About/memory
+UI. The existing single Redux owner and shared instrumentation/browser/native
+adapters remain explicit outer contracts. Storage, confirmation, disabled gates and
+native authority are unchanged; connected stories and adapter fixtures remain intact.
+
 ## Pilot contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,

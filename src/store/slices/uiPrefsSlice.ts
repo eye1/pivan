@@ -3,6 +3,11 @@ import type { SidebarView } from "../../types";
 import type { DefaultPiModel } from "../../features/session-launch/adapters/defaultModel";
 import type { DefaultPiThinkingLevel } from "../../features/session-launch/adapters/defaultThinking";
 import { getPivanStorageItem, setPivanStorageItem } from "../../lib/pivanStorage";
+import {
+  decodePreference,
+  decodeKanbanStayPreferences,
+  encodePreference,
+} from "../../features/preferences/domain/preferenceCodec";
 
 export type CockpitRailPanel =
   | "session"
@@ -80,24 +85,18 @@ export interface UiPrefsState {
 
 function loadPref<T>(key: string, fallback: T): T {
   try {
-    const raw = getPivanStorageItem(key);
-    if (raw === null) return fallback;
-    return JSON.parse(raw) as T;
+    return decodePreference(getPivanStorageItem(key), fallback);
   } catch {
     return fallback;
   }
 }
 
 function loadKanbanStayPreferences(): Record<string, boolean> {
-  const value = loadPref<unknown>("kanban-stay-in-kanban-by-workspace", {});
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return Object.fromEntries(
-    Object.entries(value).filter(([root, preference]) => root && typeof preference === "boolean"),
-  );
+  return decodeKanbanStayPreferences(getPivanStorageItem("kanban-stay-in-kanban-by-workspace"));
 }
 
 function persistPref<T>(key: string, value: T) {
-  setPivanStorageItem(key, JSON.stringify(value));
+  setPivanStorageItem(key, encodePreference(value));
 }
 
 const initialState: UiPrefsState = {

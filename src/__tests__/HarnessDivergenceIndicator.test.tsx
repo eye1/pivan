@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from "@testing-library/react";
-import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
+import { HarnessDivergenceIndicator } from "../features/preferences/ui/HarnessDivergenceIndicator";
 import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
 import { gitSlice } from "../features/git/state/gitSlice";
 import { networkUnavailableDetected } from "../features/monitoring/state/networkAvailabilitySlice";

@@ -1,6 +1,6 @@
-import type { MemorySnapshot } from "../services/workspace";
+import type { MemorySnapshot } from "../../../shared/diagnostics";
 import { selectMemoryDisplay } from "./memoryDisplay";
-import type { OpenTab } from "../types";
+import type { OpenTab } from "../../../shared/editorTabs";
 
 type SessionLike = {
   isConnected?: boolean;

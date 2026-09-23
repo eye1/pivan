@@ -44,12 +44,12 @@ import {
   type KanbanFilterToolbarState,
 } from "../features/kanban/ui/KanbanBoardPane";
 import { KanbanVelocityDialog } from "../features/kanban/ui/KanbanVelocityDialog";
-import { AboutDialog } from "../components/AboutDialog";
-import { AppSettingsModal } from "../components/AppSettingsModal";
-import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
+import { AboutDialog } from "../features/preferences/ui/AboutDialog";
+import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
+import { HarnessDivergenceIndicator } from "../features/preferences/ui/HarnessDivergenceIndicator";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
-import { MemoryIndicator } from "../components/MemoryIndicator";
+import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
 import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
 import { GitImagePreview } from "../features/git/ui/GitImagePreview";
 import { ReadOnlyDiffViewer } from "../shared/ui/ReadOnlyDiffViewer";

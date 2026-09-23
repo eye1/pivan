@@ -1,4 +1,4 @@
-import type { MemorySnapshot } from "../services/workspace";
+import type { MemorySnapshot } from "../../../shared/diagnostics";
 import {
   emptyMemoryTrendState,
   recordMemoryObservation,

@@ -1,6 +1,6 @@
-import { useAppSelector } from "../store/hooks";
-import { selectHarnessDivergenceIndicator } from "../features/git/state/gitSelectors";
-import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
+import { useAppSelector } from "../../../store/hooks";
+import { selectHarnessDivergenceIndicator } from "../../git/state/gitSelectors";
+import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 
 const DIVERGENCE_STATUS_CLASS = {
   ahead: "harness-divergence-indicator--ahead",

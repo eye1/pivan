@@ -65,6 +65,12 @@ ambient-effect checks rather than merely retaining the former non-React rule.
 Native services remain platform adapters. Exact T1003 shell/platform/shared edges
 are inventoried, not blanket exclusions. See [Monitoring workflows](monitoring-workflows.md).
 
+T1002 adds preference domain/application outward/type/re-export/browser rejection
+and valid shared-diagnostic controls, plus private workflow and relocated UI transport
+probes. Pure memory/payload helpers gain inward enforcement; Settings/About/indicators
+retain existing UI rules. Browser sampling/instrumentation remains explicitly outer,
+not falsely classified pure. See [Preferences and diagnostics](preferences-diagnostics.md).
+
 ## Custom architecture checks
 
 | Rule ID                                               | Routing                                                                                                                                                                                               | Supported enforcement                                                                                                   |

@@ -126,6 +126,13 @@ under `features/monitoring/`. Native services remain platform-owned; session-lau
 retains repair confirmation and execution. Local and remote scheduler authority is
 unchanged, and their state/lifetimes remain independent.
 
+## Preferences and diagnostics boundary
+
+[Preferences and diagnostics](preferences-diagnostics.md) routes Settings/About/memory
+UI, pure serialization/export/pressure policy and capability-driven export/reclaim.
+Existing shared-consumer preference state and browser instrumentation remain outer
+adapters with exact checked ownership; no duplicate preferences or native authority.
+
 ## Workspace model
 
 `scan_current_workspace` reads the harness workspace and returns a `WorkspaceSummary`:

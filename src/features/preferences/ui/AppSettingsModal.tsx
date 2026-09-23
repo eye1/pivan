@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import {
   defaultKanbanDeployReleaseGateSet,
   defaultKanbanQaSmokeGateSet,
@@ -9,7 +9,7 @@ import {
   defaultPiThinkingLevelCleared,
   defaultPiThinkingLevelSet,
   workspaceErrorSet,
-} from "../store/slices/uiPrefsSlice";
+} from "../../../store/slices/uiPrefsSlice";
 import {
   selectToolBoundaryGuardEnabled,
   selectToolBoundaryGuardApplying,
@@ -21,16 +21,16 @@ import {
   selectDefaultPiModelLabel,
   selectDefaultPiThinkingLevel,
   selectDefaultPiThinkingLevelLabel,
-} from "../store/selectors/uiPrefsSelectors";
-import { getPivanWorktreeRootInfo, resetWorkspaceAndRestart } from "../services/workspace";
-import { applyToolBoundaryGuard } from "../store/thunks/toolBoundaryGuardThunks";
-import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
-import { ModelPickerModal } from "../features/session-interaction/ui/PiModelPickerModal";
-import { ThinkingLevelPickerModal } from "../features/session-interaction/ui/ThinkingLevelPickerModal";
-import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
-import { getModelThinkingLevelPreview } from "../lib/piThinkingCapabilities";
-import type { PivanWorktreeRootInfo } from "../types";
-import type { AvailableModel } from "../types/piRpc";
+} from "../../../store/selectors/uiPrefsSelectors";
+import { getPivanWorktreeRootInfo, resetWorkspaceAndRestart } from "../../../services/workspace";
+import { applyToolBoundaryGuard } from "../../../store/thunks/toolBoundaryGuardThunks";
+import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
+import { ModelPickerModal } from "../../session-interaction/ui/PiModelPickerModal";
+import { ThinkingLevelPickerModal } from "../../session-interaction/ui/ThinkingLevelPickerModal";
+import { piRpcGetAvailableModelsSnapshot } from "../../../services/piRpc";
+import { getModelThinkingLevelPreview } from "../../../lib/piThinkingCapabilities";
+import type { PivanWorktreeRootInfo } from "../../../types";
+import type { AvailableModel } from "../../../types/piRpc";
 
 export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const dispatch = useAppDispatch();

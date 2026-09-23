@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { memorySparklinePoints } from "../lib/memorySparkline";
+import { memorySparklinePoints } from "../features/preferences/domain/memorySparkline";
 
 const sample = (mb: number, seconds: number) => ({
   valueKb: mb * 1024,
