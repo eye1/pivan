@@ -1,30 +1,25 @@
 # Checklist Schema v1 — canonical spec
 
-The **only** valid format for root `checklist.md` files in this workspace.
-The `pivan-harness checklist` API writes this format. The GUI `checklist-parser.ts` expects this format.
+The only root `checklist.md` format, written by `pivan-harness checklist` and consumed by GUI `checklist-parser.ts`.
 
-`checklist.md` owns current execution state and granular actionable checkbox items. `plan.md` owns the durable contract and high-level strategy: problem/motivation, desired outcome, scope/non-goals, acceptance criteria, analyzed context, constraints, risks, assumption resolutions, and phase intent. Phase names/sequencing may align across the two files, but checklist-style action steps should not be copied into `plan.md`. For newly finalized or explicitly targeted tasks, run `pivan-harness plan-checklist-lint <task-dir>` to check that split without scanning historical tasks.
-
----
+Checklist owns current execution state and actionable checkboxes. Plan owns problem/outcome, scope/non-goals, acceptance, analyzed context, constraints/risks/resolved assumptions and high-level strategy. Phase names/order may match; do not copy granular actions into plan. For newly finalized or explicitly targeted tasks, run `pivan-harness plan-checklist-lint <task-dir>`; do not scan historical tasks.
 
 ## Section order (non-negotiable)
 
-Every checklist must contain sections in this exact order. Sections marked **(optional)** may be omitted; all others are required.
+| #   | Section                      | Contract                                                             |
+| --- | ---------------------------- | -------------------------------------------------------------------- |
+| 1   | `# Task TNNNN — Short Title` | Required H1 with task ID/title                                       |
+| 2   | Breadcrumbs                  | Optional epic link plus plan/trace links                             |
+| 3   | `## Status:`                 | Required canonical emoji/text; optional task blockers directly below |
+| 4   | Metadata                     | Required `**Epic:**` and `**Progress:**`; creator rules below        |
+| 5   | `## 👉 What's left`          | Required prioritized checkboxes                                      |
+| 6   | `## Goal`                    | Required single plain-Markdown paragraph                             |
+| 7   | `## Phases`                  | Required phase headings and action checkboxes                        |
+| 8   | `## Dependencies`            | Optional checkbox list                                               |
+| 9   | `## Outputs`                 | Optional checkbox list of created/modified paths                     |
+| 10  | `## Notes`                   | Optional free-form content; always last, preserved verbatim          |
 
-| #   | Heading                                                         | Required | Content                                                                                                                         |
-| --- | --------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `# Task TNNNN — Short Title`                                    | ✅       | H1 — task ID + slug                                                                                                             |
-| 2   | _(breadcrumb links)_                                            | ❌       | `← [epic](../../INDEX.md)` + `→ [plan](plan.md) · [trace](trace.md)`                                                            |
-| 3   | `## Status:` …                                                  | ✅       | Single emoji status + text; optional task-level `Blocked by:` lines immediately below                                           |
-| 4   | `**Epic:**` / creator-aware `**Created by:**` / `**Progress:**` | ✅       | Key-value metadata block; new task stubs in `creating` state must record creator metadata from workspace `git config user.name` |
-| 5   | `## 👉 What's left`                                             | ✅       | Prioritized `- [ ]` / `- [x]` list                                                                                              |
-| 6   | `## Goal`                                                       | ✅       | One paragraph                                                                                                                   |
-| 7   | `## Phases`                                                     | ✅       | `### Phase N — Title` sub-headings with `- [ ]` items                                                                           |
-| 8   | `## Dependencies`                                               | ❌       | `- [ ]` list (e.g. `npm install …`)                                                                                             |
-| 9   | `## Outputs`                                                    | ❌       | `- [ ]` list of file paths created/modified                                                                                     |
-| 10  | `## Notes`                                                      | ❌       | Free-form markdown. Preserved verbatim, never parsed structurally.                                                              |
-
----
+Omit optional sections when unnecessary; never reorder them.
 
 ## Meta block (Status / Epic / Progress)
 
@@ -38,49 +33,26 @@ Blocked by: E0012/T0001 — waiting for source archive access
 **Progress:** █████░░░░░ 50%
 ```
 
-**Rules:**
-
-- `## Status:` is its own `##` heading line — exactly one emoji followed by text (e.g. `🟡 In progress`, `✅ Done`, `🔴 Blocked`)
-- Optional task-level blockers use `Blocked by: E000N/TNNNN — <reason>` directly under the status line, before the metadata block
-- `**Epic:**` and `**Progress:**` are required bold-label metadata lines after any task-level blocker lines
-- `**Created by:** <git config user.name>` records task creator identity from workspace Git config only, with no OS-user, lock-owner, or prose fallback inference
-- `**Created by:**` is required while `**Task creation state:** creating` is present, and any present `**Created by:**` line must be non-empty; finalized historical tasks without creator metadata remain valid to avoid broad backfill
-- Progress bar uses `█` (full) and `░` (empty) characters — 10 blocks total; percentage follows after a space
-
-Valid status emojis: `🟡` (Not started / In progress), `✅` (Done), `🔴` (Blocked), `❌` (Cancelled), `🔵` (Proposed — E0001 only)
-
----
+- Exactly one `## Status:` heading with one canonical emoji/text: 🟡 Not started / In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled, or 🔵 Proposed (E0001 only).
+- One `Blocked by: E000N/TNNNN — <reason>` per task blocker, immediately below status and before metadata.
+- Epic/progress are required bold-label lines. Progress is ten full/empty blocks (`█░`; verifier also accepts `■□`) then a space and percentage.
+- Creator comes **only** from workspace `git config user.name`, never OS-user/lock-owner/prose inference. Require nonempty `**Created by:**` while `**Task creation state:** creating`; any present creator line must be nonempty. Finalized historical tasks lacking creator metadata remain valid—no broad backfill.
 
 ## 👉 What's left
 
 ```markdown
 ## 👉 What's left
 
-- [ ] Phase 3 — remaining work description
+- [ ] Phase 3 — remaining work
 - [x] Phase 1 — completed work
 - [x] Phase 2 — completed work
 ```
 
-**Rules:**
-
-- Must start with `## 👉 What's left` (exact heading, including emoji)
-- Contains `- [ ]` / `- [x]` checklist items only
-- Incomplete items first, completed items last (prioritized)
-- No narrative text, no sub-headings — pure checklist
-
----
+Use the exact heading. Only `- [ ]`/`- [x]` items, incomplete first and completed last; no prose/subheadings. Completed phase rows require matching bodies with no unchecked items.
 
 ## Goal
 
-```markdown
-## Goal
-
-Single paragraph describing what the task accomplishes.
-```
-
-One paragraph of plain markdown. No checklist items.
-
----
+Under exact `## Goal`, write one paragraph of plain Markdown, no checklist.
 
 ## Phases
 
@@ -89,91 +61,48 @@ One paragraph of plain markdown. No checklist items.
 
 ### Phase 1 — Short title
 
-- [x] Step one description
-- [x] Step two description
-  - [x] Sub-step (nested)
-  - [ ] Sub-step pending
+- [x] Step one
+  - [x] Nested step
+  - [ ] Pending nested step
 
 ### Phase 2 — Short title
 
 Blocked by: E0012/T0001 — waiting for source archive access
 
 - [ ] Step one
-- [ ] Step two
 ```
 
-**Rules:**
-
-- Must start with `## Phases`
-- Each phase is `### Phase N — Title` (N is a number or label like `V3.1`, `1`, `A`)
-- Phase body contains `- [ ]` / `- [x]` checklist items with optional nesting
-- Optional phase-level blockers use `Blocked by: E000N/TNNNN — <reason>` immediately under the phase heading, before any checkbox item
-- Phases are ordered in the document (no automatic reordering by parser)
-- No narrative text between phase headings and first checklist item except structured `Blocked by:` lines
-
----
+Use `### Phase N — Title` (or `### Phase N`); N may be numeric or a label such as `V3.1`/`A`. Preserve document order. Each body has checkboxes, optionally nested. Between heading and first item allow only structured phase blockers, one per line.
 
 ## Dependencies (optional)
 
-```markdown
-## Dependencies
-
-- [x] `npm install some-package`
-- [ ] `cargo install some-tool`
-```
-
----
+Exact `## Dependencies`, followed by checkboxes such as `- [ ] npm install …`.
 
 ## Outputs (optional)
 
-```markdown
-## Outputs
-
-- [x] `src/components/NewComponent.tsx` — description of what was created
-- [x] `src/App.css` — styles for the new component
-```
-
----
+Exact `## Outputs`, followed by path/result checkboxes, e.g. `- [x] src/Component.tsx — implemented surface`.
 
 ## Notes (optional — free-form)
 
-```markdown
-## Notes
-
-Any markdown content here. Tables, 2D grids, extra commentary, **bold**,
-`code`, links — anything goes. The parser ignores this section completely.
-The script API preserves it verbatim.
-
-| Col A | Col B |
-| ----- | ----- |
-| val 1 | val 2 |
-```
-
-**Rules:**
-
-- Must be the **last** section in the file. Everything below `## Notes` is free-form.
-- Never parsed for checklist items or phases.
-- The script API's `update-notes` subcommand replaces the entire Notes section.
-
----
+Exact `## Notes` must be last. Everything below is free-form/unparsed (including tables and checkboxes), preserved verbatim. `pivan-harness checklist update-notes` replaces the entire section.
 
 ## Validation rules (enforced by `pivan-harness checklist verify`)
 
-These schema rules validate `checklist.md` only through `pivan-harness checklist verify <path>`. The optional single-task plan/checklist split check is `pivan-harness plan-checklist-lint <task-dir>`; it flags duplicated checklist action items in `plan.md` while allowing shared phase names and high-level strategy.
+`pivan-harness checklist verify <path>` is read-only schema validation. The optional single-task plan/checklist lint checks duplicated granular actions, not shared phase names/strategy.
 
-| Rule | Check                                                                                                                         |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------- |
-| R1   | H1 matches `# Task TNNNN — …` or `# Checklist …`                                                                              |
-| R2   | `## Status:` section exists                                                                                                   |
-| R3   | Status value is one of the canonical emoji + text statuses                                                                    |
-| R4   | `**Epic:**` and `**Progress:**` lines are present in the Status metadata block                                                |
-| R5   | Progress bar is 10 chars of `█░■□` + ` <pct>%`                                                                                |
-| R6   | `## 👉 What's left` exists for active tasks                                                                                   |
-| R7   | `## Goal` exists for active tasks                                                                                             |
-| R8   | If What's left references phases, `## Phases` exists for active tasks                                                         |
-| R9   | Each phase heading matches `### Phase N — Name` or `### Phase N`                                                              |
-| R10  | Phase bodies contain checkbox items; `Blocked by: E000N/TNNNN — <reason>` is allowed immediately under a phase heading        |
-| R11  | `## Notes` is the last section (if present)                                                                                   |
-| R12  | No orphaned text appears between the H1/nav block and first `##` section                                                      |
-| R13  | For open tasks, each completed `Phase N` row in `## 👉 What's left` has a matching `### Phase N` body with no unchecked items |
-| R14  | `**Created by:**` is non-empty when present and is required for checklists whose `**Task creation state:**` is `creating`     |
+| Rule | Check                                                                              |
+| ---- | ---------------------------------------------------------------------------------- |
+| R1   | H1 matches `# Task TNNNN — …` or `# Checklist …`                                   |
+| R2   | `## Status:` exists                                                                |
+| R3   | Status uses canonical emoji/text                                                   |
+| R4   | Bold Epic/Progress metadata follows status/blockers                                |
+| R5   | Progress matches ten `█░■□` characters plus ` <pct>%`                              |
+| R6   | Active tasks have exact What's left heading                                        |
+| R7   | Active tasks have Goal                                                             |
+| R8   | Phase references in What's left require Phases                                     |
+| R9   | Phase headings match `### Phase N — Name` or `### Phase N`                         |
+| R10  | Phase bodies contain checkboxes; structured blockers may precede them              |
+| R11  | Notes, if present, is last                                                         |
+| R12  | No orphan text between H1/navigation and first H2                                  |
+| R13  | Each completed open-task summary phase has a matching body without unchecked items |
+| R14  | Present creator is nonempty; required when creation state is `creating`            |

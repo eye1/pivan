@@ -12,7 +12,7 @@ description: >
 
 # rh-task — Pivan task workflow
 
-Canonical task state lives in `plan.md`, `trace.md`, `checklist.md`, applicable `tech-spec.md`, and task-local `friction.md` when retrospective findings exist. Read to resume; write to persist. This skill replaces the former operational task command docs.
+Task truth is root `plan.md`, `trace.md`, `checklist.md`, applicable `tech-spec.md`, and `friction.md` when findings exist. Read to resume; write to persist. This replaces the former task commands.
 
 ## Helper refs — read on demand
 
@@ -22,11 +22,11 @@ Canonical task state lives in `plan.md`, `trace.md`, `checklist.md`, applicable 
 
 ## Clean-code preread before implementation
 
-Before the first implementation or refactoring edit to source, tests, scripts, schemas, build/config implementation, or packaged behavior, explicitly read `.agents/skills/clean-code/SKILL.md` with the read tool. Docs-only, research-only, and bounded mechanical work are exempt unless the task grows into implementation/refactoring; perform the read before that scope begins.
+Before the first source/test/script/schema/build/config/packaged-behavior implementation or refactoring edit, explicitly read `.agents/skills/clean-code/SKILL.md` with the read tool. Docs/research/bounded mechanical work is exempt until it grows into implementation.
 
 ## Task selection and activation
 
-**Known task path fast path:** if a dispatcher prompt, operator message, or current session state provides an exact canonical task folder path (`epics/E000N-<epic>/TNNNN-slug/`), use that path directly for locking and reading task files. Do not read the full epic `INDEX.md` just to rediscover the same task. Read `INDEX.md` only when listing tasks, creating tasks, resolving an ambiguous selector, or running generated progress sync/verification that requires INDEX state.
+**Known task path fast path:** use an exact supplied `epics/E000N-<epic>/TNNNN-slug/` directly for locking/reads. Read `INDEX.md` only for listing/creation, ambiguous selectors, or progress sync/verification that requires it—not to rediscover a known task.
 
 **Argument resolution:** bare number → zero-pad + `T` prefix. Full `TNNNN` is used as-is. Cross-epic forms like `E000N/TNNNN` or `TNNNN in epic N` first resolve the epic through the epic workflow.
 
@@ -55,18 +55,14 @@ Task-state upkeep is part of execution, not end-of-session cleanup.
 
 After any meaningful change or discovery, update task state before the next major tool batch. Meaningful means durable state a later session needs:
 
-**Filesystem search boundary:** Use only the control workspace and exact repository, worktree, or scratch roots resolved from task state, `repos.md`, or `pivan-harness task-worktree`. Never recursively search broad ancestors to discover a path; ask if context cannot resolve its exact root. In GUI-started Pi sessions, broad `/`, `/Users`, `$HOME`, `~`, `~/Library`, `~/Library/Application Support`, Containers, Group Containers, iCloud/Mobile Documents, Mail, Messages, Photos, Safari, Contacts, and Calendars roots can trigger macOS app-data/privacy prompts; retry with exact selected workspace, canonical repository child, task-worktree, or workspace-root `tmp/<epic-id>/<task-id>/` paths instead.
+**Filesystem search boundary:** obey AGENTS.md's Pi access boundary. Use only exact control-workspace/repo/worktree/scratch roots resolved from task state, `repos.md` or `task-worktree`. Ask rather than scanning ancestors; broad home/Library/privacy roots can prompt macOS access.
 
-**Output budget:** before broad reads/searches or validation/CI commands, prefer scoped paths, counts/file lists, `read` offsets/limits, and compact grep/log excerpts. For likely-large source/docs, locate the section/symbol first, then `read` only the needed `offset`/`limit`; for broad search output, load `bash-cli` and cap both rows and line width because `head` alone still permits near-limit long-line dumps. If full raw output is needed for evidence or debugging, redirect it to `tmp/` or an artifact file and summarize only the actionable slice in chat/task state. Do not suppress full output when it is genuinely needed; make the large result intentional and bounded.
+**Output budget:** scope searches; start with counts/file lists, locate sections/symbols, then use read offsets/limits. Load `bash-cli` for broad searches and cap rows **and** line width (`head` alone is insufficient). Save full validation/CI/debug logs in scratch/artifacts and show actionable excerpts. Full output is allowed when genuinely needed, intentionally bounded.
 
-**Bash/CLI construction:** quote paths/arguments and avoid raw markdown/backticks in shell strings; use `read`, a single-quoted here-doc, or a temp script when command bodies contain docs text, quotes, braces, or backticks. Load `bash-cli` for non-trivial shell pipelines, inline scripts, generated commands, or command-composition retries.
+**Bash/CLI construction:** quote paths/arguments; use read, a single-quoted here-doc or scratch script for rich text. Load `bash-cli` before non-trivial pipelines, inline/generated scripts or composition retries.
 
-- code/docs/files changed
-- validation passed/failed or repo/PR/branch state changed
-- plan or scope changed
-- phase completed or next phase changed
-- reusable learning, risk, blocker, or gotcha discovered
-- operator correction changed the approach
+- File, validation, repo/PR/branch, plan/scope or phase changes.
+- Learning, risks/blockers/gotchas, or operator corrections that change the approach.
 
 Minimum sync expectation:
 
@@ -82,27 +78,19 @@ Run the task-state sweep at natural breakpoints: before switching tasks, before 
 
 ## Ticket boundary for operational actions
 
-Start with repository change, then apply explicit safety exceptions:
+Start with repository change: AGENTS.md requires an existing/new task for any tracked change, regardless of size; bookkeeping does not recursively require another. A new repository report or source edit needs a task, as do a release/tag, manual deploy or production mutation, public-visibility decision, protected-branch exception, failed-guardrail bypass or durable deliverable/evidence.
 
-| Operation | Task boundary |
-|---|---|
-| Any tracked source, docs, config, workflow, script, template, protocol, harness, task-state, or persistent repository report change | Use an existing/new task regardless of size. Existing-task bookkeeping stays in that task; it does not recursively require another. |
-| No tracked change, but new release/version/tag state, manual deploy or production mutation, public-visibility/policy/approval decision, protected-branch exception, failed-guardrail bypass, or durable engineering deliverable/evidence requirement | Use an existing/new task and preserve the applicable approval gate. |
-| No tracked change or safety exception; bounded mechanical, read-only, validation, restart, or unchanged-artifact mirror operation | No new task. |
+Mirroring an unchanged accepted RFC to an already authorized unlisted Gist needs no new task. Bounded read-only production inspection and a mechanical runbook restart need no new task when they add no content, policy/approval/safety gate or durable evidence requirement.
 
-Examples: mirroring an unchanged accepted RFC to an already authorized unlisted Gist needs no new task; a new repository report or any source edit does. Bounded read-only production inspection and a mechanical runbook restart need no new task when they add no approval/evidence gate. A release/tag, manual deploy or production mutation, and a public-visibility decision require a task and their existing approvals.
-
-Durable harness improvements always require an approved E0001 task before implementation. If bounded inspection grows into tracked changes, a persistent report, multi-step implementation research, or a new follow-up deliverable, create/use the owning task before that durable work.
+If inspection grows into tracked changes, a persistent report, multi-step implementation research or another durable deliverable, establish its owning task first. Harness improvements require approved E0001 work; do not implement them inline.
 
 ## Unified run contract
 
-Execution semantics come from the active run contract plus task/epic/repo policy. A run contract records autonomy level, selected HITL gates, forbidden actions, evidence requirements, and terminalization rules.
-
-Canonical HITL gates are: QA/manual smoke confirmation, Review/PR approval before merge, lifecycle close confirmation, deploy/release approval, and custom task gates. When no HITL gates are selected, execute end-to-end when policy allows and stop only for real blockers/gates.
+The active run contract plus task/epic/repo policy controls execution. Record autonomy, selected HITL gates, forbidden actions, evidence and terminalization rules. HITL gates cover QA/manual smoke, Review/PR before merge, lifecycle close, deploy/release and custom gates. With none selected, execute end-to-end unless a real blocker/gate remains.
 
 Under A3, an ordinary clean/green PR merge and the repository's configured push-triggered CI/CD may proceed when no applicable Review/PR or deploy/release HITL gate, explicit task/repo prohibition, or safe-auto-merge exclusion exists. Local CI/build is the default LLM task-flow gate unless structured task/epic policy explicitly opts into hosted-CI gating. This narrow path is not a manual deploy/release operation or protected-branch bypass; record bounded PR/check evidence. Do not wait, sleep, watch, or repeatedly poll solely for hosted remote CI completion after local validation/smoke, PR state is known, and registered task-linked remote CI is Pivan asynchronous hygiene. If an ordinary protected merge is refused only because required hosted checks are still pending, route to runner-owned merge pending rather than `Needs operator` or a Pi wait loop.
 
-Task/epic policy still wins: E0001 proposed-task approval; selected deploy/release or Review/PR HITL; explicit hosted-CI gate; explicit no-deploy policy; manual deploy/rerun/release, production mutation, database/SSH, or fleet rollout/reprovision work outside task scope; known failed required CI/guardrails, unregistered pending evidence, open/unmerged PRs not routed to runner ownership; conflicts; protected-branch bypass/direct-push requests; unsafe branch state; missing credentials/network; validation/CI/smoke failures needing judgment; and unclear scope remain hard stops unless resolved by policy or explicit operator approval.
+Hard stops remain: E0001 proposal approval; selected HITL/hosted-CI gates and explicit no-deploy policy; out-of-scope manual deploy/rerun/release, production/database/SSH mutations or fleet rollout/reprovision; known failed required CI/guardrails; unregistered pending evidence; open PRs without runner ownership; conflicts; protected-branch bypass/direct-push requests; unsafe branch state; missing credentials/network; validation/CI/smoke failures needing judgment; and unclear scope. Resolve only through applicable policy/explicit operator approval.
 
 ## Repo-changing execution
 
@@ -130,9 +118,9 @@ For tasks with a technical specification, the coder may deviate from proposed fi
 
 Keep the primary workspace checkout on `main` for operational task-state sync. This is mandatory for every repo-changing task, including changes to `pivan-workspace` itself. Do not perform feature-branch implementation or create feature branches in the primary checkout.
 
-For reviewed deliverable changes, create/use a task-scoped Git worktree under the app-owned root, defaulting on macOS to `~/Library/Application Support/com.pivan.app/worktrees/<repo>/<task-or-branch>`. Use `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>` so repository and branch segments are normalized collision-safely, markers are created before content, and absolute paths are passed to Git. `PIVAN_WORKTREE_ROOT` and `--root` are supported overrides. `--repo <repo-name>` resolves workspace-catalog source clones. For this primary workspace repo, use `pivan-harness task-worktree --repo-path <absolute-primary-workspace-checkout> --branch <feature-branch>`; never run `git checkout -b` or `git switch -c` from the primary workspace checkout. `--allow-dirty-primary` is limited to classified operational/task-state dirt; unexplained dirt remains a stop.
+Create/reuse app-owned worktrees with `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>` (catalog clone), or `--repo-path <absolute-primary-workspace-checkout>` for workspace implementation. Default: `~/Library/Application Support/com.pivan.app/worktrees/<repo>/<task-or-branch>`; overrides: `PIVAN_WORKTREE_ROOT`/`--root`. The helper normalizes segments collision-safely, creates markers before content and passes absolute paths to Git. Never create a branch in the primary workspace. `--allow-dirty-primary` permits only classified operational/task-state dirt; unexplained dirt stops.
 
-If the primary checkout is accidentally on a feature branch or otherwise off `main`, stop before implementation. Avoid committing task-state files there and move feature-branch work to a separate worktree.
+If primary is off `main`, stop before implementation/task-state commits there; move feature work to a separate worktree.
 
 ### Pre-PR feature-branch sync
 
@@ -170,23 +158,23 @@ pivan-harness lock <path> [--force]
 
 Events:
 
-| Event | Action |
-|---|---|
-| Activate task | Run `pivan-harness lock <task>/.lock` |
+| Event                                 | Action                                                |
+| ------------------------------------- | ----------------------------------------------------- |
+| Activate task                         | Run `pivan-harness lock <task>/.lock`                 |
 | Switch away from explicit active task | Run task-state sweep, then delete that task's `.lock` |
-| Task finalized done | Finalizer removes `.lock` after successful sync |
+| Task finalized done                   | Finalizer removes `.lock` after successful sync       |
 
-Same-owner multiple locks can be legitimate parallel/stale signals. Never infer the current session's active task from them alone.
+Same-owner locks may be parallel/stale; they do not identify this session's active task.
 
 ## Task status values
 
-| Status | Meaning |
-|---|---|
-| `🟡 Not started` | Created but not activated |
-| `🟡 In progress` | Actively being executed |
-| `✅ Done` | Operator-confirmed complete with evidence, or dispatcher-managed close-eligible autoclose with evidence |
-| `🔴 Blocked` | Cannot proceed because a dependency is unresolved |
-| `❌ Cancelled` | Explicitly cancelled; folder preserved |
+| Status           | Meaning                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `🟡 Not started` | Created but not activated                                                                               |
+| `🟡 In progress` | Actively being executed                                                                                 |
+| `✅ Done`        | Operator-confirmed complete with evidence, or dispatcher-managed close-eligible autoclose with evidence |
+| `🔴 Blocked`     | Cannot proceed because a dependency is unresolved                                                       |
+| `❌ Cancelled`   | Explicitly cancelled; folder preserved                                                                  |
 
 ## Checklist shape
 
@@ -200,17 +188,17 @@ The verifier checks format/readiness only and never writes.
 
 ## E0001 proposal cost tiers
 
-| Tier | Files | Turns | $/token |
-|---|---|---|---|
-| T1 | `AGENTS.md` | 100 | $0.000030 |
-| T2 | session-hot operational skills under `.agents/skills/`, especially `rh-task/SKILL.md`, `rh-task/task-state.md`, `rh-epic/SKILL.md` | ~80 | $0.000024 |
-| T3 | on-demand helper refs under `.agents/skills/` | ~20 | $0.0000060 |
+| Tier | Files                                                                                                                              | Turns | $/token    |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------- | ----- | ---------- |
+| T1   | `AGENTS.md`                                                                                                                        | 100   | $0.000030  |
+| T2   | session-hot operational skills under `.agents/skills/`, especially `rh-task/SKILL.md`, `rh-task/task-state.md`, `rh-epic/SKILL.md` | ~80   | $0.000024  |
+| T3   | on-demand helper refs under `.agents/skills/`                                                                                      | ~20   | $0.0000060 |
 
 Use `pivan-harness calc-proposal-cost <input.json>` for deterministic cost. Do not do arithmetic manually when structured inputs exist.
 
 ## Friction capture and task completion
 
-Friction and reusable learning are captured by the mandatory task-state sweep. Read `task-state.md` Step 0 for the full taxonomy and routing rules: a single high-severity, reusable T1/T2 harness friction event can justify an E0001 `🔵 Proposed` stub, while normal task-local or transient noise should not be promoted.
+Read `task-state.md` Step 0 for mandatory friction/learning routing. One high-severity reusable T1/T2 harness event can justify an E0001 `🔵 Proposed` stub; ordinary task/transient noise should not.
 
 Do not mark a task `✅ Done` until the active run contract authorizes lifecycle close and completion evidence appropriate to scope exists. For repo-code/harness tasks, evidence usually means a merged PR plus relevant guardrails/CI on the PR head or merged commit. Local-only implementation work remains `🟡 In progress`.
 

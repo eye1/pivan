@@ -1,6 +1,6 @@
 # Pivan — System Components
 
-Pivan combines **application automation**, **Pi agent execution**, and **shared operational capabilities** over versioned files. The app and the agent can call the same Python/Bash helpers and Git tools; they differ in what initiates the operation and which workflow owns its effects. Pi is the local agent runtime, not the LLM: the configured model provider is a separate endpoint. For the operator experience, start with the [product overview](product-overview.md).
+Pivan combines app automation, Pi agent execution and shared operational helpers over versioned files. App and agent share tools, not initiation/authority: **caller → supported contract → explicit effects**. Pi is the local runtime; the model provider is a separate endpoint. Start with the [product overview](product-overview.md) for the operator experience.
 
 ## Component map
 
@@ -40,76 +40,69 @@ flowchart TB
     pi <-->|"model requests / responses"| model
     native <-->|"native workspace Git sync"| host
     source <-->|"source Git / gh delivery"| host
-    cli <-->|"CI / delegated merge"| host
+    cli -->|"CI / delegated merge"| host
 ```
 
-Arrows label principal interactions, not every possible call. The dotted link highlights source refresh without recursive source-file watching. The source-repository node includes local Git working copies and the Git/gh operations performed against them, not a separate always-running service. Pi's file tools can also read/edit workspace files directly; the CLI path highlights structured operational updates.
+Arrows show principal calls, not an exhaustive graph. Dotted source refresh does not mean recursive source watching. Source repositories are working copies/Git operations, not a daemon. Pi may edit workspace files directly; CLI arrows emphasize structured updates.
 
 ## Responsibilities
 
-| Component                                      | Responsibility and boundary                                                                                                                                                                                                                                                                                                  |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Desktop UI**                                 | React surfaces let the operator select tasks, set gates, steer Pi sessions, edit files, and inspect activity/diffs. User gestures own UI intent; incoming runtime events do not open or retarget views.                                                                                                                      |
-| **Orchestration and state**                    | Redux slices hold frontend facts and preferences; selectors derive views; thunks/listeners coordinate task launches, file refresh, session activity, and checks through typed services. This is not the agent/model execution loop or the durable task store.                                                                |
-| **Rust backend**                               | Tauri command domains perform native filesystem, repository, process, and metadata operations. Rust starts and communicates with Pi, translates its activity into Tauri events, watches eligible filesystem paths, and runs native workspace sync and check/observer helpers.                                                |
-| **Pi agent runtime**                           | A local subprocess runs `pi --mode rpc`, using Pivan's bundled Pi package by default with an external Node runtime. Pi handles model interaction and tool execution (including Bash), returns streamed activity over RPC, and retains session history locally. It is neither an embedded terminal nor the operational CLI.   |
-| **Installed `pivan-harness` CLI**              | Pivan's packaged command/runtime implementation owns deterministic task-state, validation, worktree, PR, bootstrap, and hygiene helpers. Agents invoke it from Bash; native app checks/remote-CI observation also call helpers. It does not replace Pi or own GUI selection.                                                 |
-| **Workspace files**                            | The control checkout owns policy, skills, repo catalogs, epics, and canonical task `plan.md`, `checklist.md`, and `trace.md`, plus optional Kanban metadata. These files retain task truth across sessions; Kanban metadata records operational state rather than replacing the task contract. No task database is required. |
-| **Source Git repositories and task worktrees** | Primary clones live outside the control workspace; task-scoped worktrees isolate reviewed deliverables on feature branches. Git records changes; Git/gh and harness helpers support push, PR, and check workflows. Native diff/status inspection does not grant source auto-commit authority.                                |
-| **Model providers**                            | The configured model endpoint receives requests/context and returns model output to Pi. Provider location, authentication, and data handling depend on configuration; local-first does not mean model work is necessarily offline.                                                                                           |
-| **Git hosting, PRs, and hosted CI**            | Configured remotes retain pushed content; GitHub/gh workflows supply PR review, merge, and hosted-check evidence. Task-linked remote CI observation is distinct from local validation and never implies pending checks have passed.                                                                                          |
+| Component                 | Owns / does not own                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Desktop UI                | Operator task/gate/session selection, files and activity/diffs; runtime events never open/retarget views                                   |
+| Redux orchestration       | Facts/preferences, selectors, thunks/listeners and typed-service coordination; neither agent loop nor durable task store                   |
+| Rust                      | Native filesystem/repo/process/metadata, Pi transport/events, scoped watchers, workspace sync and check/observer calls                     |
+| Pi                        | Local `pi --mode rpc` model/tool/Bash loop and retained session history; neither embedded terminal nor operational CLI                     |
+| Installed `pivan-harness` | Deterministic task-state, validation, worktree, PR, bootstrap/hygiene helpers used by agent and app; no GUI-selection authority            |
+| Workspace files           | Policy, skills, catalogs, epics, canonical plan/checklist/trace and optional operational Kanban metadata; no task database                 |
+| Source clones/worktrees   | External primaries and isolated feature deliverables; Git/gh push/PR/check flow, never source auto-commit authority from native inspection |
+| Providers                 | Configured model endpoints/auth/data handling; local-first does not imply offline inference                                                |
+| Git hosts/CI              | Pushed content, PR/review/merge/check evidence; pending hosted checks are not passed local validation                                      |
 
-The Rust backend has explicit inward dependencies: native adapters and Tauri
-transport → capability application → domain. `lib.rs` composes managed state,
-plugins and registrations; `transport.rs` maps commands/events without exporting
-framework types inward. Shared values import their domain owner directly.
-[Backend contracts and the exact checked inventory](backend-architecture.md)
-justify outer-only services and retain connected native evidence alongside core tests.
+Rust dependencies point inward: native adapters/Tauri transport → capability application → domain. `lib.rs` composes state/plugins/registration; `transport.rs` maps wire contracts without framework types inward. Shared values import their domain owner. [Backend architecture](backend-architecture.md) owns exact inventory, outer-only justification and connected native/core evidence.
 
 ## Interfaces and operation ownership
 
-The separation is **caller → supported contract → explicit effects**, not two copies of the scripts. The [app operation contract and caller inventory](app-operations.md) owns the complete effect, lifecycle and compatibility matrix. The app uses a versioned JSON namespace; the agent retains task-oriented CLI commands.
+The [app operation contract](app-operations.md) owns the full effect/lifecycle/compatibility matrix. App callers use versioned JSON; agents retain task CLI commands.
 
-| Initiator / operation        | Current interface                                                                                                                       | Effects and ownership                                                                                                                                                                                             |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| App → Pi session             | Rust subprocess management and JSONL RPC commands/events; frontend access through typed Tauri services                                  | App owns session transport and UI projections; Pi owns model/tool execution. A tool call is agent activity, not an app scheduler action.                                                                          |
-| App → local harness Check    | `pivan-harness app`: `workspace.check-and-repair`; structured exit/diagnostics                                                          | App schedules the check and projects results. Its invocation permits generated-progress repair, so this check is not strictly read-only.                                                                          |
-| App → hosted-CI observer     | `pivan-harness app`: `remote-ci.observe`; structured JSON result                                                                        | Observation queries registered runs and persists local evidence without merging or dispatching CI. App orchestration separately selects `remote-ci.execute-delegation` for exact persisted delegation identities. |
-| App → native workspace sync  | Native Rust Git commands, not the Pi agent loop                                                                                         | Syncs eligible control-workspace paths when enabled and safe; excludes external source worktrees.                                                                                                                 |
-| Agent → task/source delivery | Bash calls to named `pivan-harness` commands such as `task-source-setup`, `task-pr`, and `task-finalize`, plus Git/gh and project tools | The active task/run contract governs mutations, checks, PR delivery and allowed merge. CLI helpers implement deterministic procedures; the model does not become the policy authority.                            |
+| Initiator             | Contract and effects                                                                                                                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App → Pi              | Rust subprocess + JSONL RPC via typed Tauri services; app owns transport/projection, Pi owns tools/model. Tool activity is not scheduler activity                                         |
+| App → local Check     | `pivan-harness app`: `workspace.check-and-repair`; app schedules/projects it. Generated-progress repair is permitted: **not read-only**                                                   |
+| App → hosted observer | `remote-ci.observe` queries registered runs and persists evidence, never merges/dispatches CI. Orchestration separately chooses `remote-ci.execute-delegation` for exact saved identities |
+| App → workspace sync  | Native Rust Git, not the agent loop; only eligible safe control paths, never external source worktrees                                                                                    |
+| Agent → delivery      | Bash `task-source-setup`, `task-pr`, `task-finalize`, Git/gh/project tools under task/run authority; helpers implement procedure, model does not define policy                            |
 
-Both adapters reuse packaged Python/Bash domain implementation and managed Git/gh. Native callers never select private scripts or agent commands. The app interface is an operation allowlist, **not a capability sandbox**; a successful process exit, a structured result and a completed remote check remain different evidence.
+Both adapters share packaged Python/Bash and managed Git/gh. Native callers never select private scripts/agent commands. The app allowlist is **not a capability sandbox**. Process success, structured result and completed remote check are distinct evidence.
 
-**Handoff matters more than tool exclusivity.** A persisted `merge-pending` request delegates only an ordinary checked merge under current authority. The execution operation validates task/request/repository/PR/head identity, rechecks gates, serializes with legacy execution, and uses `--match-head-commit`. Confirmed merged metadata enrolls base CI; an interrupted mutation requires reconciliation, not blind retry. Legacy agent `kanban-remote-ci observe` retains combined behavior through the same domain safety checks. See the [task workflow](agent-task-workflow.md#pr-and-close-readiness).
+Persisted `merge-pending` delegates only an ordinary checked merge under current authority. Execution validates task/request/repo/PR/head identity, rechecks gates, serializes with legacy execution and uses `--match-head-commit`. Confirmed merge enrolls base CI; interrupted mutation requires reconciliation, not blind retry. Legacy agent `kanban-remote-ci observe` retains combined behavior through the same safety checks. See [close readiness](agent-task-workflow.md#pr-and-close-readiness).
 
 ## Runtime dependencies and delivery
 
-The chart groups operational capabilities to avoid a node for every executable. **Bundled in the app**, **provisioned by the installer**, and **required on the machine** are different delivery contracts:
+| Delivery                                                                          | Consumer boundary                                                                                                                                                  |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Bundled app/native/frontend + pinned Pi                                           | Backend defaults to bundled Pi; system Pi is explicit dev/test only. Pi bundling does **not** bundle Node                                                          |
+| Installer-owned launcher/harness + managed Python/pinned helper/test dependencies | Shared agent/app runtime; owned helpers explicitly select managed Python, never a project environment replacement                                                  |
+| Managed external Git/gh                                                           | Homebrew-backed entrypoints with compatible fallback, common minimum/selection across native/helpers/Pi Bash; not embedded binaries. gh serves GitHub workflows    |
+| External Node/npm                                                                 | Node runs Pi; npm serves dependency/setup/contributor work. Installer may assist provisioning, but neither is bundled app payload                                  |
+| Project/operator prerequisites                                                    | SDKs/compilers/tools/environments and provider/Git credentials depend on project. Rust/Cargo builds Pivan, not normal installed use; credentials are not installed |
 
-| Delivery                            | Components                                                                                                              | Consumer / boundary                                                                                                                                                                                    |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Bundled app payload                 | Pinned Pi package alongside the native app and frontend assets                                                          | The backend launches this Pi by default; a separately installed system Pi is optional for explicit development/testing. Bundling Pi does not bundle its Node interpreter.                              |
-| Installer-owned operational runtime | `pivan-harness` launcher/runtime and Pivan-managed Python environment, including pinned helper/test dependencies        | Native helper calls and agent CLI calls share the installed runtime. Pivan-owned helpers select managed Python explicitly; a project's Python environment does not replace it.                         |
-| Managed external tools              | Git and gh, selected through managed Homebrew-backed entrypoints with compatible installed fallback                     | Shared selection/minimum policy applies to native operations, packaged helpers, and Pi Bash. These are not binaries embedded in the app. gh is needed for GitHub-specific workflows.                   |
-| External JavaScript runtime         | Node; npm for dependency/setup and contributor workflows                                                                | Bundled Pi requires external Node. Installer prerequisite setup can assist provision; Node/npm are not bundled app payload.                                                                            |
-| Project/operator prerequisites      | Repository-specific compilers, SDKs, package tools and project environments; Git/provider credentials and configuration | Depend on the selected project and services. Rust/Cargo is needed to build Pivan, not merely to use the installed desktop app. Credentials remain operator-owned and are not installed with the tools. |
-
-**Readiness checks verify; installation or explicit repair provisions.** Normal startup checks do not silently install/update these tools. Installing the app bundle alone is not equivalent to provisioning its operational runtime. For exact versions, paths, repair, and authentication steps, use [Setup](../SETUP.md#normal-operator-setup) and the [harness runtime guide](pivan-harness-cli.md#canonical-package-layout), rather than version pins in this map.
+Readiness verifies; installation/explicit repair provisions. Startup never silently installs/updates tools. App-bundle installation alone does not provision the operational runtime. [Setup](../SETUP.md#normal-operator-setup) and [runtime layout](pivan-harness-cli.md#canonical-package-layout) own versions, paths, repair and authentication.
 
 ## Boundaries to keep visible
 
-- **Native I/O is not agent orchestration.** Frontend services wrap Tauri `invoke()` and event subscriptions. Rust owns the subprocess/OS boundary; Pi owns the agent loop. The installed CLI owns operational procedures, while workspace policy and the active task/run contract determine what work is authorized.
-- **Files persist; views project.** Task artifacts are versioned workspace files. File-watcher events refresh relevant task artifacts, clean editor tabs, and summaries. Incoming events write domain/session facts; user actions still own selection, active tabs, and Cockpit visibility. Pi transcripts are separate local session history, not substitutes for task files.
-- **Watching is scoped.** The selected workspace is watched recursively. Repository/worktree roots are listing roots with narrow Git-metadata watches, not recursive source-file watches. Source Git/Diff views use opening, focus, and explicit refresh as well as metadata events; the on-demand Sources browser has its own explicit refresh lifecycle.
-- **There are two Git flows.** Native workspace sync persists eligible control/operational paths when enabled and safe. It excludes external source clones/worktrees and is enabled by default in production, disabled by default in dev. Source deliverables instead use task branches, validation, and reviewed PR delivery under task/repo gates; a workspace sync does not commit, approve, or merge those changes.
-- **Local-first is not network-free.** Files and processes have local owners, but model requests may send context to configured providers, and Git/gh operations send content or query metadata at configured hosts. The diagram's external boundary is intentional; it is not a claim that all context stays on the machine.
+- **Native I/O ≠ agent orchestration:** typed frontend invokes/subscriptions → Rust OS/process boundary; Pi owns agent loop, CLI procedures, workspace/task/run policy authority.
+- **Files persist; views project:** watchers refresh artifacts/tabs/summaries; incoming events write domain/session facts, user actions own selection/tabs/Cockpit. Pi transcripts never replace task files.
+- **Scoped watching:** workspace recursive; repo/worktree roots are listings plus narrow Git metadata, not recursive source watching. Source Git/Diff refresh on open/focus/explicit refresh/metadata; Sources browser has its own explicit lifecycle.
+- **Two Git flows:** native sync persists eligible safe control state (production default on, dev off), excluding external clones/worktrees. Source branches require validation/reviewed PRs; sync never commits/approves/merges them.
+- **Local-first ≠ network-free:** model context may reach configured providers; Git/gh sends content/queries hosts. External nodes are intentional, not an all-local-context claim.
 
 ## Deeper references
 
-- [Agent quickstart](pivan-overview.md) — execution entry point and read-on-demand routing.
-- [Codebase guide](agent-codebase-guide.md) — source directories, surfaces, and ownership rules.
-- [State architecture](state-architecture.md) — Redux ownership and UI-intent/event-fact separation.
-- [Integration event sources](integration-event-sources.md) — exact RPC, watcher, and native-sync contracts; removed PTY/HTTP ingestion paths.
-- [Harness CLI](pivan-harness-cli.md) — installed runtime, commands, and implementation ownership.
-- [Task workflow](agent-task-workflow.md) — worktrees, validation, smoke, PR delivery, and close gates.
-- [Sources browser](sources-browser.md) — on-demand source-file browsing and refresh boundaries.
+- [Quickstart](pivan-overview.md): execution entry/routing.
+- [Codebase](agent-codebase-guide.md): directories, surfaces, ownership.
+- [State](state-architecture.md): Redux and intent/fact separation.
+- [Events](integration-event-sources.md): RPC/watch/native sync; removed PTY/HTTP paths.
+- [Harness CLI](pivan-harness-cli.md): installed implementation/commands.
+- [Task workflow](agent-task-workflow.md): worktrees, validation, smoke, PR/close.
+- [Sources browser](sources-browser.md): on-demand browsing/refresh.
