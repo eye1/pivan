@@ -93,8 +93,12 @@ export function piRpcGetSettingsSnapshot(): Promise<{ settings: Record<string, u
   return invoke<{ settings: Record<string, unknown> }>("pi_rpc_get_settings_snapshot");
 }
 
-export function piRpcListSessionsSnapshot(): Promise<{ sessions: PiResumeSessionSummary[] }> {
-  return invoke<{ sessions: PiResumeSessionSummary[] }>("pi_rpc_list_sessions_snapshot");
+export function piRpcListSessionsSnapshot(
+  query?: string,
+): Promise<{ sessions: PiResumeSessionSummary[] }> {
+  return query === undefined
+    ? invoke<{ sessions: PiResumeSessionSummary[] }>("pi_rpc_list_sessions_snapshot")
+    : invoke<{ sessions: PiResumeSessionSummary[] }>("pi_rpc_list_sessions_snapshot", { query });
 }
 
 export function piRpcCreateTempImageAttachment(

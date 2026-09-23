@@ -399,10 +399,13 @@
 
 .new-pi-session-resume-toolbar .modal-input {
   padding: 6px 9px;
+  font: inherit;
+  line-height: 1.4;
 }
 
 .new-pi-session-resume-list {
   display: grid;
+  align-content: start;
   gap: 2px;
   min-height: 170px;
   max-height: clamp(280px, 34vh, 400px);
@@ -476,6 +479,11 @@
 .new-pi-session-resume-option small {
   flex: 0 0 auto;
   color: var(--text-muted);
+}
+
+.new-pi-session-resume-option small[title] {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .new-pi-session-resume-overrides {

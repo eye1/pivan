@@ -8,7 +8,7 @@ import {
   validateGuidedCreateTaskIntake,
 } from "../../../lib/guidedTaskCreation";
 import type { NewPiSessionMode } from "../../../lib/newPiSessionModes";
-import { piRpcListSessionsSnapshot } from "../../../services/piRpc";
+import { piRpcListSessionsSnapshot, piRpcResolveSessionPath } from "../../../services/piRpc";
 import type { EpicSummary, WorkspaceSummary } from "../../../types";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import {
@@ -117,6 +117,7 @@ export function NewPiSessionModeDialog({
   const [resumeLoading, setResumeLoading] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [resumeLoadAttempt, setResumeLoadAttempt] = useState(0);
+  const resumeRequestGeneration = useRef(0);
   const [filterablePickerOpen, setFilterablePickerOpen] = useState(false);
   const createTaskIdeaRef = useRef<HTMLTextAreaElement>(null);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
@@ -125,6 +126,13 @@ export function NewPiSessionModeDialog({
   }, []);
 
   useModalEscapeClose(onCancel, !filterablePickerOpen);
+
+  useEffect(
+    () => () => {
+      resumeRequestGeneration.current += 1;
+    },
+    [],
+  );
 
   const taskTypeOptions = useMemo<TaskTypeOption[]>(
     () => [
@@ -185,14 +193,7 @@ export function NewPiSessionModeDialog({
     () => resumeSessions.find((session) => session.path === selectedResumeSessionPath) ?? null,
     [resumeSessions, selectedResumeSessionPath],
   );
-  const filteredResumeSessions = useMemo(() => {
-    const query = resumeFilter.trim().toLowerCase();
-    if (!query) return resumeSessions;
-    return resumeSessions.filter(
-      (session) =>
-        session.label.toLowerCase().includes(query) || session.path.toLowerCase().includes(query),
-    );
-  }, [resumeFilter, resumeSessions]);
+  const resumeQuery = resumeFilter.trim();
   const resumeRequiredError =
     mode === "resume" && !resumeLoading && !selectedResumeSession
       ? "Choose a session to resume."
@@ -237,13 +238,15 @@ export function NewPiSessionModeDialog({
   useEffect(() => {
     if (mode !== "resume") return;
     let cancelled = false;
+    const generation = resumeRequestGeneration.current;
+    const isCurrent = () => !cancelled && generation === resumeRequestGeneration.current;
 
     async function loadResumeSessions() {
       setResumeLoading(true);
       setResumeError(null);
       try {
-        const result = await piRpcListSessionsSnapshot();
-        if (cancelled) return;
+        const result = await piRpcListSessionsSnapshot(resumeQuery || undefined);
+        if (!isCurrent()) return;
         setResumeSessions(result.sessions ?? []);
         setSelectedResumeSessionPath((currentPath) =>
           currentPath && result.sessions?.some((session) => session.path === currentPath)
@@ -251,20 +254,35 @@ export function NewPiSessionModeDialog({
             : "",
         );
       } catch (error: unknown) {
-        if (cancelled) return;
+        if (!isCurrent()) return;
         setResumeSessions([]);
         setSelectedResumeSessionPath("");
         setResumeError(error instanceof Error ? error.message : String(error));
       } finally {
-        if (!cancelled) setResumeLoading(false);
+        if (isCurrent()) setResumeLoading(false);
       }
     }
 
-    void loadResumeSessions();
+    const timer = window.setTimeout(() => void loadResumeSessions(), resumeQuery ? 200 : 0);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [mode, resumeLoadAttempt]);
+  }, [mode, resumeLoadAttempt, resumeQuery]);
+
+  function invalidateResumeResults() {
+    resumeRequestGeneration.current += 1;
+    setResumeSessions([]);
+    setSelectedResumeSessionPath("");
+    setResumeLoading(true);
+    setResumeError(null);
+    setStartError(null);
+  }
+
+  function changeResumeFilter(filter: string) {
+    if (filter.trim() !== resumeQuery) invalidateResumeResults();
+    setResumeFilter(filter);
+  }
 
   function chooseExistingEpic(epicId: string) {
     if (!workspace || !epics.some((epic) => epic.id === epicId)) return;
@@ -273,6 +291,7 @@ export function NewPiSessionModeDialog({
   }
 
   function chooseMode(nextMode: NewPiSessionMode) {
+    if (nextMode !== mode) invalidateResumeResults();
     setMode(nextMode);
     setStartError(null);
   }
@@ -285,7 +304,17 @@ export function NewPiSessionModeDialog({
     if (!canStart) return;
     setStarting(true);
     setStartError(null);
+    const generation = resumeRequestGeneration.current;
     try {
+      if (mode === "resume" && selectedResumeSession) {
+        const path = await piRpcResolveSessionPath(selectedResumeSession.path);
+        if (generation !== resumeRequestGeneration.current) return;
+        if (path !== selectedResumeSession.path) {
+          throw new Error(
+            "The selected session file is no longer available. Retry the search and choose another session.",
+          );
+        }
+      }
       await onStart({
         mode,
         overrides: overridesRef.current?.buildOverrides(),
@@ -294,6 +323,7 @@ export function NewPiSessionModeDialog({
         resumeSession: mode === "resume" ? (selectedResumeSession ?? undefined) : undefined,
       });
     } catch (error) {
+      if (generation !== resumeRequestGeneration.current) return;
       setStartError(error instanceof Error ? error.message : String(error));
       setStarting(false);
     }
@@ -376,15 +406,17 @@ export function NewPiSessionModeDialog({
         {mode === "resume" ? (
           <NewPiSessionResumeFields
             resumeSessions={resumeSessions}
-            filteredResumeSessions={filteredResumeSessions}
             selectedResumeSessionPath={selectedResumeSessionPath}
             resumeFilter={resumeFilter}
             resumeLoading={resumeLoading}
             resumeError={resumeError}
             resumeRequiredError={resumeRequiredError}
             starting={starting}
-            onResumeFilterChange={setResumeFilter}
-            onRetry={() => setResumeLoadAttempt((attempt) => attempt + 1)}
+            onResumeFilterChange={changeResumeFilter}
+            onRetry={() => {
+              invalidateResumeResults();
+              setResumeLoadAttempt((attempt) => attempt + 1);
+            }}
             onSelectedResumeSessionPathChange={setSelectedResumeSessionPath}
           />
         ) : null}

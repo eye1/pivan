@@ -233,6 +233,19 @@ fn collect_sessions(dir: &Path) -> Vec<JsonValue> {
     collect_sessions_with_meta_reader(dir, MAX_RESUME_SESSIONS, read_session_meta)
 }
 
+pub(crate) fn sessions_snapshot(query: &str) -> Result<JsonValue, String> {
+    let dir = pi_agent_dir()?.join("sessions");
+    let sessions = pivan_application::pi_history::search_sessions(
+        &mut NativeCatalog {
+            dir: &dir,
+            read_meta: read_session_meta,
+        },
+        MAX_RESUME_SESSIONS,
+        query,
+    );
+    Ok(serde_json::json!({ "sessions": sessions }))
+}
+
 pub(crate) fn list_sessions_json() -> Result<String, String> {
     let sessions_dir = pi_agent_dir()?.join("sessions");
     if !sessions_dir.exists() {

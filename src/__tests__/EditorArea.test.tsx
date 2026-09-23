@@ -457,6 +457,7 @@ describe("EditorArea component", () => {
     Object.keys(mockTauriEventHandlers).forEach((key) => delete mockTauriEventHandlers[key]);
     mockTauriInvoke.mockImplementation((command: string, args?: Record<string, unknown>) => {
       if (command === "pi_rpc_start_session") return Promise.resolve(42);
+      if (command === "pi_rpc_resolve_session_path") return Promise.resolve(args?.sessionPath);
       if (command === "pi_rpc_get_available_models_snapshot")
         return Promise.resolve({ models: [] });
       if (command === "pi_rpc_get_settings_snapshot") {
@@ -1416,6 +1417,7 @@ describe("EditorArea component", () => {
 
   it("starts Resume mode with an inline selected session and no second picker", async () => {
     mockTauriInvoke.mockImplementation((command: string, args?: Record<string, unknown>) => {
+      if (command === "pi_rpc_resolve_session_path") return Promise.resolve(args?.sessionPath);
       if (command === "pi_rpc_list_sessions_snapshot") {
         return Promise.resolve({
           sessions: [
@@ -1472,6 +1474,142 @@ describe("EditorArea component", () => {
     expect(mockOpenPiSession.mock.calls[0][0]).not.toHaveProperty("label");
     expect(mockOpenPiSession.mock.calls[0][0]).not.toHaveProperty("sessionName");
     expect(mockOpenPiSession.mock.calls[0][0]).not.toHaveProperty("initialPrompt");
+  });
+
+  it("searches beyond recent results and resumes the exact older match", async () => {
+    const recent = { id: "recent", path: "/recent.jsonl", label: "Recent session", timestamp: "" };
+    const older = {
+      id: "older",
+      path: "/other-workspace/older.jsonl",
+      label: "Archived design",
+      timestamp: "",
+    };
+    const fallback = mockTauriInvoke.getMockImplementation();
+    mockTauriInvoke.mockImplementation((command, args) =>
+      command === "pi_rpc_list_sessions_snapshot"
+        ? Promise.resolve({ sessions: args?.query ? [older] : [recent] })
+        : fallback(command, args),
+    );
+    renderEditorArea(createTestStore(makeTabStoreState([])));
+    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
+    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    fireEvent.click(await within(dialog).findByRole("radio", { name: /Recent session/ }));
+    const start = within(dialog).getByRole("button", { name: "Start resume existing session" });
+    expect(start).toBeEnabled();
+    const search = within(dialog).getByLabelText("Search all local sessions");
+    fireEvent.change(search, { target: { value: "  Archived  " } });
+    expect(start).toBeDisabled();
+    expect(search).toBeEnabled();
+    expect(within(dialog).queryByText("Recent session")).not.toBeInTheDocument();
+    fireEvent.click(await within(dialog).findByRole("radio", { name: /Archived design/ }));
+    expect(mockTauriInvoke).toHaveBeenCalledWith("pi_rpc_list_sessions_snapshot", {
+      query: "Archived",
+    });
+    fireEvent.click(start);
+    await waitFor(() =>
+      expect(mockOpenPiSession).toHaveBeenCalledWith({
+        showCockpit: true,
+        overrides: undefined,
+        resumeSession: older,
+      }),
+    );
+  });
+
+  it("discards stale searches after query changes, clearing, mode exit and dialog close", async () => {
+    const pending = new Map();
+    const fallback = mockTauriInvoke.getMockImplementation();
+    mockTauriInvoke.mockImplementation((command, args) => {
+      if (command !== "pi_rpc_list_sessions_snapshot") return fallback(command, args);
+      if (!args?.query) return Promise.resolve({ sessions: [] });
+      return new Promise((resolve, reject) => pending.set(args.query, { resolve, reject }));
+    });
+    renderEditorArea(createTestStore(makeTabStoreState([])));
+    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
+    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    await within(dialog).findByText("No recent AI sessions are available to resume.");
+    const search = within(dialog).getByLabelText("Search all local sessions");
+    const stale = {
+      sessions: [{ id: "stale", path: "/stale.jsonl", label: "Obsolete", timestamp: "" }],
+    };
+    fireEvent.change(search, { target: { value: "first" } });
+    await waitFor(() => expect(pending.has("first")).toBe(true));
+    fireEvent.change(search, { target: { value: "second" } });
+    await waitFor(() => expect(pending.has("second")).toBe(true));
+    await act(async () => pending.get("first").resolve(stale));
+    expect(within(dialog).getByText("Searching all local AI sessions…")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Obsolete")).not.toBeInTheDocument();
+    await act(async () => pending.get("second").resolve({ sessions: [] }));
+    expect(
+      within(dialog).getByText("No local sessions match the current search."),
+    ).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "clear-me" } });
+    await waitFor(() => expect(pending.has("clear-me")).toBe(true));
+    fireEvent.change(search, { target: { value: "   " } });
+    await within(dialog).findByText("No recent AI sessions are available to resume.");
+    await act(async () => pending.get("clear-me").reject(new Error("stale failure")));
+    expect(within(dialog).queryByText(/stale failure/)).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "leave" } });
+    await waitFor(() => expect(pending.has("leave")).toBe(true));
+    fireEvent.click(within(dialog).getByLabelText(/Plain session/));
+    await act(async () => pending.get("leave").resolve(stale));
+    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    expect(within(dialog).queryByText("Obsolete")).not.toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("Search all local sessions"), {
+      target: { value: "close" },
+    });
+    await waitFor(() => expect(pending.has("close")).toBe(true));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await act(async () => pending.get("close").resolve(stale));
+    expect(screen.queryByRole("dialog", { name: "New AI Session" })).not.toBeInTheDocument();
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+  });
+
+  it("refuses a selected file deleted after search instead of starting a substitute session", async () => {
+    const fallback = mockTauriInvoke.getMockImplementation();
+    mockTauriInvoke.mockImplementation((command, args) => {
+      if (command === "pi_rpc_resolve_session_path") return Promise.resolve(null);
+      if (command === "pi_rpc_list_sessions_snapshot")
+        return Promise.resolve({
+          sessions: [{ id: "gone", path: "/gone.jsonl", label: "Deleted session", timestamp: "" }],
+        });
+      return fallback(command, args);
+    });
+    renderEditorArea(createTestStore(makeTabStoreState([])));
+    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
+    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    fireEvent.click(await within(dialog).findByRole("radio", { name: /Deleted session/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start resume existing session" }));
+    await within(dialog).findByText(/selected session file is no longer available/);
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole("button", { name: "Retry" })).toBeEnabled();
+  });
+
+  it("keeps search editable after failure and retries the current query", async () => {
+    let failed = true;
+    const fallback = mockTauriInvoke.getMockImplementation();
+    mockTauriInvoke.mockImplementation((command, args) => {
+      if (command !== "pi_rpc_list_sessions_snapshot") return fallback(command, args);
+      return args?.query && failed
+        ? Promise.reject(new Error("search unavailable"))
+        : Promise.resolve({ sessions: [] });
+    });
+    renderEditorArea(createTestStore(makeTabStoreState([])));
+    fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
+    const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+    fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+    const search = within(dialog).getByLabelText("Search all local sessions");
+    fireEvent.change(search, { target: { value: "older" } });
+    await within(dialog).findByText(/Could not search local AI sessions: search unavailable/);
+    expect(search).toBeEnabled();
+    failed = false;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
+    await within(dialog).findByText("No local sessions match the current search.");
+    expect(
+      within(dialog).getByRole("button", { name: "Start resume existing session" }),
+    ).toBeDisabled();
   });
 
   it("shows empty and error inline Resume states without starting a blank session", async () => {

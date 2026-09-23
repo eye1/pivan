@@ -89,7 +89,7 @@
   "pi_rpc_build_kanban_session_path": ["task_path", "run_id", "attempt"],
   "pi_rpc_get_available_models_snapshot": ["app"],
   "pi_rpc_get_settings_snapshot": [],
-  "pi_rpc_list_sessions_snapshot": [],
+  "pi_rpc_list_sessions_snapshot": ["query"],
   "pi_rpc_create_temp_image_attachment": ["name", "mime_type", "data_base64"],
   "pi_rpc_delete_temp_image_attachment": ["temp_path"],
   "pi_rpc_send_input": ["session_id", "message", "images", "operator_input", "state"],
