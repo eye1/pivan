@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  DIFF_EDIT_WINDOW_SIZE,
-  computeEditWindow,
-  initialWindowStart,
-} from "../shared/editWindow";
+import { DIFF_EDIT_WINDOW_SIZE, computeEditWindow, initialWindowStart } from "../shared/editWindow";
 
 // ---------------------------------------------------------------------------
 // DIFF_EDIT_WINDOW_SIZE
