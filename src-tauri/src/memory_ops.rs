@@ -1,5 +1,9 @@
+pub(crate) use pivan_domain::native_diagnostics::StalePiChildCleanupResult;
+use pivan_domain::native_diagnostics::{
+    looks_defunct, looks_like_pi_command, stable_values, Measurements, Row,
+};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -10,15 +14,6 @@ use footprint::{Kind, Process, Usage};
 
 const FOOTPRINT_CACHE_TTL: Duration = Duration::from_secs(30);
 const FOOTPRINT_FAILURE_CACHE_TTL: Duration = Duration::from_secs(5);
-
-#[derive(Clone, Debug)]
-struct Row {
-    pid: u32,
-    ppid: u32,
-    elapsed_seconds: Option<u64>,
-    stat: String,
-    command: String,
-}
 
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -136,33 +131,16 @@ static PRIMARY_CACHE: OnceLock<Mutex<Option<CachedSample>>> = OnceLock::new();
 static HELPER_CACHE: OnceLock<Mutex<Option<CachedSample>>> = OnceLock::new();
 static COLLECTION: Mutex<()> = Mutex::new(());
 
-type Measurements = BTreeMap<u32, Result<Usage, String>>;
-
 fn stable_sample(
     processes: &[Process],
     after_processes: &[Process],
     before: &Measurements,
     after: &Measurements,
 ) -> Sample {
-    if processes != after_processes {
-        return Sample::failed("process cohort changed during collection".into());
-    }
-    let mut values = BTreeMap::new();
-    for process in processes {
-        match (before.get(&process.pid), after.get(&process.pid)) {
-            (Some(Ok(first)), Some(Ok(last))) if first.start == last.start => {
-                if values.insert(process.pid, first.clone()).is_some() {
-                    return Sample::failed("duplicate process measurement".into());
-                }
-            }
-            _ => {
-                return Sample::failed(format!(
-                    "incomplete footprint or changed identity for PID {}",
-                    process.pid
-                ))
-            }
-        }
-    }
+    let values = match stable_values(processes, after_processes, before, after) {
+        Ok(values) => values,
+        Err(error) => return Sample::failed(error),
+    };
     Sample {
         status: "available".into(),
         error: None,
@@ -265,28 +243,6 @@ fn process_summary(row: &Row, usage: Option<&Usage>) -> MemoryProcessSummary {
         stat: row.stat.clone(),
         command_basename: command_basename(&row.command),
     }
-}
-fn looks_defunct(row: &Row) -> bool {
-    row.stat.contains('Z') || row.command.to_lowercase().contains("defunct")
-}
-fn looks_like_pi_command(row: &Row) -> bool {
-    row.command.split_whitespace().any(|token| {
-        let executable = token.trim_matches(|ch| ch == '"' || ch == '\'' || ch == '(' || ch == ')');
-        executable == "pi"
-            || executable.ends_with("/pi")
-            || executable == "[pi]"
-            || executable == "(pi)"
-            || executable.contains("/@earendil-works/pi-coding-agent/")
-            || executable.contains("/pi-coding-agent/dist/bundle/cli.js")
-    })
-}
-fn is_direct_pi_child(row: &Row, app_pid: u32) -> bool {
-    row.ppid == app_pid && !looks_defunct(row) && looks_like_pi_command(row)
-}
-fn direct_pi_child_rows(rows: &[Row], app_pid: u32) -> Vec<&Row> {
-    rows.iter()
-        .filter(|row| is_direct_pi_child(row, app_pid))
-        .collect()
 }
 fn read_process_rows() -> Result<Vec<Row>, String> {
     let raw = footprint::run_bounded(
@@ -505,17 +461,6 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
     ))
 }
 
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct StalePiChildCleanupResult {
-    inspected_pids: Vec<u32>,
-    candidate_pids: Vec<u32>,
-    signaled_pids: Vec<u32>,
-    remaining_pids: Vec<u32>,
-    before_count: usize,
-    signaled_count: usize,
-    remaining_count: usize,
-}
 #[cfg(unix)]
 fn signal_stale_pi_child(pid: u32) -> bool {
     unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) == 0 }
@@ -528,52 +473,24 @@ fn signal_stale_pi_child(_pid: u32) -> bool {
 pub(crate) fn cleanup_stale_pi_rpc_children(
     expected_pids: Vec<u32>,
 ) -> Result<StalePiChildCleanupResult, String> {
-    let app_pid = std::process::id();
-    let mut inspected_pids: Vec<u32> = expected_pids
-        .into_iter()
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-    inspected_pids.sort_unstable();
-    let expected: HashSet<u32> = inspected_pids.iter().copied().collect();
-    let rows = read_process_rows()?;
-    let mut candidate_pids: Vec<u32> = direct_pi_child_rows(&rows, app_pid)
-        .into_iter()
-        .filter(|row| expected.contains(&row.pid))
-        .map(|row| row.pid)
-        .collect();
-    candidate_pids.sort_unstable();
-    candidate_pids.dedup();
-    let mut signaled_pids = Vec::new();
-    for pid in &candidate_pids {
-        if signal_stale_pi_child(*pid) {
-            signaled_pids.push(*pid);
-        }
+    pivan_application::native_diagnostics::cleanup_stale_pi_rpc_children(
+        &mut NativePiChildCleanup,
+        std::process::id(),
+        expected_pids,
+    )
+}
+
+struct NativePiChildCleanup;
+impl pivan_application::native_diagnostics::PiChildCleanup for NativePiChildCleanup {
+    fn rows(&mut self) -> Result<Vec<Row>, String> {
+        read_process_rows()
     }
-    let mut remaining_pids = candidate_pids.clone();
-    for _ in 0..10 {
-        std::thread::sleep(Duration::from_millis(50));
-        let rows = read_process_rows()?;
-        remaining_pids = direct_pi_child_rows(&rows, app_pid)
-            .into_iter()
-            .filter(|row| candidate_pids.contains(&row.pid))
-            .map(|row| row.pid)
-            .collect();
-        remaining_pids.sort_unstable();
-        remaining_pids.dedup();
-        if remaining_pids.is_empty() {
-            break;
-        }
+    fn signal(&mut self, pid: u32) -> bool {
+        signal_stale_pi_child(pid)
     }
-    Ok(StalePiChildCleanupResult {
-        inspected_pids,
-        before_count: candidate_pids.len(),
-        signaled_count: signaled_pids.len(),
-        remaining_count: remaining_pids.len(),
-        candidate_pids,
-        signaled_pids,
-        remaining_pids,
-    })
+    fn wait(&mut self, duration: Duration) {
+        std::thread::sleep(duration);
+    }
 }
 
 #[cfg(test)]
@@ -684,6 +601,27 @@ mod tests {
         assert!(result.remaining_pids.is_empty());
         let _ = child.wait();
     }
+    #[cfg(unix)]
+    #[test]
+    fn cleanup_denies_self_and_owned_non_pi_child_without_changing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let protected = dir.path().join("authored.txt");
+        std::fs::write(&protected, "protected").unwrap();
+        let mut child = Command::new("sleep").arg("30").spawn().unwrap();
+        let result =
+            cleanup_stale_pi_rpc_children(vec![child.id(), std::process::id(), child.id()]);
+        let alive = child.try_wait().unwrap().is_none();
+        let _ = child.kill();
+        let _ = child.wait();
+        let result = result.unwrap();
+        assert!(alive);
+        assert_eq!(result.inspected_pids.len(), 2);
+        assert!(result.candidate_pids.is_empty());
+        assert!(result.signaled_pids.is_empty());
+        assert!(result.remaining_pids.is_empty());
+        assert_eq!(std::fs::read_to_string(protected).unwrap(), "protected");
+    }
+
     #[test]
     fn helper_failure_preserves_primary_and_nested_snapshot_has_no_resident_fields() {
         let cohort = vec![

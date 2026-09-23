@@ -1,6 +1,11 @@
 //! Framework-independent capability values and policy. No runtime effects.
+pub mod ci_monitor;
 pub mod git_inspection;
 pub mod git_sync;
+pub mod local_ci_history;
+pub mod native_diagnostics;
+pub mod remote_ci;
+pub mod task_retention;
 
 pub mod source_browser;
 pub mod task;
