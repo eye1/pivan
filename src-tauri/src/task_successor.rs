@@ -2,61 +2,17 @@
 mod chain;
 pub(crate) use chain::{approve_chain, chain_snapshot, complete_session, ChainNode};
 
-use serde::{Deserialize, Serialize};
+use pivan_application::task_authority::successor;
+use pivan_domain::task_authority::successor::{Binding, Edge, Ledger, Run};
+use serde::Serialize;
+mod evidence;
+use evidence::NativeSuccessor;
 use serde_json::{json, Value};
 use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
 };
-
-#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Binding {
-    schema_version: u8,
-    workspace_root: String,
-    predecessor: String,
-    successor: String,
-    revision: String,
-    request_id: String,
-    predecessor_identity: String,
-    successor_identity: String,
-    run_id: String,
-    rpc_session_id: String,
-    session_path: String,
-}
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Edge {
-    predecessor: String,
-    successor: String,
-    revision: String,
-    predecessor_identity: String,
-    successor_identity: String,
-    enabled: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    declared: bool,
-}
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Run {
-    binding: Binding,
-    channel: String,
-    status: String,
-    #[serde(default)]
-    message: String,
-    #[serde(default)]
-    attempt_rpc: Option<String>,
-    #[serde(default)]
-    attempt_session: Option<String>,
-    released: bool,
-}
-#[derive(Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Ledger {
-    edges: Vec<Edge>,
-    runs: Vec<Run>,
-}
 
 fn bytes(path: &Path) -> Result<Vec<u8>, String> {
     let mut options = fs::OpenOptions::new();
@@ -206,15 +162,6 @@ fn transaction<T>(
         write(&path, &ledger)?;
     }
     Ok(result)
-}
-fn authorized(ledger: &Ledger, binding: &Binding) -> bool {
-    ledger.edges.iter().any(|edge| {
-        edge.enabled
-            && edge.predecessor == binding.predecessor
-            && edge.successor == binding.successor
-            && edge.revision == binding.revision
-            && (!edge.declared || chain::declaration_matches(edge))
-    })
 }
 fn completed(binding: &Binding) -> Result<(), String> {
     let workspace = Path::new(&binding.workspace_root);
@@ -465,130 +412,13 @@ pub(crate) fn operation(
             json!({"status":"disabled"})
         });
     }
-    transaction(workspace, |_, ledger| {
-        if operation == "pending" {
-            let mut pending = Vec::new();
-            for index in 0..ledger.runs.len() {
-                let run = &ledger.runs[index];
-                if !matches!(
-                    run.status.as_str(),
-                    "awaiting-registration" | "registered" | "eligible"
-                ) {
-                    continue;
-                }
-                if !authorized(ledger, &run.binding) {
-                    ledger.runs[index].status = "rejected".into();
-                    ledger.runs[index].message =
-                        "Operator authorization revoked or replaced; no automatic continuation."
-                            .into();
-                    continue;
-                }
-                if !Path::new(&run.channel).join("request.json").exists() {
-                    continue;
-                }
-                if !read_binding(&Path::new(&run.channel).join("request.json"))
-                    .is_ok_and(|binding| binding == run.binding)
-                {
-                    ledger.runs[index].status = "rejected".into();
-                    ledger.runs[index].message =
-                        "Invalid or foreign successor registration.".into();
-                    continue;
-                }
-                if !run.released {
-                    ledger.runs[index].status = "registered".into();
-                    continue;
-                }
-                let validation = records(run);
-                let valid = validation.is_ok();
-                ledger.runs[index].message = validation.err().unwrap_or_default();
-                ledger.runs[index].status = if valid { "eligible" } else { "rejected" }.into();
-                if valid {
-                    let run = &ledger.runs[index];
-                    pending.push(json!({"id":run.binding.request_id,"taskPath":run.binding.successor,"workspaceRoot":run.binding.workspace_root}));
-                }
-            }
-            return Ok(json!(pending));
-        }
-        let index = ledger
-            .runs
-            .iter()
-            .position(|run| Some(run.binding.request_id.as_str()) == id)
-            .ok_or("Unknown successor request")?;
-        let run = &ledger.runs[index];
-        if operation == "finish" {
-            if outcome == Some("started") && run.status != "started" {
-                if run.status != "launching" {
-                    return Err("No native launch commitment; cannot report started".into());
-                }
-                let metadata: Value = read(&Path::new(&run.binding.successor).join("kanban.json"))?;
-                let linked = metadata["scheduler"]["piSession"]
-                    .as_str()
-                    .unwrap_or_default();
-                if run.attempt_session.as_deref() != metadata["scheduler"]["piSessionPath"].as_str()
-                    || !run
-                        .attempt_rpc
-                        .as_ref()
-                        .is_some_and(|rpc| linked.starts_with(&format!("{rpc} cockpit:")))
-                {
-                    return Err(
-                        "Successor session identity was not confirmed; outcome remains uncertain"
-                            .into(),
-                    );
-                }
-            }
-            if run.status == "claimed" || run.status == "launching" {
-                ledger.runs[index].status = match outcome {
-                    Some("started") => "started",
-                    Some("skipped") => "skipped",
-                    _ => "uncertain",
-                }
-                .into();
-                ledger.runs[index].message = if outcome == Some("started") {
-                    String::new()
-                } else {
-                    "Inspect retained successor Kanban/session/startup claim. Resume a preserved session; never blindly retry Start.".into()
-                };
-            }
-        } else if matches!(operation, "claim" | "verify" | "begin") {
-            let expected = if operation == "claim" {
-                "eligible"
-            } else {
-                "claimed"
-            };
-            if run.status != expected {
-                return Ok(json!({"status":"already-consumed"}));
-            }
-            let validation = (|| {
-                if !authorized(ledger, &run.binding) || !run.released {
-                    return Err("Successor consent revoked or predecessor still owned".to_string());
-                }
-                records(run)?;
-                if operation != "begin" {
-                    verify_unattempted(&run.binding.successor)?;
-                    crate::app_operations::call(
-                        workspace,
-                        crate::app_operations::Operation::VerifyTaskReady(Path::new(
-                            &run.binding.successor,
-                        )),
-                    )?;
-                }
-                Ok(())
-            })();
-            ledger.runs[index].status = if validation.is_ok() {
-                "claimed"
-            } else {
-                "rejected"
-            }
-            .into();
-            if let Err(message) = validation {
-                ledger.runs[index].message = message.chars().take(600).collect();
-                return Ok(json!({"status":"rejected","message":ledger.runs[index].message}));
-            }
-        } else {
-            return Err("Unknown successor operation".into());
-        }
-        Ok(
-            json!({"status":ledger.runs[index].status,"taskPath":ledger.runs[index].binding.successor}),
+    transaction(workspace, |root, ledger| {
+        successor::operation(
+            &NativeSuccessor { workspace, root },
+            ledger,
+            operation,
+            id,
+            outcome,
         )
     })
 }
@@ -604,42 +434,15 @@ pub(crate) fn launch<T>(
     spawn: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
     transaction(workspace, |root, ledger| {
-        let index = ledger
-            .runs
-            .iter()
-            .position(|run| run.binding.request_id == id)
-            .ok_or("Unknown successor request")?;
-        let run = &ledger.runs[index];
-        if run.status != "claimed"
-            || run.binding.successor != successor
-            || !run.released
-            || !authorized(ledger, &run.binding)
-        {
-            return Err("Successor launch authority changed; inspect retained evidence".into());
-        }
-        records(run)?;
-        let metadata: Value = read(&Path::new(successor).join("kanban.json"))?;
-        if metadata["scheduler"]["piSession"] != rpc
-            || metadata["scheduler"]["piSessionPath"] != session
-            || metadata["scheduler"]["runState"] != "preflight"
-            || Path::new(successor).join(".lock").exists()
-        {
-            return Err("Successor startup identity or ownership changed".into());
-        }
-        crate::app_operations::call(
-            workspace,
-            crate::app_operations::Operation::VerifyTaskReady(Path::new(successor)),
-        )?;
-        ledger.runs[index].status = "launching".into();
-        ledger.runs[index].attempt_rpc = Some(rpc.into());
-        ledger.runs[index].attempt_session = Some(session.into());
-        write(&root.join("ledger.json"), ledger)?;
-        let result = spawn();
-        if result.is_err() {
-            ledger.runs[index].status = "uncertain".into();
-            ledger.runs[index].message = "RPC spawn failed after durable attempt commitment; inspect session evidence before manual recovery.".into();
-        }
-        Ok(result)
+        successor::launch(
+            &NativeSuccessor { workspace, root },
+            ledger,
+            id,
+            successor,
+            rpc,
+            session,
+            spawn,
+        )
     })?
 }
 

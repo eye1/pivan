@@ -347,6 +347,21 @@ def check_pi_auth_boundaries(paths: list[Path]) -> list[str]:
     return violations
 
 
+def check_task_authority_boundaries(paths: list[Path]) -> list[str]:
+    """Task evidence policy stays inward; native adapters never navigate the UI."""
+    violations = []
+    owners = {"task_created", "task_start", "task_successor"}
+    for path in paths:
+        if path.stem not in owners and path.parent.name not in owners:
+            continue
+        text = "\n".join(line for _, line in production_lines(path))
+        if re.search(r"\b(?:struct\s+(?:Receipt|ChainNode|Binding|Edge|Run|Ledger|Request|Attempt)|fn\s+(?:authorized|valid_id|validate_request|apply_request))\b", text):
+            violations.append(f"{path}: task authority policy must use its inner owner")
+        if re.search(r"\b(?:AppHandle|Emitter|WebviewWindow)\b", text):
+            violations.append(f"{path}: task authority adapters must not acquire UI delivery authority")
+    return violations
+
+
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
@@ -363,6 +378,7 @@ def main() -> int:
     violations.extend(check_pi_history_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_pi_live_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_pi_auth_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_task_authority_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),
