@@ -830,6 +830,82 @@ describe("KanbanBoardPane", () => {
     });
   });
 
+  it("includes recent lifecycle events while composing age, assignee, lane and epic filters", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-16T12:00:00Z"));
+    localStorage.setItem(
+      "pivan.kanban-filters",
+      JSON.stringify({ filtersCollapsed: false, taskAgeFilter: "1d" }),
+    );
+    const recent = "2026-07-16T10:00:00Z";
+    const workspace = makePivanWorkspaceWithTasks(
+      [
+        makeTaskSummary({
+          id: "T0001",
+          slug: "recent-start",
+          createdDate: "2000-01-01",
+          createdBy: "Kanban Agent",
+          kanban: kanbanMetadata({ currentLane: "Coding", implementationStartedAt: recent }),
+        }),
+        makeTaskSummary({
+          id: "T0002",
+          slug: "recent-done",
+          createdDate: null,
+          createdBy: "Other Agent",
+          kanban: kanbanMetadata({
+            currentLane: "Done",
+            transitions: [{ at: recent, fromLane: "Review/PR", toLane: "Done", reason: null }],
+          }),
+        }),
+        makeTaskSummary({
+          id: "T0003",
+          slug: "all-old",
+          createdDate: "2000-01-01",
+          createdBy: "Kanban Agent",
+        }),
+      ],
+      { workspaceOverrides: { currentUser: { name: "Kanban Agent", error: null } } },
+    );
+    const props = { workspace, selectedTaskPath: null, onOpenTask, onOpenArtifact };
+    const { unmount } = renderBoardWithEditorToolbar(props);
+
+    expect(screen.getByLabelText("Task age")).toHaveValue("1d");
+    expect(screen.getByText("recent-start")).toBeDefined();
+    expect(screen.getByText("recent-done")).toBeDefined();
+    expect(screen.queryByText("all-old")).toBeNull();
+    for (const days of [1, 2, 3, 7, 14, 30]) {
+      fireEvent.change(screen.getByLabelText("Task age"), { target: { value: `${days}d` } });
+      expect(
+        screen.getByText(
+          `Show tasks created, started, or completed in the last ${days} ${days === 1 ? "day" : "days"}.`,
+        ),
+      ).toBeDefined();
+      expect(screen.getByText("recent-start")).toBeDefined();
+      expect(screen.getByText("recent-done")).toBeDefined();
+      expect(screen.queryByText("all-old")).toBeNull();
+    }
+    fireEvent.click(screen.getByLabelText("Lane: Done"));
+    expect(screen.queryByText("recent-done")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Lane: Done"));
+    fireEvent.click(screen.getByLabelText("My tasks"));
+    expect(screen.getByText("recent-start")).toBeDefined();
+    expect(screen.queryByText("recent-done")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Task age"), { target: { value: "all" } });
+    expect(screen.getByText("all-old")).toBeDefined();
+    expect(screen.queryByText("recent-done")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Epic: E0007 — repohub-gui"));
+    expect(screen.queryByText("recent-start")).toBeNull();
+    expect(screen.queryByText("all-old")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Epic: E0007 — repohub-gui"));
+    unmount();
+    renderBoardWithEditorToolbar(props);
+    expect(screen.getByLabelText("Task age")).toHaveValue("all");
+    expect(screen.getByLabelText("My tasks")).toBeChecked();
+    expect(screen.getByText("recent-start")).toBeDefined();
+    expect(screen.getByText("all-old")).toBeDefined();
+    expect(screen.queryByText("recent-done")).toBeNull();
+  });
+
   it("reloads persisted short task age choices", async () => {
     localStorage.setItem(
       "pivan.kanban-filters",

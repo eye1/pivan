@@ -7,6 +7,7 @@ import type {
 } from "../../../shared/kanban";
 import { isActiveTask, isDoneTask } from "../../../parsers/status-helpers";
 import { isTaskCreationFinalized } from "../../../shared/taskCreation";
+import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 
 export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "integrate" | "done";
 export type KanbanTaskAgeFilterValue = "1d" | "2d" | "3d" | "7d" | "14d" | "30d" | "all";
@@ -408,9 +409,19 @@ export function isKanbanCardVisibleForTaskAge(
   nowMs = Date.now(),
 ) {
   if (taskAgeFilter === "all") return true;
-  const createdTime = parseTaskCreatedTime(card.task.createdDate);
-  if (createdTime === null) return false;
-  return createdTime >= nowMs - KANBAN_TASK_AGE_FILTER_DAYS[taskAgeFilter] * MS_PER_DAY;
+  const cutoff = nowMs - KANBAN_TASK_AGE_FILTER_DAYS[taskAgeFilter] * MS_PER_DAY;
+  const meetsCutoff = (timestamp: number | null) => timestamp !== null && timestamp >= cutoff;
+  const { createdDate, kanban } = card.task;
+  return (
+    meetsCutoff(parseTaskCreatedTime(createdDate)) ||
+    meetsCutoff(parseImplementationTimestamp(kanban?.implementationStartedAt)) ||
+    // completedAt can be fallback-derived; only explicit Done events count here.
+    (kanban?.transitions.some(
+      (transition) =>
+        transition.toLane === "Done" && meetsCutoff(parseImplementationTimestamp(transition.at)),
+    ) ??
+      false)
+  );
 }
 
 function sortKanbanCardsByCreatedAt(cards: KanbanCard[]) {
