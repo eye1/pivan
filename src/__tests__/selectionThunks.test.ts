@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
-import { openTaskByPath } from "../store/thunks/selectionThunks";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { openTaskByPath } from "../features/workspace/state/selectionThunks";
 import {
   createTestStore,
   makePivanTask,

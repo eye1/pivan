@@ -1,5 +1,5 @@
-import type { EpicSummary } from "../types";
-import { isCompletedEpic, isDoneTask, isOngoingEpic } from "../parsers/index";
+import type { EpicSummary } from "../../../types";
+import { isCompletedEpic, isDoneTask, isOngoingEpic } from "../../../parsers/status-helpers";
 
 export type SidebarEpicGroups = {
   ongoing: EpicSummary[];

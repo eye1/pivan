@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   startFileWatcherListener,
   syncNativeGitStartupForWorkspaceRoot,
-} from "../store/fileWatcherListener";
+} from "../app/events/fileWatcher";
 import { gitSyncPathsMarked } from "../store/slices/gitSlice";
 
 const {
@@ -79,7 +79,7 @@ vi.mock("../store/thunks/tabsThunks", () => ({
   refreshOpenCleanTabsFromDisk: (payload: unknown) => mockRefreshOpenCleanTabs(payload),
 }));
 
-vi.mock("../store/thunks/workspaceThunks", () => ({
+vi.mock("../features/workspace/state/workspaceThunks", () => ({
   refreshWorkspaceSummary: () => mockRefreshWorkspaceSummary(),
   ensureDirectoryLoaded: (payload: unknown) => mockEnsureDirectoryLoaded(payload),
 }));
@@ -130,6 +130,56 @@ describe("fileWatcherListener pending git sync tracking", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it("cancels queued frontend work when its listener is disposed", async () => {
+    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, state);
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    stop();
+    dispatch.mockClear();
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(mockRequestCiMonitorRun).not.toHaveBeenCalled();
+  });
+
+  it("isolates a stale disposer from replacement subscriptions and refreshes", async () => {
+    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
+    const dispatch = vi.fn();
+    const stopFirst = await startFileWatcherListener(dispatch as never, state);
+    const oldCallback = handlers["file-changed"];
+    const stopSecond = await startFileWatcherListener(dispatch as never, state);
+    unlisten.mockClear();
+    stopFirst();
+    oldCallback?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(60);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(unlisten).not.toHaveBeenCalled();
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(60);
+    expect(mockRefreshWorkspaceSummary).toHaveBeenCalledTimes(1);
+    stopSecond();
+    expect(unlisten).toHaveBeenCalledTimes(3);
+  });
+
+  it("serializes concurrent starts and retains only the final instance", async () => {
+    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
+    const dispatch = vi.fn();
+    const stops = await Promise.all([
+      startFileWatcherListener(dispatch as never, state),
+      startFileWatcherListener(dispatch as never, state),
+      startFileWatcherListener(dispatch as never, state),
+    ]);
+    unlisten.mockClear();
+    stops[0]();
+    stops[1]();
+    expect(unlisten).not.toHaveBeenCalled();
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(60);
+    expect(mockRefreshWorkspaceSummary).toHaveBeenCalledTimes(1);
+    stops[2]();
+    expect(unlisten).toHaveBeenCalledTimes(3);
   });
 
   it("marks watcher-observed workspace files as pending native git sync paths", async () => {

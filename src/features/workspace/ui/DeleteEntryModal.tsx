@@ -1,7 +1,7 @@
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { deleteEntryRequestSet } from "../store/slices/modalSlice";
-import { deleteEntry } from "../store/thunks/fileEntryThunks";
-import type { RootState } from "../store/store";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { deleteEntryRequestSet } from "../state/modalSlice";
+import { deleteEntry } from "../state/fileEntryThunks";
+import type { RootState } from "../../../store/store";
 
 export function DeleteEntryModal() {
   const dispatch = useAppDispatch();

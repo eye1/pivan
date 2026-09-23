@@ -47,7 +47,7 @@ import {
   workspaceErrorSet,
 } from "../../../store/slices/uiPrefsSlice";
 import { processTaskActivatedForLivePiRpcSession } from "../../../store/thunks/harnessThunks";
-import { refreshWorkspaceSummary } from "../../../store/thunks/workspaceThunks";
+import { refreshWorkspaceSummary } from "../../workspace";
 import type { RootState } from "../../../store/store";
 
 function formatTimestamp(date = new Date()) {

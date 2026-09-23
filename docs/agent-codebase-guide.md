@@ -86,6 +86,14 @@ Practical defaults:
 - New Tauri calls go through `services/`; do not call raw `invoke()` from components.
 - Update specialized docs instead of duplicating their details here.
 
+## Workspace browsing boundary
+
+[Workspace browsing](workspace-browsing.md) routes feature-local UI/state/models,
+public refresh/reveal commands, pure watcher policy/queue and transport composition.
+`app/events/fileWatcher.ts` owns cross-feature wiring; `services/fileWatcher.ts`
+owns subscriptions. `app/hooks/useTaskRetention.ts` owns selected-workspace lifetime.
+Existing reducers, native scope and search semantics remain unchanged.
+
 ## Workspace model
 
 `scan_current_workspace` reads the harness workspace and returns a `WorkspaceSummary`:
@@ -167,7 +175,7 @@ The dispatcher renderer removes the exact old stock `Deadline: {{deadline}}` tem
 
 ## Guided Create and questionnaire source routing
 
-Guided task creation is the **New AI Session → Create task** path. Do not confuse it with `src/components/CreateEntryModal.tsx`, which owns file/folder creation in the workspace tree.
+Guided task creation is the **New AI Session → Create task** path. Do not confuse it with `src/features/workspace/ui/CreateEntryModal.tsx`, which owns file/folder creation in the workspace tree.
 
 Use these durable routes before broad searches:
 

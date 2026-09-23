@@ -42,7 +42,7 @@ import {
 } from "../../lib/nativeGitSyncFailurePolicy";
 import { tracePerformance } from "../../lib/performanceTrace";
 import { markNativeGitSyncAttempt } from "../harnessGitRefreshScheduler";
-import { refreshWorkspaceSummary } from "./workspaceThunks";
+import { refreshWorkspaceSummary } from "../../features/workspace";
 
 const GIT_STATUS_THROTTLE_MS = 10_000;
 let gitStatusScanInFlight = false;

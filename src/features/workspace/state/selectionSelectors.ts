@@ -1,6 +1,6 @@
 import { createSelector } from "@reduxjs/toolkit";
-import type { RootState } from "../store";
-import { findTaskForPath } from "../../parsers/index";
+import type { RootState } from "../../../store/store";
+import { findTaskForPath } from "../model/project-tree";
 
 /**
  * Validating selectors — T056 B2: derive selection validity instead of

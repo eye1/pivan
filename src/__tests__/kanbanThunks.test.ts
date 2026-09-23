@@ -10,7 +10,7 @@ import {
   makeWorkspaceSummary,
   makeEpicSummary,
 } from "./factories/index";
-import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
+import { refreshWorkspaceSummary } from "../features/workspace/state/workspaceThunks";
 import { persistGuidedCreatePlanningSessionCost } from "../features/kanban/state/kanbanCostThunks";
 import {
   persistKanbanSchedulerSessionCost,

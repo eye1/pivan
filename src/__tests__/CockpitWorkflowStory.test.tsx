@@ -6,7 +6,7 @@ import {
   refreshCockpitContentForTouchedFiles,
   processPiRpcFileEdited,
 } from "../store/thunks/harnessThunks";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { cockpitAiMessageInspected, cockpitRailPanelSet } from "../store/slices/uiPrefsSlice";
 import { sessionConnecting, textReceived } from "../features/session-interaction/state/piRpcSlice";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";

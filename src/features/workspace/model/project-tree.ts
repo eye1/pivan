@@ -1,5 +1,5 @@
-import type { FileTreeEntry, ProjectTreeNode, WorkspaceSummary } from "../types";
-import { joinPath } from "./path-helpers";
+import type { FileTreeEntry, ProjectTreeNode, WorkspaceSummary } from "../../../types";
+import { joinPath } from "../../../parsers/path-helpers";
 
 // Project tree helpers
 

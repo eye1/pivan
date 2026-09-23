@@ -13,11 +13,11 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 type ActionLogModule = typeof import("../store/middleware/actionLog");
-type WorkspaceModule = typeof import("../store/slices/workspaceSlice");
+type WorkspaceModule = typeof import("../features/workspace/state/workspaceSlice");
 
 async function createTestStore() {
   const actionLog = (await import("../store/middleware/actionLog")) as ActionLogModule;
-  const workspace = (await import("../store/slices/workspaceSlice")) as WorkspaceModule;
+  const workspace = (await import("../features/workspace/state/workspaceSlice")) as WorkspaceModule;
 
   const store = configureStore({
     reducer: {

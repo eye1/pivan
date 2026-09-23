@@ -15,6 +15,53 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 
 describe("real-config resolved feature boundaries", () => {
   it.each(["domain", "application"])(
+    "enforces workspace %s inward and valid policy contracts",
+    async (layer) => {
+      const file = `src/features/workspace/${layer}/probe.ts`;
+      for (const code of [
+        "import type { RootState } from '../../../store/store';",
+        "export * from '../state/workspaceThunks';",
+        "export type { OpenTab } from '../../../types';",
+        "export * from '../../../services/fileWatcher';",
+        "import type { ReactNode } from 'react';",
+      ])
+        expect(await messages(code, file)).toHaveLength(1);
+      expect(await messages("export * from '../domain/fileWatcherRoutes';", file)).toEqual([]);
+      expect(await messages("export * from '../domain/sourceCapabilities';", file)).toEqual([]);
+      expect(await messages("const now = Date.now();", file, "no-restricted-globals")).toHaveLength(
+        1,
+      );
+    },
+  );
+  it("exposes workspace refresh commands without exposing source mutation internals", async () => {
+    const file = "src/features/editor/ui/probe.tsx";
+    expect(await messages("export * from '../../workspace';", file)).toEqual([]);
+    expect(
+      await messages("export * from '../../workspace/state/workspaceThunks';", file),
+    ).toHaveLength(1);
+    expect(
+      await messages("export * from '../../workspace/state/fileEntryThunks';", file),
+    ).toHaveLength(1);
+    const eventFile = "src/app/events/fileWatcher.ts";
+    const guard = "no-harness-ui-dispatch/no-harness-ui-dispatch";
+    expect(await messages("dispatch(userTabActivated('x'));", eventFile, guard)).toHaveLength(1);
+    expect(await messages("dispatch(summaryRefreshed({}));", eventFile, guard)).toEqual([]);
+    expect(
+      await messages(
+        "import { invoke } from '@tauri-apps/api/core'; invoke('cmd');",
+        "src/features/workspace/ui/SourcesTreePanel.tsx",
+        "no-raw-tauri-invoke/no-raw-tauri-invoke",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import type { ReactNode } from 'react';",
+        "src/features/workspace/model/project-tree.ts",
+        "no-restricted-imports",
+      ),
+    ).toHaveLength(1);
+  });
+  it.each(["domain", "application"])(
     "enforces Cockpit %s imports and effect-free valid controls",
     async (layer) => {
       const file = `src/features/cockpit/${layer}/probe.ts`;
@@ -360,7 +407,7 @@ describe("real-config resolved feature boundaries", () => {
     );
     expect(
       await messages(
-        "import { workspaceLoaded } from '../store/slices/workspaceSlice';",
+        "import { workspaceLoaded } from '../features/workspace/state/workspaceSlice';",
         "src/features/kanban/model/kanbanScheduler.ts",
       ),
     ).toHaveLength(1);

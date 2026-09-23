@@ -1,12 +1,12 @@
-import type { EpicSummary, TaskSummary } from "../types";
+import type { EpicSummary, TaskSummary } from "../../../types";
 import {
   computeEpicProgressPercent,
   isActiveTask,
   isDoneTask,
   isOngoingEpic,
-  joinPath,
-} from "../parsers/index";
-import { TaskProgressBar } from "../sharedComponents";
+} from "../../../parsers/status-helpers";
+import { joinPath } from "../../../parsers/path-helpers";
+import { TaskProgressBar } from "../../../sharedComponents";
 
 function formatOngoingEpicCounts(tasks: TaskSummary[]) {
   let done = 0;

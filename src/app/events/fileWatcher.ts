@@ -1,45 +1,45 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { AppDispatch, RootState } from "./store";
-import type { FileWatchEvent, FileWatchEventKind } from "./fileWatcherRoutes";
-import { computeFileWatchRoutes, isGitSurfaceLive } from "./fileWatcherRoutes";
-import { refreshOpenCleanTabsFromDisk } from "./thunks/tabsThunks";
-import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "./thunks/workspaceThunks";
-import { loadAllGitStatus, loadDiff, runHarnessGitCleanup } from "./thunks/gitThunks";
-import { gitSyncPathsMarked } from "./slices/gitSlice";
+import { subscribeFileWatcher, type NativeFileWatchPayload } from "../../services/fileWatcher";
+import { createWatcherQueue } from "../../features/workspace/application/watcherQueue";
+import type { AppDispatch, RootState } from "../../store/store";
+import type {
+  FileWatchEvent,
+  FileWatchEventKind,
+} from "../../features/workspace/domain/fileWatcherRoutes";
+import {
+  computeFileWatchRoutes,
+  isGitSurfaceLive,
+} from "../../features/workspace/domain/fileWatcherRoutes";
+import { refreshOpenCleanTabsFromDisk } from "../../store/thunks/tabsThunks";
+import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "../../features/workspace";
+import { loadAllGitStatus, loadDiff, runHarnessGitCleanup } from "../../store/thunks/gitThunks";
+import { gitSyncPathsMarked } from "../../store/slices/gitSlice";
 import {
   processTaskActivatedForLivePiRpcSession,
   refreshCockpitContentForTouchedFiles,
-} from "./thunks/harnessThunks";
-import { classifyGitSyncPath } from "../lib/gitSync";
-import { isGuidedCreateTaskSessionReference } from "../lib/piSessionTaskAssociation";
-import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
-import { wasRecentlySaved } from "./recentlySaved";
-import { recordLocalCiHistoryError, requestCiMonitorRun } from "../services/ciMonitor";
-import { tracePerformance } from "../lib/performanceTrace";
-import { profileUiEventHandler, recordUiProfilerTiming } from "../lib/uiResponsivenessProfiler";
+} from "../../store/thunks/harnessThunks";
+import { classifyGitSyncPath } from "../../lib/gitSync";
+import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
+import { isNativePiGitSyncEnabled } from "../../lib/nativeGitSync";
+import { wasRecentlySaved } from "../../store/recentlySaved";
+import { recordLocalCiHistoryError, requestCiMonitorRun } from "../../services/ciMonitor";
+import { tracePerformance } from "../../lib/performanceTrace";
+import { profileUiEventHandler, recordUiProfilerTiming } from "../../lib/uiResponsivenessProfiler";
 import {
   HARNESS_CLEANUP_STARTUP_DELAY_MS,
   requestHarnessGitCleanup,
   resetHarnessGitCleanupScheduler,
   scheduleHarnessGitCleanup,
-} from "./harnessGitCleanupScheduler";
+} from "../../store/harnessGitCleanupScheduler";
 import {
   startScheduledHarnessGitRefresh,
   stopScheduledHarnessGitRefresh,
-} from "./harnessGitRefreshScheduler";
+} from "../../store/harnessGitRefreshScheduler";
 import {
   requestStaleDevProcessCleanup,
   resetStaleDevProcessCleanupScheduler,
-} from "./staleDevProcessCleanupScheduler";
+} from "../../store/staleDevProcessCleanupScheduler";
 
-interface TauriFileWatchEvent {
-  path: string;
-  kind: string;
-}
-
-let unlistenFileFn: UnlistenFn | null = null;
-let unlistenDirFn: UnlistenFn | null = null;
-let unlistenGitMetadataFn: UnlistenFn | null = null;
+let activeDisposer: (() => void) | null = null;
 let startPromise: Promise<() => void> | null = null;
 let startupCleanupWorkspaceRoot: string | null = null;
 let nativeSyncStartupWorkspaceRoot: string | null = null;
@@ -141,66 +141,45 @@ function resetNativeGitStartupLifecycle(): void {
   nativeSyncStartupWorkspaceRoot = null;
 }
 
-export async function startFileWatcherListener(
+export function startFileWatcherListener(
   dispatch: AppDispatch,
   getState: () => RootState,
 ): Promise<() => void> {
-  if (startPromise) {
-    await startPromise;
-  }
-
-  startPromise = (async () => {
-    stopFileWatcherListener();
+  // Chain each start immediately: concurrent callers cannot share an older wait
+  // and overwrite each other's subscriptions. Returned disposal is instance-owned.
+  startPromise = (startPromise ?? Promise.resolve()).then(async () => {
+    if (activeDisposer) activeDisposer();
+    else resetWatcherSchedulers();
     resetHarnessGitCleanupScheduler();
-
-    const schedules = new Map<
-      string,
-      { timer: ReturnType<typeof setTimeout>; firstScheduledAt: number }
-    >();
     const cockpitRefreshPathsBySession = new Map<number, Set<string>>();
     const cockpitSettlePathsBySession = new Map<number, Set<string>>();
     const pendingGitSyncPaths = new Set<string>();
 
-    const coalescedDispatch = (
-      targetName: string,
-      fn: () => void,
-      delayMs = 50,
-      maxWaitMs: number | null = 250,
-      metadata?: () => Record<string, unknown>,
-    ) => {
-      const existing = schedules.get(targetName);
-      if (existing) clearTimeout(existing.timer);
-      const now = performance.now();
-      const firstScheduledAt = existing?.firstScheduledAt ?? now;
-      const remainingMaxWait =
-        maxWaitMs === null ? delayMs : Math.max(0, maxWaitMs - (now - firstScheduledAt));
-      const scheduledDelayMs = Math.min(delayMs, remainingMaxWait);
-      tracePerformance("fileWatcherSchedule", {
-        targetName,
-        delayMs: scheduledDelayMs,
-        maxWaitMs,
-      });
-      schedules.set(targetName, {
-        firstScheduledAt,
-        timer: setTimeout(() => {
-          schedules.delete(targetName);
-          const startedAt = performance.now();
-          const extraMetadata = metadata?.() ?? {};
-          fn();
-          const durationMs = performance.now() - startedAt;
+    const queue = createWatcherQueue(
+      {
+        now: () => performance.now(),
+        schedule: (callback, delay) => {
+          const timer = setTimeout(callback, delay);
+          return () => clearTimeout(timer);
+        },
+      },
+      {
+        scheduled: (timing) => tracePerformance("fileWatcherSchedule", { ...timing }),
+        dispatched: ({ targetName, delayMs, maxWaitMs }, durationMs, metadata) => {
           recordUiProfilerTiming({
             sourceKind: "file-watcher-dispatch",
             sourceLabel: targetName,
             durationMs,
-            metadata: { delayMs: scheduledDelayMs, maxWaitMs, ...extraMetadata },
+            metadata: { delayMs, maxWaitMs, ...metadata },
           });
           tracePerformance("fileWatcherDispatch", {
             targetName,
             durationMs: Math.round(durationMs),
           });
-        }, scheduledDelayMs),
-      });
-    };
+        },
+      },
+    );
+    const coalescedDispatch = queue.schedule;
 
     const refreshGitFromMetadata = () => {
       dispatch(loadAllGitStatus({ background: true, throttle: true }));
@@ -215,7 +194,7 @@ export async function startFileWatcherListener(
       }
     };
 
-    const handleGitMetadataEvent = (payload: TauriFileWatchEvent) => {
+    const handleGitMetadataEvent = (payload: NativeFileWatchPayload) => {
       tracePerformance("fileWatcherEvent", {
         eventKind: "git-metadata-changed",
         path: payload.path,
@@ -237,7 +216,7 @@ export async function startFileWatcherListener(
       );
     };
 
-    const handleEvent = (eventKind: FileWatchEventKind, payload: TauriFileWatchEvent) => {
+    const handleEvent = (eventKind: FileWatchEventKind, payload: NativeFileWatchPayload) => {
       const event: FileWatchEvent = { kind: eventKind, path: payload.path, subKind: payload.kind };
       tracePerformance("fileWatcherEvent", {
         eventKind,
@@ -405,23 +384,23 @@ export async function startFileWatcherListener(
       }
     };
 
-    const unlistenFile = await listen<TauriFileWatchEvent>("file-changed", (event) => {
-      profileUiEventHandler("file-watcher", "file-changed", () =>
-        handleEvent("file-changed", event.payload),
-      );
+    const unlisten = await subscribeFileWatcher({
+      fileChanged: (payload) =>
+        profileUiEventHandler("file-watcher", "file-changed", () =>
+          handleEvent("file-changed", payload),
+        ),
+      directoryChanged: (payload) =>
+        profileUiEventHandler("file-watcher", "directory-changed", () =>
+          handleEvent("directory-changed", payload),
+        ),
+      gitMetadataChanged: (payload) =>
+        profileUiEventHandler("file-watcher", "git-metadata-changed", () =>
+          handleGitMetadataEvent(payload),
+        ),
+    }).catch((error: unknown) => {
+      queue.dispose();
+      throw error;
     });
-
-    const unlistenDir = await listen<TauriFileWatchEvent>("directory-changed", (event) => {
-      profileUiEventHandler("file-watcher", "directory-changed", () =>
-        handleEvent("directory-changed", event.payload),
-      );
-    });
-
-    const unlistenGitMetadata = await listen<TauriFileWatchEvent>("git-metadata-changed", (event) =>
-      profileUiEventHandler("file-watcher", "git-metadata-changed", () =>
-        handleGitMetadataEvent(event.payload),
-      ),
-    );
 
     // Only run the startup harness git cleanup once a workspace is resolved.
     // Scheduling it before workspace selection (e.g. first run on a fresh
@@ -432,30 +411,30 @@ export async function startFileWatcherListener(
       syncNativeGitStartupForWorkspaceRoot(dispatch, getState, startupWorkspaceRoot);
     }
 
-    unlistenFileFn = unlistenFile;
-    unlistenDirFn = unlistenDir;
-    unlistenGitMetadataFn = unlistenGitMetadata;
-    return () => stopFileWatcherListener();
-  })();
+    let disposed = false;
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      queue.dispose();
+      cockpitRefreshPathsBySession.clear();
+      cockpitSettlePathsBySession.clear();
+      pendingGitSyncPaths.clear();
+      unlisten();
+      if (activeDisposer === dispose) {
+        activeDisposer = null;
+        resetWatcherSchedulers();
+      }
+    };
+    activeDisposer = dispose;
+    return dispose;
+  });
 
   return startPromise;
 }
 
-function stopFileWatcherListener(): void {
+function resetWatcherSchedulers(): void {
   stopScheduledHarnessGitRefresh();
   resetNativeGitStartupLifecycle();
   resetHarnessGitCleanupScheduler();
   resetStaleDevProcessCleanupScheduler();
-  if (unlistenFileFn) {
-    unlistenFileFn();
-    unlistenFileFn = null;
-  }
-  if (unlistenDirFn) {
-    unlistenDirFn();
-    unlistenDirFn = null;
-  }
-  if (unlistenGitMetadataFn) {
-    unlistenGitMetadataFn();
-    unlistenGitMetadataFn = null;
-  }
 }

@@ -1,16 +1,16 @@
 import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHookWithProviders } from "./test-utils";
-import { selectionSlice } from "../store/slices/selectionSlice";
-import { workspaceSlice } from "../store/slices/workspaceSlice";
-import { useWorkspaceAutoRefresh } from "../hooks/useWorkspaceAutoRefresh";
+import { selectionSlice } from "../features/workspace/state/selectionSlice";
+import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
+import { useWorkspaceAutoRefresh } from "../features/workspace/hooks/useWorkspaceAutoRefresh";
 
 const { mockLoadWorkspaceFromCurrentDirectory, mockRefreshWorkspaceSummary } = vi.hoisted(() => ({
   mockLoadWorkspaceFromCurrentDirectory: vi.fn(() => ({ type: "workspace/loadFromCurrent/mock" })),
   mockRefreshWorkspaceSummary: vi.fn(() => ({ type: "workspace/refreshSummary/mock" })),
 }));
 
-vi.mock("../store/thunks/workspaceThunks", () => ({
+vi.mock("../features/workspace/state/workspaceThunks", () => ({
   loadWorkspaceFromCurrentDirectory: mockLoadWorkspaceFromCurrentDirectory,
   refreshWorkspaceSummary: mockRefreshWorkspaceSummary,
 }));

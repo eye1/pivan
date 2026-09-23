@@ -1,17 +1,18 @@
 import { useMemo, useRef } from "react";
 import type { TreeApi } from "react-arborist";
-import type { ProjectTreeNode } from "../types";
-import { buildProjectTree } from "../parsers/index";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { sourceBrowserSlice } from "../store/slices/sourceBrowserSlice";
-import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
+import type { ProjectTreeNode } from "../../../types";
+import { buildProjectTree } from "../model/project-tree";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { sourceBrowserSlice } from "../state/sourceBrowserSlice";
+import { createEntryRequestSet, deleteEntryRequestSet } from "../state/modalSlice";
+import { SOURCES_ROOT, refreshSources, toggleSourceDirectory } from "../state/sourceBrowserThunks";
 import {
-  SOURCES_ROOT,
-  refreshSources,
-  toggleSourceDirectory,
-} from "../store/thunks/sourceBrowserThunks";
-import { openFile, openFileWithSystemApp, refreshActiveTab } from "../store/thunks/tabsThunks";
+  openFile,
+  openFileWithSystemApp,
+  refreshActiveTab,
+} from "../../../store/thunks/tabsThunks";
 import { ProjectTreePanel } from "./ProjectTreePanel";
+import { checkoutForPath } from "../domain/sourceCapabilities";
 
 export function SourcesTreePanel() {
   const dispatch = useAppDispatch();
@@ -46,8 +47,7 @@ export function SourcesTreePanel() {
       ),
     ];
   }, [source.catalog, source.entries]);
-  const checkoutFor = (path: string) =>
-    source.catalog.find((c) => path === c.path || path.startsWith(`${c.path}/`))?.path;
+  const checkoutFor = (path: string) => checkoutForPath(source.catalog, path)?.path;
   const create = (parentPath: string, kind: "directory" | "md" | "txt") => {
     const sourceCheckout = checkoutFor(parentPath);
     if (sourceCheckout)

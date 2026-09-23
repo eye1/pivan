@@ -28,7 +28,7 @@ import {
 import { buildTaskPiRpcShellContext } from "../../lib/piRpcShellContext";
 import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
 import { persistGuidedCreatePlanningSessionCost } from "../../features/kanban/state/kanbanCostThunks";
-import { refreshWorkspaceSummary } from "./workspaceThunks";
+import { refreshWorkspaceSummary } from "../../features/workspace";
 import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
 import { validateGuidedTaskCreationEvidence } from "../../lib/guidedTaskCreationAssociation";
 

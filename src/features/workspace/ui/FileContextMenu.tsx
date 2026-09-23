@@ -1,5 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { workspaceRelativePath } from "../utils";
+import { workspaceRelativePath } from "../../../utils";
 
 type FileContextMenuKind = "file" | "directory";
 

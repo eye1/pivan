@@ -5,7 +5,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../features/kanban/ui/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
-import { workspaceLoaded, summaryRefreshed } from "../store/slices/workspaceSlice";
+import { workspaceLoaded, summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { useAppSelector } from "../store/hooks";
 import { gitSlice } from "../store/slices/gitSlice";
 import {

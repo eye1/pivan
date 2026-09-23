@@ -1,15 +1,15 @@
 // Initial workspace load + window-focus refresh (throttled).
 // Extracted from useAppLifecycle (effects #1 and #4).
 import { useEffect, useRef } from "react";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
-import { loadWorkspaceFromCurrentDirectory } from "../store/thunks/workspaceThunks";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { refreshWorkspaceSummary } from "../state/workspaceThunks";
+import { loadWorkspaceFromCurrentDirectory } from "../state/workspaceThunks";
 import {
   selectSelectedEpicId,
   selectSelectedTaskPath,
   selectBrowsedTaskPath,
-} from "../store/selectors/selectionSelectors";
-import type { RootState } from "../store/store";
+} from "../state/selectionSelectors";
+import type { RootState } from "../../../store/store";
 
 export function useWorkspaceAutoRefresh() {
   const dispatch = useAppDispatch();

@@ -1,5 +1,4 @@
-import type { OpenTab } from "../types";
-import { isTaskDirectoryCandidate } from "../lib/taskIdentity";
+import { isTaskDirectoryCandidate } from "../../../lib/taskIdentity";
 
 export type FileWatchEventKind = "file-changed" | "directory-changed";
 
@@ -21,7 +20,7 @@ export interface FileWatchRoutes {
 
 export interface FileWatchRouterState {
   git?: { detailsConsumers?: number };
-  tabs: { byId: Record<string, OpenTab> };
+  tabs: { byId: Record<string, { kind: string; path: string }> };
   workspace: {
     summary: { root: string; repositoriesRoot?: string } | null;
     expandedPaths: string[];

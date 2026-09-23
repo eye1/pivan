@@ -1,6 +1,9 @@
 import { useEffect } from "react";
-import { useAppSelector } from "../store/hooks";
-import { startTaskRetentionScheduler, stopTaskRetentionScheduler } from "../services/taskRetention";
+import { useAppSelector } from "../../store/hooks";
+import {
+  startTaskRetentionScheduler,
+  stopTaskRetentionScheduler,
+} from "../../services/taskRetention";
 
 /** Selected-workspace lifetime only: never conditional on Pi or Remote CI work. */
 export function useTaskRetention() {

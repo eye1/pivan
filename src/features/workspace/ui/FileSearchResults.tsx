@@ -1,6 +1,6 @@
-import type { FileSearchResult } from "../types";
-import { dirnamePath } from "../parsers/index";
-import { EmptyState } from "../sharedComponents";
+import type { FileSearchResult } from "../../../types";
+import { dirnamePath } from "../../../parsers/path-helpers";
+import { EmptyState } from "../../../sharedComponents";
 import { useFileContextMenu } from "../hooks/useFileContextMenu";
 import { FileContextMenu, type FileContextMenuHandlers } from "./FileContextMenu";
 

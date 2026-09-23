@@ -10,10 +10,10 @@ import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { gitSlice } from "../store/slices/gitSlice";
-import { workspaceSlice } from "../store/slices/workspaceSlice";
-import { sourceBrowserSlice } from "../store/slices/sourceBrowserSlice";
-import { selectionSlice } from "../store/slices/selectionSlice";
-import { refreshSources } from "../store/thunks/sourceBrowserThunks";
+import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
+import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
+import { selectionSlice } from "../features/workspace/state/selectionSlice";
+import { refreshSources } from "../features/workspace/state/sourceBrowserThunks";
 import { refreshActiveTab } from "../store/thunks/tabsThunks";
 
 const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
@@ -21,13 +21,13 @@ const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
 }));
 
 // Stub out child components and hooks that depend on Tauri
-vi.mock("../components/ProjectTreePanel", () => ({
+vi.mock("../features/workspace/ui/ProjectTreePanel", () => ({
   FileSearchResults: () => null,
   ProjectTreePanel: () => null,
 }));
 
-vi.mock("../store/thunks/sourceBrowserThunks", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../store/thunks/sourceBrowserThunks")>()),
+vi.mock("../features/workspace/state/sourceBrowserThunks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/workspace/state/sourceBrowserThunks")>()),
   refreshSources: vi.fn(() => ({ type: "sourceBrowser/refresh/mock" })),
 }));
 
@@ -83,7 +83,7 @@ vi.mock("../components/DiffFileListItem", () => ({
   ),
 }));
 
-vi.mock("../components/EpicTaskGroup", () => ({
+vi.mock("../features/workspace/ui/EpicTaskGroup", () => ({
   EpicTaskGroup: () => null,
 }));
 

@@ -1,7 +1,7 @@
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { createEntryRequestSet } from "../store/slices/modalSlice";
-import { createEntry } from "../store/thunks/fileEntryThunks";
-import type { RootState } from "../store/store";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { createEntryRequestSet } from "../state/modalSlice";
+import { createEntry } from "../state/fileEntryThunks";
+import type { RootState } from "../../../store/store";
 
 export function CreateEntryModal() {
   const dispatch = useAppDispatch();

@@ -1,7 +1,8 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import type { RootState, AppDispatch } from "../store";
-import { readSourceCatalog, readSourceDirectory } from "../../services/sourceBrowser";
-import { sourceBrowserSlice } from "../slices/sourceBrowserSlice";
+import type { RootState, AppDispatch } from "../../../store/store";
+import { readSourceCatalog, readSourceDirectory } from "../../../services/sourceBrowser";
+import { sourceBrowserSlice } from "./sourceBrowserSlice";
+import { checkoutForPath, visibleSourceCheckout } from "../domain/sourceCapabilities";
 
 export const SOURCES_ROOT = "pivan:sources";
 const actions = sourceBrowserSlice.actions;
@@ -36,9 +37,7 @@ export const toggleSourceDirectory = createAsyncThunk<
     await dispatch(loadSourceDirectory({ path }));
     return;
   }
-  const checkout = getState().sourceBrowser.catalog.find(
-    (c) => path === c.path || path.startsWith(`${c.path}/`),
-  );
+  const checkout = checkoutForPath(getState().sourceBrowser.catalog, path);
   if (checkout) await dispatch(loadSourceDirectory({ path, checkout: checkout.path }));
 });
 export const refreshSources = createAsyncThunk<
@@ -51,14 +50,8 @@ export const refreshSources = createAsyncThunk<
   if (!expanded.includes(SOURCES_ROOT)) return;
   await Promise.all(
     expanded.map(async (path) => {
-      const checkout = catalog.find((c) => path === c.path || path.startsWith(`${c.path}/`));
-      if (!checkout || !expanded.includes(`pivan:repository:${checkout.repository}`)) return;
-      // Refresh visible expansions only; a collapsed ancestor suspends descendant reads.
-      let parent = path;
-      while (parent !== checkout.path) {
-        parent = parent.slice(0, parent.lastIndexOf("/"));
-        if (!expanded.includes(parent)) return;
-      }
+      const checkout = visibleSourceCheckout(catalog, expanded, path);
+      if (!checkout) return;
       await dispatch(loadSourceDirectory({ path, checkout: checkout.path }));
     }),
   );

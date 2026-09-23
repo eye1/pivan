@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { useFileSearchAutoFocus } from "../hooks/useFileSearchAutoFocus";
+import { useFileSearchAutoFocus } from "../features/workspace/hooks/useFileSearchAutoFocus";
 
 describe("useFileSearchAutoFocus", () => {
   it("focuses the search input only when the file search panel becomes visible", () => {

@@ -188,7 +188,7 @@ function useProbe() { const dispatch = useAppDispatch(); ${body} }`;
     ["src/store/probe.ts", effectRule, 0],
     ["src/__tests__/probe.test.ts", effectRule, 0],
     ["src/store/harnessListener.ts", harnessRule, 1],
-    ["src/store/fileWatcherListener.ts", harnessRule, 1],
+    ["src/app/events/fileWatcher.ts", harnessRule, 1],
     ["src/store/thunks/harnessThunks.ts", harnessRule, 1],
     ["src/store/ordinary.ts", harnessRule, 0],
     ["src/hooks/useProbe.ts", harnessRule, 0],

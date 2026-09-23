@@ -1,6 +1,6 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import type { RootState } from "../store";
-import { userTaskOpened } from "../slices/selectionSlice";
+import type { RootState } from "../../../store/store";
+import { userTaskOpened } from "./selectionSlice";
 
 /**
  * Open a task by its filesystem path: finds the containing epic, dispatches

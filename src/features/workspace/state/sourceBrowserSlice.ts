@@ -1,7 +1,8 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { FileTreeEntry } from "../../types";
-import type { SourceCheckout } from "../../services/sourceBrowser";
+import type { FileTreeEntry } from "../../../types";
+import type { SourceCheckout } from "../../../services/sourceBrowser";
 import { workspaceLoaded } from "./workspaceSlice";
+import { checkoutForPath } from "../domain/sourceCapabilities";
 
 interface SourceBrowserState {
   workspaceRoot: string | null;
@@ -65,8 +66,7 @@ export const sourceBrowserSlice = createSlice({
         state.entries[payload.path] = payload.entries;
       if (payload.catalog && JSON.stringify(state.catalog) !== JSON.stringify(payload.catalog)) {
         state.catalog = payload.catalog;
-        const authorized = (path: string) =>
-          state.catalog.some((c) => path === c.path || path.startsWith(`${c.path}/`));
+        const authorized = (path: string) => checkoutForPath(state.catalog, path) !== undefined;
         for (const path of Object.keys(state.entries))
           if (!authorized(path)) delete state.entries[path];
         for (const path of Object.keys(state.requests))

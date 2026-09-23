@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { configureStore } from "@reduxjs/toolkit";
-import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
-import { selectionSlice } from "../store/slices/selectionSlice";
+import { workspaceSlice, workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import {
   revealFileInProjectBrowser,
   syncDirectoryOpenState,
-} from "../store/thunks/workspaceThunks";
+} from "../features/workspace/state/workspaceThunks";
 import { makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 

@@ -1,10 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { WorkspaceSummary as WsSummary, FileTreeEntry } from "../../types";
+import type { WorkspaceSummary as WsSummary, FileTreeEntry } from "../../../types";
 import {
   assignEpicColours,
   epicColourIdentity,
   type EpicColourAssignments,
-} from "../../features/kanban/model/kanbanEpicColours";
+} from "../../../shared/epicColours";
 
 /**
  * Cheap equality check for a directory listing.

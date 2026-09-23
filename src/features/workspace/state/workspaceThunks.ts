@@ -1,8 +1,8 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import type { RootState } from "../store";
-import type { WorkspaceSummary } from "../../types";
-import { scanCurrentWorkspace, readWorkspaceDirectory } from "../../services/workspace";
-import { buildAncestorPaths } from "../../parsers/index";
+import type { RootState } from "../../../store/store";
+import type { WorkspaceSummary } from "../../../types";
+import { scanCurrentWorkspace, readWorkspaceDirectory } from "../../../services/workspace";
+import { buildAncestorPaths } from "../model/project-tree";
 import {
   workspaceLoaded,
   summaryRefreshed,
@@ -11,10 +11,10 @@ import {
   expandedPathsSet,
   directoryExpandedStateSynced,
   projectSelectedPathSet,
-} from "../slices/workspaceSlice";
-import { userSelectionCleared } from "../slices/selectionSlice";
-import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
-import { formatError } from "../../lib/format";
+} from "./workspaceSlice";
+import { userSelectionCleared } from "./selectionSlice";
+import { workspaceErrorSet, sidebarViewChanged } from "../../../store/slices/uiPrefsSlice";
+import { formatError } from "../../../lib/format";
 
 let workspaceSummaryRefreshGeneration = 0;
 

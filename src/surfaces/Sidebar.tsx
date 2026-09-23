@@ -4,7 +4,7 @@ import { type FileSearchResult, type GitChangedFile, type ProjectTreeNode } from
 import { shallowEqual } from "react-redux";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
-import { selectSelectedEpicId } from "../store/selectors/selectionSelectors";
+import { selectSelectedEpicId } from "../features/workspace/state/selectionSelectors";
 import {
   selectAllReposGitStatus,
   selectIsLoadingAllReposGitStatus,
@@ -12,25 +12,25 @@ import {
   selectReposWithChanges,
 } from "../store/selectors/gitSelectors";
 import { sidebarViewChanged, hideDoneToggled } from "../store/slices/uiPrefsSlice";
-import { epicSelected } from "../store/slices/selectionSlice";
+import { epicSelected } from "../features/workspace/state/selectionSlice";
 import { gitDiffPathSelected } from "../store/slices/gitSlice";
 import { gitDiffTabOpened } from "../store/slices/tabsSlice";
 import { openFile, openFileWithSystemApp } from "../store/thunks/tabsThunks";
-import {
-  revealFileInProjectBrowser,
-  syncDirectoryOpenState,
-} from "../store/thunks/workspaceThunks";
+import { revealFileInProjectBrowser, syncDirectoryOpenState } from "../features/workspace";
 import { commitAndPushRepo, commitAndPushSelectedRepo } from "../store/thunks/gitThunks";
 import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
 import { buildProjectTree } from "../parsers/index";
-import { groupSidebarEpics } from "../lib/sidebarTaskGroups";
+import { groupSidebarEpics } from "../features/workspace/model/sidebarTaskGroups";
 import { EmptyState } from "../sharedComponents";
-import { FileSearchResults } from "../components/FileSearchResults";
-import { ProjectTreePanel } from "../components/ProjectTreePanel";
-import { SourcesTreePanel } from "../components/SourcesTreePanel";
-import { EpicTaskGroup } from "../components/EpicTaskGroup";
+import { FileSearchResults } from "../features/workspace/ui/FileSearchResults";
+import { ProjectTreePanel } from "../features/workspace/ui/ProjectTreePanel";
+import { SourcesTreePanel } from "../features/workspace/ui/SourcesTreePanel";
+import { EpicTaskGroup } from "../features/workspace/ui/EpicTaskGroup";
 import { DiffRepoGroup } from "../components/DiffRepoGroup";
-import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
+import {
+  createEntryRequestSet,
+  deleteEntryRequestSet,
+} from "../features/workspace/state/modalSlice";
 import { PiSessionsSidebarPane } from "./PiSessionPanel";
 
 // Sidebar — left panel (tasks / files / diff views + nav tabs)

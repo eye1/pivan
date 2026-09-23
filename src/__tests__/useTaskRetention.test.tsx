@@ -2,8 +2,8 @@ import { act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestStore, makePivanWorkspaceWithTasks } from "./factories/index";
 import { renderHookWithProviders } from "./test-utils";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
-import { useTaskRetention } from "../hooks/useTaskRetention";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { useTaskRetention } from "../app/hooks/useTaskRetention";
 
 const { start, stop } = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
 vi.mock("../services/taskRetention", () => ({

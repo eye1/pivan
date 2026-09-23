@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary, makeEpicSummary, makeTaskSummary } from "./factories/index";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { reconcileTaskReady } from "../features/kanban/events/taskReadyThunks";
 import { pendingTaskReady, taskReadyOperation } from "../services/taskReady";
 import { startKanbanSchedulerDispatcher } from "../features/kanban/state/kanbanThunks";

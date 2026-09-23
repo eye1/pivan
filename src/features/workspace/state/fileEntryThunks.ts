@@ -1,23 +1,23 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { createSourceEntry, deleteSourceEntry } from "../../services/sourceBrowser";
+import { createSourceEntry, deleteSourceEntry } from "../../../services/sourceBrowser";
 import { loadSourceDirectory } from "./sourceBrowserThunks";
-import { sourceBrowserSlice } from "../slices/sourceBrowserSlice";
-import type { RootState } from "../store";
+import { sourceBrowserSlice } from "./sourceBrowserSlice";
+import type { RootState } from "../../../store/store";
 import {
   createWorkspaceDirectory,
   createWorkspaceFile,
   deleteWorkspaceEntry,
-} from "../../services/workspace";
-import { normalizeNewFileName } from "../../parsers/index";
-import { formatError } from "../../lib/format";
-import { workspaceErrorSet } from "../slices/uiPrefsSlice";
-import { userTabClosed, userTabActivated } from "../slices/tabsSlice";
-import { gitDiffPathSelected } from "../slices/gitSlice";
-import { createEntryRequestSet, deleteEntryRequestSet } from "../slices/modalSlice";
-import { expandedPathsSet, projectSelectedPathSet } from "../slices/workspaceSlice";
+} from "../../../services/workspace";
+import { normalizeNewFileName } from "../../../parsers/path-helpers";
+import { formatError } from "../../../lib/format";
+import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
+import { userTabClosed, userTabActivated } from "../../../store/slices/tabsSlice";
+import { gitDiffPathSelected } from "../../../store/slices/gitSlice";
+import { createEntryRequestSet, deleteEntryRequestSet } from "./modalSlice";
+import { expandedPathsSet, projectSelectedPathSet } from "./workspaceSlice";
 import { ensureDirectoryLoaded } from "./workspaceThunks";
-import { openFile } from "./tabsThunks";
-import { selectOpenTabs } from "../selectors/tabsSelectors";
+import { openFile } from "../../../store/thunks/tabsThunks";
+import { selectOpenTabs } from "../../../store/selectors/tabsSelectors";
 
 /**
  * Create a file or directory entry in the workspace.

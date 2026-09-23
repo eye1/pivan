@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import {
   selectSelectedEpicId,
   selectSelectedTaskPath,
   selectBrowsedTaskPath,
   selectHighlightedTaskPath,
-} from "../store/selectors/selectionSelectors";
+} from "../features/workspace/state/selectionSelectors";
 import type { RootState } from "../store/store";
 
 // ---------------------------------------------------------------------------

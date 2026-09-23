@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FileSearchResults } from "../components/FileSearchResults";
+import { FileSearchResults } from "../features/workspace/ui/FileSearchResults";
 import { installClipboardMock } from "./test-utils";
 
 const { mockOpenUrl, mockResolveGitHubUrl } = vi.hoisted(() => ({

@@ -1,7 +1,7 @@
 import { createRef } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ProjectTreePanel } from "../components/ProjectTreePanel";
+import { ProjectTreePanel } from "../features/workspace/ui/ProjectTreePanel";
 import { installClipboardMock, installResizeObserverMock } from "./test-utils";
 import type { ProjectTreeNode } from "../types";
 
