@@ -84,6 +84,58 @@ describe("epic-local task picker", () => {
     );
   });
 
+  it("tints only loaded rows by identity, preserving filtering, selection and adjacent pickers", async () => {
+    const collision = { ...template, name: "improve documentation" };
+    vi.mocked(listEpicTaskTemplates).mockResolvedValueOnce({
+      templates: [collision],
+      diagnostics: [],
+    });
+    setup();
+    epic();
+    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    const input = screen.getByLabelText("Task type");
+    const inputClass = input.className;
+    fireEvent.click(input);
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(6);
+    for (const option of options.slice(0, 5)) {
+      expect(option).not.toHaveClass("guided-create-epic-template-option");
+    }
+    expect(options[5]).toHaveClass("guided-create-epic-template-option");
+    expect(options[5]).not.toHaveClass("selected", "active");
+    fireEvent.change(input, { target: { value: "improve documentation" } });
+    const filtered = screen.getAllByRole("option");
+    expect(filtered).toHaveLength(2);
+    expect(filtered[0]).not.toHaveClass("guided-create-epic-template-option");
+    expect(filtered[1]).toHaveClass("guided-create-epic-template-option");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(filtered[1]).toHaveClass("active");
+    expect(input).toHaveAttribute("aria-activedescendant", filtered[1].id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input).toHaveValue(collision.name);
+    expect(input.className).toBe(inputClass);
+    expect(screen.getByText(collision.description)).toBeInTheDocument();
+
+    fireEvent.click(input);
+    const selected = screen.getAllByRole("option")[5];
+    expect(selected).toHaveClass("guided-create-epic-template-option", "selected", "active");
+    expect(selected).toHaveAttribute("aria-selected", "true");
+    fireEvent.mouseEnter(screen.getAllByRole("option")[0]);
+    expect(selected).not.toHaveClass("active");
+    fireEvent.click(selected);
+    expect(input.className).toBe(inputClass);
+
+    fireEvent.click(screen.getByLabelText("Epic"));
+    for (const option of screen.getAllByRole("option")) {
+      expect(option).not.toHaveClass("guided-create-epic-template-option");
+    }
+    fireEvent.click(screen.getByRole("option", { name: "New epic — clarify with AI" }));
+    fireEvent.click(input);
+    for (const option of screen.getAllByRole("option")) {
+      expect(option).not.toHaveClass("guided-create-epic-template-option");
+    }
+  });
+
   it("invalidates custom selection on epic/new-epic changes, preserving built-ins and friction", async () => {
     setup();
     epic();

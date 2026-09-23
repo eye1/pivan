@@ -13,7 +13,7 @@ import { buildEpicPiRpcShellContext } from "../../../lib/piRpcShellContext";
 import { buildRemoteCiRepairPrompt } from "../../../promptTemplates/remoteCiRepairPrompt";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../prompts/harnessSyncRepairPrompt";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../../promptTemplates/localHarnessCheckRepairPrompt";
-import type { HarnessDivergenceIndicatorView } from "../../../store/selectors/gitSelectors";
+import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
 import { useAppDispatch } from "../../../store/hooks";
 import { startGuidedCreateTaskSession } from "../../../store/thunks/guidedTaskCreationThunks";
 import { userTabActivated } from "../../editor/state/tabsSlice";

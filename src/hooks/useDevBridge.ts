@@ -17,7 +17,7 @@ import type {
 } from "../features/session-interaction/state/piRpcSlice";
 import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import { selectActiveTabId, selectOpenTabs } from "../features/editor/state/tabsSelectors";
-import { selectSelectedDiffPath } from "../store/selectors/gitSelectors";
+import { selectSelectedDiffPath } from "../features/git/state/gitSelectors";
 import { gitDiffTabOpened, userTabClosed } from "../features/editor/state/tabsSlice";
 import { userToggleCockpit } from "../features/editor/commands";
 import { getWebviewOriginIdentity } from "../lib/webviewOrigin";

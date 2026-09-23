@@ -13,7 +13,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: mockOpenUrl,
 }));
 
-vi.mock("../hooks/useResolveGitHubUrl", () => ({
+vi.mock("../features/workspace/hooks/useResolveGitHubUrl", () => ({
   useResolveGitHubUrl: () => ({ resolve: mockResolveGitHubUrl }),
 }));
 

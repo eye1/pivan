@@ -214,11 +214,11 @@
         "src/features/workspace/hooks/useFileContextMenu.ts",
         "src/features/workspace/hooks/useFileSearch.ts",
         "src/features/workspace/hooks/useFileSearchAutoFocus.ts",
+        "src/features/workspace/hooks/useResolveGitHubUrl.ts",
         "src/features/workspace/hooks/useWorkspaceAutoRefresh.ts",
         "src/features/workspace/index.ts",
         "src/features/workspace/model/project-tree.ts",
         "src/features/workspace/model/sidebarTaskGroups.ts",
-        "src/features/workspace/state/fileEntryThunks.ts",
         "src/features/workspace/state/modalSlice.ts",
         "src/features/workspace/state/selectionSelectors.ts",
         "src/features/workspace/state/selectionSlice.ts",
@@ -264,27 +264,29 @@
       "task": "T0999",
       "responsibility": "Git inventory, diff and synchronization",
       "files": [
-        "src/components/DiffFileListItem.tsx",
-        "src/components/DiffRepoGroup.tsx",
-        "src/components/GitImagePreview.css",
-        "src/components/GitImagePreview.tsx",
-        "src/hooks/useCommitAndPushAction.ts",
-        "src/hooks/useDiffPathSync.ts",
-        "src/hooks/useGitAutoLoad.ts",
-        "src/hooks/useResolveGitHubUrl.ts",
-        "src/hooks/useTaskGitInventory.ts",
-        "src/lib/gitInventory.ts",
-        "src/lib/gitSync.ts",
-        "src/lib/nativeGitSync.ts",
-        "src/lib/nativeGitSyncFailurePolicy.ts",
-        "src/lib/taskGitState.ts",
-        "src/services/git.ts",
-        "src/store/harnessGitCleanupScheduler.ts",
-        "src/store/harnessGitRefreshScheduler.ts",
-        "src/store/selectors/gitSelectors.ts",
-        "src/store/slices/gitSlice.ts",
-        "src/store/thunks/gitThunks.ts",
-        "src/types/gitPreview.ts"
+        "src/features/git/adapters/clock.ts",
+        "src/features/git/application/cleanupScheduling.ts",
+        "src/features/git/application/statusRuntime.ts",
+        "src/features/git/application/syncRuntime.ts",
+        "src/features/git/commands.ts",
+        "src/features/git/domain/gitInventory.ts",
+        "src/features/git/domain/gitSync.ts",
+        "src/features/git/domain/nativeGitSyncFailurePolicy.ts",
+        "src/features/git/domain/taskGitState.ts",
+        "src/features/git/hooks/useCommitAndPushAction.ts",
+        "src/features/git/hooks/useDiffPathSync.ts",
+        "src/features/git/hooks/useGitAutoLoad.ts",
+        "src/features/git/hooks/useTaskGitInventory.ts",
+        "src/features/git/nativeSync.ts",
+        "src/features/git/state/gitSelectors.ts",
+        "src/features/git/state/gitSlice.ts",
+        "src/features/git/state/gitThunks.ts",
+        "src/features/git/state/harnessGitCleanupScheduler.ts",
+        "src/features/git/state/harnessGitRefreshScheduler.ts",
+        "src/features/git/ui/DiffFileListItem.tsx",
+        "src/features/git/ui/DiffRepoGroup.tsx",
+        "src/features/git/ui/GitImagePreview.css",
+        "src/features/git/ui/GitImagePreview.tsx"
       ]
     },
     "onboarding": {
@@ -372,6 +374,7 @@
       "files": [
         "src/App.css",
         "src/App.tsx",
+        "src/app/commands/fileEntryThunks.ts",
         "src/app/events/fileWatcher.ts",
         "src/app/hooks/useTaskRetention.ts",
         "src/hooks/useAppLifecycle.ts",
@@ -397,6 +400,7 @@
         "src/lib/webviewOrigin.ts",
         "src/services/devProcessCleanup.ts",
         "src/services/fileWatcher.ts",
+        "src/services/git.ts",
         "src/services/sourceBrowser.ts",
         "src/services/stateLog.ts",
         "src/services/taskReady.ts",
@@ -440,6 +444,7 @@
         "src/shared/editWindow.ts",
         "src/shared/editorTabs.ts",
         "src/shared/epicColours.ts",
+        "src/shared/git.ts",
         "src/shared/kanban.ts",
         "src/shared/pendingToolElapsed.ts",
         "src/shared/pi.ts",
@@ -470,6 +475,7 @@
         "src/styles/20-shared-controls.css",
         "src/styles/80-pickers.css",
         "src/types.ts",
+        "src/types/gitPreview.ts",
         "src/types/mark.js.d.ts",
         "src/types/mjs-modules.d.ts",
         "src/types/piRpc.ts",
@@ -567,26 +573,42 @@
     ],
     "editor": [
       "src/features/editor/commands.ts",
-      "src/features/editor/saveEcho.ts",
+      "src/features/editor/domain/markdownLinks.ts",
       "src/features/editor/domain/tabView.ts",
-      "src/features/editor/state/tabsSlice.ts",
-      "src/features/editor/state/tabsSelectors.ts",
-      "src/features/editor/state/recentsSlice.ts",
+      "src/features/editor/saveEcho.ts",
       "src/features/editor/state/recentsSelectors.ts",
+      "src/features/editor/state/recentsSlice.ts",
+      "src/features/editor/state/tabsSelectors.ts",
+      "src/features/editor/state/tabsSlice.ts",
       "src/features/editor/ui/RecentsPickerModal.tsx",
-      "src/features/editor/ui/TabEditorPane.tsx",
-      "src/features/editor/domain/markdownLinks.ts"
+      "src/features/editor/ui/TabEditorPane.tsx"
+    ],
+    "git": [
+      "src/features/git/commands.ts",
+      "src/features/git/domain/gitInventory.ts",
+      "src/features/git/domain/gitSync.ts",
+      "src/features/git/domain/taskGitState.ts",
+      "src/features/git/hooks/useDiffPathSync.ts",
+      "src/features/git/hooks/useGitAutoLoad.ts",
+      "src/features/git/hooks/useTaskGitInventory.ts",
+      "src/features/git/nativeSync.ts",
+      "src/features/git/state/gitSelectors.ts",
+      "src/features/git/state/gitSlice.ts",
+      "src/features/git/state/harnessGitCleanupScheduler.ts",
+      "src/features/git/state/harnessGitRefreshScheduler.ts",
+      "src/features/git/ui/DiffRepoGroup.tsx",
+      "src/features/git/ui/GitImagePreview.tsx"
     ]
   },
   "publicDependencies": {
-    "cockpit": ["kanban", "session-interaction", "session-launch", "workspace", "editor"],
-    "preferences": ["session-interaction", "session-launch", "editor"],
-    "kanban": ["session-interaction", "session-launch", "workspace", "editor"],
+    "cockpit": ["kanban", "session-interaction", "session-launch", "workspace", "editor", "git"],
+    "preferences": ["session-interaction", "session-launch", "editor", "git"],
+    "kanban": ["session-interaction", "session-launch", "workspace", "editor", "git"],
     "session-interaction": ["editor"],
     "editor": [],
     "session-launch": ["session-interaction", "editor"],
     "onboarding": ["session-interaction"],
-    "session-events": ["kanban", "session-interaction", "editor"],
+    "session-events": ["kanban", "session-interaction", "editor", "git"],
     "workspace": ["editor"],
     "git": ["workspace", "editor"]
   },
@@ -618,7 +640,9 @@
     "src/shared/editWindow.ts",
     "src/shared/documents/checklist-parser.ts",
     "src/shared/documents/trace-parser.ts",
-    "src/parsers/path-helpers.ts"
+    "src/parsers/path-helpers.ts",
+    "src/shared/git.ts",
+    "src/types/gitPreview.ts"
   ],
   "legacyEdges": {
     "src/features/kanban/adapters/runCodecs.ts": {
@@ -665,7 +689,7 @@
     },
     "src/features/kanban/model/kanbanBranchPr.ts": {
       "removeBy": "T1003",
-      "targets": ["src/lib/gitInventory.ts", "src/types.ts"]
+      "targets": ["src/types.ts"]
     },
     "src/features/kanban/model/kanbanVelocity.ts": {
       "removeBy": "T1003",
@@ -742,7 +766,7 @@
     },
     "src/features/kanban/ui/KanbanTaskDetailContent.tsx": {
       "removeBy": "T1003",
-      "targets": ["src/hooks/useTaskGitInventory.ts", "src/types.ts"]
+      "targets": ["src/types.ts"]
     },
     "src/features/kanban/ui/KanbanVelocityDialog.tsx": {
       "removeBy": "T1003",
@@ -759,15 +783,12 @@
     "src/features/session-events/events/effectsAdapter.ts": {
       "removeBy": "T1003",
       "targets": [
-        "src/lib/nativeGitSync.ts",
         "src/lib/networkAvailability.ts",
         "src/services/git.ts",
         "src/services/piRpcRefresh.ts",
-        "src/store/slices/gitSlice.ts",
         "src/store/slices/networkAvailabilitySlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/store.ts",
-        "src/store/thunks/gitThunks.ts",
         "src/store/thunks/harnessThunks.ts"
       ]
     },
@@ -809,7 +830,6 @@
         "src/promptTemplates/localHarnessCheckRepairPrompt.ts",
         "src/promptTemplates/remoteCiRepairPrompt.ts",
         "src/store/hooks.ts",
-        "src/store/selectors/gitSelectors.ts",
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/thunks/guidedTaskCreationThunks.ts",
         "src/types.ts"
@@ -852,7 +872,6 @@
       "targets": [
         "src/lib/workspacePromptRenderer.ts",
         "src/services/promptTemplates.ts",
-        "src/store/selectors/gitSelectors.ts",
         "src/types.ts"
       ]
     },
@@ -1002,10 +1021,8 @@
         "src/services/piRpc.ts",
         "src/store/hooks.ts",
         "src/store/selectors/harnessSelectors.ts",
-        "src/store/slices/gitSlice.ts",
         "src/store/slices/sessionsSlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
-        "src/store/thunks/gitThunks.ts",
         "src/types.ts"
       ]
     },
@@ -1071,7 +1088,6 @@
     "src/features/cockpit/ui/TaskCockpitGitDiffPreviewPane.tsx": {
       "removeBy": "T1003",
       "targets": [
-        "src/components/GitImagePreview.tsx",
         "src/parsers/index.ts",
         "src/shared/ui/ReadOnlyDiffViewer.tsx",
         "src/sharedComponents.tsx",
@@ -1081,23 +1097,15 @@
     },
     "src/features/cockpit/ui/TaskCockpitGitStateTab.tsx": {
       "removeBy": "T1003",
-      "targets": [
-        "src/components/DiffRepoGroup.tsx",
-        "src/lib/taskGitState.ts",
-        "src/sharedComponents.tsx",
-        "src/types.ts",
-        "src/types/gitPreview.ts"
-      ]
+      "targets": ["src/sharedComponents.tsx", "src/types.ts", "src/types/gitPreview.ts"]
     },
     "src/features/cockpit/ui/TaskCockpitPane.tsx": {
       "removeBy": "T1003",
       "targets": [
-        "src/lib/taskGitState.ts",
         "src/parsers/index.ts",
         "src/sharedComponents.tsx",
         "src/store/hooks.ts",
         "src/store/selectors/ciMonitorSelectors.ts",
-        "src/store/selectors/gitSelectors.ts",
         "src/store/selectors/harnessSelectors.ts",
         "src/store/slices/sessionsSlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
@@ -1109,10 +1117,6 @@
     "src/features/cockpit/ui/TaskCockpitShell.tsx": {
       "removeBy": "T1003",
       "targets": ["src/shared/ui/StructuredChecklistPane.tsx", "src/types.ts"]
-    },
-    "src/features/workspace/hooks/useFileContextMenu.ts": {
-      "removeBy": "T1003",
-      "targets": ["src/hooks/useResolveGitHubUrl.ts"]
     },
     "src/features/workspace/hooks/useFileSearch.ts": {
       "removeBy": "T1003",
@@ -1136,13 +1140,12 @@
       "removeBy": "T1003",
       "targets": ["src/parsers/status-helpers.ts", "src/types.ts"]
     },
-    "src/features/workspace/state/fileEntryThunks.ts": {
+    "src/app/commands/fileEntryThunks.ts": {
       "removeBy": "T1003",
       "targets": [
         "src/lib/format.ts",
         "src/services/sourceBrowser.ts",
         "src/services/workspace.ts",
-        "src/store/slices/gitSlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/store.ts"
       ]
@@ -1179,11 +1182,11 @@
     },
     "src/features/workspace/ui/CreateEntryModal.tsx": {
       "removeBy": "T1003",
-      "targets": ["src/store/hooks.ts", "src/store/store.ts"]
+      "targets": ["src/store/hooks.ts", "src/app/commands/fileEntryThunks.ts", "src/store/store.ts"]
     },
     "src/features/workspace/ui/DeleteEntryModal.tsx": {
       "removeBy": "T1003",
-      "targets": ["src/store/hooks.ts", "src/store/store.ts"]
+      "targets": ["src/store/hooks.ts", "src/app/commands/fileEntryThunks.ts", "src/store/store.ts"]
     },
     "src/features/workspace/ui/EpicTaskGroup.tsx": {
       "removeBy": "T1003",
@@ -1244,46 +1247,48 @@
       "removeBy": "T1003",
       "targets": ["src/lib/format.ts", "src/store/hooks.ts", "src/store/slices/uiPrefsSlice.ts"]
     },
-    "src/components/DiffRepoGroup.tsx": {
-      "removeBy": "T0999",
-      "targets": ["src/parsers/index.ts"]
+    "src/features/git/ui/DiffRepoGroup.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/parsers/index.ts", "src/lib/format.ts"]
     },
-    "src/hooks/useDiffPathSync.ts": {
-      "removeBy": "T0999",
+    "src/features/git/hooks/useDiffPathSync.ts": {
+      "removeBy": "T1003",
       "targets": ["src/store/hooks.ts", "src/store/store.ts"]
     },
-    "src/hooks/useGitAutoLoad.ts": {
-      "removeBy": "T0999",
+    "src/features/git/hooks/useGitAutoLoad.ts": {
+      "removeBy": "T1003",
       "targets": ["src/store/hooks.ts", "src/store/store.ts"]
     },
-    "src/hooks/useTaskGitInventory.ts": {
-      "removeBy": "T0999",
+    "src/features/git/hooks/useTaskGitInventory.ts": {
+      "removeBy": "T1003",
       "targets": ["src/store/hooks.ts"]
     },
-    "src/store/harnessGitCleanupScheduler.ts": {
-      "removeBy": "T0999",
-      "targets": ["src/lib/performanceTrace.ts", "src/store/store.ts"]
+    "src/features/git/state/harnessGitCleanupScheduler.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/store/store.ts", "src/lib/performanceTrace.ts"]
     },
-    "src/store/harnessGitRefreshScheduler.ts": {
-      "removeBy": "T0999",
+    "src/features/git/state/harnessGitRefreshScheduler.ts": {
+      "removeBy": "T1003",
       "targets": [
+        "src/store/store.ts",
         "src/lib/performanceTrace.ts",
-        "src/store/staleDevProcessCleanupScheduler.ts",
-        "src/store/store.ts"
+        "src/store/staleDevProcessCleanupScheduler.ts"
       ]
     },
-    "src/store/selectors/gitSelectors.ts": {
-      "removeBy": "T0999",
+    "src/features/git/state/gitSelectors.ts": {
+      "removeBy": "T1003",
       "targets": ["src/store/store.ts"]
     },
-    "src/store/thunks/gitThunks.ts": {
-      "removeBy": "T0999",
+    "src/features/git/state/gitThunks.ts": {
+      "removeBy": "T1003",
       "targets": [
-        "src/lib/networkAvailability.ts",
-        "src/lib/performanceTrace.ts",
-        "src/store/slices/networkAvailabilitySlice.ts",
+        "src/services/git.ts",
+        "src/store/store.ts",
         "src/store/slices/uiPrefsSlice.ts",
-        "src/store/store.ts"
+        "src/store/slices/networkAvailabilitySlice.ts",
+        "src/lib/format.ts",
+        "src/lib/networkAvailability.ts",
+        "src/lib/performanceTrace.ts"
       ]
     },
     "src/components/WorkspaceSetupPanels.tsx": {
@@ -1357,7 +1362,7 @@
     },
     "src/components/HarnessDivergenceIndicator.tsx": {
       "removeBy": "T1002",
-      "targets": ["src/store/hooks.ts", "src/store/selectors/gitSelectors.ts"]
+      "targets": ["src/store/hooks.ts"]
     },
     "src/components/MemoryIndicator.tsx": {
       "removeBy": "T1002",
@@ -1365,12 +1370,7 @@
     },
     "src/hooks/useDevBridge.ts": {
       "removeBy": "T1002",
-      "targets": [
-        "src/lib/webviewOrigin.ts",
-        "src/services/workspace.ts",
-        "src/store/hooks.ts",
-        "src/store/selectors/gitSelectors.ts"
-      ]
+      "targets": ["src/lib/webviewOrigin.ts", "src/services/workspace.ts", "src/store/hooks.ts"]
     },
     "src/hooks/useWebContentMemoryReclaim.ts": {
       "removeBy": "T1002",
@@ -1443,6 +1443,14 @@
     "src/types.ts": {
       "removeBy": "T1003",
       "targets": ["src/types/workspaceSelectionDiagnostics.ts"]
+    },
+    "src/features/workspace/hooks/useResolveGitHubUrl.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/services/git.ts"]
+    },
+    "src/features/git/hooks/useCommitAndPushAction.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/lib/format.ts"]
     }
   }
 }

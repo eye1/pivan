@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { GitPreview } from "../types/gitPreview";
+import type { GitPreview } from "../../../types/gitPreview";
 import "./GitImagePreview.css";
 
 export function GitImagePreview({ preview, path }: { preview: GitPreview; path: string }) {

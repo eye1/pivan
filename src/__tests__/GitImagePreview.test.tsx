@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { GitImagePreview } from "../components/GitImagePreview";
+import { GitImagePreview } from "../features/git/ui/GitImagePreview";
 import { TaskCockpitGitDiffPreviewPane } from "../features/cockpit/ui/TaskCockpitGitDiffPreviewPane";
 import type { GitPreview } from "../types/gitPreview";
 

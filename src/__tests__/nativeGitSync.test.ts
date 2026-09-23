@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
+import { isNativePiGitSyncEnabled } from "../features/git/nativeSync";
 
 describe("native Pi git sync build gating", () => {
   afterEach(() => {

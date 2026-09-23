@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { CiMonitorRecord, TaskSummary } from "../../../types";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
 import type { KanbanCard } from "../model/kanbanBoard";
-import { useTaskGitInventory } from "../../../hooks/useTaskGitInventory";
+import { useTaskGitInventory } from "../../git/hooks/useTaskGitInventory";
 import { buildKanbanAutonomyPolicy } from "../model/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
 import { deriveKanbanBlockerPresentation } from "../model/kanbanBlockerPresentation";

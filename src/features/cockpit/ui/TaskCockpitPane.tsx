@@ -55,7 +55,7 @@ import {
   selectDiffModifiedContent,
   selectIsLoadingDiff,
   selectDiffNotice,
-} from "../../../store/selectors/gitSelectors";
+} from "../../git/state/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../../../store/selectors/ciMonitorSelectors";
 import {
   TaskCockpitChecklistTab,
@@ -68,7 +68,7 @@ import { TaskCockpitDiffTab } from "./TaskCockpitDiffTab";
 import { TaskCockpitGitStateTab } from "./TaskCockpitGitStateTab";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
 import { resolveActiveCockpitTab, type CockpitTabId } from "../domain/taskCockpitShell";
-import { buildTaskGitStateView } from "../../../lib/taskGitState";
+import { buildTaskGitStateView } from "../../git/domain/taskGitState";
 import { selectVisibleTabs } from "../../editor/state/tabsSelectors";
 
 // TaskCockpitPane — main live cockpit surface.

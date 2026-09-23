@@ -12,7 +12,7 @@ import {
   toggleSourceDirectory,
   refreshSources,
 } from "../features/workspace/state/sourceBrowserThunks";
-import { createEntry, deleteEntry } from "../features/workspace/state/fileEntryThunks";
+import { createEntry, deleteEntry } from "../app/commands/fileEntryThunks";
 import {
   createEntryRequestSet,
   deleteEntryRequestSet,

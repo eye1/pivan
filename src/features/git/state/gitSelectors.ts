@@ -1,6 +1,6 @@
 import { createSelector } from "@reduxjs/toolkit";
-import { classifyGitSyncPath } from "../../lib/gitSync";
-import type { RootState } from "../store";
+import { classifyGitSyncPath } from "../domain/gitSync";
+import type { RootState } from "../../../store/store";
 
 export const selectAllReposGitStatus = (s: RootState) => s.git.allReposGitStatus;
 export const selectSelectedDiffPath = (s: RootState) => s.git.selectedDiffPath;
@@ -19,21 +19,7 @@ export const selectEligiblePendingGitSyncPaths = createSelector(
     paths.filter((path) => classifyGitSyncPath(path, workspaceRoot).className === "harness"),
 );
 
-export type HarnessDivergenceIndicatorView =
-  | { visible: false }
-  | {
-      visible: true;
-      status:
-        | "ahead"
-        | "behind"
-        | "split"
-        | "diagnostic-info"
-        | "diagnostic-warning"
-        | "diagnostic-error";
-      label: string;
-      tooltip: string;
-      ariaLabel: string;
-    };
+import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
 
 function pluralCommit(count: number): string {
   return `${count} commit${count === 1 ? "" : "s"}`;

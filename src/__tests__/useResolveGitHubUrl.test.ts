@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { useResolveGitHubUrl } from "../hooks/useResolveGitHubUrl";
+import { useResolveGitHubUrl } from "../features/workspace/hooks/useResolveGitHubUrl";
 
 // ---------------------------------------------------------------------------
 // Mocks

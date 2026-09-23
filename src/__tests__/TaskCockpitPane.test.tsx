@@ -9,7 +9,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
-import type { TaskGitStateView } from "../lib/taskGitState";
+import type { TaskGitStateView } from "../features/git/domain/taskGitState";
 import { renderWithProviders } from "./test-utils";
 import {
   createTestStore,

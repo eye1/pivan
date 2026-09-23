@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { installClipboardMock } from "./test-utils";
-import { DiffRepoGroup } from "../components/DiffRepoGroup";
+import { DiffRepoGroup } from "../features/git/ui/DiffRepoGroup";
 import type { GitRepoStatus } from "../types";
 
 const { mockResolveGitHubUrl } = vi.hoisted(() => ({
   mockResolveGitHubUrl: vi.fn(),
 }));
 
-vi.mock("../hooks/useCommitAndPushAction", () => ({
+vi.mock("../features/git/hooks/useCommitAndPushAction", () => ({
   useCommitAndPushAction: (onCommitAndPush: () => Promise<string>) => ({
     isCommittingAll: false,
     commitNotice: null,
@@ -16,7 +16,7 @@ vi.mock("../hooks/useCommitAndPushAction", () => ({
   }),
 }));
 
-vi.mock("../hooks/useResolveGitHubUrl", () => ({
+vi.mock("../features/workspace/hooks/useResolveGitHubUrl", () => ({
   useResolveGitHubUrl: () => ({ resolve: mockResolveGitHubUrl }),
 }));
 

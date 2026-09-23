@@ -21,14 +21,14 @@ import { persistGuidedCreatePlanningSessionCost } from "../../kanban/state/kanba
 import { persistKanbanSchedulerSessionCost } from "../../kanban/state/kanbanThunks";
 import { reconcileTaskReady } from "../../kanban/events/taskReadyThunks";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
-import { gitSyncDiagnosticCleared, gitSyncDiagnosticSet } from "../../../store/slices/gitSlice";
+import { gitSyncDiagnosticCleared, gitSyncDiagnosticSet } from "../../git/state/gitSlice";
 import {
   networkAvailabilityCleared,
   networkUnavailableDetected,
 } from "../../../store/slices/networkAvailabilitySlice";
-import { flushPendingGitSync, loadAllGitStatus } from "../../../store/thunks/gitThunks";
+import { flushPendingGitSync, loadAllGitStatus } from "../../git/commands";
 import { syncWorkspaceOnPiStart } from "../../../services/git";
-import { isNativePiGitSyncEnabled } from "../../../lib/nativeGitSync";
+import { isNativePiGitSyncEnabled } from "../../git/nativeSync";
 import { classifyNetworkFailure } from "../../../lib/networkAvailability";
 function isGitIndexLockContention(message: string): boolean {
   const normalized = message.replace(/\\/g, "/").toLowerCase();

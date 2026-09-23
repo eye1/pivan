@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from "react";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { gitDetailsMounted, gitDetailsUnmounted } from "../store/slices/gitSlice";
-import { loadAllGitStatus } from "../store/thunks/gitThunks";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { gitDetailsMounted, gitDetailsUnmounted } from "../state/gitSlice";
+import { loadAllGitStatus } from "../state/gitThunks";
 
 /** Both Details surfaces share scan ownership, freshness and uncertainty. */
 export function useTaskGitInventory(taskPath: string, repositoryKey: string) {

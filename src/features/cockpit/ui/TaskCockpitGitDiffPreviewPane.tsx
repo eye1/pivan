@@ -1,5 +1,5 @@
 import type { GitPreview } from "../../../types/gitPreview";
-import { GitImagePreview } from "../../../components/GitImagePreview";
+import { GitImagePreview } from "../../git/ui/GitImagePreview";
 import type { GitChangedFile } from "../../../types";
 import { inferLanguage } from "../../../parsers/index";
 import { EmptyState } from "../../../sharedComponents";

@@ -73,7 +73,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock("../lib/nativeGitSync", () => ({
+vi.mock("../features/git/nativeSync", () => ({
   isNativePiGitSyncEnabled: () => false,
 }));
 
