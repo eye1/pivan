@@ -1,23 +1,13 @@
 //! Per-ticket readiness ledger, independent of the latest-publication projection.
 use super::Channel;
-use serde::Deserialize;
+use pivan_application::task_authority::ready::{self, PlannerEvidence};
+use pivan_domain::task_authority::{ready_outcome, ReadyRequest as Request};
 use serde_json::{json, Value};
 use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
 };
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Request {
-    schema_version: u8,
-    publication_id: String,
-    task_path: String,
-    digest: String,
-    #[serde(default)]
-    chain_snapshot: Option<Vec<crate::task_successor::ChainNode>>,
-}
 
 fn runtime() -> PathBuf {
     std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
@@ -132,11 +122,7 @@ impl Channel {
             if previous["status"] != "claimed" {
                 return Ok(previous);
             }
-            let status = match outcome {
-                Some("started") => "started",
-                Some("skipped") => "skipped",
-                _ => "uncertain",
-            };
+            let status = ready_outcome(outcome);
             let result = json!({"status":status,"taskPath":receipt.task_path,"message":"Inspect the ticket's Kanban scheduler/session evidence. Never republish or blindly retry; use Resume for a recorded session."});
             write_json(&outcome_path, &result)?;
             return Ok(result);
@@ -155,33 +141,7 @@ impl Channel {
                 &self.directory.join(format!("ready-{event_id}.json")),
             )?)
             .map_err(|_| "invalid readiness schema")?;
-            if request.schema_version != 1
-                || request.publication_id != event_id
-                || request.task_path != receipt.task_path
-            {
-                return Err("foreign readiness request".to_string());
-            }
-            // Revalidate paths/publication, not just the cached assignment receipt.
-            self.validate(receipt, workspace).map_err(str::to_string)?;
-            if verified_digest(&workspace.join(&receipt.task_path), workspace)? != request.digest {
-                return Err("task artifacts changed since verification".into());
-            }
-            let chain = crate::task_successor::chain_snapshot(
-                workspace,
-                &workspace.join(&receipt.task_path).to_string_lossy(),
-            )?;
-            if request
-                .chain_snapshot
-                .as_ref()
-                .is_some_and(|snapshot| snapshot != &chain)
-                || (chain.len() > 1 && request.chain_snapshot.is_none())
-            {
-                return Err("Declared chain changed or runtime lacks snapshot support; renew the authorized planner handoff".into());
-            }
-            if chain.len() > 1 {
-                crate::task_successor::approve_chain(workspace, &chain)?;
-            }
-            Ok(())
+            ready::verify(self, workspace, event_id, receipt, &request)
         })();
         let result = match validation {
             Ok(()) => json!({"status":"claimed", "taskPath":receipt.task_path}),
@@ -192,6 +152,35 @@ impl Channel {
         // Channel mutex serializes claim; fsync precedes any dispatcher/session side effect.
         write_json(&outcome_path, &result)?;
         Ok(result)
+    }
+}
+
+impl PlannerEvidence for Channel {
+    fn revalidate_publication(
+        &self,
+        receipt: &super::Receipt,
+        workspace: &Path,
+    ) -> Result<(), String> {
+        self.validate(receipt, workspace)
+            .map(|_| ())
+            .map_err(str::to_string)
+    }
+    fn verified_digest(&self, task: &Path, workspace: &Path) -> Result<String, String> {
+        verified_digest(task, workspace)
+    }
+    fn chain_snapshot(
+        &self,
+        workspace: &Path,
+        task: &str,
+    ) -> Result<Vec<crate::task_successor::ChainNode>, String> {
+        crate::task_successor::chain_snapshot(workspace, task)
+    }
+    fn approve_chain(
+        &self,
+        workspace: &Path,
+        chain: &[crate::task_successor::ChainNode],
+    ) -> Result<(), String> {
+        crate::task_successor::approve_chain(workspace, chain).map(|_| ())
     }
 }
 

@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 pub(crate) use pivan_domain::task::identity::{
-    task_parts, valid_task_id, valid_task_reference, ASSOCIATIONS_FILE, MIGRATION_GUIDANCE,
+    task_parts, valid_task_reference, ASSOCIATIONS_FILE, MIGRATION_GUIDANCE,
 };
 
 pub(crate) fn runtime_supports_ids(runtime: &Path) -> bool {
@@ -50,6 +50,7 @@ pub(crate) fn read_historical_paths(workspace: &Path) -> Result<BTreeMap<String,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pivan_domain::task::identity::valid_task_id;
 
     #[test]
     fn shared_identity_contract_and_runtime_preflight() {

@@ -10,9 +10,11 @@ use std::{
 #[cfg(test)]
 use std::process::Command;
 
+mod publication;
 mod ready;
 
-const RETENTION_SECONDS: u64 = 24 * 60 * 60;
+pub(crate) use pivan_domain::task_authority::Receipt;
+use pivan_domain::task_authority::RETENTION_SECONDS;
 const MAX_RECEIPTS: usize = 64;
 
 /// The installer ships this descriptor with the producer. Missing/older tooling
@@ -33,22 +35,6 @@ struct Context {
     workspace_root: PathBuf,
     session_path: PathBuf,
     created_at: u64,
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Receipt {
-    schema_version: u8,
-    #[serde(rename = "type")]
-    kind: String,
-    event_id: String,
-    origin: String,
-    workspace_root: PathBuf,
-    task_path: String,
-    task_id: String,
-    commit: String,
-    sequence: u64,
-    published_at: u64,
 }
 
 #[derive(Serialize)]
@@ -234,86 +220,16 @@ impl Channel {
         receipt: &Receipt,
         selected_workspace: &Path,
     ) -> Result<Receipt, &'static str> {
-        if receipt.schema_version != 1 || receipt.kind != "task-created" {
-            return Err("invalid-schema");
-        }
-        if receipt.origin != self.context.origin
-            || receipt.workspace_root != self.context.workspace_root
-            || selected_workspace != self.context.workspace_root
-        {
-            return Err("invalid-origin");
-        }
-        if receipt.sequence == 0
-            || receipt.sequence > 9_007_199_254_740_991
-            || receipt.published_at < self.context.created_at
-            || receipt.published_at > now() + 60
-            || now().saturating_sub(receipt.published_at) > RETENTION_SECONDS
-        {
-            return Err("stale-receipt");
-        }
-        let canonical_task_path = if crate::task_identity::valid_task_id(&receipt.task_id) {
-            receipt.task_path.clone()
-        } else {
-            crate::task_identity::read_historical_paths(selected_workspace)
-                .map_err(|_| "invalid-task-associations")?
-                .get(&receipt.task_path)
-                .cloned()
-                .ok_or("task-id-migration-required")?
-        };
-        let canonical_parts: Vec<_> = canonical_task_path.split('/').collect();
-        let parts: Vec<_> = receipt.task_path.split('/').collect();
-        if parts.len() != 3
-            || parts[0] != "epics"
-            || !parts[1].starts_with('E')
-            || !parts[2].starts_with(&format!("{}-", receipt.task_id))
-            || canonical_parts.len() != 3
-            || crate::task_identity::task_parts(canonical_parts[2]).is_none()
-            || parts
-                .iter()
-                .any(|p| p.is_empty() || *p == "." || *p == ".." || p.contains('\\'))
-        {
-            return Err("invalid-task-path");
-        }
-        let task = self.context.workspace_root.join(&canonical_task_path);
-        let canonical = task.canonicalize().map_err(|_| "pending-task-visibility")?;
-        if canonical != task || !canonical.starts_with(&self.context.workspace_root) {
-            return Err("outside-workspace");
-        }
-        if !matches!(receipt.commit.len(), 40 | 64)
-            || !receipt.commit.bytes().all(|b| b.is_ascii_hexdigit())
-            || receipt.event_id != receipt.commit
-        {
-            return Err("invalid-publication");
-        }
-        let commit_type = crate::managed_git_tools::command("git")
-            .arg("-C")
-            .arg(&self.context.workspace_root)
-            .args(["cat-file", "-t", &receipt.commit])
-            .output()
-            .map_err(|_| "publication-unavailable")?;
-        if !commit_type.status.success() || commit_type.stdout != b"commit\n" {
-            return Err("invalid-publication");
-        }
-        let object = format!("{}:{}/checklist.md", receipt.commit, receipt.task_path);
-        let result = crate::managed_git_tools::command("git")
-            .arg("-C")
-            .arg(&self.context.workspace_root)
-            .args(["cat-file", "-e", &object])
-            .output()
-            .map_err(|_| "publication-unavailable")?;
-        if !result.status.success() {
-            return Err("publication-unavailable");
-        }
-        // Keep receipt bytes and their original Git publication path immutable;
-        // only project the reviewed association into current GUI task facts.
-        let mut projected = receipt.clone();
-        projected.task_id = canonical_parts[2]
-            .split_once('-')
-            .ok_or("invalid-task-path")?
-            .0
-            .to_owned();
-        projected.task_path = canonical_task_path;
-        Ok(projected)
+        pivan_application::task_authority::publication::validate(
+            &publication::NativePublication,
+            pivan_application::task_authority::publication::Origin {
+                origin: &self.context.origin,
+                workspace: &self.context.workspace_root,
+                created_at: self.context.created_at,
+            },
+            receipt,
+            selected_workspace,
+        )
     }
 
     pub(crate) fn reconcile(

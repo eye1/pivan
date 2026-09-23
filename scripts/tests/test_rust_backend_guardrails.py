@@ -66,6 +66,17 @@ class CoreBoundaryTests(unittest.TestCase):
             stderr=subprocess.PIPE,
         ))
 
+    def test_task_authority_policy_and_ui_authority_are_ratchets(self):
+        native = self.root / "task_start.rs"
+        native.write_text("use pivan_application::task_authority::start;\n")
+        self.assertEqual(guard.check_task_authority_boundaries([native]), [])
+        for source in ("struct Request {}", "struct Attempt {}", "fn authorized() {}",
+                       "fn validate_request() {}", "use tauri::AppHandle;"):
+            native.write_text(source)
+            self.assertTrue(guard.check_task_authority_boundaries([native]), source)
+        native.write_text("#[cfg(test)]\nfn authorized() {}\n")
+        self.assertEqual(guard.check_task_authority_boundaries([native]), [])
+
     def test_workspace_policy_copies_are_rejected_but_imports_are_allowed(self):
         native = self.root / "workspace.rs"
         native.write_text("use pivan_domain::workspace::files::validate_new_entry_name;\n")

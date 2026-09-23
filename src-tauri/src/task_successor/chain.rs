@@ -3,17 +3,10 @@ use super::{
     bytes, completed, directory_identity, identity, read, task, transaction, write, Binding, Edge,
     Run,
 };
-use serde::{Deserialize, Serialize};
+use pivan_application::task_authority::successor::{self, ChainRead};
+pub(crate) use pivan_domain::task_authority::ChainNode;
 use serde_json::{json, Value};
 use std::path::Path;
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct ChainNode {
-    pub(crate) task_path: String,
-    identity: String,
-    successor: Option<String>,
-}
 
 fn declared_successor(workspace: &Path, predecessor: &Path) -> Result<Option<String>, String> {
     let path = predecessor.join("kanban.json");
@@ -45,28 +38,19 @@ pub(crate) fn declaration_matches(edge: &Edge) -> bool {
 }
 
 pub(crate) fn chain_snapshot(workspace: &Path, start: &str) -> Result<Vec<ChainNode>, String> {
-    let mut cursor = start.to_string();
-    let mut nodes: Vec<ChainNode> = Vec::new();
-    loop {
-        if nodes.len() >= 128 {
-            return Err("Declared chain exceeds 128 tasks".into());
-        }
-        if nodes.iter().any(|node| node.task_path == cursor) {
-            return Err(
-                "Declared successor cycle/self-link; correct metadata before approval".into(),
-            );
-        }
-        let path = task(workspace, &cursor)?;
-        let successor = declared_successor(workspace, &path)?;
-        nodes.push(ChainNode {
-            task_path: cursor,
+    successor::chain_snapshot(&NativeChain(workspace), start)
+}
+
+struct NativeChain<'a>(&'a Path);
+impl ChainRead for NativeChain<'_> {
+    fn observe_node(&self, cursor: &str) -> Result<ChainNode, String> {
+        let path = task(self.0, cursor)?;
+        let successor = declared_successor(self.0, &path)?;
+        Ok(ChainNode {
+            task_path: cursor.to_owned(),
             identity: directory_identity(&path)?,
-            successor: successor.clone(),
-        });
-        match successor {
-            Some(next) => cursor = next,
-            None => return Ok(nodes),
-        }
+            successor,
+        })
     }
 }
 

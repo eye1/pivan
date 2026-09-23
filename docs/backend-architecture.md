@@ -788,6 +788,83 @@ T0986 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-domain/src/pi_auth.rs`.
 - `../crates/pivan-application/src/pi_auth/mod.rs`, `../crates/pivan-application/src/pi_auth/tests.rs`.
 
+## Task publication, start and continuation authority (T0987)
+
+Static wiring remains `lib.rs` / `task_start_ops.rs` → native channels and ledger
+transactions → application `task_authority::{publication, ready, start, successor}`.
+Domain `task_authority` owns the existing strict serde evidence values; no duplicate
+wire models, schema changes or persisted permission tokens were introduced.
+
+- **Publication:** application validates schema, registered origin/workspace,
+  sequence/time bounds, historical association, canonical path and Git publication
+  in the original lazy order. `PublicationRead` exposes only observations. Native
+  receipt reads, kernel origin ownership, retention, acknowledgment and projection
+  cache stay native. Historical projection never rewrites the immutable receipt or
+  its original Git object path. Two separate clock observations remain intentional.
+- **Readiness:** only the live consent-gated creation channel calls `ready::verify`.
+  It revalidates publication, helper digest and chain snapshot before approval.
+  `PlannerEvidence` exposes that fixed sequence, not generic file writes. Native
+  consent is captured once and never restored from retained files; its mutex spans
+  verification and outcome persistence. Existing finish semantics remain distinct
+  from session-start confirmation; no stronger atomicity is claimed for planner v1.
+- **Operator start:** native message registration, live-reference capacity,
+  invalidation, request reads and duplicate-attempt ownership stay in `Channel`.
+  Application validates native message membership and fresh directory identity,
+  applies the explicit start/approve/revoke intent and sequences launch/finish.
+  `StartAttempt` is neither Clone nor serializable. The channel mutex spans request
+  revalidation, dispatcher identity, helper readiness, in-memory commitment, fsynced
+  outcome and spawn. Persistence failure retains in-memory launching state; spawn
+  failure retains uncertain memory and the already-written launching evidence,
+  exactly as before. Only confirmed target session linkage can finish as started.
+- **Successors:** read-only `ChainRead` traversal has no approval, claim or launch
+  capability. Application owns pending/claim/verify/begin/finish and final launch
+  transitions over borrowed ledger evidence. `SuccessorEvidence` is implemented
+  inside the unchanged native flock transaction: declaration/revision, released
+  predecessor, exact completion records, fresh target ownership/readiness and final
+  dispatcher identity are rechecked before durable commitment and spawn. Its nested
+  launch result intentionally permits the transaction to persist uncertain state
+  after spawn failure. A failed precondition still aborts the transaction unchanged.
+  Native chain approval/registration binds canonical directories and finalizer-tail
+  records under the same ledger lock; editable declarations alone grant nothing.
+  Legacy v1 edges retain their original declaration-independent checks, never consent
+  backfill. Read-only chain discovery is distinct from pending reconciliation, which
+  has always retained rejection/registration transitions in the outcome ledger.
+- **Outer mechanisms:** `kanban_start.rs` owns exclusive create/fsync/token release;
+  `task_resource_fence.rs` owns inode-bound descriptors, flock admission, generation
+  and process-group receipts. Neither warrants a duplicate inner lease. Live-session
+  access/Tauri dispatch remains outer; no navigation capability enters the core.
+  `tool_boundary_guard.rs` remains the app-owned preference-file adapter described
+  under T0985, not task-start permission policy.
+
+### Evidence and local reasoning
+
+The pre-extraction and post-extraction native task filter both pass the same 87
+connected/adapter tests, including real Git publication objects, actual ready
+helper validation, strict shared fixtures, replaced directories, revoked claims,
+legacy records, failed finalizer tails, kernel exclusion and commitment-before-spawn.
+No original assertion changed. Ten new framework-free use-case tests supplement
+these with foreign provenance, declaration-versus-approval, digest/snapshot order,
+failed persistence/spawn, exact confirmation, revoked continuation, immutable binding
+and replay invariants. They do not replace real provenance/storage adapters.
+
+Question: “Why is a ready task not authorized to launch?” Before, the answer was
+spread across receipt/channel I/O, task-start state, successor transaction logic and
+spawn checks. Now `ready::verify`, `start::{validate_request, apply_request, launch}`
+and `successor::{operation, launch}` expose distinct publication, consent, readiness,
+claim, commitment and confirmation stages, testable without Tauri or real helpers.
+Native registration, retained-record validation and OS lock/identity failures still
+require adapter inspection. Ports add explicit indirection; no speed or stronger
+security guarantee is claimed. There is no temporary forwarding stack: command
+wrappers and native evidence adapters remain necessary owners. Re-exports preserve
+existing composition imports; final import reconciliation belongs to T0990.
+
+T0987 added inventory (paths relative to src-tauri/src):
+
+- `task_created/publication.rs`, `task_start/evidence.rs`, `task_successor/evidence.rs`.
+- `../crates/pivan-domain/src/task_authority.rs`, `../crates/pivan-domain/src/task_authority/successor.rs`.
+- `../crates/pivan-application/src/task_authority/mod.rs`, `../crates/pivan-application/src/task_authority/publication.rs`, `../crates/pivan-application/src/task_authority/ready.rs`.
+- `../crates/pivan-application/src/task_authority/start.rs`, `../crates/pivan-application/src/task_authority/successor.rs`, `../crates/pivan-application/src/task_authority/tests.rs`.
+
 ## Enforcement and validation
 
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
@@ -838,8 +915,8 @@ after checking native registration, cfg/feature paths and external callers.
 | T0983, migrated           | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`, `app_operations.rs`, `diagnostic_probe.rs`: readiness/helper/runtime adapters; core contract above. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                           |
 | T0984, migrated           | `pi_history.rs`, `pi_attachments.rs`, `pi_protocol.rs`, `pi_rpc_diff.rs`: native history/storage/encoding/wire adapters; core contracts and tests listed above. Prompt reads migrated in T0979.                                                                                                                                                                                                                                                                                                                                                                                                          |
 | T0985, migrated           | `pi_rpc_ops.rs`: native startup/process/stream/command/shell-context adapters; `session_id_ops.rs`: outer atomic identity registry; inner contracts and adapter inventory above.                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| T0986, migrated            | `pi_auth_ops.rs`: provider helper/process/registry/Tauri adapters; inner capability and tests listed above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| T0987                     | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`.                                                                                                                                                                                                                                                                      |
+| T0986, migrated           | `pi_auth_ops.rs`: provider helper/process/registry/Tauri adapters; inner capability and tests listed above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| T0987, migrated           | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`.                                                                                                                                                                                                                                                                      |
 | T0988                     | `ci_monitor_ops.rs`, `remote_ci_ops.rs`, `local_ci_history.rs`, `task_retention_ops.rs`: CI/maintenance scheduling. Retention admission coordinates with T0987.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | T0989                     | `dev_process_ops.rs`, `memory_footprint.rs`, `memory_ops.rs`, `memory_reclaim_ops.rs`, `screenshot_ops.rs`, `single_instance.rs`, `state_log.rs`, `webview_origin.rs`: native diagnostics/platform services. Platform effects remain outer.                                                                                                                                                                                                                                                                                                                                                              |
 | T0990 / outer composition | `lib.rs`, `main.rs`, `dev_bridge.rs`, `../build.rs`: Tauri transport/registration, development control, build-time native FFI/configuration. Reconcile all remaining boundary exceptions, not a mandate to move platform code inward.                                                                                                                                                                                                                                                                                                                                                                    |
@@ -850,10 +927,11 @@ after checking native registration, cfg/feature paths and external callers.
   domain policy in application execution and requests native status-only evidence;
   `is_harness_path` is removed from production. Test-only compatibility bindings
   are retained for unchanged connected fixtures, not pending production migration.
-- `task_identity.rs` re-exports consumed identity symbols for existing lifecycle
-  callers; T0987 reconciles those paths when lifecycle authority migrates. These
-  are imports, not duplicate parsing functions. Runtime protocol and canonical
-  target reads remain necessary native adapters.
+- `task_identity.rs` re-exports consumed identity symbols for native lifecycle
+  path validation; T0987 core publication imports domain identity directly. The
+  remaining imports are not duplicate parsing functions. Runtime protocol and
+  canonical target reads remain necessary native adapters; T0990 reconciles
+  composition imports, not removal of those safety observations.
 - `workspace_ops::scan_workspace_from_roots` retains the production/test repository
   root distinction and existing lifecycle callers; retained as the native scan
   adapter for T0979 Selection, not duplicate scan policy. T0990 reconciles command
