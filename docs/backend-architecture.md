@@ -777,6 +777,11 @@ Native result re-exports preserve composition names (T0990 reconciles final impo
 not duplicate models. Helper/process/Tauri adapters are permanent outer owners, not
 transitional forwarders. No temporary production adapter needs later removal.
 
+The two JavaScript resources are real Rust `include_str!` consumers, not unused
+frontend files. `.knip.json` explicitly declares them as native entrypoints alongside
+`src/main.tsx`; no broad ignore or disabled unused-file check is needed. Native tests
+execute the helper and copied fixture runtime, preserving their integration evidence.
+
 T0986 added inventory (paths relative to src-tauri/src):
 
 - `pi_auth_ops/tests.rs`, `pi_auth_ops/story_tests.rs`; adapter helper `pi_auth_ops/helper.js`.
