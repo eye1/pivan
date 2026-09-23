@@ -54,12 +54,36 @@ export const KANBAN_TASK_AGE_FILTER_OPTIONS: Array<{
   label: string;
   description: string;
 }> = [
-  { value: "1d", label: "Last 1 day", description: "Show tasks created in the last 1 day" },
-  { value: "2d", label: "Last 2 days", description: "Show tasks created in the last 2 days" },
-  { value: "3d", label: "Last 3 days", description: "Show tasks created in the last 3 days" },
-  { value: "7d", label: "Last 7 days", description: "Show tasks created in the last 7 days" },
-  { value: "14d", label: "Last 14 days", description: "Show tasks created in the last 14 days" },
-  { value: "30d", label: "Last 30 days", description: "Show tasks created in the last 30 days" },
+  {
+    value: "1d",
+    label: "Last 1 day",
+    description: "Show tasks created, started, or completed in the last 1 day",
+  },
+  {
+    value: "2d",
+    label: "Last 2 days",
+    description: "Show tasks created, started, or completed in the last 2 days",
+  },
+  {
+    value: "3d",
+    label: "Last 3 days",
+    description: "Show tasks created, started, or completed in the last 3 days",
+  },
+  {
+    value: "7d",
+    label: "Last 7 days",
+    description: "Show tasks created, started, or completed in the last 7 days",
+  },
+  {
+    value: "14d",
+    label: "Last 14 days",
+    description: "Show tasks created, started, or completed in the last 14 days",
+  },
+  {
+    value: "30d",
+    label: "Last 30 days",
+    description: "Show tasks created, started, or completed in the last 30 days",
+  },
   { value: "all", label: "Show all", description: "Include older and undated tasks" },
 ];
 
