@@ -1,23 +1,28 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { createSourceEntry, deleteSourceEntry } from "../../../services/sourceBrowser";
-import { loadSourceDirectory } from "./sourceBrowserThunks";
-import { sourceBrowserSlice } from "./sourceBrowserSlice";
-import type { RootState } from "../../../store/store";
+import { createSourceEntry, deleteSourceEntry } from "../../services/sourceBrowser";
+import { loadSourceDirectory, ensureDirectoryLoaded } from "../../features/workspace";
+import { sourceBrowserSlice } from "../../features/workspace/state/sourceBrowserSlice";
+import type { RootState } from "../../store/store";
 import {
   createWorkspaceDirectory,
   createWorkspaceFile,
   deleteWorkspaceEntry,
-} from "../../../services/workspace";
-import { normalizeNewFileName } from "../../../parsers/path-helpers";
-import { formatError } from "../../../lib/format";
-import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
-import { userTabClosed, userTabActivated } from "../../editor/state/tabsSlice";
-import { gitDiffPathSelected } from "../../../store/slices/gitSlice";
-import { createEntryRequestSet, deleteEntryRequestSet } from "./modalSlice";
-import { expandedPathsSet, projectSelectedPathSet } from "./workspaceSlice";
-import { ensureDirectoryLoaded } from "./workspaceThunks";
-import { openFile } from "../../editor/commands";
-import { selectOpenTabs } from "../../editor/state/tabsSelectors";
+} from "../../services/workspace";
+import { normalizeNewFileName } from "../../parsers/path-helpers";
+import { formatError } from "../../lib/format";
+import { workspaceErrorSet } from "../../store/slices/uiPrefsSlice";
+import { userTabClosed, userTabActivated } from "../../features/editor/state/tabsSlice";
+import { gitDiffPathSelected } from "../../features/git/state/gitSlice";
+import {
+  createEntryRequestSet,
+  deleteEntryRequestSet,
+} from "../../features/workspace/state/modalSlice";
+import {
+  expandedPathsSet,
+  projectSelectedPathSet,
+} from "../../features/workspace/state/workspaceSlice";
+import { openFile } from "../../features/editor/commands";
+import { selectOpenTabs } from "../../features/editor/state/tabsSelectors";
 
 /**
  * Create a file or directory entry in the workspace.

@@ -37,7 +37,7 @@ import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { tabsSlice } from "../features/editor/state/tabsSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
-import { gitSlice, gitSyncDiagnosticSet } from "../store/slices/gitSlice";
+import { gitSlice, gitSyncDiagnosticSet } from "../features/git/state/gitSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { diffPayloadIdentity } from "../shared/diffRecords";
 import type { PiRpcDiffPayload } from "../types";
@@ -114,7 +114,7 @@ vi.mock("../store/thunks/harnessThunks", () => ({
   processPiRpcFileEdited: (payload: unknown) => mockProcessPiRpcFileEdited(payload),
 }));
 
-vi.mock("../store/thunks/gitThunks", () => ({
+vi.mock("../features/git/state/gitThunks", () => ({
   flushPendingGitSync: (payload: unknown) => mockFlushPendingGitSync(payload),
   loadAllGitStatus: (payload: unknown) => ({ type: "git/loadAllStatus", payload }),
 }));

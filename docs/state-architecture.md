@@ -159,6 +159,14 @@ narrow capabilities, never RootState. Live text remains in Monaco; transient dir
 revisions distinguish newer edits from an older save completion. No text-per-keystroke
 Redux mirror or persistence is added. The existing Workspace modal owner is unchanged.
 
+## Git workflow boundary
+
+[Git workflows](git-workflows.md) owns framework-free refresh/sync and scheduling
+runtimes with native/time/fact capabilities. The existing `git` Redux slice remains
+the single home for visible status, selected diff, pending paths and diagnostics.
+App-session runtime lifetime, workspace generation, request IDs and watcher teardown
+semantics are preserved; native execution and process cleanup remain outside policy.
+
 ## Slice boundaries
 
 Current root reducer entries are registered in `src/store/store.ts`. The table below names ownership at a stable level; inspect each slice file for exact fields/actions.
@@ -169,7 +177,7 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | `sessions`        | Per-cockpit task path, cockpit diff selection/follow flag, task artifact content paths/text, including optional `tech-spec.md`                                                       | `src/store/slices/sessionsSlice.ts`, `src/features/cockpit/state/sessionsSelectors.ts`, `src/features/cockpit/state/cockpitSelectors.ts` |
 | `selection`       | Selected epic/task and browsed task path                                                                                                                                             | `src/features/workspace/state/selectionSlice.ts`, `src/features/workspace/state/selectionSelectors.ts`                                   |
 | `tabs`            | Open tabs/order, active tab, activation request sequence, markdown modes, editor view snapshots, tab content metadata                                                                | `src/features/editor/state/tabsSlice.ts`, `src/features/editor/state/tabsSelectors.ts`                                                   |
-| `git`             | Multi-repo status, selected diff, diff payload text, loading/notice state, native git sync queue/in-flight state                                                                     | `src/store/slices/gitSlice.ts`, `src/store/selectors/gitSelectors.ts`, `src/store/thunks/gitThunks.ts`                                   |
+| `git`             | Multi-repo status, selected diff, diff payload text, loading/notice state, native git sync queue/in-flight state                                                                     | `src/features/git/state/gitSlice.ts`, `src/features/git/state/gitSelectors.ts`, public `src/features/git/commands.ts`                    |
 | `workspace`       | Workspace summary, directory entries/loading, expanded paths, controlled project-tree selection                                                                                      | `src/features/workspace/state/workspaceSlice.ts`, public `src/features/workspace/index.ts`                                               |
 | `uiPrefs`         | User preferences and UI intent: sidebar view/width/hidden state, hide-done, cockpit rail/visibility, model/thinking defaults, picker visibility, notifications, workspace error      | `src/store/slices/uiPrefsSlice.ts`, `src/store/selectors/uiPrefsSelectors.ts`                                                            |
 | `recents`         | Bounded recent file entries and positions                                                                                                                                            | `src/features/editor/state/recentsSlice.ts`, `src/features/editor/state/recentsSelectors.ts`                                             |

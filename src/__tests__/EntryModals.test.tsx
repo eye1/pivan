@@ -15,7 +15,7 @@ const thunkMocks = vi.hoisted(() => ({
   deleteEntry: vi.fn(() => ({ type: "modal/deleteEntry/mock" })),
 }));
 
-vi.mock("../features/workspace/state/fileEntryThunks", () => ({
+vi.mock("../app/commands/fileEntryThunks", () => ({
   createEntry: thunkMocks.createEntry,
   deleteEntry: thunkMocks.deleteEntry,
 }));

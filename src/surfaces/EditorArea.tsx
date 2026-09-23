@@ -14,13 +14,13 @@ import {
   selectDiffModifiedContent,
   selectIsLoadingDiff,
   selectDiffNotice,
-} from "../store/selectors/gitSelectors";
+} from "../features/git/state/gitSelectors";
 import {
   openTaskArtifactForTask,
   refreshActiveTab,
   userOpenCockpit,
 } from "../features/editor/commands";
-import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
+import { requestHarnessGitCleanup } from "../features/git/state/harnessGitCleanupScheduler";
 import {
   tabMarkdownModeChanged,
   agentDiffTabUpdated,
@@ -51,7 +51,7 @@ import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
-import { GitImagePreview } from "../components/GitImagePreview";
+import { GitImagePreview } from "../features/git/ui/GitImagePreview";
 import { ReadOnlyDiffViewer } from "../shared/ui/ReadOnlyDiffViewer";
 import { RemoteCiIndicator } from "../components/RemoteCiIndicator";
 import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";

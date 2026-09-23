@@ -241,6 +241,10 @@ The [Sources browser](sources-browser.md) adds no subscriptions or event routes.
 
 ## Native git sync
 
+[Frontend Git workflows](git-workflows.md) now expose the public refresh/sync commands
+used by watcher and session event adapters. Capability runtimes retain the original
+scheduling, failure-episode and fact-publication semantics; native authority is unchanged.
+
 Git behavior needed by the GUI is native and watcher-gated:
 
 - Production builds enable native Pi lifecycle git sync by default. Dev builds disable it by default so a local dev app does not consume the same harness/control sync path as the production app; launch dev with `VITE_PIVAN_DEV_NATIVE_GIT_SYNC=1` to opt in for testing this path.

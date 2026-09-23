@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyGitSyncPath } from "../lib/gitSync";
+import { classifyGitSyncPath } from "../features/git/domain/gitSync";
 
 const ROOT = "/ws";
 

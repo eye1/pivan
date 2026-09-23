@@ -3,7 +3,7 @@ import { harnessSlice } from "./slices/harnessSlice";
 import { sessionsSlice } from "./slices/sessionsSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { tabsSlice } from "../features/editor/state/tabsSlice";
-import { gitSlice } from "./slices/gitSlice";
+import { gitSlice } from "../features/git/state/gitSlice";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
 import { uiPrefsSlice } from "./slices/uiPrefsSlice";

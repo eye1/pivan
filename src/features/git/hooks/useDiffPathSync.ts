@@ -1,11 +1,11 @@
 // Sync diff path when a git-diff tab is active.
 // Extracted from useAppLifecycle (effect #7).
 import { useEffect } from "react";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { loadDiff } from "../store/thunks/gitThunks";
-import { gitDiffPathSelected, gitDiffNoticeSet } from "../store/slices/gitSlice";
-import { selectVisibleTabs } from "../features/editor/state/tabsSelectors";
-import type { RootState } from "../store/store";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { loadDiff } from "../state/gitThunks";
+import { gitDiffPathSelected, gitDiffNoticeSet } from "../state/gitSlice";
+import { selectVisibleTabs } from "../../editor/state/tabsSelectors";
+import type { RootState } from "../../../store/store";
 
 export function useDiffPathSync() {
   const dispatch = useAppDispatch();

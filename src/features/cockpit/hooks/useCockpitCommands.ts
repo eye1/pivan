@@ -4,7 +4,7 @@ import { useAppDispatch } from "../../../store/hooks";
 import { openFile } from "../../editor/commands";
 import { cockpitAiToolInspected, workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
 import { cockpitDiffSelected } from "../../../store/slices/sessionsSlice";
-import { gitDiffPathSelected } from "../../../store/slices/gitSlice";
+import { gitDiffPathSelected } from "../../git/state/gitSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
 import { formatError } from "../../../lib/format";
 import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
@@ -14,7 +14,7 @@ import {
   compactHydrationSucceeded,
   compactHydrationFailed,
 } from "../../session-interaction/state/piRpcSlice";
-import { loadDiff } from "../../../store/thunks/gitThunks";
+import { loadDiff } from "../../git/commands";
 import type { CockpitDiffSelection } from "../../../shared/cockpitFacts";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { GitChangedFile, OpenTab } from "../../../types";

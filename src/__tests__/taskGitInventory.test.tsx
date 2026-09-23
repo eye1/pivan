@@ -7,9 +7,9 @@ import {
   computeFileWatchRoutes,
   isGitSurfaceLive,
 } from "../features/workspace/domain/fileWatcherRoutes";
-import { gitSlice } from "../store/slices/gitSlice";
+import { gitSlice } from "../features/git/state/gitSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import { loadAllGitStatus } from "../store/thunks/gitThunks";
+import { loadAllGitStatus } from "../features/git/commands";
 import type { GitRepoStatus } from "../types";
 import {
   createTestStore,

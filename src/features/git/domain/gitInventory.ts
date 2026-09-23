@@ -1,4 +1,4 @@
-import type { MultiRepoGitStatus } from "../types";
+import type { MultiRepoGitStatus } from "../../../shared/git";
 
 export type GitStatusInventory = {
   statuses: MultiRepoGitStatus | null;

@@ -1,5 +1,5 @@
-import type { GitRepoStatus, MultiRepoGitStatus } from "../types";
-import type { KanbanMetadata, KanbanRepository } from "../shared/kanban";
+import type { GitRepoStatus, MultiRepoGitStatus } from "../../../shared/git";
+import type { KanbanMetadata, KanbanRepository } from "../../../shared/kanban";
 
 export type TaskGitStateView =
   | { status: "loading"; changedFileCount: 0; repos: [] }

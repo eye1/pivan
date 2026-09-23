@@ -66,6 +66,14 @@ The operator-approved autosave correction preserves newer local text/dirty state
 an older save completes. Connected, use-case and native-adapter evidence remain distinct
 from disposable native smoke. Exact compatibility edges and public APIs are checked.
 
+## Git workflows (T0999)
+
+[Git workflows](git-workflows.md) owns explicit status/sync/scheduling capabilities,
+feature-local Redux/UI and pure inventory/failure policy. Native services and stale
+process cleanup remain platform-owned; shared Git contracts and app-level file-entry
+composition keep the public graph acyclic. Existing timing, diagnostics, mutation
+gates, state lifetimes and protected connected outcomes are unchanged.
+
 ## Pilot contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,

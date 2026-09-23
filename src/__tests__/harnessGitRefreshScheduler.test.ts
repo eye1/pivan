@@ -3,7 +3,7 @@ import {
   markNativeGitSyncAttempt,
   startScheduledHarnessGitRefresh,
   stopScheduledHarnessGitRefresh,
-} from "../store/harnessGitRefreshScheduler";
+} from "../features/git/state/harnessGitRefreshScheduler";
 
 const HARNESS_REFRESH_INTERVAL_MS = 60_000;
 const HARNESS_REFRESH_SKIP_WINDOW_MS = 60_000;
@@ -19,7 +19,7 @@ const { mockIsNativePiGitSyncEnabled, mockRunHarnessGitCleanup, mockRequestStale
     mockRequestStaleCleanup: vi.fn(() => Promise.resolve()),
   }));
 
-vi.mock("../lib/nativeGitSync", () => ({
+vi.mock("../features/git/nativeSync", () => ({
   isNativePiGitSyncEnabled: () => mockIsNativePiGitSyncEnabled(),
 }));
 

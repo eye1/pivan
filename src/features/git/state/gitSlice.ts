@@ -1,17 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { GitPreview } from "../../types/gitPreview";
-import type { MultiRepoGitStatus } from "../../types";
-import { projectGitChanges, type GitStatusInventory } from "../../lib/gitInventory";
-import { workspaceLoaded, summaryRefreshed } from "../../features/workspace/state/workspaceSlice";
+import type { GitPreview } from "../../../types/gitPreview";
+import type { MultiRepoGitStatus } from "../../../shared/git";
+import { projectGitChanges, type GitStatusInventory } from "../domain/gitInventory";
+import { workspaceLoaded, summaryRefreshed } from "../../workspace/state/workspaceSlice";
 
-export interface GitSyncDiagnostic {
-  source: "pi-start" | "pi-turn-done" | "harness-cleanup";
-  severity: "info" | "warning" | "error";
-  message: string;
-  detail?: string;
-  retryable: boolean;
-  updatedAt: number;
-}
+import type { GitSyncDiagnostic } from "../../../shared/git";
 
 /** @public Redux slice state — public API contract */
 export interface GitState {

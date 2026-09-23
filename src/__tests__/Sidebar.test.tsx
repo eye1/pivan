@@ -9,7 +9,7 @@ import { tabsSlice } from "../features/editor/state/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
-import { gitSlice } from "../store/slices/gitSlice";
+import { gitSlice } from "../features/git/state/gitSlice";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
@@ -36,7 +36,7 @@ vi.mock("../features/editor/commands", async (importOriginal) => ({
   refreshActiveTab: vi.fn(() => ({ type: "tabs/refreshActiveTab/mock" })),
 }));
 
-vi.mock("../hooks/useCommitAndPushAction", () => ({
+vi.mock("../features/git/hooks/useCommitAndPushAction", () => ({
   useCommitAndPushAction: () => ({
     isCommittingAll: false,
     commitNotice: null,
@@ -44,7 +44,7 @@ vi.mock("../hooks/useCommitAndPushAction", () => ({
   }),
 }));
 
-vi.mock("../store/thunks/gitThunks", () => ({
+vi.mock("../features/git/state/gitThunks", () => ({
   commitAndPushRepo: vi.fn((path: string) => ({
     type: "git/commitAndPushRepo/mock",
     payload: path,
@@ -52,7 +52,7 @@ vi.mock("../store/thunks/gitThunks", () => ({
   loadAllGitStatus: vi.fn(() => ({ type: "git/loadAllStatus/mock" })),
 }));
 
-vi.mock("../store/harnessGitCleanupScheduler", () => ({
+vi.mock("../features/git/state/harnessGitCleanupScheduler", () => ({
   requestHarnessGitCleanup: (dispatch: unknown, reasonPath: string, options?: unknown) =>
     mockRequestHarnessGitCleanup(dispatch, reasonPath, options),
 }));
@@ -77,7 +77,7 @@ vi.mock("../parsers/index", async (importOriginal) => ({
   buildProjectTree: vi.fn(() => []),
 }));
 
-vi.mock("../components/DiffFileListItem", () => ({
+vi.mock("../features/git/ui/DiffFileListItem", () => ({
   DiffFileListItem: ({ file, onRevealFile }) => (
     <button onClick={() => onRevealFile(file)}>Reveal {file.repoRelativePath}</button>
   ),

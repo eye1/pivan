@@ -3,7 +3,7 @@ import {
   startFileWatcherListener,
   syncNativeGitStartupForWorkspaceRoot,
 } from "../app/events/fileWatcher";
-import { gitSyncPathsMarked } from "../store/slices/gitSlice";
+import { gitSyncPathsMarked } from "../features/git/state/gitSlice";
 
 const {
   handlers,
@@ -84,13 +84,13 @@ vi.mock("../features/workspace/state/workspaceThunks", () => ({
   ensureDirectoryLoaded: (payload: unknown) => mockEnsureDirectoryLoaded(payload),
 }));
 
-vi.mock("../store/thunks/gitThunks", () => ({
+vi.mock("../features/git/state/gitThunks", () => ({
   loadAllGitStatus: (payload: unknown) => mockLoadAllGitStatus(payload),
   loadDiff: (payload: unknown) => mockLoadDiff(payload),
   runHarnessGitCleanup: (payload: unknown) => mockRunHarnessGitCleanup(payload),
 }));
 
-vi.mock("../store/harnessGitRefreshScheduler", () => ({
+vi.mock("../features/git/state/harnessGitRefreshScheduler", () => ({
   startScheduledHarnessGitRefresh: (...args: unknown[]) =>
     mockStartScheduledHarnessGitRefresh(...args),
   stopScheduledHarnessGitRefresh: () => mockStopScheduledHarnessGitRefresh(),
