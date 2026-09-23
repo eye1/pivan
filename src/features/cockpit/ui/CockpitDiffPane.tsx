@@ -3,9 +3,9 @@ import type { CockpitDiffSelection, CockpitSessionFile, EditRecord } from "../..
 import { relativeTime, workspaceRelativePath } from "../../../utils";
 import { EmptyState } from "../../../sharedComponents";
 import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../domain/cockpit";
-import { useEditWindow } from "../../../hooks/useEditWindow";
+import { useEditWindow } from "../../../shared/ui/useEditWindow";
 import { inferLanguage } from "../../../parsers/index";
-import { ReadOnlyDiffViewer } from "../../../components/ReadOnlyDiffViewer";
+import { ReadOnlyDiffViewer } from "../../../shared/ui/ReadOnlyDiffViewer";
 
 // CockpitDiffPane
 

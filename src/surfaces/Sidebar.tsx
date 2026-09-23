@@ -14,8 +14,8 @@ import {
 import { sidebarViewChanged, hideDoneToggled } from "../store/slices/uiPrefsSlice";
 import { epicSelected } from "../features/workspace/state/selectionSlice";
 import { gitDiffPathSelected } from "../store/slices/gitSlice";
-import { gitDiffTabOpened } from "../store/slices/tabsSlice";
-import { openFile, openFileWithSystemApp } from "../store/thunks/tabsThunks";
+import { gitDiffTabOpened } from "../features/editor/state/tabsSlice";
+import { openFile, openFileWithSystemApp } from "../features/editor/commands";
 import { revealFileInProjectBrowser, syncDirectoryOpenState } from "../features/workspace";
 import { commitAndPushRepo, commitAndPushSelectedRepo } from "../store/thunks/gitThunks";
 import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";

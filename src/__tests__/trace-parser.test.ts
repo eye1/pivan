@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseTraceDocument } from "../features/cockpit/domain/trace-parser";
+import { parseTraceDocument } from "../shared/documents/trace-parser";
 
 // ---------------------------------------------------------------------------
 // parseTraceDocument

@@ -30,7 +30,7 @@ const { mockReadOnlyDiffViewer } = vi.hoisted(() => ({
   ),
 }));
 
-vi.mock("../components/ReadOnlyDiffViewer", () => ({
+vi.mock("../shared/ui/ReadOnlyDiffViewer", () => ({
   ReadOnlyDiffViewer: mockReadOnlyDiffViewer,
 }));
 
@@ -39,7 +39,7 @@ const { mockSetSelectedEditIdx, mockSetWindowStart } = vi.hoisted(() => ({
   mockSetWindowStart: vi.fn(),
 }));
 
-vi.mock("../hooks/useEditWindow", () => ({
+vi.mock("../shared/ui/useEditWindow", () => ({
   useEditWindow: (
     edits: EditRecord[],
     _externalSelectedIdx?: number | "total",

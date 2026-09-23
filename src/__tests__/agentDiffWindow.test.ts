@@ -3,7 +3,7 @@ import {
   DIFF_EDIT_WINDOW_SIZE,
   computeEditWindow,
   initialWindowStart,
-} from "../features/cockpit/domain/cockpit";
+} from "../shared/editWindow";
 
 // ---------------------------------------------------------------------------
 // DIFF_EDIT_WINDOW_SIZE

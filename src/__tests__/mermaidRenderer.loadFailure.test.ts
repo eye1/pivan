@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { renderMermaid } from "../components/mermaidRenderer";
+import { renderMermaid } from "../shared/ui/mermaidRenderer";
 
 vi.mock("mermaid", () => {
   throw new Error("bundled chunk unavailable");

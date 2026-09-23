@@ -26,7 +26,7 @@ import {
   selectLivePiRpcSessionId,
 } from "../../../store/selectors/harnessSelectors";
 import { selectCockpitDiffSelection, selectCockpitFollowLatest } from "../state/sessionsSelectors";
-import { openTaskArtifactForTask } from "../../../store/thunks/tabsThunks";
+import { openTaskArtifactForTask } from "../../editor/commands";
 import { resumeKanbanSchedulerDispatcher } from "../../kanban/state/kanbanThunks";
 import { revealFileInProjectBrowser } from "../../workspace";
 import { cockpitFollowLatestSet } from "../../../store/slices/sessionsSlice";
@@ -34,7 +34,7 @@ import {
   cockpitAiActivityCategoryEnabledSet,
   cockpitRailPanelSet,
 } from "../../../store/slices/uiPrefsSlice";
-import { agentDiffTabOpened } from "../../../store/slices/tabsSlice";
+import { agentDiffTabOpened } from "../../editor/state/tabsSlice";
 import type { TaskSummary } from "../../../types";
 import { findTaskForPath } from "../../../parsers/index";
 import { countSessionFileEdits } from "../domain/cockpit";
@@ -69,7 +69,7 @@ import { TaskCockpitGitStateTab } from "./TaskCockpitGitStateTab";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
 import { resolveActiveCockpitTab, type CockpitTabId } from "../domain/taskCockpitShell";
 import { buildTaskGitStateView } from "../../../lib/taskGitState";
-import { selectVisibleTabs } from "../../../store/selectors/tabsSelectors";
+import { selectVisibleTabs } from "../../editor/state/tabsSelectors";
 
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,

@@ -8,13 +8,13 @@ import {
   displayLines,
   lineCount,
   rowsWithContext,
-} from "../lib/diffRows";
+} from "../rendering/diffRows";
 import {
   supportsSyntaxHighlight,
   SYNTAX_TOKEN_CLASS_BY_KIND,
   tokenizeSyntaxLine,
-} from "../lib/syntaxHighlight";
-import type { PiRpcDiffPayload } from "../types";
+} from "../rendering/syntaxHighlight";
+import type { PiRpcDiffPayload } from "../../types";
 
 function clickableNewLineProps(
   lineNumber: number | null,

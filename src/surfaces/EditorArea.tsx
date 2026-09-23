@@ -5,7 +5,7 @@ import {
   selectActiveTabId,
   selectActiveTabEditorViewState,
   selectTabActivationRequestId,
-} from "../store/selectors/tabsSelectors";
+} from "../features/editor/state/tabsSelectors";
 import {
   selectAllReposGitStatus,
   selectHarnessDivergenceIndicator,
@@ -19,13 +19,13 @@ import {
   openTaskArtifactForTask,
   refreshActiveTab,
   userOpenCockpit,
-} from "../store/thunks/tabsThunks";
+} from "../features/editor/commands";
 import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
 import {
   tabMarkdownModeChanged,
   agentDiffTabUpdated,
   userTabActivated,
-} from "../store/slices/tabsSlice";
+} from "../features/editor/state/tabsSlice";
 import { userCockpitShown } from "../store/slices/uiPrefsSlice";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
@@ -35,10 +35,10 @@ import type {
   KanbanStartNavigationOptions,
 } from "../features/kanban/model/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
-import { resolveTabMarkdownMode } from "../lib/editor";
+import { resolveTabMarkdownMode } from "../features/editor/domain/tabView";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
-import { TabEditorPane } from "./TabEditorPane";
+import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
 import {
   KanbanBoardPane,
   type KanbanFilterToolbarState,
@@ -52,7 +52,7 @@ import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessi
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
 import { GitImagePreview } from "../components/GitImagePreview";
-import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
+import { ReadOnlyDiffViewer } from "../shared/ui/ReadOnlyDiffViewer";
 import { RemoteCiIndicator } from "../components/RemoteCiIndicator";
 import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
 import { relativeTime } from "../utils";
@@ -76,7 +76,7 @@ import { onShowAbout } from "../services/about";
 import { useEditorPiSessionLaunchActions } from "../features/session-launch/hooks/useEditorPiSessionLaunchActions";
 import { useCockpitOptimizationToolbarAction } from "../features/cockpit/hooks/useCockpitOptimizationToolbarAction";
 
-import { useEditWindow } from "../hooks/useEditWindow";
+import { useEditWindow } from "../shared/ui/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
 import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../features/cockpit/domain/cockpit";
 import { inferLanguage } from "../parsers/index";

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { recentsSlice, fileOpened } from "../store/slices/recentsSlice";
-import type { RecentsState } from "../store/slices/recentsSlice";
+import { recentsSlice, fileOpened } from "../features/editor/state/recentsSlice";
+import type { RecentsState } from "../features/editor/state/recentsSlice";
 
 const { reducer } = recentsSlice;
 

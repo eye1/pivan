@@ -4,7 +4,7 @@ import {
   type FileWatchEvent,
   type FileWatchRouterState,
 } from "../features/workspace/domain/fileWatcherRoutes";
-import type { OpenTab, ProjectFileTab, TaskArtifactTab } from "../types";
+import type { OpenTab, ProjectFileTab, TaskArtifactTab } from "../shared/editorTabs";
 
 const ROOT = "/ws";
 

@@ -1,9 +1,9 @@
-import { parseChecklistDocument } from "../domain/checklist-parser";
-import { parseTraceDocument } from "../domain/trace-parser";
+import { parseChecklistDocument } from "../../../shared/documents/checklist-parser";
+import { parseTraceDocument } from "../../../shared/documents/trace-parser";
 import { EmptyState, MarkdownContent } from "../../../sharedComponents";
 import type { OpenTab, TaskSummary } from "../../../types";
-import { ChecklistStructuredPane } from "./StructuredChecklistPane";
-import { TracePreviewPane } from "./StructuredTracePane";
+import { ChecklistStructuredPane } from "../../../shared/ui/StructuredChecklistPane";
+import { TracePreviewPane } from "../../../shared/ui/StructuredTracePane";
 
 export type MarkdownLinkHandler = (tabPath: string, href: string | undefined) => void;
 

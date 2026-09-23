@@ -6,7 +6,7 @@ import {
   isPhaseHeading,
   isSectionBodyComplete,
   sortPhaseHeadingSections,
-} from "../features/cockpit/domain/checklist-parser";
+} from "../shared/documents/checklist-parser";
 
 // ═══════════════════════════════════════════════════════════════════
 // parseChecklistDocument — exercises parseChecklistItems,

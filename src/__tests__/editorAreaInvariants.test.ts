@@ -15,7 +15,7 @@ const editorAreaSource = fs.readFileSync(
   "utf8",
 );
 const tabEditorPaneSource = fs.readFileSync(
-  path.join(repoRoot, "src/surfaces/TabEditorPane.tsx"),
+  path.join(repoRoot, "src/features/editor/ui/TabEditorPane.tsx"),
   "utf8",
 );
 const appCssSource = readAppCssWithImports();

@@ -16,7 +16,7 @@ import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../../promptTemp
 import type { HarnessDivergenceIndicatorView } from "../../../store/selectors/gitSelectors";
 import { useAppDispatch } from "../../../store/hooks";
 import { startGuidedCreateTaskSession } from "../../../store/thunks/guidedTaskCreationThunks";
-import { userTabActivated } from "../../../store/slices/tabsSlice";
+import { userTabActivated } from "../../editor/state/tabsSlice";
 import {
   cockpitRailPanelSet,
   sidebarViewChanged,

@@ -26,7 +26,7 @@ import {
   piRpcUpdateSessionShellContext,
 } from "../../services/piRpc";
 import { buildTaskPiRpcShellContext } from "../../lib/piRpcShellContext";
-import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
+import { tabsRefreshedFromDisk } from "../../features/editor/state/tabsSlice";
 import { persistGuidedCreatePlanningSessionCost } from "../../features/kanban/state/kanbanCostThunks";
 import { refreshWorkspaceSummary } from "../../features/workspace";
 import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";

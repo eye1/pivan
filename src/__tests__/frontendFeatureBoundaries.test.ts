@@ -14,6 +14,76 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 }
 
 describe("real-config resolved feature boundaries", () => {
+  it.each(["domain", "application"])("enforces editor %s inward contracts", async (layer) => {
+    const file = `src/features/editor/${layer}/probe.ts`;
+    for (const code of [
+      "import type { RootState } from '../../../store/store';",
+      "export * from '../state/tabsSlice';",
+      "export * from '../adapters/documentIO';",
+      "import type { OnMount } from '@monaco-editor/react';",
+      "import { readWorkspaceFile } from '../../../services/workspace';",
+      "export type { OpenTab } from '../../../types';",
+      "export * from '../ui/TabEditorPane';",
+    ])
+      expect(await messages(code, file)).toHaveLength(1);
+    expect(await messages("export * from '../domain/documents';", file)).toEqual([]);
+    expect(
+      await messages("export type { OpenTab } from '../../../shared/editorTabs';", file),
+    ).toEqual([]);
+    expect(await messages("const now = Date.now();", file, "no-restricted-globals")).toHaveLength(
+      1,
+    );
+  });
+  it("exposes editor commands but not IO or application internals to other features", async () => {
+    const file = "src/features/workspace/ui/probe.tsx";
+    expect(await messages("export * from '../../editor/commands';", file)).toEqual([]);
+    for (const target of ["state/tabsThunks", "adapters/documentIO", "application/documents"])
+      expect(await messages(`export * from '../../editor/${target}';`, file)).toHaveLength(1);
+    expect(
+      await messages(
+        "import { invoke } from '@tauri-apps/api/core'; invoke('cmd');",
+        "src/features/editor/ui/TabEditorPane.tsx",
+        "no-raw-tauri-invoke/no-raw-tauri-invoke",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import type { OnMount } from '@monaco-editor/react';",
+        "src/features/editor/state/tabsSlice.ts",
+        "no-restricted-imports",
+      ),
+    ).toHaveLength(1);
+  });
+  it("retains transport/component/pure-logic guards on shared renderer paths", async () => {
+    expect(
+      await messages(
+        "import { invoke } from '@tauri-apps/api/core'; invoke('cmd');",
+        "src/shared/ui/ReadOnlyDiffViewer.tsx",
+        "no-raw-tauri-invoke/no-raw-tauri-invoke",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "export function helper() {}",
+        "src/shared/ui/DiffTable.tsx",
+        "no-component-export/no-component-export",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "import type { ReactNode } from 'react';",
+        "src/shared/rendering/diffRows.ts",
+        "no-restricted-imports",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "export function DiffTable() { return <div />; }",
+        "src/shared/ui/DiffTable.tsx",
+        "no-component-export/no-component-export",
+      ),
+    ).toEqual([]);
+  });
   it.each(["domain", "application"])(
     "enforces workspace %s inward and valid policy contracts",
     async (layer) => {
@@ -34,7 +104,7 @@ describe("real-config resolved feature boundaries", () => {
     },
   );
   it("exposes workspace refresh commands without exposing source mutation internals", async () => {
-    const file = "src/features/editor/ui/probe.tsx";
+    const file = "src/features/git/ui/probe.tsx";
     expect(await messages("export * from '../../workspace';", file)).toEqual([]);
     expect(
       await messages("export * from '../../workspace/state/workspaceThunks';", file),
@@ -87,15 +157,15 @@ describe("real-config resolved feature boundaries", () => {
       );
     },
   );
-  it("keeps Cockpit private modules private and artifact renderers explicitly public", async () => {
-    const file = "src/features/editor/ui/probe.tsx";
+  it("keeps Cockpit private modules private and shared artifact renderers available", async () => {
+    const file = "src/features/editor/ui/MarkdownPreviewPane.tsx";
     expect(
       await messages("export * from '../../cockpit/hooks/useCockpitCommands';", file),
     ).toHaveLength(1);
     expect(
-      await messages("export * from '../../cockpit/ui/StructuredChecklistPane';", file),
+      await messages("export * from '../../../shared/ui/StructuredChecklistPane';", file),
     ).toEqual([]);
-    expect(await messages("export * from '../../cockpit/ui/StructuredTracePane';", file)).toEqual(
+    expect(await messages("export * from '../../../shared/ui/StructuredTracePane';", file)).toEqual(
       [],
     );
     expect(

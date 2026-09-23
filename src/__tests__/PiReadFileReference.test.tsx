@@ -1,11 +1,11 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PiReadFileReference } from "../features/session-interaction/ui/PiReadFileReference";
-import { openFile } from "../store/thunks/tabsThunks";
+import { openFile } from "../features/editor/commands";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/index";
 
-vi.mock("../store/thunks/tabsThunks", () => ({
+vi.mock("../features/editor/commands", () => ({
   openFile: vi.fn((payload) => ({ type: "tabs/openFile", payload })),
 }));
 

@@ -25,7 +25,7 @@ import {
   sessionConnecting,
   turnRunning,
 } from "../../features/session-interaction/state/piRpcSlice";
-import { userTabActivated } from "../slices/tabsSlice";
+import { userTabActivated } from "../../features/editor/state/tabsSlice";
 import {
   cockpitRailPanelSet,
   sidebarViewChanged,

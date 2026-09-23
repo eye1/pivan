@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { useEditWindow } from "../hooks/useEditWindow";
+import { useEditWindow } from "../shared/ui/useEditWindow";
 import { DIFF_EDIT_WINDOW_SIZE } from "../features/cockpit/domain/cockpit";
 import type { EditRecord } from "../types";
 

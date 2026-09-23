@@ -1,4 +1,4 @@
-import { openFile } from "../../../store/thunks/tabsThunks";
+import { openFile } from "../../editor/commands";
 import { useAppDispatch } from "../../../store/hooks";
 
 interface PiReadFileReferenceProps {

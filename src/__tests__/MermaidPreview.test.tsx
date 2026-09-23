@@ -8,7 +8,7 @@ const { renderMermaid, readAsset } = vi.hoisted(() => ({
   renderMermaid: vi.fn(),
   readAsset: vi.fn().mockResolvedValue("data:image/png;base64,fixture"),
 }));
-vi.mock("../components/mermaidRenderer", () => ({ renderMermaid }));
+vi.mock("../shared/ui/mermaidRenderer", () => ({ renderMermaid }));
 vi.mock("../services/workspace", () => ({ readWorkspaceAssetDataUrl: readAsset }));
 
 const fence = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``;

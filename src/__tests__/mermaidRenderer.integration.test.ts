@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { renderMermaid } from "../components/mermaidRenderer";
+import { renderMermaid } from "../shared/ui/mermaidRenderer";
 
 // jsdom has no SVG layout. Exercise real Mermaid parsing/security/serialization
 // here; actual label geometry and WebKit image loading are verified in app smoke.

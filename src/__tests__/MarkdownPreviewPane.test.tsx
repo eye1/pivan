@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
+import { MarkdownPreviewPane } from "../features/editor/ui/MarkdownPreviewPane";
 import { makeTaskArtifactTab } from "./factories/index";
 import { readAppCssWithImports } from "./test-utils";
 
@@ -16,20 +16,24 @@ const { mockIsChecklistPath, mockIsTracePath, mockParseChecklistDocument, mockPa
     mockParseTraceDocument: vi.fn(),
   }));
 
-vi.mock("../parsers/index", () => ({
+vi.mock("../parsers/path-helpers", () => ({
   isChecklistPath: mockIsChecklistPath,
   isTracePath: mockIsTracePath,
+}));
+vi.mock("../shared/documents/checklist-parser", () => ({
   parseChecklistDocument: mockParseChecklistDocument,
+}));
+vi.mock("../shared/documents/trace-parser", () => ({
   parseTraceDocument: mockParseTraceDocument,
 }));
 
-vi.mock("../features/cockpit/ui/StructuredChecklistPane", () => ({
+vi.mock("../shared/ui/StructuredChecklistPane", () => ({
   ChecklistStructuredPane: ({ mode }: { mode: string }) => (
     <div data-testid="checklist-structured-pane">Mode: {mode}</div>
   ),
 }));
 
-vi.mock("../features/cockpit/ui/StructuredTracePane", () => ({
+vi.mock("../shared/ui/StructuredTracePane", () => ({
   TracePreviewPane: () => <div data-testid="trace-preview-pane">Trace preview</div>,
 }));
 

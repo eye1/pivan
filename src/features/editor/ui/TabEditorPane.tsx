@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
-import { useAppDispatch } from "../store/hooks";
+import { useAppDispatch } from "../../../store/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Editor, { type OnMount } from "@monaco-editor/react";
-import type { MarkdownMode, OpenTab, TabEditorViewState } from "../types";
-import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
-import { formatError } from "../lib/format";
-import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
-import { saveTabContent, openFile } from "../store/thunks/tabsThunks";
-import { tabContentDirtied, tabEditorSnapshotCaptured } from "../store/slices/tabsSlice";
-import { shouldRenderMarkdownEditorPane, shouldRenderMarkdownPreviewPane } from "../lib/editor";
-import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
+import type { MarkdownMode, OpenTab, TabEditorViewState } from "../../../shared/editorTabs";
+import { resolveMarkdownLinkTarget } from "../domain/markdownLinks";
+import { formatError } from "../../../lib/format";
+import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
+import { saveTabContent, openFile } from "../commands";
+import { tabContentDirtied, tabEditorSnapshotCaptured } from "../state/tabsSlice";
+import { shouldRenderMarkdownEditorPane, shouldRenderMarkdownPreviewPane } from "../domain/tabView";
+import { MarkdownPreviewPane } from "./MarkdownPreviewPane";
 
 type MonacoEditor = Parameters<OnMount>[0];
 type MonacoViewState = Parameters<MonacoEditor["restoreViewState"]>[0];
@@ -100,6 +100,9 @@ export function TabEditorPane({
 
   const editorPaneRendered = !tab.isMarkdown || shouldRenderMarkdownEditorPane(markdownMode);
 
+  // One dirty notification per edit burst; reset before each save begins.
+  const dirtyRef = useRef(false);
+
   // Autosave timer — fires 750ms after last change.
   const autosaveTimerRef = useRef<number | null>(null);
   const scheduleAutosave = useCallback(() => {
@@ -115,6 +118,9 @@ export function TabEditorPane({
       const editor = mountedEditorRef.current;
       if (editor) {
         const content = editor.getValue();
+        // The first subsequent edit must advance the dirty revision even while
+        // this save is pending; the text itself remains local to Monaco.
+        dirtyRef.current = false;
         dispatch(saveTabContent({ tabId: tab.id, path: tab.path, content }));
       }
     }, 750);
@@ -133,7 +139,6 @@ export function TabEditorPane({
   const editorContentRef = useRef(tab.content);
 
   // Editor change handler — resets autosave timer, marks dirty once per edit session
-  const dirtyRef = useRef(false);
   // Reset dirtyRef when Redux resets isDirty (after save)
   useEffect(() => {
     if (!tab.isDirty) dirtyRef.current = false;

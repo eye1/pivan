@@ -3,12 +3,12 @@ import type {
   MarkdownMode,
   OpenTab,
   AgentDiffTab,
-  EditRecord,
   TabEditorViewState,
-} from "../../types";
-import { buildTabId } from "../../parsers/path-helpers";
-import { inferLanguage } from "../../parsers/path-helpers";
-import { canShowAllEdits, initialWindowStart } from "../../features/cockpit/domain/cockpit";
+} from "../../../shared/editorTabs";
+import type { EditRecord } from "../../../shared/cockpitFacts";
+import { buildTabId } from "../../../parsers/path-helpers";
+import { inferLanguage } from "../../../parsers/path-helpers";
+import { canShowAllEdits, initialWindowStart } from "../../../shared/editWindow";
 
 // Tabs slice — owns open tabs, active tab, markdown mode settings.
 // Largest slice (~400 LOC). Editor content per-keystroke stays local (A4);
@@ -24,6 +24,7 @@ interface TabsState {
   markdownModeByTabId: Record<string, MarkdownMode>;
   markdownModeByPath: Record<string, MarkdownMode>;
   editorViewStateByTabId: Record<string, TabEditorViewState>;
+  editRevisionByTabId: Record<string, number>;
   globalMarkdownMode: MarkdownMode;
 }
 
@@ -36,6 +37,7 @@ const initialState: TabsState = {
   markdownModeByTabId: {},
   markdownModeByPath: {},
   editorViewStateByTabId: {},
+  editRevisionByTabId: {},
   globalMarkdownMode: "source",
 };
 
@@ -60,6 +62,7 @@ export const tabsSlice = createSlice({
       delete state.byId[tabId];
       delete state.markdownModeByTabId[tabId];
       delete state.editorViewStateByTabId[tabId];
+      delete state.editRevisionByTabId[tabId];
       state.order = state.order.filter((id) => id !== tabId);
       if (state.activeTabId === tabId) {
         state.activeTabId =
@@ -83,6 +86,8 @@ export const tabsSlice = createSlice({
       const tab = state.byId[action.payload.tabId];
       if (!tab) return;
       tab.isDirty = true;
+      state.editRevisionByTabId[action.payload.tabId] =
+        (state.editRevisionByTabId[action.payload.tabId] ?? 0) + 1;
     },
 
     /** Content loaded from disk (open, refresh). Sets both content and savedContent. */
@@ -96,12 +101,20 @@ export const tabsSlice = createSlice({
 
     /** Content saved to disk (autosave). Also snapshots tab.content so an inactive
      *  released editor can be reconstructed from Redux without losing edits. */
-    tabContentSaved(state, action: PayloadAction<{ tabId: string; content: string }>) {
-      const tab = state.byId[action.payload.tabId];
+    tabContentSaved(
+      state,
+      action: PayloadAction<{ tabId: string; content: string; editRevision?: number }>,
+    ) {
+      const { tabId, content, editRevision } = action.payload;
+      const tab = state.byId[tabId];
       if (!tab) return;
-      tab.content = action.payload.content;
-      tab.savedContent = action.payload.content;
-      tab.isDirty = false;
+      const newerEdits =
+        editRevision !== undefined && editRevision !== (state.editRevisionByTabId[tabId] ?? 0);
+      tab.savedContent = content;
+      // A save acknowledges its own buffer, not keystrokes typed during IO.
+      // Keep those in Monaco (or the release snapshot), never copy them per-key into Redux.
+      if (!newerEdits) tab.content = content;
+      tab.isDirty = newerEdits;
     },
 
     /** Snapshot the active Monaco editor before it is released. This preserves

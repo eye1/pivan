@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { diffWordsWithSpace } from "diff";
-import type { DiffRow, DiffRowKind } from "../lib/diffRows";
-import { SYNTAX_TOKEN_CLASS_BY_KIND, tokenizeSyntaxLine } from "../lib/syntaxHighlight";
+import type { DiffRow, DiffRowKind } from "../rendering/diffRows";
+import { SYNTAX_TOKEN_CLASS_BY_KIND, tokenizeSyntaxLine } from "../rendering/syntaxHighlight";
 
 type ModifiedLineClick = (line: number, event: MouseEvent<HTMLTableCellElement>) => void;
 

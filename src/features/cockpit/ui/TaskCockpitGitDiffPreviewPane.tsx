@@ -3,7 +3,7 @@ import { GitImagePreview } from "../../../components/GitImagePreview";
 import type { GitChangedFile } from "../../../types";
 import { inferLanguage } from "../../../parsers/index";
 import { EmptyState } from "../../../sharedComponents";
-import { ReadOnlyDiffViewer } from "../../../components/ReadOnlyDiffViewer";
+import { ReadOnlyDiffViewer } from "../../../shared/ui/ReadOnlyDiffViewer";
 
 export function TaskCockpitGitDiffPreviewPane({
   selectedFile,

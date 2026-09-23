@@ -5,7 +5,7 @@ import { guidedCreateAutostartChosen } from "../store/slices/uiPrefsSlice";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
-import { userTabActivated } from "../store/slices/tabsSlice";
+import { userTabActivated } from "../features/editor/state/tabsSlice";
 import {
   cockpitRailPanelSet,
   defaultPiModelSet,

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { loadDiff } from "../store/thunks/gitThunks";
 import { gitDiffPathSelected, gitDiffNoticeSet } from "../store/slices/gitSlice";
-import { selectVisibleTabs } from "../store/selectors/tabsSelectors";
+import { selectVisibleTabs } from "../features/editor/state/tabsSelectors";
 import type { RootState } from "../store/store";
 
 export function useDiffPathSync() {

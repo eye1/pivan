@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
+import { resolveMarkdownLinkTarget } from "../features/editor/domain/markdownLinks";
 
 describe("resolveMarkdownLinkTarget", () => {
   it("classifies external http links", () => {

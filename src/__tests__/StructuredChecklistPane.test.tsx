@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import {
   ChecklistStructuredPane,
   TaskStatusCockpitMeta,
-} from "../features/cockpit/ui/StructuredChecklistPane";
+} from "../shared/ui/StructuredChecklistPane";
 import type { ParsedChecklistDocument, ParsedChecklistItem } from "../types";
 import { makeTaskArtifactTab, makeTaskSummary } from "./factories/index";
 

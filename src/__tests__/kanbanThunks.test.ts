@@ -37,7 +37,7 @@ import {
   piRpcStartSession,
 } from "../services/piRpc";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
-import { userTabActivated } from "../store/slices/tabsSlice";
+import { userTabActivated } from "../features/editor/state/tabsSlice";
 import {
   cockpitRailPanelSet,
   defaultPiModelSet,
