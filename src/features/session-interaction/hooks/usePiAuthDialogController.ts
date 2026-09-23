@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createLiveAuthWorkflow } from "../application/liveAuth";
 import {
   listenPiAuthEvents,
@@ -59,6 +59,13 @@ export function usePiAuthDialogController({
   const [message, setMessage] = useState<string | null>(null);
   const [events, setEvents] = useState<string[]>([]);
   const [currentPrompt, setCurrentPrompt] = useState<PiAuthPromptRequest | null>(null);
+  // Event delivery can precede the response invoke acknowledgment (and React render).
+  // Track exact prompt identity synchronously; prompt IDs can repeat across operations.
+  const activePrompt = useRef<PiAuthPromptRequest | null>(null);
+  const publishPrompt = (prompt: PiAuthPromptRequest | null) => {
+    activePrompt.current = prompt;
+    setCurrentPrompt(prompt);
+  };
   const [promptValue, setPromptValue] = useState("");
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [deviceCode, setDeviceCode] = useState<DeviceCodeState | null>(null);
@@ -71,7 +78,7 @@ export function usePiAuthDialogController({
   );
 
   const resetLiveState = () => {
-    setCurrentPrompt(null);
+    publishPrompt(null);
     setPromptValue("");
     setAuthUrl(null);
     setDeviceCode(null);
@@ -138,7 +145,7 @@ export function usePiAuthDialogController({
   const applyLiveEvent = (event: PiAuthLiveEvent, provider: PiAuthProviderOption) => {
     setEvents((items) => [...items.slice(-8), safeEventSummary(event as Record<string, unknown>)]);
     if (event.type === "prompt") {
-      setCurrentPrompt(event.prompt);
+      publishPrompt(event.prompt);
       setPromptValue("");
       setMessage(
         event.prompt.message || `Pi needs ${event.prompt.type} input for ${provider.name}.`,
@@ -146,7 +153,7 @@ export function usePiAuthDialogController({
       return;
     }
     if (event.type === "auth_url" || event.type === "auth") {
-      setCurrentPrompt(null);
+      publishPrompt(null);
       setAuthUrl(event.url);
       setMessage(
         event.instructions ||
@@ -156,7 +163,7 @@ export function usePiAuthDialogController({
       return;
     }
     if (event.type === "device_code" || event.type === "deviceCode") {
-      setCurrentPrompt(null);
+      publishPrompt(null);
       setDeviceCode({
         userCode: event.userCode,
         verificationUri: event.verificationUri,
@@ -258,15 +265,18 @@ export function usePiAuthDialogController({
 
   const submitPromptResponse = async (prompt: PiAuthPromptRequest, value: string) => {
     const operationId = liveAuth.operationId;
-    if (!operationId) return;
+    if (!operationId || activePrompt.current !== prompt) return;
+    const stillCurrent = () =>
+      liveAuth.operationId === operationId && activePrompt.current === prompt;
     setMessage("Sending response to Pi…");
     try {
       await piAuthRespondPrompt({ operationId, promptId: prompt.id, value });
+      if (!stillCurrent()) return;
       setPromptValue("");
-      setCurrentPrompt(null);
+      publishPrompt(null);
       setMessage("Waiting for Pi auth to continue…");
     } catch (error) {
-      setMessage(formatError(error, "send Pi auth prompt response"));
+      if (stillCurrent()) setMessage(formatError(error, "send Pi auth prompt response"));
     }
   };
 

@@ -703,6 +703,91 @@ T0985 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-domain/src/pi_live/mod.rs`.
 - `../crates/pivan-application/src/pi_live/mod.rs`, `../crates/pivan-application/src/pi_live/tests.rs`.
 
+## Provider authentication (T0986)
+
+Static wiring: the six unchanged registered `pi_auth_ops` commands call application
+`pi_auth::{list, login, logout, start_login, respond_prompt, cancel}`. Domain owns
+shared serde results and lexical requested-operation IDs. Native `NativeAuth`
+implements batch transport and live launch; `PiAuthOperationRegistry` implements
+the focused registry. `NativeAuthStream` feeds decoded records to application `run`;
+`TauriAuthEvents` delivers the same transient `pi-auth-event` envelope.
+
+- **Authority:** `Login` borrows provider/method/secret only through transport and
+  deliberately has no Debug/Serialize. There is no credential repository, filesystem,
+  environment, generic process or chat/task-authority capability in the core. Pi's
+  adapter-owned `pi_auth_ops/helper.js` retains non-refreshing runtime construction,
+  provider/method selection, prompt matching, 90-second timeout and credential writes.
+  Logout removes Pi-owned saved credentials; refresh failure is tolerated. Ambient
+  environment/models configuration and unrelated provider entries remain untouched.
+- **Outcomes:** adapter decoding preserves malformed/unknown line skipping and the
+  last batch result. List still reads providers irrespective of helper `ok`, failing
+  on malformed providers. Login/logout return `ok=false` with retained events and
+  empty provider fields on provider failure; successful malformed provider lists
+  default empty. Transport errors remain errors, not successful authentication.
+- **Correlation:** requested operation IDs retain ASCII filtering/80-character cap;
+  only empty IDs consult the native clock/counter. Registry lookup/clone and removal
+  retain existing lock scopes. Wrong/stale prompt IDs are transported unchanged and
+  ignored by the helper, not validated against a new Rust prompt cache. Reusing an
+  operation ID still replaces the registry entry; no new uniqueness rule is added.
+- **Lifetime:** native launch captures pipes, writes initial input, registers and
+  spawns stderr/stdout workers in the same order. Application streams events/results,
+  then waits and removes the operation; no result emits the existing failure detail.
+  EOF and read error retain the same cleanup. Cancellation removes before best-effort
+  cancel write/kill and always emits cancelled, including absent IDs. The worker can
+  subsequently emit a failure; this refactor adds no deduplication or terminal filter.
+  Existing startup partial-failure cleanup and same-ID replacement races are not fixed.
+- **Security/output:** actionable URLs remain raw for transient UI handoff; completion
+  summaries contain neither URLs nor secrets. Helper sanitization and prompt kinds
+  remain unchanged. Existing bounded live stderr/first-line batch stderr fallback is
+  preserved, not newly claimed as universally secret-safe. No new diagnostic logging,
+  event retention or credential persistence is introduced; provider policy remains Pi's.
+  Event-delivery failure does not suppress cleanup.
+
+### Evidence, local reasoning and coexistence
+
+The original seven native auth tests moved intact to `pi_auth_ops/tests.rs`.
+`pi_auth_ops/story_tests.rs` adds actual commands, registry, helper subprocess,
+application and Tauri delivery with a disposable synthetic ModelRuntime: list,
+manual-code/select/text/secret login, stale-ID ignore, logout/re-list retaining
+ambient status, unknown provider/redacted errors, concurrent cancellation and
+unchanged config/environment/unrelated credentials. Adapter tests exercise real
+helper timeout/cancel and malformed child output, cleanup and batch error parity.
+Core-only tests protect result defaults, lazy ID generation, registry/write errors,
+remove-before-cancel, stream ordering, absent-result failure and lost event delivery.
+No existing assertions were weakened or replaced by mock-only evidence.
+
+Isolated app smoke additionally exposed an unchanged frontend response-acknowledgment
+race. The operator authorized its narrow correction in this slice: exact prompt
+identity and live operation correlation prevent a late write acknowledgment/error
+from clearing a newer prompt or overwriting terminal/cancelled state. See
+[session interaction](session-interaction.md#auth-response-settlement-t0986).
+Rust/helper behavior remains structural; this frontend correction is explicit.
+
+Question: “Why cannot logout remove environment credentials?” Before, command
+tracing entered provider policy embedded among child/registry/Tauri coordination.
+Now application `logout` exposes only the typed provider request and outcome; its
+transport has no arbitrary config deletion capability. The adapter helper remains
+necessary to explain Pi's precise storage/refresh behavior, and the connected story
+proves ambient status/config survive logout. The extraction makes authority locally
+visible without copying SDK policy. Transport/registry/stream ports add explicit
+indirection; no faster-runtime or stronger transactionality claim is made.
+
+Native DTO and ID-policy copies are removed; `lib.rs` registrations remain unchanged.
+Native result re-exports preserve composition names (T0990 reconciles final imports),
+not duplicate models. Helper/process/Tauri adapters are permanent outer owners, not
+transitional forwarders. No temporary production adapter needs later removal.
+
+The two JavaScript resources are real Rust `include_str!` consumers, not unused
+frontend files. `.knip.json` explicitly declares them as native entrypoints alongside
+`src/main.tsx`; no broad ignore or disabled unused-file check is needed. Native tests
+execute the helper and copied fixture runtime, preserving their integration evidence.
+
+T0986 added inventory (paths relative to src-tauri/src):
+
+- `pi_auth_ops/tests.rs`, `pi_auth_ops/story_tests.rs`; adapter helper `pi_auth_ops/helper.js`.
+- `../crates/pivan-domain/src/pi_auth.rs`.
+- `../crates/pivan-application/src/pi_auth/mod.rs`, `../crates/pivan-application/src/pi_auth/tests.rs`.
+
 ## Enforcement and validation
 
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
@@ -753,7 +838,7 @@ after checking native registration, cfg/feature paths and external callers.
 | T0983, migrated           | `prerequisite_ops.rs`, `harness_runtime.rs`, `runtime_cli_tools.rs`, `managed_git_tools.rs`, `managed_python.rs`, `exec_env.rs`, `pi_runtime.rs`, `app_operations.rs`, `diagnostic_probe.rs`: readiness/helper/runtime adapters; core contract above. External tests: `managed_git_tools_tests.rs`, `managed_python_tests.rs`.                                                                                                                                                                                                                                                                           |
 | T0984, migrated           | `pi_history.rs`, `pi_attachments.rs`, `pi_protocol.rs`, `pi_rpc_diff.rs`: native history/storage/encoding/wire adapters; core contracts and tests listed above. Prompt reads migrated in T0979.                                                                                                                                                                                                                                                                                                                                                                                                          |
 | T0985, migrated           | `pi_rpc_ops.rs`: native startup/process/stream/command/shell-context adapters; `session_id_ops.rs`: outer atomic identity registry; inner contracts and adapter inventory above.                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| T0986                     | `pi_auth_ops.rs`: provider authentication.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| T0986, migrated            | `pi_auth_ops.rs`: provider helper/process/registry/Tauri adapters; inner capability and tests listed above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | T0987                     | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`.                                                                                                                                                                                                                                                                      |
 | T0988                     | `ci_monitor_ops.rs`, `remote_ci_ops.rs`, `local_ci_history.rs`, `task_retention_ops.rs`: CI/maintenance scheduling. Retention admission coordinates with T0987.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | T0989                     | `dev_process_ops.rs`, `memory_footprint.rs`, `memory_ops.rs`, `memory_reclaim_ops.rs`, `screenshot_ops.rs`, `single_instance.rs`, `state_log.rs`, `webview_origin.rs`: native diagnostics/platform services. Platform effects remain outer.                                                                                                                                                                                                                                                                                                                                                              |

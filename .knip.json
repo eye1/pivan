@@ -1,4 +1,9 @@
 {
+  "entry": [
+    "src/main.tsx!",
+    "src-tauri/src/pi_auth_ops/helper.js!",
+    "src-tauri/test-fixtures/auth-model-runtime.js!"
+  ],
   "ignore": [
     "src/__tests__/factories/**",
     "src/__tests__/setup.ts",

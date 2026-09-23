@@ -27,6 +27,23 @@ are inferred from service doubles.
 - Typed RPC/auth service tests check production serialization against mocked Tauri;
   those are adapter contracts, not native/durable integrity evidence.
 
+## Auth response settlement (T0986)
+
+A prompt-response invoke acknowledges the write, not the next UI state. A provider
+may emit the next prompt or completion before that acknowledgment returns. The
+controller retains synchronous exact prompt identity plus the live operation ID;
+only a still-current response may clear input/prompt or publish its write error.
+Next-prompt, terminal, cancelled and replacement-operation state wins over stale
+success/error. The prompt ref coordinates async delivery with React rendering; it
+contains no separate provider policy and is never persisted. Normal same-prompt
+input retention/retry behavior and typed native payloads remain unchanged.
+
+Ten deterministic reordered-settlement regressions fail on the prior controller
+and pass with correlation; same-prompt failure remains retryable. Existing auth
+UI, workflow and transport contracts remain covered. This is the operator-approved
+frontend correction accompanying the behavior-preserving Rust auth extraction;
+it does not change native prompt matching or credential semantics.
+
 ## Ownership invariants
 
 Redux retains session facts and hydration settlement. React retains focus/scroll,
