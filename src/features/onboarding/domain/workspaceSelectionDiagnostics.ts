@@ -1,4 +1,4 @@
-import type { WorkspaceSelectionDiagnostics } from "../types/workspaceSelectionDiagnostics";
+import type { WorkspaceSelectionDiagnostics } from "../../../types/workspaceSelectionDiagnostics";
 
 const OUTCOMES = {
   homeUnavailable: "State home unavailable",

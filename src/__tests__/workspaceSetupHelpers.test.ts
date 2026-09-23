@@ -5,7 +5,7 @@ import {
   lastPathSegment,
   parentPath,
   repositoryNameFromRemote,
-} from "../lib/workspaceSetupHelpers";
+} from "../features/onboarding/domain/workspaceSetupHelpers";
 
 describe("workspace setup helpers", () => {
   it("formats command arguments with the established space-quoting behavior", () => {

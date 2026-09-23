@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { WorkspaceSetupWizard } from "../components/WorkspaceSetupWizard";
+import { WorkspaceSetupWizard } from "../features/onboarding/ui/WorkspaceSetupWizard";
 import { installClipboardMock } from "./test-utils";
 
 const {
@@ -775,6 +775,168 @@ describe("WorkspaceSetupWizard", () => {
       expect(mockCreateWorkspaceScaffold).toHaveBeenCalledWith(setupState.recommendedPath, true),
     );
     expect(onWorkspaceReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves selection unchanged on cancelled picking and invalidates an edited review before mutation", async () => {
+    mockPrepareWorkspaceClone.mockImplementation(async (targetPath: string, remote: string) => ({
+      remote,
+      targetPath,
+      parentPath: "/fixture",
+      command: ["git", "clone", remote, targetPath],
+      canClone: true,
+      targetExists: false,
+      errors: [],
+    }));
+    const onWorkspaceReady = vi.fn();
+    render(<WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Choose folder…" })).not.toBeDisabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    await screen.findByText("Choose a folder to validate an existing Pivan workspace.");
+    expect(screen.getByLabelText("Selected workspace folder")).toHaveTextContent(
+      "No folder selected yet",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clone workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: "Recheck clone command" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Confirm and run git clone" })).not.toBeDisabled(),
+    );
+    fireEvent.change(screen.getByLabelText("Clone target path"), {
+      target: { value: "/fixture/changed" },
+    });
+    expect(screen.getByRole("button", { name: "Confirm and run git clone" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Select existing" }));
+    expect(screen.getByLabelText("Selected workspace folder")).toHaveTextContent(
+      "No folder selected yet",
+    );
+    expect(mockSelectWorkspaceRoot).not.toHaveBeenCalled();
+    expect(mockCloneWorkspace).not.toHaveBeenCalled();
+    expect(onWorkspaceReady).not.toHaveBeenCalled();
+  });
+
+  it("shows confirmation failure without success or setup refresh", async () => {
+    mockPrepareWorkspaceClone.mockResolvedValue({
+      remote: setupState.cloneRemote,
+      targetPath: setupState.recommendedPath,
+      parentPath: "/fixture",
+      command: setupState.cloneCommand,
+      canClone: true,
+      targetExists: false,
+      errors: [],
+    });
+    mockCloneWorkspace.mockRejectedValueOnce(new Error("native clone refused"));
+    const onWorkspaceReady = vi.fn();
+    render(<WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Clone workspace" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Recheck clone command" })).not.toBeDisabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Recheck clone command" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Confirm and run git clone" })).not.toBeDisabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and run git clone" }));
+    await screen.findByText(/native clone refused/);
+    expect(onWorkspaceReady).not.toHaveBeenCalled();
+    expect(mockGetSetupState).toHaveBeenCalledTimes(1);
+  });
+
+  // T1000 operator-approved corrections to the reproduced pre-extraction outcomes.
+  it("rejects a late initial scaffold review after a newer destination plan", async () => {
+    const initialPlan = {
+      targetPath: setupState.recommendedPath,
+      parentPath: "/Users/dev/IdeaProjects",
+      canCreate: true,
+      targetExists: false,
+      targetEmpty: false,
+      fileCount: 52,
+      directoryCount: 20,
+      entries: [{ path: "AGENTS.md", kind: "file" }],
+      errors: [],
+    };
+    let finishInitialReview!: (plan: typeof initialPlan) => void;
+    mockPrepareWorkspaceScaffold
+      .mockImplementationOnce(
+        () =>
+          new Promise<typeof initialPlan>((resolve) => {
+            finishInitialReview = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ ...initialPlan, targetPath: "/new-parent/pivan-workspace" });
+    mockPickDirectory.mockResolvedValue("/new-parent");
+    mockCreateWorkspaceScaffold.mockResolvedValue(selectedWorkspaceSummary);
+    const onWorkspaceReady = vi.fn();
+    render(<WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Create new workspace" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Choose destination…" })).not.toBeDisabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Choose destination…" }));
+    await screen.findByText(
+      "Review the scaffold summary, then confirm only if this empty destination is correct.",
+    );
+    expect(screen.getByLabelText("Scaffold target folder")).toHaveTextContent(
+      "/new-parent/pivan-workspace",
+    );
+    expect(mockPrepareWorkspaceScaffold).toHaveBeenLastCalledWith("/new-parent/pivan-workspace");
+    expect(mockCreateWorkspaceScaffold).not.toHaveBeenCalled();
+
+    await act(async () => finishInitialReview(initialPlan));
+    // Both the displayed destination and confirmed plan retain the newer review.
+    expect(screen.getByLabelText("Scaffold target folder")).toHaveTextContent(
+      "/new-parent/pivan-workspace",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Create and use workspace" }));
+    await waitFor(() =>
+      expect(mockCreateWorkspaceScaffold).toHaveBeenCalledWith("/new-parent/pivan-workspace", true),
+    );
+    await waitFor(() => expect(onWorkspaceReady).toHaveBeenCalledWith(selectedWorkspaceSummary));
+  });
+
+  it("suppresses confirmed clone follow-ups after wizard disposal without cancelling native work", async () => {
+    mockPrepareWorkspaceClone.mockResolvedValue({
+      remote: setupState.cloneRemote,
+      targetPath: setupState.recommendedPath,
+      parentPath: "/Users/dev/IdeaProjects",
+      command: setupState.cloneCommand,
+      canClone: true,
+      targetExists: false,
+      errors: [],
+    });
+    const result = {
+      targetPath: setupState.recommendedPath,
+      selected: true,
+      validation: selectedWorkspaceSetupState.validation,
+      workspace: selectedWorkspaceSummary,
+    };
+    let finishClone!: (value: typeof result) => void;
+    mockCloneWorkspace.mockImplementationOnce(
+      () =>
+        new Promise<typeof result>((resolve) => {
+          finishClone = resolve;
+        }),
+    );
+    const onWorkspaceReady = vi.fn();
+    const view = render(<WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Clone workspace" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Recheck clone command" })).not.toBeDisabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Recheck clone command" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Confirm and run git clone" })).not.toBeDisabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and run git clone" }));
+    await waitFor(() => expect(mockCloneWorkspace).toHaveBeenCalledTimes(1));
+    view.unmount();
+    expect(onWorkspaceReady).not.toHaveBeenCalled();
+    expect(mockGetSetupState).toHaveBeenCalledTimes(1);
+
+    await act(async () => finishClone(result));
+    expect(mockGetSetupState).toHaveBeenCalledTimes(1);
+    expect(onWorkspaceReady).not.toHaveBeenCalled();
   });
 
   it("keeps clone confirmation disabled when the reviewed target has errors", async () => {

@@ -10,7 +10,7 @@ import type { ProjectTreeNode } from "./types";
 import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
 import { PiSessionShellProvider } from "./surfaces/PiSessionPanel";
-import { WorkspaceSetupWizard } from "./components/WorkspaceSetupWizard";
+import { WorkspaceSetupWizard } from "./features/onboarding/ui/WorkspaceSetupWizard";
 import { hydrateSelectedWorkspace } from "./features/workspace";
 
 import { useFileSearch } from "./features/workspace/hooks/useFileSearch";
@@ -30,7 +30,7 @@ import { useCiFailureMonitor } from "./hooks/useCiFailureMonitor";
 import { useRemoteCiMonitor } from "./hooks/useRemoteCiMonitor";
 import { useTaskRetention } from "./app/hooks/useTaskRetention";
 import { useTaskSuccessors } from "./features/kanban/events/useTaskSuccessors";
-import { useStartupGateState } from "./hooks/useStartupGateState";
+import { useStartupGateState } from "./features/onboarding/hooks/useStartupGateState";
 
 function App() {
   const dispatch = useAppDispatch();

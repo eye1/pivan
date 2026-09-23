@@ -293,20 +293,21 @@
       "task": "T1000",
       "responsibility": "Workspace setup and startup readiness",
       "files": [
-        "src/components/PiReadinessPanel.tsx",
-        "src/components/WorkspaceSelectionDiagnosticsPanel.css",
-        "src/components/WorkspaceSelectionDiagnosticsPanel.tsx",
-        "src/components/WorkspaceSetupPanels.tsx",
-        "src/components/WorkspaceSetupWizard.tsx",
-        "src/hooks/useStartupGateState.ts",
-        "src/hooks/useWorkspaceSetupFlow.ts",
-        "src/lib/startupDiagnostics.ts",
-        "src/lib/startupReadiness.ts",
-        "src/lib/workspaceSelectionDiagnostics.ts",
-        "src/lib/workspaceSetupHelpers.ts",
-        "src/services/piReadiness.ts",
-        "src/styles/25-workspace-setup.css",
-        "src/types/workspaceSelectionDiagnostics.ts"
+        "src/features/onboarding/adapters/setupNative.ts",
+        "src/features/onboarding/application/setupWorkflow.ts",
+        "src/features/onboarding/diagnostics.ts",
+        "src/features/onboarding/domain/startupReadiness.ts",
+        "src/features/onboarding/domain/workspaceActionGate.ts",
+        "src/features/onboarding/domain/workspaceSelectionDiagnostics.ts",
+        "src/features/onboarding/domain/workspaceSetupHelpers.ts",
+        "src/features/onboarding/hooks/useStartupGateState.ts",
+        "src/features/onboarding/hooks/useWorkspaceSetupFlow.ts",
+        "src/features/onboarding/ui/PiReadinessPanel.tsx",
+        "src/features/onboarding/ui/WorkspaceSelectionDiagnosticsPanel.css",
+        "src/features/onboarding/ui/WorkspaceSelectionDiagnosticsPanel.tsx",
+        "src/features/onboarding/ui/WorkspaceSetupPanels.tsx",
+        "src/features/onboarding/ui/WorkspaceSetupWizard.tsx",
+        "src/styles/25-workspace-setup.css"
       ]
     },
     "monitoring": {
@@ -401,6 +402,7 @@
         "src/services/devProcessCleanup.ts",
         "src/services/fileWatcher.ts",
         "src/services/git.ts",
+        "src/services/piReadiness.ts",
         "src/services/sourceBrowser.ts",
         "src/services/stateLog.ts",
         "src/services/taskReady.ts",
@@ -446,6 +448,7 @@
         "src/shared/epicColours.ts",
         "src/shared/git.ts",
         "src/shared/kanban.ts",
+        "src/shared/onboarding.ts",
         "src/shared/pendingToolElapsed.ts",
         "src/shared/pi.ts",
         "src/shared/piActivity.ts",
@@ -480,6 +483,7 @@
         "src/types/mjs-modules.d.ts",
         "src/types/piRpc.ts",
         "src/types/piRpcDiff.ts",
+        "src/types/workspaceSelectionDiagnostics.ts",
         "src/utils.ts"
       ]
     }
@@ -598,11 +602,17 @@
       "src/features/git/state/harnessGitRefreshScheduler.ts",
       "src/features/git/ui/DiffRepoGroup.tsx",
       "src/features/git/ui/GitImagePreview.tsx"
+    ],
+    "onboarding": [
+      "src/features/onboarding/ui/WorkspaceSetupWizard.tsx",
+      "src/features/onboarding/hooks/useStartupGateState.ts",
+      "src/features/onboarding/diagnostics.ts",
+      "src/features/onboarding/domain/startupReadiness.ts"
     ]
   },
   "publicDependencies": {
     "cockpit": ["kanban", "session-interaction", "session-launch", "workspace", "editor", "git"],
-    "preferences": ["session-interaction", "session-launch", "editor", "git"],
+    "preferences": ["session-interaction", "session-launch", "editor", "git", "onboarding"],
     "kanban": ["session-interaction", "session-launch", "workspace", "editor", "git"],
     "session-interaction": ["editor"],
     "editor": [],
@@ -642,7 +652,9 @@
     "src/shared/documents/trace-parser.ts",
     "src/parsers/path-helpers.ts",
     "src/shared/git.ts",
-    "src/types/gitPreview.ts"
+    "src/types/gitPreview.ts",
+    "src/shared/onboarding.ts",
+    "src/types/workspaceSelectionDiagnostics.ts"
   ],
   "legacyEdges": {
     "src/features/kanban/adapters/runCodecs.ts": {
@@ -1182,11 +1194,11 @@
     },
     "src/features/workspace/ui/CreateEntryModal.tsx": {
       "removeBy": "T1003",
-      "targets": ["src/store/hooks.ts", "src/app/commands/fileEntryThunks.ts", "src/store/store.ts"]
+      "targets": ["src/app/commands/fileEntryThunks.ts", "src/store/hooks.ts", "src/store/store.ts"]
     },
     "src/features/workspace/ui/DeleteEntryModal.tsx": {
       "removeBy": "T1003",
-      "targets": ["src/store/hooks.ts", "src/app/commands/fileEntryThunks.ts", "src/store/store.ts"]
+      "targets": ["src/app/commands/fileEntryThunks.ts", "src/store/hooks.ts", "src/store/store.ts"]
     },
     "src/features/workspace/ui/EpicTaskGroup.tsx": {
       "removeBy": "T1003",
@@ -1249,7 +1261,7 @@
     },
     "src/features/git/ui/DiffRepoGroup.tsx": {
       "removeBy": "T1003",
-      "targets": ["src/parsers/index.ts", "src/lib/format.ts"]
+      "targets": ["src/lib/format.ts", "src/parsers/index.ts"]
     },
     "src/features/git/hooks/useDiffPathSync.ts": {
       "removeBy": "T1003",
@@ -1265,14 +1277,14 @@
     },
     "src/features/git/state/harnessGitCleanupScheduler.ts": {
       "removeBy": "T1003",
-      "targets": ["src/store/store.ts", "src/lib/performanceTrace.ts"]
+      "targets": ["src/lib/performanceTrace.ts", "src/store/store.ts"]
     },
     "src/features/git/state/harnessGitRefreshScheduler.ts": {
       "removeBy": "T1003",
       "targets": [
-        "src/store/store.ts",
         "src/lib/performanceTrace.ts",
-        "src/store/staleDevProcessCleanupScheduler.ts"
+        "src/store/staleDevProcessCleanupScheduler.ts",
+        "src/store/store.ts"
       ]
     },
     "src/features/git/state/gitSelectors.ts": {
@@ -1282,22 +1294,14 @@
     "src/features/git/state/gitThunks.ts": {
       "removeBy": "T1003",
       "targets": [
-        "src/services/git.ts",
-        "src/store/store.ts",
-        "src/store/slices/uiPrefsSlice.ts",
-        "src/store/slices/networkAvailabilitySlice.ts",
         "src/lib/format.ts",
         "src/lib/networkAvailability.ts",
-        "src/lib/performanceTrace.ts"
+        "src/lib/performanceTrace.ts",
+        "src/services/git.ts",
+        "src/store/slices/networkAvailabilitySlice.ts",
+        "src/store/slices/uiPrefsSlice.ts",
+        "src/store/store.ts"
       ]
-    },
-    "src/components/WorkspaceSetupPanels.tsx": {
-      "removeBy": "T1000",
-      "targets": ["src/services/workspace.ts"]
-    },
-    "src/hooks/useWorkspaceSetupFlow.ts": {
-      "removeBy": "T1000",
-      "targets": ["src/services/workspace.ts"]
     },
     "src/components/NetworkAvailabilityIndicator.tsx": {
       "removeBy": "T1001",
@@ -1342,10 +1346,10 @@
     "src/components/AboutDialog.tsx": {
       "removeBy": "T1002",
       "targets": [
-        "src/lib/startupDiagnostics.ts",
-        "src/lib/startupReadiness.ts",
+        "src/features/onboarding/diagnostics.ts",
+        "src/features/onboarding/domain/startupReadiness.ts",
+        "src/features/onboarding/domain/workspaceSelectionDiagnostics.ts",
         "src/lib/webviewOrigin.ts",
-        "src/lib/workspaceSelectionDiagnostics.ts",
         "src/services/workspace.ts",
         "src/store/hooks.ts"
       ]
@@ -1440,10 +1444,6 @@
       "removeBy": "T1003",
       "targets": ["src/store/middleware/actionLog.ts"]
     },
-    "src/types.ts": {
-      "removeBy": "T1003",
-      "targets": ["src/types/workspaceSelectionDiagnostics.ts"]
-    },
     "src/features/workspace/hooks/useResolveGitHubUrl.ts": {
       "removeBy": "T1003",
       "targets": ["src/services/git.ts"]
@@ -1451,6 +1451,26 @@
     "src/features/git/hooks/useCommitAndPushAction.ts": {
       "removeBy": "T1003",
       "targets": ["src/lib/format.ts"]
+    },
+    "src/features/onboarding/adapters/setupNative.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/services/workspace.ts", "src/services/piReadiness.ts", "src/types.ts"]
+    },
+    "src/features/onboarding/hooks/useWorkspaceSetupFlow.ts": {
+      "removeBy": "T1003",
+      "targets": ["src/types.ts", "src/lib/format.ts"]
+    },
+    "src/features/onboarding/ui/WorkspaceSetupWizard.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/types.ts"]
+    },
+    "src/features/onboarding/ui/WorkspaceSetupPanels.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/types.ts", "src/services/workspace.ts"]
+    },
+    "src/features/onboarding/ui/PiReadinessPanel.tsx": {
+      "removeBy": "T1003",
+      "targets": ["src/types.ts", "src/lib/format.ts", "src/services/piReadiness.ts"]
     }
   }
 }

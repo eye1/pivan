@@ -1,8 +1,8 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
-import type { PrerequisiteCheckResult, WorkspaceValidationResult } from "../types";
+import type { PrerequisiteCheckResult, WorkspaceValidationResult } from "../../../types";
 import type { WorkspaceSetupFlow } from "../hooks/useWorkspaceSetupFlow";
-import { runGithubAuthSetupGit } from "../services/workspace";
+import { runGithubAuthSetupGit } from "../../../services/workspace";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 
 const UNIFIED_INSTALLER_DOCS_URL =

@@ -1,4 +1,4 @@
-import type { StartupReadinessPolicy, StartupReadinessWarning } from "./startupReadiness";
+import type { StartupReadinessPolicy, StartupReadinessWarning } from "./domain/startupReadiness";
 
 type StartupDiagnosticsSnapshot = {
   capturedAt: string | null;

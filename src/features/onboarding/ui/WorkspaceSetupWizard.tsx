@@ -1,12 +1,12 @@
 import { useState } from "react";
-import type { WorkspaceSummary } from "../types";
+import type { WorkspaceSummary } from "../../../types";
 import { useWorkspaceSetupFlow } from "../hooks/useWorkspaceSetupFlow";
 import {
   SetupReadinessPanels,
   StartupReadinessBanner,
   WorkspaceConnectionPanel,
 } from "./WorkspaceSetupPanels";
-import { PiAuthDialog } from "../features/session-interaction/ui/PiAuthDialog";
+import { PiAuthDialog } from "../../session-interaction/ui/PiAuthDialog";
 import { WorkspaceSelectionDiagnosticsPanel } from "./WorkspaceSelectionDiagnosticsPanel";
 
 type WorkspaceSetupWizardProps = {

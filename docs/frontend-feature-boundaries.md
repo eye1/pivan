@@ -74,6 +74,14 @@ process cleanup remain platform-owned; shared Git contracts and app-level file-e
 composition keep the public graph acyclic. Existing timing, diagnostics, mutation
 gates, state lifetimes and protected connected outcomes are unchanged.
 
+## Onboarding workflows (T1000)
+
+[Onboarding workflows](onboarding-workflows.md) owns pure readiness/action gates,
+explicit prepare/confirm capabilities, form/lifecycle adapters and diagnostics.
+Review generations reject superseded scaffold results and disposal suppresses
+frontend follow-ups under explicit operator approval. Existing native operations,
+confirmation, auth distinctions and single form-state ownership remain unchanged.
+
 ## Pilot contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,
