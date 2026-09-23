@@ -1,0 +1,121 @@
+use std::ffi::OsString;
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, OnceLock};
+
+pub(crate) struct TestEnvironmentGuard {
+    _lock: MutexGuard<'static, ()>,
+    routing: Vec<(OsString, OsString)>,
+}
+
+fn is_session_routing(key: &str) -> bool {
+    key.starts_with("PIVAN_SOURCE_")
+        || matches!(
+            key,
+            "BASH_ENV"
+                | "PIVAN_MANAGED_GIT_TOOLS_ROOT"
+                | "PIVAN_WORKSPACE_ROOT"
+                | "PIVAN_WORKTREE_ROOT"
+                | "PIVAN_REPOSITORIES_ROOT"
+                | "PIVAN_TASK_PATH"
+                | "PIVAN_TASK_SCRATCH"
+                | "PIVAN_EPIC_PATH"
+                | "PIVAN_EPIC_ID"
+                | "PIVAN_REPO_NAME"
+                | "PIVAN_REPO_PATH"
+                | "PIVAN_GUI_PATH"
+                | "PIVAN_TASK_CREATED_CHANNEL"
+                | "PIVAN_HARNESS_PYTHON"
+                | "PIVAN_HARNESS_RUNTIME_ROOT"
+                | "PIVAN_HARNESS_PACKAGE_ROOT"
+        )
+}
+
+fn take_session_routing() -> Vec<(OsString, OsString)> {
+    let routing: Vec<_> = std::env::vars_os()
+        .filter(|(key, _)| is_session_routing(&key.to_string_lossy()))
+        .collect();
+    for (key, _) in &routing {
+        std::env::remove_var(key);
+    }
+    routing
+}
+
+impl Drop for TestEnvironmentGuard {
+    fn drop(&mut self) {
+        take_session_routing();
+        for (key, value) in &self.routing {
+            std::env::set_var(key, value);
+        }
+    }
+}
+
+pub(crate) fn env_guard() -> TestEnvironmentGuard {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    let lock = LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // Defense in depth: even direct cargo test from Pi must not let a
+    // fixture's HOME fallback resolve to the operator's live roots.
+    TestEnvironmentGuard {
+        _lock: lock,
+        routing: take_session_routing(),
+    }
+}
+
+pub(crate) struct EnvVarGuard {
+    key: &'static str,
+    previous: Option<OsString>,
+}
+
+impl EnvVarGuard {
+    pub(crate) fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
+        let previous = std::env::var_os(key);
+        std::env::set_var(key, value);
+        Self { key, previous }
+    }
+}
+
+impl Drop for EnvVarGuard {
+    fn drop(&mut self) {
+        match &self.previous {
+            Some(previous) => std::env::set_var(self.key, previous),
+            None => std::env::remove_var(self.key),
+        }
+    }
+}
+
+pub(crate) struct HomeGuard(Option<OsString>);
+
+impl HomeGuard {
+    pub(crate) fn set(path: &Path) -> Self {
+        let previous = std::env::var_os("HOME");
+        std::env::set_var("HOME", path);
+        Self(previous)
+    }
+}
+
+impl Drop for HomeGuard {
+    fn drop(&mut self) {
+        match &self.0 {
+            Some(previous) => std::env::set_var("HOME", previous),
+            None => std::env::remove_var("HOME"),
+        }
+    }
+}
+
+pub(crate) struct IsolatedWorkspaceRootGuard {
+    _home: HomeGuard,
+    _workspace_root: EnvVarGuard,
+    _runtime_root: crate::workspace_ops::RuntimeWorkspaceRootGuard,
+}
+
+impl IsolatedWorkspaceRootGuard {
+    pub(crate) fn set(workspace_root: &Path, home: &Path) -> Self {
+        Self {
+            _home: HomeGuard::set(home),
+            _workspace_root: EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", workspace_root),
+            _runtime_root: crate::workspace_ops::RuntimeWorkspaceRootGuard::clear(),
+        }
+    }
+}

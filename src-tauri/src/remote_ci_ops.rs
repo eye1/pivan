@@ -6,7 +6,7 @@ use pivan_application::remote_ci::{
     self as application, Observation, RemoteCiCommandResult, RemoteEffects,
 };
 use pivan_domain::remote_ci::unavailable_snapshot;
-pub(crate) use pivan_domain::remote_ci::{
+use pivan_domain::remote_ci::{
     RemoteCiMonitorObservation, RemoteCiMonitorSnapshot, RemoteCiMonitorStartRequest,
 };
 #[cfg(test)]

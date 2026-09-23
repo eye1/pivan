@@ -3,7 +3,7 @@
 Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task needs codebase orientation, ownership boundaries, app-surface structure, or runtime architecture context. Prefer durable directories and owner docs over exhaustive per-file inventories; inspect current source for exact filenames before editing.
 
 For the whole-system diagram before diving into source ownership, see [`components-overview.md`](components-overview.md).
-Rust crate direction, the consumed Git-sync policy contract and incremental ownership inventory live in [`backend-architecture.md`](backend-architecture.md).
+Rust capability contracts, crate direction, explicit Tauri composition and checked complete ownership live in [`backend-architecture.md`](backend-architecture.md).
 
 ## Runtime and build boundary
 
@@ -34,9 +34,10 @@ src/
 └── __tests__/             Vitest tests mirroring source ownership
 
 src-tauri/src/
-├── lib.rs, main.rs        bootstrap and thin command delegation
-├── *_ops.rs               Rust command domains: workspace, git, Pi RPC, CI, memory,
-│                          prerequisites, screenshots, task operations, and session IDs
+├── lib.rs, main.rs        native bootstrap, managed state and command registration
+├── transport.rs           Tauri command/wire mappings and static capability wiring
+├── *_ops.rs               native capability adapters: workspace, Git, Pi, CI, etc.
+├── test_support.rs        cfg(test)-only native fixture isolation
 ├── dev_bridge.rs          development bridge and smoke command server
 ├── file_watcher.rs        filesystem watcher integration
 ├── workspace_scan.rs      native catalog/read adapter for core workspace scanning
@@ -64,20 +65,22 @@ pulling Redux inward. Launch retains provider/draft lifetime.
 
 ## Ownership rules
 
-| Area          | Owns                                                        | Must not own                                                                             |
-| ------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `App.tsx`     | Shell composition and cross-surface wiring                  | Domain state, transport logic, unrelated lifecycle                                       |
-| `surfaces/`   | One top-level UI surface per file                           | Internals that should be focused `components/`                                           |
-| `components/` | Surface-scoped UI pieces with one responsibility            | Cross-surface policy, runtime facts, unrelated lifecycle                                 |
-| `hooks/`      | React lifecycle glue                                        | UI rendering or Tauri transport                                                          |
-| `lib/`        | Pure logic and policy helpers                               | React, JSX, side effects                                                                 |
-| `harness/`    | Pure cockpit/session activity modeling                      | UI or side effects                                                                       |
-| `parsers/`    | Pure parsing/path/status extraction                         | React or Tauri transport                                                                 |
-| `services/`   | Typed `invoke()` wrappers                                   | React state, orchestration, raw business policy                                          |
-| `store/`      | Redux Toolkit state, selectors, listener middleware, thunks | UI intent mixed with runtime facts; see [`state-architecture.md`](state-architecture.md) |
-| `styles/`     | Shared style assets                                         | Hidden ownership/lifecycle behavior                                                      |
-| Rust `lib.rs` | Plugin wiring, setup, command registration, thin delegation | Domain logic better suited to `*_ops.rs`                                                 |
-| Rust ops      | One command domain per file                                 | Cross-domain tangles without a clear boundary                                            |
+| Area                    | Owns                                                                    | Must not own                                                                             |
+| ----------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `App.tsx`               | Shell composition and cross-surface wiring                              | Domain state, transport logic, unrelated lifecycle                                       |
+| `surfaces/`             | One top-level UI surface per file                                       | Internals that should be focused `components/`                                           |
+| `components/`           | Surface-scoped UI pieces with one responsibility                        | Cross-surface policy, runtime facts, unrelated lifecycle                                 |
+| `hooks/`                | React lifecycle glue                                                    | UI rendering or Tauri transport                                                          |
+| `lib/`                  | Pure logic and policy helpers                                           | React, JSX, side effects                                                                 |
+| `harness/`              | Pure cockpit/session activity modeling                                  | UI or side effects                                                                       |
+| `parsers/`              | Pure parsing/path/status extraction                                     | React or Tauri transport                                                                 |
+| `services/`             | Typed `invoke()` wrappers                                               | React state, orchestration, raw business policy                                          |
+| `store/`                | Redux Toolkit state, selectors, listener middleware, thunks             | UI intent mixed with runtime facts; see [`state-architecture.md`](state-architecture.md) |
+| `styles/`               | Shared style assets                                                     | Hidden ownership/lifecycle behavior                                                      |
+| Rust `lib.rs`           | Plugin/state wiring, setup and command registration                     | Capability policy or transport payload definitions                                       |
+| Rust transport          | Tauri command/wire mappings and static cross-capability wiring          | Inner policy or new authority                                                            |
+| Rust adapters           | Native effects, canonical observations, resource and transport lifetime | Copies of migrated inner policy                                                          |
+| Rust application/domain | Capability use cases/ports and pure values/policy in separate crates    | Tauri, native I/O, clocks, process or environment reads                                  |
 
 Practical defaults:
 

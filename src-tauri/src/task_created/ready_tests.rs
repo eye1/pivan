@@ -1,5 +1,6 @@
 use super::*;
-use crate::task_created::{now, Receipt};
+use crate::task_created::now;
+use pivan_domain::task_authority::Receipt;
 
 #[test]
 fn consent_is_captured_once_and_not_restored_from_disk() {

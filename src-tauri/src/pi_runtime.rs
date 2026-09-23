@@ -22,7 +22,7 @@ const BUNDLED_PI_DIR_ENV: &str = "PIVAN_BUNDLED_PI_CLI_DIR";
 const VERSION_TIMEOUT: Duration = Duration::from_secs(3);
 const MIN_NODE_VERSION_TEXT: &str = "22.19.0";
 
-pub(crate) use pivan_domain::readiness::{PiRuntimeComponentDiagnostic, PiRuntimeDiagnostics};
+use pivan_domain::readiness::{PiRuntimeComponentDiagnostic, PiRuntimeDiagnostics};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PiCommandSpec {

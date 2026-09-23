@@ -13,7 +13,7 @@ use std::process::Command;
 mod publication;
 mod ready;
 
-pub(crate) use pivan_domain::task_authority::Receipt;
+use pivan_domain::task_authority::Receipt;
 use pivan_domain::task_authority::RETENTION_SECONDS;
 const MAX_RECEIPTS: usize = 64;
 
@@ -463,7 +463,7 @@ mod tests {
         fs::rename(workspace.join(old), workspace.join(new)).unwrap();
         fs::create_dir_all(workspace.join(".pivan")).unwrap();
         fs::write(
-            workspace.join(crate::task_identity::ASSOCIATIONS_FILE),
+            workspace.join(pivan_domain::task::identity::ASSOCIATIONS_FILE),
             serde_json::json!({"schemaVersion": 1, "paths": {old: new}}).to_string(),
         )
         .unwrap();

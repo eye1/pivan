@@ -10,7 +10,7 @@ use base64::Engine;
 use image::{ImageFormat, ImageReader};
 use pivan_application::git_inspection::{self, GitImageRead, GitPaths, ImageBytes};
 use pivan_domain::git_inspection::fallback;
-pub(crate) use pivan_domain::git_inspection::GitImagePreview;
+use pivan_domain::git_inspection::GitImagePreview;
 
 use crate::git_ops::inspection::NativeDiff;
 use crate::workspace_ops::{current_workspace_root, pivan_worktrees_root};

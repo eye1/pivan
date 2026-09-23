@@ -59,6 +59,13 @@ Arrows label principal interactions, not every possible call. The dotted link hi
 | **Model providers**                            | The configured model endpoint receives requests/context and returns model output to Pi. Provider location, authentication, and data handling depend on configuration; local-first does not mean model work is necessarily offline.                                                                                           |
 | **Git hosting, PRs, and hosted CI**            | Configured remotes retain pushed content; GitHub/gh workflows supply PR review, merge, and hosted-check evidence. Task-linked remote CI observation is distinct from local validation and never implies pending checks have passed.                                                                                          |
 
+The Rust backend has explicit inward dependencies: native adapters and Tauri
+transport → capability application → domain. `lib.rs` composes managed state,
+plugins and registrations; `transport.rs` maps commands/events without exporting
+framework types inward. Shared values import their domain owner directly.
+[Backend contracts and the exact checked inventory](backend-architecture.md)
+justify outer-only services and retain connected native evidence alongside core tests.
+
 ## Interfaces and operation ownership
 
 The separation is **caller → supported contract → explicit effects**, not two copies of the scripts. The [app operation contract and caller inventory](app-operations.md) owns the complete effect, lifecycle and compatibility matrix. The app uses a versioned JSON namespace; the agent retains task-oriented CLI commands.

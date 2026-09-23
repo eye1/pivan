@@ -2,13 +2,13 @@
 mod storage;
 use chrono::Utc;
 use pivan_application::local_ci_history::{self as application, HistoryAppend};
-pub(crate) use pivan_domain::local_ci_history::{
-    LocalCiHistoryErrorRequest, LocalCiHistoryObservation,
-};
+use pivan_domain::local_ci_history::{LocalCiHistoryErrorRequest, LocalCiHistoryObservation};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 pub(crate) use storage::init_local_ci_history;
+
+pub(crate) type LocalCiHistoryState = std::sync::Arc<LocalCiHistory>;
 
 #[derive(Debug)]
 pub(crate) struct LocalCiHistory {

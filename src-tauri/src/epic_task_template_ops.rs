@@ -1,5 +1,5 @@
 //! Bounded, read-only discovery beneath the native selected workspace.
-pub(crate) use pivan_domain::workspace::task_templates::EpicTaskTemplateCatalog;
+use pivan_domain::workspace::task_templates::EpicTaskTemplateCatalog;
 use pivan_domain::workspace::task_templates::{
     parse_template, valid_template_stem, EpicTaskTemplate, TemplateDiagnostic, MAX_TEMPLATE_BYTES,
     MAX_TEMPLATE_ENTRIES,

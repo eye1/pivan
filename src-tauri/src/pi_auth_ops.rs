@@ -12,9 +12,7 @@ use crate::{exec_env, pi_runtime};
 use pivan_application::pi_auth::{self as auth, Events};
 #[cfg(test)]
 use pivan_domain::pi_auth::PiAuthProviderOption;
-pub(crate) use pivan_domain::pi_auth::{
-    PiAuthListResult, PiAuthOperationResult, PiAuthStartResult,
-};
+use pivan_domain::pi_auth::{PiAuthListResult, PiAuthOperationResult, PiAuthStartResult};
 
 const AUTH_HELPER_TIMEOUT_MS: u64 = 90_000;
 const PI_AUTH_EVENT_NAME: &str = "pi-auth-event";

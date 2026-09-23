@@ -1,6 +1,6 @@
 //! Explicit single-edge consent and durable run-bound continuation. Never a second scheduler.
 mod chain;
-pub(crate) use chain::{approve_chain, chain_snapshot, complete_session, ChainNode};
+pub(crate) use chain::{approve_chain, chain_snapshot, complete_session};
 
 use pivan_application::task_authority::successor;
 use pivan_domain::task_authority::successor::{Binding, Edge, Ledger, Run};
@@ -85,7 +85,8 @@ fn task(workspace: &Path, value: &str) -> Result<PathBuf, String> {
     let parts: Vec<_> = relative.components().collect();
     if parts.len() != 3
         || parts[0].as_os_str() != "epics"
-        || crate::task_identity::task_parts(&parts[2].as_os_str().to_string_lossy()).is_none()
+        || pivan_domain::task::identity::task_parts(&parts[2].as_os_str().to_string_lossy())
+            .is_none()
         || !parts[1]
             .as_os_str()
             .to_string_lossy()
@@ -94,7 +95,7 @@ fn task(workspace: &Path, value: &str) -> Result<PathBuf, String> {
                 id.len() == 5
                     && id.starts_with('E')
                     && id.as_bytes()[1..].iter().all(u8::is_ascii_digit)
-                    && crate::task_identity::task_parts(&format!("T0001-{slug}")).is_some()
+                    && pivan_domain::task::identity::task_parts(&format!("T0001-{slug}")).is_some()
             })
     {
         return Err("Invalid successor task identity".into());

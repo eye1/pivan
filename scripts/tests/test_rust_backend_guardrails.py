@@ -1,6 +1,8 @@
 """Negative fixtures never run unsafe code; metadata resolves local dummy crates."""
 import importlib.util
 import json
+import copy
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -16,12 +18,63 @@ spec.loader.exec_module(guard)
 class WorkspaceCoverageTests(unittest.TestCase):
     def test_every_rust_file_has_an_inventory_owner(self):
         root = SCRIPT.parents[1]
-        inventory = (root / "docs/backend-architecture.md").read_text()
-        for path in (root / "src-tauri/src").rglob("*.rs"):
-            self.assertIn(f"`{path.relative_to(root / 'src-tauri/src')}`", inventory)
-        for path in (root / "src-tauri/crates").rglob("*.rs"):
-            self.assertIn(f"`../crates/{path.relative_to(root / 'src-tauri/crates')}`", inventory)
-        self.assertIn("`../build.rs`", inventory)
+        inventory = json.loads((root / "src-tauri/backend-ownership.json").read_text())
+        paths = list(guard.TAURI_SRC.rglob("*.rs")) + list(guard.CORE.rglob("*.rs")) + [guard.BUILD_RS]
+        self.assertEqual(guard.check_ownership(inventory, paths), [])
+        self.assertEqual(guard.check_ops_boundaries(inventory), [])
+        self.assertEqual(guard.check_composition(), [])
+
+    def test_registered_command_names_order_and_argument_names_match_predecessor(self):
+        root = SCRIPT.parents[1]
+        baseline = json.loads((root / "src-tauri/command-contract.json").read_text())
+        source = (guard.TAURI_SRC / "lib.rs").read_text()
+        registration = re.search(r'tauri::generate_handler!\[(.*?)\]\)', source, re.S)[1]
+        current = {}
+        for entry in registration.split(','):
+            entry = entry.strip()
+            if not entry:
+                continue
+            module, name = entry.rsplit('::', 1) if '::' in entry else ('state_log', entry)
+            text = (guard.TAURI_SRC / (module + '.rs')).read_text()
+            signature = re.search(r'\bfn\s+' + name + r'(?:<[^\n]*?>)?\s*\((.*?)\)\s*(?:->.*?)?\{', text, re.S)
+            self.assertIsNotNone(signature, entry)
+            self.assertNotIn(name, current)
+            current[name] = re.findall(r'\b(\w+)\s*:(?!:)', signature[1])
+        self.assertEqual(list(current), list(baseline))
+        self.assertEqual(current, baseline)
+
+    def test_inventory_rejects_missing_stale_duplicate_and_wrong_layer(self):
+        inventory = json.loads(guard.OWNERSHIP.read_text())
+        paths = list(guard.TAURI_SRC.rglob('*.rs')) + list(guard.CORE.rglob('*.rs')) + [guard.BUILD_RS]
+        for change in ('missing', 'stale', 'duplicate', 'layer'):
+            value = copy.deepcopy(inventory)
+            if change == 'missing': value['owners'][0]['paths'].pop()
+            if change == 'stale': value['owners'][0]['paths'].append('src/removed.rs')
+            if change == 'duplicate': value['owners'].append(value['owners'][0])
+            if change == 'layer': value['owners'][0]['layer'] = 'domain'
+            self.assertTrue(guard.check_ownership(value, paths), change)
+
+    def test_workspace_member_and_default_selection_cannot_silently_shrink_or_expand(self):
+        manifests = ['Cargo.toml', 'crates/pivan-domain/Cargo.toml', 'crates/pivan-application/Cargo.toml']
+        metadata = {'packages': [{'id': str(i), 'manifest_path': str(guard.ROOT / 'src-tauri' / p)} for i, p in enumerate(manifests)],
+                    'workspace_members': ['0','1','2'], 'workspace_default_members': ['0','1','2']}
+        self.assertEqual(guard.check_workspace_members(metadata), [])
+        metadata['workspace_default_members'] = ['0']
+        self.assertTrue(guard.check_workspace_members(metadata))
+        metadata['workspace_default_members'] = ['0','1','2']
+        metadata['packages'].append({'id':'extra', 'manifest_path':str(guard.CORE / 'extra/Cargo.toml')})
+        metadata['workspace_members'].append('extra')
+        self.assertTrue(guard.check_workspace_members(metadata))
+
+    def test_complete_backend_paths_select_local_and_hosted_rust_validation(self):
+        from scripts.ci_path_classifier import classify_paths
+        from scripts.local_full_ci_applicability import evaluate
+        for path in ('src-tauri/src/transport.rs', 'src-tauri/src/test_support.rs',
+                     'src-tauri/backend-ownership.json', 'src-tauri/command-contract.json',
+                     'src-tauri/crates/pivan-domain/src/task/metadata.rs',
+                     'src-tauri/crates/pivan-application/src/task_authority/start.rs'):
+            self.assertTrue(classify_paths([path]).rust_ci, path)
+            self.assertEqual(evaluate([path]).profile, 'rust', path)
 
     def test_workspace_members_are_explicitly_validated(self):
         root = SCRIPT.parents[1]
@@ -300,6 +353,48 @@ class CoreBoundaryTests(unittest.TestCase):
         (hidden / "mod.rs").write_text("use std::fs;")
         (self.core / "pivan-domain/src/hidden").symlink_to(hidden, target_is_directory=True)
         self.assertTrue(guard.check_core_sources(self.core))
+
+    def test_ops_edges_reject_qualified_grouped_aliased_and_workspace_exception(self):
+        src = self.root / 'src-tauri/src'
+        src.mkdir(parents=True)
+        path = src / 'new_ops.rs'
+        inventory = {'nativeOpsEdges': {'src/new_ops.rs': {'workspace_ops': 'Fresh selected-root adapter'}}}
+        with patch.object(guard, 'ROOT', self.root), patch.object(guard, 'TAURI_SRC', src), patch.object(guard, 'CORE', self.core):
+            for text in ('use crate::workspace_ops::current_workspace_root;',
+                         'use crate::{workspace_ops as workspace};',
+                         'fn run() { crate::workspace_ops::current_workspace_root(); }'):
+                path.write_text(text)
+                self.assertTrue(guard.check_ops_boundaries(), text)
+                self.assertEqual(guard.check_ops_boundaries(inventory), [], text)
+            path.write_text('use crate::{git_ops as git, workspace_ops};')
+            self.assertTrue(guard.check_ops_boundaries(inventory))
+            path.write_text('fn pure() {}')
+            self.assertTrue(guard.check_ops_boundaries(inventory), 'stale edge')
+
+    def test_composition_rejects_policy_values_commands_and_native_core_facades(self):
+        src = self.root / 'src-tauri/src'
+        src.mkdir(parents=True)
+        lib = src / 'lib.rs'
+        with patch.object(guard, 'TAURI_SRC', src):
+            lib.write_text('pub fn run() {}')
+            self.assertEqual(guard.check_composition(), [])
+            for text in ('fn decide_permission() {}', 'struct WorkspacePolicy {}',
+                         '#[tauri::command]\nfn run() {}',
+                         'pub(crate) use pivan_domain::workspace::WorkspaceSummary;'):
+                lib.write_text(text)
+                self.assertTrue(guard.check_composition(), text)
+
+    def test_top_level_test_support_is_explicit_not_a_filename_exception(self):
+        src = self.root / 'src-tauri/src'
+        src.mkdir(parents=True)
+        support = src / 'test_support.rs'
+        support.write_text('fn fixture() { Some(1).unwrap(); }')
+        lib = src / 'lib.rs'
+        lib.write_text('#[cfg(test)]\npub(crate) mod test_support;')
+        with patch.object(guard, 'TAURI_SRC', src), patch.object(guard, 'CORE', self.core):
+            self.assertEqual(guard.nested_test_modules(), {support})
+            lib.write_text('pub(crate) mod test_support;')
+            self.assertEqual(guard.nested_test_modules(), set())
 
     def test_nested_production_checks_and_explicit_test_module_context(self):
         src = self.root / "src-tauri/src"
