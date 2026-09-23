@@ -371,6 +371,30 @@ class CoreBoundaryTests(unittest.TestCase):
             path.write_text('fn pure() {}')
             self.assertTrue(guard.check_ops_boundaries(inventory), 'stale edge')
 
+    def test_pi_start_cannot_regain_command_transport_edge(self):
+        inventory = json.loads(guard.OWNERSHIP.read_text())
+        self.assertNotIn('task_start_ops', inventory['nativeOpsEdges']['src/pi_rpc_ops.rs'])
+        src = self.root / 'src-tauri/src'
+        src.mkdir(parents=True)
+        path = src / 'pi_rpc_ops.rs'
+        with patch.object(guard, 'ROOT', self.root), patch.object(guard, 'TAURI_SRC', src), patch.object(guard, 'CORE', self.core):
+            for text in ('use crate::task_start_ops::StartClaim;',
+                         'use crate::{task_start_ops as authority};',
+                         'fn launch() { crate::task_start_ops::channel(); }'):
+                path.write_text(text)
+                self.assertIn('src/pi_rpc_ops.rs: undeclared native ops edge task_start_ops',
+                              guard.check_ops_boundaries(inventory), text)
+                self.assertTrue(guard.check_pi_live_boundaries([path]), text)
+            path.write_text('use crate::{transport as commands};')
+            self.assertTrue(guard.check_pi_live_boundaries([path]))
+            path.write_text('use crate::task_start::StartClaim;')
+            self.assertEqual(guard.check_ops_boundaries(), [])
+            self.assertEqual(guard.check_pi_live_boundaries([path]), [])
+            authority = src / 'task_start.rs'
+            for owner in ('pi_rpc_ops', 'task_start_ops', 'transport'):
+                authority.write_text(f'use crate::{{{owner} as owner}};')
+                self.assertTrue(guard.check_task_authority_boundaries([authority]))
+
     def test_composition_rejects_policy_values_commands_and_native_core_facades(self):
         src = self.root / 'src-tauri/src'
         src.mkdir(parents=True)

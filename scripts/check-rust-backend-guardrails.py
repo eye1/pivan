@@ -393,6 +393,9 @@ def check_pi_live_boundaries(paths: list[Path]) -> list[str]:
         text = "\n".join(line for _, line in production_lines(path))
         if re.search(r"\b(?:enum\s+(?:PiRpcEvent|PiRpcSkippedReason)|struct\s+ToolCallAccumulatorEntry|fn\s+(?:streaming_tool_call_update_id|final_tool_call_args_and_name))\b", text):
             violations.append(f"{path}: live Pi policy must use its inner owner")
+        if path.name == "pi_rpc_ops.rs" or path.parent.name == "pi_rpc_ops":
+            if re.search(r"\b(?:task_start_ops|transport)\b", source_code(text)):
+                violations.append(f"{path}: native Pi startup must not depend on command transport")
         if path.parent.name == "pi_live" and path.name in {"wire.rs", "commands.rs"}:
             if re.search(r"\b(?:tauri|AppHandle|Emitter|task_start|task_successor|task_created|pi_rpc_ops)\b", text):
                 violations.append(f"{path}: Pi wire adapters must not acquire UI/session authority")
@@ -425,6 +428,9 @@ def check_task_authority_boundaries(paths: list[Path]) -> list[str]:
         text = "\n".join(line for _, line in production_lines(path))
         if re.search(r"\b(?:struct\s+(?:Receipt|ChainNode|Binding|Edge|Run|Ledger|Request|Attempt)|fn\s+(?:authorized|valid_id|validate_request|apply_request))\b", text):
             violations.append(f"{path}: task authority policy must use its inner owner")
+        if path.stem == "task_start" or path.parent.name == "task_start":
+            if re.search(r"\b(?:pi_rpc_ops|task_start_ops|transport)\b", source_code(text)):
+                violations.append(f"{path}: native task-start authority must not depend on registry/command transport")
         if re.search(r"\b(?:AppHandle|Emitter|WebviewWindow)\b", text):
             violations.append(f"{path}: task authority adapters must not acquire UI delivery authority")
     return violations
