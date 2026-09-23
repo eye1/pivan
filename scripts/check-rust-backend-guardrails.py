@@ -334,6 +334,19 @@ def check_pi_live_boundaries(paths: list[Path]) -> list[str]:
     return violations
 
 
+def check_pi_auth_boundaries(paths: list[Path]) -> list[str]:
+    """Auth result/correlation policy has one owner; do not couple auth to chat authority."""
+    violations = []
+    for path in paths:
+        text = "\n".join(line for _, line in production_lines(path))
+        if re.search(r"\b(?:struct\s+PiAuth(?:MethodOption|ProviderOption|ListResult|OperationResult|StartResult)|fn\s+(?:sanitize_operation_id|requested_operation_id|operation_result))\b", text):
+            violations.append(f"{path}: provider auth policy must use its inner owner")
+        if path.name == "pi_auth_ops.rs" or path.parent.name == "pi_auth_ops":
+            if re.search(r"\b(?:pi_rpc_ops|task_start|task_successor|task_created|task_resource_fence)\s*::", text):
+                violations.append(f"{path}: provider auth adapters must not acquire chat/task authority")
+    return violations
+
+
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
@@ -349,6 +362,7 @@ def main() -> int:
     violations.extend(check_readiness_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_pi_history_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_pi_live_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_pi_auth_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     try:
         result = subprocess.run(
             ["cargo", "metadata", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"),
