@@ -22,8 +22,8 @@ impl AdmissionLease {
                 .file_name()
                 .and_then(|name| name.to_str())
                 .ok_or("Invalid task name")?;
-            let (task_id, _) =
-                crate::task_identity::task_parts(task_name).ok_or("Invalid task identity")?;
+            let (task_id, _) = pivan_domain::task::identity::task_parts(task_name)
+                .ok_or("Invalid task identity")?;
             let epic = task
                 .parent()
                 .and_then(Path::file_name)

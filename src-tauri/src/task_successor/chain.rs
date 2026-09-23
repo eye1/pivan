@@ -4,7 +4,7 @@ use super::{
     Run,
 };
 use pivan_application::task_authority::successor::{self, ChainRead};
-pub(crate) use pivan_domain::task_authority::ChainNode;
+use pivan_domain::task_authority::ChainNode;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -17,7 +17,7 @@ fn declared_successor(workspace: &Path, predecessor: &Path) -> Result<Option<Str
     let Some(reference) = metadata.get("successor") else {
         return Ok(None);
     };
-    let reference = reference.as_str().filter(|value| crate::task_identity::valid_task_reference(value))
+    let reference = reference.as_str().filter(|value| pivan_domain::task::identity::valid_task_reference(value))
         .ok_or("Invalid successor declaration; use a workspace-relative canonical task path or omit it")?;
     let path = workspace.join(reference);
     task(workspace, &path.to_string_lossy())?;

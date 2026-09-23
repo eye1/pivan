@@ -23,7 +23,8 @@ pub(crate) fn claim(
     let parts: Vec<_> = relative.components().collect();
     if parts.len() != 3
         || parts[0].as_os_str() != "epics"
-        || crate::task_identity::task_parts(&parts[2].as_os_str().to_string_lossy()).is_none()
+        || pivan_domain::task::identity::task_parts(&parts[2].as_os_str().to_string_lossy())
+            .is_none()
     {
         return Err("invalid task path".into());
     }

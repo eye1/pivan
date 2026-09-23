@@ -1,6 +1,7 @@
 use super::github::{gh_command_failure_message, gh_not_found_message};
 use super::*;
 use crate::test_support::{env_guard, HomeGuard};
+use pivan_domain::ci_monitor::local_history_observation;
 use pivan_domain::ci_monitor::{local_check_error_stage, parse_pr_ci_status, HarnessCiStatus};
 use std::ffi::OsString;
 use std::fs;

@@ -1,7 +1,8 @@
 //! About-only inventory: selection stays with runtime policy owners; failures
 //! remain individual rows and never invoke readiness, installation, or auth.
 use crate::exec_env::{self, ExecResolution};
-use crate::pi_runtime::{self, PiRuntimeComponentDiagnostic};
+use crate::pi_runtime::{self};
+use pivan_domain::readiness::PiRuntimeComponentDiagnostic;
 use serde::Serialize;
 use std::path::Path;
 use std::process::Command;

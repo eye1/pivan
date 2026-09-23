@@ -1,4 +1,4 @@
-# Rust backend boundaries and migration inventory
+# Rust backend boundaries and capability ownership
 
 ## Dependency direction
 
@@ -8,7 +8,8 @@ outer infrastructure/transport/composition. Capability modules live inside:
 
 - `crates/pivan-domain`: framework-independent values and lexical policy.
 - `crates/pivan-application`: staged use-case decisions; depends only on domain.
-- `src/`: existing adapters, command registration and legacy capability code.
+- `src/`: native adapters, explicit `transport.rs` command/wire mappings and
+  `lib.rs` composition. No remaining legacy production policy bucket.
 
 Dependencies point inward. The core uses reviewed pure serde/JSON and chrono
 parsing dependencies; core chrono disables default/clock features.
@@ -1015,6 +1016,46 @@ T0989 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/native_diagnostics.rs`.
 - `../crates/pivan-application/src/native_diagnostics/tests.rs`.
 
+## Final composition and local reasoning (T0990)
+
+`lib.rs` owns modules, managed-state registration, plugins, the invoke registry,
+window/menu/dock setup and selected-workspace runtime wiring. `main.rs` acquires
+its native singleton guard and calls `run`. `transport.rs` owns the unchanged
+Tauri command signatures, off-thread delegation, wire responses and static
+cross-capability wiring. Its About payload is deliberately outer: it contains
+build/environment/runtime diagnostics rather than an inner business model.
+`test_support.rs` is reachable only through explicit `cfg(test)` registration;
+no inner API exports process/environment fixtures.
+
+All shared values now import their actual domain owner directly, rather than
+passing through native re-export facades. The historical references to T0990
+import reconciliation below are resolved by this completion; no temporary
+production migration adapter remains. Native selected-root, canonical-path,
+Git-diff, live-session/channel and scheduler adapters remain necessary effects.
+Their exact dependency edges and justification are checked, not a universal
+exception for `workspace_ops`. Native Pi/start-channel coupling remains explicit:
+spawn must recheck the live claim; moving it behind a new service locator would
+hide rather than remove that authority boundary.
+
+Inputs/results/errors/effect ordering for each capability are documented above.
+Tauri names, argument names and registration order are pinned against the merged
+predecessor in `src-tauri/command-contract.json` (91 commands). Native connected
+serialization/failure tests supplement this static registration regression.
+Existing command/event bodies, resource/lock lifetimes and managed-state setup
+are preserved; the original connected transport tests moved without changing
+assertions. This is not a protocol version, UI-intent or persistence change.
+
+The final Git-sync investigation starts at `lib.rs` registration, then
+`transport::sync_workspace_on_pi_start` → native `git_ops` admission → application
+`git_sync::execution` and domain paths. Unsafe local-ahead refusal can be explained
+and tested in the core; the two-tip observation, exact diagnostic and retained
+partial effects still need the native adapter/real-Git story. Compared with the
+pilot, execution policy is no longer mixed with process mechanisms. Compared with
+T0989, explicit transport adds one named file but removes root/type re-export
+indirection. The same trade-off holds for the other capability investigations
+above: OS errors, transaction/lock ownership and external helper policy still
+require adapter reading. No speed or stronger atomicity claim is made.
+
 ## Enforcement and validation
 
 `cargo test --manifest-path src-tauri/Cargo.toml -p pivan-domain -p pivan-application`
@@ -1024,9 +1065,14 @@ Local/hosted fmt, clippy, build, test, udeps and nightly coverage explicitly sel
 all workspace members. Tauri packaging still builds the existing outer app.
 
 `scripts/check-rust-backend-guardrails.py` recursively discovers Rust source and
-retains production unsafe-pattern checks and the existing ops import restriction
-(including its legacy workspace_ops exception). Explicit nested `cfg(test)`
-module declarations, not filenames, provide test context. The script checks
+retains production unsafe-pattern checks and enforces the exact native ops edges
+in `src-tauri/backend-ownership.json`, including grouped, aliased and qualified
+references. There is no blanket `workspace_ops` exception. Explicit `cfg(test)`
+module declarations, including top-level support, not filenames, provide test context.
+The inventory rejects missing/stale/duplicate owners and wrong crate layers;
+composition rejects new root policy functions/value definitions and native domain
+re-export facades. Cargo workspace members/defaults must match the three reviewed
+packages, preventing uninspected extra members or silently omitted default tests. The script checks
 resolved Cargo edges of all kinds/targets, so renaming an external dependency or
 introducing it transitively does not hide it. The inner dependency
 allowlist permits application → domain and the reviewed registry parsing closure;
@@ -1045,14 +1091,15 @@ target/dev/build dependencies, and nested production checks. They resolve local
 dummy crates and never execute unsafe code. Run them with
 `python3 -m unittest scripts.tests.test_rust_backend_guardrails`.
 
-## Incremental ownership inventory
+## Capability ownership inventory
 
-Paths below are relative to `src-tauri/src/` unless stated otherwise. Assignment
-means migration ownership, not permission to move all code: native effects,
-Tauri transport and composition may remain outer under each ticket's contract.
-Associated inline and external tests follow their capability. This is the
-T0975 baseline; each successor updates its row and removes obsolete paths only
-after checking native registration, cfg/feature paths and external callers.
+The authoritative exact inventory is [`src-tauri/backend-ownership.json`](../src-tauri/backend-ownership.json):
+every Rust source/build/test path has one capability, layer and role. Add/remove
+paths there deliberately; the guardrail fails on drift. Pure inner modules and
+their tests retain their crate layer; explicit native test modules are test-only.
+The summary below and per-capability added-path lists above explain the series
+history. Paths are relative to `src-tauri/src/` unless stated otherwise. Assignment
+is not permission to move native effects or external helper policy inward.
 
 | Owner                     | Current files / responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1071,7 +1118,7 @@ after checking native registration, cfg/feature paths and external callers.
 | T0989, migrated           | `dev_process_ops.rs`, `memory_footprint.rs`, `memory_ops.rs`, `memory_reclaim_ops.rs`, `screenshot_ops.rs`, `single_instance.rs`, `state_log.rs`, `webview_origin.rs`: native diagnostics/platform services. Platform effects remain outer.                                                                                                                                                                                                                                                                                                                                                              |
 | T0990 / outer composition | `lib.rs`, `main.rs`, `dev_bridge.rs`, `../build.rs`: Tauri transport/registration, development control, build-time native FFI/configuration. Reconcile all remaining boundary exceptions, not a mandate to move platform code inward.                                                                                                                                                                                                                                                                                                                                                                    |
 
-### Temporary coexistence adapters / removal conditions
+### Retained adapters and test bindings (not migration exceptions)
 
 - T0982 reconciled Git-sync coexistence: local-ahead classification now consumes
   domain policy in application execution and requests native status-only evidence;
@@ -1095,8 +1142,8 @@ after checking native registration, cfg/feature paths and external callers.
   native storage/manifest/canonicalization helpers remain necessary effects, not
   temporary inner-policy copies. Its test-only finalize-clone wrapper preserves
   existing connected fixtures. T0990 reconciles final command composition and the
-  remaining cross-ops exception after later owners migrate. No extra adapter is
-  needed solely for file-count or type symmetry.
+  cross-capability native edges. T0990 replaced the blanket exception with exact
+  reviewed dependency edges. No extra adapter is needed for type symmetry.
 - Workspace lexical policy copies are now rejected in outer Rust source. The core
   standard-module allowlist includes pure Cell/RefCell values for deterministic
   in-memory effect fixtures, not synchronization or OS execution capabilities.

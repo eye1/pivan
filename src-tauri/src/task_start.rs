@@ -398,7 +398,7 @@ fn canonical_target(workspace: &Path, target: &str) -> Result<(), String> {
         .strip_prefix(workspace)
         .map_err(|_| "Cross-workspace task start forbidden")?
         .to_string_lossy();
-    if !crate::task_identity::valid_task_reference(&relative)
+    if !pivan_domain::task::identity::valid_task_reference(&relative)
         || path.canonicalize().map_err(|_| "Task unavailable")? != path
         || !path.is_dir()
     {

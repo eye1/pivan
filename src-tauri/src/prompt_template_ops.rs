@@ -1,6 +1,6 @@
 //! Native canonicalization/UTF-8 adapter for fixed workspace prompt reads.
 use pivan_application::workspace::files::{self, PromptRead};
-pub(crate) use pivan_domain::workspace::files::WorkspacePromptTemplate;
+use pivan_domain::workspace::files::WorkspacePromptTemplate;
 use pivan_domain::workspace::files::PROMPT_ROOT;
 use std::path::{Path, PathBuf};
 

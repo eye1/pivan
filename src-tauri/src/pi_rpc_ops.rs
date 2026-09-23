@@ -1,6 +1,7 @@
-use crate::pi_attachments::{prompt_images_from_temp_files, PiRpcPromptImageInput};
+use crate::pi_attachments::prompt_images_from_temp_files;
 use crate::pi_history::pi_agent_dir;
 use crate::pi_runtime;
+use pivan_domain::pi_history::attachments::PiRpcPromptImageInput;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::collections::HashMap;
@@ -703,9 +704,9 @@ fn write_pi_rpc_shell_context_file(
             .unwrap_or("");
         if parts.len() != 3
             || parts[0].as_os_str() != "epics"
-            || crate::task_identity::task_parts(name).is_none()
+            || pivan_domain::task::identity::task_parts(name).is_none()
         {
-            return Err(crate::task_identity::MIGRATION_GUIDANCE.into());
+            return Err(pivan_domain::task::identity::MIGRATION_GUIDANCE.into());
         }
     }
     let mut content = render_pi_rpc_shell_context(

@@ -21,7 +21,9 @@ impl<R: Runtime> SnapshotDelivery for NativeDelivery<'_, R> {
         self.cancelled.load(Ordering::Acquire)
     }
     fn record(&mut self, observation: &LocalCiHistoryObservation) {
-        let history = self.app.state::<crate::LocalCiHistoryState>();
+        let history = self
+            .app
+            .state::<crate::local_ci_history::LocalCiHistoryState>();
         let _ = history.record_observation(observation);
     }
     fn emit(&mut self, snapshot: CiMonitorSnapshot) -> Result<(), String> {
@@ -31,7 +33,7 @@ impl<R: Runtime> SnapshotDelivery for NativeDelivery<'_, R> {
     }
     fn record_error(&mut self, request: LocalCiHistoryErrorRequest) {
         self.app
-            .state::<crate::LocalCiHistoryState>()
+            .state::<crate::local_ci_history::LocalCiHistoryState>()
             .record_orchestration_error(request);
     }
 }

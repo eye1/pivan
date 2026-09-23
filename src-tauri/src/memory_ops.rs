@@ -1,4 +1,4 @@
-pub(crate) use pivan_domain::native_diagnostics::StalePiChildCleanupResult;
+use pivan_domain::native_diagnostics::StalePiChildCleanupResult;
 use pivan_domain::native_diagnostics::{
     looks_defunct, looks_like_pi_command, stable_values, Measurements, Row,
 };
@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[path = "memory_footprint.rs"]
 mod footprint;
-use footprint::{Kind, Process, Usage};
+use pivan_domain::native_diagnostics::{Kind, Process, Usage};
 
 const FOOTPRINT_CACHE_TTL: Duration = Duration::from_secs(30);
 const FOOTPRINT_FAILURE_CACHE_TTL: Duration = Duration::from_secs(5);

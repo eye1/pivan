@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 pub(super) const TIMEOUT: Duration = Duration::from_millis(7_500);
 const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 
-pub(super) use pivan_domain::native_diagnostics::{Kind, Process, Usage};
+use pivan_domain::native_diagnostics::{Kind, Process, Usage};
 
 pub(super) fn parse_domain(raw: &str, app_pid: u32) -> Result<Vec<Process>, String> {
     let lines: Vec<_> = raw.lines().collect();

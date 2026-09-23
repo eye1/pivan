@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-pub(crate) use pivan_domain::task::identity::{
-    task_parts, valid_task_reference, ASSOCIATIONS_FILE, MIGRATION_GUIDANCE,
-};
+#[cfg(test)]
+use pivan_domain::task::identity::task_parts;
+use pivan_domain::task::identity::ASSOCIATIONS_FILE;
 
 pub(crate) fn runtime_supports_ids(runtime: &Path) -> bool {
     fs::read(runtime.join("task-identity-protocol.json"))

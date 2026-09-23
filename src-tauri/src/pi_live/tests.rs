@@ -84,7 +84,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         .unwrap();
     let state = app.state::<RpcGlobalState>();
     let start = |id: &str| {
-        crate::pi_rpc_start_session_inner(
+        crate::transport::pi_rpc_start_session_inner(
             id.into(),
             None,
             None,
@@ -147,7 +147,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         (handle.child_pid, handle.shell_context_path.clone().unwrap())
     };
     assert!(!exclusive_available());
-    crate::pi_rpc_send_input(
+    crate::transport::pi_rpc_send_input(
         "story".into(),
         "lifecycle".into(),
         None,
@@ -166,7 +166,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
             .iter()
             .any(|(name, value)| *name == "pi-rpc:done" || value["status"] == "idle"));
     }
-    crate::pi_rpc_send_raw_inner(
+    crate::transport::pi_rpc_send_raw_inner(
         "story".into(),
         r#"{"type":"prompt","message":"rejected","id":"active-rejection"}"#.into(),
         app.handle().clone(),
@@ -186,7 +186,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         !exclusive_available(),
         "idle session released admission early"
     );
-    crate::pi_rpc_send_input(
+    crate::transport::pi_rpc_send_input(
         "story".into(),
         "hold".into(),
         None,
@@ -197,11 +197,11 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     wait("held retry", &|name, value| {
         name == "pi-rpc:progress" && value["eventType"] == "auto_retry_start"
     });
-    crate::pi_rpc_send_abort("story".into(), app.state::<RpcGlobalState>()).unwrap();
+    crate::transport::pi_rpc_send_abort("story".into(), app.state::<RpcGlobalState>()).unwrap();
     wait("abort settlement", &|name, value| {
         name == "pi-rpc:status" && value["status"] == "idle"
     });
-    crate::pi_rpc_close_session_inner(
+    crate::transport::pi_rpc_close_session_inner(
         "story".into(),
         app.handle().clone(),
         app.state::<RpcGlobalState>(),
