@@ -1,27 +1,24 @@
 # Workspace Hygiene
 
-Audit task worktrees and localhost dev-processes, then report safe cleanup options without applying them by default.
+Audit task worktrees and localhost dev processes; report cleanup options without applying by default.
 
 ## Usage
 
-```
+```text
 /rh-hygiene
 /rh-hygiene commands
-/rh-hygiene apply   # only after explicit operator approval
+/rh-hygiene apply   # explicit operator approval required
 ```
 
 ## Source of truth
 
-Run `pivan-harness docs path workspace-hygiene.md` and read the returned absolute path first (or use `pivan-harness docs show workspace-hygiene.md`). It owns the detailed cleanup policy, bucket meanings, and safety rules for both hygiene scripts. This command is only the operator-facing entry point.
+First run `pivan-harness docs path workspace-hygiene.md` and read the returned path (or `docs show workspace-hygiene.md`). That packaged reference owns buckets and cleanup safety; this is only the operator entry point.
 
 ## Workflow
 
 ### Step 1 — Read the hygiene policy
 
-Review the packaged `workspace-hygiene.md` reference, especially:
-- use `git worktree remove`-based cleanup, not `rm -rf`, for registered worktrees;
-- never use broad `pkill -f node`, `pkill -f npm`, or repo-name process-kill patterns;
-- treat review/unknown buckets as manual-inspection items, not automatic cleanup.
+Use `git worktree remove`, not `rm -rf`, for registered worktrees. Never broad-kill Node/npm/repo-name processes. Review/unknown buckets require inspection, never automatic cleanup.
 
 ### Step 2 — Run read-only audits
 
@@ -30,40 +27,23 @@ pivan-harness worktree-audit
 pivan-harness dev-process-audit
 ```
 
-Collect the buckets reported by each script:
-- safe cleanup candidates;
-- keep items for active tasks, active PRs, production, or user-owned processes;
-- review/unknown items requiring manual inspection.
+Collect safe candidates, protected active-task/PR/production/user-owned items, and review/unknown evidence.
 
 ### Step 3 — Optional command suggestions
 
-If the user asks for exact cleanup commands, or if safe candidates exist and command collection would help the report, run:
+When requested, or useful for reporting safe candidates:
 
 ```bash
 pivan-harness worktree-audit --commands
 pivan-harness dev-process-audit --commands
 ```
 
-Only present commands emitted by the helpers. Do not invent destructive cleanup commands.
+Present only helper-emitted commands; never invent destructive commands.
 
 ### Step 4 — Summarize and gate cleanup
 
-Report:
-- whether the workspace is clean enough;
-- safe cleanup candidates and helper-emitted commands, if any;
-- keep items and why they are protected;
-- review items and the exact evidence needing inspection.
-
-Before any cleanup apply or process stop action, ask for explicit operator approval naming the action. Approval is required even when helpers classify an item as safe.
+Report whether the workspace is clean enough, safe candidates/commands, protected items/reasons, and exact review evidence needed. **Before any apply/process stop, obtain explicit operator approval naming the action—even for “safe” candidates.**
 
 ### Step 5 — Apply only when approved
 
-For approved worktree cleanup, prefer the helper safety gate:
-
-```bash
-pivan-harness worktree-audit --apply --safe-only
-```
-
-For approved process cleanup, use only the process-group commands emitted by `rh-dev-process-audit.py --commands`, and only for the approved safe stale task process groups.
-
-After approved cleanup, rerun the relevant read-only audit and report the result.
+For approved worktree cleanup, prefer `pivan-harness worktree-audit --apply --safe-only`. For approved processes, use only `rh-dev-process-audit.py --commands` output for the approved safe stale groups. Rerun the relevant read-only audit and report the result.

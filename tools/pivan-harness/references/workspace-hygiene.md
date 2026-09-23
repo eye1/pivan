@@ -1,62 +1,42 @@
 # Workspace Hygiene — Cleanup Audits
 
-Operator-facing reference for the two periodic-cleanup audit scripts: the **worktree cleanup audit** (`pivan-harness worktree-audit`) and the **dev-process cleanup audit** (`pivan-harness dev-process-audit`). Run these when cleaning up after repo-changing or smoke/dev-app tasks, or as a periodic workspace hygiene check. Both are also wired into the `rh-task` close guidance (see `.agents/skills/rh-task/task-lifecycle.md`).
-
----
+Use `pivan-harness worktree-audit` and `dev-process-audit` after repo-changing/dev-smoke tasks or periodically. Both are part of `rh-task/task-lifecycle.md` close guidance. Audits are read-only by default; review ownership evidence before cleanup.
 
 ## Worktree cleanup audit
 
-Canonical primary clones live under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo>`, while task-scoped source worktrees live under the separate app-owned root (`~/Library/Application Support/com.pivan.app/worktrees/<repo>/<task-or-branch>` by default). Use the audit before/after closing repo-changing tasks or as a periodic workspace hygiene check. A legacy `<workspace>/repos/_worktrees` root is scanned only when it still exists during migration.
+Primary clones: `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo>`. Task worktrees: separate app-owned `~/Library/Application Support/com.pivan.app/worktrees/<repo>/<task-or-branch>` by default. Legacy `<workspace>/repos/_worktrees` is scanned only if it still exists during migration.
 
 ```bash
-# Create/resolve a canonical task worktree
 pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>
-
-# Read-only report across canonical and any residual legacy root
-pivan-harness worktree-audit
-
-# Read-only legacy migration plan
-pivan-harness worktree-audit --migration-plan
-
-# Show cleanup commands for the safe bucket
-pivan-harness worktree-audit --commands
-
-# Remove only worktrees classified as safe
+pivan-harness worktree-audit                  # read-only canonical/residual-legacy report
+pivan-harness worktree-audit --migration-plan  # read-only legacy plan
+pivan-harness worktree-audit --commands        # commands for safe bucket
 pivan-harness worktree-audit --apply --safe-only
 ```
 
-Bucket meanings:
+| Bucket                                          | Evidence / action                                                                                                                                                        |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `✅ SAFE TO REMOVE`                             | Clean, merged/closed PR or terminal-task proof; eligible for `--apply --safe-only` or emitted commands                                                                   |
+| `🔒 KEEP — ACTIVE TASK` / `🟡 KEEP — ACTIVE PR` | Current task/open PR owns it; do not remove                                                                                                                              |
+| `⚠️ REVIEW — ...` / `❓ REVIEW — ...`           | Dirt/untracked files, running process, stale lock or unknown/orphan ownership; inspect, stop eligible processes/release stale locks or preserve evidence before deleting |
 
-| Bucket                                          | Meaning                                                                     | Action                                                                                   |
-| ----------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `✅ SAFE TO REMOVE`                             | Clean worktree with merged/closed PR or terminal-task proof                 | OK to remove with `--apply --safe-only` or the emitted commands                          |
-| `🔒 KEEP — ACTIVE TASK` / `🟡 KEEP — ACTIVE PR` | Current task or open PR still owns it                                       | Do not remove                                                                            |
-| `⚠️ REVIEW — ...` / `❓ REVIEW — ...`           | Dirty/untracked files, running process, stale lock, or unknown/orphan state | Inspect first; stop processes, release stale locks, or preserve evidence before deleting |
+The audit never migrates primaries. Before a manual clone transition, check dirt/untracked files, unpushed commits, remotes and `git worktree list --porcelain`. Never move a primary with linked worktrees registered.
 
-The worktree audit never migrates primary clones. Before any manual clone transition, verify dirty/untracked files, unpushed commits, remotes, and `git worktree list --porcelain`; never move a primary checkout while linked worktrees are registered.
-
-Never use `rm -rf` as the normal cleanup path. Prefer `git worktree remove` commands emitted by the audit; direct directory removal is only for verified unregistered leftovers that `git worktree remove` cannot manage.
-
----
+Prefer emitted `git worktree remove` commands, not `rm -rf`. Direct directory removal is only for verified unregistered leftovers Git cannot manage.
 
 ## Dev-process cleanup audit
 
-Use the dev-process audit after smoke/dev-app tasks that launched localhost servers, or periodically when Node/Vite/Tauri/etc. processes look stale. Default mode is read-only and groups wrappers with child servers where detectable.
+Use after tasks launching localhost servers or for stale Node/Vite/Tauri processes. Wrappers and children are grouped where detectable.
 
 ```bash
-# Read-only report
-pivan-harness dev-process-audit
-
-# Print stop commands only for conservatively safe stale task groups
-pivan-harness dev-process-audit --commands
+pivan-harness dev-process-audit             # read-only
+pivan-harness dev-process-audit --commands  # conservative safe stale groups only
 ```
 
-Buckets intentionally separate safe cleanup from review/keep cases:
+| Bucket                                                         | Evidence / action                                                                                                          |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `✅ SAFE STALE TASK PROCESS`                                   | Terminal unlocked task, task-worktree cwd and orphan signal; review, then use appropriate emitted process-group commands   |
+| `🔒 KEEP — ACTIVE TASK/PR` / `🟡 KEEP — PRODUCTION/USER-OWNED` | Active task/PR or outside-workspace/user-owned process; never stop through generic cleanup                                 |
+| `⚠️ REVIEW — ...` / `❓ REVIEW — ...`                          | Ambiguous/dirty/unknown/partial evidence; inspect manually or with repo helper and record keep/cleanup reason before close |
 
-| Bucket                                                         | Meaning                                                                | Action                                                                                  |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `✅ SAFE STALE TASK PROCESS`                                   | Terminal unlocked task reference, task worktree cwd, and orphan signal | Review evidence, then use emitted process-group commands if appropriate                 |
-| `🔒 KEEP — ACTIVE TASK/PR` / `🟡 KEEP — PRODUCTION/USER-OWNED` | Active task/PR or outside-workspace/user-owned process                 | Do not stop from generic cleanup                                                        |
-| `⚠️ REVIEW — ...` / `❓ REVIEW — ...`                          | Ambiguous, dirty/unknown, or partial scan evidence                     | Inspect manually or use a repo-specific helper; record keep/cleanup reason before close |
-
-Never use broad `pkill -f node`, `pkill -f npm`, or repo-name patterns. Repo-specific helpers may add their own allowlists via `.rh-dev-process-audit.json` / `.repohub-dev-process-audit.json`; ambiguous ownership stays review-only.
+Never use broad `pkill -f node`, `pkill -f npm` or repo-name patterns. Repo helpers may supply `.rh-dev-process-audit.json` / `.repohub-dev-process-audit.json` allowlists; ambiguous ownership remains review-only.
