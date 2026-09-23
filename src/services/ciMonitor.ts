@@ -1,20 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { TrackedPrTask } from "../lib/ciMonitor";
-import type { CiMonitorSnapshot } from "../types";
-
-export type StartCiMonitorSchedulerRequest = {
-  workspaceRoot: string;
-  trackedPrTasks: TrackedPrTask[];
-  intervalMs?: number;
-};
-
-export type LocalCiHistoryErrorRequest = {
-  workspaceRoot: string;
-  monitorStage: "scheduler-start" | "scheduler-request" | "snapshot-listener";
-  summary: string;
-  error: string;
-};
+import type {
+  CiMonitorSnapshot,
+  StartCiMonitorSchedulerRequest,
+  LocalCiHistoryErrorRequest,
+} from "../shared/monitoring";
 
 export function startCiMonitorScheduler(request: StartCiMonitorSchedulerRequest) {
   return invoke<void>("start_ci_monitor_scheduler", { request });

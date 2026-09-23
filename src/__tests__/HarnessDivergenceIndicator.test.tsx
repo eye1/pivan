@@ -1,8 +1,8 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
-import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
+import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
 import { gitSlice } from "../features/git/state/gitSlice";
-import { networkUnavailableDetected } from "../store/slices/networkAvailabilitySlice";
+import { networkUnavailableDetected } from "../features/monitoring/state/networkAvailabilitySlice";
 import type { GitRepoStatus } from "../types";
 import { renderWithProviders } from "./test-utils";
 import { describe, expect, it, vi } from "vitest";

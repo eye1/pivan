@@ -56,7 +56,7 @@ import {
   selectIsLoadingDiff,
   selectDiffNotice,
 } from "../../git/state/gitSelectors";
-import { selectCiMonitorRecordsByTaskPath } from "../../../store/selectors/ciMonitorSelectors";
+import { selectCiMonitorRecordsByTaskPath } from "../../monitoring/state/ciMonitorSelectors";
 import {
   TaskCockpitChecklistTab,
   TaskCockpitFrictionTab,

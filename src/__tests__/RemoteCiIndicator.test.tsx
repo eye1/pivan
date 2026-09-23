@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { RemoteCiIndicator } from "../components/RemoteCiIndicator";
-import type { RemoteCiMonitorSnapshot } from "../types";
+import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
+import type { RemoteCiMonitorSnapshot } from "../shared/monitoring";
 
 function snapshot(overrides: Partial<RemoteCiMonitorSnapshot> = {}): RemoteCiMonitorSnapshot {
   return {

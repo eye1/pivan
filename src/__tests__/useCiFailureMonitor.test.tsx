@@ -7,9 +7,10 @@ import {
   makePivanWorkspaceWithTasks,
 } from "./factories/index";
 import { renderHookWithProviders } from "./test-utils";
-import { useCiFailureMonitor } from "../hooks/useCiFailureMonitor";
+import { useCiFailureMonitor } from "../features/monitoring/hooks/useCiFailureMonitor";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import type { CiMonitorSnapshot, WorkspaceSummary } from "../types";
+import type { WorkspaceSummary } from "../types";
+import type { CiMonitorSnapshot } from "../shared/monitoring";
 
 const {
   mockOnCiMonitorSnapshot,

@@ -1,4 +1,4 @@
-import type { RemoteCiMonitorSnapshot } from "../types";
+import type { RemoteCiMonitorSnapshot } from "../../../shared/monitoring";
 
 type RemoteCiIndicatorTone = "success" | "pending" | "danger" | "warning" | "unknown";
 

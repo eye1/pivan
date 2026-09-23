@@ -175,6 +175,15 @@ the single home for visible status, selected diff, pending paths and diagnostics
 App-session runtime lifetime, workspace generation, request IDs and watcher teardown
 semantics are preserved; native execution and process cleanup remain outside policy.
 
+## Monitoring boundary
+
+[Monitoring workflows](monitoring-workflows.md) owns the existing local Check,
+remote CI and network slices under `features/monitoring/state/`. Their registered
+root names, action types and state shapes are unchanged. Independent capability
+lifetimes publish facts only; hooks own React/clock integration. Native schedulers
+and history remain authoritative. Repair confirmation/navigation remains user intent
+composed with session-launch, never a snapshot effect.
+
 ## Slice boundaries
 
 Current root reducer entries are registered in `src/store/store.ts`. The table below names ownership at a stable level; inspect each slice file for exact fields/actions.
@@ -192,8 +201,8 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | `modal`           | Create/delete file-entry modal requests                                                                                                                                              | `src/features/workspace/state/modalSlice.ts`                                                                                             |
 | `piRpc`           | Pi RPC connection/running status, activity log, selected/effective model and thinking facts, selected-model thinking capabilities, streaming text/thinking/tool/question/error state | `src/features/session-interaction/state/piRpcSlice.ts`, `src/features/session-interaction/state/piRpcSelectors.ts`                       |
 | `diffRecords`     | Full before/after edit records keyed by id with session/path indexes                                                                                                                 | `src/store/slices/diffRecordsSlice.ts`, `src/shared/diffRecords.ts`                                                                      |
-| `ciMonitor`       | Existing task PR records plus the local harness Check snapshot and local sweep status/error                                                                                          | `src/store/slices/ciMonitorSlice.ts`, `src/store/selectors/ciMonitorSelectors.ts`                                                        |
-| `remoteCiMonitor` | Independent asynchronous remote-CI hygiene snapshot, aggregate counts, and remote sweep/error lifecycle                                                                              | `src/store/slices/remoteCiMonitorSlice.ts`, `src/store/selectors/remoteCiMonitorSelectors.ts`                                            |
+| `ciMonitor`       | Existing task PR records plus the local harness Check snapshot and local sweep status/error                                                                                          | `src/features/monitoring/state/ciMonitorSlice.ts`, `src/features/monitoring/state/ciMonitorSelectors.ts`                                 |
+| `remoteCiMonitor` | Independent asynchronous remote-CI hygiene snapshot, aggregate counts, and remote sweep/error lifecycle                                                                              | `src/features/monitoring/state/remoteCiMonitorSlice.ts`, `src/features/monitoring/state/remoteCiMonitorSelectors.ts`                     |
 
 The `sourceBrowser` slice independently owns the nonpersisted Sources catalog, shallow listings, request/error/generation lifecycle and controlled expansion/selection. It resets on workspace identity changes and has no watcher listeners. See [Sources browser](sources-browser.md) for refresh and capability ownership.
 

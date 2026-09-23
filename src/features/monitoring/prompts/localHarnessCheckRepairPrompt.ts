@@ -1,8 +1,8 @@
-import { localHarnessCheckDiagnosticExcerpt } from "../lib/localHarnessCheckDiagnostics";
-import { classifyLocalHarnessCheck } from "../lib/localCiHistoryPolicy";
-import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
-import type { WorkspaceCiMonitorRecord } from "../types";
+import { localHarnessCheckDiagnosticExcerpt } from "../domain/localHarnessCheckDiagnostics";
+import { classifyLocalHarnessCheck } from "../domain/localCiHistoryPolicy";
+import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
+import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
+import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 
 const DEFAULT_CHECK_LIMIT = 8;
 const DEFAULT_ERROR_CHAR_LIMIT = 2_400;

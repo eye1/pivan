@@ -1,6 +1,6 @@
-import { useAppSelector } from "../store/hooks";
-import { selectNetworkAvailabilityIndicator } from "../store/selectors/networkAvailabilitySelectors";
-import { CopyableStatusTooltip } from "./CopyableStatusTooltip";
+import { useAppSelector } from "../../../store/hooks";
+import { selectNetworkAvailabilityIndicator } from "../state/networkAvailabilitySelectors";
+import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 
 const NETWORK_STATUS_CLASS = {
   offline: "network-availability-indicator--offline",

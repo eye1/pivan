@@ -20,7 +20,7 @@ import {
   startCiMonitorScheduler,
   stopCiMonitorScheduler,
 } from "../services/ciMonitor";
-import type { CiMonitorSnapshot } from "../types";
+import type { CiMonitorSnapshot } from "../shared/monitoring";
 
 describe("ciMonitor service wrappers", () => {
   beforeEach(() => {

@@ -30,10 +30,10 @@ import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
 import {
   networkAvailabilityCleared,
   networkUnavailableDetected,
-} from "../../../store/slices/networkAvailabilitySlice";
+} from "../../monitoring/state/networkAvailabilitySlice";
 import { selectEligiblePendingGitSyncPaths } from "./gitSelectors";
 import { formatError } from "../../../lib/format";
-import { classifyNetworkFailure } from "../../../lib/networkAvailability";
+import { classifyNetworkFailure } from "../../monitoring/domain/networkAvailability";
 import { isNativePiGitSyncEnabled } from "../nativeSync";
 import { tracePerformance } from "../../../lib/performanceTrace";
 import { markNativeGitSyncAttempt } from "./harnessGitRefreshScheduler";

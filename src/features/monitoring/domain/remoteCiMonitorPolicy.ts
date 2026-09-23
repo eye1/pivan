@@ -1,8 +1,9 @@
-import type { RemoteCiMonitorSnapshot, WorkspaceSummary } from "../types";
+import type { RemoteCiMonitorSnapshot } from "../../../shared/monitoring";
+import type { MonitorWorkspace } from "./workspaceInput";
 
 export const ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS = 60 * 1000;
 
-export function remoteCiActiveRequestKey(workspace: WorkspaceSummary | null | undefined): string {
+export function remoteCiActiveRequestKey(workspace: MonitorWorkspace | null | undefined): string {
   if (!workspace) return "";
 
   return workspace.epics
@@ -27,7 +28,7 @@ export function remoteCiActiveRequestKey(workspace: WorkspaceSummary | null | un
 
 export function createRemoteCiIdleSnapshot(
   workspaceRoot: string,
-  checkedAt = new Date().toISOString(),
+  checkedAt: string,
 ): RemoteCiMonitorSnapshot {
   return {
     checkedAt,

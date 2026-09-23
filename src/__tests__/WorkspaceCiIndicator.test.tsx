@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
+import { WorkspaceCiIndicator } from "../features/monitoring/ui/WorkspaceCiIndicator";
 import type { WorkspaceCiMonitorRecord } from "../types";
-import { describeWorkspaceCiIndicator } from "../lib/workspaceCiIndicator";
+import { describeWorkspaceCiIndicator } from "../features/monitoring/domain/workspaceCiIndicator";
 
 const { mockOpenUrl } = vi.hoisted(() => ({
   mockOpenUrl: vi.fn(() => Promise.resolve()),

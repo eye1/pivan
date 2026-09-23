@@ -1,4 +1,4 @@
-import type { WorkspaceCiMonitorRecord } from "../types";
+import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 
 const DEFAULT_MAX_LINES = 3;
 const DEFAULT_MAX_LINE_LENGTH = 160;

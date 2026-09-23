@@ -1,10 +1,5 @@
-import type { TaskSummary, WorkspaceSummary } from "../types";
-
-export type TrackedPrTask = {
-  taskPath: string;
-  prRef: string;
-  repoPath: string | null;
-};
+import type { MonitorTask, MonitorWorkspace } from "./workspaceInput";
+import type { TrackedPrTask } from "../../../shared/monitoring";
 
 function normalized(value: string | null | undefined) {
   const item = (value ?? "").trim();
@@ -14,7 +9,7 @@ function normalized(value: string | null | undefined) {
   return item;
 }
 
-function repoPathForName(workspace: WorkspaceSummary, repoValue: string | null | undefined) {
+function repoPathForName(workspace: MonitorWorkspace, repoValue: string | null | undefined) {
   const repoName = normalized(repoValue);
   if (!repoName) return null;
   const repo = workspace.repos.find(
@@ -23,12 +18,12 @@ function repoPathForName(workspace: WorkspaceSummary, repoValue: string | null |
   return repo?.path ?? null;
 }
 
-function isTerminalDone(task: TaskSummary) {
+function isTerminalDone(task: MonitorTask) {
   const status = (task.statusText ?? "").toLowerCase();
   return status.includes("done") || status.includes("cancelled");
 }
 
-export function collectTrackedPrTasks(workspace: WorkspaceSummary | null): TrackedPrTask[] {
+export function collectTrackedPrTasks(workspace: MonitorWorkspace | null): TrackedPrTask[] {
   if (!workspace) return [];
   return workspace.epics.flatMap((epic) =>
     epic.tasks.flatMap((task) => {

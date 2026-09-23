@@ -1,4 +1,4 @@
-import type { WorkspaceCiMonitorRecord } from "../types";
+import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 
 type LocalCiHistorySeverity =
   | "actionable failure"

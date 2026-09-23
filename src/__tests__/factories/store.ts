@@ -18,9 +18,9 @@ import { recentsSlice } from "../../features/editor/state/recentsSlice";
 import { modalSlice } from "../../features/workspace/state/modalSlice";
 import { piRpcSlice } from "../../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice } from "../../store/slices/diffRecordsSlice";
-import { ciMonitorSlice } from "../../store/slices/ciMonitorSlice";
-import { remoteCiMonitorSlice } from "../../store/slices/remoteCiMonitorSlice";
-import { networkAvailabilitySlice } from "../../store/slices/networkAvailabilitySlice";
+import { ciMonitorSlice } from "../../features/monitoring/state/ciMonitorSlice";
+import { remoteCiMonitorSlice } from "../../features/monitoring/state/remoteCiMonitorSlice";
+import { networkAvailabilitySlice } from "../../features/monitoring/state/networkAvailabilitySlice";
 import type { RootState } from "../../store/store";
 
 const ALL_REDUCERS = {

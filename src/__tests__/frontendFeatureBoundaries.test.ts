@@ -15,6 +15,46 @@ async function messages(code: string, filePath = domain, ruleId = rule) {
 
 describe("real-config resolved feature boundaries", () => {
   it.each(["domain", "application"])(
+    "enforces monitoring %s capability direction",
+    async (layer) => {
+      const file = `src/features/monitoring/${layer}/probe.ts`;
+      for (const code of [
+        "export type { CiMonitorSnapshot } from '../../../types';",
+        "export * from '../../../services/ciMonitor';",
+        "export * from '../state/ciMonitorSlice';",
+        "import type { RootState } from '../../../store/store';",
+        "export * from '../hooks/useRemoteCiMonitor';",
+      ])
+        expect(await messages(code, file)).toHaveLength(1);
+      expect(await messages("export * from '../../../shared/monitoring';", file)).toEqual([]);
+      expect(await messages("export * from '../domain/workspaceCiIndicator';", file)).toEqual([]);
+      expect(
+        await messages("const timer = Date.now();", file, "no-restricted-globals"),
+      ).toHaveLength(1);
+    },
+  );
+  it("keeps monitoring lifecycles private and UI transport guarded", async () => {
+    expect(
+      await messages(
+        "export * from './features/monitoring/application/localMonitor';",
+        "src/App.tsx",
+      ),
+    ).toHaveLength(1);
+    expect(
+      await messages(
+        "export * from './features/monitoring/ui/WorkspaceCiIndicator';",
+        "src/App.tsx",
+      ),
+    ).toEqual([]);
+    expect(
+      await messages(
+        "import { invoke } from '@tauri-apps/api/core'; invoke('cmd');",
+        "src/features/monitoring/ui/WorkspaceCiIndicator.tsx",
+        "no-raw-tauri-invoke/no-raw-tauri-invoke",
+      ),
+    ).toHaveLength(1);
+  });
+  it.each(["domain", "application"])(
     "enforces onboarding %s authority and pure inputs",
     async (layer) => {
       const file = `src/features/onboarding/${layer}/probe.ts`;

@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { NetworkFailureClassification } from "../../lib/networkAvailability";
+import type { NetworkFailureClassification } from "../domain/networkAvailability";
 
 interface NetworkOutage {
   dependency: NetworkFailureClassification["dependency"];

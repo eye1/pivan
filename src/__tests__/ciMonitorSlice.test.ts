@@ -4,8 +4,9 @@ import {
   ciMonitorSnapshotReceived,
   ciMonitorSweepFinished,
   ciMonitorSweepStarted,
-} from "../store/slices/ciMonitorSlice";
-import type { CiMonitorRecord, CiMonitorSnapshot, WorkspaceCiMonitorRecord } from "../types";
+} from "../features/monitoring/state/ciMonitorSlice";
+import type { CiMonitorRecord, WorkspaceCiMonitorRecord } from "../types";
+import type { CiMonitorSnapshot } from "../shared/monitoring";
 
 const taskPath = "/ws/epics/E0007/T0312-ci";
 

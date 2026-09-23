@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { RemoteCiMonitorSnapshot } from "../../types";
+import type { RemoteCiMonitorSnapshot } from "../../../shared/monitoring";
 
 interface RemoteCiMonitorSliceState {
   snapshot: RemoteCiMonitorSnapshot | null;

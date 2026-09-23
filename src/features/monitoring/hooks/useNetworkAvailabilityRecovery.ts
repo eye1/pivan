@@ -1,7 +1,7 @@
 import { useEffect } from "react";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { selectNetworkAvailabilityOutage } from "../store/selectors/networkAvailabilitySelectors";
-import { runNetworkAvailabilityRecoveryCheck } from "../store/thunks/networkAvailabilityThunks";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { selectNetworkAvailabilityOutage } from "../state/networkAvailabilitySelectors";
+import { runNetworkAvailabilityRecoveryCheck } from "../state/networkAvailabilityThunks";
 
 const NETWORK_RECOVERY_CHECK_INTERVAL_MS = 60_000;
 

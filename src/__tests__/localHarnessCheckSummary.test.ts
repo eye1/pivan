@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { localHarnessCheckSummary } from "../lib/localHarnessCheckSummary";
-import { describeWorkspaceCiIndicator } from "../lib/workspaceCiIndicator";
+import { localHarnessCheckSummary } from "../features/monitoring/domain/localHarnessCheckSummary";
+import { describeWorkspaceCiIndicator } from "../features/monitoring/domain/workspaceCiIndicator";
 import type { WorkspaceCiMonitorRecord } from "../types";
 
 const path =

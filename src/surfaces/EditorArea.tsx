@@ -50,11 +50,11 @@ import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndic
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import { MemoryIndicator } from "../components/MemoryIndicator";
-import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
+import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
 import { GitImagePreview } from "../features/git/ui/GitImagePreview";
 import { ReadOnlyDiffViewer } from "../shared/ui/ReadOnlyDiffViewer";
-import { RemoteCiIndicator } from "../components/RemoteCiIndicator";
-import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
+import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
+import { WorkspaceCiIndicator } from "../features/monitoring/ui/WorkspaceCiIndicator";
 import { relativeTime } from "../utils";
 import { openTaskByPath } from "../features/workspace/state/selectionThunks";
 import {
@@ -66,18 +66,18 @@ import { selectHighlightedTaskPath } from "../features/workspace/state/selection
 import {
   selectCiMonitorRecordsByTaskPath,
   selectWorkspaceCiMonitorRecord,
-} from "../store/selectors/ciMonitorSelectors";
+} from "../features/monitoring/state/ciMonitorSelectors";
 import {
   selectRemoteCiMonitorInFlight,
   selectRemoteCiMonitorLastError,
   selectRemoteCiMonitorSnapshot,
-} from "../store/selectors/remoteCiMonitorSelectors";
+} from "../features/monitoring/state/remoteCiMonitorSelectors";
 import { onShowAbout } from "../services/about";
 import { useEditorPiSessionLaunchActions } from "../features/session-launch/hooks/useEditorPiSessionLaunchActions";
 import { useCockpitOptimizationToolbarAction } from "../features/cockpit/hooks/useCockpitOptimizationToolbarAction";
 
 import { useEditWindow } from "../shared/ui/useEditWindow";
-import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
+import { useNetworkAvailabilityRecovery } from "../features/monitoring/hooks/useNetworkAvailabilityRecovery";
 import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../features/cockpit/domain/cockpit";
 import { inferLanguage } from "../parsers/index";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
