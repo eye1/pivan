@@ -2,7 +2,6 @@ import { formatTaskPiSessionLabel } from "../domain/sessionLabel";
 import { evaluateDispatcherEligibility as deriveSingleCardDispatcherEligibility } from "../domain/index";
 import type { KanbanMetadata } from "../../../shared/kanban";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../../lib/piSessionName";
 import type { KanbanTask as TaskSummary, TaskStartClaim } from "../domain/runContract";
 import type { KanbanStartRequest, KanbanRunCapabilities } from "./runCapabilities";
 
@@ -26,8 +25,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     resolvePath: piRpcResolveSessionPath,
     loadActivity: piRpcLoadSessionActivity,
     input: piRpcSendInput,
-    request: piRpcSendRawAndWaitForResponse,
-    response: piRpcSendRawAndWaitForResponsePayload,
     start: piRpcStartSession,
   } = sessions;
   const {
@@ -68,27 +65,10 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     }
   }
 
-  function formatPiRpcStateModelLabel(
-    model: { provider?: string; id?: string; modelId?: string } | null | undefined,
-  ) {
-    if (!model?.provider) return null;
-    const modelId = model.id ?? model.modelId;
-    return modelId ? `${model.provider}/${modelId}` : null;
-  }
-
   async function resolveCurrentPiExecutionModel(sessionId: string, fallbackReason: string) {
     try {
-      const response = await piRpcSendRawAndWaitForResponsePayload(
-        sessionId,
-        JSON.stringify({ type: "get_state" }),
-        ["get_state"],
-        3_000,
-      );
-      const data = response.data as {
-        model?: { provider?: string; id?: string; modelId?: string } | null;
-      };
-      const modelLabel = formatPiRpcStateModelLabel(data?.model);
-      if (modelLabel) return `${modelLabel} (Pi current model)`;
+      const model = await sessions.readCurrentModel(sessionId);
+      if (model) return `${formatPiModelLabel(model)} (Pi current model)`;
       return `Pi default/configured model — unresolved (${fallbackReason}; get_state returned no model)`;
     } catch (error) {
       return `Pi default/configured model — unresolved (${fallbackReason}; ${formatError(
@@ -284,25 +264,13 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       linkedStartup.scheduler.piSession = `${rpcSessionId} cockpit:${cockpitSessionId}`;
       await writeWorkspaceFile(kanbanPath, `${JSON.stringify(linkedStartup, null, 2)}\n`);
       await facts.refreshWorkspace();
-      await piRpcSendRawAndWaitForResponse(
-        rpcSessionId,
-        JSON.stringify({ type: "set_session_name", name: sessionName }),
-        ["set_session_name"],
-      );
+      await sessions.setSessionName(rpcSessionId, sessionName);
       const overrideWarnings: string[] = [];
       let executionModel: string;
       if (sessionOverrides?.model) {
         const overrideLabel = formatPiModelLabel(sessionOverrides.model);
         try {
-          await piRpcSendRawAndWaitForResponse(
-            rpcSessionId,
-            JSON.stringify({
-              type: "set_model",
-              provider: sessionOverrides.model.provider,
-              modelId: sessionOverrides.model.id,
-            }),
-            ["set_model"],
-          );
+          await sessions.setModel(rpcSessionId, sessionOverrides.model);
           executionModel = `${overrideLabel} (explicit Start override)`;
         } catch (error) {
           const warning = `Model override could not be applied for ${overrideLabel} (${formatError(
@@ -490,25 +458,11 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const history = await piRpcLoadSessionActivity(sessionPath);
       const autoPromptDecision = deriveKanbanResumeAutoPromptDecision(history.entries);
       facts.history(rpcSessionId, history.entries);
-      await piRpcSendRawAndWaitForResponse(
-        rpcSessionId,
-        JSON.stringify({ type: "resume_session", sessionPath }),
-        ["resume_session", "switch_session"],
-      );
-      const stateResponse = await piRpcSendRawAndWaitForResponsePayload(
-        rpcSessionId,
-        JSON.stringify({ type: "get_state" }),
-        ["get_state"],
-      );
-      assertSuccessfulPiNameResponse(stateResponse, "get_state");
-      let sessionName = confirmedPiSessionName(stateResponse.data);
+      await sessions.resumeSession(rpcSessionId, sessionPath);
+      let sessionName = await sessions.readSessionName(rpcSessionId);
       if (!sessionName) {
         sessionName = `Pi ${cockpitSessionId}`;
-        await piRpcSendRawAndWaitForResponse(
-          rpcSessionId,
-          JSON.stringify({ type: "set_session_name", name: sessionName }),
-          ["set_session_name"],
-        );
+        await sessions.setSessionName(rpcSessionId, sessionName);
       }
       const sessionLabel = sessionName;
       facts.registerSession({ rpcSessionId, cockpitSessionId, label: sessionLabel, task, runId });

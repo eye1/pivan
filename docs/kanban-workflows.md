@@ -12,6 +12,11 @@ command payload, schema, prompt text or recovery protocol changes are included.
   `domain/runContract.ts` is the narrow task snapshot (identity, status, creation
   state, metadata). Neither application nor domain imports React, Redux or services.
 - `features/kanban/domain/`: eligibility, task labels and scheduler input contracts.
+- `features/kanban/adapters/sessionOperations.ts`: real session RPC adapter for the
+  application-owned `KanbanSessionOperations` contract. Workflows receive model/name
+  values and acknowledged operations, never JSON commands, response envelopes or
+  expected-command lists. The existing thunk binds this stateless adapter once per
+  capability composition; launch, text input, native authority and state owners stay separate.
 - `features/kanban/adapters/runCodecs.ts`: real metadata/prompt/shell-context wiring,
   reusable without a store. Codecs are not native persistence or transaction authority.
 - `features/kanban/state/kanbanThunks.ts`: Redux fact publication, preference reads,
@@ -80,6 +85,47 @@ weakened; moved imports and synthetic graph probe paths were adapted.
 The pre-extraction connected test discovered Resume clearing selected human gates.
 The operator explicitly approved preserving saved gates; this is not an expectation
 rewrite to accommodate refactoring. Native/durable evidence remains a separate gate.
+
+## Semantic session compatibility (T1017)
+
+Five operations cover the existing wire seam: `readCurrentModel`, `setModel`,
+`setSessionName`, `resumeSession` and `readSessionName`. The adapter preserves the
+3-second model query versus default 10-second operations, `id ?? modelId` legacy
+projection and the model query's existing leniency about response success. Resume
+name confirmation instead rejects explicit failure, trims nonempty names and returns
+absence for legacy unnamed sessions. The workflow still chooses `Pi N`, model fallback
+labels/warnings, thinking order and whether to send continuation input. No extra
+confirmation request, retry or recovery behavior was introduced. Resume accepts both
+`resume_session` and `switch_session` acknowledgements. Transport rejection context
+and error identity remain unchanged.
+
+Baseline at `84063272272f449eda5aa3ca228c354b65e7fdd1`: 14 protected workflow,
+connected, transport, UI and architecture/composition suites passed 478 tests.
+`kanbanSessionOperations.test.ts` runs the real adapter **and** RPC service with only
+native invoke/listen and time replaced. It checks payloads, aliases, parsed values,
+rejections, default/explicit timeouts and listener cleanup. Direct workflow tests now
+use semantic model/name values; their existing failure outcomes remain protected.
+The connected Start → Resume test keeps the production adapter and verifies exact
+session-command order/count alongside saved gates, Redux facts and task identity.
+Its service/filesystem replacements still do not prove native admission or disk durability.
+
+### Follow-up change-impact probes
+
+- **Response envelope field:** before, inspect/edit `runWorkflows.ts` for model/name
+  `.data` parsing and `runCapabilities.ts` for the transport DTO, then update direct
+  workflow wire fixtures in addition to service tests. Now the Kanban edit surface is
+  `adapters/sessionOperations.ts` plus `kanbanSessionOperations.test.ts` compatibility
+  fixtures. The application contract/workflow/direct fixtures need no envelope knowledge.
+  A global protocol change still requires the platform service and unrelated consumers;
+  this is isolation of Kanban's seam, not a universal RPC migration.
+- **Start/Resume policy:** read `application/runWorkflows.ts`, its semantic capability
+  signatures and `kanbanRunWorkflows.test.ts`. The new fallback/order/naming-confirmation
+  fixtures require only model/name values and acknowledged/rejected operations, not
+  serialization or accepted response names. Eligibility remains in domain; metadata
+  JSON and existing diagnostic text remain legitimate workflow knowledge. Policy-only
+  changes do not edit the adapter. Connected Redux/UI and disposable native smoke
+  setup are unchanged costs. The added cost is one explicit stateless adapter binding
+  and a dedicated wire-compatibility suite, not another state owner or generic RPC bus.
 
 ## Change-impact probe and obsolete paths
 

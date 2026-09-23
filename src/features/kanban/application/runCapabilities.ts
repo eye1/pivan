@@ -1,6 +1,5 @@
 import type { KanbanMetadata, KanbanHitlGates } from "../../../shared/kanban";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import type { PiRpcResponsePayload } from "../../../types/piRpc";
 import type { KanbanTask, TaskStartClaim } from "../domain/runContract";
 import type {
   BuildKanbanSchedulerFilesInput,
@@ -21,6 +20,14 @@ export type KanbanStartRequest = {
 };
 type AdmissionResult = { status: string; taskPath?: string; message?: string };
 type Model = { provider: string; id: string };
+/** Session values only; wire envelopes, aliases and timeouts belong to the adapter. */
+export type KanbanSessionOperations = {
+  readCurrentModel(sessionId: string): Promise<Model | null>;
+  setModel(sessionId: string, model: Model): Promise<void>;
+  setSessionName(sessionId: string, name: string): Promise<void>;
+  resumeSession(sessionId: string, path: string): Promise<void>;
+  readSessionName(sessionId: string): Promise<string | null>;
+};
 type PreferenceResult = { applied: boolean; warning: string | null };
 type ShellContext = {
   workspaceRoot?: string | null;
@@ -53,18 +60,11 @@ export type KanbanRunCapabilities = {
     ): Promise<AdmissionResult>;
     start(claim: TaskStartClaim, operation: "verify"): Promise<AdmissionResult>;
   };
-  sessions: {
+  sessions: KanbanSessionOperations & {
     buildPath(taskPath: string, runId: string, attempt: number): Promise<string>;
     resolvePath(path: string | null | undefined): Promise<string | null>;
     loadActivity(path: string): Promise<{ entries: PiRpcActivityEntry[] }>;
     input(sessionId: string, input: string): Promise<void>;
-    request(sessionId: string, json: string, commands: string[], timeout?: number): Promise<void>;
-    response(
-      sessionId: string,
-      json: string,
-      commands: string[],
-      timeout?: number,
-    ): Promise<PiRpcResponsePayload>;
     start(
       sessionId: string,
       cwd?: string,

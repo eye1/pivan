@@ -6,6 +6,7 @@
       "responsibility": "Kanban projection, execution and admission adapters",
       "files": [
         "src/features/kanban/adapters/runCodecs.ts",
+        "src/features/kanban/adapters/sessionOperations.ts",
         "src/features/kanban/application/runCapabilities.ts",
         "src/features/kanban/application/runWorkflows.ts",
         "src/features/kanban/domain/eligibility.ts",
