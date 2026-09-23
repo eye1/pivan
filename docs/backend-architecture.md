@@ -446,6 +446,62 @@ T0982 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/git_sync/manual.rs`.
 - `../crates/pivan-application/src/git_sync/manual/tests.rs`.
 
+### Consumer bounds without new ports (T1021)
+
+T1021 narrows existing bounds, **not** the native adapter or Git policy. The
+consumer audit found 21 effect-taking functions in `execution.rs`, all requiring
+`SyncEffects` (35 methods: 25 Git, 7 summary, 3 workspace-path operations).
+The following matrix includes transitive requirements; pure formatting/path
+helpers take no port. `G` = `GitMutation`, `S` = `SummaryWorkspace`,
+`W` = `WorkspacePaths`.
+
+| Consumer                                                                                                                            | Required operations (including callees) / effects                                                                                                     | Bound after refinement |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `sync_pull_rebase`                                                                                                                  | Resolve root, fetch, fresh facts/status, classify ahead, fast-forward or retry/recover                                                                | `SyncEffects`          |
+| `commit_and_push_workspace`                                                                                                         | Resolve/map pending paths, status/lock filtering, branch observation, stage/commit, align/push/recover                                                | `SyncEffects`          |
+| `commit_and_push_harness_changes`                                                                                                   | Resolve root, status/lock filtering, operational alignment/commit/push                                                                                | `SyncEffects`          |
+| `sync_selected_paths_from_feature_branch`, `sync_operational_state_paths_to_main`, `sync_operational_state_paths_from_primary_main` | Operational selection includes W lock filtering; alignment/retry includes G and S                                                                     | `SyncEffects`          |
+| `is_dirty_regenerable_generated_summary_path`                                                                                       | `epic_status_dirty_diff_is_status_only`; observation only                                                                                             | G                      |
+| `classify_local_ahead_commits`, `is_operational_local_ahead_path`                                                                   | `unpushed_commit_count`, `local_ahead_paths`, `epic_status_commit_diff_is_status_only` (last helper needs only the last operation); lazy observations | G                      |
+| `commit_selected_workspace_paths`                                                                                                   | `git_add_paths`, `has_staged_changes`, `sync_commit_message`, `commit_index`; stage/whole-index commit, not manual selected commit                    | G                      |
+| `selected_pending_workspace_sync_paths`, `selected_requested_operational_paths`                                                     | `workspace_status_lines`, `filter_task_locks_without_root_checklist`; observations only                                                               | G + W                  |
+| `regenerate_generated_summary_paths`                                                                                                | `epics_with_tasks`, `first_task_id_for_epic`, `task_ids_for_epic`, `run_sync_progress`; discovers and writes generated summaries                      | S                      |
+| `classify_generated_conflicts`                                                                                                      | `epic_status_conflict_slug`; observes conflict evidence                                                                                               | S                      |
+| `build_generated_sync_targets`                                                                                                      | `epics_with_tasks`, `first_task_id_for_epic`, `task_ids_for_epic`; checklist discovery only                                                           | S                      |
+| `resolve_dirty_generated_summary_fast_forward`                                                                                      | Remote paths/status-only evidence, checkout HEAD, fast-forward, summary regeneration; partial restore allowed                                         | G + S                  |
+| `align_primary_main_to_origin_preserving_worktree`                                                                                  | Branch/fetch/ahead/tip/status observations, fast-forward/dirty recovery                                                                               | G + S                  |
+| `push_workspace_commits`, `push_with_rebase_retry`                                                                                  | Unpushed count (first helper), push/fetch/pull/abort and generated rebase recovery                                                                    | G + S                  |
+| `resolve_generated_summary_rebase_conflicts`                                                                                        | Rebase/unmerged observations, conflict-set recovery, continue/skip                                                                                    | G + S                  |
+| `resolve_generated_summary_conflict_set`                                                                                            | S classification/targets/regeneration/existence/markers, G checkout-ours/stage/unmerged observations                                                  | G + S                  |
+
+Fifteen consumers no longer require the complete bundle: three require 7 summary
+methods rather than 35, four require 25 Git methods, two require 28 Git/path
+methods, and six require 32 Git/summary methods. Six outer orchestration functions
+legitimately retain all roles. No methods, traits, forwarding adapters, associated
+types or runtime lookups are added. `NativeSync` and its implementations remain
+unchanged; the existing ordered script fixture still exercises full orchestration.
+Summary-only test implementations compile and exercise classification, target
+building and regeneration without any Git or workspace-path implementation.
+
+Rejected alternatives: a trait per observation would spread one native adapter
+across many tiny contracts; splitting every Git observation from every mutation
+would force coordinated edits to the 25-method native/test implementations,
+while retry/alignment still require both. The existing roles already remove
+unrelated subsystems from these helpers. `SummaryWorkspace` still includes a
+regeneration effect and `GitMutation` still includes observations: these bounds
+are **not read-only security capabilities**. Further segregation needs its own
+consumer evidence, not a claim that observations confer permission.
+
+For a target-discovery error, start at `build_generated_sync_targets` and the seven
+summary operations; neither Git process argv nor root/pending-path mapping is a
+required dependency now. Native checklist discovery still requires connected
+fixtures. For unsafe-ahead refusal, read `classify_local_ahead_commits`, domain
+path policy, and native two-tip diff behavior; do not infer a new authorization or
+atomicity guarantee from a narrower Rust bound. Existing real-Git stories in
+`git_ops.rs` (including T1013's consolidated staged-state/unsafe-ahead story) and
+core ordered-effect tests retain refusal, retry, partial-effect and lease coverage.
+No file ownership or dependency edge changes require an inventory update.
+
 ## Runtime readiness and operational adapters (T0983)
 
 Static wiring remains `lib.rs` → `prerequisite_ops::{NativePrerequisites,
