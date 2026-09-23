@@ -1239,65 +1239,25 @@ describe("PiSessionPanel", () => {
     expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
-  it("focuses a newly registered guided Create task Pi tab even when another Pi tab is active", async () => {
-    const { store } = renderPiSessionPanel();
-
-    store.dispatch(
-      harnessSlice.actions.piRpcSessionRegistered({
-        cockpitSessionId: 11,
-        rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T0183 kanban-pi-session-tab-task-naming",
-      }),
-    );
-    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
-
-    const existingTab = await screen.findByRole("tab", {
-      name: /T0183 kanban-pi-session-tab-task-naming/,
-    });
-    fireEvent.click(existingTab);
-    expect(existingTab.getAttribute("aria-selected")).toBe("true");
-
-    store.dispatch(
-      harnessSlice.actions.piRpcSessionRegistered({
+  it.each([
+    {
+      kind: "guided Create task",
+      focus: true,
+      registration: {
         cockpitSessionId: 13,
         rpcSessionId: "guided-create-task-20260615-161900Z",
         label: "Create task · friction scan · E0007",
-      }),
-    );
-    store.dispatch(harnessSlice.actions.liveSessionChanged(13));
-
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole("tab", { name: /Create task · friction scan · E0007/ })
-          .getAttribute("aria-selected"),
-      ).toBe("true"),
-    );
-    expect(existingTab.getAttribute("aria-selected")).toBe("false");
-  });
-
-  it("focuses a newly registered Kanban Start task Pi tab even when another Pi tab is active", async () => {
-    const { store } = renderPiSessionPanel();
-
-    store.dispatch(
-      harnessSlice.actions.piRpcSessionRegistered({
-        cockpitSessionId: 11,
-        rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T0183 kanban-pi-session-tab-task-naming",
-      }),
-    );
-    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
-
-    const existingTab = await screen.findByRole("tab", {
-      name: /T0183 kanban-pi-session-tab-task-naming/,
-    });
-    fireEvent.click(existingTab);
-    expect(existingTab.getAttribute("aria-selected")).toBe("true");
-
-    store.dispatch(
-      harnessSlice.actions.piRpcSessionRegistered({
+      },
+    },
+    ...[
+      { kind: "Kanban Start task", suffix: "", focus: true },
+      { kind: "Kanban Resume task", suffix: "-resume-2", focus: false },
+    ].map(({ kind, suffix, focus }) => ({
+      kind,
+      focus,
+      registration: {
         cockpitSessionId: 12,
-        rpcSessionId: "kanban-task-workflow-20260616-090605",
+        rpcSessionId: `kanban-task-workflow-20260616-090605${suffix}`,
         label: "T0249 kanban-start-pi-tab-focus",
         context: {
           runId: "workflow-20260616-090605",
@@ -1306,98 +1266,45 @@ describe("PiSessionPanel", () => {
           taskSlug: "kanban-start-pi-tab-focus",
           taskPath: "/ws/epics/E0007-repohub-gui/T0249-kanban-start-pi-tab-focus",
         },
-      }),
-    );
-    store.dispatch(harnessSlice.actions.liveSessionChanged(12));
-
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole("tab", { name: /T0249 kanban-start-pi-tab-focus/ })
-          .getAttribute("aria-selected"),
-      ).toBe("true"),
-    );
-    expect(existingTab.getAttribute("aria-selected")).toBe("false");
-  });
-
-  it("does not auto-focus newly registered Kanban Resume task Pi tabs over the operator-selected tab", async () => {
-    const { store } = renderPiSessionPanel();
-
-    store.dispatch(
-      harnessSlice.actions.piRpcSessionRegistered({
-        cockpitSessionId: 11,
-        rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T0183 kanban-pi-session-tab-task-naming",
-      }),
-    );
-    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
-
-    const existingTab = await screen.findByRole("tab", {
-      name: /T0183 kanban-pi-session-tab-task-naming/,
-    });
-    fireEvent.click(existingTab);
-
-    store.dispatch(
-      harnessSlice.actions.piRpcSessionRegistered({
-        cockpitSessionId: 12,
-        rpcSessionId: "kanban-task-workflow-20260616-090605-resume-2",
-        label: "T0249 kanban-start-pi-tab-focus",
-        context: {
-          runId: "workflow-20260616-090605",
-          epicId: "E0007",
-          taskId: "T0249",
-          taskSlug: "kanban-start-pi-tab-focus",
-          taskPath: "/ws/epics/E0007-repohub-gui/T0249-kanban-start-pi-tab-focus",
-        },
-      }),
-    );
-    store.dispatch(harnessSlice.actions.liveSessionChanged(12));
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: /T0249 kanban-start-pi-tab-focus/ })).toBeDefined(),
-    );
-    expect(existingTab.getAttribute("aria-selected")).toBe("true");
-    expect(
-      screen
-        .getByRole("tab", { name: /T0249 kanban-start-pi-tab-focus/ })
-        .getAttribute("aria-selected"),
-    ).toBe("false");
-  });
-
-  it("does not auto-focus newly registered generic non-guided Pi tabs over the operator-selected tab", async () => {
-    const { store } = renderPiSessionPanel();
-
-    store.dispatch(
-      harnessSlice.actions.piRpcSessionRegistered({
-        cockpitSessionId: 11,
-        rpcSessionId: "kanban-task-workflow-20260607-120004",
-        label: "T0183 kanban-pi-session-tab-task-naming",
-      }),
-    );
-    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
-
-    const existingTab = await screen.findByRole("tab", {
-      name: /T0183 kanban-pi-session-tab-task-naming/,
-    });
-    fireEvent.click(existingTab);
-
-    store.dispatch(
-      harnessSlice.actions.piRpcSessionRegistered({
+      },
+    })),
+    {
+      kind: "generic non-guided Pi",
+      focus: false,
+      registration: {
         cockpitSessionId: 12,
         rpcSessionId: "kanban-task-workflow-20260607-120005",
         label: "T0184 another-kanban-task",
-      }),
-    );
-    store.dispatch(harnessSlice.actions.liveSessionChanged(12));
+      },
+    },
+  ])(
+    "registers $kind with auto-focus=$focus over an operator-selected tab",
+    async ({ registration, focus }) => {
+      const { store } = renderPiSessionPanel();
+      store.dispatch(
+        harnessSlice.actions.piRpcSessionRegistered({
+          cockpitSessionId: 11,
+          rpcSessionId: "kanban-task-workflow-20260607-120004",
+          label: "T0183 kanban-pi-session-tab-task-naming",
+        }),
+      );
+      store.dispatch(harnessSlice.actions.liveSessionChanged(11));
+      const existingTab = await screen.findByRole("tab", {
+        name: /T0183 kanban-pi-session-tab-task-naming/,
+      });
+      fireEvent.click(existingTab);
+      expect(existingTab.getAttribute("aria-selected")).toBe("true");
 
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: /T0184 another-kanban-task/ })).toBeDefined(),
-    );
-    expect(existingTab.getAttribute("aria-selected")).toBe("true");
-    expect(
-      screen.getByRole("tab", { name: /T0184 another-kanban-task/ }).getAttribute("aria-selected"),
-    ).toBe("false");
-  });
+      // Redux owns the registration snapshot; each row still gets a fresh store and render.
+      store.dispatch(harnessSlice.actions.piRpcSessionRegistered(structuredClone(registration)));
+      store.dispatch(harnessSlice.actions.liveSessionChanged(registration.cockpitSessionId));
+      const newTab = await screen.findByRole("tab", {
+        name: (name) => name.includes(registration.label),
+      });
+      await waitFor(() => expect(newTab.getAttribute("aria-selected")).toBe(String(focus)));
+      expect(existingTab.getAttribute("aria-selected")).toBe(String(!focus));
+    },
+  );
 
   it("persists typed /name commands before syncing the visible Pi label", async () => {
     const { store } = renderPiSessionPanel();

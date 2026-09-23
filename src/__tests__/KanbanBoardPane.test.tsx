@@ -144,6 +144,17 @@ function schedulerMetadata(
   };
 }
 
+function renderWorkspace(workspace: Parameters<typeof KanbanBoardPane>[0]["workspace"]) {
+  return renderWithProviders(
+    <KanbanBoardPane
+      workspace={workspace}
+      selectedTaskPath={null}
+      onOpenTask={onOpenTask}
+      onOpenArtifact={onOpenArtifact}
+    />,
+  );
+}
+
 function renderBoard(selectedTaskPath = "/ws/epics/E0007/T0140-projection-board") {
   const workspace = makePivanWorkspaceWithTasks(
     [
@@ -914,14 +925,7 @@ describe("KanbanBoardPane", () => {
       }),
     ]);
 
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-      />,
-    );
+    renderWorkspace(workspace);
 
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     const card = screen.getByText("metadata-parser").closest("article")!;
@@ -1033,14 +1037,7 @@ describe("KanbanBoardPane", () => {
       }),
     ]);
 
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-      />,
-    );
+    renderWorkspace(workspace);
 
     const card = screen.getByText("task-card-tech-spec-file-button").closest("article")!;
     fireEvent.click(within(card).getByText("Details"));
@@ -1221,14 +1218,7 @@ describe("KanbanBoardPane", () => {
       }),
     ]);
 
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-      />,
-    );
+    renderWorkspace(workspace);
 
     fireEvent.click(screen.getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
@@ -2312,14 +2302,7 @@ describe("KanbanBoardPane", () => {
       }),
     ]);
 
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-      />,
-    );
+    renderWorkspace(workspace);
 
     const card = screen.getByText("guardrails").closest("article")!;
     expect(within(card).getByText("75%")).toBeDefined();
@@ -2358,14 +2341,7 @@ describe("KanbanBoardPane", () => {
       }),
     ]);
 
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-      />,
-    );
+    renderWorkspace(workspace);
 
     const card = screen.getByText("metadata-parser").closest("article")!;
     fireEvent.click(within(card).getByText("Details"));
