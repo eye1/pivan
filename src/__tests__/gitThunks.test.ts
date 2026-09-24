@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { gitSlice } from "../features/git/state/gitSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { resolveAutoSyncFixture } from "./factories/workspaceAutoSync";
 import { createTestStore } from "./factories/index";
 import {
   loadAllGitStatus,
@@ -58,6 +59,7 @@ vi.mock("../services/workspace", () => ({
 function createStore() {
   const store = createTestStore();
   store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+  resolveAutoSyncFixture(store.dispatch);
   return store;
 }
 

@@ -132,6 +132,14 @@ exemptions. Shared preference/diagnostic projections no longer depend on feature
 
 ## Preference and diagnostic boundary
 
+T1030's automatic workspace sync preference is a native-persisted value with one
+`uiPrefs.workspaceAutoSync` projection (selected root, acknowledged snapshot,
+request ID and apply/error facts). `workspaceAutoSyncThunks` owns IO; the shared
+selector denies unresolved/applying/error/wrong-root state and combines the choice
+with the dev safety gate. Async native get/set is not a reducer/localStorage write.
+Request identities reject late results; switching roots cannot reuse another root's
+choice. Settings, watcher, Pi effects and recovery consume this same projection.
+
 [Preferences and diagnostics](preferences-diagnostics.md) retains uiPrefs as the sole
 Redux preference owner with unchanged keys/defaults and initialization timing. Pure
 JSON and diagnostic projections live inward; reclaim owns only attempt lifetime,

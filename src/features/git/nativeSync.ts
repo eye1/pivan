@@ -1,23 +1,6 @@
-type NativeGitSyncEnv = {
-  DEV?: boolean;
-  VITE_PIVAN_DEV_NATIVE_GIT_SYNC?: string;
-};
+import { autoSyncEnvironmentAllowed } from "../../shared/workspaceAutoSync";
 
-const TRUTHY_OPT_IN_VALUES = new Set(["1", "true", "yes", "on"]);
-
-function normalizeOptInValue(value: string | undefined): string {
-  return (value ?? "").trim().toLowerCase();
-}
-
-function isDevNativeGitSyncOptInEnabled(value: string | undefined): boolean {
-  return TRUTHY_OPT_IN_VALUES.has(normalizeOptInValue(value));
-}
-
-function isNativePiGitSyncEnabledForEnv(env: NativeGitSyncEnv): boolean {
-  if (!env.DEV) return true;
-  return isDevNativeGitSyncOptInEnabled(env.VITE_PIVAN_DEV_NATIVE_GIT_SYNC);
-}
-
+/** Build safety gate; callers must ALSO resolve the selected workspace preference. */
 export function isNativePiGitSyncEnabled(): boolean {
-  return isNativePiGitSyncEnabledForEnv(import.meta.env);
+  return autoSyncEnvironmentAllowed(import.meta.env);
 }

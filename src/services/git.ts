@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { MultiRepoGitStatus } from "../shared/git";
 import type { GitPreview } from "../types/gitPreview";
+import type { WorkspaceAutoSyncPreference } from "../shared/workspaceAutoSync";
 
 export function readGitImage(path: string) {
   return invoke<GitPreview>("read_git_image", { path });
@@ -30,14 +31,25 @@ export function commitAndPushSelected(path: string, selectedPaths: string[], mes
   return invoke<string>("commit_and_push_selected", { path, selectedPaths, message });
 }
 
-export function syncWorkspaceOnPiStart() {
-  return invoke<string>("sync_workspace_on_pi_start");
+export function getWorkspaceAutoSync(workspaceRoot: string) {
+  return invoke<WorkspaceAutoSyncPreference>("get_workspace_auto_sync", { workspaceRoot });
 }
 
-export function syncWorkspaceOnPiTurnDone(pendingPaths: string[]) {
-  return invoke<string>("sync_workspace_on_pi_turn_done", { pendingPaths });
+export function setWorkspaceAutoSync(workspaceRoot: string, enabled: boolean) {
+  return invoke<WorkspaceAutoSyncPreference>("set_workspace_auto_sync", { workspaceRoot, enabled });
 }
 
-export function syncWorkspaceHarnessChanges() {
-  return invoke<string>("sync_workspace_harness_changes");
+export function syncWorkspaceOnPiStart(request: WorkspaceAutoSyncPreference) {
+  return invoke<string>("sync_workspace_on_pi_start", { request });
+}
+
+export function syncWorkspaceOnPiTurnDone(
+  pendingPaths: string[],
+  request: WorkspaceAutoSyncPreference,
+) {
+  return invoke<string>("sync_workspace_on_pi_turn_done", { pendingPaths, request });
+}
+
+export function syncWorkspaceHarnessChanges(request: WorkspaceAutoSyncPreference) {
+  return invoke<string>("sync_workspace_harness_changes", { request });
 }

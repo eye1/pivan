@@ -113,6 +113,7 @@ describe("service invoke wrappers", () => {
     ]);
   });
 
+  const request = { workspaceRoot: "/repo", enabled: true, revision: 1 };
   it("calls git commands with the expected payloads", async () => {
     mockInvoke.mockResolvedValueOnce([{ repoRoot: "/repo", branch: "main", files: [] }]);
     mockInvoke.mockResolvedValueOnce("head");
@@ -132,9 +133,9 @@ describe("service invoke wrappers", () => {
     await expect(
       commitAndPushSelected("/repo", ["/repo/README.md"], "selected message"),
     ).resolves.toBe("selected done");
-    await expect(syncWorkspaceOnPiStart()).resolves.toBe("pulled");
-    await expect(syncWorkspaceOnPiTurnDone(["/repo/README.md"])).resolves.toBe("synced");
-    await expect(syncWorkspaceHarnessChanges()).resolves.toBe("cleaned");
+    await expect(syncWorkspaceOnPiStart(request)).resolves.toBe("pulled");
+    await expect(syncWorkspaceOnPiTurnDone(["/repo/README.md"], request)).resolves.toBe("synced");
+    await expect(syncWorkspaceHarnessChanges(request)).resolves.toBe("cleaned");
 
     expect(mockInvoke).toHaveBeenNthCalledWith(1, "list_all_git_changes", { includeClean: false });
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "read_git_head_file", { path: "/repo/file.ts" });
@@ -148,11 +149,12 @@ describe("service invoke wrappers", () => {
       selectedPaths: ["/repo/README.md"],
       message: "selected message",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(6, "sync_workspace_on_pi_start");
+    expect(mockInvoke).toHaveBeenNthCalledWith(6, "sync_workspace_on_pi_start", { request });
     expect(mockInvoke).toHaveBeenNthCalledWith(7, "sync_workspace_on_pi_turn_done", {
       pendingPaths: ["/repo/README.md"],
+      request,
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(8, "sync_workspace_harness_changes");
+    expect(mockInvoke).toHaveBeenNthCalledWith(8, "sync_workspace_harness_changes", { request });
   });
 
   it("explicitly requests complete Git inventory when clean roots are needed", async () => {
@@ -172,11 +174,12 @@ describe("service invoke wrappers", () => {
     await expect(readGitWorkingTreeFile(path)).rejects.toBe(failure);
     expect(mockInvoke).toHaveBeenLastCalledWith("read_git_working_tree_file", { path });
     mockInvoke.mockRejectedValueOnce("Unable to create '/fixture/.git/index.lock': File exists");
-    await expect(syncWorkspaceOnPiTurnDone(["/fixture/README.md"])).rejects.toBe(
+    await expect(syncWorkspaceOnPiTurnDone(["/fixture/README.md"], request)).rejects.toBe(
       "Unable to create '/fixture/.git/index.lock': File exists",
     );
     expect(mockInvoke).toHaveBeenLastCalledWith("sync_workspace_on_pi_turn_done", {
       pendingPaths: ["/fixture/README.md"],
+      request,
     });
   });
 

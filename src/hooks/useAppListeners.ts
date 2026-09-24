@@ -7,9 +7,16 @@ import {
   syncNativeGitStartupForWorkspaceRoot,
 } from "../app/events/fileWatcher";
 import { useAppSelector } from "../store/hooks";
+import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
+import { selectWorkspaceAutoSyncEnabled } from "../store/selectors/uiPrefsSelectors";
 
 export function useAppListeners() {
   const workspaceRoot = useAppSelector((state: RootState) => state.workspace.summary?.root ?? null);
+
+  const autoSyncEnabled = useAppSelector(selectWorkspaceAutoSyncEnabled);
+  useEffect(() => {
+    void store.dispatch(applyWorkspaceAutoSync());
+  }, [workspaceRoot]);
 
   // Start file watcher listener on mount
   useEffect(() => {
@@ -27,5 +34,5 @@ export function useAppListeners() {
 
   useEffect(() => {
     syncNativeGitStartupForWorkspaceRoot(store.dispatch, store.getState, workspaceRoot);
-  }, [workspaceRoot]);
+  }, [workspaceRoot, autoSyncEnabled]);
 }

@@ -28,7 +28,11 @@ import {
 } from "../../monitoring/state/networkAvailabilitySlice";
 import { flushPendingGitSync, loadAllGitStatus } from "../../git/commands";
 import { syncWorkspaceOnPiStart } from "../../../services/git";
-import { isNativePiGitSyncEnabled } from "../../git/nativeSync";
+import { selectWorkspaceAutoSyncRequest } from "../../../store/selectors/uiPrefsSelectors";
+import {
+  AUTO_SYNC_SKIPPED,
+  type WorkspaceAutoSyncPreference,
+} from "../../../shared/workspaceAutoSync";
 import { classifyNetworkFailure } from "../../monitoring/domain/networkAvailability";
 function isGitIndexLockContention(message: string): boolean {
   const normalized = message.replace(/\\/g, "/").toLowerCase();
@@ -43,6 +47,12 @@ export function createSessionEffects(
   dispatch: AppDispatch,
   workspaceRoot?: string | null,
 ): SessionEffects {
+  const admission = () =>
+    dispatch((_dispatch, getState) => {
+      const request = selectWorkspaceAutoSyncRequest(getState());
+      return workspaceRoot == null || request?.workspaceRoot === workspaceRoot ? request : null;
+    });
+  let startedAdmission: WorkspaceAutoSyncPreference | null = null;
   const routeGitSyncIssue = (message: string) => {
     dispatch(
       gitSyncDiagnosticSet({
@@ -97,12 +107,19 @@ export function createSessionEffects(
         }),
       );
     },
-    gitEnabled: isNativePiGitSyncEnabled,
-    startGitSync: syncWorkspaceOnPiStart,
+    gitEnabled: () => !!admission(),
+    startGitSync: () => {
+      startedAdmission = admission();
+      return startedAdmission
+        ? syncWorkspaceOnPiStart(startedAdmission)
+        : Promise.resolve(AUTO_SYNC_SKIPPED);
+    },
     flushGitSync: (sessionId) => {
       void dispatch(flushPendingGitSync({ sessionId }));
     },
     gitSucceeded: (message) => {
+      if (!startedAdmission || admission() !== startedAdmission || message === AUTO_SYNC_SKIPPED)
+        return;
       dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
       if (message.startsWith("⚠️")) {
         routeGitSyncIssue(message);
@@ -112,6 +129,7 @@ export function createSessionEffects(
       void dispatch(loadAllGitStatus({ background: true }));
     },
     gitFailed: (error) => {
+      if (!startedAdmission || admission() !== startedAdmission) return;
       const message = error instanceof Error ? error.message : String(error);
       const networkFailure = classifyNetworkFailure(error);
       if (networkFailure) {
