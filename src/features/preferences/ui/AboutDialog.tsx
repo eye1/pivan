@@ -23,6 +23,7 @@ import {
 import { useAppSelector } from "../../../store/hooks";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { useWebContentMemoryReclaim } from "../hooks/useWebContentMemoryReclaim";
+import { WebInspectorControl } from "./WebInspectorControl";
 
 import { collectMemoryDiagnostic, copyDiagnosticText } from "../application/diagnosticExport";
 
@@ -345,6 +346,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                 : "No startup warnings"}
             </span>
           </div>
+          <WebInspectorControl />
           <div id="about-diagnostics-body" className="about-diagnostics-panel">
             <div
               className={`about-startup-diagnostics${startupWarnings.length ? "" : " is-clear"}`}

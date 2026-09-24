@@ -4,6 +4,8 @@
   "cleanup_stale_pi_rpc_children": ["expected_pids"],
   "write_self_screenshot": ["output_path", "png_data_url"],
   "get_about_info": ["app"],
+  "get_web_inspector_status": ["window"],
+  "set_web_inspector_enabled": ["window", "enabled"],
   "get_runtime_cli_tools": ["app"],
   "scan_current_workspace": [],
   "get_workspace_setup_state": [],

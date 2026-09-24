@@ -267,6 +267,15 @@ PIVAN_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
 
 The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder handling, and clone-confirmation surface without running `git clone`.
 
+### Native Web Inspector capture
+
+For public WebKit opt-in, privacy/lifetime, isolated release-path acceptance and
+A/B/C native capture, use [Web Inspector memory capture](web-inspector-memory-capture.md).
+That document distinguishes verified development readback from outstanding manual
+Safari/release capture proof. The aggregate bridge exports below do not replace
+native heap retainers or Memory timelines. No inspection mutation command is added
+to the production capture-only bridge.
+
 ### Production memory diagnostic export
 
 Use the production-safe memory diagnostic export when a `pivan://localhost` app is already running and memory is high enough that restarting would lose evidence. The export is read-only and bounded: it combines About/build identity, WebView origin, verified physical-footprint buckets and process identities, WebKit helper and direct Pi child buckets, redacted per-process summaries, aggregate/per-session DOM/session/activity counters, and a redacted UI-profiler summary. It does not include raw prompts, transcripts, tool bodies, file contents, secrets, full command lines, or unbounded activity payloads.

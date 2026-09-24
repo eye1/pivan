@@ -343,7 +343,8 @@
         "src/features/preferences/ui/AboutDialog.tsx",
         "src/features/preferences/ui/AppSettingsModal.tsx",
         "src/features/preferences/ui/HarnessDivergenceIndicator.tsx",
-        "src/features/preferences/ui/MemoryIndicator.tsx"
+        "src/features/preferences/ui/MemoryIndicator.tsx",
+        "src/features/preferences/ui/WebInspectorControl.tsx"
       ]
     },
     "app": {

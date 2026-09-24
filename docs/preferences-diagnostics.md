@@ -25,6 +25,16 @@ facts before its native await, as before. Dev bridge retains its existing parall
 About/memory load and its distinct DOM schema; both export paths use the same pure
 projection. No new telemetry or generic diagnostic framework is introduced.
 
+## Native Web Inspector opt-in
+
+About's `WebInspectorControl` reads authoritative native inspectability and offers
+explicit enable/disable for the current process. No Redux/localStorage preference
+is added. Duplicate requests are excluded; unmount invalidates UI continuations,
+not admitted native effects. Reopening queries native truth. Errors show unknown
+state and offer a refresh instead of assuming rollback. Closing About preserves
+an explicit opt-in; process exit resets it. Context menus and reclaim/export remain
+unchanged. See the [capture protocol and outstanding release-proof gate](web-inspector-memory-capture.md).
+
 ## Retained outer owners (intentional, not pure by directory)
 
 - `store/slices/uiPrefsSlice.ts` remains the sole shared-consumer Redux owner;

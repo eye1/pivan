@@ -147,6 +147,7 @@
         "src/screenshot_ops.rs",
         "src/single_instance.rs",
         "src/state_log.rs",
+        "src/web_inspector_ops.rs",
         "src/webview_origin.rs"
       ]
     },
@@ -525,6 +526,7 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/lib.rs": {
+      "web_inspector_ops": "Registers the public main-WebView inspection adapter.",
       "ci_monitor_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "dev_process_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "epic_task_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
@@ -566,6 +568,7 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/transport.rs": {
+      "web_inspector_ops": "Maps typed inspection commands to the native main-WebView adapter.",
       "ci_monitor_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "dev_process_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "epic_task_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
@@ -1478,6 +1481,10 @@
       }
     },
     "src/transport.rs": {
+      "src/web_inspector_ops.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Typed transport delegates public WebKit gate/readback to its native owner."
+      },
       "crates/pivan-domain/src/ci_monitor.rs": {
         "owner": "domain:ci_monitor",
         "reason": "Command wire values import their pure domain owner directly."

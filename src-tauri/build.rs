@@ -253,11 +253,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     generate_workspace_scaffold_manifest()?;
 
     println!("cargo:rerun-if-changed=src/dock_icon.m");
+    println!("cargo:rerun-if-changed=src/web_inspector.m");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        // Compile the ObjC helper for dock icons only on macOS. Linux CI still
+        // Compile the native ObjC helpers only on macOS. Linux CI still
         // builds the Rust crate, but its C compiler cannot accept ObjC ARC flags.
         let mut build = cc::Build::new();
         build.file("src/dock_icon.m");
+        build.file("src/web_inspector.m");
         build.flag("-fobjc-arc");
         build.compile("dock_icon");
     }
