@@ -105,6 +105,18 @@ class TestLocalFullCiApplicability(unittest.TestCase):
     def test_empty_delta_is_not_applicable(self):
         self.assert_decision([], profile="none", required=False)
 
+    def test_full_final_guardrails_precede_expensive_suites_after_prerequisites(self):
+        stages = local_ci.evaluate(["scripts/local-full-ci.sh"]).stages_for("final")
+        self.assertEqual(stages[:6], (
+            "Portable harness prerequisites", "Rust final prerequisites", "Tool availability",
+            "npm dependencies", "Rust format", "Rust backend guardrails",
+        ))
+        for expensive in ("TypeScript/Vite build", "Frontend tests (uninstrumented)",
+                          "Portable harness tests", "Rust clippy", "Rust build", "Rust tests",
+                          "cargo-udeps", "Tauri app build (no raw DMG)"):
+            self.assertGreater(stages.index(expensive), stages.index("Rust backend guardrails"))
+        self.assertEqual(len(stages), len(set(stages)))
+
     def test_fast_stage_contract_excludes_final_only_expensive_work(self):
         frontend = local_ci.evaluate(["src/App.tsx"])
         self.assertIn("TypeScript/Vite build", frontend.stages_for("fast"))
