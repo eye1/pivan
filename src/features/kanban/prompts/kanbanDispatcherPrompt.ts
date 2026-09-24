@@ -158,7 +158,7 @@ Read first — prompt-specific task-execution prereads:
 6. .agents/skills/rh-task/SKILL.md
 7. .agents/skills/rh-task/task-state.md
 
-These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
+These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality. For repository docs, follow the active epic repos.md and repository entry router: read compact core plus behavior-triggered sections and verified source/test owners. Use bounded read-tool ranges for named headings; anchors do not automatically limit reads. Expand cross-cutting/uncertain scope conservatively. Preserve baseline skills, safety triggers and explicit existing task reads; investigate code/doc disagreements rather than dropping policy. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
 
 If this run will code or refactor, explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit. A genuinely docs-only, research-only, or bounded mechanical run does not require this read unless its scope grows into coding/refactoring.
 

@@ -3,7 +3,7 @@
 **Date:** 2026-06-22
 **Task:** T370 — compact state architecture guide
 
-This is the canonical agent-facing guide for Pivan Redux/state work. Read the quick rules first, then open the source files named in the routing tables for field-level truth. Do not use this document as a per-field inventory; update it when ownership, boundaries, or rules change.
+This is the canonical agent-facing guide for Pivan Redux/state work. Read Quick rules and A10–A15 before changing state, then only the touched boundary and applicable selector/action/persistence/backpressure/testing sections selected by the [quickstart](pivan-overview.md#behavior-routes-and-code-evidence). Cross-cutting or uncertain state ownership expands to all relevant sections, then the complete guide if needed. The feature boundary sections here canonically own state constraints; specialist links own feature contracts. Open current source and matching tests for field-level truth, not a prose inventory. Code/doc disagreement requires investigation.
 
 ---
 

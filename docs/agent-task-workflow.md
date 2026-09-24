@@ -1,6 +1,6 @@
 # Pivan — Agent Task Workflow
 
-Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task changes Pivan source, docs, scripts, workflow config, or release artifacts. It is the repo-local checklist for safe worktree → validation → smoke → PR delivery; high-churn command details live in the linked scripts and CI workflow.
+Use the sections selected by [`pivan-overview.md`](pivan-overview.md#required-delivery-sections) when a task changes Pivan source, docs, scripts, workflow config, or release artifacts. It is the repo-local checklist for safe worktree → validation → smoke → PR delivery, not an unconditional whole-file preread. CI infrastructure internals are conditional; validation completion and failure gates are not.
 
 ## Routine release exception
 
@@ -61,6 +61,14 @@ npm run ci:local-full:applicability    # diff origin/main...HEAD plus local chan
 ```
 
 Both tiers classify committed branch changes plus staged, unstaged, and untracked files against `origin/main`. Docs, release-note fragments, and committed PR smoke assets are exempt/neutral. Frontend-only, Rust-only, and portable-harness-only changes run only the relevant domain profile; docs plus one heavyweight domain stays narrow. Mixed heavyweight domains and dependency/workflow/build/config/unowned-script/asset/unknown changes fail closed to the complete non-coverage profile. Normal local tiers do not run frontend or Rust coverage; nightly macOS validation owns both coverage suites.
+
+The final frontend profile runs cacheless formatting, lint, build, uninstrumented Vitest, knip and release-note validation. Rust runs format/backend guardrails, clippy, build, serial tests, udeps and fragment validation; harness runs portable pytest, Bash syntax, CLI diagnostics and fragments. Mixed/unknown changes run the complete non-coverage profile plus the production app build. Missing prerequisites or failed stages block: partial/focused evidence is not a final pass.
+
+Docs-only changes use targeted formatting, `git diff --check`, link/anchor/source checks and fragment validation. Record exempt jobs as not applicable, not passed. Before failure/interruption recovery read [Isolated focused checks and failure recovery](#isolated-focused-checks-and-failure-recovery); before CI implementation/toolchain/isolation changes read the next section plus diagnostics and current source/tests.
+
+### CI infrastructure reference
+
+Required for runner, classifier, environment isolation, toolchain/preflight or hosted-job changes; ordinary feature work uses the commands and completion contract above. Exact implementation owners are `scripts/local-full-ci.sh`, `scripts/local_full_ci_applicability.py`, `scripts/ci_path_classifier.py`, their tests under `scripts/tests/`, and `.github/workflows/ci.yaml`. Inspect source before changing behavior; code is not authority to waive policy.
 
 Four exact script paths share domain ownership in local fast/final and hosted CI:
 
@@ -200,7 +208,7 @@ Repeated screenshot failure is not completion evidence unless an explicit operat
 
 ## Release-note decision
 
-Before close, read [`release-notes.md`](release-notes.md) and decide whether the task affects operators, users, repo operation, install/build behavior, workflow behavior, public docs, or app-visible diagnostics.
+Before close, read only the [fragment decision checklist](release-notes.md#close-time-checklist-for-agents) and decide whether the task affects operators, users, repo operation, install/build behavior, workflow behavior, public docs, or app-visible diagnostics. Version/sign/package/publish work additionally requires the complete [release runbook](release-notes.md#releaseversion-cut-runbook), not ordinary feature work.
 
 If yes, add a task-prefixed fragment under `release-notes/unreleased/` using the format in [`../release-notes/README.md`](../release-notes/README.md). Exception: routine release-only tickets do not become product release-note entries; follow the [release runbook's post-cut exclusion check](release-notes.md#releaseversion-cut-runbook), including removal of the helper-generated release-ticket bullet. Genuine changes to release tooling, packaging behavior or policy still need notes.
 

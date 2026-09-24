@@ -89,6 +89,35 @@ const guidedCreatePromptSeed = readFileSync(
   "utf8",
 );
 
+it("routes future packets by section in fallback and real customized workspace rendering", async () => {
+  vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+    id: "guided-create-task",
+    relativePath: ".agents/prompts/guided-create-task.md",
+    path: "/workspace/.agents/prompts/guided-create-task.md",
+    content: `${guidedCreatePromptSeed}\nLocal customization: retain this sentence.`,
+  });
+  const input = {
+    workspace,
+    intake: {
+      idea: "Change a narrow frontend label",
+      category: "general" as const,
+      target: { mode: "existing" as const, epicId: "E0007" },
+    },
+  };
+  const rendered = await buildWorkspaceGuidedCreateTaskPrompt(input);
+  expect(rendered).toContain("Local customization: retain this sentence.");
+  for (const prompt of [buildGuidedCreateTaskPrompt(input), rendered]) {
+    expect(prompt).toContain("applicable document headings/anchors and why");
+    expect(prompt).toContain("verified source/test entry paths");
+    expect(prompt).toContain("anchors do not automatically limit reads");
+    expect(prompt).toContain("Expand cross-cutting/uncertain scope conservatively");
+    expect(prompt).toContain(
+      "Preserve baseline skills, safety triggers and explicit existing task reads",
+    );
+    expect(prompt).not.toContain("docs/pivan-overview.md");
+  }
+});
+
 // Independent semantic checks: parity alone would accept a shared but incomplete policy.
 function expectBoundedChainFixAuthority(prompt: string) {
   expect(prompt.split("For future chain tickets only")).toHaveLength(2);

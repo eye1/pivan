@@ -18,7 +18,7 @@ Operator's rough idea:
 2. Read .agents/skills/rh-task/SKILL.md and .agents/skills/rh-task/task-state.md.
 3. Read .agents/skills/rh-task/task-lifecycle.md for task creation workflow details before creating task files.
 4. For an existing target, read its epic.md (required), not the full INDEX.md. This compact prompt is not the full task catalog.
-5. Read relevant repo docs/code/task artifacts before proposing scope.
+5. Read relevant repo docs/code/task artifacts before proposing scope. Use the selected epic repos.md and repository entry router: name applicable document headings/anchors and why, plus verified source/test entry paths, in future execution packets. Read compact core plus behavior-triggered sections with bounded read-tool ranges; anchors do not automatically limit reads. Expand cross-cutting/uncertain scope conservatively. Preserve baseline skills, safety triggers and explicit existing task reads; investigate code/doc disagreements rather than dropping policy.
 6. Check duplicates/overlap with bounded INDEX.md id/slug/title searches; read only matching candidate checklists, not the whole catalog.
 7. For a new epic, inspect README.md and bounded INDEX.md searches as needed for overlap; do not dump all tasks.
 8. If a new epic is requested, before drafting its goal, scope, responsibility, or workstream boundaries, explicitly read both .agents/skills/clean-code/SKILL.md and .agents/skills/delivery-engineering/SKILL.md with the read tool. Creating a task in an existing epic does not itself trigger either new-epic read.
