@@ -678,11 +678,33 @@ fn append_tool_result_activity(
     });
     if let Some(path) = file_path {
         entry["filePath"] = serde_json::json!(path.to_string_lossy());
+        if tool_name.eq_ignore_ascii_case("read")
+            && message["isError"] != true
+            && has_authoritative_read_text(&message["content"])
+        {
+            // Measure the returned projection before any frontend body compaction.
+            // Empty text is exact zero; missing or multimodal content is not.
+            entry["exactResultBytes"] = serde_json::json!(content.len());
+        }
     }
     if let Some(payload) = diff_payload {
         entry["diffPayload"] = serde_json::to_value(payload).unwrap_or(JsonValue::Null);
     }
     entries.push(entry);
+}
+
+fn has_authoritative_read_text(content: &JsonValue) -> bool {
+    content.is_string()
+        || content.as_array().is_some_and(|blocks| {
+            !blocks.is_empty()
+                && blocks.iter().all(|block| {
+                    block["type"] == "text"
+                        && ["text", "content", "output"]
+                            .iter()
+                            .find_map(|key| block.get(key))
+                            .is_some_and(JsonValue::is_string)
+                })
+        })
 }
 
 fn session_activity_tool_name<'a>(

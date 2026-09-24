@@ -100,6 +100,121 @@ fn search_large_synthetic_catalog_returns_every_match() {
 }
 
 #[test]
+fn persisted_read_sizes_survive_load_and_hydration() {
+    let dir = tempdir().unwrap();
+    let session_path = dir.path().join("reads.jsonl");
+    let text = format!("{}\n[Showing lines 20-40 of 900]", "é🦀".repeat(500));
+    let assistant = serde_json::json!({
+        "type": "message", "id": "calls", "message": {
+            "role": "assistant", "content": [{
+                "type": "toolCall", "id": "partial", "name": "read",
+                "arguments": {"path": "/fixture/source.rs", "offset": 20, "limit": 21}
+            }]
+        }
+    });
+    let result = serde_json::json!({
+        "type": "message", "id": "result", "message": {
+            "role": "toolResult", "toolCallId": "partial",
+            "content": [{"type": "text", "text": text}], "isError": false
+        }
+    });
+    fs::write(&session_path, format!("{assistant}\n{result}\n")).unwrap();
+    let loaded = load_session_activity(&session_path, 20, None).unwrap();
+    let entry = &loaded["entries"][1];
+    assert_eq!(entry["exactResultBytes"], text.len());
+    assert_eq!(entry["filePath"], "/fixture/source.rs");
+    let reference = serde_json::from_value(entry["hydrateRef"].clone()).unwrap();
+    let hydrated = hydrate_session_activity_entry(&reference, "tool-result").unwrap();
+    assert_eq!(hydrated["entry"]["exactResultBytes"], text.len());
+    assert_eq!(hydrated["entry"]["content"], text);
+}
+
+#[test]
+fn persisted_read_sizes_require_authoritative_successful_text() {
+    let dir = tempdir().unwrap();
+    let session_path = dir.path().join("read-cases.jsonl");
+    let cases = [
+        ("read", serde_json::json!("ASCII"), false, Some(5)),
+        ("READ", serde_json::json!("é🦀"), false, Some(6)),
+        ("read", serde_json::json!(""), false, Some(0)),
+        (
+            "read",
+            serde_json::json!([{"type": "text", "text": ""}]),
+            false,
+            Some(0),
+        ),
+        (
+            "read",
+            serde_json::json!([{"type": "text", "text": "é"}, {"type": "text", "content": "🦀"}]),
+            false,
+            Some(7),
+        ),
+        (
+            "read",
+            serde_json::json!([{"type": "text", "output": "legacy"}]),
+            false,
+            Some(6),
+        ),
+        ("read", JsonValue::Null, false, None),
+        ("read", serde_json::json!([]), false, None),
+        ("read", serde_json::json!([{"type": "text"}]), false, None),
+        (
+            "read",
+            serde_json::json!([{"type": "text", "text": 123}]),
+            false,
+            None,
+        ),
+        (
+            "read",
+            serde_json::json!([{"type": "image", "data": "opaque"}]),
+            false,
+            None,
+        ),
+        (
+            "read",
+            serde_json::json!([{"type": "text", "text": "image preview"}, {"type": "image", "data": "opaque"}]),
+            false,
+            None,
+        ),
+        ("read", serde_json::json!("failed"), true, None),
+        ("bash", serde_json::json!("not a read"), false, None),
+    ];
+    let mut lines = Vec::new();
+    for (index, (name, content, is_error, _)) in cases.iter().enumerate() {
+        lines.push(serde_json::json!({"type": "message", "message": {
+            "role": "assistant", "content": [{"type": "tool_use", "id": index.to_string(),
+            "name": name, "input": {"file_path": "/fixture/repeated.txt"}}]
+        }}));
+        lines.push(serde_json::json!({"type": "message", "message": {
+            "role": "tool_result", "tool_use_id": index.to_string(),
+            "content": content, "isError": is_error
+        }}));
+    }
+    // Uncorrelated/pathless results cannot claim a file payload size.
+    lines.push(serde_json::json!({"type": "message", "message": {
+        "role": "toolResult", "toolCallId": "missing", "toolName": "read", "content": "body"
+    }}));
+    fs::write(
+        &session_path,
+        lines
+            .iter()
+            .map(|line| format!("{line}\n"))
+            .collect::<String>(),
+    )
+    .unwrap();
+    let loaded = load_session_activity(&session_path, 100, None).unwrap();
+    let entries = loaded["entries"].as_array().unwrap();
+    for (index, (_, _, _, expected)) in cases.iter().enumerate() {
+        assert_eq!(
+            entries[index * 2 + 1]["exactResultBytes"].as_u64(),
+            *expected,
+            "case {index}"
+        );
+    }
+    assert!(entries.last().unwrap().get("exactResultBytes").is_none());
+}
+
+#[test]
 fn test_load_session_activity_preserves_tool_result_diff_payload() {
     let dir = tempdir().unwrap();
     let edited_path = dir.path().join("src.rs");
