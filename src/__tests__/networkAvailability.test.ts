@@ -10,7 +10,16 @@ import {
 } from "../features/monitoring/state/networkAvailabilitySlice";
 import { selectNetworkAvailabilityIndicator } from "../features/monitoring/state/networkAvailabilitySelectors";
 import { runNetworkAvailabilityRecoveryCheck } from "../features/monitoring/state/networkAvailabilityThunks";
-import { createTestStore } from "./factories/index";
+import { createTestStore as createBaseStore } from "./factories/index";
+import { resolveAutoSyncFixture } from "./factories/workspaceAutoSync";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+function createTestStore() {
+  vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
+  const store = createBaseStore();
+  store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+  resolveAutoSyncFixture(store.dispatch);
+  return store;
+}
 
 vi.mock("../services/git", () => ({
   syncWorkspaceOnPiStart: vi.fn(),
@@ -19,6 +28,7 @@ vi.mock("../services/git", () => ({
 const syncWorkspaceOnPiStartMock = vi.mocked(syncWorkspaceOnPiStart);
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   vi.clearAllMocks();
 });

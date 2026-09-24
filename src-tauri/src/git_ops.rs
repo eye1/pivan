@@ -302,29 +302,45 @@ pub(crate) fn commit_and_push_selected(
     )
 }
 
-pub(crate) fn sync_workspace_on_pi_start() -> Result<String, String> {
+pub(crate) fn sync_workspace_on_pi_start(
+    request: crate::workspace_auto_sync::Preference,
+) -> Result<String, String> {
     let _guard = GIT_SYNC_LOCK
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;
-    let workspace_root = current_workspace_root()?;
+    if !crate::workspace_auto_sync::admitted(&request)? {
+        return Ok(crate::workspace_auto_sync::SKIPPED.into());
+    }
+    let workspace_root = PathBuf::from(request.workspace_root);
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     sync_pull_rebase(&workspace_root)
 }
 
-pub(crate) fn sync_workspace_on_pi_turn_done(pending_paths: Vec<String>) -> Result<String, String> {
+pub(crate) fn sync_workspace_on_pi_turn_done(
+    request: crate::workspace_auto_sync::Preference,
+    pending_paths: Vec<String>,
+) -> Result<String, String> {
     let _guard = GIT_SYNC_LOCK
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;
-    let workspace_root = current_workspace_root()?;
+    if !crate::workspace_auto_sync::admitted(&request)? {
+        return Ok(crate::workspace_auto_sync::SKIPPED.into());
+    }
+    let workspace_root = PathBuf::from(request.workspace_root);
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     commit_and_push_workspace(&workspace_root, &pending_paths)
 }
 
-pub(crate) fn sync_workspace_harness_changes() -> Result<String, String> {
+pub(crate) fn sync_workspace_harness_changes(
+    request: crate::workspace_auto_sync::Preference,
+) -> Result<String, String> {
     let _guard = GIT_SYNC_LOCK
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;
-    let workspace_root = current_workspace_root()?;
+    if !crate::workspace_auto_sync::admitted(&request)? {
+        return Ok(crate::workspace_auto_sync::SKIPPED.into());
+    }
+    let workspace_root = PathBuf::from(request.workspace_root);
     let _resource_lease = crate::task_resource_fence::admit(&workspace_root)?;
     commit_and_push_harness_changes(&workspace_root)
 }
@@ -2245,6 +2261,77 @@ mod tests {
         }
     }
 
+    fn enabled_auto_sync_request() -> crate::workspace_auto_sync::Preference {
+        crate::workspace_auto_sync::initialize().unwrap();
+        let root = current_workspace_root().unwrap().canonicalize().unwrap();
+        crate::workspace_auto_sync::set(root.to_string_lossy().into_owned(), true).unwrap()
+    }
+
+    #[test]
+    fn test_optional_auto_sync_denies_fresh_off_stale_and_queued_requests_without_git_effects() {
+        let _env = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let workspace = init_workspace(false);
+        let _selection =
+            crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
+        let _remote = attach_bare_origin(workspace.path());
+        crate::workspace_auto_sync::initialize().unwrap();
+        let root = workspace
+            .path()
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let off = crate::workspace_auto_sync::get(root.clone()).unwrap();
+        assert!(!off.enabled);
+        fs::write(
+            workspace.path().join("README.md"),
+            "pending operational edit\n",
+        )
+        .unwrap();
+        let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+        let index = run_git(workspace.path(), ["ls-files", "--stage"]).unwrap();
+        assert_eq!(
+            sync_workspace_on_pi_start(off.clone()).unwrap(),
+            crate::workspace_auto_sync::SKIPPED
+        );
+        assert_eq!(
+            sync_workspace_on_pi_turn_done(off.clone(), vec!["README.md".into()]).unwrap(),
+            crate::workspace_auto_sync::SKIPPED
+        );
+        assert_eq!(
+            sync_workspace_harness_changes(off).unwrap(),
+            crate::workspace_auto_sync::SKIPPED
+        );
+        let enabled = crate::workspace_auto_sync::set(root.clone(), true).unwrap();
+        let guard = GIT_SYNC_LOCK.lock().unwrap();
+        let queued = std::thread::spawn(move || sync_workspace_on_pi_start(enabled));
+        crate::workspace_auto_sync::set(root.clone(), false).unwrap();
+        let current = crate::workspace_auto_sync::set(root, true).unwrap();
+        drop(guard);
+        assert_eq!(
+            queued.join().unwrap().unwrap(),
+            crate::workspace_auto_sync::SKIPPED
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            head
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["ls-files", "--stage"]).unwrap(),
+            index
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("README.md")).unwrap(),
+            "pending operational edit\n"
+        );
+        assert!(!workspace.path().join(".git/FETCH_HEAD").exists());
+        assert_eq!(
+            sync_workspace_on_pi_turn_done(current, vec!["README.md".into()]).unwrap(),
+            "Pushed 1 workspace commit(s)."
+        );
+    }
+
     #[test]
     fn test_native_mutation_failure_releases_mutex_and_admission_without_rollback() {
         use std::os::fd::AsRawFd;
@@ -2279,7 +2366,11 @@ mod tests {
             fs::Permissions::from_mode(0o755),
         )
         .unwrap();
-        assert!(sync_workspace_on_pi_turn_done(vec!["README.md".into()]).is_err());
+        assert!(sync_workspace_on_pi_turn_done(
+            enabled_auto_sync_request(),
+            vec!["README.md".into()]
+        )
+        .is_err());
         assert_eq!(
             run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
             head
@@ -2302,7 +2393,8 @@ mod tests {
         assert_eq!(unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_UN) }, 0);
         fs::remove_file(workspace.path().join(".git/hooks/pre-commit")).unwrap();
         assert_eq!(
-            sync_workspace_on_pi_turn_done(vec!["README.md".into()]).unwrap(),
+            sync_workspace_on_pi_turn_done(enabled_auto_sync_request(), vec!["README.md".into()])
+                .unwrap(),
             "Pushed 1 workspace commit(s)."
         );
         assert_eq!(
@@ -2368,13 +2460,13 @@ mod tests {
             unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
             0
         );
-        assert!(sync_workspace_on_pi_start()
+        assert!(sync_workspace_on_pi_start(enabled_auto_sync_request())
             .unwrap_err()
             .contains("reclaiming task resources"));
         assert!(!workspace.path().join(".git/FETCH_HEAD").exists());
         assert_eq!(unsafe { libc::flock(root.as_raw_fd(), libc::LOCK_UN) }, 0);
         assert_eq!(
-            sync_workspace_on_pi_start().unwrap(),
+            sync_workspace_on_pi_start(enabled_auto_sync_request()).unwrap(),
             "Workspace already up to date."
         );
 
@@ -2389,7 +2481,7 @@ mod tests {
         fs::write(workspace.path().join("dirty.rs"), "unstaged source\n").unwrap();
         let staged = run_git(workspace.path(), ["diff", "--cached"]).unwrap();
         assert_eq!(
-            sync_workspace_on_pi_start().unwrap(),
+            sync_workspace_on_pi_start(enabled_auto_sync_request()).unwrap(),
             "Pulled 1 remote commit(s) and preserved local dirty file(s)."
         );
         assert_eq!(
@@ -2416,7 +2508,7 @@ mod tests {
         let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
         let index = run_git(workspace.path(), ["ls-files", "--stage"]).unwrap();
         let remote_before = run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap();
-        let message = sync_workspace_on_pi_start().unwrap();
+        let message = sync_workspace_on_pi_start(enabled_auto_sync_request()).unwrap();
         // Classification compares the two tips, so remote-only authored changes
         // also appear in the existing conservative refusal, not just local commits.
         assert!(

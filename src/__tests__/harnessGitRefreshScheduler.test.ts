@@ -19,8 +19,8 @@ const { mockIsNativePiGitSyncEnabled, mockRunHarnessGitCleanup, mockRequestStale
     mockRequestStaleCleanup: vi.fn(() => Promise.resolve()),
   }));
 
-vi.mock("../features/git/nativeSync", () => ({
-  isNativePiGitSyncEnabled: () => mockIsNativePiGitSyncEnabled(),
+vi.mock("../store/selectors/uiPrefsSelectors", () => ({
+  selectWorkspaceAutoSyncEnabled: () => mockIsNativePiGitSyncEnabled(),
 }));
 
 vi.mock("../lib/performanceTrace", () => ({

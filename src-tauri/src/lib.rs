@@ -43,6 +43,7 @@ mod task_start_ops;
 mod task_successor;
 mod tool_boundary_guard;
 mod webview_origin;
+mod workspace_auto_sync;
 mod workspace_ops;
 mod workspace_scan;
 mod workspace_selection_diagnostics;
@@ -154,6 +155,8 @@ pub fn run() {
             transport::resolve_git_hub_url,
             transport::commit_and_push_all,
             transport::commit_and_push_selected,
+            transport::get_workspace_auto_sync,
+            transport::set_workspace_auto_sync,
             transport::sync_workspace_on_pi_start,
             transport::sync_workspace_on_pi_turn_done,
             transport::sync_workspace_harness_changes,
@@ -257,6 +260,10 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
     set_dock_badge();
     set_app_dock_icon();
 
+    // Classify upgrades before workspace resolution/onboarding can persist selection.
+    if let Err(error) = workspace_auto_sync::initialize() {
+        eprintln!("Automatic workspace Git sync unavailable: {error}");
+    }
     app.manage(file_watcher::FileWatcherState::default());
 
     if let Ok(workspace_root) = current_workspace_root() {

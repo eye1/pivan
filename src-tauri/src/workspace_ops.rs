@@ -497,7 +497,7 @@ impl Drop for RuntimeWorkspaceRootGuard {
 
 /// Absolute path of the durable workspace-selection state file, or `None` when
 /// the current user's home directory cannot be resolved.
-fn pivan_app_support_dir() -> Option<PathBuf> {
+pub(crate) fn pivan_app_support_dir() -> Option<PathBuf> {
     pivan_app_support_home_dir().map(|home| home.join(PIVAN_APP_SUPPORT_RELATIVE_DIR))
 }
 
@@ -664,6 +664,8 @@ fn persisted_workspace_state_path_for(relative_dir: &str) -> Option<PathBuf> {
 fn persist_workspace_selection(path: &Path) -> Result<(), String> {
     let state_path = persisted_workspace_state_path()
         .ok_or_else(|| "Failed to persist workspace selection: HOME is not set".to_string())?;
+    crate::workspace_auto_sync::initialize()
+        .map_err(|error| format!("Failed to persist workspace selection: {error}"))?;
     if let Some(parent) = state_path.parent() {
         fs::create_dir_all(parent).map_err(|err| {
             format!(
@@ -734,6 +736,20 @@ fn load_persisted_workspace_root() -> Option<PathBuf> {
     }
     diagnostics::record(attempt);
     selected
+}
+
+/// Read-only upgrade signal, captured before onboarding writes any selection.
+/// A malformed current selection must not fall through to a legacy selection.
+pub(crate) fn legacy_auto_sync_workspace() -> Option<PathBuf> {
+    let current = persisted_workspace_state_path()?;
+    let root = match fs::metadata(&current) {
+        Ok(_) => read_workspace_root_from_state_file(&current),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            read_legacy_repohub_workspace_root()
+        }
+        Err(_) => None,
+    }?;
+    is_workspace_root(&root).then_some(root)
 }
 
 fn read_legacy_repohub_workspace_root() -> Option<PathBuf> {
@@ -2669,6 +2685,44 @@ mod tests {
     }
 
     #[test]
+    fn test_auto_sync_upgrade_detection_precedes_fresh_onboarding_and_preserves_legacy() {
+        let _guard = crate::test_support::env_guard();
+        for legacy in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let _home = crate::test_support::HomeGuard::set(home.path());
+            let workspace = home.path().join("workspace");
+            create_current_harness_root(&workspace);
+            if legacy {
+                let path = persisted_workspace_state_path().unwrap();
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(
+                    path,
+                    format!(
+                        "{{\"workspaceRoot\":{}}}",
+                        json_string(&workspace.display().to_string())
+                    ),
+                )
+                .unwrap();
+            }
+            assert_eq!(legacy_auto_sync_workspace().is_some(), legacy);
+            // Selection writer is an additional migration barrier even without app setup.
+            persist_workspace_selection(&workspace).unwrap();
+            crate::workspace_auto_sync::initialize().unwrap();
+            let path = pivan_app_support_dir()
+                .unwrap()
+                .join("workspace-auto-sync.json");
+            let value: serde_json::Value =
+                serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            let key = workspace
+                .canonicalize()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            assert_eq!(value["workspaces"][&key].as_bool().unwrap_or(false), legacy);
+        }
+    }
+
+    #[test]
     fn test_persist_and_load_workspace_selection_roundtrip() {
         let _guard = crate::test_support::env_guard();
         let home = tempfile::tempdir().unwrap();
@@ -2746,6 +2800,21 @@ mod tests {
         assert!(!current_state.exists());
 
         let loaded = load_persisted_workspace_root().expect("legacy selection should load");
+        let preference: serde_json::Value = serde_json::from_slice(
+            &fs::read(
+                pivan_app_support_dir()
+                    .unwrap()
+                    .join("workspace-auto-sync.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let key = workspace
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(preference["workspaces"][&key], true);
 
         assert_eq!(loaded, workspace);
         assert_eq!(

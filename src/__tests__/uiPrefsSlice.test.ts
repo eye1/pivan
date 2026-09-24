@@ -6,6 +6,7 @@ const { reducer, actions } = uiPrefsSlice;
 
 function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
   return {
+    workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
     toolBoundaryGuardEnabled: true,
     toolBoundaryGuardApplying: false,
     toolBoundaryGuardError: null,

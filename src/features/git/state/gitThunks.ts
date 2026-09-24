@@ -11,6 +11,7 @@ import {
   syncWorkspaceHarnessChanges,
 } from "../../../services/git";
 import type { OpenTab } from "../../../shared/editorTabs";
+import type { WorkspaceAutoSyncPreference } from "../../../shared/workspaceAutoSync";
 import type { AppDispatch, RootState } from "../../../store/store";
 import {
   gitInventoryLoadStarted,
@@ -27,6 +28,7 @@ import {
   gitSyncDiagnosticSet,
 } from "./gitSlice";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
+import { selectWorkspaceAutoSyncRequest } from "../../../store/selectors/uiPrefsSelectors";
 import {
   networkAvailabilityCleared,
   networkUnavailableDetected,
@@ -54,9 +56,9 @@ const syncRuntime = createGitSyncRuntime({
   clock: gitClock,
   trace: tracePerformance,
   markAttempt: () => markNativeGitSyncAttempt(),
-  turnDone: (paths) => syncWorkspaceOnPiTurnDone(paths),
-  cleanup: () => syncWorkspaceHarnessChanges(),
-  pull: () => syncWorkspaceOnPiStart(),
+  turnDone: (paths, request) => syncWorkspaceOnPiTurnDone(paths, request),
+  cleanup: (request) => syncWorkspaceHarnessChanges(request),
+  pull: (request) => syncWorkspaceOnPiStart(request),
 });
 export const loadAllGitStatus = createAsyncThunk<void, StatusRequest>(
   "git/loadAllStatus",
@@ -180,7 +182,10 @@ export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTa
 );
 
 function syncFacts(dispatch: AppDispatch, getState: () => unknown): SyncFacts {
+  const generation = (getState() as RootState).git.workspaceGeneration;
+  const current = () => (getState() as RootState).git.workspaceGeneration === generation;
   return {
+    admission: () => (current() ? selectWorkspaceAutoSyncRequest(getState() as RootState) : null),
     snapshot: () => {
       const state = getState() as RootState;
       return {
@@ -197,7 +202,7 @@ function syncFacts(dispatch: AppDispatch, getState: () => unknown): SyncFacts {
       dispatch(networkAvailabilityCleared({ checkedAt }));
     },
     failed: () => {
-      dispatch(gitSyncFailed());
+      if (current()) dispatch(gitSyncFailed());
     },
     diagnostic: (value) => {
       dispatch(gitSyncDiagnosticSet(value));
@@ -216,11 +221,13 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
   ({ sessionId }, { dispatch, getState }) =>
     syncRuntime.flush(sessionId, syncFacts(dispatch as AppDispatch, getState)),
 );
-export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string }>(
-  "git/runHarnessCleanup",
-  ({ reasonPath }, { dispatch, getState }) =>
-    syncRuntime.cleanup(reasonPath, syncFacts(dispatch as AppDispatch, getState)),
-);
+export const runHarnessGitCleanup = createAsyncThunk<
+  void,
+  { reasonPath: string; request?: WorkspaceAutoSyncPreference }
+>("git/runHarnessCleanup", ({ reasonPath, request }, { dispatch, getState }) => {
+  if (request && selectWorkspaceAutoSyncRequest(getState() as RootState) !== request) return;
+  return syncRuntime.cleanup(reasonPath, syncFacts(dispatch as AppDispatch, getState));
+});
 
 async function refreshGitStatusAndSelectedDiff(
   dispatch: AppDispatch,

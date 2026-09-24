@@ -1,5 +1,6 @@
 import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "../../../store/store";
+import { selectWorkspaceAutoSyncEnabled } from "../../../store/selectors/uiPrefsSelectors";
 
 const FALLBACK_RECOVERY = { inFlight: false, lastCheckedAt: null, lastError: null };
 
@@ -13,8 +14,12 @@ function formatTime(value: number): string {
 }
 
 export const selectNetworkAvailabilityIndicator = createSelector(
-  [selectNetworkAvailabilityOutage, selectNetworkAvailabilityRecovery],
-  (outage, recovery) => {
+  [
+    selectNetworkAvailabilityOutage,
+    selectNetworkAvailabilityRecovery,
+    selectWorkspaceAutoSyncEnabled,
+  ],
+  (outage, recovery, autoSyncEnabled) => {
     if (!outage) return { visible: false as const };
 
     const dependencyLabel =
@@ -35,10 +40,14 @@ export const selectNetworkAvailabilityIndicator = createSelector(
       `Source: ${outage.sourceAction}`,
       `Last failure: ${outage.lastFailureSummary}`,
       `Detected: ${formatTime(outage.lastFailedAt)}`,
-      checkedText,
-      recovery.lastError
-        ? `Last check: still unavailable — ${recovery.lastError}`
-        : outage.recoveryHint,
+      autoSyncEnabled
+        ? checkedText
+        : "Automatic Git recovery paused — workspace automatic sync is off or unavailable.",
+      !autoSyncEnabled
+        ? "The recorded network failure is retained; no recovery check was performed."
+        : recovery.lastError
+          ? `Last check: still unavailable — ${recovery.lastError}`
+          : outage.recoveryHint,
     ].join("\n");
 
     return {

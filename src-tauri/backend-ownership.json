@@ -496,7 +496,8 @@
         "src/workspace_ops/adapters.rs",
         "src/workspace_ops.rs",
         "src/workspace_scan.rs",
-        "src/workspace_selection_diagnostics.rs"
+        "src/workspace_selection_diagnostics.rs",
+        "src/workspace_auto_sync.rs"
       ]
     },
     {
@@ -507,6 +508,9 @@
     }
   ],
   "nativeOpsEdges": {
+    "src/workspace_auto_sync.rs": {
+      "workspace_ops": "Fresh selected-root and read-only pre-onboarding legacy selection observations for local preference admission."
+    },
     "src/epic_task_template_ops.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
@@ -874,6 +878,10 @@
       }
     },
     "src/git_ops.rs": {
+      "src/workspace_auto_sync.rs": {
+        "owner": "outer:workspace",
+        "reason": "Recheck authoritative selected-root preference/revision after the Git mutex, before automatic mutation; manual paths are independent."
+      },
       "crates/pivan-application/src/git_inspection.rs": {
         "owner": "application:git_inspection",
         "reason": "Native adapter implements/delegates the git_inspection use-case contract; effects remain outer."
@@ -1017,6 +1025,10 @@
       "src/workspace_ops.rs": {
         "owner": "outer:workspace",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
+      },
+      "src/workspace_auto_sync.rs": {
+        "owner": "outer:workspace",
+        "reason": "Initialize local automatic-sync migration before workspace startup/onboarding selection writes."
       }
     },
     "src/local_ci_history.rs": {
@@ -1653,6 +1665,10 @@
       "src/workspace_selection_diagnostics.rs": {
         "owner": "outer:workspace",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
+      },
+      "src/workspace_auto_sync.rs": {
+        "owner": "outer:workspace",
+        "reason": "Typed local preference get/set transport and root/revision request DTO for automatic sync."
       }
     },
     "src/workspace_ops.rs": {

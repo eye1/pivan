@@ -452,30 +452,54 @@ pub(crate) async fn commit_and_push_selected(
 }
 
 #[tauri::command]
-pub(crate) async fn sync_workspace_on_pi_start() -> Result<String, String> {
-    run_git_job(
-        "sync_workspace_on_pi_start",
-        git_ops::sync_workspace_on_pi_start,
-    )
-    .await
+pub(crate) async fn get_workspace_auto_sync(
+    workspace_root: String,
+) -> Result<crate::workspace_auto_sync::Preference, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::workspace_auto_sync::get(workspace_root))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-pub(crate) async fn sync_workspace_on_pi_turn_done(
-    pending_paths: Vec<String>,
+pub(crate) async fn set_workspace_auto_sync(
+    workspace_root: String,
+    enabled: bool,
+) -> Result<crate::workspace_auto_sync::Preference, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::workspace_auto_sync::set(workspace_root, enabled)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn sync_workspace_on_pi_start(
+    request: crate::workspace_auto_sync::Preference,
 ) -> Result<String, String> {
-    run_git_job("sync_workspace_on_pi_turn_done", move || {
-        git_ops::sync_workspace_on_pi_turn_done(pending_paths)
+    run_git_job("sync_workspace_on_pi_start", move || {
+        git_ops::sync_workspace_on_pi_start(request)
     })
     .await
 }
 
 #[tauri::command]
-pub(crate) async fn sync_workspace_harness_changes() -> Result<String, String> {
-    run_git_job(
-        "sync_workspace_harness_changes",
-        git_ops::sync_workspace_harness_changes,
-    )
+pub(crate) async fn sync_workspace_on_pi_turn_done(
+    request: crate::workspace_auto_sync::Preference,
+    pending_paths: Vec<String>,
+) -> Result<String, String> {
+    run_git_job("sync_workspace_on_pi_turn_done", move || {
+        git_ops::sync_workspace_on_pi_turn_done(request, pending_paths)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn sync_workspace_harness_changes(
+    request: crate::workspace_auto_sync::Preference,
+) -> Result<String, String> {
+    run_git_job("sync_workspace_harness_changes", move || {
+        git_ops::sync_workspace_harness_changes(request)
+    })
     .await
 }
 

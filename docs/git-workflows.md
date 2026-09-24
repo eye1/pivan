@@ -1,8 +1,10 @@
 # Frontend Git workflows (T0999)
 
 Git status, diff, synchronization policy and presentation live in `src/features/git/`.
-Native commands remain in `services/git.ts` (platform); no Rust operation, branch
-policy, mutation admission, wire payload or persisted format changes.
+Native commands remain in `services/git.ts` (platform). T1030 adds local automatic
+sync preferences and native root/revision admission; Git algorithms, path eligibility,
+inspection and explicit manual commands remain unchanged. See the [automatic sync
+contract](integration-event-sources.md#native-git-sync).
 
 ## Public routes and single owners
 
@@ -52,13 +54,14 @@ store, React state or service import. Production creates one app-session instanc
 `application/syncRuntime.ts` owns two independent transient failure histories. Its
 capabilities make native operations, attempt marking, fact publication and refresh
 ordering explicit. Redux still owns sync admission, pending paths and diagnostics.
-Enabled/initial-reset/in-flight/eligible-path gates retain their original order.
-Cleanup remains cleanup → pull → success facts → Workspace refresh → status;
+Build and selected-workspace preference gates precede initial-reset/in-flight/eligible-path gates.
+Cleanup remains cleanup → pull → success facts → Workspace refresh → status, with
+captured-admission rechecks between awaits; disabled/stale/skipped work publishes no
+success or recovery facts. Workspace generation rejects old completion facts;
 Workspace refresh rejection is tolerated. Turn-done flush clears only captured
 eligible paths. Failure retains paths and always refreshes status. Transient policy
 runs before network classification, preserving exact threshold/copy/one-time notices;
-network detection stays in the outer monitoring adapter. No frontend retry loop,
-new workspace-sync generation guarantee or native cancellation is introduced.
+network detection stays in the outer monitoring adapter. No frontend retry loop or destructive native cancellation is introduced.
 
 `application/cleanupScheduling.ts` owns the five-minute cleanup cooldown, latest
 reason debounce, startup delay and minute-refresh/60-second skip policy. The outer

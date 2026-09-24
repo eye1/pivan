@@ -1,5 +1,22 @@
 import { act, fireEvent, render, renderHook } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
+import { autoSyncFixture } from "./factories/workspaceAutoSync";
+import type { AppDispatch, RootState } from "../store/store";
+
+const syncReducers = {
+  workspace: () => ({ summary: { root: "/ws", epics: [], repos: [] } }),
+  uiPrefs: () => ({ workspaceAutoSync: autoSyncFixture() }),
+};
+function makeDispatch() {
+  const state = {
+    workspace: syncReducers.workspace(),
+    uiPrefs: syncReducers.uiPrefs(),
+  } as unknown as RootState;
+  const dispatch = vi.fn((action: any): unknown =>
+    typeof action === "function" ? action(dispatch as AppDispatch, () => state) : action,
+  );
+  return dispatch;
+}
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
@@ -178,6 +195,7 @@ describe("usePiRpcEvents", () => {
   it("protects connected stream → finalize → settle → switch/dispose state without navigation", async () => {
     const store = configureStore({
       reducer: {
+        ...syncReducers,
         piRpc: piRpcSlice.reducer,
         harness: harnessSlice.reducer,
         selection: selectionSlice.reducer,
@@ -276,7 +294,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("subscribes, seeds builtins, and refreshes initial pi-rpc state", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
@@ -312,7 +330,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("settles terminal failed prompt responses as visible session errors", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -344,7 +362,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("keeps non-prompt provider failures visible without settling an unrelated run", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -382,7 +400,7 @@ describe("usePiRpcEvents", () => {
   ])(
     "projects assistant failure, deduplicates boundaries and settles once: %s",
     async (message) => {
-      const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+      const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
       store.dispatch(sessionConnecting("sid-1"));
       store.dispatch(sessionConnecting("sid-2"));
       renderHook(() =>
@@ -438,7 +456,7 @@ describe("usePiRpcEvents", () => {
   );
 
   it("retains distinct failed attempts through recovery and replays history without live effects", async () => {
-    const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+    const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
     store.dispatch(sessionConnecting("sid-1"));
     renderHook(() =>
       usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
@@ -502,7 +520,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("keeps extension diagnostics idle and preserves retry exhaustion through settlement", async () => {
-    const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+    const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
     store.dispatch(sessionConnecting("sid-1"));
     renderHook(() =>
       usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
@@ -532,7 +550,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("keeps benign non-prompt response failures visible but non-terminal", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -559,7 +577,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("settles terminal pi-rpc errors as visible idle cockpit errors", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
     const rateLimitMessage =
       'Error: 429: {"message":"Provider returned error","code":429,"metadata":{"raw":"stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly."}}';
@@ -592,7 +610,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("dispatches session, streaming, tool, file, question, done, and error events", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     pendingPromptRef.current = "hello prompt";
@@ -730,7 +748,7 @@ describe("usePiRpcEvents", () => {
 
   it("coalesces high-frequency text, thinking, and tool-call update bursts per frame", async () => {
     vi.useFakeTimers();
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -794,7 +812,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("settles a completed turn idle promptly on pi-rpc done", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -813,7 +831,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("keeps agent_end non-terminal until agent_settled/done", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -837,7 +855,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("projects accumulated tool output without settling the turn", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -865,7 +883,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("keeps repeated empty RPC envelopes quiet in Session while preserving diagnostics and output arrival", async () => {
-    const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+    const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
     store.dispatch(sessionConnecting("sid-1"));
     renderHook(() =>
       usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
@@ -949,7 +967,7 @@ describe("usePiRpcEvents", () => {
   ])(
     "classifies %s from original RPC provenance without changing diagnostic serialization",
     async (_label, partialResult, empty) => {
-      const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+      const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
       store.dispatch(sessionConnecting("sid-1"));
       renderHook(() =>
         usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
@@ -983,7 +1001,7 @@ describe("usePiRpcEvents", () => {
 
   it("checks quiet running sessions and reconciles a missed settlement from get_state", async () => {
     vi.useFakeTimers();
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1027,7 +1045,7 @@ describe("usePiRpcEvents", () => {
 
   it("settles normal compact completion from inactive get_state without the missed-settlement diagnostic", async () => {
     vi.useFakeTimers();
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1073,7 +1091,7 @@ describe("usePiRpcEvents", () => {
 
   it("keeps quiet sessions running when get_state reports active liveness", async () => {
     vi.useFakeTimers();
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1102,7 +1120,7 @@ describe("usePiRpcEvents", () => {
 
   it("rejects stale quiet-session get_state responses after newer activity", async () => {
     vi.useFakeTimers();
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1124,7 +1142,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("reconciles message_end authoritative final text without ending the turn", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1150,7 +1168,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("finalizes an empty assistant message without settling the run", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     renderHook(() =>
       usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, makeSetters()),
     );
@@ -1165,7 +1183,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("passes message_end ids through assistant finalization for durable overlap dedupe", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1194,7 +1212,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("ignores user-role message_end text so a prompt echo cannot finalize assistant activity", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1215,7 +1233,7 @@ describe("usePiRpcEvents", () => {
 
   it("does not treat message_end as a terminal turn boundary", async () => {
     vi.useFakeTimers();
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1238,7 +1256,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("keeps an active turn running when status idle arrives without done", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1257,7 +1275,7 @@ describe("usePiRpcEvents", () => {
 
   it("lets activity resume after a non-terminal message_end without an idle transition", async () => {
     vi.useFakeTimers();
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1280,7 +1298,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("applies idle status immediately when no active turn is running", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1295,7 +1313,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("deduplicates backend status idle after pi-rpc done", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1318,7 +1336,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("lets disconnect terminate an active turn without routing a normal idle", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1336,7 +1354,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("suppresses transient context overflow errors while compaction recovers", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1375,7 +1393,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("surfaces terminal compaction failures as session errors", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
@@ -1406,7 +1424,7 @@ describe("usePiRpcEvents", () => {
 
   it("retries Pi turn-done git sync after watcher debounce can mark edited harness files", async () => {
     vi.useFakeTimers();
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
@@ -1436,7 +1454,7 @@ describe("usePiRpcEvents", () => {
   it("does not run native Pi git sync by default in dev builds", async () => {
     vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
     vi.useFakeTimers();
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
@@ -1455,7 +1473,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("routes tool-result diffs into the hook-owned cockpit session", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 7, pendingPromptRef, dispatch as never, setters));
@@ -1505,7 +1523,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("ignores cockpit diff payloads not owned by the hook session", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() => usePiRpcEvents("sid-1", 7, pendingPromptRef, dispatch as never, setters));
@@ -1527,7 +1545,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("retains one canonical live diff for a write-created file", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
     const diffPayload: PiRpcDiffPayload = {
       before: "",
@@ -1594,7 +1612,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("deduplicates file-edited and tool-result diffs for the same canonical path", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     renderHook(() =>
@@ -1653,7 +1671,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("routes native Pi git sync failures to the toolbar git diagnostic", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
     mockSyncOnStart.mockRejectedValue(new Error("fetch failed"));
 
@@ -1677,7 +1695,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("marks Pi start index.lock git sync failures as retryable toolbar diagnostics", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
     mockSyncOnStart.mockRejectedValue(
       new Error(
@@ -1721,7 +1739,7 @@ describe("usePiRpcEvents", () => {
       }),
     );
     const store = configureStore({
-      reducer: { piRpc: piRpcSlice.reducer, git: gitSlice.reducer },
+      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, git: gitSlice.reducer },
     });
     const setters = makeSetters();
     const { unmount, rerender } = renderHook(
@@ -1734,7 +1752,7 @@ describe("usePiRpcEvents", () => {
           setters,
           workspaceRoot,
         ),
-      { initialProps: { workspaceRoot: "/old-workspace" } },
+      { initialProps: { workspaceRoot: "/ws" } },
     );
     await flush();
     act(() => handlers.status?.({ sessionId: "sid-1", status: "connected" }));
@@ -1765,7 +1783,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("cleans up a listener registration that resolves after unmount", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
     const lateUnlisten = vi.fn();
     let resolveResponse!: (unlisten: () => void) => void;
@@ -1785,7 +1803,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("cleans up registered listeners on unmount", async () => {
-    const dispatch = vi.fn();
+    const dispatch = makeDispatch();
     const setters = makeSetters();
 
     const { unmount } = renderHook(() =>
