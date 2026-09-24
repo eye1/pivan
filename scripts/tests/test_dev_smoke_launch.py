@@ -81,6 +81,18 @@ class SmokeLaunchTests(unittest.TestCase):
         # Prevent hooks BEFORE shell entry, as the public documentation requires.
         return subprocess.run(["/usr/bin/env", "-u", "BASH_ENV", "-u", "ENV", "/bin/bash", str(self.repo / "scripts/launch_dev_smoke.sh"), *args], env=self.env, text=True, capture_output=True, timeout=40)
 
+    def diagnostics(self, run):
+        # Never dump child-env.json: only bounded launcher evidence is safe here.
+        sections = []
+        for name in ('receipt.json', 'launch.log', 'readiness.log', 'supervisor.log'):
+            path = run / name
+            if path.is_file():
+                with path.open('rb') as stream:
+                    stream.seek(max(0, path.stat().st_size - 4096))
+                    tail = stream.read(4096).decode('utf-8', errors='replace')
+                sections.append(f'--- {name} (last 4096 bytes) ---\n{tail}')
+        return '\n'.join(sections)
+
     def start(self, instance="one", mode="ready", extra=()):
         (self.repo / "mode").write_text(mode)
         sockets = [socket.socket() for _ in range(3)]
@@ -88,7 +100,10 @@ class SmokeLaunchTests(unittest.TestCase):
         ports = [sock.getsockname()[1] for sock in sockets]
         for sock in sockets: sock.close()
         self.runs.append(self.scratch / instance)
-        return self.invoke("start", "--workspace", str(self.fixture), "--scratch", str(self.scratch), "--instance", instance, "--port", str(ports[0]), "--hmr-port", str(ports[1]), "--bridge-port", str(ports[2]), "--timeout", "1" if mode == "unready" else "8", *extra)
+        result = self.invoke("start", "--workspace", str(self.fixture), "--scratch", str(self.scratch), "--instance", instance, "--port", str(ports[0]), "--hmr-port", str(ports[1]), "--bridge-port", str(ports[2]), "--timeout", "1" if mode == "unready" else "8", *extra)
+        if result.returncode:
+            result.stderr += '\n' + self.diagnostics(self.scratch / instance)
+        return result
 
     def tearDown(self):
         for run in self.runs:
@@ -120,8 +135,10 @@ class SmokeLaunchTests(unittest.TestCase):
         self.assertTrue((run / 'about.json').is_file())
 
     def test_two_instances_stop_independently_and_reject_reuse(self):
-        self.assertEqual(self.start('one').returncode, 0)
-        self.assertEqual(self.start('two').returncode, 0)
+        first = self.start('one')
+        self.assertEqual(first.returncode, 0, first.stderr)
+        second_start = self.start('two')
+        self.assertEqual(second_start.returncode, 0, second_start.stderr)
         second = launcher.read_receipt(self.scratch / 'two')
         self.assertNotEqual(self.start('one').returncode, 0)
         self.assertEqual(self.invoke('stop', '--run-dir', str(self.scratch / 'one')).returncode, 0)
@@ -145,7 +162,7 @@ class SmokeLaunchTests(unittest.TestCase):
                 receipt = launcher.read_receipt(self.scratch / mode)
                 self.assertEqual(receipt['status'], 'failed')
                 self.assertIn('stopped', receipt['cleanup'])
-                self.assertIn('identity mismatch' if mode == 'wrong' else 'not owned', receipt['error'])
+                self.assertIn('identity mismatch' if mode == 'wrong' else 'not owned', receipt['error'], result.stderr)
 
     def test_healthy_backend_without_frontend_is_not_ready(self):
         result = self.start(mode='unready')
@@ -190,6 +207,20 @@ class SmokeLaunchTests(unittest.TestCase):
         (self.fixture / '.git').write_text('gitdir: /operator/repo/.git/worktrees/smoke')
         self.assertNotEqual(self.start().returncode, 0)
         self.assertFalse((self.scratch / 'one').exists())
+
+    def test_failure_diagnostics_are_bounded_and_exclude_environment(self):
+        run = self.scratch / 'diagnostics'
+        run.mkdir()
+        (run / 'child-env.json').write_text('{"OPENAI_API_KEY":"sentinel-secret"}')
+        (run / 'launch.log').write_text('discarded-prefix' + 'x' * 5000 + 'launch-tail')
+        (run / 'readiness.log').write_text('readiness-tail')
+        evidence = self.diagnostics(run)
+        self.assertIn('launch-tail', evidence)
+        self.assertIn('readiness-tail', evidence)
+        self.assertNotIn('discarded-prefix', evidence)
+        self.assertNotIn('sentinel-secret', evidence)
+        self.assertLess(len(evidence), 4300)
+        self.assertEqual(self.diagnostics(self.scratch / 'missing'), '')
 
     def test_missing_prerequisite_fails_before_run_creation(self):
         # Unit boundary avoids depending on whether the host has Cargo installed.
