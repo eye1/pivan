@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import shutil
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -306,8 +307,8 @@ class TestIndexLockRecovery(unittest.TestCase):
              mock.patch.object(self.stub, "creator_name_from_git_config", return_value="Test"), \
              mock.patch.object(self.stub, "publish_once", side_effect=publish), \
              mock.patch.object(self.stub, "run", return_value=self.stub.CommandResult([], 0, "new", "")), \
-             mock.patch.object(self.stub, "remote_task_id_exists", return_value=True), \
-             mock.patch.object(self.stub, "reset_to_origin_main"), \
+             mock.patch.object(self.stub, "fresh_remote_publication", return_value=("new", False)), \
+             mock.patch.object(self.stub, "reset_unpublished"), \
              mock.patch.object(self.stub, "notify_task_created") as notify:
             result = self.stub.publish_with_retries(Path("epic"), "slug", "Title", 2)
         self.assertIs(seen[0], seen[1])
@@ -347,7 +348,247 @@ def contention_environment(root: Path, ws: Path, mode: str) -> dict[str, str]:
             "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
 
 
+def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, source_cli: bool = False) -> dict[str, str]:
+    """Publish the real attempted object, then deterministically lose the push result."""
+    wrapper_dir = root / "bin"
+    wrapper_dir.mkdir()
+    wrapper = wrapper_dir / "git"
+    # Reservation locks are normal workspace scratch, not deliverables.
+    with (ws / ".git/info/exclude").open("a") as exclude:
+        exclude.write("\n/tmp/\n")
+    fixture = HARNESS_ROOT / "tests/fixtures/task_publication_race.py"
+    wrapper.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(fixture))} "$@"\n')
+    wrapper.chmod(0o755)
+    channel = root / "channel"
+    channel.mkdir()
+    (channel / "context.json").write_text(json.dumps({
+        "schemaVersion": 1, "origin": "publication-race", "workspaceRoot": str(ws.resolve()),
+    }))
+    env = {**os.environ, "PATH": str(wrapper_dir) + os.pathsep + os.environ["PATH"],
+           "REAL_GIT": shutil.which("git"), "RACE_ROOT": str(root), "RACE_MODE": mode,
+           "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
+    if source_cli:
+        # The supported CLI owns managed Git PATH selection. Intercept only fixture
+        # workspace Git subprocesses, as in the existing commit-recovery CLI smoke.
+        injection = root / "injection"
+        injection.mkdir()
+        (injection / "sitecustomize.py").write_text(textwrap.dedent('''\
+            import os
+            from pathlib import Path
+            import subprocess
+            import sys
+            original_run = subprocess.run
+            def run(args, *positional, **kwargs):
+                if (isinstance(args, list) and args[0] == "git"
+                        and os.environ["RACE_MODE"] != "ordinary"
+                        and Path(kwargs.get("cwd", ".")).resolve() == (Path(os.environ["RACE_ROOT"]) / "ws").resolve()):
+                    args = [sys.executable, os.environ["RACE_FIXTURE"], *args[1:]]
+                return original_run(args, *positional, **kwargs)
+            subprocess.run = run
+            '''))
+        env.update({"PYTHONPATH": str(injection), "PYTHONDONTWRITEBYTECODE": "1", "RACE_FIXTURE": str(fixture)})
+    return env
+
+
 class TestCreateTaskStub(unittest.TestCase):
+    def test_already_published_tip_retains_original_identity_even_on_last_attempt(self):
+        for attempts in (1, 3):
+            with self.subTest(attempts=attempts), tempfile.TemporaryDirectory(prefix="publication race ") as name:
+                root = Path(name)
+                ws, _ = init_repo_with_remote(root)
+                env = publication_race_environment(root, ws)
+                result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
+                              "new-task", "--title", "New Task", "--json", "--max-retries", str(attempts)],
+                             cwd=ws, env=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                payload = json.loads(result.stdout)
+                original = (root / "attempted").read_text().strip()
+                self.assertEqual(payload["task_id"], "T0001")
+                self.assertEqual(payload["commit"], original)
+                self.assertEqual(len(payload["attempts"]), 1)
+                self.assertEqual(git(ws, "rev-list", "--count", "origin/main").stdout.strip(), "2")
+                self.assertEqual(git(ws, "status", "--porcelain").stdout, "")
+                self.assertTrue((ws / "epics/E9999-test-epic/T0001-new-task/checklist.md").is_file())
+                self.assertIn("T0001-new-task/checklist.md", (ws / "epics/E9999-test-epic/INDEX.md").read_text())
+                receipts = [json.loads(p.read_text()) for p in (root / "channel").glob("receipt-*.json")]
+                self.assertEqual(len(receipts), 1)
+                self.assertEqual(receipts[0]["eventId"], original)
+                self.assertEqual(receipts[0]["sequence"], 1)
+
+    def test_published_descendant_reconciles_without_changing_receipt_identity(self):
+        for mode in ("descendant", "evolved", "unrelated"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory(prefix="publication race ") as name:
+                root = Path(name)
+                ws, _ = init_repo_with_remote(root)
+                result = create_stub(ws, env=publication_race_environment(root, ws, mode))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                payload = json.loads(result.stdout)
+                original = (root / "attempted").read_text().strip()
+                self.assertEqual(payload["commit"], original)
+                self.assertEqual(payload["task_id"], "T0001")
+                self.assertEqual(payload["push_status"], "pushed")
+                self.assertEqual(payload["attempts"][0]["result"], "already-published")
+                self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, git(ws, "rev-parse", "origin/main").stdout)
+                self.assertEqual(len(list((ws / "epics/E9999-test-epic").glob("T*-new-task"))), 1)
+                receipts = [json.loads(p.read_text()) for p in (root / "channel").glob("receipt-*.json")]
+                self.assertEqual([r["eventId"] for r in receipts], [original])
+                if mode == "evolved":
+                    self.assertIn("remote progress", (ws / "epics/E9999-test-epic/T0001-new-task/trace.md").read_text())
+                    self.assertIn("🟡 In progress", (ws / "epics/E9999-test-epic/INDEX.md").read_text())
+                if mode == "unrelated":
+                    self.assertEqual(git(ws, "show", ":unrelated-staged.txt").stdout, "concurrent staged work\n")
+                    self.assertEqual((ws / "unrelated-untracked.txt").read_text(), "untracked work\n")
+                    self.assertTrue((ws / "scripts/agent/task_ids.py").read_text().endswith("# local work\n"))
+                else:
+                    self.assertEqual(git(ws, "status", "--porcelain").stdout, "")
+                # Producer redelivery of the recovered result must retain one receipt/sequence.
+                stub = load_stub_module()
+                with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.dict(os.environ, {"PIVAN_TASK_CREATED_CHANNEL": str(root / "channel")}):
+                    stub.notify_task_created(payload)
+                self.assertEqual(len(list((root / "channel").glob("receipt-*.json"))), 1)
+                self.assertEqual((root / "channel/sequence").read_text(), "1")
+
+    def test_uncertain_recovery_preserves_evidence_without_receipt_or_retry(self):
+        for mode in ("fetch-failed", "ancestry-failed", "deleted", "replaced", "readded", "symlink", "missing-row", "same-path",
+                     "local-edit", "local-untracked", "local-staged", "local-summary", "local-ignored",
+                     "retry-staged", "reset-failed", "merge-failed", "rejected"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory(prefix="publication refusal ") as name:
+                root = Path(name)
+                ws, _ = init_repo_with_remote(root)
+                result = create_stub(ws, env=publication_race_environment(root, ws, mode))
+                self.assertNotEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("helper files retained for inspection", result.stderr)
+                self.assertIn("no new reservation", result.stderr)
+                original = (root / "attempted").read_text().strip()
+                self.assertEqual(git(ws, "rev-parse", "HEAD").stdout.strip(), original)
+                task = ws / "epics/E9999-test-epic/T0001-new-task"
+                self.assertTrue((task / "checklist.md").is_file())
+                self.assertEqual(len(list(task.parent.glob("T*-new-task"))), 1)
+                self.assertEqual(list((root / "channel").glob("receipt-*.json")), [])
+                if mode in ("local-edit", "local-staged"):
+                    self.assertEqual((task / "trace.md").read_text(), "concurrent task work\n")
+                if mode == "local-untracked":
+                    self.assertEqual((task / "new-local.txt").read_text(), "concurrent task work\n")
+                if mode == "local-staged":
+                    self.assertEqual(git(ws, "show", ":epics/E9999-test-epic/T0001-new-task/trace.md").stdout, "concurrent task work\n")
+                if mode == "retry-staged":
+                    self.assertEqual(git(ws, "show", ":unrelated-staged.txt").stdout, "concurrent staged work\n")
+                if mode == "local-summary":
+                    self.assertEqual((task.parent / "INDEX.md").read_text(), "concurrent summary work\n")
+                if mode == "local-ignored":
+                    self.assertEqual((task / "note.private").read_text(), "concurrent ignored work\n")
+
+    def test_unlanded_remote_advance_retries_but_exhaustion_retains_original(self):
+        for attempts in (1, 2):
+            with self.subTest(attempts=attempts), tempfile.TemporaryDirectory() as name:
+                root = Path(name)
+                ws, _ = init_repo_with_remote(root)
+                env = publication_race_environment(root, ws, "unlanded")
+                result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
+                              "new-task", "--title", "New Task", "--json", "--max-retries", str(attempts)], cwd=ws, env=env)
+                if attempts == 1:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(git(ws, "rev-parse", "HEAD").stdout.strip(), (root / "attempted").read_text())
+                    self.assertEqual(list((root / "channel").glob("receipt-*.json")), [])
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(len(json.loads(result.stdout)["attempts"]), 2)
+                    self.assertEqual(git(ws, "status", "--porcelain").stdout, "")
+                self.assertTrue((ws / "epics/E9999-test-epic/T0001-new-task/checklist.md").is_file())
+
+    def test_precommit_cleanup_refuses_changed_or_tracked_task(self):
+        for mode in ("changed", "tracked", "failed-reset", "changed-during-cleanup"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as name:
+                ws, _ = init_repo_with_remote(Path(name).resolve())
+                task = ws / "epics/E9999-test-epic/T0001-new-task"
+                task.mkdir()
+                (task / "trace.md").write_text("owned\n")
+                stub = load_stub_module()
+                with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
+                    reservation = {"task_dir": str(task)}
+                    epic = task.parent
+                    if mode == "tracked":
+                        git(ws, "add", ".")
+                        git(ws, "commit", "-m", "concurrent publication")
+                    inputs = stub.CommitInputs(stub.publication_paths(epic, reservation))
+                    if mode == "changed":
+                        (task / "trace.md").write_text("concurrent work\n")
+                    real_run = stub.run
+                    def command(args, **kwargs):
+                        if args[:2] == ["git", "reset"] and mode == "failed-reset":
+                            return stub.CommandResult(args, 128, "", "fixture reset refusal")
+                        result = real_run(args, **kwargs)
+                        if args[:2] == ["git", "checkout"] and mode == "changed-during-cleanup":
+                            (task / "trace.md").write_text("concurrent work\n")
+                        return result
+                    with mock.patch.object(stub, "run", side_effect=command):
+                        stub.cleanup_helper_changes(epic, reservation, inputs)
+                    self.assertTrue((task / "trace.md").is_file())
+                    expected = "concurrent work\n" if mode in ("changed", "changed-during-cleanup") else "owned\n"
+                    self.assertEqual((task / "trace.md").read_text(), expected)
+
+    def test_unobserved_push_result_never_enters_cleanup(self):
+        with tempfile.TemporaryDirectory() as name:
+            ws, _ = init_repo_with_remote(Path(name).resolve())
+            stub = load_stub_module()
+            with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
+                real_run = stub.run
+                def command(args, **kwargs):
+                    if args[:2] == ["git", "push"]:
+                        real_run(args, **kwargs)
+                        raise OSError("lost process observation")
+                    return real_run(args, **kwargs)
+                with mock.patch.object(stub, "run", side_effect=command), \
+                     mock.patch.object(stub, "cleanup_helper_changes") as cleanup, \
+                     mock.patch.object(stub, "notify_task_created") as notify:
+                    with self.assertRaisesRegex(stub.CommitSafetyError, "push outcome could not be observed"):
+                        stub.publish_with_retries(ws / "epics/E9999-test-epic", "new-task", "New Task", 3)
+                cleanup.assert_not_called()
+                notify.assert_not_called()
+                self.assertTrue((ws / "epics/E9999-test-epic/T0001-new-task/checklist.md").is_file())
+                self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, git(ws, "rev-parse", "origin/main").stdout)
+
+    def test_source_cli_publication_smoke(self):
+        for mode in ("ordinary", "tip", "evolved", "fetch-failed"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory(prefix="source cli publication ") as name:
+                root = Path(name)
+                ws, _ = init_repo_with_remote(root)
+                (ws / "AGENTS.md").write_text("# Isolated CLI fixture\n")
+                git(ws, "add", "AGENTS.md")
+                git(ws, "commit", "-m", "fixture workspace marker")
+                git(ws, "push", "origin", "main")
+                env = publication_race_environment(root, ws, mode, source_cli=True)
+                if mode == "ordinary":
+                    env["PATH"] = os.environ["PATH"]
+                result = run([sys.executable, str(HARNESS_ROOT / "cli.py"), "--workspace", str(ws),
+                              "create-task-stub", "epics/E9999-test-epic", "new-task", "--title", "New Task",
+                              "--json", "--max-retries", "1"], cwd=ws, env=env)
+                self.assertEqual(result.returncode, 1 if mode == "fetch-failed" else 0, result.stderr)
+                self.assertTrue((ws / "epics/E9999-test-epic/T0001-new-task/checklist.md").is_file())
+                receipts = [json.loads(p.read_text()) for p in (root / "channel").glob("receipt-*.json")]
+                if mode == "fetch-failed":
+                    self.assertEqual(receipts, [])
+                    self.assertIn("no new reservation", result.stderr)
+                else:
+                    payload = json.loads(result.stdout)
+                    self.assertEqual(payload["task_id"], "T0001")
+                    self.assertEqual([r["commit"] for r in receipts], [payload["commit"]])
+                    self.assertEqual(git(ws, "diff", "HEAD", "--", "epics", "README.md").stdout, "")
+                    self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, git(ws, "rev-parse", "origin/main").stdout)
+
+    def test_recovered_notification_failure_does_not_republish(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            ws, _ = init_repo_with_remote(root)
+            env = publication_race_environment(root, ws)
+            (root / "channel/context.json").write_text("invalid")
+            result = create_stub(ws, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("notification failed after successful push", result.stderr)
+            self.assertEqual(json.loads(result.stdout)["commit"], (root / "attempted").read_text())
+            self.assertEqual(git(ws, "rev-list", "--count", "origin/main").stdout.strip(), "2")
+
     def test_transient_index_lock_publishes_once_without_operator_retry(self):
         with tempfile.TemporaryDirectory(prefix="task lock spaces ") as name:
             root = Path(name)
