@@ -2,6 +2,8 @@
 
 Pivan uses [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) as the lightweight published release-note index. Feature branches add fragments under [`../release-notes/unreleased/`](../release-notes/unreleased/); release cuts promote them into one file per version under [`../release-notes/releases/`](../release-notes/releases/).
 
+Feature/docs tasks read only [Close-time checklist](#close-time-checklist-for-agents) and the [fragment format](../release-notes/README.md). Version/release/sign/package/publish tasks read version ownership and the **entire** [Release/version cut runbook](#releaseversion-cut-runbook), including nested commands and collapsed details; a collapsed block does not reduce required reading. Release tooling changes also need their applicable implementation validation. These routes change reading granularity, not release or installation authority.
+
 ## App version source of truth
 
 - `package.json` `version` is canonical; `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the Pivan entry in `src-tauri/Cargo.lock` mirror it.

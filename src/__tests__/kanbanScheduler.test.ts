@@ -473,6 +473,13 @@ describe("kanbanScheduler", () => {
       "utf8",
     );
     for (const text of [prompt, scaffoldPrompt]) {
+      expect(text).toContain("read compact core plus behavior-triggered sections");
+      expect(text).toContain("anchors do not automatically limit reads");
+      expect(text).toContain("Expand cross-cutting/uncertain scope conservatively");
+      expect(text).toContain(
+        "Preserve baseline skills, safety triggers and explicit existing task reads",
+      );
+      expect(text).not.toContain("docs/pivan-overview.md");
       expect(text).toContain("If this run will code or refactor");
       expect(text).toContain(
         "explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit",

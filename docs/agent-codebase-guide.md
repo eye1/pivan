@@ -1,6 +1,6 @@
 # Pivan — Agent Codebase Guide
 
-After [`pivan-overview.md`](pivan-overview.md), use this for code ownership/runtime orientation. Inspect current source for exact filenames; prefer durable boundaries over exhaustive inventories. See [components](components-overview.md) for the system diagram and [backend architecture](backend-architecture.md) for Rust contracts, crate direction, Tauri composition and checked ownership.
+After [`pivan-overview.md`](pivan-overview.md), read only the selected ownership/runtime sections. Boundary links below route to canonical state rules and their specialist contracts, not additional whole-guide prereads. Inspect current source and matching tests for exact filenames; prefer durable boundaries over exhaustive inventories. See [components](components-overview.md) for the system diagram and [backend architecture](backend-architecture.md) for Rust contracts, crate direction, Tauri composition and checked ownership.
 
 ## Runtime and build boundary
 
@@ -79,47 +79,27 @@ Practical defaults:
 
 ## Editor document boundary
 
-[Editor documents](editor-documents.md) routes public document commands, framework-free
-capability operations, tabs/recents state, shared renderers and the approved autosave
-completion correction. EditorArea stays app composition; Monaco owns live text and
-view mechanics. Shared OpenTab formats live in `src/shared/editorTabs.ts`.
+Read the canonical [editor state boundary](state-architecture.md#editor-document-boundary) and [editor contract](editor-documents.md) for document operations, Monaco ownership and save completion. Shared OpenTab formats live in `src/shared/editorTabs.ts`; EditorArea stays app composition.
 
 ## Workspace browsing boundary
 
-[Workspace browsing](workspace-browsing.md) routes feature-local UI/state/models,
-public refresh/reveal commands, pure watcher policy/queue and transport composition.
-`app/events/fileWatcher.ts` owns cross-feature wiring; `services/fileWatcher.ts`
-owns subscriptions. `app/hooks/useTaskRetention.ts` owns selected-workspace lifetime.
-Existing reducers, native scope and search semantics remain unchanged.
+Read the canonical [workspace state boundary](state-architecture.md#workspace-browsing-boundary) and [browsing contract](workspace-browsing.md). `app/hooks/useTaskRetention.ts` owns selected-workspace lifetime; event composition/subscriptions route through the event guide.
 
 ## Git workflow boundary
 
-[Git workflows](git-workflows.md) routes public commands, Redux projections, native
-capability workflows, scheduling and UI under `features/git/`. Native services and
-process cleanup stay platform-owned. `app/commands/fileEntryThunks.ts` composes
-Workspace IO, Editor tabs and Git selection without a feature dependency cycle.
+Read the canonical [Git state boundary](state-architecture.md#git-workflow-boundary) and [Git contract](git-workflows.md). `app/commands/fileEntryThunks.ts` composes Workspace IO, Editor tabs and Git selection without a feature dependency cycle.
 
 ## Onboarding boundary
 
-[Onboarding workflows](onboarding-workflows.md) routes setup/readiness policy,
-prepare/confirm capability sequencing, React form lifetime and public diagnostics
-under `features/onboarding/`. Shared wire contracts keep native transport unchanged;
-App still consumes the wizard's workspace-ready/startup callbacks.
+Read the canonical [onboarding state boundary](state-architecture.md#onboarding-form-and-workflow-boundary) and [onboarding contract](onboarding-workflows.md) for setup/readiness sequencing and local form lifetime.
 
 ## Monitoring boundary
 
-[Monitoring workflows](monitoring-workflows.md) routes local/remote subscription
-lifetimes, pure indicator/network decisions, state adapters and repair diagnostics
-under `features/monitoring/`. Native services remain platform-owned; session-launch
-retains repair confirmation and execution. Local and remote scheduler authority is
-unchanged, and their state/lifetimes remain independent.
+Read the canonical [monitoring state boundary](state-architecture.md#monitoring-boundary) and [monitoring contract](monitoring-workflows.md) for independent local/remote lifetimes and user-owned repair.
 
 ## Preferences and diagnostics boundary
 
-[Preferences and diagnostics](preferences-diagnostics.md) routes Settings/About/memory
-UI, pure serialization/export/pressure policy and capability-driven export/reclaim.
-Existing shared-consumer preference state and browser instrumentation remain outer
-adapters with exact checked ownership; no duplicate preferences or native authority.
+Read the canonical [preference state boundary](state-architecture.md#preference-and-diagnostic-boundary) and [preferences/diagnostics contract](preferences-diagnostics.md) for serialization, export/reclaim and instrumentation.
 
 ## Workspace model
 
@@ -223,16 +203,7 @@ Persisted UI preferences are limited to preference-like values such as hidden do
 
 ## Removed runtime paths
 
-Do not reintroduce these removed integration paths:
-
-- embedded PTY/xterm terminals;
-- HTTP event ingestion from scripts, Claude Code, Pi CLI/non-RPC sessions, or shell processes;
-- `.repohub-gui-bridge*.json` discovery files;
-- `.claude/bin/rh-gui-emit`;
-- `POST /api/harness/event` and `harness-activity` Tauri events;
-- `RH_GUI_TERMINAL_SESSION_ID` threading;
-- `.pi/extensions/repohub-gui-bridge.ts` GUI event emission;
-- hook-spawned GUI git lifecycle notifications.
+The canonical prohibition list is [Unsupported runtime paths](integration-event-sources.md#unsupported-runtime-paths). Read it before integration/runtime changes; the removed paths must not be reintroduced. This anchor remains for existing links.
 
 ## Route specialized detail elsewhere
 

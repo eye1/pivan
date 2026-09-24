@@ -2,6 +2,8 @@
 
 **Purpose:** canonical event-source reference for Pivan after T111 removed embedded terminals, HTTP event ingestion, hook-driven GUI lifecycle, and Pi CLI/non-RPC GUI support.
 
+Read this introduction and Unsupported runtime paths for integration work, then select the matching source sections through the [quickstart](pivan-overview.md#behavior-routes-and-code-evidence). Watcher/native-sync work does not require publication receipts, successor or receipt-fixture smoke details unless those behaviors are touched. Pi RPC work includes error/settlement and conformance subsections; publication/handoff work includes its consent and replay rules. Cross-cutting/uncertain ownership expands conservatively to the full relevant contract. Removed HTTP event names are historical reference only. Current source/tests prove implemented mappings, never permission to change intent or opt-in boundaries.
+
 Pivan has three native, supported runtime data sources:
 
 | Source                | Transport                                                                                                       | Purpose                                                                                                                                                                                 |
