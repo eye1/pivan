@@ -31,7 +31,7 @@ function WorktreeRemovalModal() {
   return (
     <dialog
       ref={dialog}
-      className="modal-card"
+      className="modal-card worktree-removal-dialog"
       aria-labelledby="worktree-removal-title"
       onCancel={(event) => {
         event.preventDefault();
