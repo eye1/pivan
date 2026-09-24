@@ -97,6 +97,7 @@ cat > "$CONFIG_FILE" <<EOF
         "minHeight": 720,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
+        "devtools": false,
         "url": "http://pivan.localhost:$PIVAN_DEV_PORT"
       }
     ]

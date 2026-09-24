@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "devtools": false,
         "title": "Pivan",
         "width": 1440,
         "height": 920,

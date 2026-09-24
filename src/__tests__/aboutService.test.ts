@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { getAboutInfo, onShowAbout, type AboutInfo } from "../services/about";
+import {
+  getAboutInfo,
+  getWebInspectorStatus,
+  setWebInspectorEnabled,
+  onShowAbout,
+  type AboutInfo,
+} from "../services/about";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -20,6 +26,19 @@ afterEach(() => {
 });
 
 describe("about service", () => {
+  it("reads native inspection state and forwards explicit enable/disable", async () => {
+    const status = { available: true, enabled: false, reason: null };
+    invokeMock.mockResolvedValue(status);
+    await expect(getWebInspectorStatus()).resolves.toBe(status);
+    expect(invokeMock).toHaveBeenLastCalledWith("get_web_inspector_status");
+    for (const enabled of [true, true, false, false]) {
+      await expect(setWebInspectorEnabled(enabled)).resolves.toBe(status);
+      expect(invokeMock).toHaveBeenLastCalledWith("set_web_inspector_enabled", { enabled });
+    }
+    invokeMock.mockRejectedValueOnce(new Error("native unavailable"));
+    await expect(setWebInspectorEnabled(true)).rejects.toThrow("native unavailable");
+  });
+
   it("invokes get_about_info", async () => {
     const info: AboutInfo = {
       appName: "Pivan",

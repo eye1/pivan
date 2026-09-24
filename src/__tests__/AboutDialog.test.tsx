@@ -28,6 +28,12 @@ const {
 vi.mock("../services/about", () => ({
   getAboutInfo: mockGetAboutInfo,
   getRuntimeCliTools: mockGetRuntimeCliTools,
+  getWebInspectorStatus: vi.fn(async () => ({ available: true, enabled: false, reason: null })),
+  setWebInspectorEnabled: vi.fn(async (enabled: boolean) => ({
+    available: true,
+    enabled,
+    reason: null,
+  })),
 }));
 
 vi.mock("../services/workspace", () => ({
