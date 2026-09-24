@@ -646,6 +646,42 @@ def test_normal_retained_lock_matrix_is_read_only(tmp_path, noise_policy, lane, 
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
+@pytest.mark.parametrize("lane", ["Intake", "Coding", "QA", "Review/PR", "Integrate"])
+@pytest.mark.parametrize("substate", ["Needs operator", "PR open"])
+def test_blocked_operator_wait_lock_is_read_only(tmp_path, noise_policy, lane, substate):
+    value = canonical(currentLane=lane, substate=substate)
+    value["scheduler"]["runState"] = "needs-operator"
+    task = locked_task(tmp_path, value, status="🔴 Blocked")
+    before = task_bytes(task)
+
+    assert mod.lifecycle_profile(task / "kanban.json") == "strict"
+    result = mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
+
+    assert len(result.warnings) == 1
+    assert "active-task-lock-warning" in result.warnings[0]
+    assert "no lock action required" in result.warnings[0]
+    assert "status=🔴 Blocked" in result.warnings[0]
+    assert "runState=needs-operator" in result.warnings[0]
+    assert "terminal validation remains strict" in result.warnings[0]
+    assert task_bytes(task) == before
+
+
+@pytest.mark.parametrize("noise_policy", [False, True])
+@pytest.mark.parametrize("run_state", [
+    None, "idle", "succeeded", "failed", "blocked", "timeout", "cancelled",
+    "queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing", "unknown",
+])
+def test_other_blocked_run_states_still_reject_locks(tmp_path, noise_policy, run_state):
+    value = canonical(currentLane="Review/PR", substate="Needs operator")
+    value["scheduler"]["runState"] = run_state
+    task = locked_task(tmp_path, value, status="🔴 Blocked")
+    before = task_bytes(task)
+    with pytest.raises(mod.ValidationError):
+        mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
+    assert task_bytes(task) == before
+
+
+@pytest.mark.parametrize("noise_policy", [False, True])
 @pytest.mark.parametrize("run_state", [None, "idle", "succeeded", "failed", "blocked", "timeout", "cancelled"])
 def test_non_active_run_states_still_reject_locks(tmp_path, noise_policy, run_state):
     value = canonical()
@@ -658,9 +694,12 @@ def test_non_active_run_states_still_reject_locks(tmp_path, noise_policy, run_st
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("status", ["🟡 Not started", "❌ Cancelled", "🔴 Blocked", "unknown", "", "🟡 In progress extra"])
-def test_non_active_checklists_still_reject_locks(tmp_path, noise_policy, status):
-    task = locked_task(tmp_path, canonical(), status=status)
+@pytest.mark.parametrize("status", ["🟡 Not started", "❌ Cancelled", "unknown", "", "🟡 In progress extra", "🔴 Blocked extra"])
+@pytest.mark.parametrize("run_state", ["running", "needs-operator"])
+def test_non_active_checklists_still_reject_locks(tmp_path, noise_policy, status, run_state):
+    value = canonical()
+    value["scheduler"]["runState"] = run_state
+    task = locked_task(tmp_path, value, status=status)
     before = task_bytes(task)
     with pytest.raises(mod.ValidationError, match="unsafe active task lock"):
         mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
@@ -673,8 +712,11 @@ def test_non_active_checklists_still_reject_locks(tmp_path, noise_policy, status
     '{"owner":42,"started":"time"}', '{"owner":"tester"}',
     '{"owner":"tester","started":" "}', '{"owner":"tester","started":42}',
 ])
-def test_malformed_active_locks_still_fail_read_only(tmp_path, noise_policy, lock):
-    task = locked_task(tmp_path, canonical(), lock=lock)
+@pytest.mark.parametrize("status", ["🟡 In progress", "🔴 Blocked"])
+def test_malformed_active_locks_still_fail_read_only(tmp_path, noise_policy, lock, status):
+    value = canonical(currentLane="Review/PR", substate="Needs operator")
+    value["scheduler"]["runState"] = "needs-operator"
+    task = locked_task(tmp_path, value, status=status, lock=lock)
     before = task_bytes(task)
     with pytest.raises(mod.ValidationError, match="malformed task lock"):
         mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
@@ -682,8 +724,9 @@ def test_malformed_active_locks_still_fail_read_only(tmp_path, noise_policy, loc
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("case", ["missing-checklist", "missing-scheduler", "missing-run-state", "schema", "done-lane", "done-evidence", "strict-schema"])
-def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case):
+@pytest.mark.parametrize("case", ["missing-checklist", "missing-scheduler", "missing-run-state", "schema", "invalid-lane", "done-lane", "done-evidence", "strict-schema"])
+@pytest.mark.parametrize("status", ["🟡 In progress", "🔴 Blocked"])
+def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case, status):
     value = canonical(currentLane="Review/PR", substate="Needs operator")
     value["scheduler"]["runState"] = "needs-operator"
     if case == "missing-scheduler":
@@ -692,18 +735,20 @@ def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case):
         del value["scheduler"]["runState"]
     elif case == "schema":
         value["unexpected"] = True
+    elif case == "invalid-lane":
+        value["currentLane"] = "Unknown"
     elif case == "done-lane":
         value["currentLane"] = "Done"
     elif case == "done-evidence":
         value["substate"] = "Done evidence pending"
     elif case == "strict-schema":
         value["repositories"][0]["worktreePath"] = "/worktree"
-    task = locked_task(tmp_path, value)
+    task = locked_task(tmp_path, value, status=status)
     if case == "missing-checklist":
         (task / "checklist.md").unlink()
     before = {p.name: p.read_bytes() for p in task.iterdir()}
     with pytest.raises(mod.ValidationError) as error:
-        if case == "strict-schema":
+        if case == "strict-schema" and status == "🟡 In progress":
             mod.validate(value, profile="strict", local_check_noise_policy=noise_policy)
         else:
             mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)

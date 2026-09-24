@@ -226,13 +226,20 @@ def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path):
 
 @pytest.mark.parametrize("noise_policy", [False, True])
 @pytest.mark.parametrize("scoped", [False, True])
-@pytest.mark.parametrize("run_state,substate", [("running", "Running"), ("needs-operator", "Needs operator"), ("needs-operator", "PR open")])
-def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_policy, scoped, run_state, substate):
+@pytest.mark.parametrize("status,run_state,substate", [
+    ("🟡 In progress", "running", "Running"),
+    ("🟡 In progress", "needs-operator", "Needs operator"),
+    ("🟡 In progress", "needs-operator", "PR open"),
+    ("🔴 Blocked", "needs-operator", "Needs operator"),
+    ("🔴 Blocked", "needs-operator", "PR open"),
+])
+def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_policy, scoped, status, run_state, substate):
     ws = prepare_workspace(tmp_path)
     stale = ws / "epics" / "E9998-other-epic" / "T0001-other"
+    write_checklist(stale.parent, stale.name, stale.parent.name, status, bar(10))
     write_index(
         stale.parent,
-        [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
+        [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {status} |"],
     )
     write_kanban(stale, lane="Review/PR", run_state=run_state, substate=substate)
     stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
@@ -254,15 +261,26 @@ def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_p
 
 @pytest.mark.parametrize("noise_policy", [False, True])
 @pytest.mark.parametrize("scoped", [False, True])
-@pytest.mark.parametrize("malformed", [False, True])
-def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scoped, malformed):
+@pytest.mark.parametrize("status,run_state,malformed", [
+    ("🟡 In progress", "failed", False),
+    ("🟡 In progress", "running", True),
+    ("🔴 Blocked", "failed", False),
+    ("🔴 Blocked", "running", False),
+    ("🔴 Blocked", "needs-operator", True),
+])
+def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scoped, status, run_state, malformed):
     ws = prepare_workspace(tmp_path)
     task = ws / "epics/E9999-test-epic/T0001-one"
+    write_checklist(task.parent, task.name, task.parent.name, status, bar(10))
+    write_index(
+        task.parent,
+        [f"| T0001 | [one](T0001-one/checklist.md) | {bar(10)} | {status} |"],
+    )
     write_index(
         ws / "epics/E9998-other-epic",
         [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
     )
-    write_kanban(task, run_state="running" if malformed else "failed")
+    write_kanban(task, lane="Review/PR", run_state=run_state, substate="Needs operator")
     task.joinpath(".lock").write_text("{bad json}" if malformed else '{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
     before = {p.name: p.read_bytes() for p in task.iterdir()}
     args = ["bash", "scripts/ci/validate-harness.sh"]
