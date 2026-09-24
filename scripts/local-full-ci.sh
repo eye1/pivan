@@ -4,6 +4,12 @@
 set -e
 set -o pipefail
 
+# Shell-native coarse wall time: no extra interpreter/process for each stage.
+ci_started=$SECONDS
+stage_started=$SECONDS
+current_stage="Initialization"
+timing_outcome=""
+
 cd "$(dirname "$0")/.."
 
 # Capture the managed identity before scrubbing session routing. Keep it private;
@@ -90,7 +96,15 @@ if [ "$TIER" != "fast" ] && [ "$TIER" != "final" ]; then
   exit 2
 fi
 
+report_stage_timing() {
+  printf 'Local CI timing: stage=%s elapsed=%ss outcome=%s status=%s\n' \
+    "$current_stage" "$((SECONDS - stage_started))" "$1" "$2" >&2 || true
+}
+
 step() {
+  report_stage_timing passed 0
+  current_stage="$1"
+  stage_started=$SECONDS
   printf '\n━━━ %s ━━━\n' "$1"
 }
 
@@ -401,13 +415,19 @@ cleanup_scratch() {
   if [ -n "$decision_file" ]; then rm -f -- "$decision_file" || true; fi
   if [ -n "$udeps_probe_dir" ]; then rm -rf -- "$udeps_probe_dir" || true; fi
   if [ -n "$python_adapter_dir" ]; then rm -rf -- "$python_adapter_dir" || true; fi
+  if [ -z "$timing_outcome" ]; then
+    if [ "$status" -eq 0 ]; then timing_outcome=passed; else timing_outcome=failed; fi
+  fi
+  report_stage_timing "$timing_outcome" "$status"
+  printf 'Local CI timing: total elapsed=%ss outcome=%s status=%s\n' \
+    "$((SECONDS - ci_started))" "$timing_outcome" "$status" >&2 || true
   exit "$status"
 }
 trap cleanup_scratch EXIT
 # Signals must terminate, not clean scratch and then resume a successful profile.
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'timing_outcome=interrupted; exit 129' HUP
+trap 'timing_outcome=interrupted; exit 130' INT
+trap 'timing_outcome=interrupted; exit 143' TERM
 
 # BSD mktemp requires trailing Xs; no JSON suffix or caller TMPDIR workaround.
 if [ "$focused" = false ] && ! decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX")"; then
@@ -441,6 +461,7 @@ fi
 
 if [ "$focused" = true ]; then
   echo "Focused local validation only; not final pre-PR evidence."
+  step "Focused command"
   run_isolated_pivan_root_tests "$@"
   exit "$?"
 fi

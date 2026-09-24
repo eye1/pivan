@@ -194,7 +194,9 @@ class TestLocalCiScratch(unittest.TestCase):
         for tier in ("fast", "final"):
             for failure, status in (("classifier", 41), ("stage", 42)):
                 with self.subTest(tier=tier, failure=failure):
-                    self.finish(self.start(tier + failure, tier, FAIL=failure), status)
+                    output = self.finish(self.start(tier + failure, tier, FAIL=failure), status)
+                    stage = "Classification" if failure == "classifier" else "Release-note fragments"
+                    self.assertRegex(output, rf"stage={stage} elapsed=\d+s outcome=failed status={status}")
                     self.assertEqual(json.loads(survivor_path.read_text())["reason"], "survivor")
                     self.assertEqual(len(list(self.scratch.iterdir())), len(self.sentinels) + 1)
         (self.root / "survivor.release").touch()
@@ -206,6 +208,7 @@ class TestLocalCiScratch(unittest.TestCase):
             with self.subTest(tier=tier):
                 output = self.finish(self.start(tier, tier, TMPDIR=str(self.scratch / "missing")), 1)
                 self.assertIn("Unable to allocate local CI classification scratch", output)
+                self.assertRegex(output, r"stage=Initialization elapsed=\d+s outcome=failed status=1")
                 self.assertFalse((self.root / (tier + ".environment")).exists())
                 self.assert_clean()
 
@@ -223,7 +226,9 @@ class TestLocalCiScratch(unittest.TestCase):
                     # foreground child returns. No timing-dependent group race.
                     run[0].send_signal(sig)
                     (self.root / (identity + ".release")).touch()
-                    self.finish(run, 128 + sig)
+                    output = self.finish(run, 128 + sig)
+                    self.assertRegex(output, rf"stage=Release-note fragments elapsed=\d+s outcome=interrupted status={128 + sig}")
+                    self.assertRegex(output, rf"total elapsed=\d+s outcome=interrupted status={128 + sig}")
                     self.assertFalse(self.assert_decision(identity, tier).exists())
                     self.assertTrue(survivor_path.exists())
         (self.root / "survivor.release").touch()
