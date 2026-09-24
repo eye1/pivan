@@ -56,18 +56,35 @@ print(json.dumps(sys.argv[1:]))
         self.assertEqual(json.loads(result.stdout.splitlines()[-1]),
                          ["space argument", "$(not executed); ' punctuation", "--flag"])
         self.assertNotIn("profile passed", result.stdout)
+        self.assertRegex(result.stderr, r"stage=Focused command elapsed=\d+s outcome=passed status=0")
+        self.assertRegex(result.stderr, r"total elapsed=\d+s outcome=passed status=0")
+        self.assertNotIn("Local CI timing:", result.stdout)
         self.assertEqual(self.env["PIVAN_SOURCE_FUTURE_ROUTING_KEY"], "contamination")
         self.assert_clean()
 
     def test_failure_and_invalid_selection(self):
-        self.assertEqual(self.run_focused("/bin/bash", "-c", "exit 37").returncode, 37)
+        result = self.run_focused("/bin/bash", "-c", "exit 37")
+        self.assertEqual(result.returncode, 37)
+        self.assertRegex(result.stderr, r"stage=Focused command elapsed=\d+s outcome=failed status=37")
+        self.assertRegex(result.stderr, r"total elapsed=\d+s outcome=failed status=37")
         self.assert_clean()
         for selection in ("relative-python", str(self.root / "missing"), "/usr/bin/false"):
             self.env["PIVAN_HARNESS_PYTHON"] = selection
             result = self.run_focused("/bin/bash", "-c", "echo must-not-run")
             self.assertNotEqual(result.returncode, 0)
             self.assertNotIn("must-not-run", result.stdout)
+            self.assertRegex(result.stderr, r"stage=Initialization elapsed=\d+s outcome=failed status=1")
             self.assert_clean()
+
+    def test_unwritable_timing_stream_does_not_replace_child_status(self):
+        for status in (0, 37):
+            with self.subTest(status=status), open(os.devnull, "rb") as readonly:
+                result = subprocess.run(
+                    ["/bin/bash", str(RUNNER), "--focused", "--", "/bin/bash", "-c", f"exit {status}"],
+                    env=self.env, stdout=subprocess.PIPE, stderr=readonly, timeout=10,
+                )
+                self.assertEqual(result.returncode, status)
+                self.assert_clean()
 
     def test_invalid_command_contract(self):
         for args in (("--focused",), ("--focused", "--"), ("--focused", "echo"),
@@ -93,6 +110,8 @@ print(json.dumps(sys.argv[1:]))
             os.killpg(process.pid, signal.SIGTERM)
             stdout, stderr = process.communicate(timeout=10)
             self.assertEqual(process.returncode, 143, (stdout, stderr))
+            self.assertRegex(stderr.decode(), r"stage=Focused command elapsed=\d+s outcome=interrupted status=143")
+            self.assertRegex(stderr.decode(), r"total elapsed=\d+s outcome=interrupted status=143")
             self.assertEqual(list(self.root.glob("pivan-local-ci-*")), [sentinel])
         finally:
             if process.poll() is None:
@@ -136,6 +155,47 @@ if name == "python3" and args[:2] == ["-m", "pytest"] and args[2:] != ["--versio
             self.assertIn("1 failed" if failing else "1 passed", output)
             self.assertEqual(result.returncode, 1 if failing else 37, output)
             self.assertEqual(list(self.root.glob("pivan-local-ci-*")), [])
+
+
+class TestStageTimings(unittest.TestCase):
+    setUp = fixtures.TestLocalCiToolchain.setUp
+    executable = fixtures.TestLocalCiToolchain.executable
+    run_ci = fixtures.TestLocalCiToolchain.run_ci
+
+    def test_success_and_exempt_timings_preserve_stage_enrollment(self):
+        expected = [
+            "Initialization", "Classification", "Rust final prerequisites",
+            "Tool availability", "Rust format", "Rust backend guardrails",
+            "Rust clippy", "Rust build", "Rust tests", "cargo-udeps",
+            "Release-note fragments",
+        ]
+        for profile, stages in (("rust", expected),
+                                ("exempt", ["Initialization", "Classification", "Release-note fragments"]),
+                                ("none", ["Initialization", "Classification"])):
+            with self.subTest(profile=profile):
+                output = self.run_ci(profile=profile)
+                timings = [line for line in output.splitlines() if line.startswith("Local CI timing:")]
+                self.assertEqual(len(timings), len(stages) + 1)
+                for line, stage in zip(timings, stages):
+                    self.assertTrue(line.startswith("Local CI timing: stage=" + stage + " elapsed="), line)
+                    self.assertRegex(line, r"elapsed=\d+s outcome=passed status=0$")
+                self.assertRegex(timings[-1], r"total elapsed=\d+s outcome=passed status=0$")
+
+    def test_failed_stage_is_reported_without_running_later_stages(self):
+        output = self.run_ci(scenario="unused-dependency", success=False)
+        self.assertRegex(output, r"stage=cargo-udeps elapsed=\d+s outcome=failed status=1")
+        self.assertRegex(output, r"total elapsed=\d+s outcome=failed status=1")
+        self.assertNotIn("━━━ Release-note fragments", output)
+        self.assertNotIn("profile passed", output)
+
+    def test_preflight_failure_retains_exact_status_and_skips_builds(self):
+        output = self.run_ci(profile="full", scenario="missing-toolchain", success=False)
+        self.assertRegex(output, r"stage=Rust final prerequisites elapsed=\d+s outcome=failed status=1")
+        self.assertNotIn("━━━ npm dependencies", output)
+        output = self.run_ci(profile="full", success=False, STOP_AT_NPM="1")
+        self.assertRegex(output, r"stage=npm dependencies elapsed=\d+s outcome=failed status=73")
+        self.assertRegex(output, r"total elapsed=\d+s outcome=failed status=73")
+        self.assertNotIn("━━━ Version consistency", output)
 
 
 if __name__ == "__main__":

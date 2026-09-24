@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 import pytest
+
+from fixture_git import fixture_git_path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime" / "agent"))
 
@@ -15,6 +18,13 @@ PIVAN_ROOT_ENV_KEYS = (
     "PIVAN_WORKTREE_ROOT",
     "PIVAN_REPOSITORIES_ROOT",
 )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def select_fixture_git():
+    """Keep real Git but amortize ambient adapter selection across fixtures."""
+    with fixture_git_path(os.environ):
+        yield
 
 
 @pytest.fixture(autouse=True)
