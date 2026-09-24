@@ -2,11 +2,19 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
+from scripts.local_full_ci_applicability import FAST_STAGES, FINAL_STAGES
+
+
+BASH_32 = subprocess.check_output(
+    ["/bin/bash", "-c", 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"'], text=True
+) == "3.2"
 
 
 DRIVER = r'''
@@ -23,6 +31,18 @@ with (root / "commands.jsonl").open("a") as log:
             "PIVAN_WORKTREE_ROOT", "BASH_ENV", "PYTHONDONTWRITEBYTECODE",
         )}}) + "\n")
 scenario = os.environ.get("SCENARIO", "")
+failures = {
+    "rust-format": ("npm", ["run", "-s", "format:rust"], 41),
+    "backend-script": ("python3", ["scripts/check-rust-backend-guardrails.py"], 42),
+    "backend-unittest": ("python3", ["-m", "unittest", "scripts.tests.test_rust_backend_guardrails"], 43),
+    "frontend-tests": ("npm", ["test"], 44),
+}
+for failure in scenario.split(","):
+    if failure in failures:
+        command, argv, status = failures[failure]
+        if (name, args) == (command, argv):
+            print(f"intentional {failure} failure", file=sys.stderr)
+            sys.exit(status)
 if name == "python3":
     if args and args[0] == "scripts/local_full_ci_applicability.py":
         profile = os.environ.get("PROFILE", "rust")
@@ -92,6 +112,10 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.repo = self.root / "repo with spaces"
         (self.repo / "scripts").mkdir(parents=True)
         (self.repo / "src-tauri").mkdir()
+        runtime = self.repo / "tools/pivan-harness/runtime"
+        runtime.mkdir(parents=True)
+        (runtime / "fixture.sh").write_text("true\n")
+        self.executable(self.repo / "build-prod.sh", '#!/bin/bash\nexec npm fixture-app-build "$@"\n')
         source = Path(__file__).resolve().parents[2]
         shutil.copy2(source / "scripts/local-full-ci.sh", self.repo / "scripts/local-full-ci.sh")
         self.bin = self.root / "bin with spaces"
@@ -107,7 +131,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                         PROBE_PYTHON=sys.executable, TMPDIR=str(self.root),
                         PIVAN_WORKSPACE_ROOT="sentinel", PIVAN_WORKTREE_ROOT="sentinel",
                         PIVAN_REPOSITORIES_ROOT="sentinel")
-        for command in ("dirname", "mktemp", "rm", "env", "tail", "cut", "grep", "head", "chmod", "sed"):
+        for command in ("dirname", "mktemp", "rm", "env", "tail", "cut", "grep", "head", "chmod", "sed", "find", "xargs"):
             (self.bin / command).symlink_to(shutil.which(command))
         for folder, names in ((self.bin, ("python3", "cargo", "rustup", "npm", "npx")),
                               (self.selected, ("cargo", "rustc", "rustdoc"))):
@@ -124,6 +148,7 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.env.update(PROFILE=profile, SCENARIO=scenario, **env)
         result = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh", "--" + tier],
                                 cwd=self.repo, env=self.env, capture_output=True, text=True)
+        self.last_result = result
         if success:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         else:
@@ -238,6 +263,98 @@ class TestLocalCiToolchain(unittest.TestCase):
                     self.assertNotIn("Rust final prerequisites", result.stdout + result.stderr)
                     self.assertFalse(any(c["name"] == "rustup" for c in self.commands()))
                     self.assertFalse(any(c["args"][:1] == ["udeps"] for c in self.commands()))
+
+    def selected_checks(self):
+        """Project commands only; exclude classification and prerequisite probes."""
+        checks = []
+        for command in self.commands():
+            name, args = command["name"], command["args"]
+            if name in ("npm", "npx"):
+                checks.append((name, tuple(args)))
+            elif name == "python3" and (
+                args[:2] == ["-m", "unittest"]
+                or args[:3] == ["-m", "pytest", "tools/pivan-harness/tests"]
+                or args[:1] in (["scripts/check-rust-backend-guardrails.py"],
+                               ["scripts/collect_release_note_fragments.py"],
+                               ["tools/pivan-harness/cli.py"])
+            ):
+                checks.append((name, tuple(args)))
+            elif name == "cargo" and args and args[0] in ("clippy", "build", "test", "udeps"):
+                if args != ["udeps", "--version"]:
+                    checks.append((name, tuple(args)))
+        return checks
+
+    def test_full_backend_failures_propagate_before_downstream_work(self):
+        early = [
+            ("npm", ("ci", "--no-audit", "--no-fund")),
+            ("npm", ("run", "-s", "format:rust")),
+            ("python3", ("scripts/check-rust-backend-guardrails.py",)),
+            ("python3", ("-m", "unittest", "scripts.tests.test_rust_backend_guardrails")),
+        ]
+        for failure, status, count in (("rust-format", 41, 2), ("backend-script", 42, 3),
+                                       ("backend-unittest", 43, 4)):
+            with self.subTest(failure=failure):
+                # The competing frontend failure must never get a chance to run.
+                output = self.run_ci(profile="full", scenario=failure + ",frontend-tests", success=False)
+                self.assertEqual(self.last_result.returncode, status)
+                self.assertEqual(self.selected_checks(), early[:count])
+                self.assertIn(f"outcome=failed status={status}", output)
+                self.assertNotIn("profile passed", output)
+                self.assertFalse(any(c["args"][:3] == ["-m", "pytest", "tools/pivan-harness/tests"]
+                                     for c in self.commands()))
+                self.assertEqual(list(self.root.glob("pivan-local-ci-decision.*")), [])
+                (self.root / "commands.jsonl").unlink()
+
+    @unittest.skipUnless(BASH_32, "complete harness profiles require macOS Bash 3.2")
+    def test_full_success_runs_all_checks_exactly_once_in_order(self):
+        output = self.run_ci(profile="full")
+        self.assertEqual(self.selected_checks(), [
+            ("npm", ("ci", "--no-audit", "--no-fund")),
+            ("npm", ("run", "-s", "format:rust")),
+            ("python3", ("scripts/check-rust-backend-guardrails.py",)),
+            ("python3", ("-m", "unittest", "scripts.tests.test_rust_backend_guardrails")),
+            ("npm", ("run", "-s", "version:check")),
+            ("npm", ("run", "-s", "format:js")),
+            ("npm", ("run", "-s", "lint")),
+            ("npm", ("run", "-s", "build")),
+            ("npm", ("test",)),
+            ("npx", ("knip", "--production")),
+            ("python3", ("scripts/collect_release_note_fragments.py", "--check")),
+            ("python3", ("-m", "pytest", "tools/pivan-harness/tests", "-q", "-o", "faulthandler_timeout=120")),
+            ("python3", ("tools/pivan-harness/cli.py", "--version")),
+            ("cargo", ("clippy", "--workspace", "--all-targets", "--", "-D", "warnings",
+                       "-W", "unreachable_pub", "-D", "clippy::dbg_macro", "-D", "clippy::todo",
+                       "-D", "clippy::unimplemented", "-D", "clippy::await_holding_lock",
+                       "-D", "clippy::await_holding_refcell_ref", "-D", "clippy::suspicious_command_arg_space",
+                       "-D", "clippy::wildcard_imports")),
+            ("cargo", ("build", "--workspace")),
+            ("cargo", ("test", "--workspace", "--manifest-path", "src-tauri/Cargo.toml", "--", "--test-threads=1")),
+            ("cargo", ("udeps", "--workspace", "--manifest-path", "src-tauri/Cargo.toml", "--all-targets")),
+            ("npm", ("fixture-app-build", "--bundles", "app")),
+        ])
+        self.assertIn("profile passed (full)", output)
+
+    def test_declared_stages_match_dispatch_and_keep_profiles_isolated(self):
+        for tier, profiles in (("fast", FAST_STAGES), ("final", FINAL_STAGES)):
+            for profile, expected in profiles.items():
+                if not BASH_32 and profile in ("full", "harness"):
+                    continue  # Linux still exercises early failures above, before this platform gate.
+                with self.subTest(profile=profile, tier=tier):
+                    output = self.run_ci(profile=profile, tier=tier)
+                    stages = re.findall(r"^━━━ (.*?) ━━━$", output, re.M)
+                    self.assertEqual(stages, ["Classification", *expected])
+                    checks = self.selected_checks()
+                    self.assertEqual(len(checks), len(set(checks)), checks)
+                    backend = ("python3", ("scripts/check-rust-backend-guardrails.py",))
+                    unittests = ("python3", ("-m", "unittest", "scripts.tests.test_rust_backend_guardrails"))
+                    for command in (backend, unittests):
+                        self.assertEqual(checks.count(command), int(profile in ("rust", "full")))
+                    if tier == "fast":
+                        self.assertFalse(any(name == "cargo" for name, _ in checks))
+                        self.assertNotIn(("npm", ("test",)), checks)
+                    if profile == "full" and tier == "fast":
+                        self.assertLess(checks.index(("npm", ("run", "-s", "build"))), checks.index(backend))
+                    (self.root / "commands.jsonl").unlink()
 
     def test_real_stage_failure_is_not_mislabeled_or_skipped(self):
         output = self.run_ci(scenario="unused-dependency", success=False)

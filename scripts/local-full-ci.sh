@@ -370,9 +370,9 @@ run_rust_fast_checks() {
   python3 -m unittest scripts.tests.test_rust_backend_guardrails
 }
 
-run_rust_final_checks() {
-  run_rust_fast_checks
-
+# Compose with run_rust_fast_checks at dispatch so full:final can fail early
+# without repeating guardrails when it reaches native builds/tests.
+run_rust_final_only_checks() {
   step "Rust clippy"
   (
     cd src-tauri
@@ -523,7 +523,8 @@ case "$profile:$TIER" in
     ;;
   rust:final)
     run_tool_availability rust
-    run_rust_final_checks
+    run_rust_fast_checks
+    run_rust_final_only_checks
     run_release_note_check
     ;;
   harness:fast)
@@ -547,10 +548,11 @@ case "$profile:$TIER" in
   full:final)
     run_tool_availability full
     run_npm_dependencies
+    run_rust_fast_checks
     run_frontend_final_checks
     run_release_note_check
     run_harness_final_checks
-    run_rust_final_checks
+    run_rust_final_only_checks
     run_app_build
     ;;
   *)

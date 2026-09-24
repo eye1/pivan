@@ -208,7 +208,7 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     local = LOCAL_FULL_CI.read_text()
     hosted = WORKFLOW.read_text()
     rust_fast = local.split("run_rust_fast_checks() {", 1)[1].split("\n}", 1)[0]
-    rust_final = local.split("run_rust_final_checks() {", 1)[1].split("\n}", 1)[0]
+    rust_final_only = local.split("run_rust_final_only_checks() {", 1)[1].split("\n}", 1)[0]
     hosted_rust = hosted.split("  rust-checks:", 1)[1]
     for command in (
         "python3 scripts/check-rust-backend-guardrails.py",
@@ -216,7 +216,13 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     ):
         assert command in rust_fast
         assert command in hosted_rust
-    assert "run_rust_fast_checks" in rust_final
+    assert "run_rust_fast_checks" not in rust_final_only
+    dispatch = local.rsplit('case "$profile:$TIER" in', 1)[1]
+    for profile in ("rust", "full"):
+        final = dispatch.split(f"  {profile}:final)", 1)[1].split("    ;;", 1)[0]
+        assert final.count("run_rust_fast_checks") == 1
+        assert final.count("run_rust_final_only_checks") == 1
+        assert final.index("run_rust_fast_checks") < final.index("run_rust_final_only_checks")
 
     harness_final = local.split("run_harness_final_checks() {", 1)[1].split("\n}", 1)[0]
     assert "python3 -m pytest tools/pivan-harness/tests -q" in harness_final
