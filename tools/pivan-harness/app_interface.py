@@ -29,9 +29,13 @@ OPERATIONS = {
     "processes.cleanup-safe": ["safe-stale-process-termination"],
     "retention.inspect": [],
     "retention.sweep": ["task-local-resource-deletion"],
+    "source-worktree.inspect": [],
+    "source-worktree.remove": ["worktree-only-removal"],
 }
 PAYLOAD_KEYS = {
     "retention.sweep": {"parentPid"},
+    "source-worktree.inspect": {"parentPid", "checkout"},
+    "source-worktree.remove": {"parentPid", "checkout", "expected"},
     "task.ready-verify": {"taskPath"},
     "task.ready-inspect": {"taskPath"},
     "summaries.regenerate": {"epic", "task"},
@@ -92,7 +96,7 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         raise ContractError("invalid-request", "Unexpected or missing operation payload fields")
     if any(not isinstance(value, str) or not value or len(value) > 4096 for value in payload.values()):
         raise ContractError("invalid-request", "Operation identity fields must be bounded nonempty strings")
-    if operation == "retention.sweep" and (not payload["parentPid"].isdigit()
+    if operation in ("retention.sweep", "source-worktree.inspect", "source-worktree.remove") and (not payload["parentPid"].isdigit()
             or int(payload["parentPid"]) <= 1 or not parent_owns_request(int(payload["parentPid"]))):
         raise ContractError("invalid-request", "Retention parent process identity changed; no automatic work after app exit")
     if operation == "capabilities":
@@ -134,6 +138,14 @@ def validation_pipeline(workspace: Path, repair: bool) -> dict:
 
 
 def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) -> dict:
+    if operation.startswith("source-worktree."):
+        domain = load_domain("agent/source_worktree_lifecycle.py")
+        previous = signal.signal(signal.SIGTERM, domain.retention.cancel)
+        try:
+            return domain.execute(workspace, payload["checkout"], expected=payload.get("expected"),
+                                  app_pid=int(payload["parentPid"]), parent_stream=parent_stream)
+        finally:
+            signal.signal(signal.SIGTERM, previous)
     if operation.startswith("retention."):
         domain = load_domain("agent/task_retention.py")
         previous = signal.signal(signal.SIGTERM, domain.cancel)
@@ -205,7 +217,8 @@ def respond(request: object, version: str, parent_stream=None) -> dict:
                     sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
                     from task_resource_fence import admission
                     # Directory-inode admission does not allocate files for probes.
-                    lease = admission(workspace) if operation != "retention.sweep" else nullcontext()
+                    owns_admission = operation == "retention.sweep" or operation.startswith("source-worktree.")
+                    lease = nullcontext() if owns_admission else admission(workspace)
                     with lease:
                         result = (execute(operation, workspace, payload, parent_stream=parent_stream)
                                   if parent_stream is not None else execute(operation, workspace, payload))
@@ -232,8 +245,9 @@ def main(args: list[str], version: str) -> int:
         if len(raw) > LIMIT:
             raise ValueError("app request exceeds 1 MiB")
         request = json.loads(raw)
-        if streaming and (not isinstance(request, dict) or request.get("operation") != "retention.sweep"):
-            raise ValueError("parent stream is reserved for retention.sweep")
+        if streaming and (not isinstance(request, dict) or request.get("operation") not in (
+                "retention.sweep", "source-worktree.inspect", "source-worktree.remove")):
+            raise ValueError("parent stream is reserved for retention/worktree lifecycle operations")
         response = respond(request, version, parent_stream=sys.stdin.fileno() if streaming else None)
     except (ValueError, OSError) as exc:
         response = {"version": VERSION, "id": None, "operation": None, "ok": False,

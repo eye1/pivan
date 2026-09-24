@@ -33,6 +33,8 @@ These commands accept no arbitrary deletion paths or clock overrides. Inspection
 
 Idle Remote CI observation validates metadata without creating task scratch or operation locks. Actual observation/delegated mutation still serializes, reloads authoritative metadata and retains stale-delegation/malformed-state diagnostics.
 
+Sources also offers a [confirmed worktree-only removal](sources-browser.md#confirmed-worktree-removal) for exclusively owned terminal-task worktrees. It shares safety proofs and workspace/maintenance admission but does not run the age-based sweep or delete scratch/aliases/branches. Confirmation is invalidated by changed task/owner/inode/HEAD evidence. Admission/live-use refusals are surfaced to the operator; age alone cannot fix them. This explicit path does not change the seven-day automatic policy, legacy-owner preservation or default sweep schedule.
+
 Delivery requires a later matching packaged app/harness installer and normal relaunch. A source PR does not change already-running sessions or install/restart the operator app. No daemon, background work after app exit, automatic release/install or new retention settings UI is introduced.
 
 ## Source-first rollout

@@ -8,6 +8,25 @@ export interface SourceCheckout {
   kind: "primary" | "worktree";
 }
 
+export interface SourceWorktreeResult {
+  state: "eligible" | "refused" | "removed" | "failed";
+  workspace: string;
+  checkout: string;
+  repository: string;
+  branch: string;
+  reason: string;
+  token: string;
+}
+
+export const inspectSourceWorktree = (workspace: string, checkout: string) =>
+  invoke<SourceWorktreeResult>("source_worktree", {
+    request: { operation: "inspect", workspace, checkout },
+  });
+export const removeSourceWorktree = (workspace: string, checkout: string, expected: string) =>
+  invoke<SourceWorktreeResult>("source_worktree", {
+    request: { operation: "remove", workspace, checkout, expected },
+  });
+
 export const readSourceCatalog = () =>
   invoke<SourceCheckout[]>("source_browser", { request: { operation: "catalog" } });
 export const readSourceDirectory = (checkout: string, path: string) =>

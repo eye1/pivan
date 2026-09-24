@@ -138,6 +138,7 @@ pub fn run() {
             pi_auth_ops::pi_auth_logout,
             transport::read_workspace_directory,
             transport::source_browser,
+            transport::source_worktree,
             transport::read_workspace_file,
             transport::read_workspace_prompt_template,
             transport::list_epic_task_templates,
