@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { workspaceRelativePath } from "../../../utils";
 
@@ -37,11 +38,30 @@ export function FileContextMenu({
   onClose: () => void;
 }) {
   const canDelete = menu.canDelete !== false && menu.targetPath !== handlers.rootPath;
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ left: menu.x, top: menu.y });
+
+  useLayoutEffect(() => {
+    const placeMenu = () => {
+      const bounds = menuRef.current?.getBoundingClientRect();
+      if (!bounds) return;
+      // Sources rows can sit near the window bottom. Keep every action reachable,
+      // including Delete at the end, without changing the selected entry.
+      setPosition({
+        left: Math.max(8, Math.min(menu.x, window.innerWidth - bounds.width - 8)),
+        top: Math.max(8, Math.min(menu.y, window.innerHeight - bounds.height - 8)),
+      });
+    };
+    placeMenu();
+    window.addEventListener("resize", placeMenu);
+    return () => window.removeEventListener("resize", placeMenu);
+  }, [menu]);
 
   return (
     <div
+      ref={menuRef}
       className="project-context-menu"
-      style={{ left: menu.x, top: menu.y }}
+      style={position}
       onClick={(event) => event.stopPropagation()}
     >
       <button

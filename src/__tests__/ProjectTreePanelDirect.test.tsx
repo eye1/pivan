@@ -1,9 +1,20 @@
 import { createRef } from "react";
+import { Provider } from "react-redux";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectTreePanel } from "../features/workspace/ui/ProjectTreePanel";
 import { installClipboardMock, installResizeObserverMock } from "./test-utils";
 import type { ProjectTreeNode } from "../types";
+import { SourcesTreePanel } from "../features/workspace/ui/SourcesTreePanel";
+import { DeleteEntryModal } from "../features/workspace/ui/DeleteEntryModal";
+import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
+import { gitDiffPathSelected } from "../features/git/state/gitSlice";
+import { createTestStore } from "./factories/store";
+import * as sourceService from "../services/sourceBrowser";
+import * as workspaceService from "../services/workspace";
+
+vi.mock("../services/sourceBrowser");
+vi.mock("../services/workspace");
 
 const { mockOpenUrl, mockResolveGitHubUrl, mockTreeRenderCount } = vi.hoisted(() => ({
   mockOpenUrl: vi.fn(),
@@ -211,6 +222,34 @@ describe("ProjectTreePanel", () => {
     expect(onDeleteEntry).toHaveBeenCalledWith("/ws/docs", "/ws/docs/readme.md", "file");
   });
 
+  it("keeps the last folder action inside the viewport without losing the clicked target", () => {
+    const bounds = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 180, 300));
+    try {
+      const { container, props } = renderPanel();
+      fireEvent.contextMenu(screen.getByText("docs"), {
+        clientX: window.innerWidth - 10,
+        clientY: window.innerHeight - 10,
+      });
+      const menu = container.querySelector<HTMLElement>(".project-context-menu")!;
+      expect(menu.style.left).toBe(`${window.innerWidth - 188}px`);
+      expect(menu.style.top).toBe(`${window.innerHeight - 308}px`);
+      fireEvent.click(screen.getByText("Delete folder"));
+      expect(props.onDeleteEntry).toHaveBeenCalledWith("/ws", "/ws/docs", "directory");
+
+      fireEvent.contextMenu(screen.getByText("docs"), { clientX: 20, clientY: 30 });
+      expect(container.querySelector<HTMLElement>(".project-context-menu")!.style.top).toBe("30px");
+      bounds.mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
+      fireEvent.resize(window);
+      const resized = container.querySelector<HTMLElement>(".project-context-menu")!;
+      expect(resized.style.left).toBe("8px");
+      expect(resized.style.top).toBe("8px");
+    } finally {
+      bounds.mockRestore();
+    }
+  });
+
   it("shows Open with System App for files only and invokes the file callback", () => {
     const onOpenWithSystemApp = vi.fn(async () => undefined);
     renderPanel({ onOpenWithSystemApp });
@@ -233,6 +272,118 @@ describe("ProjectTreePanel", () => {
 
     await waitFor(() => expect(screen.getByText("Copy GitHub link")).toBeDisabled());
     expect(screen.getByText("Open GitHub link")).toBeDisabled();
+  });
+
+  it.each([
+    ["primary", "child folder"],
+    ["primary", "child folder/nested folder"],
+    ["worktree", "child folder"],
+    ["worktree", "child folder/nested folder"],
+  ] as const)(
+    "routes %s %s row deletion through cancel, failure and successful cleanup",
+    async (kind, relative) => {
+      const checkout = kind === "primary" ? "/repos/app" : "/worktrees/app/task";
+      const target = `${checkout}/${relative}`;
+      const parent = target.slice(0, target.lastIndexOf("/"));
+      const file = `${target}/target.txt`;
+      const entry = (path: string, directory: boolean) => ({
+        path,
+        name: path.split("/").pop()!,
+        isDirectory: directory,
+        isFile: !directory,
+      });
+      const source = sourceBrowserSlice.getInitialState();
+      const store = createTestStore({
+        sourceBrowser: {
+          ...source,
+          catalog: [{ path: checkout, kind, name: "task", repository: "app" }],
+          entries: {
+            [checkout]: [entry(`${checkout}/child folder`, true)],
+            ...(parent !== checkout ? { [parent]: [entry(target, true)] } : {}),
+            [target]: [entry(file, false)],
+          },
+        },
+      });
+      vi.mocked(sourceService.readSourceFile).mockResolvedValue("fixture");
+      vi.mocked(sourceService.readSourceDirectory).mockResolvedValue([]);
+      vi.mocked(sourceService.deleteSourceEntry)
+        .mockRejectedValueOnce(new Error("permission denied"))
+        .mockResolvedValue(undefined);
+      render(
+        <Provider store={store}>
+          <SourcesTreePanel />
+          <DeleteEntryModal />
+        </Provider>,
+      );
+      fireEvent.click(screen.getByText("target.txt"));
+      await waitFor(() => expect(Object.values(store.getState().tabs.byId)).toHaveLength(1));
+      store.dispatch(gitDiffPathSelected(file));
+      const openDelete = () => {
+        fireEvent.contextMenu(screen.getByText(target.split("/").pop()!));
+        fireEvent.click(screen.getByRole("button", { name: "Delete folder" }));
+      };
+      openDelete();
+      expect(store.getState().modal.deleteEntryRequest).toEqual({
+        parentPath: parent,
+        targetPath: target,
+        kind: "directory",
+        sourceCheckout: checkout,
+      });
+      expect(screen.getByText("This removes the folder and everything inside it.")).toBeDefined();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(sourceService.deleteSourceEntry).not.toHaveBeenCalled();
+      expect(store.getState().sourceBrowser.selected).toBe(file);
+
+      openDelete();
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      await waitFor(() =>
+        expect(store.getState().uiPrefs.workspaceError).toContain("permission denied"),
+      );
+      expect(store.getState().sourceBrowser.entries[target]).toHaveLength(1);
+      expect(store.getState().sourceBrowser.selected).toBe(file);
+      expect(Object.values(store.getState().tabs.byId)).toHaveLength(1);
+      expect(store.getState().modal.deleteEntryRequest?.targetPath).toBe(target);
+      expect(sourceService.readSourceDirectory).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(store.getState().modal.deleteEntryRequest).toBeNull());
+      expect(sourceService.deleteSourceEntry).toHaveBeenLastCalledWith(checkout, target);
+      expect(sourceService.readSourceDirectory).toHaveBeenCalledWith(checkout, parent);
+      expect(store.getState().sourceBrowser.entries[target]).toBeUndefined();
+      expect(store.getState().sourceBrowser.selected).toBeNull();
+      expect(Object.values(store.getState().tabs.byId)).toHaveLength(0);
+      expect(store.getState().git.selectedDiffPath).toBe("");
+      expect(store.getState().uiPrefs.workspaceError).toBeNull();
+      expect(workspaceService.deleteWorkspaceEntry).not.toHaveBeenCalled();
+    },
+  );
+
+  it("protects Sources, repository groups and both checkout roots", () => {
+    const store = createTestStore({
+      sourceBrowser: {
+        ...sourceBrowserSlice.getInitialState(),
+        catalog: [
+          { path: "/repos/app", kind: "primary", name: "app", repository: "app" },
+          { path: "/worktrees/app/task", kind: "worktree", name: "task", repository: "app" },
+        ],
+      },
+    });
+    render(
+      <Provider store={store}>
+        <SourcesTreePanel />
+      </Provider>,
+    );
+    for (const name of ["Sources", "app"]) {
+      fireEvent.contextMenu(screen.getByText(name));
+      expect(screen.queryByText("New folder")).toBeNull();
+    }
+    for (const name of ["Primary clone", "Worktree · task"]) {
+      fireEvent.contextMenu(screen.getByText(name));
+      expect(screen.getByText("New folder")).toBeDefined();
+      expect(screen.queryByText("Delete folder")).toBeNull();
+      fireEvent.keyDown(window, { key: "Escape" });
+    }
+    expect(store.getState().modal.deleteEntryRequest).toBeNull();
   });
 
   it("does not re-render the arborist tree for unrelated parent streaming updates", () => {
