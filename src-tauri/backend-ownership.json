@@ -1295,6 +1295,10 @@
       }
     },
     "src/source_browser_ops.rs": {
+      "src/app_operations.rs": {
+        "owner": "outer:readiness",
+        "reason": "Typed bounded worktree-only lifecycle helper transport; Python retains destructive admission authority and retention policy."
+      },
       "crates/pivan-application/src/source_browser.rs": {
         "owner": "application:source_browser",
         "reason": "Native adapter implements/delegates the source_browser use-case contract; effects remain outer."

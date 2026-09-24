@@ -55,6 +55,10 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
         payload = {"taskPath": str(task)}
     if operation == "retention.sweep":
         payload = {"parentPid": str(os.getppid())}
+    if operation.startswith("source-worktree."):
+        payload = {"parentPid": str(os.getppid()), "checkout": "/configured/worktrees/demo/task"}
+        if operation.endswith("remove"):
+            payload["expected"] = "a" * 64
     domain_result = {"exitCode": 3, "errors": ["partial failure"], "active": 2}
     with patch.object(app, "execute", return_value=domain_result) as execute:
         result = app.respond(request(root, operation, payload), "test")

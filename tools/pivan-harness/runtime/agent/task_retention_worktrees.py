@@ -142,10 +142,12 @@ def inspect(root, task, resource, tasks=()):
     return {"identity": path_identity(path), "parent": path_identity(path.parent), "head": head}
 
 
-def remove(root, task, resource, proof, tasks=()):
+def remove(root, task, resource, proof, tasks=(), *, before_remove=None):
     # A second authoritative check runs immediately before ordinary Git removal.
     if inspect(root, task, resource, tasks) != proof:
         raise ValueError("worktree changed immediately before removal")
+    if before_remove is not None:
+        before_remove()  # Caller repeats live-use/cancellation after possibly slow Git proof.
     result = subprocess.run(["git", "-C", str(resource["primary"]), "worktree", "remove", "--", str(resource["path"])],
                             text=True, capture_output=True, timeout=60, check=False)
     if result.returncode:

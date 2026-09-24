@@ -17,9 +17,17 @@ pub(crate) enum Operation<'a> {
     CheckAndRepair,
     ObserveRemoteCi,
     ExecuteDelegation(&'a Value),
-    Regenerate { epic: &'a str, task: &'a str },
+    Regenerate {
+        epic: &'a str,
+        task: &'a str,
+    },
     CleanupSafe,
     RetentionSweep,
+    InspectSourceWorktree(&'a str),
+    RemoveSourceWorktree {
+        checkout: &'a str,
+        expected: &'a str,
+    },
 }
 
 impl Operation<'_> {
@@ -38,6 +46,16 @@ impl Operation<'_> {
                 120,
             ),
             Self::CleanupSafe => ("processes.cleanup-safe", json!({}), 120),
+            Self::InspectSourceWorktree(checkout) => (
+                "source-worktree.inspect",
+                json!({"parentPid": std::process::id().to_string(), "checkout": checkout}),
+                180,
+            ),
+            Self::RemoveSourceWorktree { checkout, expected } => (
+                "source-worktree.remove",
+                json!({"parentPid": std::process::id().to_string(), "checkout": checkout, "expected": expected}),
+                300,
+            ),
             Self::RetentionSweep => (
                 "retention.sweep",
                 json!({"parentPid": std::process::id().to_string()}),
@@ -124,6 +142,8 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
             &[]
         }
         "retention.sweep" => &["task-local-resource-deletion"],
+        "source-worktree.inspect" => &[],
+        "source-worktree.remove" => &["worktree-only-removal"],
         "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
         "remote-ci.observe" => &["local-ci-evidence"],
         "remote-ci.execute-delegation" => &["checked-pr-merge", "local-ci-evidence"],
@@ -171,6 +191,24 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
             && item.get("changed").and_then(Value::as_bool).is_some()
     };
     let valid = match operation {
+        "source-worktree.inspect" | "source-worktree.remove" => {
+            let state = value.get("state").and_then(Value::as_str);
+            matches!(state, Some("eligible" | "refused" | "removed" | "failed"))
+                && (operation != "source-worktree.inspect" || state != Some("removed"))
+                && (operation != "source-worktree.remove" || state != Some("eligible"))
+                && [
+                    "workspace",
+                    "checkout",
+                    "repository",
+                    "branch",
+                    "reason",
+                    "token",
+                ]
+                .iter()
+                .all(|key| value.get(key).and_then(Value::as_str).is_some())
+                && (state != Some("eligible")
+                    || value["token"].as_str().is_some_and(|s| s.len() == 64))
+        }
         "task.ready-inspect" => match value.get("ready").and_then(Value::as_bool) {
             Some(true) => true,
             Some(false) => value.get("reason").and_then(Value::as_str).is_some(),
@@ -282,7 +320,7 @@ fn call_with_deadline(
     })?;
     let (name, payload, timeout) = operation.contract();
     let timeout = budget.unwrap_or(timeout);
-    let graceful_cancellation = name == "retention.sweep";
+    let graceful_cancellation = name == "retention.sweep" || name.starts_with("source-worktree.");
     let id = format!(
         "app-{}-{}",
         std::process::id(),
@@ -464,6 +502,29 @@ pub(crate) fn require_validation_success(result: &Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn worktree_contract_never_confuses_inspection_removal_or_effects() {
+        let (name, payload, _) = Operation::RemoveSourceWorktree {
+            checkout: "/trees/repo/task",
+            expected: "a",
+        }
+        .contract();
+        assert_eq!(name, "source-worktree.remove");
+        assert_eq!(payload["parentPid"], std::process::id().to_string());
+        assert_eq!(payload["expected"], "a");
+        let mut result = json!({"state": "eligible", "workspace": "/ws", "checkout": "/trees/repo/task", "repository": "repo", "branch": "task", "reason": "ok", "token": "a".repeat(64)});
+        assert!(validate_result("source-worktree.inspect", &result).is_ok());
+        assert!(validate_result("source-worktree.remove", &result).is_err());
+        result["state"] = json!("removed");
+        assert!(validate_result("source-worktree.inspect", &result).is_err());
+        assert!(validate_result("source-worktree.remove", &result).is_ok());
+        let mut envelope = json!({"version": 1, "id": "x", "operation": name, "ok": true,
+            "result": result, "effects": [], "error": null});
+        assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "x", name).is_err());
+        envelope["effects"] = json!(["worktree-only-removal"]);
+        assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "x", name).is_ok());
+    }
+
     #[test]
     fn rejects_skew_malformed_and_uncorrelated_responses() {
         assert!(validate_result("task.ready-inspect", &json!({"ready": true})).is_ok());

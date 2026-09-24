@@ -1,8 +1,17 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { createSourceEntry, deleteSourceEntry } from "../../services/sourceBrowser";
-import { loadSourceDirectory, ensureDirectoryLoaded } from "../../features/workspace";
+import {
+  createSourceEntry,
+  deleteSourceEntry,
+  inspectSourceWorktree,
+  removeSourceWorktree,
+} from "../../services/sourceBrowser";
+import {
+  loadSourceDirectory,
+  ensureDirectoryLoaded,
+  refreshSources,
+} from "../../features/workspace";
 import { sourceBrowserSlice } from "../../features/workspace/state/sourceBrowserSlice";
-import type { RootState } from "../../store/store";
+import type { RootState, AppDispatch } from "../../store/store";
 import {
   createWorkspaceDirectory,
   createWorkspaceFile,
@@ -16,6 +25,7 @@ import { gitDiffPathSelected } from "../../features/git/state/gitSlice";
 import {
   createEntryRequestSet,
   deleteEntryRequestSet,
+  worktreeRequestUpdated,
 } from "../../features/workspace/state/modalSlice";
 import {
   expandedPathsSet,
@@ -23,6 +33,65 @@ import {
 } from "../../features/workspace/state/workspaceSlice";
 import { openFile } from "../../features/editor/commands";
 import { selectOpenTabs } from "../../features/editor/state/tabsSelectors";
+
+/** Explicit user gesture only; no background retention event can close tabs. */
+export const worktreeRemoval = createAsyncThunk<
+  void,
+  "inspect" | "remove",
+  { state: RootState; dispatch: AppDispatch }
+>("modal/worktreeRemoval", async (operation, { dispatch, getState }) => {
+  const state = getState();
+  const request = state.modal.removeWorktreeRequest;
+  if (!request || request.busy) return;
+  const { id, workspace, checkout, generation } = request;
+  const current = () =>
+    getState().modal.removeWorktreeRequest?.id === id &&
+    getState().sourceBrowser.workspaceRoot === workspace;
+  const matches = (path: string) => path === checkout.path || path.startsWith(`${checkout.path}/`);
+  const update = (error: string | null) =>
+    dispatch(worktreeRequestUpdated({ id, busy: false, error }));
+  if (
+    state.sourceBrowser.generation !== generation ||
+    !state.sourceBrowser.catalog.some(
+      (c) =>
+        c.path === checkout.path && c.kind === "worktree" && c.repository === checkout.repository,
+    )
+  ) {
+    update("Source identity changed. Close this dialog and refresh Sources.");
+    return;
+  }
+  if (selectOpenTabs(state).some((tab) => matches(tab.path) && tab.isDirty)) {
+    update("Unsaved editor work: save or close dirty buffers before removing this worktree.");
+    return;
+  }
+  if (operation === "remove" && request.result?.state !== "eligible") return;
+  dispatch(worktreeRequestUpdated({ id, busy: true, error: null }));
+  try {
+    const result =
+      operation === "inspect"
+        ? await inspectSourceWorktree(workspace, checkout.path)
+        : await removeSourceWorktree(workspace, checkout.path, request.result!.token);
+    if (!current()) return;
+    if (result.workspace !== workspace || result.checkout !== checkout.path)
+      throw new Error("Unexpected lifecycle result identity; reconcile before retrying.");
+    dispatch(worktreeRequestUpdated({ id, busy: false, result }));
+    if (result.state !== "removed") return;
+    dispatch(sourceBrowserSlice.actions.worktreeRemoved(checkout.path));
+    const latest = getState();
+    for (const tab of selectOpenTabs(latest)) {
+      if (matches(tab.path) && !tab.isDirty) dispatch(userTabClosed(tab.id));
+    }
+    // Do not activate another workspace/task/session or an unrelated tab.
+    if (latest.git.selectedDiffPath && matches(latest.git.selectedDiffPath))
+      dispatch(gitDiffPathSelected(""));
+    await dispatch(refreshSources());
+    if (current() && Object.keys(getState().sourceBrowser.errors).length)
+      update("Worktree was removed, but Sources refresh failed. Refresh Sources to reconcile.");
+  } catch (error) {
+    if (current())
+      update(formatError(error, "worktree lifecycle; reconcile effects before retrying"));
+  }
+});
 
 /**
  * Create a file or directory entry in the workspace.

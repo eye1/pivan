@@ -46,6 +46,64 @@ impl Fixture {
 }
 
 #[test]
+fn worktree_transport_rejects_primary_stale_workspace_and_unknown_fields() {
+    use crate::test_support::{env_guard, EnvVarGuard, IsolatedWorkspaceRootGuard};
+    use std::os::unix::fs::PermissionsExt;
+    let _env = env_guard();
+    let f = Fixture::new();
+    let root = f._temp.path().canonicalize().unwrap();
+    fs::create_dir(root.join("epics")).unwrap();
+    fs::create_dir_all(root.join(".agents/skills")).unwrap();
+    fs::write(root.join("README.md"), "fixture").unwrap();
+    fs::write(root.join("AGENTS.md"), "fixture").unwrap();
+    let _workspace = IsolatedWorkspaceRootGuard::set(&root, &root);
+    let _repos = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", &f.repos);
+    let _trees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", &f.trees);
+    fs::create_dir(root.join(".test-bin")).unwrap();
+    let helper = root.join(".test-bin/pivan-harness");
+    fs::write(&helper, r#"#!/usr/bin/env python3
+import json, pathlib, sys
+q = json.loads(sys.stdin.readline())
+pathlib.Path(q['workspace'], 'request.json').write_text(json.dumps(q))
+r = dict(state='refused', workspace=q['workspace'], checkout=q['payload']['checkout'], repository='sample', branch='task', reason='live participant', token='')
+print(json.dumps(dict(version=1, id=q['id'], operation=q['operation'], ok=True, result=r, effects=[], error=None)))
+"#).unwrap();
+    fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+    let request = |workspace: &str, checkout: &str| {
+        serde_json::from_value::<WorktreeRequest>(serde_json::json!({
+            "workspace": workspace, "checkout": checkout, "operation": "inspect"
+        }))
+        .unwrap()
+    };
+    let refusal = worktree(request(root.to_str().unwrap(), &f.id())).unwrap_err();
+    assert!(refusal.contains("Primary"), "{refusal}");
+    let checkout = f.trees.join("sample/task");
+    assert!(
+        worktree(request("/stale-workspace", checkout.to_str().unwrap()))
+            .unwrap_err()
+            .contains("different")
+    );
+    assert!(!root.join("request.json").exists());
+    let result = worktree(request(root.to_str().unwrap(), checkout.to_str().unwrap())).unwrap();
+    assert_eq!(result["state"], "refused");
+    let wire: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("request.json")).unwrap()).unwrap();
+    assert_eq!(wire["operation"], "source-worktree.inspect");
+    assert_eq!(wire["payload"]["parentPid"], std::process::id().to_string());
+    assert!(
+        serde_json::from_value::<WorktreeRequest>(serde_json::json!({
+            "workspace": root, "checkout": checkout, "operation": "remove", "force": true
+        }))
+        .is_err()
+    );
+    assert!(checkout.exists());
+    assert_eq!(
+        fs::read_to_string(f.checkout.join("file.txt")).unwrap(),
+        "before"
+    );
+}
+
+#[test]
 fn source_story_revalidates_identity_and_preserves_unrelated_bytes() {
     let f = Fixture::new();
     let protected = f.trees.join("sample/task/protected.txt");
