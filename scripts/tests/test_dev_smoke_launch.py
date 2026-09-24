@@ -16,7 +16,7 @@ launcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(launcher)
 
 FAKE_APP = r'''
-import faulthandler, http.server, json, os, pathlib, subprocess, sys, time
+import faulthandler, http.server, json, os, pathlib, socket, socketserver, subprocess, sys, time
 print('fake app: starting on Python', sys.version.split()[0], flush=True)
 # A blocked server constructor otherwise leaves an empty launch log on CI.
 # Stack-only evidence exposes no locals/environment and never changes readiness.
@@ -24,7 +24,15 @@ faulthandler.dump_traceback_later(4)
 root = pathlib.Path(__file__).resolve().parent.parent
 run = pathlib.Path(os.environ["HOME"]).parent
 mode = (root / "mode").read_text()
-if mode == 'stalled-start': time.sleep(30)
+if mode == 'stalled-start':
+    # Model stack output deterministically; do not race two wall-clock timers
+    # when testing its propagation through the launcher's failure diagnostics.
+    faulthandler.dump_traceback()
+    time.sleep(30)
+if mode == 'no-dns':
+    def reject_dns(*args):
+        raise AssertionError('loopback fixture must not resolve a hostname')
+    socket.getfqdn = reject_dns
 (run / "child-env.json").write_text(json.dumps(dict(os.environ)))
 subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"])
 (run / "app-pid").write_text(str(os.getpid()))
@@ -44,7 +52,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if mode == 'foreign': about['pid'] = 1
         response = dict(ok=True, result=dict(ok=True, about=about))
         self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(response).encode())
-server = http.server.HTTPServer(('127.0.0.1', int(os.environ['PIVAN_DEV_BRIDGE_PORT'])), Handler)
+class LoopbackHTTPServer(http.server.HTTPServer):
+    def server_bind(self):
+        # HTTPServer adds a reverse-DNS lookup that stalls on hosted macOS.
+        # This fixture needs only a real numeric loopback bind, not a hostname.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+server = LoopbackHTTPServer(('127.0.0.1', int(os.environ['PIVAN_DEV_BRIDGE_PORT'])), Handler)
 faulthandler.cancel_dump_traceback_later()
 print('fake app: server bound', flush=True)
 server.serve_forever()
@@ -110,7 +125,9 @@ class SmokeLaunchTests(unittest.TestCase):
         ports = [sock.getsockname()[1] for sock in sockets]
         for sock in sockets: sock.close()
         self.runs.append(self.scratch / instance)
-        result = self.invoke("start", "--workspace", str(self.fixture), "--scratch", str(self.scratch), "--instance", instance, "--port", str(ports[0]), "--hmr-port", str(ports[1]), "--bridge-port", str(ports[2]), "--timeout", "1" if mode == "unready" else "8", *extra)
+        # Unready mode needs the same startup budget before proving frontend
+        # rejection; one second could expire before the fake app even bound.
+        result = self.invoke("start", "--workspace", str(self.fixture), "--scratch", str(self.scratch), "--instance", instance, "--port", str(ports[0]), "--hmr-port", str(ports[1]), "--bridge-port", str(ports[2]), "--timeout", "8", *extra)
         if result.returncode:
             result.stderr += '\n' + self.diagnostics(self.scratch / instance)
         return result
@@ -180,6 +197,9 @@ class SmokeLaunchTests(unittest.TestCase):
         receipt = launcher.read_receipt(self.scratch / 'one')
         self.assertEqual(receipt['status'], 'failed')
         self.assertIn('readiness failed', receipt['error'])
+        evidence = (self.scratch / 'one/launch.log').read_text()
+        for stage in ('server bound', 'GET received', 'POST received'):
+            self.assertIn('fake app: ' + stage, evidence)
 
     def test_invalid_fixture_and_symlink_escape_do_not_create_run(self):
         (self.fixture / 'README.md').unlink()
@@ -218,11 +238,23 @@ class SmokeLaunchTests(unittest.TestCase):
         self.assertNotEqual(self.start().returncode, 0)
         self.assertFalse((self.scratch / 'one').exists())
 
+    def test_loopback_readiness_does_not_require_dns(self):
+        result = self.start(mode='no-dns')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = self.scratch / 'one'
+        self.assertEqual(launcher.read_receipt(run)['status'], 'ready')
+        evidence = (run / 'launch.log').read_text()
+        for stage in ('server bound', 'GET received', 'POST received'):
+            self.assertIn('fake app: ' + stage, evidence)
+        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+        self.assertIn('stopped', launcher.read_receipt(run)['cleanup'])
+
     def test_stalled_start_reports_stack_before_fixture_cleanup(self):
         result = self.start(mode='stalled-start')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('fake app: starting on Python', result.stderr)
-        self.assertIn('Timeout (0:00:04)', result.stderr)
+        self.assertIn('Current thread', result.stderr)
+        self.assertIn('/checkout/bin/npx', result.stderr)
         self.assertIn('readiness.log', result.stderr)
         self.assertNotIn('fake app: server bound', result.stderr)
         self.assertIn('stopped', launcher.read_receipt(self.scratch / 'one')['cleanup'])
