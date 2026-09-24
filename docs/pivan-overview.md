@@ -30,7 +30,7 @@ For cross-cutting or unclear scope, read all relevant state/event/workflow secti
 
 ## Required delivery sections
 
-For implementation (including docs/prompts), read these sections of [task workflow](agent-task-workflow.md): [Mandatory task path](agent-task-workflow.md#mandatory-task-path), [Worktree guardrails](agent-task-workflow.md#worktree-guardrails), [Validation intro only](agent-task-workflow.md#validation) (stop before CI infrastructure reference), [Single-publish PR handoff](agent-task-workflow.md#single-publish-pr-handoff), [PR and close readiness](agent-task-workflow.md#pr-and-close-readiness), and [Cleanup pointers](agent-task-workflow.md#cleanup-pointers).
+For implementation (including docs/prompts), read these sections of [task workflow](agent-task-workflow.md): [Mandatory task path](agent-task-workflow.md#mandatory-task-path), [Worktree guardrails](agent-task-workflow.md#worktree-guardrails), [Validation intro only](agent-task-workflow.md#validation) (stop before CI infrastructure reference), [single-publish handoff](agent-task-workflow.md#single-publish-pr-handoff), [PR and close readiness](agent-task-workflow.md#pr-and-close-readiness), and [Cleanup pointers](agent-task-workflow.md#cleanup-pointers).
 
 Before smoke read [Visual changes](agent-task-workflow.md#visual-changes) or [Non-visual or docs-only changes](agent-task-workflow.md#non-visual-or-docs-only-changes); visual/runtime work also reads [Dev app and smoke evidence](agent-task-workflow.md#dev-app-and-smoke-evidence) and its linked disposable launch/capture procedure. Before fragment/close decisions read only [Close-time checklist](release-notes.md#close-time-checklist-for-agents) and [fragment format](../release-notes/README.md), not signing/publication instructions.
 
