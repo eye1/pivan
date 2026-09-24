@@ -364,7 +364,10 @@ def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, sou
     (channel / "context.json").write_text(json.dumps({
         "schemaVersion": 1, "origin": "publication-race", "workspaceRoot": str(ws.resolve()),
     }))
+    # Own this policy for every child (including the other publisher), rather than
+    # inheriting local CI's suppression and accidentally staging caches on Linux.
     env = {**os.environ, "PATH": str(wrapper_dir) + os.pathsep + os.environ["PATH"],
+           "PYTHONDONTWRITEBYTECODE": "1",
            "REAL_GIT": shutil.which("git"), "RACE_ROOT": str(root), "RACE_MODE": mode,
            "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
     if source_cli:
@@ -386,11 +389,31 @@ def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, sou
                 return original_run(args, *positional, **kwargs)
             subprocess.run = run
             '''))
-        env.update({"PYTHONPATH": str(injection), "PYTHONDONTWRITEBYTECODE": "1", "RACE_FIXTURE": str(fixture)})
+        env.update({"PYTHONPATH": str(injection), "RACE_FIXTURE": str(fixture)})
     return env
 
 
 class TestCreateTaskStub(unittest.TestCase):
+    def test_publication_fixture_bytecode_policy_is_independent_of_parent(self):
+        for inherited in (None, "", "1"):
+            with self.subTest(inherited=inherited), tempfile.TemporaryDirectory() as name:
+                root = Path(name)
+                ws, _ = init_repo_with_remote(root)
+                with mock.patch.dict(os.environ):
+                    if inherited is None:
+                        os.environ.pop("PYTHONDONTWRITEBYTECODE", None)
+                    else:
+                        os.environ["PYTHONDONTWRITEBYTECODE"] = inherited
+                    env = publication_race_environment(root, ws, "evolved")
+                self.assertEqual(env["PYTHONDONTWRITEBYTECODE"], "1")
+                result = create_stub(ws, env=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["task_id"], "T0001")
+                self.assertEqual(git(ws, "status", "--porcelain").stdout, "")
+                self.assertNotIn("__pycache__", git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout)
+                for publisher in (ws, root / "other"):
+                    self.assertEqual(list((publisher / "scripts/agent").rglob("*.pyc")), [])
+
     def test_already_published_tip_retains_original_identity_even_on_last_attempt(self):
         for attempts in (1, 3):
             with self.subTest(attempts=attempts), tempfile.TemporaryDirectory(prefix="publication race ") as name:
