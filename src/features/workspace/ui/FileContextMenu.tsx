@@ -12,6 +12,7 @@ export type FileContextMenuTarget = {
   targetPath: string;
   targetKind: FileContextMenuKind;
   canDelete?: boolean;
+  canRemoveWorktree?: boolean;
 };
 
 export type ActiveFileContextMenu = FileContextMenuTarget & {
@@ -21,6 +22,7 @@ export type ActiveFileContextMenu = FileContextMenuTarget & {
 
 export type FileContextMenuHandlers = {
   rootPath: string;
+  onRemoveWorktree?: (path: string) => void;
   onOpenWithSystemApp: (path: string) => Promise<void>;
   onCreateDirectory: (parentPath: string) => void;
   onCreateMarkdownFile: (parentPath: string) => void;
@@ -139,6 +141,17 @@ export function FileContextMenu({
       >
         Open GitHub link
       </button>
+      {menu.canRemoveWorktree && handlers.onRemoveWorktree ? (
+        <button
+          className="project-context-menu-item danger-menu-item"
+          onClick={() => {
+            handlers.onRemoveWorktree?.(menu.targetPath);
+            onClose();
+          }}
+        >
+          Remove worktree…
+        </button>
+      ) : null}
       {canDelete ? (
         <button
           className="project-context-menu-item danger-menu-item"

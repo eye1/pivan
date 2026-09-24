@@ -28,6 +28,8 @@ type ProjectTreePanelProps = {
   onDeleteEntry: (parentPath: string, targetPath: string, kind: "file" | "directory") => void;
   projectSelectedPath: string | null;
   protectedPaths?: string[];
+  worktreePaths?: string[];
+  onRemoveWorktree?: (path: string) => void;
   contextMenuDisabledPaths?: string[];
 };
 
@@ -129,6 +131,8 @@ function ProjectTreePanelComponent({
   onDeleteEntry,
   projectSelectedPath,
   protectedPaths = [],
+  worktreePaths = [],
+  onRemoveWorktree,
   contextMenuDisabledPaths = [],
 }: ProjectTreePanelProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -148,6 +152,7 @@ function ProjectTreePanelComponent({
     openFileContextMenu({
       ...menu,
       canDelete: menu.canDelete !== false && !protectedPaths.includes(menu.targetPath),
+      canRemoveWorktree: worktreePaths.includes(menu.targetPath),
     });
   }
 
@@ -269,6 +274,7 @@ function ProjectTreePanelComponent({
             onCreateMarkdownFile,
             onCreateTextFile,
             onDeleteEntry,
+            onRemoveWorktree,
           }}
           onClose={closeFileContextMenu}
         />

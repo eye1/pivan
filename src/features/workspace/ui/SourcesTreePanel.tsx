@@ -1,10 +1,15 @@
 import { useMemo, useRef } from "react";
+import { nanoid } from "@reduxjs/toolkit";
 import type { TreeApi } from "react-arborist";
 import type { ProjectTreeNode } from "../../../types";
 import { buildProjectTree } from "../model/project-tree";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { sourceBrowserSlice } from "../state/sourceBrowserSlice";
-import { createEntryRequestSet, deleteEntryRequestSet } from "../state/modalSlice";
+import {
+  createEntryRequestSet,
+  deleteEntryRequestSet,
+  removeWorktreeRequestSet,
+} from "../state/modalSlice";
 import { SOURCES_ROOT, refreshSources, toggleSourceDirectory } from "../state/sourceBrowserThunks";
 import { openFile, openFileWithSystemApp, refreshActiveTab } from "../../editor/commands";
 import { ProjectTreePanel } from "./ProjectTreePanel";
@@ -86,6 +91,22 @@ export function SourcesTreePanel() {
         loadingDirectories={Object.keys(source.requests)}
         projectSelectedPath={source.selected}
         protectedPaths={source.catalog.map((c) => c.path)}
+        worktreePaths={source.catalog.filter((c) => c.kind === "worktree").map((c) => c.path)}
+        onRemoveWorktree={(path) => {
+          const checkout = source.catalog.find((c) => c.path === path && c.kind === "worktree");
+          if (checkout && source.workspaceRoot)
+            dispatch(
+              removeWorktreeRequestSet({
+                id: nanoid(),
+                workspace: source.workspaceRoot,
+                checkout,
+                generation: source.generation,
+                busy: false,
+                result: null,
+                error: null,
+              }),
+            );
+        }}
         contextMenuDisabledPaths={[
           SOURCES_ROOT,
           ...source.catalog.map((c) => `pivan:repository:${c.repository}`),

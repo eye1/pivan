@@ -5,6 +5,71 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+// Serialize native source IO with explicit removal, including already queued saves.
+static SOURCE_ACCESS: Mutex<()> = Mutex::new(());
+static LIFECYCLE: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct WorktreeRequest {
+    workspace: String,
+    checkout: String,
+    operation: WorktreeOperation,
+    expected: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum WorktreeOperation {
+    Inspect,
+    Remove,
+}
+
+pub(crate) fn cancel_lifecycle() -> Result<(), String> {
+    if let Some(flag) = LIFECYCLE.lock().map_err(|e| e.to_string())?.as_ref() {
+        flag.store(true, Ordering::Release);
+    }
+    Ok(())
+}
+
+pub(crate) fn worktree(request: WorktreeRequest) -> Result<serde_json::Value, String> {
+    let _source = SOURCE_ACCESS.lock().map_err(|e| e.to_string())?;
+    let cancelled = Arc::new(AtomicBool::new(false));
+    *LIFECYCLE.lock().map_err(|e| e.to_string())? = Some(cancelled.clone());
+    let workspace = crate::workspace_ops::current_workspace_root()?;
+    if workspace.to_str() != Some(request.workspace.as_str()) {
+        return Err("Worktree request belongs to a different selected workspace".into());
+    }
+    let repositories = pivan_repositories_root().ok_or("Repositories root unavailable")?;
+    let worktrees = pivan_worktrees_root().ok_or("Worktrees root unavailable")?;
+    let checkout =
+        source_browser::checkout_root(&NativeSource, &repositories, &worktrees, &request.checkout)?;
+    if !pivan_domain::source_browser::checkout_at_depth(&checkout, &worktrees, 2) {
+        return Err("Primary clones and synthetic roots cannot be removed".into());
+    }
+    let operation = match (&request.operation, request.expected.as_deref()) {
+        (WorktreeOperation::Inspect, None) => {
+            crate::app_operations::Operation::InspectSourceWorktree(&request.checkout)
+        }
+        (WorktreeOperation::Remove, Some(expected)) if expected.len() == 64 => {
+            crate::app_operations::Operation::RemoveSourceWorktree {
+                checkout: &request.checkout,
+                expected,
+            }
+        }
+        _ => return Err("Inspect first and confirm the exact current worktree".into()),
+    };
+    let result = crate::app_operations::call_cancellable(&workspace, operation, Some(&cancelled))?;
+    if result["workspace"].as_str() != Some(request.workspace.as_str())
+        || result["checkout"].as_str() != Some(request.checkout.as_str())
+    {
+        return Err("Worktree result identity mismatch; reconcile before retrying".into());
+    }
+    Ok(result)
+}
 
 use base64::Engine;
 use pivan_application::source_browser::{self, SourceAccess};
@@ -114,6 +179,7 @@ impl SourceAccess for NativeSource {
 }
 
 pub(crate) fn execute(request: SourceRequest) -> Result<serde_json::Value, String> {
+    let _source = SOURCE_ACCESS.lock().map_err(|e| e.to_string())?;
     let repositories = pivan_repositories_root().ok_or("Repositories root is unavailable")?;
     let worktrees = pivan_worktrees_root().ok_or("Worktrees root is unavailable")?;
     execute_with_roots(request, &repositories, &worktrees)

@@ -176,6 +176,7 @@ pub(crate) fn select_workspace_root(
     app: AppHandle,
     path: String,
 ) -> Result<WorkspaceSummary, String> {
+    source_browser_ops::cancel_lifecycle()?;
     let summary = workspace_ops::select_workspace_root(path)?;
     task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
     start_workspace_runtime(&app, std::path::Path::new(&summary.root))?;
@@ -184,6 +185,7 @@ pub(crate) fn select_workspace_root(
 
 #[tauri::command]
 pub(crate) fn clear_workspace_selection(app: AppHandle) -> Result<(), String> {
+    source_browser_ops::cancel_lifecycle()?;
     app.state::<file_watcher::FileWatcherState>().stop()?;
     task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
     workspace_ops::clear_workspace_selection()
@@ -191,6 +193,7 @@ pub(crate) fn clear_workspace_selection(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub(crate) fn reset_workspace_and_restart(app: AppHandle) -> Result<(), String> {
+    source_browser_ops::cancel_lifecycle()?;
     app.state::<file_watcher::FileWatcherState>().stop()?;
     task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
     workspace_ops::clear_workspace_selection()?;
@@ -284,6 +287,15 @@ pub(crate) async fn run_pi_readiness_check<R: Runtime>(
     })
     .await
     .map_err(|err| format!("Pi readiness check job failed to join: {err}"))
+}
+
+#[tauri::command]
+pub(crate) async fn source_worktree(
+    request: source_browser_ops::WorktreeRequest,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || source_browser_ops::worktree(request))
+        .await
+        .map_err(|e| format!("Worktree lifecycle job failed; reconcile effects: {e}"))?
 }
 
 #[tauri::command]

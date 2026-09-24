@@ -79,6 +79,16 @@ export const sourceBrowserSlice = createSlice({
         if (state.selected && !authorized(state.selected)) state.selected = null;
       }
     },
+    worktreeRemoved(state, { payload }: PayloadAction<string>) {
+      state.generation += 1;
+      state.requests = {};
+      state.catalog = state.catalog.filter((c) => c.path !== payload);
+      const matches = (p: string) => p === payload || p.startsWith(`${payload}/`);
+      for (const path of Object.keys(state.entries)) if (matches(path)) delete state.entries[path];
+      for (const path of Object.keys(state.errors)) if (matches(path)) delete state.errors[path];
+      state.expanded = state.expanded.filter((p) => !matches(p));
+      if (state.selected && matches(state.selected)) state.selected = null;
+    },
     entryRemoved(state, { payload }: PayloadAction<string>) {
       const matches = (p: string) => p === payload || p.startsWith(`${payload}/`);
       for (const path of Object.keys(state.entries)) if (matches(path)) delete state.entries[path];

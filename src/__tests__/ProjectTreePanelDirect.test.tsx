@@ -9,6 +9,7 @@ import { SourcesTreePanel } from "../features/workspace/ui/SourcesTreePanel";
 import { DeleteEntryModal } from "../features/workspace/ui/DeleteEntryModal";
 import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
 import { gitDiffPathSelected } from "../features/git/state/gitSlice";
+import { tabContentDirtied } from "../features/editor/state/tabsSlice";
 import { createTestStore } from "./factories/store";
 import * as sourceService from "../services/sourceBrowser";
 import * as workspaceService from "../services/workspace";
@@ -357,6 +358,137 @@ describe("ProjectTreePanel", () => {
       expect(workspaceService.deleteWorkspaceEntry).not.toHaveBeenCalled();
     },
   );
+
+  it("routes the worktree root to confirmation, cancellation, refusal and successful reconciliation", async () => {
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      },
+    });
+    const checkout: sourceService.SourceCheckout = {
+      path: "/worktrees/app/task",
+      kind: "worktree",
+      name: "task",
+      repository: "app",
+    };
+    const store = createTestStore({
+      sourceBrowser: {
+        ...sourceBrowserSlice.getInitialState(),
+        workspaceRoot: "/ws",
+        catalog: [checkout],
+        selected: checkout.path,
+      },
+    });
+    const result: sourceService.SourceWorktreeResult = {
+      state: "eligible",
+      workspace: "/ws",
+      checkout: checkout.path,
+      repository: "app",
+      branch: "task-branch",
+      reason: "Eligible after fresh checks",
+      token: "a".repeat(64),
+    };
+    vi.mocked(sourceService.inspectSourceWorktree).mockResolvedValue(result);
+    vi.mocked(sourceService.removeSourceWorktree)
+      .mockResolvedValueOnce({ ...result, state: "refused", reason: "live process appeared" })
+      .mockResolvedValueOnce({
+        ...result,
+        state: "removed",
+        reason: "Worktree removed; branches preserved",
+      });
+    vi.mocked(sourceService.readSourceCatalog).mockRejectedValue(new Error("refresh unavailable"));
+    render(
+      <Provider store={store}>
+        <SourcesTreePanel />
+        <DeleteEntryModal />
+      </Provider>,
+    );
+    const open = () => {
+      fireEvent.contextMenu(screen.getByText("Worktree · task"));
+      expect(screen.queryByText("Delete folder")).toBeNull();
+      fireEvent.click(screen.getByText("Remove worktree…"));
+    };
+    open();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove worktree" })).not.toBeDisabled(),
+    );
+    expect(screen.getByText("task-branch")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
+    expect(store.getState().sourceBrowser.selected).toBe(checkout.path);
+    open();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove worktree" })).not.toBeDisabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove worktree" }));
+    await screen.findByText("live process appeared");
+    expect(store.getState().sourceBrowser.catalog).toEqual([checkout]);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    open();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove worktree" })).not.toBeDisabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove worktree" }));
+    await screen.findByText(
+      "Worktree was removed, but Sources refresh failed. Refresh Sources to reconcile.",
+    );
+    expect(sourceService.removeSourceWorktree).toHaveBeenLastCalledWith(
+      "/ws",
+      checkout.path,
+      result.token,
+    );
+    expect(store.getState().sourceBrowser.catalog).toEqual([]);
+    expect(store.getState().sourceBrowser.selected).toBeNull();
+    expect(store.getState().sourceBrowser.generation).toBe(1);
+    expect(workspaceService.deleteWorkspaceEntry).not.toHaveBeenCalled();
+    expect(sourceService.deleteSourceEntry).not.toHaveBeenCalled();
+  });
+
+  it("preserves dirty source editor work without even inspecting removal", async () => {
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      },
+    });
+    const checkout: sourceService.SourceCheckout = {
+      path: "/worktrees/app/task",
+      kind: "worktree",
+      name: "task",
+      repository: "app",
+    };
+    const file = `${checkout.path}/note.txt`;
+    const store = createTestStore({
+      sourceBrowser: {
+        ...sourceBrowserSlice.getInitialState(),
+        workspaceRoot: "/ws",
+        catalog: [checkout],
+        entries: {
+          [checkout.path]: [{ name: "note.txt", path: file, isDirectory: false, isFile: true }],
+        },
+      },
+    });
+    vi.mocked(sourceService.readSourceFile).mockResolvedValue("saved");
+    render(
+      <Provider store={store}>
+        <SourcesTreePanel />
+        <DeleteEntryModal />
+      </Provider>,
+    );
+    fireEvent.click(screen.getByText("note.txt"));
+    await waitFor(() => expect(store.getState().tabs.order).toHaveLength(1));
+    store.dispatch(tabContentDirtied({ tabId: store.getState().tabs.order[0] }));
+    fireEvent.contextMenu(screen.getByText("Worktree · task"));
+    fireEvent.click(screen.getByText("Remove worktree…"));
+    await screen.findByText(
+      "Unsaved editor work: save or close dirty buffers before removing this worktree.",
+    );
+    expect(screen.getByRole("button", { name: "Remove worktree" })).toBeDisabled();
+    expect(sourceService.inspectSourceWorktree).not.toHaveBeenCalled();
+    expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
+    expect(store.getState().tabs.byId[store.getState().tabs.order[0]].isDirty).toBe(true);
+  });
 
   it("protects Sources, repository groups and both checkout roots", () => {
     const store = createTestStore({
