@@ -301,7 +301,8 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).toContain(`FOUND: Pivan-managed harness Python at ${managedPython}`);
     expect(result.stdout).toContain("required 3.12");
     expect(result.stdout).not.toContain("FOUND: python3 at " + resolve(tools, "python3"));
-  });
+    // Real shell/Python probes exceed the unit-test default under suite load.
+  }, 20_000);
 
   it("reports missing system Pi as info-only during install mode without mutating npm or filesystem", () => {
     const tools = fakePrereqInstallToolDir();
@@ -333,7 +334,8 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(managedShim).toContain("exec '");
     expect(managedShim).toContain("/environments/env.");
     expect(managedShim).toContain('/bin/python3\' "$@"');
-  }, 20_000);
+    // Staging the disposable runtime measured >21s during parallel validation.
+  }, 30_000);
 
   it("packages the same pinned Python dependency manifest in both installer paths", () => {
     for (const script of [packageScript, unifiedInstallerScript]) {
@@ -591,7 +593,8 @@ describe("Pivan prerequisite packaging scripts", () => {
       expect(contents.toString()).not.toContain("1.2.3");
     }
     expect(remainingBackups).toEqual([]);
-  });
+    // Packaging subprocesses are functional checks, not a five-second SLA.
+  }, 20_000);
 
   it.each([
     ["no override", ["--no-sign", "--skip-build"]],
