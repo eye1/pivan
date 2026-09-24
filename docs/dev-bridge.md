@@ -271,8 +271,8 @@ The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder h
 
 For public WebKit opt-in, privacy/lifetime, isolated release-path acceptance and
 A/B/C native capture, use [Web Inspector memory capture](web-inspector-memory-capture.md).
-That document distinguishes verified development readback from outstanding manual
-Safari/release capture proof. The aggregate bridge exports below do not replace
+That document records development and operator-assisted isolated release capture
+proof, fixture Git-isolation requirements and tool limitations. The aggregate bridge exports below do not replace
 native heap retainers or Memory timelines. No inspection mutation command is added
 to the production capture-only bridge.
 

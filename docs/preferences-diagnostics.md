@@ -33,7 +33,7 @@ is added. Duplicate requests are excluded; unmount invalidates UI continuations,
 not admitted native effects. Reopening queries native truth. Errors show unknown
 state and offer a refresh instead of assuming rollback. Closing About preserves
 an explicit opt-in; process exit resets it. Context menus and reclaim/export remain
-unchanged. See the [capture protocol and outstanding release-proof gate](web-inspector-memory-capture.md).
+unchanged. See the [verified native capture protocol and privacy limits](web-inspector-memory-capture.md).
 
 ## Retained outer owners (intentional, not pure by directory)
 
