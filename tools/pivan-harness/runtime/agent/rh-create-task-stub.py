@@ -604,9 +604,25 @@ def commit_stub(epic_dir: Path, reservation: dict[str, str], slug: str, recovery
     )
 
 
-def cleanup_helper_changes(epic_dir: Path, reservation: dict[str, str] | None, ref: str = "HEAD") -> None:
+def cleanup_helper_changes(epic_dir: Path, reservation: dict[str, str] | None,
+                           inputs: CommitInputs | None) -> None:
     generated_paths = sorted(helper_generated_paths(epic_dir))
     staged_paths = generated_paths + ([rel(Path(reservation["task_dir"]))] if reservation else [])
+    try:
+        if inputs is None:
+            raise StubError("no complete owned-file snapshot")
+        current = inputs.snapshot()
+        if current[:2] != inputs.original[:2] or current[3] != inputs.original[3]:
+            raise StubError("HEAD/ref or helper files changed")
+        if reservation and run(["git", "ls-tree", "-r", "HEAD", "--", rel(Path(reservation["task_dir"]))]).stdout:
+            raise StubError("task path is already tracked")
+        staged = run(["git", "diff", "--cached", "--name-only", "--", *staged_paths]).stdout
+        if staged and run(["git", "diff", "--name-only", "--", *staged_paths]).stdout:
+            raise StubError("helper index differs from owned files")
+    except (StubError, OSError) as exc:
+        print(f"warning: incomplete task-stub cleanup; helper files retained for inspection: {exc}", file=sys.stderr)
+        return
+    ref = "HEAD"
     for args in (["git", "reset", "--", *staged_paths], ["git", "checkout", ref, "--", *generated_paths]):
         result = run(args, check=False)
         if result.returncode != 0:
@@ -614,34 +630,98 @@ def cleanup_helper_changes(epic_dir: Path, reservation: dict[str, str] | None, r
                   f"{' '.join(args)}\n{(result.stderr or result.stdout).strip()}", file=sys.stderr)
             return
     if reservation:
-        task_dir = Path(reservation.get("task_dir", ""))
-        if task_dir.exists():
-            shutil.rmtree(task_dir, ignore_errors=True)
+        task_dir = Path(reservation["task_dir"])
+        # Recheck after Git mutations: a failed checkout/reset never reaches deletion,
+        # and a writer changing task files during cleanup keeps its work.
+        before = {p: value for p, value in inputs.original[3].items()
+                  if p == str(task_dir) or p.startswith(str(task_dir) + os.sep)}
+        try:
+            current = inputs.snapshot()
+            after = {p: value for p, value in current[3].items()
+                     if p == str(task_dir) or p.startswith(str(task_dir) + os.sep)}
+            if current[:2] != inputs.original[:2] or before != after:
+                raise StubError("task files or HEAD changed during cleanup")
+            if run(["git", "ls-files", "--", rel(task_dir)]).stdout:
+                raise StubError("task path became tracked during cleanup")
+            shutil.rmtree(task_dir)
+        except (StubError, OSError) as exc:
+            print(f"warning: incomplete task-stub cleanup; helper files retained for inspection: {exc}", file=sys.stderr)
 
 
-def cleanup_failed_attempt(epic_dir: Path, reservation: dict[str, str] | None) -> None:
-    cleanup_helper_changes(epic_dir, reservation, "HEAD")
+def publication_paths(epic_dir: Path, reservation: dict[str, str]) -> list[str]:
+    return sorted(helper_generated_paths(epic_dir)) + [rel(Path(reservation["task_dir"]))]
 
 
-def remote_task_id_exists(epic_dir: Path, task_id: str) -> bool:
-    epic_rel = rel(epic_dir)
-    listing = run(["git", "ls-tree", "-d", "--name-only", f"origin/main:{epic_rel}"], check=False)
-    if listing.returncode != 0:
-        return False
-    return any(name.startswith(f"{task_id}-") for name in listing.stdout.splitlines())
+def verify_recovery_inputs(exc: PushFailed, epic_dir: Path, expected_head: str | None = None) -> None:
+    if run(["git", "rev-parse", "HEAD"]).stdout.strip() != (expected_head or exc.commit_sha):
+        raise StubError("local HEAD changed after publication attempt")
+    ensure_on_main()
+    # Include ignored additions too: cleanup never owns a concurrent writer's file.
+    dirty = run(["git", "status", "--porcelain=v1", "--untracked-files=all", "--ignored",
+                 "--", *publication_paths(epic_dir, exc.reservation)]).stdout
+    if dirty:
+        raise StubError("local task/summary state changed after publication attempt")
 
 
-def reset_to_ref(ref: str, epic_dir: Path, reservation: dict[str, str]) -> None:
-    run(["git", "reset", "--mixed", ref], check=False)
-    cleanup_helper_changes(epic_dir, reservation, ref)
+def fresh_remote_publication(exc: PushFailed) -> tuple[str, bool]:
+    # Explicit refspec plus successful fetch prevents stale tracking refs authorizing recovery.
+    run(["git", "fetch", "origin", "refs/heads/main:refs/remotes/origin/main"])
+    remote = run(["git", "rev-parse", "--verify", "refs/remotes/origin/main^{commit}"]).stdout.strip()
+    ancestry = run(["git", "merge-base", "--is-ancestor", exc.commit_sha, remote], check=False)
+    if ancestry.returncode not in (0, 1):
+        raise StubError("cannot verify attempted publication ancestry")
+    return remote, ancestry.returncode == 0
 
 
-def reset_to_origin_main(epic_dir: Path, reservation: dict[str, str]) -> None:
-    reset_to_ref("origin/main", epic_dir, reservation)
+def verify_retained_identity(exc: PushFailed, remote: str, epic_dir: Path) -> None:
+    task = rel(Path(exc.reservation["task_dir"]))
+    checklist = task + "/checklist.md"
+    original = run(["git", "show", f"{exc.commit_sha}:{checklist}"]).stdout
+    current = run(["git", "show", f"{remote}:{checklist}"]).stdout
+    for field in ("**Created by:**", "**Created at:**"):
+        before = [line for line in original.splitlines() if line.startswith(field)]
+        after = [line for line in current.splitlines() if line.startswith(field)]
+        if len(before) != 1 or after != before:
+            raise StubError("remote task identity changed")
+    if not current.startswith(f"# Task {exc.reservation['task_id']} — "):
+        raise StubError("remote task ID changed")
+    for name in ("checklist.md", "plan.md", "trace.md"):
+        entry = run(["git", "ls-tree", remote, "--", f"{task}/{name}"]).stdout
+        if not entry.startswith("100644 blob "):
+            raise StubError(f"remote task artifact missing or not a regular file: {name}")
+    deleted = run(["git", "log", "--format=%H", "--full-history", "-m", "--no-renames", "--diff-filter=D",
+                   f"{exc.commit_sha}..{remote}", "--", task]).stdout
+    if deleted:
+        raise StubError("remote task files were removed/replaced after publication")
+    index = run(["git", "show", f"{remote}:{rel(epic_dir / 'INDEX.md')}"]).stdout
+    rows = [line for line in index.splitlines() if line.startswith("|") and f"({Path(task).name}/checklist.md)" in line]
+    if len(rows) != 1:
+        raise StubError("remote task generated row is missing or ambiguous")
 
 
-def reset_to_sha(sha: str, epic_dir: Path, reservation: dict[str, str]) -> None:
-    reset_to_ref(sha, epic_dir, reservation)
+def recover_published(exc: PushFailed, remote: str, epic_dir: Path) -> dict[str, Any]:
+    verify_retained_identity(exc, remote, epic_dir)
+    verify_recovery_inputs(exc, epic_dir)
+    # Git's ordinary fast-forward protects local edits/index; never resync over newer task state.
+    run(["git", "merge", "--ff-only", remote])
+    run([harness_python(), str(CHECKLIST_SCRIPT), "verify",
+         rel(Path(exc.reservation["task_dir"]) / "checklist.md")])
+    verify_recovery_inputs(exc, epic_dir, remote)
+    return {**exc.reservation, "commit": exc.commit_sha, "push_status": "pushed", "base_sha": exc.base_sha}
+
+
+def reset_unpublished(exc: PushFailed, remote: str, epic_dir: Path) -> None:
+    verify_recovery_inputs(exc, epic_dir)
+    if run(["git", "merge-base", "--is-ancestor", exc.base_sha, remote], check=False).returncode != 0:
+        raise StubError("remote no longer descends from the attempted base")
+    task = rel(Path(exc.reservation["task_dir"]))
+    if run(["git", "ls-tree", "-r", remote, "--", task]).stdout:
+        raise StubError("remote contains a different publication at the attempted task path")
+    if run(["git", "diff", "--cached", "--name-only"]).stdout:
+        raise StubError("concurrent staging prevents safe publication retry")
+    # Unlike mixed reset plus rmtree, --keep refuses overlapping edits/untracked files
+    # and materializes the verified remote tree, including genuine same-ID collisions.
+    run(["git", "reset", "--keep", remote])
 
 
 def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at: str,
@@ -650,12 +730,17 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
     base_sha = fetch_and_fast_forward_main()
     ensure_worktree_safe_for_stub(epic_dir, slug)
     reservation: dict[str, str] | None = None
+    inputs: CommitInputs | None = None
     try:
         reservation = reservation_module.reserve(epic_dir, slug)
         write_stub_files(epic_dir, reservation, title, slug, creator, created_at)
         verify_and_sync(epic_dir, reservation)
+        inputs = CommitInputs(publication_paths(epic_dir, reservation))
         commit_sha = commit_stub(epic_dir, reservation, slug, recovery)
-        push = run(["git", "push", "origin", "HEAD:main"], check=False)
+        try:
+            push = run(["git", "push", "origin", "HEAD:main"], check=False)
+        except Exception as exc:
+            raise CommitSafetyError(f"push outcome could not be observed; commit={commit_sha}: {exc}") from exc
         if push.returncode != 0:
             raise PushFailed(base_sha=base_sha, reservation=reservation, commit_sha=commit_sha, push=push)
         return {
@@ -672,7 +757,7 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
               file=sys.stderr)
         raise
     except Exception:
-        cleanup_failed_attempt(epic_dir, reservation)
+        cleanup_helper_changes(epic_dir, reservation, inputs)
         raise
 
 
@@ -725,27 +810,35 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
             notify_task_created(result)
             return result
         except PushFailed as exc:
-            run(["git", "fetch", "origin", "main"], check=False)
-            remote_sha = run(["git", "rev-parse", "origin/main"], check=False).stdout.strip()
-            task_id = exc.reservation["task_id"]
-            conflict = bool(remote_sha and remote_sha != exc.base_sha and remote_task_id_exists(epic_dir, task_id))
-            attempts.append(
-                {
-                    "attempt": attempt_no,
-                    "task_id": task_id,
-                    "commit": exc.commit_sha,
-                    "result": "push-failed-remote-moved",
-                    "remote_task_id_conflict": conflict,
-                    "stderr": exc.push.stderr.strip(),
-                }
-            )
-            if not remote_sha or remote_sha == exc.base_sha or attempt_no >= max_retries:
-                reset_to_sha(remote_sha or exc.base_sha, epic_dir, exc.reservation)
+            remote_sha = "unknown"
+            try:
+                remote_sha, published = fresh_remote_publication(exc)
+                if published:
+                    result = recover_published(exc, remote_sha, epic_dir)
+                    result["attempts"] = attempts + [{
+                        "attempt": attempt_no, "task_id": result["task_id"], "commit": exc.commit_sha,
+                        "result": "already-published", "remote_commit": remote_sha,
+                    }]
+                    print(f"task-stub: already published {result['task_id']} commit={exc.commit_sha} "
+                          f"remote={remote_sha}; retaining original identity", file=sys.stderr)
+                    notify_task_created(result)
+                    return result
+                listing = run(["git", "ls-tree", "-d", "--name-only", f"{remote_sha}:{rel(epic_dir)}"])
+                conflict = any(name.startswith(exc.reservation["task_id"] + "-") for name in listing.stdout.splitlines())
+                attempts.append({
+                    "attempt": attempt_no, "task_id": exc.reservation["task_id"], "commit": exc.commit_sha,
+                    "result": "push-failed-remote-moved", "remote_commit": remote_sha,
+                    "remote_task_id_conflict": conflict, "stderr": exc.push.stderr.strip(),
+                })
+                if remote_sha == exc.base_sha or attempt_no >= max_retries:
+                    raise StubError("push failed and automatic retry is not safe or retries are exhausted")
+                reset_unpublished(exc, remote_sha, epic_dir)
+            except (StubError, OSError, UnicodeError) as recovery_error:
                 raise StubError(
-                    "push failed and automatic retry is not safe or retries are exhausted; "
-                    f"attempts={json.dumps(attempts, sort_keys=True)}"
+                    f"publication recovery stopped: {recovery_error}; helper files retained for inspection; "
+                    f"task={exc.reservation['task_dir']} commit={exc.commit_sha} remote={remote_sha}; "
+                    f"no new reservation; attempts={json.dumps(attempts, sort_keys=True)}"
                 ) from exc
-            reset_to_origin_main(epic_dir, exc.reservation)
             continue
 
     raise StubError(f"exhausted retries while publishing task stub: {json.dumps(attempts, sort_keys=True)}")

@@ -258,6 +258,27 @@ An existing local commit is not proof of remote publication. No lock-age inferen
 automatic lock repair, or session restart is performed. Normal operators receive this packaged behavior through a later
 released installer/reinstall, not a source merge alone.
 
+## Task publication recovery
+
+After a failed push, `create-task-stub` fetches fresh `origin/main` and checks
+whether it contains the exact attempted commit. If the task still retains its
+creation identity, required artifacts and generated INDEX row, recovery returns
+the original task ID/path/commit, even on the last allowed attempt. A retained
+descendant fast-forwards normally without regenerating newer task state. Success
+keeps `push_status: pushed`; the attempt reports `already-published` and the
+verified remote commit. Receipts keep the original publication commit as event ID.
+Notification failure remains a warning, never a reason to republish.
+
+Unknown fetch/ancestry, removed/replaced task artifacts, changed local task or
+summary files, and failed reconciliation stop with retained-path/commit diagnostics,
+no receipt and no new reservation. Inspect that evidence before retrying; the
+retained commit alone does not prove publication. Verified unlanded remote movement
+can retry only with unchanged owned paths and no concurrent staging, using checked
+Git reconciliation rather than directory deletion. Exhaustion retains the attempted
+commit/files. Unrelated edits are preserved; overlapping changes refuse recovery.
+This is failed-push recovery within one invocation, not cross-invocation request
+deduplication. Normal installed delivery requires a later compatible installer.
+
 ## Trace append
 
 `pivan-harness trace append <trace-path> [--note <text>] (--bullet <text>... | --body-file <path>)` appends one canonical entry to an existing `trace.md` inside the selected workspace. The heading uses the machine's current local minute (`### YYYY-MM-DD HH:MM`) and includes ` — <note>` only for a supplied nonempty single-line note.
