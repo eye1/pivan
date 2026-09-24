@@ -650,12 +650,13 @@ def lock_lifecycle_diagnostics(
         finding_text = "; ".join(f"{finding.severity}: {finding.message}" for finding in terminal.findings) or terminal.outcome
         raise ValidationError(f"unsafe Done evidence pending task lock at {lock_path}: terminal verifier returned {terminal.outcome} ({finding_text})")
 
-    if (
+    executing_or_waiting = (
         profile == "active"
         and status == "🟡 In progress"
-        and lane in ACTIVE_LOCK_LANES
         and run_state in ACTIVE_LOCK_RUN_STATES
-    ):
+    )
+    blocked_operator_wait = status == "🔴 Blocked" and run_state == "needs-operator"
+    if lane in ACTIVE_LOCK_LANES and (executing_or_waiting or blocked_operator_wait):
         return [
             f"active-task-lock-warning: {label} owner={owner} started={started} "
             f"status={status} lane={display_lane(lane)} substate={substate or 'missing'} runState={run_state}; "

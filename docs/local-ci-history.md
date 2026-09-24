@@ -65,4 +65,6 @@ Retained records and current local Check diagnostics are classified with stable,
 
 Normal retained locks on In progress tasks are accepted in both validation modes when the lane is Intake, Coding, QA, Review/PR, or Integrate and the run state is queued, preflight, starting, running, pausing, stopping, handoff-writing, or needs-operator. This includes Review/PR operator waits with either Needs operator or PR open substate; lock retention alone does not establish conflicting ownership or expiration. Validation leaves lock and task-state files unchanged.
 
+Blocked tasks also retain a normal lock in those same lanes when scheduler `runState` is exactly `needs-operator`, including Review/PR + Needs operator. The display substate is context, not permission. Other Blocked run states do not gain acceptance, and Blocked schema validation stays strict in both modes; no lock or task-state repair is required for the accepted operator wait.
+
 Active-repository and active-PR metadata tolerances remain local-check-noise-policy-only. Explicit strict schema validation, malformed-lock checks, terminal verification, and finalization are not relaxed. Done evidence pending still goes through terminal verification before active-lock classification; existing stale Done-lock and close-eligible diagnostics are unchanged.
