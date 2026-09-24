@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { SidebarView } from "../../types";
+import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
 import type { DefaultPiModel } from "../../shared/piModel";
 import type { DefaultPiThinkingLevel } from "../../shared/piThinkingLevel";
 import { getPivanStorageItem, setPivanStorageItem } from "../../lib/pivanStorage";
@@ -46,6 +47,13 @@ export interface Notification {
 
 /** @public */
 export interface UiPrefsState {
+  workspaceAutoSync: {
+    root: string | null;
+    value: WorkspaceAutoSyncPreference | null;
+    requestId: string | null;
+    applying: boolean;
+    error: string | null;
+  };
   toolBoundaryGuardEnabled: boolean;
   toolBoundaryGuardApplying: boolean;
   toolBoundaryGuardError: string | null;
@@ -100,6 +108,7 @@ function persistPref<T>(key: string, value: T) {
 }
 
 const initialState: UiPrefsState = {
+  workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
   toolBoundaryGuardEnabled: true,
   toolBoundaryGuardApplying: false,
   toolBoundaryGuardError: null,
@@ -133,6 +142,33 @@ export const uiPrefsSlice = createSlice({
     guidedCreateAutostart: loadPref<unknown>("guided-create-autostart", false) === true,
   }),
   reducers: {
+    workspaceAutoSyncRequested(
+      state,
+      action: PayloadAction<{ root: string | null; requestId: string }>,
+    ) {
+      const { root, requestId } = action.payload;
+      state.workspaceAutoSync = {
+        root,
+        requestId,
+        applying: true,
+        error: null,
+        value: state.workspaceAutoSync.root === root ? state.workspaceAutoSync.value : null,
+      };
+    },
+    workspaceAutoSyncReceived(
+      state,
+      action: PayloadAction<{ requestId: string; value: WorkspaceAutoSyncPreference | null }>,
+    ) {
+      if (state.workspaceAutoSync.requestId !== action.payload.requestId) return;
+      state.workspaceAutoSync.value = action.payload.value;
+      state.workspaceAutoSync.applying = false;
+      state.workspaceAutoSync.error = null;
+    },
+    workspaceAutoSyncFailed(state, action: PayloadAction<{ requestId: string; error: string }>) {
+      if (state.workspaceAutoSync.requestId !== action.payload.requestId) return;
+      state.workspaceAutoSync.applying = false;
+      state.workspaceAutoSync.error = action.payload.error;
+    },
     toolBoundaryGuardApplyStarted(state) {
       state.toolBoundaryGuardApplying = true;
       state.toolBoundaryGuardError = null;
@@ -292,6 +328,9 @@ export const uiPrefsSlice = createSlice({
 });
 
 export const {
+  workspaceAutoSyncRequested,
+  workspaceAutoSyncReceived,
+  workspaceAutoSyncFailed,
   toolBoundaryGuardApplyStarted,
   toolBoundaryGuardApplied,
   toolBoundaryGuardApplyFailed,

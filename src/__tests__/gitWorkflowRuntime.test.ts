@@ -154,7 +154,9 @@ function syncSetup() {
     cleanup: vi.fn<() => Promise<string>>().mockResolvedValue("ok"),
     pull: vi.fn<() => Promise<string>>().mockResolvedValue("ok"),
   };
+  const request = { workspaceRoot: "/fixture", enabled: true, revision: 0 };
   const facts: SyncFacts = {
+    admission: () => request,
     snapshot: () => state,
     started: (at) => {
       state.running = true;

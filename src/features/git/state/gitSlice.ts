@@ -5,6 +5,7 @@ import { projectGitChanges, type GitStatusInventory } from "../domain/gitInvento
 import { workspaceLoaded, summaryRefreshed } from "../../workspace/state/workspaceSlice";
 
 import type { GitSyncDiagnostic } from "../../../shared/git";
+import { workspaceAutoSyncRequested } from "../../../store/slices/uiPrefsSlice";
 
 /** @public Redux slice state — public API contract */
 export interface GitState {
@@ -278,11 +279,20 @@ export const gitSlice = createSlice({
       if (state.workspaceRoot === action.payload.root) return;
       state.workspaceRoot = action.payload.root;
       state.workspaceGeneration += 1;
+      state.pendingGitSyncPaths = [];
+      state.isGitSyncRunning = false;
+      state.lastGitSyncAttemptAt = null;
+      state.currentGitSyncDiagnostic = null;
       selectDiffPath(state, null);
       state.inventory = { statuses: null, phase: "unknown", error: null };
       state.allReposGitStatus = null;
       state.isLoadingAllReposGitStatus = false;
     };
+    builder.addCase(workspaceAutoSyncRequested, (state) => {
+      state.pendingGitSyncPaths = [];
+      state.currentGitSyncDiagnostic = null;
+      state.lastGitSyncAttemptAt = null;
+    });
     builder.addCase(workspaceLoaded, resetWorkspace);
     builder.addCase(summaryRefreshed, resetWorkspace);
   },
