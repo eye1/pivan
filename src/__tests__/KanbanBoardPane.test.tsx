@@ -7,6 +7,7 @@ import { KanbanBoardPane } from "../features/kanban/ui/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
 import { workspaceLoaded, summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { useAppSelector } from "../store/hooks";
+import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import { gitSlice } from "../features/git/state/gitSlice";
 import {
   createTestStore,
@@ -1819,6 +1820,109 @@ describe("KanbanBoardPane", () => {
       reviewPr: true,
       deployRelease: true,
     });
+  });
+
+  it.each(["cold", "ended tab", "reused cockpit ID"])(
+    "resolves a succeeded-unfinalized run on %s without interruption prose",
+    async (scenario) => {
+      const store = createTestStore();
+      if (scenario !== "cold")
+        store.dispatch(
+          piRpcSessionRegistered({
+            cockpitSessionId: 7,
+            rpcSessionId: scenario === "reused cockpit ID" ? "unrelated-rpc" : "recorded-rpc",
+          }),
+        );
+      const unfinished = makeTaskSummary({
+        slug: "unfinished-success",
+        statusText: "🟡 In progress",
+        kanban: kanbanMetadata({
+          currentLane: "Review/PR",
+          substate: "Done evidence pending",
+          handoffResumePrompt: null,
+          scheduler: schedulerMetadata({
+            runState: "succeeded",
+            piSession: "recorded-rpc cockpit:7",
+            piSessionPath: "/fixture/succeeded.jsonl",
+          }),
+        }),
+      });
+      renderWithProviders(
+        <KanbanBoardPane
+          workspace={makePivanWorkspaceWithTasks([unfinished])}
+          selectedTaskPath={null}
+          onOpenTask={onOpenTask}
+          onOpenArtifact={onOpenArtifact}
+          onResumeDispatcher={onResumeDispatcher}
+          liveCockpitSessionIds={scenario === "reused cockpit ID" ? [7] : []}
+        />,
+        { store },
+      );
+      await waitFor(() =>
+        expect(piRpcResolveSessionPath).toHaveBeenCalledWith("/fixture/succeeded.jsonl"),
+      );
+      const card = screen.getByText("unfinished-success").closest("article")!;
+      await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
+      expect(onResumeDispatcher).not.toHaveBeenCalled();
+      fireEvent.click(within(card).getByText("Details"));
+      const detail = screen.getByLabelText("Kanban task detail");
+      expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
+      fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
+      expect(onResumeDispatcher).toHaveBeenCalledExactlyOnceWith(unfinished);
+    },
+  );
+
+  it("rejects stale path results and resolves again after a cold remount", async () => {
+    let finishOld!: (path: string | null) => void;
+    let finishNew!: (path: string | null) => void;
+    vi.mocked(piRpcResolveSessionPath)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishOld = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishNew = resolve;
+          }),
+      );
+    const fixture = (path: string) =>
+      makeTaskSummary({
+        slug: "delayed-resume",
+        statusText: "🟡 In progress",
+        kanban: kanbanMetadata({
+          scheduler: schedulerMetadata({
+            runState: "succeeded",
+            piSession: "recorded-rpc cockpit:7",
+            piSessionPath: path,
+          }),
+        }),
+      });
+    const board = (path: string) => (
+      <KanbanBoardPane
+        workspace={makePivanWorkspaceWithTasks([fixture(path)])}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onResumeDispatcher={onResumeDispatcher}
+      />
+    );
+    const view = renderWithProviders(board("/fixture/old.jsonl"));
+    await waitFor(() => expect(piRpcResolveSessionPath).toHaveBeenCalledWith("/fixture/old.jsonl"));
+    view.rerender(board("/fixture/new.jsonl"));
+    await waitFor(() => expect(piRpcResolveSessionPath).toHaveBeenCalledWith("/fixture/new.jsonl"));
+    await act(async () => finishOld("/fixture/old.jsonl"));
+    expect(screen.queryByText("resume available")).toBeNull();
+    await act(async () => finishNew("/fixture/new.jsonl"));
+    await waitFor(() => expect(screen.getByText("resume available")).toBeDefined());
+    view.unmount();
+    vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
+    renderWithProviders(board("/fixture/new.jsonl"));
+    await waitFor(() => expect(piRpcResolveSessionPath).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText("resume available")).toBeNull();
+    expect(onResumeDispatcher).not.toHaveBeenCalled();
   });
 
   it("shows resume action for a recorded running session that is no longer live and local", async () => {

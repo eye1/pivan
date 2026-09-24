@@ -22,7 +22,8 @@ import {
   applyDefaultPiThinkingLevelPreference,
   applyPiThinkingLevelForActiveModel,
 } from "../../session-launch/adapters/defaultThinking";
-import { createSchedulerRunId } from "../model/kanbanScheduler";
+import { createSchedulerRunId, deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
+import { selectActivePiRpcCockpitSessionIds } from "../../../store/selectors/harnessSelectors";
 import {
   piRpcBuildKanbanSessionPath,
   piRpcLoadSessionActivity,
@@ -178,9 +179,40 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
   "kanban/resumeSchedulerDispatcher",
   async (input, { dispatch, getState, rejectWithValue }) => {
     try {
-      await createKanbanRunWorkflows(
-        createRunCapabilities(dispatch as AppDispatch, () => getState() as RootState, false),
-      ).resume(input);
+      const workspace = await scanCurrentWorkspace();
+      const task = workspace?.epics
+        .flatMap((epic) => epic.tasks)
+        .find((task) => task.path === input.task.path);
+      if (!task) throw new Error("Task is no longer available to resume.");
+      const assertResumable = () => {
+        const state = getState() as RootState;
+        if (
+          !deriveKanbanSessionTraceability(
+            task,
+            selectActivePiRpcCockpitSessionIds(state),
+            {
+              localSessionPath: "candidate", // The workflow resolves the exact recorded file again.
+            },
+            state.harness.piRpcSessionIdByCockpitId,
+          ).resumeAvailable
+        ) {
+          throw new Error(
+            "Task is finalized, cancelled, already live, or has no recorded session to resume.",
+          );
+        }
+      };
+      assertResumable();
+      const capabilities = createRunCapabilities(
+        dispatch as AppDispatch,
+        () => getState() as RootState,
+        false,
+      );
+      const start = capabilities.sessions.start;
+      capabilities.sessions.start = (...args) => {
+        assertResumable(); // Liveness can change while exact-file resolution is pending.
+        return start(...args);
+      };
+      await createKanbanRunWorkflows(capabilities).resume({ task });
     } catch (error) {
       if (typeof error === "string") return rejectWithValue(error);
       throw error;

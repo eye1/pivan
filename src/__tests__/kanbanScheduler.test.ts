@@ -920,6 +920,74 @@ describe("kanbanScheduler", () => {
     });
   });
 
+  it.each([
+    "idle",
+    "queued",
+    "preflight",
+    "starting",
+    "running",
+    "pausing",
+    "stopping",
+    "handoff-writing",
+    "succeeded",
+    "blocked",
+    "needs-operator",
+    "failed",
+    "timeout",
+  ] as const)(
+    "allows closed recorded %s runs on unfinished tasks without interruption prose",
+    (runState) => {
+      const recorded = task({
+        kanban: metadata({
+          substate: "Done evidence pending",
+          handoffResumePrompt: null,
+          scheduler: scheduler({ runState, piSession: "rpc-1 cockpit:7", lastOutcome: null }),
+        }),
+      });
+      const before = structuredClone(recorded);
+      const local = { localSessionPath: "/fixture/exact.jsonl" };
+      expect(deriveKanbanSessionTraceability(recorded, [], local).resumeAvailable).toBe(true);
+      expect(deriveKanbanSessionTraceability(recorded, [8], local).resumeAvailable).toBe(true);
+      expect(deriveKanbanSessionTraceability(recorded, [7], local).resumeAvailable).toBe(false);
+      expect(deriveKanbanSessionTraceability(recorded, []).resumeAvailable).toBe(false);
+      for (const statusText of ["✅ Done", "❌ Cancelled"]) {
+        expect(
+          deriveKanbanSessionTraceability({ ...recorded, statusText }, [], local).resumeAvailable,
+        ).toBe(false);
+      }
+      for (const overrides of [
+        { runId: null },
+        { runId: " " },
+        { piSession: null },
+        { piSession: "none" },
+        { piSession: "rpc-1 cockpit:invalid" },
+        { runState: "cancelled" },
+        { runState: null },
+      ] as const) {
+        const invalid = task({ kanban: metadata({ scheduler: scheduler(overrides) }) });
+        expect(deriveKanbanSessionTraceability(invalid, [], local).resumeAvailable).toBe(false);
+      }
+      expect(recorded).toEqual(before);
+    },
+  );
+
+  it("does not confuse reused cockpit IDs with the recorded RPC worker", () => {
+    const recorded = task({
+      kanban: metadata({ scheduler: scheduler({ piSession: "rpc-1 cockpit:7" }) }),
+    });
+    const local = { localSessionPath: "/fixture/exact.jsonl" };
+    expect(
+      deriveKanbanSessionTraceability(recorded, [7], local, { 7: "other-rpc" }).resumeAvailable,
+    ).toBe(true);
+    expect(
+      deriveKanbanSessionTraceability(recorded, [7], local, { 7: "rpc-1" }).resumeAvailable,
+    ).toBe(false);
+    const rpcOnly = task({ kanban: metadata({ scheduler: scheduler({ piSession: "rpc-1" }) }) });
+    expect(
+      deriveKanbanSessionTraceability(rpcOnly, [7], local, { 7: "rpc-1" }).resumeAvailable,
+    ).toBe(false);
+  });
+
   it("derives resume availability from recorded Pi/cockpit session links", () => {
     const runningTask = task({
       kanban: metadata({
@@ -1046,7 +1114,7 @@ describe("kanbanScheduler", () => {
           kanban: metadata({
             scheduler: scheduler({
               ...blockedTask.kanban!.scheduler!,
-              runState: "succeeded",
+              runState: "cancelled",
             }),
           }),
         }),

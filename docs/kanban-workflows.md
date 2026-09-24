@@ -93,6 +93,23 @@ The pre-extraction connected test discovered Resume clearing selected human gate
 The operator explicitly approved preserving saved gates; this is not an expectation
 rewrite to accommodate refactoring. Native/durable evidence remains a separate gate.
 
+## Unfinished-task Resume availability (T1025)
+
+Resume candidates use task lifecycle, valid recorded linkage and absence of the
+linked live worker, not interruption prose or a scheduler-outcome allowlist.
+A succeeded run remains resumable until task finalization; explicit run cancellation
+remains excluded. Board lookup resolves only the recorded local file. Card/detail
+share the same policy and registered RPC identity, so an unrelated worker reusing
+a cockpit ID cannot hide Resume. Delayed lookup results are keyed and cancelled;
+remount resolves availability again without modifying task or navigation state.
+
+The Resume thunk freshly scans the task before applying this policy and rechecks
+live identity before native launch after asynchronous file lookup. This is frontend
+stale-action protection, not a new cross-process claim/transaction protocol. The
+existing exact-file continuation, retained name/history, prompt suppression and
+saved HITL gates remain authoritative. Connected tests replace only external IO;
+disposable visual smoke separately verifies cold-mount availability.
+
 ## Semantic session compatibility (T1017)
 
 Five operations cover the existing wire seam: `readCurrentModel`, `setModel`,

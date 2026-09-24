@@ -1,17 +1,16 @@
 import type { KanbanTask as TaskSummary } from "../domain/runContract";
-import { isActiveDispatcherRun, isOperatorGateRun } from "../domain/index";
+import { isActiveDispatcherRun } from "../domain/index";
 import { normalizeSingleLine } from "./kanbanSchedulerPolicy";
-import type { KanbanSchedulerRunState } from "../domain/schedulerTypes";
+import {
+  KANBAN_SCHEDULER_RUN_STATES,
+  type KanbanSchedulerRunState,
+} from "../domain/schedulerTypes";
 import { buildKanbanInterruptedResumePrompt } from "../prompts/kanbanHandoffPrompts";
 
 export { normalizeKanbanStartHitlGates } from "./kanbanSchedulerPolicy";
 export { assertKanbanFinalizationState, buildKanbanSchedulerFiles } from "./kanbanMetadataWriter";
 
 const TERMINAL_LIFECYCLE_STATUS_MARKERS = ["✅ Done", "❌ Cancelled"];
-const NON_RESUMABLE_TERMINAL_RUN_STATES = new Set<KanbanSchedulerRunState>([
-  "succeeded",
-  "cancelled",
-]);
 const DEAD_SESSION_SIGNAL =
   "Recorded Pi RPC session is not live in the GUI; resume available by opening a clean AI session and resuming the preserved AI session file.";
 
@@ -53,6 +52,7 @@ export function deriveKanbanSessionTraceability(
   task: TaskSummary,
   liveCockpitSessionIds: number[] = [],
   localAvailability: KanbanLocalSessionAvailability = {},
+  rpcSessionIdByCockpitId?: Readonly<Record<number, string>>,
 ): KanbanSessionTraceability {
   const scheduler = task.kanban?.scheduler ?? null;
   const runState = normalizeSingleLine(scheduler?.runState) as KanbanSchedulerRunState;
@@ -60,35 +60,27 @@ export function deriveKanbanSessionTraceability(
   const link = parseKanbanPiSessionLink(piSession);
   const activeRecordedRun = isActiveDispatcherRun(runState);
   const liveLinkedSession = Boolean(
-    link.cockpitSessionId !== null && liveCockpitSessionIds.includes(link.cockpitSessionId),
+    liveCockpitSessionIds.some((id) =>
+      rpcSessionIdByCockpitId?.[id] !== undefined
+        ? (link.cockpitSessionId === null || link.cockpitSessionId === id) &&
+          rpcSessionIdByCockpitId[id] === link.rpcSessionId
+        : link.cockpitSessionId === id,
+    ),
   );
-  const signal = [task.kanban?.substate, scheduler?.lastOutcome, task.kanban?.handoffResumePrompt]
-    .map((value) => normalizeSingleLine(value).toLowerCase())
-    .join(" ");
-  const explicitInterrupted =
-    signal.includes("resume available") ||
-    signal.includes("not live") ||
-    signal.includes("interrupted") ||
-    signal.includes("preserved pi session") ||
-    signal.includes("preserved ai session");
   const hasRecordedSchedulerSession = Boolean(
-    scheduler?.runId &&
-    piSession &&
-    (link.rpcSessionId || scheduler?.piSessionName || scheduler?.piSessionPath),
+    normalizeSingleLine(scheduler?.runId) &&
+    link.rpcSessionId &&
+    /^\S+(?:\s+cockpit:\d+)?$/.test(piSession) &&
+    KANBAN_SCHEDULER_RUN_STATES.includes(runState),
   );
   const terminalLifecycleStatus = TERMINAL_LIFECYCLE_STATUS_MARKERS.some((marker) =>
     (task.statusText ?? "").includes(marker),
   );
-  const nonResumableTerminalRun = NON_RESUMABLE_TERMINAL_RUN_STATES.has(runState);
   const closedRecordedRunCanResume = Boolean(
     hasRecordedSchedulerSession &&
     !liveLinkedSession &&
     !terminalLifecycleStatus &&
-    !nonResumableTerminalRun &&
-    (activeRecordedRun ||
-      isOperatorGateRun(runState) ||
-      runState === "timeout" || // Historical outcomes remain explicitly resumable, never auto-restarted.
-      explicitInterrupted),
+    runState !== "cancelled",
   );
   const localSessionPath = localAvailability.localSessionPath ?? null;
   const resumeAvailable = closedRecordedRunCanResume && Boolean(localSessionPath);
@@ -98,11 +90,7 @@ export function deriveKanbanSessionTraceability(
     liveLinkedSession,
     resumeAvailable,
     localSessionPath,
-    reason: resumeAvailable
-      ? activeRecordedRun || isOperatorGateRun(runState)
-        ? DEAD_SESSION_SIGNAL
-        : "Recorded run is interrupted; resume available."
-      : null,
+    reason: resumeAvailable ? DEAD_SESSION_SIGNAL : null,
     runId: scheduler?.runId ?? null,
     piSession: piSession || null,
     piSessionName: scheduler?.piSessionName ?? null,

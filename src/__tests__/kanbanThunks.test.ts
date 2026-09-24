@@ -910,223 +910,244 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     );
   });
 
-  it("lands explicit Kanban Resume in Sidebar Pi Sessions and Cockpit Session over an existing tab", async () => {
-    const store = createTestStore();
-    store.dispatch(sidebarViewChanged("project"));
-    store.dispatch(cockpitRailPanelSet("trace"));
-    store.dispatch(userTabActivated("project-file:/ws/README.md"));
-
-    await (store.dispatch as AppDispatch)(
-      resumeKanbanSchedulerDispatcher({ task: task() }),
-    ).unwrap();
-
-    const state = store.getState();
-    expect(state.harness.liveCockpitSessionId).toBe(12);
-    expect(state.harness.piRpcSessionLabelByCockpitId[12]).toBe("T0207 preserved operator name");
-    expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
-    expect(state.uiPrefs.cockpitVisible).toBe(true);
-    expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
-    expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
-  });
-
-  it("persists a generated Pi N name when a resumed legacy session is unnamed", async () => {
-    vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValueOnce({
-      sessionId: "kanban-task-workflow-1-resume-2",
-      command: "get_state",
-      data: {},
-      success: true,
-    });
-    const store = createTestStore();
-
-    await (store.dispatch as AppDispatch)(
-      resumeKanbanSchedulerDispatcher({ task: task() }),
-    ).unwrap();
-
-    expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
-      "kanban-task-workflow-1-resume-2",
-      JSON.stringify({ type: "set_session_name", name: "Pi 12" }),
-      ["set_session_name"],
-    );
-    expect(store.getState().harness.piRpcSessionLabelByCockpitId[12]).toBe("Pi 12");
-  });
-
-  it("preserves explicit Kanban task context and loads cockpit task artifacts on Resume", async () => {
-    const store = createTestStore();
-    const resumedTask = task();
-
-    await (store.dispatch as AppDispatch)(
-      resumeKanbanSchedulerDispatcher({ task: resumedTask }),
-    ).unwrap();
-
-    const context = store.getState().harness.piRpcSessionContextByCockpitId[12];
-    expect(context).toMatchObject({
-      rpcSessionId: "kanban-task-workflow-1-resume-2",
-      runId: "workflow-1",
-      taskId: "T0207",
-      taskSlug: "kanban-cockpit-open-resume-fixes",
-      taskPath: resumedTask.path,
-    });
-    expect(mockProcessTaskActivatedForLivePiRpcSession).toHaveBeenCalledWith({
-      sessionId: 12,
-      taskPath: resumedTask.path,
-    });
-  });
-
-  it("suppresses resume work when preserved session history ends with assistant output", async () => {
-    vi.mocked(piRpcLoadSessionActivity).mockResolvedValueOnce({
-      sessionPath: "/session.jsonl",
-      entries: [
-        { type: "user-input", text: "resume work", ts: 1000 },
-        { type: "status", status: "connected", ts: 1001 },
-        { type: "text", delta: "Done. Please review the PR.", ts: 1002 },
-      ],
-    });
-    const store = createTestStore();
-
-    await (store.dispatch as AppDispatch)(
-      resumeKanbanSchedulerDispatcher({ task: task() }),
-    ).unwrap();
-
-    expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
-      "kanban-task-workflow-1-resume-2",
-      JSON.stringify({
-        type: "resume_session",
-        sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
-      }),
-      ["resume_session", "switch_session"],
-    );
-    expect(piRpcSendInput).not.toHaveBeenCalled();
-
-    const state = store.getState();
-    expect(state.harness.liveCockpitSessionId).toBe(12);
-    expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
-    expect(state.uiPrefs.cockpitVisible).toBe(true);
-    expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
-    expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
-    const piState = state.piRpc.sessions["kanban-task-workflow-1-resume-2"];
-    expect(
-      piState?.activityLog.filter(
-        (entry: { type: string; text?: string }) =>
-          entry.type === "user-input" && entry.text === "resume work",
-      ),
-    ).toHaveLength(1);
-  });
-
-  it("fails Kanban Resume before starting a new Pi session when no session path is recorded", async () => {
-    vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
-    const store = createTestStore();
-    const noPathScheduler = { ...metadata().scheduler!, piSessionPath: null };
-
-    await expect(
-      (store.dispatch as AppDispatch)(
-        resumeKanbanSchedulerDispatcher({
-          task: task({ kanban: metadata({ scheduler: noPathScheduler }) }),
-        }),
-      ).unwrap(),
-    ).rejects.toContain(
-      "Could not locate preserved AI session file for run workflow-1 on this machine",
-    );
-
-    expect(piRpcResolveSessionPath).toHaveBeenCalledWith(null);
-    expect(piRpcStartSession).not.toHaveBeenCalled();
-    expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalled();
-  });
-
-  it("fails Kanban Resume before starting a new Pi session when the session file is missing", async () => {
-    vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
-    const store = createTestStore();
-
-    await expect(
-      (store.dispatch as AppDispatch)(resumeKanbanSchedulerDispatcher({ task: task() })).unwrap(),
-    ).rejects.toContain(
-      "Could not locate preserved AI session file for run workflow-1 on this machine",
-    );
-
-    expect(piRpcStartSession).not.toHaveBeenCalled();
-    expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalled();
-  });
-
-  it.each([null, "2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", { invalid: true }])(
-    "explicitly resumes legacy timeout metadata without producing a deadline (%j)",
-    async (deadline) => {
-      const store = createTestStore();
-      const data = metadata();
-      data.scheduler!.runState = "timeout";
-      const existing = JSON.stringify({ ...data, scheduler: { ...data.scheduler, deadline } });
-      vi.mocked(readWorkspaceFile).mockImplementation(async (path) =>
-        path.endsWith("kanban.json") ? existing : "# Trace\n\nHistorical deadline evidence.\n",
+  describe("Resume from a freshly scanned recorded task", () => {
+    beforeEach(() => {
+      vi.mocked(scanCurrentWorkspace).mockResolvedValue(
+        makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task()] })] }),
       );
-      expect(piRpcStartSession).not.toHaveBeenCalled();
+    });
+
+    it("lands explicit Kanban Resume in Sidebar Pi Sessions and Cockpit Session over an existing tab", async () => {
+      const store = createTestStore();
+      store.dispatch(sidebarViewChanged("project"));
+      store.dispatch(cockpitRailPanelSet("trace"));
+      store.dispatch(userTabActivated("project-file:/ws/README.md"));
+
       await (store.dispatch as AppDispatch)(
-        resumeKanbanSchedulerDispatcher({ task: task({ kanban: data }) }),
+        resumeKanbanSchedulerDispatcher({ task: task() }),
       ).unwrap();
-      const writes = vi
-        .mocked(writeWorkspaceFile)
-        .mock.calls.filter(([path]) => path.endsWith("kanban.json"));
-      expect(writes).toHaveLength(1);
-      const output = JSON.parse(writes[0][1]);
-      expect(output.scheduler).not.toHaveProperty("deadline");
-      expect(output.scheduler.runState).toBe("running");
-      expect(piRpcSendInput).toHaveBeenCalledWith("kanban-task-workflow-1-resume-2", "resume work");
-      expect(
-        vi.mocked(writeWorkspaceFile).mock.calls.find(([path]) => path.endsWith("trace.md"))?.[1],
-      ).toContain("Historical deadline evidence.");
-    },
-  );
 
-  it("switches to the preserved session before sending only the minimal resume work input", async () => {
-    const store = createTestStore();
+      const state = store.getState();
+      expect(state.harness.liveCockpitSessionId).toBe(12);
+      expect(state.harness.piRpcSessionLabelByCockpitId[12]).toBe("T0207 preserved operator name");
+      expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
+      expect(state.uiPrefs.cockpitVisible).toBe(true);
+      expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
+      expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    });
 
-    await (store.dispatch as AppDispatch)(
-      resumeKanbanSchedulerDispatcher({ task: task() }),
-    ).unwrap();
+    it("persists a generated Pi N name when a resumed legacy session is unnamed", async () => {
+      vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValueOnce({
+        sessionId: "kanban-task-workflow-1-resume-2",
+        command: "get_state",
+        data: {},
+        success: true,
+      });
+      const store = createTestStore();
 
-    expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
-      "kanban-task-workflow-1-resume-2",
-      JSON.stringify({
-        type: "resume_session",
-        sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
-      }),
-      ["resume_session", "switch_session"],
-    );
-    expect(piRpcSendInput).toHaveBeenCalledTimes(1);
-    const [sessionId, message] = vi.mocked(piRpcSendInput).mock.calls[0];
-    expect(sessionId).toBe("kanban-task-workflow-1-resume-2");
-    expect(message).toBe("resume work");
-    const switchReadyCallOrder = vi.mocked(piRpcSendRawAndWaitForResponse).mock.invocationCallOrder;
-    const inputCallOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
-    expect(switchReadyCallOrder[0]).toBeLessThan(inputCallOrder[0]);
+      await (store.dispatch as AppDispatch)(
+        resumeKanbanSchedulerDispatcher({ task: task() }),
+      ).unwrap();
 
-    const piState = store.getState().piRpc.sessions["kanban-task-workflow-1-resume-2"];
-    expect(
-      piState?.activityLog.some(
-        (entry: { type: string; text?: string }) =>
-          entry.type === "user-input" && entry.text === "resume work",
-      ),
-    ).toBe(true);
-  });
+      expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
+        "kanban-task-workflow-1-resume-2",
+        JSON.stringify({ type: "set_session_name", name: "Pi 12" }),
+        ["set_session_name"],
+      );
+      expect(store.getState().harness.piRpcSessionLabelByCockpitId[12]).toBe("Pi 12");
+    });
 
-  it("waits for the preserved session switch readiness response before sending resume work", async () => {
-    const store = createTestStore();
-    let markSwitchReady: () => void = () => {
-      throw new Error("switch readiness resolver was not initialized");
-    };
-    vi.mocked(piRpcSendRawAndWaitForResponse).mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          markSwitchReady = resolve;
+    it("preserves explicit Kanban task context and loads cockpit task artifacts on Resume", async () => {
+      const store = createTestStore();
+      const resumedTask = task();
+
+      await (store.dispatch as AppDispatch)(
+        resumeKanbanSchedulerDispatcher({ task: resumedTask }),
+      ).unwrap();
+
+      const context = store.getState().harness.piRpcSessionContextByCockpitId[12];
+      expect(context).toMatchObject({
+        rpcSessionId: "kanban-task-workflow-1-resume-2",
+        runId: "workflow-1",
+        taskId: "T0207",
+        taskSlug: "kanban-cockpit-open-resume-fixes",
+        taskPath: resumedTask.path,
+      });
+      expect(mockProcessTaskActivatedForLivePiRpcSession).toHaveBeenCalledWith({
+        sessionId: 12,
+        taskPath: resumedTask.path,
+      });
+    });
+
+    it("suppresses resume work when preserved session history ends with assistant output", async () => {
+      vi.mocked(piRpcLoadSessionActivity).mockResolvedValueOnce({
+        sessionPath: "/session.jsonl",
+        entries: [
+          { type: "user-input", text: "resume work", ts: 1000 },
+          { type: "status", status: "connected", ts: 1001 },
+          { type: "text", delta: "Done. Please review the PR.", ts: 1002 },
+        ],
+      });
+      const store = createTestStore();
+
+      await (store.dispatch as AppDispatch)(
+        resumeKanbanSchedulerDispatcher({ task: task() }),
+      ).unwrap();
+
+      expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
+        "kanban-task-workflow-1-resume-2",
+        JSON.stringify({
+          type: "resume_session",
+          sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
         }),
+        ["resume_session", "switch_session"],
+      );
+      expect(piRpcSendInput).not.toHaveBeenCalled();
+
+      const state = store.getState();
+      expect(state.harness.liveCockpitSessionId).toBe(12);
+      expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
+      expect(state.uiPrefs.cockpitVisible).toBe(true);
+      expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
+      expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+      const piState = state.piRpc.sessions["kanban-task-workflow-1-resume-2"];
+      expect(
+        piState?.activityLog.filter(
+          (entry: { type: string; text?: string }) =>
+            entry.type === "user-input" && entry.text === "resume work",
+        ),
+      ).toHaveLength(1);
+    });
+
+    it("fails Kanban Resume before starting a new Pi session when no session path is recorded", async () => {
+      vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
+      const store = createTestStore();
+      const noPathScheduler = { ...metadata().scheduler!, piSessionPath: null };
+      vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
+        makeWorkspaceSummary({
+          epics: [
+            makeEpicSummary({
+              tasks: [task({ kanban: metadata({ scheduler: noPathScheduler }) })],
+            }),
+          ],
+        }),
+      );
+
+      await expect(
+        (store.dispatch as AppDispatch)(
+          resumeKanbanSchedulerDispatcher({
+            task: task({ kanban: metadata({ scheduler: noPathScheduler }) }),
+          }),
+        ).unwrap(),
+      ).rejects.toContain(
+        "Could not locate preserved AI session file for run workflow-1 on this machine",
+      );
+
+      expect(piRpcResolveSessionPath).toHaveBeenCalledWith(null);
+      expect(piRpcStartSession).not.toHaveBeenCalled();
+      expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalled();
+    });
+
+    it("fails Kanban Resume before starting a new Pi session when the session file is missing", async () => {
+      vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
+      const store = createTestStore();
+
+      await expect(
+        (store.dispatch as AppDispatch)(resumeKanbanSchedulerDispatcher({ task: task() })).unwrap(),
+      ).rejects.toContain(
+        "Could not locate preserved AI session file for run workflow-1 on this machine",
+      );
+
+      expect(piRpcStartSession).not.toHaveBeenCalled();
+      expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalled();
+    });
+
+    it.each([null, "2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", { invalid: true }])(
+      "explicitly resumes legacy timeout metadata without producing a deadline (%j)",
+      async (deadline) => {
+        const store = createTestStore();
+        const data = metadata();
+        data.scheduler!.runState = "timeout";
+        const existing = JSON.stringify({ ...data, scheduler: { ...data.scheduler, deadline } });
+        vi.mocked(readWorkspaceFile).mockImplementation(async (path) =>
+          path.endsWith("kanban.json") ? existing : "# Trace\n\nHistorical deadline evidence.\n",
+        );
+        expect(piRpcStartSession).not.toHaveBeenCalled();
+        await (store.dispatch as AppDispatch)(
+          resumeKanbanSchedulerDispatcher({ task: task({ kanban: data }) }),
+        ).unwrap();
+        const writes = vi
+          .mocked(writeWorkspaceFile)
+          .mock.calls.filter(([path]) => path.endsWith("kanban.json"));
+        expect(writes).toHaveLength(1);
+        const output = JSON.parse(writes[0][1]);
+        expect(output.scheduler).not.toHaveProperty("deadline");
+        expect(output.scheduler.runState).toBe("running");
+        expect(piRpcSendInput).toHaveBeenCalledWith(
+          "kanban-task-workflow-1-resume-2",
+          "resume work",
+        );
+        expect(
+          vi.mocked(writeWorkspaceFile).mock.calls.find(([path]) => path.endsWith("trace.md"))?.[1],
+        ).toContain("Historical deadline evidence.");
+      },
     );
 
-    const dispatched = (store.dispatch as AppDispatch)(
-      resumeKanbanSchedulerDispatcher({ task: task() }),
-    ).unwrap();
-    await vi.waitFor(() => expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledTimes(1));
+    it("switches to the preserved session before sending only the minimal resume work input", async () => {
+      const store = createTestStore();
 
-    expect(piRpcSendInput).not.toHaveBeenCalled();
-    markSwitchReady();
-    await dispatched;
+      await (store.dispatch as AppDispatch)(
+        resumeKanbanSchedulerDispatcher({ task: task() }),
+      ).unwrap();
 
-    expect(piRpcSendInput).toHaveBeenCalledWith("kanban-task-workflow-1-resume-2", "resume work");
+      expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
+        "kanban-task-workflow-1-resume-2",
+        JSON.stringify({
+          type: "resume_session",
+          sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
+        }),
+        ["resume_session", "switch_session"],
+      );
+      expect(piRpcSendInput).toHaveBeenCalledTimes(1);
+      const [sessionId, message] = vi.mocked(piRpcSendInput).mock.calls[0];
+      expect(sessionId).toBe("kanban-task-workflow-1-resume-2");
+      expect(message).toBe("resume work");
+      const switchReadyCallOrder = vi.mocked(piRpcSendRawAndWaitForResponse).mock
+        .invocationCallOrder;
+      const inputCallOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
+      expect(switchReadyCallOrder[0]).toBeLessThan(inputCallOrder[0]);
+
+      const piState = store.getState().piRpc.sessions["kanban-task-workflow-1-resume-2"];
+      expect(
+        piState?.activityLog.some(
+          (entry: { type: string; text?: string }) =>
+            entry.type === "user-input" && entry.text === "resume work",
+        ),
+      ).toBe(true);
+    });
+
+    it("waits for the preserved session switch readiness response before sending resume work", async () => {
+      const store = createTestStore();
+      let markSwitchReady: () => void = () => {
+        throw new Error("switch readiness resolver was not initialized");
+      };
+      vi.mocked(piRpcSendRawAndWaitForResponse).mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            markSwitchReady = resolve;
+          }),
+      );
+
+      const dispatched = (store.dispatch as AppDispatch)(
+        resumeKanbanSchedulerDispatcher({ task: task() }),
+      ).unwrap();
+      await vi.waitFor(() => expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledTimes(1));
+
+      expect(piRpcSendInput).not.toHaveBeenCalled();
+      markSwitchReady();
+      await dispatched;
+
+      expect(piRpcSendInput).toHaveBeenCalledWith("kanban-task-workflow-1-resume-2", "resume work");
+    });
   });
 });

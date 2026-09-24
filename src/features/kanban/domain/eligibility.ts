@@ -37,7 +37,7 @@ export function isActiveDispatcherRun(runState: string) {
   return ACTIVE_DISPATCHER_STATES.has(runState);
 }
 
-export function isOperatorGateRun(runState: string) {
+function isOperatorGateRun(runState: string) {
   return OPERATOR_GATE_STATES.has(runState);
 }
 
