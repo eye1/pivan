@@ -102,9 +102,15 @@ export function CardSignalBadges({
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
 }) {
-  const traceability = deriveKanbanSessionTraceability(card.task, liveCockpitSessionIds, {
-    localSessionPath: localResumeSessionPath,
-  });
+  const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
+  const traceability = deriveKanbanSessionTraceability(
+    card.task,
+    liveCockpitSessionIds,
+    {
+      localSessionPath: localResumeSessionPath,
+    },
+    mapping,
+  );
   return (
     <>
       {showProgress ? <CardProgressBadge progress={card.task.progressPercent} /> : null}

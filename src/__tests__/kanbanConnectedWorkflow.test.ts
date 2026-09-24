@@ -11,7 +11,18 @@ import {
   resumeKanbanSchedulerDispatcher,
 } from "../features/kanban/state/kanbanThunks";
 import { kanbanStartClaim } from "../services/taskReady";
-import { piRpcSendInput, piRpcStartSession } from "../services/piRpc";
+import {
+  piRpcSendInput,
+  piRpcStartSession,
+  piRpcResolveSessionPath,
+  piRpcLoadSessionActivity,
+} from "../services/piRpc";
+import { scanCurrentWorkspace } from "../services/workspace";
+import {
+  agentBusy,
+  harnessSessionEnded,
+  piRpcSessionRegistered,
+} from "../store/slices/harnessSlice";
 import type { KanbanMetadata } from "../shared/kanban";
 
 // Real workflows, semantic session adapter, policy, codecs, preferences, activation and reducers.
@@ -206,6 +217,83 @@ describe("connected Kanban workflow baseline", () => {
     expect(persisted().successor).toBe(before.successor);
     expect(persisted().implementationStartedAt).toBe(before.implementationStartedAt);
   });
+  async function succeededFixture() {
+    const store = createTestStore();
+    await store
+      .dispatch(startKanbanSchedulerDispatcher({ task, hitlGates: { reviewPr: true } }))
+      .unwrap();
+    store.dispatch(harnessSessionEnded({ sessionId: 12 }));
+    const saved = persisted();
+    saved.scheduler!.runState = "succeeded";
+    saved.currentLane = "Review/PR";
+    saved.substate = "Done evidence pending";
+    boundary.files.set(`${task.path}/kanban.json`, JSON.stringify(saved));
+    vi.clearAllMocks();
+    boundary.order.length = 0;
+    return { store, saved };
+  }
+  it.each([false, true])(
+    "resumes succeeded-unfinalized exact history with gates/name retained (awaiting input: %s)",
+    async (awaitingInput) => {
+      const { store, saved } = await succeededFixture();
+      if (awaitingInput)
+        vi.mocked(piRpcLoadSessionActivity).mockResolvedValueOnce({
+          sessionPath: "/fixture/session.jsonl",
+          entries: [{ type: "text", delta: "Please review the PR.", ts: 1 }],
+        });
+      await store
+        .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: saved } }))
+        .unwrap();
+      expect(piRpcResolveSessionPath).toHaveBeenCalledExactlyOnceWith("/fixture/session.jsonl");
+      expect(piRpcStartSession).toHaveBeenCalledTimes(1);
+      expect(persisted().hitlGates).toEqual(saved.hitlGates);
+      expect(persisted().scheduler?.continuationOf).toBe(saved.scheduler?.piSession);
+      expect(persisted().scheduler?.piSessionName).toBe("Fixture retained name");
+      expect(piRpcSendInput).toHaveBeenCalledTimes(awaitingInput ? 0 : 1);
+      expect(boundary.order).toContain("resume_session");
+      expect(boundary.order).not.toContain("set_session_name");
+    },
+  );
+  it.each(["done", "cancelled task", "cancelled run", "live", "missing file"])(
+    "rejects stale Resume for %s before launch or writes",
+    async (negative) => {
+      const { store, saved } = await succeededFixture();
+      const fresh = { ...task, kanban: saved };
+      if (negative === "done") fresh.statusText = "✅ Done";
+      if (negative === "cancelled task") fresh.statusText = "❌ Cancelled";
+      if (negative === "cancelled run") fresh.kanban.scheduler!.runState = "cancelled";
+      if (negative === "live") store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
+      if (negative === "missing file")
+        vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
+      vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
+        makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [fresh] })] }),
+      );
+      const before = [...boundary.files];
+      await expect(
+        store.dispatch(resumeKanbanSchedulerDispatcher({ task })).unwrap(),
+      ).rejects.toBeDefined();
+      expect(piRpcStartSession).not.toHaveBeenCalled();
+      expect(piRpcSendInput).not.toHaveBeenCalled();
+      expect([...boundary.files]).toEqual(before);
+    },
+  );
+  it("rechecks live identity after delayed file lookup without confusing a reused cockpit ID", async () => {
+    const { store, saved } = await succeededFixture();
+    vi.mocked(piRpcResolveSessionPath).mockImplementationOnce(async () => {
+      store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
+      return "/fixture/session.jsonl";
+    });
+    await expect(
+      store.dispatch(resumeKanbanSchedulerDispatcher({ task })).unwrap(),
+    ).rejects.toBeDefined();
+    expect(piRpcStartSession).not.toHaveBeenCalled();
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 12, rpcSessionId: "unrelated-rpc" }));
+    await store
+      .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: saved } }))
+      .unwrap();
+    expect(piRpcStartSession).toHaveBeenCalledTimes(1);
+  });
+
   it("native refusal leaves files, selection and session facts unchanged", async () => {
     vi.mocked(kanbanStartClaim).mockRejectedValueOnce(new Error("native admission refused"));
     const store = createTestStore();

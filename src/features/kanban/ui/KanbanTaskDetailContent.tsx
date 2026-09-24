@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useAppSelector } from "../../../store/hooks";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
@@ -136,9 +137,15 @@ export function KanbanTaskDetailContent({
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
   const scheduler = metadata?.scheduler ?? null;
   const schedulerState = formatSchedulerRunState(scheduler?.runState);
-  const traceability = deriveKanbanSessionTraceability(task, liveCockpitSessionIds ?? [], {
-    localSessionPath: localResumeSessionPath,
-  });
+  const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
+  const traceability = deriveKanbanSessionTraceability(
+    task,
+    liveCockpitSessionIds ?? [],
+    {
+      localSessionPath: localResumeSessionPath,
+    },
+    mapping,
+  );
   const canResumeTask = Boolean(
     onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
   );

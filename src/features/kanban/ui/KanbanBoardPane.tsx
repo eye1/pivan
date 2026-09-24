@@ -47,6 +47,8 @@ import {
 
 export type { KanbanFilterToolbarState } from "./kanbanBoardUi";
 
+const NO_LIVE_SESSIONS: number[] = [];
+
 export function KanbanBoardPane({
   workspace,
   selectedTaskPath,
@@ -54,7 +56,7 @@ export function KanbanBoardPane({
   onOpenArtifact,
   onStartDispatcher,
   onResumeDispatcher,
-  liveCockpitSessionIds = [],
+  liveCockpitSessionIds = NO_LIVE_SESSIONS,
   ciMonitorRecordsByTaskPath = {},
   onRemoteCiRepair,
   onFilterToolbarStateChange,
@@ -71,6 +73,9 @@ export function KanbanBoardPane({
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
 }) {
   const dispatch = useAppDispatch();
+  const rpcSessionIdByCockpitId = useAppSelector(
+    (state) => state.harness.piRpcSessionIdByCockpitId,
+  );
   const epicColourAssignments = useAppSelector((state) => state.workspace.epicColourAssignments);
   const defaultStayInKanban = useAppSelector((state) =>
     workspace?.root ? state.uiPrefs.kanbanStayInKanbanByWorkspace[workspace.root] === true : false,
@@ -139,9 +144,14 @@ export function KanbanBoardPane({
       allCards
         .filter(
           (card) =>
-            deriveKanbanSessionTraceability(card.task, liveCockpitSessionIds, {
-              localSessionPath: "local-session-candidate",
-            }).resumeAvailable,
+            deriveKanbanSessionTraceability(
+              card.task,
+              liveCockpitSessionIds,
+              {
+                localSessionPath: "local-session-candidate",
+              },
+              rpcSessionIdByCockpitId,
+            ).resumeAvailable,
         )
         .map((card) => {
           const sessionPath = card.task.kanban?.scheduler?.piSessionPath ?? null;
@@ -152,7 +162,7 @@ export function KanbanBoardPane({
           };
         })
         .filter((lookup) => lookup.sessionPath),
-    [allCards, liveCockpitSessionIds],
+    [allCards, liveCockpitSessionIds, rpcSessionIdByCockpitId],
   );
 
   useEffect(() => {
