@@ -79,7 +79,9 @@ vi.mock("../services/git", () => ({
   commitAndPushSelected: (path: string, selectedPaths: string[], message: string) =>
     gitServiceMocks.commitAndPushSelected(path, selectedPaths, message),
   syncWorkspaceOnPiStart: () => gitServiceMocks.syncWorkspaceOnPiStart(),
-  syncWorkspaceOnPiTurnDone: (paths: string[]) => gitServiceMocks.syncWorkspaceOnPiTurnDone(paths),
+  syncWorkspaceOnPiTurnDone: (
+    ...args: Parameters<typeof import("../services/git").syncWorkspaceOnPiTurnDone>
+  ) => gitServiceMocks.syncWorkspaceOnPiTurnDone(...args),
   syncWorkspaceHarnessChanges: () => gitServiceMocks.syncWorkspaceHarnessChanges(),
 }));
 

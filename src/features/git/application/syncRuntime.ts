@@ -1,5 +1,9 @@
 import type { GitSyncDiagnostic } from "../../../shared/git";
 import {
+  AUTO_SYNC_SKIPPED,
+  type WorkspaceAutoSyncPreference,
+} from "../../../shared/workspaceAutoSync";
+import {
   advanceNativeGitSyncFailure,
   type NativeGitSyncFailureEpisode,
 } from "../domain/nativeGitSyncFailurePolicy";
@@ -7,6 +11,7 @@ import type { GitClock, GitTrace } from "./statusRuntime";
 
 type Diagnostic = Omit<GitSyncDiagnostic, "updatedAt">;
 export interface SyncFacts {
+  admission(): WorkspaceAutoSyncPreference | null;
   snapshot(): { lastAttemptAt: number | null; running: boolean; pendingPaths: string[] };
   started(at: number): void;
   succeeded(paths: string[], checkedAt: number): void;
@@ -24,9 +29,9 @@ export function createGitSyncRuntime(capabilities: {
   clock: Pick<GitClock, "now" | "elapsed">;
   trace: GitTrace;
   markAttempt(): void;
-  turnDone(paths: string[]): Promise<string>;
-  cleanup(): Promise<string>;
-  pull(): Promise<string>;
+  turnDone(paths: string[], request: WorkspaceAutoSyncPreference): Promise<string>;
+  cleanup(request: WorkspaceAutoSyncPreference): Promise<string>;
+  pull(request: WorkspaceAutoSyncPreference): Promise<string>;
 }) {
   const { clock, trace } = capabilities;
   const episodes: Record<"pi-turn-done" | "harness-cleanup", NativeGitSyncFailureEpisode | null> = {
@@ -39,7 +44,9 @@ export function createGitSyncRuntime(capabilities: {
       | { source: "harness-cleanup"; reasonPath: string },
     facts: SyncFacts,
   ) {
-    if (!capabilities.enabled()) return;
+    const admission = facts.admission();
+    if (!capabilities.enabled() || !admission) return;
+    const stillAdmitted = () => capabilities.enabled() && facts.admission() === admission;
     const state = facts.snapshot();
     const { source } = request;
     if (state.lastAttemptAt === null) episodes[source] = null;
@@ -58,10 +65,20 @@ export function createGitSyncRuntime(capabilities: {
     try {
       const startedAt = clock.elapsed();
       trace(`${event}Start`, context);
-      const messages =
+      const first =
         source === "pi-turn-done"
-          ? [await capabilities.turnDone(paths)]
-          : [await capabilities.cleanup(), await capabilities.pull()];
+          ? await capabilities.turnDone(paths, admission)
+          : await capabilities.cleanup(admission);
+      if (!stillAdmitted() || first === AUTO_SYNC_SKIPPED) {
+        facts.failed();
+        return;
+      }
+      const messages = [first];
+      if (source === "harness-cleanup") messages.push(await capabilities.pull(admission));
+      if (!stillAdmitted() || messages.includes(AUTO_SYNC_SKIPPED)) {
+        facts.failed();
+        return;
+      }
       trace(`${event}End`, {
         ...context,
         durationMs: Math.round(clock.elapsed() - startedAt),
@@ -76,6 +93,7 @@ export function createGitSyncRuntime(capabilities: {
     } catch (error) {
       trace(`${event}End`, { ...context, ok: false });
       facts.failed();
+      if (!stillAdmitted()) return;
       const decision = advanceNativeGitSyncFailure(request, episodes[source], error);
       episodes[source] = decision.episode;
       if (decision.outcome === "diagnostic") diagnostic(decision.diagnostic);

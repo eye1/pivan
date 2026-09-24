@@ -1,6 +1,6 @@
 import type { AppDispatch, RootState } from "../../../store/store";
 import type { runHarnessGitCleanup } from "./gitThunks";
-import { isNativePiGitSyncEnabled } from "../nativeSync";
+import { selectWorkspaceAutoSyncEnabled } from "../../../store/selectors/uiPrefsSelectors";
 import { tracePerformance } from "../../../lib/performanceTrace";
 import { requestStaleDevProcessCleanup } from "../../../store/staleDevProcessCleanupScheduler";
 import { createHarnessRefreshScheduler } from "../application/cleanupScheduling";
@@ -22,11 +22,13 @@ export function startScheduledHarnessGitRefresh(
   cleanup: typeof runHarnessGitCleanup,
 ): void {
   scheduler.start(
-    isNativePiGitSyncEnabled(),
+    selectWorkspaceAutoSyncEnabled(getState()),
     () => {
       const state = getState();
       return {
-        workspaceRoot: state.workspace.summary?.root ?? null,
+        workspaceRoot: selectWorkspaceAutoSyncEnabled(state)
+          ? (state.workspace.summary?.root ?? null)
+          : null,
         running: state.git.isGitSyncRunning,
       };
     },

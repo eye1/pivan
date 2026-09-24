@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
+import { uiPrefsSlice, type UiPrefsState } from "../store/slices/uiPrefsSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
+import { getWorkspaceAutoSync, setWorkspaceAutoSync } from "../services/git";
+vi.mock("../services/git", () => ({
+  getWorkspaceAutoSync: vi.fn(),
+  setWorkspaceAutoSync: vi.fn(),
+}));
 
 const {
   mockRunPiReadinessCheck,
@@ -43,9 +51,15 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 
 function renderModal(preloadedState = {}) {
   const onClose = vi.fn();
-  const store = createTestStore(preloadedState);
+  const store = createTestStore({
+    ...preloadedState,
+    uiPrefs: {
+      ...uiPrefsSlice.getInitialState(),
+      ...("uiPrefs" in preloadedState ? (preloadedState.uiPrefs as Partial<UiPrefsState>) : {}),
+    },
+  });
   const renderResult = renderWithProviders(<AppSettingsModal onClose={onClose} />, { store });
-  return { onClose, ...renderResult };
+  return { onClose, ...renderResult, store };
 }
 
 beforeEach(() => {
@@ -78,6 +92,58 @@ beforeEach(() => {
 });
 
 describe("AppSettingsModal", () => {
+  it("shows the saved per-workspace choice and acknowledges native save success", async () => {
+    vi.mocked(getWorkspaceAutoSync).mockResolvedValue({
+      workspaceRoot: "/ws",
+      enabled: false,
+      revision: 0,
+    });
+    vi.mocked(setWorkspaceAutoSync).mockResolvedValue({
+      workspaceRoot: "/ws",
+      enabled: true,
+      revision: 1,
+    });
+    const { store } = renderModal();
+    await act(async () => {
+      store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+      await store.dispatch(applyWorkspaceAutoSync());
+    });
+    const toggle = screen.getByRole("checkbox", {
+      name: "Automatic workspace Git sync",
+    }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(screen.getByText(/Saved: Off/)).toBeTruthy();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    expect(setWorkspaceAutoSync).toHaveBeenCalledWith("/ws", true);
+    expect(screen.getByText(/Saved: On/)).toBeTruthy();
+    expect(screen.getByText(/Git status, diffs, manual actions/)).toBeTruthy();
+  });
+
+  it("retains the last saved choice and reports a failed save without claiming On", async () => {
+    vi.mocked(getWorkspaceAutoSync).mockResolvedValue({
+      workspaceRoot: "/ws",
+      enabled: false,
+      revision: 0,
+    });
+    vi.mocked(setWorkspaceAutoSync).mockRejectedValueOnce(new Error("disk full"));
+    const { store } = renderModal();
+    await act(async () => {
+      store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+      await store.dispatch(applyWorkspaceAutoSync());
+    });
+    const toggle = screen.getByRole("checkbox", {
+      name: "Automatic workspace Git sync",
+    }) as HTMLInputElement;
+    fireEvent.click(toggle);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("disk full"));
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(true);
+    expect(screen.queryByText(/Saved: On/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reload sync preference" }));
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+  });
+
   it("renders app-level persistent settings", () => {
     renderModal();
 

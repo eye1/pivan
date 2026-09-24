@@ -56,6 +56,8 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
     switch (command) {
       case "scan_current_workspace":
         return workspace;
+      case "get_workspace_auto_sync":
+        return { workspaceRoot: workspace.root, enabled: false, revision: 0 };
       case "read_workspace_file":
         return "# Composition document\n\nProtected fixture content.";
       case "read_git_head_file":

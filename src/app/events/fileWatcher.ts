@@ -19,7 +19,11 @@ import {
 } from "../../store/thunks/harnessThunks";
 import { classifyGitSyncPath } from "../../features/git/domain/gitSync";
 import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
-import { isNativePiGitSyncEnabled } from "../../features/git/nativeSync";
+import {
+  selectWorkspaceAutoSyncEnabled,
+  selectWorkspaceAutoSyncRequest,
+} from "../../store/selectors/uiPrefsSelectors";
+import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
 import { wasRecentlySaved } from "../../features/editor/saveEcho";
 import { recordLocalCiHistoryError, requestCiMonitorRun } from "../../services/ciMonitor";
 import { tracePerformance } from "../../lib/performanceTrace";
@@ -111,11 +115,15 @@ export function syncNativeGitStartupForWorkspaceRoot(
   getState: () => RootState,
   workspaceRoot: string | null,
 ): void {
-  if (!workspaceRoot) {
+  if (
+    (nativeSyncStartupWorkspaceRoot !== null && nativeSyncStartupWorkspaceRoot !== workspaceRoot) ||
+    !selectWorkspaceAutoSyncEnabled(getState())
+  ) {
     nativeSyncStartupWorkspaceRoot = null;
     stopScheduledHarnessGitRefresh();
-    return;
+    resetHarnessGitCleanupScheduler();
   }
+  if (!workspaceRoot) return;
 
   if (startupCleanupWorkspaceRoot !== workspaceRoot) {
     startupCleanupWorkspaceRoot = workspaceRoot;
@@ -125,14 +133,19 @@ export function syncNativeGitStartupForWorkspaceRoot(
     });
   }
 
-  if (!isNativePiGitSyncEnabled()) {
+  if (!selectWorkspaceAutoSyncEnabled(getState())) {
     nativeSyncStartupWorkspaceRoot = null;
     return;
   }
 
   if (nativeSyncStartupWorkspaceRoot === workspaceRoot) return;
   nativeSyncStartupWorkspaceRoot = workspaceRoot;
-  scheduleHarnessGitCleanup(dispatch, workspaceRoot, HARNESS_CLEANUP_STARTUP_DELAY_MS);
+  scheduleHarnessGitCleanup(
+    dispatch,
+    workspaceRoot,
+    HARNESS_CLEANUP_STARTUP_DELAY_MS,
+    selectWorkspaceAutoSyncRequest(getState()) ?? undefined,
+  );
   startScheduledHarnessGitRefresh(dispatch, getState, runHarnessGitCleanup);
 }
 
@@ -154,6 +167,7 @@ export function startFileWatcherListener(
     const cockpitRefreshPathsBySession = new Map<number, Set<string>>();
     const cockpitSettlePathsBySession = new Map<number, Set<string>>();
     const pendingGitSyncPaths = new Set<string>();
+    let pendingAdmission: WorkspaceAutoSyncPreference | null = null;
 
     const queue = createWatcherQueue(
       {
@@ -224,7 +238,10 @@ export function startFileWatcherListener(
         subKind: payload.kind,
       });
 
-      if (eventKind === "file-changed" && isNativePiGitSyncEnabled()) {
+      const admission = selectWorkspaceAutoSyncRequest(getState());
+      if (eventKind === "file-changed" && admission) {
+        if (pendingAdmission !== admission) pendingGitSyncPaths.clear();
+        pendingAdmission = admission;
         const workspaceRoot = getState().workspace.summary?.root ?? null;
         const classification = classifyGitSyncPath(payload.path, workspaceRoot);
         if (classification.className !== "ignored") {
@@ -234,14 +251,15 @@ export function startFileWatcherListener(
             () => {
               const paths = [...pendingGitSyncPaths];
               pendingGitSyncPaths.clear();
-              dispatch(gitSyncPathsMarked(paths));
+              if (selectWorkspaceAutoSyncRequest(getState()) === admission)
+                dispatch(gitSyncPathsMarked(paths));
             },
             50,
             250,
             () => ({ pathCount: pendingGitSyncPaths.size, paths: [...pendingGitSyncPaths] }),
           );
 
-          requestHarnessGitCleanup(dispatch, classification.path);
+          requestHarnessGitCleanup(dispatch, classification.path, { request: admission });
         }
       }
 

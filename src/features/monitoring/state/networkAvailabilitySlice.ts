@@ -60,6 +60,9 @@ export const networkAvailabilitySlice = createSlice({
       state.recovery.lastCheckedAt = action.payload?.checkedAt ?? Date.now();
       state.recovery.lastError = null;
     },
+    networkRecoveryCheckCancelled(state) {
+      state.recovery.inFlight = false;
+    },
     networkRecoveryCheckStarted(state) {
       state.recovery.inFlight = true;
       state.recovery.lastError = null;
@@ -80,4 +83,5 @@ export const {
   networkAvailabilityCleared,
   networkRecoveryCheckStarted,
   networkRecoveryCheckFinished,
+  networkRecoveryCheckCancelled,
 } = networkAvailabilitySlice.actions;

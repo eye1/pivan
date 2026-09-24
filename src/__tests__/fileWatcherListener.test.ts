@@ -108,8 +108,13 @@ vi.mock("../store/thunks/harnessThunks", () => ({
   processTaskActivatedForLivePiRpcSession: (payload: unknown) => mockProcessTaskActivated(payload),
 }));
 
+import { autoSyncFixture } from "./factories/workspaceAutoSync";
+
 function state(overrides: Record<string, unknown> = {}) {
+  const root =
+    (overrides.workspace as { summary?: { root: string } } | undefined)?.summary?.root ?? "/ws";
   return {
+    uiPrefs: { workspaceAutoSync: autoSyncFixture(root) },
     tabs: { byId: {} },
     workspace: { summary: { root: "/ws", epics: [], repos: [] }, expandedPaths: [] },
     harness: { liveCockpitSessionId: null, piRpcSessionIds: [] },
@@ -130,6 +135,53 @@ describe("fileWatcherListener pending git sync tracking", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it("cancels live Off queues, restarts On once and preserves read-only watcher refresh", async () => {
+    let enabled = false;
+    const getState = () =>
+      state({ uiPrefs: { workspaceAutoSync: autoSyncFixture("/ws", enabled) } });
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, getState);
+    expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(60);
+    expect(mockRefreshWorkspaceSummary).toHaveBeenCalled();
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
+    enabled = true;
+    syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
+    syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
+    expect(mockStartScheduledHarnessGitRefresh).toHaveBeenCalledTimes(1);
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    enabled = false;
+    syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
+    await vi.advanceTimersByTimeAsync(5000);
+    // The event while On was admitted immediately; Off cancels only queued work.
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
+    expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathsMarked.type)).toBe(
+      false,
+    );
+    enabled = true;
+    syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("does not publish pending paths queued for a previous workspace", async () => {
+    let root = "/ws";
+    const getState = () =>
+      state({ workspace: { summary: { root, epics: [], repos: [] }, expandedPaths: [] } });
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, getState);
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    root = "/ws-b";
+    syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, root);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathsMarked.type)).toBe(
+      false,
+    );
+    stop();
   });
 
   it("cancels queued frontend work when its listener is disposed", async () => {
@@ -304,10 +356,13 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({ reasonPath: "/ws" });
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({
+      reasonPath: "/ws",
+      request: autoSyncFixture("/ws").value,
+    });
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/runHarnessCleanup",
-      payload: { reasonPath: "/ws" },
+      payload: { reasonPath: "/ws", request: autoSyncFixture("/ws").value },
     });
     stop();
   });
@@ -343,10 +398,13 @@ describe("fileWatcherListener pending git sync tracking", () => {
     expect(mockStartScheduledHarnessGitRefresh).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(1000);
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({ reasonPath: "/late-ws" });
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({
+      reasonPath: "/late-ws",
+      request: autoSyncFixture("/late-ws").value,
+    });
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/runHarnessCleanup",
-      payload: { reasonPath: "/late-ws" },
+      payload: { reasonPath: "/late-ws", request: autoSyncFixture("/late-ws").value },
     });
     stop();
   });
@@ -385,7 +443,10 @@ describe("fileWatcherListener pending git sync tracking", () => {
     expect(mockRequestStaleDevProcessCleanup).not.toHaveBeenCalled();
     expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
     expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({ reasonPath: "/late-ws" });
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({
+      reasonPath: "/late-ws",
+      request: autoSyncFixture("/late-ws").value,
+    });
     stop();
   });
 
@@ -406,7 +467,10 @@ describe("fileWatcherListener pending git sync tracking", () => {
     });
     expect(mockStartScheduledHarnessGitRefresh).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({ reasonPath: "/ws-b" });
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({
+      reasonPath: "/ws-b",
+      request: autoSyncFixture("/ws-b").value,
+    });
     stop();
   });
 
@@ -417,10 +481,13 @@ describe("fileWatcherListener pending git sync tracking", () => {
     const stop = await startFileWatcherListener(dispatch as never, state);
 
     handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({ reasonPath: "/ws/README.md" });
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({
+      reasonPath: "/ws/README.md",
+      request: autoSyncFixture("/ws").value,
+    });
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/runHarnessCleanup",
-      payload: { reasonPath: "/ws/README.md" },
+      payload: { reasonPath: "/ws/README.md", request: autoSyncFixture("/ws").value },
     });
 
     vi.setSystemTime(start + 299_999);
@@ -436,6 +503,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
     expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(2);
     expect(mockRunHarnessGitCleanup).toHaveBeenLastCalledWith({
       reasonPath: "/ws/epics/E0007-demo/T0001-demo/trace.md",
+      request: autoSyncFixture().value,
     });
     stop();
   });
@@ -462,6 +530,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
     expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(2);
     expect(mockRunHarnessGitCleanup).toHaveBeenLastCalledWith({
       reasonPath: "/ws/epics/E0007-demo/T0001-demo/checklist.md",
+      request: autoSyncFixture().value,
     });
     stop();
   });
