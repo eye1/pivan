@@ -1,0 +1,197 @@
+"""A bounded checkpoint lifecycle; no platform-specific UI knowledge."""
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import datetime, timezone
+from pathlib import Path
+import shutil
+import time
+
+from .artifacts import compare, validate_export
+from .model import CaptureError, Limits
+from .storage import RunStore, capture_lock
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+class Capture:
+    def __init__(self, backend, output: Path, limits: Limits, revoke=True, clock=time.monotonic, sleep=time.sleep):
+        limits.validate()
+        self.backend, self.limits, self.revoke = backend, limits, revoke
+        self.clock, self.sleep = clock, sleep
+        self.store = RunStore(output)
+        self.started = clock()
+        self.capture_started = None
+        self.cancel_requested = False
+        self.artifacts = []
+        self.active_file = None
+        self.pressure_checked = float("-inf")
+        self.manifest = {"schemaVersion": "pivan.web-inspector-run.v1", "createdAt": now(),
+                         "outcome": "running", "stage": "preflight", "events": [],
+                         "limits": asdict(limits), "checkpoints": [], "explicitSnapshotAttempts": 0,
+                         "workload": "observation-only; no app/session mutations or injected scripts",
+                         "forcedGC": False, "continuousAllocationHistory": False,
+                         "rawArtifactsLocalOnly": True, "cleanup": None}
+        self.backend.guard = self.guard
+        self.persist()
+
+    def persist(self, required=True):
+        try:
+            self.store.manifest(self.manifest)
+        except (OSError, ValueError, TypeError, CaptureError) as error:
+            self.manifest["receiptWriteFailed"] = True
+            if required:
+                raise CaptureError("manifest-write-failed") from error
+
+    def event(self, stage, required=True):
+        self.manifest["stage"] = stage
+        self.manifest["events"].append({"stage": stage, "at": now(), "elapsedSeconds": round(self.clock() - self.started, 3)})
+        self.persist(required)
+
+    def guard(self):
+        if self.cancel_requested or self.store.cancelled():
+            raise CaptureError("capture-cancelled", "cancelled")
+        if self.capture_started is not None and self.clock() - self.capture_started > self.limits.duration_seconds:
+            raise CaptureError("duration-budget-exceeded", "resource")
+        if shutil.disk_usage(self.store.path).free < self.limits.min_free_bytes:
+            raise CaptureError("disk-reserve-exceeded", "resource")
+        total = sum(x["bytes"] for x in self.artifacts)
+        if self.active_file and self.active_file.exists():
+            size = self.active_file.stat().st_size
+            if size > self.limits.max_artifact_bytes:
+                raise CaptureError("artifact-budget-exceeded", "resource")
+            total += size
+        if total > self.limits.max_total_bytes:
+            raise CaptureError("total-output-budget-exceeded", "resource")
+        if self.clock() - self.pressure_checked >= 1:
+            self.pressure_checked = self.clock()
+            if self.backend.memory_free_percent() < self.limits.min_memory_free_percent:
+                raise CaptureError("memory-pressure-admission-failed", "resource")
+
+    def observe(self, name):
+        diagnostic, identity = self.backend.observation()
+        self.store.write(name + "-memory.json", diagnostic)
+        self.manifest.setdefault("footprints", []).append({"checkpoint": name, **identity})
+        return identity
+
+    def idle(self):
+        end = self.clock() + self.limits.interval_seconds
+        while self.clock() < end:
+            self.guard()
+            self.sleep(min(0.1, max(0, end - self.clock())))
+
+    def exported(self, path):
+        self.guard()
+        return path.is_file() and not path.is_symlink() and path.stat().st_size > 0
+
+    def checkpoint(self, label, previous):
+        self.guard()
+        self.observe(label + "-before")
+        self.event(label + "-recording")
+        self.backend.start()
+        self.backend.recording(True)
+        self.idle()
+        self.guard()
+        self.manifest["explicitSnapshotAttempts"] += 1
+        self.event(label + "-snapshot-requested")
+        self.backend.snapshot()
+        self.idle()
+        self.backend.stop()
+        self.backend.recording(False)
+        self.event(label + "-exporting")
+        self.active_file = self.store.export_path(label)
+        self.backend.export(self.active_file, self.exported)
+        export = validate_export(self.active_file, self.limits)
+        self.guard()
+        self.active_file = None
+        meta = export.metadata
+        if len(meta["discontinuities"]) != len(previous):
+            raise CaptureError("unexpected-recording-discontinuities")
+        if previous:
+            prior = previous[-1]
+            if meta["recordingStart"] != prior.metadata["recordingStart"]:
+                raise CaptureError("recording-replaced", "identity")
+            if export.latest.metadata["timestamp"] <= prior.metadata["recordingEnd"]:
+                raise CaptureError("checkpoint-snapshot-not-new")
+            current = {n["snapshotId"]: n["sha256"] for n in meta["snapshots"]}
+            if any(current.get(n["snapshotId"]) != n["sha256"] for n in prior.metadata["snapshots"]):
+                raise CaptureError("prior-snapshots-replaced", "identity")
+            compare(prior.latest, export.latest)  # Reject native node-ID reuse across resumes.
+        self.artifacts.append(meta)
+        self.manifest["artifacts"] = self.artifacts
+        self.observe(label + "-after")
+        self.manifest["checkpoints"].append({"label": label, **export.latest.metadata,
+            "selection": "newest completed graph in stopped export; may be an automatic stop snapshot",
+            "explicitCameraToSnapshotCorrelation": "not-claimed"})
+        self.event(label + "-validated")
+        return export
+
+    def run(self):
+        cleanup_allowed = False
+        try:
+            preflight = self.backend.preflight()
+            self.store.write("pre-attachment-memory.json", preflight.pop("diagnostic"))
+            self.manifest["admission"] = preflight
+            self.persist()
+            with capture_lock(self.backend.state_root, preflight["nativeSafari"]["pid"]):
+                # Compilation/permission checks have a separate bounded native timeout.
+                self.started = self.clock()
+                self.capture_started = self.started
+                self.guard()
+                cleanup_allowed = True
+                try:
+                    self.event("attaching")
+                    self.backend.attach()
+                    self.manifest["configuration"] = self.backend.configure()
+                    self.observe("attached")
+                    exports = []
+                    for label in ("A", "B", "C"):
+                        exports.append(self.checkpoint(label, exports))
+                    report = {"schemaVersion": "pivan.web-inspector-analysis.v1",
+                              "AB": compare(exports[0].latest, exports[1].latest),
+                              "BC": compare(exports[1].latest, exports[2].latest),
+                              "AC": compare(exports[0].latest, exports[2].latest),
+                              "recordingGaps": exports[-1].metadata["discontinuities"],
+                              "footprintObservations": self.manifest["footprints"],
+                              "distinctPrimaryFootprintSamples": len({x["sampleId"] for x in self.manifest["footprints"]
+                                  if x.get("sampleId") is not None})}
+                    self.store.write("analysis.json", report)
+                    self.manifest["analysisSummary"] = {
+                        "shallowJsByteDeltas": {key: report[key]["shallowBytesDelta"] for key in ("AB", "BC", "AC")},
+                        "recordingGapCount": len(report["recordingGaps"]),
+                        "distinctPrimaryFootprintSamples": report["distinctPrimaryFootprintSamples"]}
+                    self.manifest["outcome"] = "succeeded"
+                finally:
+                    self.manifest["lastCaptureStage"] = self.manifest["stage"]
+                    self.event("cleanup", required=False)
+                    try:
+                        self.manifest["cleanup"] = self.backend.cleanup(self.revoke)
+                    except Exception:
+                        self.manifest["cleanup"] = {"recordingStopped": False, "detached": False,
+                            "revocationRequested": self.revoke, "revoked": False,
+                            "errors": ["unexpected-cleanup-failure"]}
+                    self.persist(required=False)
+        except CaptureError as error:
+            self.manifest.update(outcome=error.outcome, error=error.code)
+        except OSError:
+            self.manifest.update(outcome="partial", error="artifact-write-failed")
+        except (KeyboardInterrupt, SystemExit):
+            self.manifest.update(outcome="cancelled", error="capture-interrupted")
+        except Exception:
+            # Never print native graph strings, bridge payloads or arbitrary exception messages.
+            self.manifest.update(outcome="partial", error="unexpected-controller-failure")
+        finally:
+            cleanup = self.manifest["cleanup"]
+            if cleanup_allowed and (not cleanup or not cleanup.get("recordingStopped") or
+                                    not cleanup.get("configurationRestored", True) or
+                                    not cleanup.get("detached") or (cleanup.get("revocationRequested") and not cleanup.get("revoked"))):
+                self.manifest["captureOutcome"] = self.manifest["outcome"]
+                self.manifest["outcome"] = "cleanup-incomplete"
+            self.manifest["finishedAt"] = now()
+            self.event("finished", required=False)
+            if self.manifest.get("receiptWriteFailed") and self.manifest["outcome"] == "succeeded":
+                self.manifest.update(outcome="partial", error="manifest-write-failed")
+                self.persist(required=False)
+        return self.manifest

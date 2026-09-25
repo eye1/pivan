@@ -1,0 +1,195 @@
+# CLI native Web Inspector capture
+
+Use `python3 scripts/web_inspector_cli.py` from the source checkout. This is a
+macOS-only, explicitly authorized capture of an **already-running** Pivan main
+WebView. It never enables inspection, launches/restarts/reloads an app, runs a
+workload, forces GC, executes JavaScript, changes permissions or kills a target.
+The offline analyzer and portable contract tests also run on Linux.
+
+## Prerequisites and authority
+
+- Python 3.9+, existing Xcode command-line tools, and a running Safari with its
+  Develop menu enabled. No dependency or tool installation is automatic.
+- The proved adapter is English Safari **26.6.2**, WebKit **21624.5.1.11.3**, on
+  macOS **26.6.2** (25G83). Other Safari/macOS versions fail closed; UI/schema
+  changes require isolated revalidation, not a bypass flag.
+- Manually grant Accessibility/event-posting access to the **responsible host**
+  (for example Pivan when invoked inside Pivan, or Terminal when invoked there).
+  Preflight checks effective access without prompting. An enabled Settings entry
+  alone does not prove effective trust. Do not reset TCC or change entitlements.
+  Apple-event Automation and screen-capture permission are not used.
+- Explicitly authorize the particular PID/run. Open **About → Diagnostics →
+  Web Inspector memory capture**, enable inspection and leave About open. The
+  native Disable control is independently checked; CLI authorization does not
+  replace this opt-in. See [lifetime and risks](web-inspector-memory-capture.md#opt-in-and-lifetime).
+- Close your own previous Inspector sessions first. The CLI refuses an existing
+  Inspector, ambiguous app/WebView/local-Mac entries, changed process births or
+  changed WebContent cohorts. Never close someone else's capture to proceed.
+- Safari takes focus. **Do not interact with Safari or change focus during the
+  run.** Save navigation requires guarded global HID keyboard events. Focus is
+  checked repeatedly, but checking and posting an OS event are not atomic.
+
+The existing loopback memory-diagnostic API must be enabled and reachable for the
+admitted PID. The tool uses only its existing read-only export command; it does
+not add a production mutation endpoint. Permission to diagnose is not permission
+to install, publish a release, reset a session or inspect unrelated browser tabs.
+
+## Capture
+
+Choose a new absolute, non-symlinked path in **non-synced local storage**. Its
+parent must exist; do not create the run directory yourself. Existing runs are
+never reused. Keep this example in task scratch when doing engineering smoke:
+
+```bash
+SCRATCH=$(pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create)
+PID=12345 # replace with the explicitly admitted running Pivan PID
+PORT=17654 # replace with that app's bridge port
+RUN="$SCRATCH/native-capture-$(date +%Y%m%d-%H%M%S)"
+python3 scripts/web_inspector_cli.py capture \
+  --pid "$PID" --bridge-port "$PORT" --output "$RUN" --authorize-capture
+```
+
+For an isolated development instance, additionally pass `--allow-development`.
+Unbundled dev binaries have no native bundle/version metadata: admission instead
+requires the expected debug executable/birth, development mode, matching
+instance/bridge/Vite ports, origin, and exact `Pivan Dev <instance>` window. The
+Safari app section can still be named `Pivan`; ambiguous instances are refused.
+Use the [owned disposable launcher](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures),
+not the installed app. Fixture Git/HOME/catalog/auto-sync isolation is still required.
+
+The controller:
+
+1. Records source/tool fingerprints, app/Safari versions and pre-attachment
+   diagnostic/process identities. Compiles its small public-API native helper in
+   a private cache; acquires a cooperative per-Safari lock.
+2. Attaches once to the uniquely admitted target. Selects Memory and JavaScript
+   Allocations, disables other instruments and auto-stop-on-load, and remembers
+   the original configuration.
+3. Starts and acknowledges **enabled** recording controls. At each A/B/C checkpoint,
+   observes the configured interval, requests one snapshot, observes again, stops
+   with acknowledgment and saves a fresh native timeline through the Save panel.
+4. Resumes the **same** recording for B/C. Safari disables Export while recording,
+   so these are explicit export pauses, **not continuous allocation history**.
+   Native gaps must match the two planned resumes; prior graph hashes must survive.
+5. Validates actual native graph schemas, references, IDs, timestamps and cohort
+   continuity. Selects the newest completed graph in each stopped export, possibly
+   an automatic stop snapshot. It does not pretend that camera request N means
+   snapshot N, or claim an exact camera-to-ID mapping.
+6. Writes comparisons, stops recording, restores instrument/auto-stop choices,
+   disables inspection through the existing About control and acknowledges detach.
+   `--leave-enabled` explicitly skips revocation, **not** stop/restore/detach.
+
+There is no generic shell/JavaScript workload callback. These are observation-only
+checkpoints; they do not reproduce a leak or reconstruct activity before attachment.
+
+## Artifacts and interpretation
+
+A private run contains `manifest.json`, `analysis.json`, bounded memory diagnostic
+exports, and `A/`, `B/`, `C/native-timeline.json`. Directories are 0700; receipts and
+finished native files are 0600. Manifests retain partial state, timestamps, actual
+snapshot IDs, sizes/SHA-256 hashes, gaps, budgets, tool source fingerprints and
+cleanup results. C must retain all earlier native graphs.
+
+```bash
+python3 scripts/web_inspector_cli.py status "$RUN"
+python3 scripts/web_inspector_cli.py cancel "$RUN"
+python3 scripts/web_inspector_cli.py analyze "$RUN/C/native-timeline.json"
+```
+
+`status` reads persisted state, **not process liveness**. `cancel` creates a private
+cooperative request; it is not a stop acknowledgment and never signals a PID.
+SIGINT/SIGTERM also request bounded cleanup. Wait for terminal cleanup evidence.
+Only completed artifacts can be retained; detach may discard an unsaved Inspector
+recording. Cleanup does not force another expensive capture/export to hide a failure.
+Standalone `analyze` validates native structure but cannot establish an external
+process cohort from a file alone; capture-owned comparisons use admitted identities.
+
+Successful capture/status JSON includes compact, numeric A→B/B→C/A→C shallow JS
+byte deltas for LLM use without opening private exports or diagnostic reports.
+Comparisons report shallow JS byte/group deltas and observed new/shared node IDs.
+They do **not** report dominator retained size, inbound root paths, cumulative
+allocation churn or historical allocation stacks. No explicit GC is requested;
+snapshot-triggered collection and idle time are not a verified GC barrier.
+Non-allowlisted class names become opaque hash tokens. Hashing is not anonymization.
+
+Physical footprint is separate: primary totals cover the app and WebContent;
+GPU/network helpers are separate and can be unavailable. Native collection
+revalidates cohort identities, but successful primary values can be cached for
+30 seconds. Inspect `sampleId`, `measuredAtMs`, `footprintAgeMs` and the count of
+distinct samples; repeated observations are not independent measurements.
+
+**Keep raw exports and diagnostic/analysis files local.** They can contain heap
+strings, paths, session content, credentials and incidental network metadata.
+Never send them to an LLM, PR, Gist or cloud-sync folder without separate review
+and authorization. The tool performs no upload. Share only reviewed numeric
+summaries, not arbitrary native strings or file-browser dumps.
+
+## Bounds and failure recovery
+
+Defaults: 120 seconds after preflight, two-second intervals before/after each
+camera request, 24 native snapshots, 128 MiB per native export, 384 MiB total
+native exports, at least 2 GiB free disk, and 15% system memory-free admission.
+Use `capture --help` for bounded overrides. Parser hard ceilings include one
+million nodes/four million edges per graph. Output paths with control characters
+or unsupported lengths are rejected before capture.
+
+These are admission/observation limits, **not a hard native memory or disk cap**.
+WebKit creates automatic snapshots, serialization can be expensive, and an
+in-flight operation may finish after a limit/cancellation request. Snapshot counts
+are verified from exports; the controller cannot forcibly abort WebKit safely.
+Compiler preflight has its own 60-second bound, native effects 15-second bounds,
+and cleanup a separate 30-second deadline. File-write failure must not skip cleanup.
+
+| Exit | Meaning                                                                                  |
+| ---- | ---------------------------------------------------------------------------------------- |
+| 0    | Capture and required cleanup succeeded; or requested offline/receipt operation completed |
+| 2    | Unsupported platform/tool/format or invalid command usage                                |
+| 3    | Missing effective permission/native opt-in                                               |
+| 4    | Target/cohort identity failure                                                           |
+| 5    | Partial/invalid artifact or controller operation                                         |
+| 6    | Cooperative interruption/cancellation                                                    |
+| 7    | Incomplete cleanup; inspect capture outcome and cleanup fields                           |
+| 8    | Resource/time budget or pressure admission failure                                       |
+| 9    | Concurrent capture/existing Inspector/unsafe lock                                        |
+
+Never retry an uncertain expensive snapshot to obtain a green receipt. Preserve
+its run and diagnose it. A missing snapshot-list AX label is not proof that no
+heap exists; the validated native export is authoritative. Never search personal
+folders for an unknown save or overwrite an earlier artifact.
+
+After abrupt termination, lost AX access, focus theft or incomplete cleanup,
+verify the exact target manually, stop its recording if needed, disable inspection
+in its About panel, and verify detach. Do not kill/reload/restart the app to make
+cleanup look successful. A killed controller cannot guarantee a final manifest;
+keep the last receipt and any native artifacts. The kernel releases its lock on
+exit, but a remaining Inspector still blocks another capture.
+
+Default lock/compiler cache: `~/Library/Caches/com.pivan.app/web-inspector`.
+`PIVAN_WEB_INSPECTOR_STATE_ROOT` is a private fixture/test override, not a way to
+bypass exclusion: concurrent callers must share the same state root. The lock
+coordinates this CLI only; it cannot prevent human/other-tool interference.
+
+## Maintainers and proof
+
+- `scripts/web_inspector_cli.py`: command/result boundary.
+- `scripts/web_inspector/controller.py`: lifecycle, budgets and receipts.
+- `scripts/web_inspector/artifacts.py`: bounded offline schema/graph analysis.
+- `scripts/web_inspector/safari.py` and `safari_ax.m`: the single proved public AX
+  adapter, process admission and guarded native Save input. Save-browser subtrees
+  are pruned; native effects recheck identity and semantic controls/ancestor rows.
+- `scripts/web_inspector/model.py` and `storage.py`: policy/admission and private
+  artifact/lock ownership. No app-domain or production-authority changes.
+
+Run `python3 -m unittest scripts.tests.test_web_inspector_cli`. Portable contracts
+are enrolled in hosted CI and local final validation; macOS local final validation
+also compiles native syntax. Mocks are not native GUI proof. Revalidate real
+isolated release and development A/B/C captures after changing the native route.
+
+T1035 exercised real CLI-driven release and development exports on the version
+pair above: selected A3/B6/C9, nine native graphs, two declared pauses, preserved
+prior graph hashes and stable app/WebContent cohorts. Development completed all
+stop/configuration-restore/revocation/detach acknowledgments in 42.7 seconds.
+An earlier release cleanup race was retained as incomplete and independently
+rechecked without another snapshot; its fix has a regression test. Task-local
+manifests retain exact hashes, source fingerprints and process-stop evidence.
+No production leak, installed-app release or historical retainer result is claimed.
