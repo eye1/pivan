@@ -10,9 +10,14 @@ and runtime disable closing the Inspector and removing its Safari target.
 Development smoke additionally covered About close/reopen and repeated controls.
 
 This is capability proof, **not** a reproduced production leak, an installed-app
-test, or authorization to publish/install/restart. The executing session lacked
+test, or authorization to publish/install/restart. That T1034 session lacked
 Accessibility trust, so the operator drove native Inspector controls. Raw captures
 remain local-only; see [verified evidence](#verified-capture-evidence-t1034).
+
+T1035 adds an [opt-in CLI capture and offline analysis workflow](web-inspector-cli.md)
+using proved public Accessibility APIs. It automates native A/B/C exports, target
+admission and cleanup without enabling inspection or restarting the app. Its
+explicit export pauses differ from the continuous manual protocol below.
 
 ## Opt-in and lifetime
 
@@ -36,6 +41,10 @@ relaunch, session closure or forced GC is added. Inspection lets a trusted local
 debugger read sensitive content and execute code; never enable it unattended.
 
 ## Isolated release-path acceptance protocol
+
+The numbered steps describe the manual continuous-recording protocol. The
+[CLI checkpoint protocol](web-inspector-cli.md#capture) instead stops/exports/resumes
+and records native gaps; do not claim those gaps are continuous allocation history.
 
 Do not use or restart the operator's installed app. Build the reviewed task head
 in its source worktree using the normal production build path, then launch only

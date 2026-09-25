@@ -203,6 +203,8 @@ jobs:
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
       - name: Portable harness tests
         run: python3 -m pytest tools/pivan-harness/tests -q
+      - name: Native Web Inspector CLI contracts
+        run: python3 -m unittest scripts.tests.test_web_inspector_cli
       - name: Shell syntax
         run: find tools/pivan-harness/runtime -type f -name '*.sh' -print0 | xargs -0 bash -n
       - name: Source CLI diagnostics
