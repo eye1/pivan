@@ -451,7 +451,7 @@ class ValidationTests(unittest.TestCase):
             )
             (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
-            with self.assertRaisesRegex(mod.ValidationError, "expected ✅ Done and 100%"):
+            with self.assertRaisesRegex(mod.ValidationError, "expected ✅ Done"):
                 mod.run(v1 / "kanban.json")
 
     def test_active_task_lock_is_warning_without_local_check_policy(self):

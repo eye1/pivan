@@ -37,6 +37,14 @@ def run(args, cwd: Path, env=None):
     return subprocess.run(args, cwd=cwd, text=True, capture_output=True, env=env)
 
 
+def phase_work(percent: int) -> str:
+    return "\n".join(f"- [{'x' if i < percent else ' '}] Work {i}" for i in range(100)) + "\n"
+
+
+def change_completed_work(checklist: Path, percent: int) -> None:
+    checklist.write_text(checklist.read_text().replace(phase_work(10), phase_work(percent)))
+
+
 def write_checklist(epic: Path, task_dir: str, epic_slug: str, status: str, progress: str) -> None:
     version_dir = epic / task_dir
     version_dir.mkdir(parents=True, exist_ok=True)
@@ -55,7 +63,7 @@ def write_checklist(epic: Path, task_dir: str, epic_slug: str, status: str, prog
         "Test task.\n\n"
         "## Phases\n\n"
         f"### Phase 1 {DASH} Test\n"
-        "- [ ] Continue\n"
+        + phase_work(int(progress.split()[-1].rstrip('%')))
     )
     version_dir.joinpath("plan.md").write_text(f"{LEFT} [checklist](checklist.md)\n\n# Plan\n")
     version_dir.joinpath("trace.md").write_text(f"{LEFT} [checklist](checklist.md)\n\n# Trace\n")
@@ -137,6 +145,7 @@ def write_workspace(ws: Path) -> None:
     for name in [
         "rh-index-audit.py",
         "task_ids.py",
+        "checklist_progress.py",
         "task_scratch.py",
         "rh-validate-harness.py",
         "rh-checklist.py",
@@ -299,7 +308,7 @@ def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scope
 def test_active_progress_drift_warns_without_failing_or_rewriting(tmp_path):
     ws = prepare_workspace(tmp_path)
     checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
-    checklist.write_text(checklist.read_text().replace(bar(10), bar(20)))
+    change_completed_work(checklist, 20)
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"], cwd=ws)
 
@@ -312,7 +321,7 @@ def test_active_progress_drift_warns_without_failing_or_rewriting(tmp_path):
 def test_repair_generated_progress_fixes_scoped_drift_locally(tmp_path):
     ws = prepare_workspace(tmp_path)
     checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
-    checklist.write_text(checklist.read_text().replace(bar(10), bar(20)))
+    change_completed_work(checklist, 20)
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws)
 
@@ -324,7 +333,7 @@ def test_repair_generated_progress_fixes_scoped_drift_locally(tmp_path):
 def test_repair_scope_does_not_touch_unselected_epic(tmp_path):
     ws = prepare_workspace(tmp_path)
     checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
-    checklist.write_text(checklist.read_text().replace(bar(10), bar(30)))
+    change_completed_work(checklist, 30)
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws)
 
@@ -337,7 +346,7 @@ def test_repair_scope_does_not_touch_unselected_epic(tmp_path):
 def test_unwritable_ci_repairs_then_fails_with_fallback(tmp_path):
     ws = prepare_workspace(tmp_path)
     checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
-    checklist.write_text(checklist.read_text().replace(bar(10), bar(40)))
+    change_completed_work(checklist, 40)
     env = {"GITHUB_ACTIONS": "true", "PATH": "/usr/bin:/bin:/usr/local/bin"}
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws, env=env)
