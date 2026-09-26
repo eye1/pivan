@@ -45,14 +45,14 @@ For future chain tickets, with or without autostart, put explicit bounded repair
 
 Make this a narrow explicit exception to refactor behavior preservation, not public/API redesign authority or a contradictory requirement to seek approval for every discovered bugfix. Preserve specific operator exclusions and saved task/epic/repo gates; clarify actual conflicts during planning. Require diagnosis/necessity rationale, bounded-impact evidence, relevant regression coverage and successful applicable validation in `trace.md`. Record material technical-contract changes in `tech-spec.md` and task state before phase completion or handoff.
 
-| Scenario | Contract boundary |
-| --- | --- |
-| Pre-existing off-by-one bug blocks this slice; intended result is established | Eligible with a localized repair, regression and passing validation. |
-| Flaky clock/fixture blocks trustworthy validation of this member | Eligible deterministic isolation that preserves assertions and coverage. |
-| Unrelated cleanup or a bug needed only by another member | Outside authority; defer or obtain separate scope authorization. |
-| Ambiguous intended behavior, compatibility/API redesign or material expansion | Clarify; a short diff does not make it bounded. |
-| Explicit operator prohibition or saved QA/review/deploy/close gate | Remains binding; the default clause cannot override it. |
-| Skipping/quarantining tests, weakening assertions, changing expectations merely to pass, ignoring failures or rerunning until green | Not a repair; required revalidation cannot be bypassed. |
+| Scenario                                                                                                                            | Contract boundary                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Pre-existing off-by-one bug blocks this slice; intended result is established                                                       | Eligible with a localized repair, regression and passing validation.     |
+| Flaky clock/fixture blocks trustworthy validation of this member                                                                    | Eligible deterministic isolation that preserves assertions and coverage. |
+| Unrelated cleanup or a bug needed only by another member                                                                            | Outside authority; defer or obtain separate scope authorization.         |
+| Ambiguous intended behavior, compatibility/API redesign or material expansion                                                       | Clarify; a short diff does not make it bounded.                          |
+| Explicit operator prohibition or saved QA/review/deploy/close gate                                                                  | Remains binding; the default clause cannot override it.                  |
+| Skipping/quarantining tests, weakening assertions, changing expectations merely to pass, ignoring failures or rerunning until green | Not a repair; required revalidation cannot be bypassed.                  |
 
 This is prospective contract-writing guidance, not execution/start/chain-approval/merge/deploy/release or protected-branch/failed-guardrail bypass permission. Do not retrofit existing tickets, change their saved gates or broaden standalone-task authority. Declaration and execution consent remain separate as above; rendered-text tests do not prove future model adherence.
 
@@ -84,6 +84,14 @@ Compatible running predecessors, including those started without an edge, need n
 No per-task `task-successor` registration item is needed. Fresh compatible task runs receive a native session-bound channel. The successful canonical finalizer tail acknowledges completion only after dependent unblock/verification, dependent and predecessor progress sync, and predecessor lock removal. Authoritative Pi settlement then registers the approved current link automatically. Bare Done text, filesystem edits or an incomplete finalizer tail cannot trigger this path.
 
 Native reconciliation rechecks declaration/revision, task directory identities, completion/run/release, target readiness and normal dispatcher eligibility. Manual, planner, coding and successor starts share `.pivan/kanban-start-claims` and deterministic session identities. Final RPC commitment is serialized with revocation; startup submission is never reported as confirmed success.
+
+## Local state and Git
+
+The workspace `.pivan/task-successors/` subtree holds the successor ledger, owner lock and per-run request/context/completion evidence. `.pivan/kanban-start-claims/` holds exclusive startup claims. Both are durable **local launch/recovery state**, not task scratch. The workspace scaffold ignores only these root-anchored subtrees; unknown `.pivan` siblings remain visible, and [task-ID associations](task-id-migration.md#retained-evidence) remain tracked migration evidence.
+
+Ignoring these paths removes untracked Git-status noise, not files or startup authority. They remain excluded from automatic operational Git sync; ignored data is neither remotely backed up nor safe to copy to another machine as launch authority. No automatic deletion, expiry, pruning or ledger compaction is introduced. Normal owner-token claim release is unchanged. Inspect retained evidence and use normal Resume/recovery for uncertain launches or capacity exhaustion; never purge state to force a start.
+
+New workspaces receive these ignore defaults. Existing workspaces need reviewed `.gitignore` alignment; startup does not rewrite their rules. Gitignore cannot untrack already committed runtime files: if any are tracked, stop for a scoped preservation/untracking decision rather than deleting files or rewriting history. A source merge alone does not update an installed app's scaffold; packaged adoption requires a compatible release/reinstall.
 
 ## Retained outcomes and compatibility
 

@@ -6,6 +6,11 @@ epics/*/*/tmp/
 tmp/
 /.pivan-state-log/
 
+# Local launch/recovery state; retain on disk, never commit or purge as scratch.
+# Keep task-id-associations.json tracked and unknown .pivan siblings visible.
+/.pivan/task-successors/
+/.pivan/kanban-start-claims/
+
 # Python bytecode
 __pycache__/
 /.pytest_cache/

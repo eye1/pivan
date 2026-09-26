@@ -122,6 +122,18 @@ mod tests {
             ("/external/pivan/README.md", false, Unsafe),
             ("src/lib.rs", false, Unsafe),
             (".git/index", false, Unsafe),
+            (".pivan/task-id-associations.json", false, Unsafe),
+            (".pivan/task-successors/ledger.json", false, Unsafe),
+            (".pivan/task-successors/owner.lock", false, Unsafe),
+            (".pivan/task-successors/run-1/context.json", false, Unsafe),
+            (".pivan/task-successors/run-1/request.json", false, Unsafe),
+            (
+                ".pivan/task-successors/run-1/completion.json",
+                false,
+                Unsafe,
+            ),
+            (".pivan/kanban-start-claims/E0001--T0001", false, Unsafe),
+            (".pivan/other.json", false, Unsafe),
             ("epics/other/INDEX.md", false, Unsafe),
             // Preserve prefix grammar, not a new task-id validator.
             ("epics/E/T/plan.md", true, Operational),
