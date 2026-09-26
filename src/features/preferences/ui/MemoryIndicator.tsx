@@ -4,8 +4,12 @@ import {
   emptyMemoryDisplayState,
   formatMeasurementAge,
 } from "../../../shared/diagnostics/memoryDisplay";
-import { memorySparklinePoints } from "../domain/memorySparkline";
-import { MEMORY_TREND_CONSTANTS, formatMemoryKb } from "../../../shared/diagnostics/memoryTrend";
+import { memoryHistoryChart } from "../domain/memorySparkline";
+import {
+  MEMORY_TREND_CONSTANTS,
+  formatMemoryKb,
+  pruneMemoryHistory,
+} from "../../../shared/diagnostics/memoryTrend";
 import { getMemorySnapshot } from "../../../services/workspace";
 import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 
@@ -15,7 +19,14 @@ export function MemoryIndicator() {
   useEffect(() => {
     let cancelled = false;
     let timer: number | null = null;
-    const clock = window.setInterval(() => setNow(Date.now()), 1000);
+    const clock = window.setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      setMemory((previous) => {
+        const trend = pruneMemoryHistory(previous.trend, time);
+        return trend === previous.trend ? previous : { ...previous, trend };
+      });
+    }, 1000);
     const refresh = async () => {
       setMemory((previous) => ({ ...previous, pending: true }));
       try {
@@ -67,7 +78,8 @@ export function MemoryIndicator() {
       ? "Loading memory snapshot"
       : `Memory unknown; ${memory.failure ?? "verified footprint unavailable"}.`;
   const title = `${metricText}\nBackend ${backend}\nFrontend ${frontend}`;
-  const points = memorySparklinePoints(stale ? [] : memory.trend.samples);
+  const chart = memoryHistoryChart(stale ? [] : memory.trend.samples, now);
+  const points = chart?.points ?? [];
   const latest = points[points.length - 1];
   const value = display ? formatMemoryKb(display.totalKb) : loading ? "—" : "?";
 
@@ -91,14 +103,37 @@ export function MemoryIndicator() {
           </span>
           <svg
             className="memory-sparkline"
-            viewBox="0 0 42 20"
-            aria-hidden="true"
+            viewBox="0 0 300 130"
+            role="img"
+            aria-label="Physical footprint history; time ago and memory in MB or GB"
             focusable="false"
           >
+            {chart && (
+              <>
+                {chart.yTicks.map(({ y, label }) => (
+                  <g key={label}>
+                    <line x1={chart.plot.left} x2={chart.plot.right} y1={y} y2={y} />
+                    <text x={chart.plot.left - 8} y={y} textAnchor="end" dominantBaseline="middle">
+                      {label}
+                    </text>
+                  </g>
+                ))}
+                {chart.xTicks.map(({ x, label }, index) => (
+                  <text
+                    key={index}
+                    x={x}
+                    y="122"
+                    textAnchor={index === 0 ? "start" : index === 2 ? "end" : "middle"}
+                  >
+                    {label}
+                  </text>
+                ))}
+              </>
+            )}
             {points.length > 1 && (
               <polyline points={points.map(({ x, y }) => `${x},${y}`).join(" ")} />
             )}
-            {latest && <circle cx={latest.x} cy={latest.y} r="1.8" />}
+            {latest && <circle cx={latest.x} cy={latest.y} r="2.5" />}
           </svg>
         </span>
       }

@@ -4,6 +4,7 @@ import {
   emptyMemoryTrendState,
   formatMemoryKb,
   recordMemoryObservation,
+  pruneMemoryHistory,
   type MemoryTrendState,
 } from "../shared/diagnostics/memoryTrend";
 
@@ -42,13 +43,40 @@ describe("memory trend", () => {
     );
   });
 
-  it("retains a six-minute window at minute-spaced cadence", () => {
+  it("retains six hours including both boundaries at minute-spaced cadence", () => {
     const state = footprintSeries(
-      Array.from({ length: 10 }, () => 500),
+      Array.from({ length: 1000 }, () => 500),
       60_000,
     );
-    expect(state.samples).toHaveLength(7);
-    expect(state.samples[6].collectedAtMs - state.samples[0].collectedAtMs).toBe(360_000);
+    expect(state.samples).toHaveLength(361);
+    const now = state.samples[state.samples.length - 1].collectedAtMs;
+    expect(now - state.samples[0].collectedAtMs).toBe(6 * 60 * 60_000);
+    expect(pruneMemoryHistory(state, now)).toBe(state);
+    expect(pruneMemoryHistory(state, now + 1).samples).toHaveLength(360);
+    expect(
+      pruneMemoryHistory(state, now + MEMORY_TREND_CONSTANTS.historyWindowMs + 1).samples,
+    ).toEqual([]);
+  });
+
+  it("prunes relative to observation time even on an expired cache replay", () => {
+    const state = footprintSeries([500]);
+    const now = 100_000 + MEMORY_TREND_CONSTANTS.historyWindowMs + 1;
+    expect(
+      recordMemoryObservation(state, {
+        metric: "footprint",
+        valueKb: 500 * 1024,
+        observedAtMs: now,
+        sourceAgeMs: now - 100_000,
+      }).samples,
+    ).toEqual([]);
+    expect(
+      recordMemoryObservation(emptyMemoryTrendState(), {
+        metric: "footprint",
+        valueKb: 500 * 1024,
+        observedAtMs: now,
+        sourceAgeMs: now - 100_000,
+      }).samples,
+    ).toEqual([]);
   });
 
   it("deduplicates cache hits by collection time while retaining equal fresh plateau samples", () => {
@@ -76,7 +104,7 @@ describe("memory trend", () => {
   });
 
   it("bounds and prunes history for long-running sessions", () => {
-    const values = Array.from({ length: 20 }, (_, index) => 500 + index * 2);
+    const values = Array.from({ length: 2000 }, (_, index) => 500 + index * 2);
     const state = footprintSeries(values);
     expect(state.samples).toHaveLength(MEMORY_TREND_CONSTANTS.maxSamples);
     expect(

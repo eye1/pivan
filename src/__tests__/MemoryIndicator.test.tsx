@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
-import { selectMemoryDisplay } from "../shared/diagnostics/memoryDisplay";
+import {
+  acceptMemoryAttempt,
+  emptyMemoryDisplayState,
+  selectMemoryDisplay,
+} from "../shared/diagnostics/memoryDisplay";
+import { MEMORY_TREND_CONSTANTS } from "../shared/diagnostics/memoryTrend";
 import type { MemorySnapshot } from "../services/workspace";
 import { footprintBucket, memorySnapshot as snapshot } from "./factories/memorySnapshot";
 
@@ -235,6 +240,62 @@ describe("MemoryIndicator", () => {
       await expectCompactDetails();
     },
   );
+  it("retains six-hour history while closed, prunes during prolonged pending collection, and resets on a fresh mount", async () => {
+    mockGetMemorySnapshot.mockImplementation(() =>
+      Promise.resolve(snapshot({ measuredAtMs: Date.now() })),
+    );
+    const mounted = render(<MemoryIndicator />);
+    await act(async () => {});
+    for (let minute = 0; minute < 362; minute++) await advance();
+    const graph = details().querySelector("polyline")!;
+    expect(graph.getAttribute("points")!.split(" ")).toHaveLength(361);
+    expect(details()).toHaveTextContent("6h ago3h agonow");
+    fireEvent.keyDown(indicator(), { key: "Escape" });
+    let resolve!: (value: MemorySnapshot) => void;
+    mockGetMemorySnapshot.mockReturnValueOnce(
+      new Promise<MemorySnapshot>((done) => {
+        resolve = done;
+      }),
+    );
+    await advance();
+    await advance(MEMORY_TREND_CONSTANTS.historyWindowMs + 1);
+    expect(details().querySelector("circle, polyline")).toBeNull();
+    await act(async () => resolve(snapshot()));
+    expect(details().querySelectorAll("circle")).toHaveLength(1);
+    expect(details().querySelector("polyline")).toBeNull();
+    mounted.unmount();
+    mockGetMemorySnapshot.mockReturnValue(new Promise(() => {}));
+    render(<MemoryIndicator />);
+    expect(indicator()).toHaveAttribute("data-memory-state", "loading");
+    expect(details().querySelector("circle, polyline")).toBeNull();
+  });
+
+  it("prunes on failed, replayed and out-of-order attempts and retains only in-window history on recovery", () => {
+    const first = snapshot();
+    const start = first.measuredAtMs!;
+    const good = acceptMemoryAttempt(emptyMemoryDisplayState(), first, start);
+    const boundary = start + MEMORY_TREND_CONSTANTS.historyWindowMs;
+    expect(acceptMemoryAttempt(good, null, boundary).trend.samples).toHaveLength(1);
+    for (const attempt of [null, first, snapshot({ sampleId: "older", measuredAtMs: start - 1 })]) {
+      const expired = acceptMemoryAttempt(good, attempt, boundary + 1);
+      expect(expired.trend.samples).toEqual([]);
+      expect(expired.lastGood).toEqual(good.lastGood);
+      const recovered = acceptMemoryAttempt(
+        expired,
+        snapshot({ sampleId: "fresh", measuredAtMs: boundary + 1 }),
+        boundary + 1,
+      );
+      expect(recovered.trend.samples).toHaveLength(1);
+    }
+    const briefFailure = acceptMemoryAttempt(good, null, start + 60_000);
+    const recovered = acceptMemoryAttempt(
+      briefFailure,
+      snapshot({ sampleId: "fresh", measuredAtMs: start + 120_000 }),
+      start + 120_000,
+    );
+    expect(recovered.trend.samples).toHaveLength(2);
+  });
+
   it("copies the same compact stale age and values exposed to accessibility; Escape closes details", async () => {
     const writeText = navigator.clipboard.writeText;
     mockGetMemorySnapshot
