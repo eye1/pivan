@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::exec_env::{self, ExecResolution};
 
 const BUNDLED_PI_PACKAGE: &str = "@earendil-works/pi-coding-agent";
-const BUNDLED_PI_VERSION: &str = "0.85.1";
+const BUNDLED_PI_VERSION: &str = "0.87.1";
 const BUNDLED_PI_RESOURCE_DIR: &str = "bundled-pi-cli";
 const BUNDLED_PI_CLI_RELATIVE_PATH: &[&str] = &[
     "node_modules",
@@ -368,7 +368,7 @@ mod tests {
             .join(BUNDLED_PI_RESOURCE_DIR)
             .join_many(BUNDLED_PI_CLI_RELATIVE_PATH);
         fs::create_dir_all(cli.parent().unwrap()).unwrap();
-        fs::write(&cli, "console.log('0.85.1')\n").unwrap();
+        fs::write(&cli, "console.log('0.87.1')\n").unwrap();
         cli
     }
 
@@ -400,7 +400,7 @@ mod tests {
         assert_eq!(source, "system");
         assert_eq!(selected.status, "missing");
         assert!(selected.path.is_none());
-        let system = ExecResolution::InPath(fake_node(dir.path(), "0.85.1"));
+        let system = ExecResolution::InPath(fake_node(dir.path(), "0.87.1"));
         let (_, selected) = selected_diagnostic_with(
             Some(dir.path()),
             Some("system-pi"),
@@ -408,7 +408,7 @@ mod tests {
             &system,
         );
         assert_eq!(selected.path.as_deref(), system.path());
-        assert_eq!(selected.version.as_deref(), Some("0.85.1"));
+        assert_eq!(selected.version.as_deref(), Some("0.87.1"));
         let old_node = ExecResolution::InPath(fake_node(dir.path(), "v22.18.0"));
         let (_, selected) = selected_diagnostic_with(Some(dir.path()), None, &old_node, &system);
         assert_eq!(selected.status, "unavailable");

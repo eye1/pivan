@@ -192,6 +192,37 @@ describe("usePiRpcEvents", () => {
     vi.useRealTimers();
   });
 
+  it("accepts deferred work after settlement without reentrant start or duplicate git flush", async () => {
+    const store = configureStore({
+      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
+    });
+    store.dispatch(sessionConnecting("sid-1"));
+    renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
+    );
+    await flush();
+    act(() => {
+      handlers.agentStart?.({ sessionId: "sid-1" });
+      handlers.text?.({ sessionId: "sid-1", delta: "First" });
+      handlers.done?.({ sessionId: "sid-1" });
+    });
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
+    await flush(); // Pi 0.87 defers work until all settled handlers finish.
+    act(() => {
+      handlers.agentStart?.({ sessionId: "sid-1" });
+      handlers.text?.({ sessionId: "sid-1", delta: "Follow-up" });
+      handlers.agentEnd?.({ sessionId: "sid-1" });
+    });
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    act(() => {
+      handlers.done?.({ sessionId: "sid-1" });
+      handlers.done?.({ sessionId: "sid-1" });
+    });
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(2);
+  });
+
   it("protects connected stream → finalize → settle → switch/dispose state without navigation", async () => {
     const store = configureStore({
       reducer: {

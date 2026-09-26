@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 type ToolCallEvent = {
   toolName: string;
@@ -17,6 +19,7 @@ export type BoundaryDecision =
   | { action: "block"; reason: string; matchedRoot: string };
 
 type PiLikeApi = {
+  on(eventName: "cache_warming_decision", handler: () => { action: "stop" } | undefined): void;
   on(
     eventName: "tool_call",
     handler: (
@@ -896,7 +899,32 @@ function guardEnabled(): boolean {
   }
 }
 
+// Pi 0.86+ otherwise enables paid streaming refreshes by default. Honor only an
+// explicit global choice, without writing settings or changing ordinary caching.
+function cacheWarmingExplicitlyEnabled(): boolean {
+  try {
+    const home = homedir();
+    const agentDir = process.env.PI_CODING_AGENT_DIR
+      ? process.env.PI_CODING_AGENT_DIR.replace(/^~(?=\/|$)/, home)
+      : join(home, ".pi", "agent");
+    const settings: unknown = JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf8"));
+    return (
+      settings !== null &&
+      typeof settings === "object" &&
+      "cacheWarming" in settings &&
+      (settings.cacheWarming === "streaming" || settings.cacheWarming === "idle")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default function pivanToolBoundaryGuard(pi: PiLikeApi) {
+  // Independent of the filesystem guard toggle; this hook precedes both streaming
+  // and idle refresh requests in the pinned runtime.
+  pi.on("cache_warming_decision", () =>
+    cacheWarmingExplicitlyEnabled() ? undefined : { action: "stop" },
+  );
   pi.on("tool_call", (event, ctx) => {
     if (!guardEnabled()) return undefined;
     const roots = resolveAllowedRoots({ cwd: ctx.cwd });
