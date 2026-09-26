@@ -19,6 +19,8 @@ The workspace's one-time conversion records `.pivan/task-id-associations.json`:
 
 Readers validate the exact numeric/epic/slug bijection and real destination. Receipts retain their original publication path **paired with its original Git commit**, while projecting canonical task facts. Resumed-session inference and hygiene may consult these associations; original Pi JSONL, session names, recorded branches/worktrees, external URLs and historical artifact names remain unchanged. Source setup reuses recorded branches rather than inventing renamed worktrees.
 
+Keep this association file tracked as static, permanent migration evidence; any maintenance uses reviewed Git changes, not automatic operational sync. Do not delete it with task scratch or ignore `.pivan/` wholesale. Neighboring [local launch/recovery state](task-successors.md#local-state-and-git) is retained on disk but excluded from Git.
+
 These associations preserve evidence; they do not make legacy IDs valid selectors. New task, PR-asset and release-note writers require four digits.
 
 ## One-time workspace conversion
