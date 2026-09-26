@@ -132,9 +132,9 @@ class TestTerminalKanbanDoneConsistency(unittest.TestCase):
             self.assertIn(str(task / "kanban.json"), violations[0])
             self.assertIn(str(checklist), violations[0])
             self.assertIn("currentLane Done", violations[0])
-            self.assertIn("status ✅ Done and progress 100%", violations[0])
+            self.assertIn("status ✅ Done", violations[0])
             self.assertIn("🟡 In progress", violations[0])
-            self.assertIn("0%", violations[0])
+            self.assertNotIn("progress", violations[0].split("; found status")[0])
 
     def test_accepts_finalized_done_lane_with_done_100_checklist(self):
         with tempfile.TemporaryDirectory() as tmp:

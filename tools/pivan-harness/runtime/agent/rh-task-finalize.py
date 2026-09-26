@@ -21,8 +21,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from checklist_progress import has_unchecked_phase_items
+
 DONE_STATUS = "✅ Done"
-DONE_PROGRESS = "██████████ 100%"
 BLOCKED_STATUS = "🔴 Blocked"
 NOT_STARTED_STATUS = "🟡 Not started"
 BLOCKED_BY_LINE_RE = re.compile(r"^Blocked by:\s+(E\d{4})/(T(?!0000)[0-9]{4})\s+[—–-]\s+.+$")
@@ -146,16 +147,7 @@ def task_ref(epic_slug: str, task_id: str) -> str:
 def checklist_has_unchecked_phase_items(path: Path) -> bool:
     if not path.is_file():
         return False
-    in_phases = False
-    for line in path.read_text().splitlines():
-        if re.match(r"^##\s+Phases?\b", line):
-            in_phases = True
-            continue
-        if in_phases and re.match(r"^##\s+", line):
-            in_phases = False
-        if in_phases and re.match(r"^\s*[-*]\s+\[ \]", line):
-            return True
-    return False
+    return has_unchecked_phase_items(path.read_text())
 
 
 def set_checklist_done(path: Path) -> bool:
@@ -165,19 +157,6 @@ def set_checklist_done(path: Path) -> bool:
         new_text, status_count = re.subn(r"^\*\*Status:\*\*\s+.+$", f"**Status:** {DONE_STATUS}", text, count=1, flags=re.MULTILINE)
     if status_count == 0:
         raise FinalizeError(f"missing Status line in {path}")
-
-    new_text, progress_count = re.subn(r"^\*\*Progress:\*\*\s+.+$", f"**Progress:** {DONE_PROGRESS}", new_text, count=1, flags=re.MULTILINE)
-    if progress_count == 0:
-        lines = new_text.splitlines()
-        insert_at = None
-        for index, line in enumerate(lines):
-            if line.startswith("## Status:") or line.startswith("**Status:**"):
-                insert_at = index + 1
-                break
-        if insert_at is None:
-            raise FinalizeError(f"missing Status line in {path}")
-        lines.insert(insert_at, f"**Progress:** {DONE_PROGRESS}")
-        new_text = "\n".join(lines) + "\n"
 
     if new_text != text:
         path.write_text(new_text)

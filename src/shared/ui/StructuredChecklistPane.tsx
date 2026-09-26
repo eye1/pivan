@@ -7,6 +7,8 @@ import type {
 } from "../taskArtifacts";
 import type { TaskSummary } from "../../types";
 import {
+  checklistProgress,
+  isChecklistItemComplete,
   isPhaseHeading,
   isSectionBodyComplete,
   normalizeChecklistHeading,
@@ -57,23 +59,35 @@ function ChecklistItemTree({
   return (
     <ul className={compact ? "checklist-item-tree compact" : "checklist-item-tree"}>
       {renderedItems.map((item, index) => {
-        const toneClass =
-          item.checked === true ? "done" : item.checked === false ? "todo" : "neutral";
+        const toneClass = item.cancelled
+          ? "neutral"
+          : item.checked === true
+            ? "done"
+            : item.checked === false
+              ? "todo"
+              : "neutral";
         const marker =
           item.kind === "group"
             ? "▸"
-            : item.checked === true
-              ? "✓"
-              : item.checked === false
-                ? "•"
-                : "—";
+            : item.cancelled
+              ? "−"
+              : item.checked === true
+                ? "✓"
+                : item.checked === false
+                  ? "•"
+                  : "—";
         return (
           <li
             key={`${item.text}-${index}`}
             className={item.checked === true ? "checklist-item done" : "checklist-item"}
           >
             <div className="checklist-item-row">
-              <span className={`checklist-check ${toneClass}`}>{marker}</span>
+              <span
+                className={`checklist-check ${toneClass}`}
+                aria-label={item.cancelled ? "Cancelled" : undefined}
+              >
+                {marker}
+              </span>
               <span className="checklist-item-text">{item.text}</span>
             </div>
             {item.children.length > 0 ? (
@@ -93,8 +107,7 @@ function ChecklistItemTree({
 // ChecklistPhaseCard
 
 function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem; index: number }) {
-  const progress = summarizeChecklistItems(item.children.length > 0 ? item.children : [item]);
-  const isDone = progress.total > 0 && progress.checked === progress.total;
+  const isDone = isChecklistItemComplete(item);
   const phaseDisplay = parsePhaseDisplay(item.text);
   const phaseLabel =
     phaseDisplay.label ??
@@ -246,7 +259,15 @@ export function ChecklistStructuredPane({
     return (
       <section key={section.heading} className="checklist-panel checklist-markdown-panel">
         <div className="checklist-panel-title">{section.heading}</div>
-        <MarkdownContent tab={tab} content={section.body} onOpenMarkdownLink={onOpenMarkdownLink} />
+        <MarkdownContent
+          tab={tab}
+          content={
+            section.heading.startsWith("Status:")
+              ? `${section.body.replace(/^\*\*Progress:\*\*[^\n]*(?:\n|$)/gm, "")}\n\nDerived progress: ${checklistProgress(document).percent}%`
+              : section.body
+          }
+          onOpenMarkdownLink={onOpenMarkdownLink}
+        />
       </section>
     );
   };

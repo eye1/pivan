@@ -129,13 +129,6 @@ def parse_checklist_status(path: Path) -> str | None:
     return None
 
 
-def parse_checklist_progress_percent(text: str) -> int | None:
-    match = re.search(r"^\*\*Progress:\*\*\s+[█░■□]{10}\s+(\d{1,3})%$", text, re.MULTILINE)
-    if not match:
-        return None
-    return int(match.group(1))
-
-
 def extract_section(text: str, heading_re: str) -> str:
     """Return one markdown ## section body, excluding later historical sections."""
     lines = text.splitlines()
@@ -1133,21 +1126,13 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     )
 
     is_done = checklist_status.startswith("✅ Done")
-    checklist_progress = parse_checklist_progress_percent(checklist_text)
-    progress_label = "missing or invalid" if checklist_progress is None else f"{checklist_progress}%"
     done_evidence_pending = "done evidence pending" in substate_norm
 
     add_if(
-        is_done and checklist_progress != 100,
+        lane_norm == "done" and not is_done,
         findings,
         "failed",
-        f"checklist {checklist_path} is ✅ Done but Progress is {progress_label}; expected 100%",
-    )
-    add_if(
-        lane_norm == "done" and (not is_done or checklist_progress != 100),
-        findings,
-        "failed",
-        f"kanban {kanban_path} currentLane is Done but checklist {checklist_path} has status `{checklist_status or 'missing'}` and progress {progress_label}; expected ✅ Done and 100%",
+        f"kanban {kanban_path} currentLane is Done but checklist {checklist_path} has status `{checklist_status or 'missing'}`; expected ✅ Done",
     )
 
     add_if(

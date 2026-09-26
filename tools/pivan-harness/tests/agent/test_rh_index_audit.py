@@ -23,7 +23,9 @@ def write_checklist(task_dir: Path, _version: str, status: str, progress: int) -
     task_dir.joinpath("checklist.md").write_text(
         "# Checklist\n\n"
         f"## Status: {status}\n\n"
-        f"**Progress:** {mod.make_progress_bar(progress)}\n"
+        "## Phases\n"
+        + "\n".join(f"- [{'x' if item < progress else ' '}] Item {item}" for item in range(100))
+        + "\n"
     )
 
 

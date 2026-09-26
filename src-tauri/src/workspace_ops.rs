@@ -1833,7 +1833,7 @@ mod tests {
         let files = [
             (
                 task.join("checklist.md"),
-                "## Status: 🟡 Not started\n**Progress:** 0%\n",
+                "## Status: 🟡 Not started\n**Progress:** 99%\n## Phases\n- [-] Parent\n  - [x] Done\n  - [ ] Pending\n",
             ),
             (
                 task.join("plan.md"),
@@ -1853,7 +1853,7 @@ mod tests {
         let json = serde_json::to_value(&before).unwrap();
         let summary = &json["epics"][0]["tasks"][0];
         assert_eq!(summary["taskCreationState"], "creating");
-        assert_eq!(summary["progressPercent"], 0);
+        assert_eq!(summary["progressPercent"], 50);
         assert!(summary["lock"].is_null());
         assert!(summary["completedAt"].is_null());
         assert!(summary["kanban"]["warnings"][0]
@@ -1867,7 +1867,7 @@ mod tests {
         // Supported native editor path, including admission and stale-write check.
         write_workspace_file(
             task.join("checklist.md").display().to_string(),
-            "## Status: ✅ Done\n**Progress:** 100%\n**Task creation state:** finalized\n".into(),
+            "## Status: 🟡 In progress\n**Task creation state:** finalized\n## Phases\n- [X] Done\n- [-] Removed\n".into(),
             Some(files[0].1.into()),
         )
         .unwrap();

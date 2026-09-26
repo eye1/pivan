@@ -38,16 +38,9 @@ git fetch origin dev
 git diff origin/dev...HEAD --name-only
 ```
 
-## Progress / DoD override for fleet-ops
+## Fleet delivery milestones
 
-`.agents/skills/rh-task/task-state.md` owns the default progress reference. Fleet-ops epics override the PR/deploy milestones below only when this supplement is in scope.
-
-| Milestone | Weight |
-|---|---|
-| PR to `dev` open | 50% |
-| Merged to `dev` | 70% |
-| Promoted to `staging` | 85% |
-| Prod deploy success (release-triggered) | 100% |
+`.agents/skills/rh-task/task-state.md` owns derived progress for all tasks, including fleet-ops. Represent required PR-to-dev, merge, staging promotion and production verification as checklist work, not weighted percentages. Deployment/DoD gates remain unchanged; computed 100% never grants completion or deployment authority.
 
 Use the helper refs below for the operational detail behind these milestones.
 

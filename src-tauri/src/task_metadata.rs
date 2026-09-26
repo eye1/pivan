@@ -1,6 +1,6 @@
 //! Retained native metadata adapter regressions (test-only module).
 use crate::workspace_scan::FsWorkspaceCatalog;
-use pivan_domain::task::metadata::{parse_progress_percent, KanbanMetadata};
+use pivan_domain::task::metadata::KanbanMetadata;
 use std::path::Path;
 pub(crate) fn read_task_status(
     checklist_path: &Path,
@@ -52,6 +52,36 @@ pub(crate) fn derive_task_completed_at(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cross_language_progress_fixtures() {
+        use pivan_domain::task::{metadata::parse_task_status, progress::summarize_phase_leaves};
+        let cases: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tooling/fixtures/checklist-progress.json"
+        ))
+        .unwrap();
+        for case in cases.as_array().unwrap() {
+            let content = case["content"].as_str().unwrap();
+            let (checked, total) = summarize_phase_leaves(content);
+            assert_eq!(
+                checked as u64,
+                case["checked"].as_u64().unwrap(),
+                "{}",
+                case["name"]
+            );
+            assert_eq!(
+                total as u64,
+                case["total"].as_u64().unwrap(),
+                "{}",
+                case["name"]
+            );
+            assert_eq!(
+                parse_task_status(content).2.map(u64::from),
+                case["percent"].as_u64(),
+                "{}",
+                case["name"]
+            );
+        }
+    }
     use super::*;
     use std::fs;
     use std::path::PathBuf;
@@ -608,39 +638,19 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_progress_percent() {
-        assert_eq!(parse_progress_percent("50%"), Some(50));
-        assert_eq!(parse_progress_percent("100%"), Some(100));
-        assert_eq!(parse_progress_percent("0%"), Some(0));
-        assert_eq!(parse_progress_percent("7%"), Some(7));
-    }
-
-    #[test]
-    fn test_parse_progress_percent_no_percent_sign() {
-        assert_eq!(parse_progress_percent("75"), Some(75));
-        assert_eq!(parse_progress_percent("Progress 42 complete"), Some(42));
-    }
-
-    #[test]
-    fn test_parse_progress_percent_non_numeric() {
-        assert_eq!(parse_progress_percent("done"), None);
-        assert_eq!(parse_progress_percent(""), None);
-    }
-
-    #[test]
     fn test_read_task_status_in_progress() {
         let dir = tempfile::tempdir().unwrap();
         let checklist = dir.path().join("checklist.md");
         fs::write(
             &checklist,
-            "# T0001\n\n**Status:** 🟡 In progress\n**Progress:** 60%\n\n## What's left\n",
+            "# T0001\n\n**Status:** 🟡 In progress\n**Progress:** 60%\n\n## Phases\n- [-] Parent\n  - [x] Done\n  - [ ] Pending\n",
         )
         .unwrap();
 
         let (status, progress_text, progress_percent) = read_task_status(&checklist);
         assert_eq!(status.as_deref(), Some("🟡 In progress"));
-        assert_eq!(progress_text.as_deref(), Some("60%"));
-        assert_eq!(progress_percent, Some(60));
+        assert_eq!(progress_text.as_deref(), Some("50%"));
+        assert_eq!(progress_percent, Some(50));
     }
 
     #[test]

@@ -1,0 +1,184 @@
+[
+  {
+    "name": "fraction-0-0",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n\n",
+    "checked": 0,
+    "total": 0,
+    "percent": 0
+  },
+  {
+    "name": "fraction-0-3",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [ ] Item 0\n- [ ] Item 1\n- [ ] Item 2\n",
+    "checked": 0,
+    "total": 3,
+    "percent": 0
+  },
+  {
+    "name": "fraction-3-3",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Item 0\n- [x] Item 1\n- [x] Item 2\n",
+    "checked": 3,
+    "total": 3,
+    "percent": 100
+  },
+  {
+    "name": "fraction-1-3",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Item 0\n- [ ] Item 1\n- [ ] Item 2\n",
+    "checked": 1,
+    "total": 3,
+    "percent": 33
+  },
+  {
+    "name": "fraction-2-3",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Item 0\n- [x] Item 1\n- [ ] Item 2\n",
+    "checked": 2,
+    "total": 3,
+    "percent": 67
+  },
+  {
+    "name": "fraction-1-8",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Item 0\n- [ ] Item 1\n- [ ] Item 2\n- [ ] Item 3\n- [ ] Item 4\n- [ ] Item 5\n- [ ] Item 6\n- [ ] Item 7\n",
+    "checked": 1,
+    "total": 8,
+    "percent": 13
+  },
+  {
+    "name": "fraction-199-200",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Item 0\n- [x] Item 1\n- [x] Item 2\n- [x] Item 3\n- [x] Item 4\n- [x] Item 5\n- [x] Item 6\n- [x] Item 7\n- [x] Item 8\n- [x] Item 9\n- [x] Item 10\n- [x] Item 11\n- [x] Item 12\n- [x] Item 13\n- [x] Item 14\n- [x] Item 15\n- [x] Item 16\n- [x] Item 17\n- [x] Item 18\n- [x] Item 19\n- [x] Item 20\n- [x] Item 21\n- [x] Item 22\n- [x] Item 23\n- [x] Item 24\n- [x] Item 25\n- [x] Item 26\n- [x] Item 27\n- [x] Item 28\n- [x] Item 29\n- [x] Item 30\n- [x] Item 31\n- [x] Item 32\n- [x] Item 33\n- [x] Item 34\n- [x] Item 35\n- [x] Item 36\n- [x] Item 37\n- [x] Item 38\n- [x] Item 39\n- [x] Item 40\n- [x] Item 41\n- [x] Item 42\n- [x] Item 43\n- [x] Item 44\n- [x] Item 45\n- [x] Item 46\n- [x] Item 47\n- [x] Item 48\n- [x] Item 49\n- [x] Item 50\n- [x] Item 51\n- [x] Item 52\n- [x] Item 53\n- [x] Item 54\n- [x] Item 55\n- [x] Item 56\n- [x] Item 57\n- [x] Item 58\n- [x] Item 59\n- [x] Item 60\n- [x] Item 61\n- [x] Item 62\n- [x] Item 63\n- [x] Item 64\n- [x] Item 65\n- [x] Item 66\n- [x] Item 67\n- [x] Item 68\n- [x] Item 69\n- [x] Item 70\n- [x] Item 71\n- [x] Item 72\n- [x] Item 73\n- [x] Item 74\n- [x] Item 75\n- [x] Item 76\n- [x] Item 77\n- [x] Item 78\n- [x] Item 79\n- [x] Item 80\n- [x] Item 81\n- [x] Item 82\n- [x] Item 83\n- [x] Item 84\n- [x] Item 85\n- [x] Item 86\n- [x] Item 87\n- [x] Item 88\n- [x] Item 89\n- [x] Item 90\n- [x] Item 91\n- [x] Item 92\n- [x] Item 93\n- [x] Item 94\n- [x] Item 95\n- [x] Item 96\n- [x] Item 97\n- [x] Item 98\n- [x] Item 99\n- [x] Item 100\n- [x] Item 101\n- [x] Item 102\n- [x] Item 103\n- [x] Item 104\n- [x] Item 105\n- [x] Item 106\n- [x] Item 107\n- [x] Item 108\n- [x] Item 109\n- [x] Item 110\n- [x] Item 111\n- [x] Item 112\n- [x] Item 113\n- [x] Item 114\n- [x] Item 115\n- [x] Item 116\n- [x] Item 117\n- [x] Item 118\n- [x] Item 119\n- [x] Item 120\n- [x] Item 121\n- [x] Item 122\n- [x] Item 123\n- [x] Item 124\n- [x] Item 125\n- [x] Item 126\n- [x] Item 127\n- [x] Item 128\n- [x] Item 129\n- [x] Item 130\n- [x] Item 131\n- [x] Item 132\n- [x] Item 133\n- [x] Item 134\n- [x] Item 135\n- [x] Item 136\n- [x] Item 137\n- [x] Item 138\n- [x] Item 139\n- [x] Item 140\n- [x] Item 141\n- [x] Item 142\n- [x] Item 143\n- [x] Item 144\n- [x] Item 145\n- [x] Item 146\n- [x] Item 147\n- [x] Item 148\n- [x] Item 149\n- [x] Item 150\n- [x] Item 151\n- [x] Item 152\n- [x] Item 153\n- [x] Item 154\n- [x] Item 155\n- [x] Item 156\n- [x] Item 157\n- [x] Item 158\n- [x] Item 159\n- [x] Item 160\n- [x] Item 161\n- [x] Item 162\n- [x] Item 163\n- [x] Item 164\n- [x] Item 165\n- [x] Item 166\n- [x] Item 167\n- [x] Item 168\n- [x] Item 169\n- [x] Item 170\n- [x] Item 171\n- [x] Item 172\n- [x] Item 173\n- [x] Item 174\n- [x] Item 175\n- [x] Item 176\n- [x] Item 177\n- [x] Item 178\n- [x] Item 179\n- [x] Item 180\n- [x] Item 181\n- [x] Item 182\n- [x] Item 183\n- [x] Item 184\n- [x] Item 185\n- [x] Item 186\n- [x] Item 187\n- [x] Item 188\n- [x] Item 189\n- [x] Item 190\n- [x] Item 191\n- [x] Item 192\n- [x] Item 193\n- [x] Item 194\n- [x] Item 195\n- [x] Item 196\n- [x] Item 197\n- [x] Item 198\n- [ ] Item 199\n",
+    "checked": 199,
+    "total": 200,
+    "percent": 100
+  },
+  {
+    "name": "mixed cancellation",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Done\n- [-] Cancelled\n- [ ] Pending\n",
+    "checked": 1,
+    "total": 2,
+    "percent": 50
+  },
+  {
+    "name": "all cancelled",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [-] Removed\n- [-] Deferred\n",
+    "checked": 0,
+    "total": 0,
+    "percent": 0
+  },
+  {
+    "name": "cancelled parent",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [-] Group\n  - [X] Done\n  - [ ] Pending\n",
+    "checked": 1,
+    "total": 2,
+    "percent": 50
+  },
+  {
+    "name": "only cancelled descendants",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Group\n  - [-] Removed\n",
+    "checked": 0,
+    "total": 0,
+    "percent": 0
+  },
+  {
+    "name": "plain nesting",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- plain group\n  - [x] Done\n  - other group\n    - [ ] Pending\n",
+    "checked": 1,
+    "total": 2,
+    "percent": 50
+  },
+  {
+    "name": "non-phase excluded",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Done\n## Outputs\n- [ ] Output\n## Dependencies\n- [ ] Dependency\n## Notes\n- [ ] Note",
+    "checked": 1,
+    "total": 1,
+    "percent": 100
+  },
+  {
+    "name": "conflicting metadata",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n**Progress:** ██████████ 100%\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [ ] Pending\n",
+    "checked": 0,
+    "total": 1,
+    "percent": 0
+  },
+  {
+    "name": "malformed metadata",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n**Progress:** invalid 0 / 99\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [X] Done\n",
+    "checked": 1,
+    "total": 1,
+    "percent": 100
+  },
+  {
+    "name": "done override",
+    "content": "# Task T0001 — Fixture\n## Status: ✅ Done\n**Epic:** E0005-pivan\n**Progress:** 0%\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [ ] Pending\n",
+    "checked": 0,
+    "total": 1,
+    "percent": 100
+  },
+  {
+    "name": "cancelled override",
+    "content": "# Task T0001 — Fixture\n## Status: ❌ Cancelled\n**Epic:** E0005-pivan\n**Progress:** 100%\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Done\n",
+    "checked": 1,
+    "total": 1,
+    "percent": 0
+  },
+  {
+    "name": "fenced examples",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Done\n```md\n## Notes\n- [ ] Example\n```\n~~~\n### Phase 2\n- [ ] Example\n~~~\n- [ ] Pending\n",
+    "checked": 1,
+    "total": 2,
+    "percent": 50
+  },
+  {
+    "name": "prose not cancellation",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [ ] cancelled in prose\n- [x] ~~done~~\n- dash\n",
+    "checked": 1,
+    "total": 2,
+    "percent": 50
+  },
+  {
+    "name": "tabs crlf",
+    "content": "# Task T0001 — Fixture\r\n## Status: 🟡 In progress\r\n**Epic:** E0005-pivan\r\n\r\n## 👉 What's left\r\n- [ ] Phase 1\r\n## Goal\r\nParity.\r\n## Phases\r\n### Phase 1 — Work\r\n- [-] Group\r\n\t- [X] Done\r\n\t- [ ] Pending\r\n",
+    "checked": 1,
+    "total": 2,
+    "percent": 50
+  },
+  {
+    "name": "empty",
+    "content": "",
+    "checked": 0,
+    "total": 0,
+    "percent": 0
+  },
+  {
+    "name": "done without phases",
+    "content": "## Status: ✅ Done\n",
+    "checked": 0,
+    "total": 0,
+    "percent": 100
+  },
+  {
+    "name": "cancelled without phases",
+    "content": "## Status: ❌ Cancelled\n",
+    "checked": 0,
+    "total": 0,
+    "percent": 0
+  },
+  {
+    "name": "legacy done suffix",
+    "content": "# Task T0001 — Fixture\n## Status: ✅ Done — shipped\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [ ] Pending\n",
+    "checked": 0,
+    "total": 1,
+    "percent": 100
+  },
+  {
+    "name": "h1 terminates phases",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Done\n# Another document\n- [ ] Not phase work\n",
+    "checked": 1,
+    "total": 1,
+    "percent": 100
+  },
+  {
+    "name": "first phases only",
+    "content": "# Task T0001 — Fixture\n## Status: 🟡 In progress\n**Epic:** E0005-pivan\n\n## 👉 What's left\n- [ ] Phase 1\n## Goal\nParity.\n## Phases\n### Phase 1 — Work\n- [x] Done\n## Notes\n- [ ] Not work\n## Phases\n- [ ] Not first phases\n",
+    "checked": 1,
+    "total": 1,
+    "percent": 100
+  }
+]

@@ -439,7 +439,7 @@ class TestKanbanTerminalState(unittest.TestCase):
         )
         self.assertEqual(result.outcome, "failed")
         self.assertTrue(any("currentLane is Done" in f.message for f in result.findings))
-        self.assertTrue(any("expected ✅ Done and 100%" in f.message for f in result.findings))
+        self.assertTrue(any("expected ✅ Done" in f.message for f in result.findings))
 
     def test_review_pr_done_evidence_pending_open_checklist_is_close_eligible(self):
         result = self.verify_task(
@@ -454,7 +454,7 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertEqual(result.outcome, "close-eligible")
         self.assertEqual(result.findings, [])
 
-    def test_done_checklist_with_non_100_progress_fails(self):
+    def test_done_checklist_ignores_stale_progress_metadata(self):
         result = self.verify_task(
             checklist_status="✅ Done",
             progress="███████░░░  70%",
@@ -464,8 +464,8 @@ class TestKanbanTerminalState(unittest.TestCase):
             evidence="Task finalized.",
             last_outcome="Task finalized.",
         )
-        self.assertEqual(result.outcome, "failed")
-        self.assertTrue(any("Progress is 70%" in f.message for f in result.findings))
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
 
     def test_done_with_merged_nested_pr_is_close_eligible_without_pr_json_or_prose(self):
         result = self.verify_task(
@@ -1603,7 +1603,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 result = mod.scan_open_tasks(root)
             code, stdout, stderr = self.run_main([str(root), "--scan-open"])
         self.assertEqual(result.outcome, "failed")
-        self.assertTrue(any("expected ✅ Done and 100%" in f.message for f in result.findings))
+        self.assertTrue(any("expected ✅ Done" in f.message for f in result.findings))
         self.assertEqual(code, 3)
         self.assertIn("RESULT: failed", stdout)
         self.assertEqual(stderr, "")

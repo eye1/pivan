@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from task_ids import validate_epic_ids
+from checklist_progress import derived_progress_percent, task_status
 
 ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 EPICS = ROOT / "epics"
@@ -103,22 +104,12 @@ def clean_status(status: str) -> str:
 
 
 def read_checklist_state(checklist: Path) -> tuple[str, int]:
-    status = ""
-    pct: int | None = None
-    for line in checklist.read_text().splitlines():
-        if line.startswith("## Status:"):
-            status = line[len("## Status:") :].strip()
-        elif not status and line.startswith("**Status:**"):
-            status = line[len("**Status:**") :].strip()
-        elif line.startswith("**Progress:**"):
-            match = re.search(r"(\d+)%", line)
-            if match:
-                pct = int(match.group(1))
+    content = checklist.read_text()
+    status = task_status(content)
+    pct = derived_progress_percent(content)
     if not status:
         raise AuditError(f"{checklist}: missing Status line")
     status = clean_status(status)
-    if pct is None:
-        pct = 100 if status.startswith("✅ Done") else 0
     return status, pct
 
 

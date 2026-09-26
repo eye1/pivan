@@ -65,7 +65,7 @@ Omit `--note` if unnecessary. For rich Markdown/backticks/variables/pipes/quotes
 
 - `## 👉 What's left`: next concrete actions first, with exact PR/branch/commit facts when relevant.
 - Phase rows/body checkboxes agree; a completed phase has no unchecked body items.
-- Status/progress/blockers/outputs reflect reality. Historical detail belongs below `## Notes`.
+- Status/work items/blockers/outputs reflect reality. Progress is derived, never maintained metadata. Historical detail belongs below `## Notes`.
 
 After **every** checklist edit:
 
@@ -105,7 +105,7 @@ After checklist verification, run exactly one sync; never manually edit generate
 pivan-harness sync-progress <epic-slug> <task-id>
 ```
 
-Default weights: not started 0%, coding/PR open 70%, merged to staging 85%, complete 100%. Fleet milestones come from the fleet skill. Report the root checklist's percentage.
+Report the derived percentage from checklist verification: completed eligible phase leaves / total, nearest integer (ties up), empty 0%; Done 100%, Cancelled 0%. `[-]` cancels only that item, not its children; cancelled leaves, grouping parents, non-Phases sections and fenced examples do not count. Never maintain Progress metadata/bars or milestone weights. 100% does not authorize Done; preserve readiness/evidence/human gates. Sync writes generated summaries only. Before removing legacy metadata from a live workspace, obtain installation approval and prove compatible installed readers/writers.
 
 ## 5. Close-only artifact promotion
 

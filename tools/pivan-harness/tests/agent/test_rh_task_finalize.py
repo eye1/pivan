@@ -239,7 +239,7 @@ class TestTaskFinalize(unittest.TestCase):
             checklist = (v1 / "checklist.md").read_text()
             kanban = json.loads((v1 / "kanban.json").read_text())
             self.assertIn("## Status: ✅ Done", checklist)
-            self.assertIn("**Progress:** ██████████ 100%", checklist)
+            self.assertIn("**Progress:** █████████░  90%", checklist)  # legacy bytes unchanged
             self.assertEqual(kanban["currentLane"], "Done")
             self.assertEqual(kanban["scheduler"]["runState"], "succeeded")
             self.assertIn("PR #12 merged", kanban["handoffEvidence"])
@@ -558,6 +558,32 @@ class TestTaskFinalize(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_metadata_free_cancelled_work_can_finalize_without_progress_writeback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = make_workspace(root, kanban=False, phase_box="-")
+            path = task / "checklist.md"
+            text = path.read_text()
+            text = "\n".join(line for line in text.splitlines() if not line.startswith("**Progress:**")) + "\n"
+            path.write_text(text)
+            result = mod.finalize(mod.resolve_context(task), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertNotIn("**Progress:**", path.read_text())
+            self.assertIn("## Status: ✅ Done", path.read_text())
+            self.assertIn("100%", (task.parent / "INDEX.md").read_text())
+
+    def test_rounded_hundred_still_blocks_real_pending_work(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = make_workspace(Path(tmp), kanban=False)
+            path = task / "checklist.md"
+            text = path.read_text().replace("- [x] Fixture work complete.", "\n".join(["- [x] Complete"] * 199 + ["- [ ] Pending"]))
+            path.write_text(text)
+            result = mod.finalize(mod.resolve_context(task), close_authorized=True, current_owner="tester")
+            self.assertNotEqual(result.outcome, "finalized")
+            self.assertIn("unchecked phase items", " ".join(result.blockers))
+            self.assertEqual(path.read_text(), text)
+            self.assertTrue((task / ".lock").exists())
+
     def test_non_kanban_in_progress_is_marked_done_then_synced_and_unlocked(self):
         tmp, root, v1, result = self.finalize_workspace(kanban=False)
         try:
@@ -565,7 +591,7 @@ class TestTaskFinalize(unittest.TestCase):
             self.assertFalse((v1 / ".lock").exists())
             checklist = (v1 / "checklist.md").read_text()
             self.assertIn("## Status: ✅ Done", checklist)
-            self.assertIn("**Progress:** ██████████ 100%", checklist)
+            self.assertIn("**Progress:** █████████░  90%", checklist)  # legacy bytes unchanged
             self.assertIn("✅ Done", (root / "epics" / "E9999-fixture" / "INDEX.md").read_text())
         finally:
             tmp.cleanup()

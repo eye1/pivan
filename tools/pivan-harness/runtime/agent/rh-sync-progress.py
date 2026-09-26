@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from task_ids import normalize_selector, validate_epic_ids
+from checklist_progress import derived_progress_percent, task_status
 
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = WORKSPACE / "README.md"
@@ -173,31 +174,11 @@ def parse_checklist(checklist: Path) -> tuple[str, str, int]:
     """Returns (status_line, progress_bar, pct_int) from a checklist.md."""
     content = checklist.read_text()
     lines = content.splitlines()
-    status = ""
-    pct = 0
-    for line in lines:
-        if line.startswith("## Status:"):
-            status = line[len("## Status:"):].strip()
-        elif not status and line.startswith("**Status:**"):
-            status = line[len("**Status:**"):].strip()
-        elif line.startswith("**Progress:**"):
-            m = re.search(r"(\d+)%", line)
-            if m:
-                pct = int(m.group(1))
+    status = task_status(content)
+    pct = derived_progress_percent(content)
     if not status:
         raise ValueError(f"No Status line found in {checklist}")
     status = status_with_blockers(clean_status(status), blocker_refs(lines))
-    # Fallback: if no Progress line found, infer from status and repair file
-    if pct == 0 and "✅ Done" in status:
-        pct = 100
-    if "**Progress:**" not in content and pct is not None:
-        bar_line = f"**Progress:** {make_progress_bar(pct)}\n"
-        file_lines = content.splitlines(keepends=True)
-        for i, line in enumerate(file_lines):
-            if line.startswith("## Status:") or line.startswith("**Status:"):
-                file_lines.insert(i + 2, bar_line)
-                break
-        checklist.write_text("".join(file_lines))
     progress_bar = make_progress_bar(pct)
     return status, progress_bar, pct
 

@@ -111,7 +111,7 @@ selectors. Association size/symlink/file checks stay native.
 Domain `task::metadata` owns tolerant text and Kanban interpretation. Application
 `workspace::metadata` owns reads and their lazy precedence:
 
-- First status/progress line wins, including the legacy progress-number rule.
+- First status line wins. Task progress is a read-only projection of status plus eligible Phases checkbox leaves in domain `task::progress`; legacy Progress metadata is ignored. Done/Cancelled percentages override without changing raw counts. Item-only `[-]` cancellation, nesting, fenced examples and integer rounding share fixtures with TypeScript/Python. Readable empty files derive 0%; missing/unreadable files retain absent summary values.
 - Explicit creation markers precede (and avoid reading) plan stub evidence;
   absent/unreadable markerless files remain finalized.
 - Missing/unreadable Kanban is absent; malformed/schema-invalid readable Kanban
