@@ -1,52 +1,86 @@
 import { describe, expect, it } from "vitest";
-import { memorySparklinePoints } from "../features/preferences/domain/memorySparkline";
+import { memoryHistoryChart } from "../features/preferences/domain/memorySparkline";
 
 const sample = (mb: number, seconds: number) => ({
   valueKb: mb * 1024,
   collectedAtMs: seconds * 1000,
 });
 
-describe("memorySparklinePoints", () => {
-  it("leaves absent history empty and renders a single observation at the right midpoint", () => {
-    expect(memorySparklinePoints([])).toEqual([]);
-    expect(memorySparklinePoints([sample(500, 0)])).toEqual([{ x: 40, y: 10 }]);
-  });
-
-  it("keeps flat samples level and spaces irregular collections by time", () => {
-    expect(memorySparklinePoints([sample(500, 0), sample(500, 10), sample(500, 40)])).toEqual([
-      { x: 2, y: 10 },
-      { x: 11.5, y: 10 },
-      { x: 40, y: 10 },
-    ]);
-  });
-
-  it("does not exaggerate tiny movement at either M or G scale", () => {
-    for (const baseline of [100, 500, 16 * 1024]) {
-      const points = memorySparklinePoints([sample(baseline, 0), sample(baseline + 1, 30)]);
-      expect(Math.abs(points[1].y - points[0].y)).toBeLessThan(0.5);
-    }
-  });
-
-  it("shows growth and recovery inside the padded viewport without mutating samples", () => {
-    const samples = [sample(500, 0), sample(850, 30), sample(500, 60)];
-    const before = structuredClone(samples);
-    expect(memorySparklinePoints(samples)).toEqual([
-      { x: 2, y: 17 },
-      { x: 21, y: 3 },
-      { x: 40, y: 17 },
-    ]);
-    expect(samples).toEqual(before);
-  });
-
-  it("keeps invalid values out and handles degenerate timestamps without NaN geometry", () => {
+describe("memoryHistoryChart", () => {
+  it("handles empty, invalid, expired and future history without geometry", () => {
+    expect(memoryHistoryChart([], 0)).toBeNull();
     expect(
-      memorySparklinePoints([sample(NaN, 0), sample(Infinity, 0), sample(0, 0), sample(500, NaN)]),
-    ).toEqual([]);
-    const points = memorySparklinePoints([sample(500, 0), sample(600, 0)]);
-    expect(points).toEqual([
-      { x: 40, y: 17 },
-      { x: 40, y: 3 },
-    ]);
-    expect(points.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
+      memoryHistoryChart(
+        [
+          sample(NaN, 0),
+          sample(Infinity, 0),
+          sample(0, 0),
+          sample(500, NaN),
+          sample(500, -1),
+          sample(500, 1),
+        ],
+        0,
+      ),
+    ).toBeNull();
+    expect(memoryHistoryChart([sample(500, 0)], 21_600_001)).toBeNull();
+    expect(memoryHistoryChart([sample(500, 0)], NaN)).toBeNull();
+  });
+
+  it("labels six hours on the same scale as irregular points, leaving honest space after old samples", () => {
+    const chart = memoryHistoryChart(
+      [sample(500, 0), sample(500, 5400), sample(500, 21_540)],
+      21_600_000,
+    )!;
+    expect(chart.xTicks.map(({ label }) => label)).toEqual(["6h ago", "3h ago", "now"]);
+    const width = chart.plot.right - chart.plot.left;
+    expect(chart.points[0].x).toBe(chart.plot.left);
+    expect(chart.points[1].x).toBe(chart.plot.left + width / 4);
+    expect(chart.points[2].x).toBeCloseTo(chart.plot.right - width / 360);
+    expect(chart.points.every(({ y }) => y === chart.points[0].y)).toBe(true);
+  });
+
+  it("uses a short startup domain; only an actually current sample sits at now", () => {
+    const current = memoryHistoryChart([sample(500, 0)], 0)!;
+    expect(current.xTicks.map(({ label }) => label)).toEqual(["1m ago", "30s ago", "now"]);
+    expect(current.points[0].x).toBe(current.plot.right);
+    const older = memoryHistoryChart([sample(500, 0)], 30_000)!;
+    expect(older.points[0].x).toBe((older.plot.left + older.plot.right) / 2);
+  });
+
+  it.each([1, 100, 500, 1023, 1024, 16 * 1024])(
+    "keeps %s MB tiny movements quiet and maps labelled endpoints to the plot",
+    (baseline) => {
+      const chart = memoryHistoryChart([sample(baseline, 0), sample(baseline + 1, 30)], 30_000)!;
+      expect(Math.abs(chart.points[1].y - chart.points[0].y)).toBeLessThan(3);
+      const [low, high] = chart.yTicks;
+      expect(low.valueKb).toBeGreaterThanOrEqual(0);
+      expect(low.y).toBe(chart.plot.bottom);
+      expect(high.y).toBe(chart.plot.top);
+      expect(high.label).toMatch(baseline >= 1023 ? / GB$/ : / MB$/);
+      for (const [index, mb] of [baseline, baseline + 1].entries()) {
+        const fraction = (mb * 1024 - low.valueKb) / (high.valueKb - low.valueKb);
+        expect(chart.points[index].y).toBeCloseTo(
+          chart.plot.bottom - fraction * (chart.plot.bottom - chart.plot.top),
+        );
+      }
+      for (const tick of chart.yTicks) {
+        const kb = parseFloat(tick.label) * (tick.label.endsWith("GB") ? 1024 * 1024 : 1024);
+        expect(Math.abs(kb - tick.valueKb)).toBeLessThan(0.0005 * 1024 * 1024 + 1);
+      }
+    },
+  );
+
+  it("sorts without mutation and handles spikes, recovery and duplicate timestamps", () => {
+    const samples = [sample(500, 60), sample(850, 30), sample(500, 0), sample(600, 0)];
+    const before = structuredClone(samples);
+    const chart = memoryHistoryChart(samples, 60_000)!;
+    expect(samples).toEqual(before);
+    expect(chart.points[0].x).toBe(chart.points[1].x);
+    expect(chart.points[2].y).toBeLessThan(chart.points[3].y);
+    for (const { x, y } of chart.points) {
+      expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true);
+      expect(y).toBeGreaterThanOrEqual(chart.plot.top);
+      expect(y).toBeLessThanOrEqual(chart.plot.bottom);
+    }
   });
 });

@@ -2,6 +2,7 @@ import type { MemorySnapshot } from "../diagnostics";
 import {
   emptyMemoryTrendState,
   recordMemoryObservation,
+  pruneMemoryHistory,
   type MemoryTrendState,
 } from "./memoryTrend";
 
@@ -64,7 +65,7 @@ export function acceptMemoryAttempt(
   const state =
     snapshot?.appIdentity && snapshot.appIdentity !== previous.appIdentity
       ? { ...emptyMemoryDisplayState(), appIdentity: snapshot.appIdentity }
-      : previous;
+      : { ...previous, trend: pruneMemoryHistory(previous.trend, now) };
   const display = snapshot ? selectMemoryDisplay(snapshot) : null;
   const measuredAtMs = snapshot?.measuredAtMs;
   if (

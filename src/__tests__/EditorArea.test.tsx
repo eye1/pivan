@@ -27,6 +27,7 @@ import { remoteCiMonitorSlice } from "../features/monitoring/state/remoteCiMonit
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice } from "../store/slices/diffRecordsSlice";
 import { makeProjectFileTab } from "./factories/index";
+import { memorySnapshot } from "./factories/memorySnapshot";
 import { findTaskForPath } from "../features/workspace/model/project-tree";
 
 const shell = await vi.hoisted(async () => {
@@ -505,6 +506,34 @@ describe("EditorArea component", () => {
     cleanup();
     vi.clearAllTimers();
     vi.useRealTimers();
+  });
+
+  it("retains the memory owner and history across editor, Cockpit and Kanban navigation", async () => {
+    const original = mockTauriInvoke.getMockImplementation()!;
+    mockTauriInvoke.mockImplementation((command: string, args?: Record<string, unknown>) =>
+      command === "get_memory_snapshot"
+        ? Promise.resolve(memorySnapshot())
+        : original(command, args),
+    );
+    const file = makeProjectFileTab({ id: "memory-file", path: "/ws/README.md" });
+    const store = createTestStore(makeTabStoreState([file], file.id));
+    const { container } = renderEditorArea(store);
+    await act(async () => {});
+    const trigger = container.querySelector(".memory-indicator")!;
+    fireEvent.focus(trigger);
+    expect(document.querySelector(".memory-sparkline circle")).not.toBeNull();
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
+    await act(async () => {});
+    fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
+    await act(async () => {});
+    act(() => store.dispatch(userTabActivated(file.id)));
+    expect(container.querySelector(".memory-indicator")).toBe(trigger);
+    fireEvent.focus(trigger);
+    expect(document.querySelector(".memory-sparkline circle")).not.toBeNull();
+    expect(
+      mockTauriInvoke.mock.calls.filter(([command]) => command === "get_memory_snapshot"),
+    ).toHaveLength(1);
   });
 
   it("renders Kanban board as the default surface when no tabs are open", () => {
