@@ -96,6 +96,85 @@ describe("piSessionShellModel", () => {
     expect(piSessionStatusClass("disconnected")).toBe("pi-session-tab-status-unknown");
   });
 
+  it.each([0, 37, 100, -10, 120, null, NaN, Infinity])(
+    "projects canonical progress %s independently of runtime status and bounds finite values",
+    (progress) => {
+      const tabs = ["running", "idle", "blocked", "disconnected", "finished"].map(
+        (status, index) => ({ sessionId: status, cockpitSessionId: index, label: status }),
+      );
+      const views = buildPiSessionTabViews(
+        tabs,
+        "running",
+        Object.fromEntries(tabs.map((tab) => [tab.sessionId, tab.sessionId])),
+        {
+          byTaskPath: new Map([["/ws/task", progress]]),
+          creationSessionIds: new Set(),
+          sessionsById: {},
+          contextByCockpitId: Object.fromEntries(
+            tabs.map((tab) => [tab.cockpitSessionId, { taskPath: "/ws/task" }]),
+          ),
+        },
+      );
+      const expected =
+        progress !== null && Number.isFinite(progress)
+          ? Math.min(100, Math.max(0, progress))
+          : null;
+      expect(views.map((tab) => tab.taskProgressPercent)).toEqual(tabs.map(() => expected));
+      expect(views.map((tab) => tab.status)).toEqual(tabs.map((tab) => tab.sessionId));
+      expect(views.map((tab) => tab.isActive)).toEqual([true, false, false, false, false]);
+    },
+  );
+
+  it("uses each current association before launch context, without label or foreign-ID guesses", () => {
+    const tabs: PiSessionTabInfo[] = [
+      { sessionId: "resumed", cockpitSessionId: 1, label: "Resumed" },
+      { sessionId: "same-task", cockpitSessionId: 2, label: "Same task" },
+      { sessionId: "other-task", cockpitSessionId: 3, label: "Other task" },
+      { sessionId: "foreign", cockpitSessionId: 4, label: "Foreign" },
+      { sessionId: "unknown", cockpitSessionId: 5, label: "Unknown" },
+      { sessionId: "chat", cockpitSessionId: 6, label: "T0001 looks like a task" },
+      { sessionId: "guided-create-task-7", cockpitSessionId: 7, label: "Renamed" },
+      { sessionId: "resumed-guided", cockpitSessionId: 8, label: "Create task · new" },
+      { sessionId: "local", cockpitSessionId: null, label: "T0001" },
+    ];
+    const views = buildPiSessionTabViews(
+      tabs,
+      "chat",
+      {},
+      {
+        byTaskPath: new Map([
+          ["/ws/T0001", 25],
+          ["/ws/T0002", 75],
+        ]),
+        creationSessionIds: new Set(["guided-create-task-7", "resumed-guided"]),
+        sessionsById: { 1: { taskPath: "/ws/T0002" }, 5: { taskPath: "/ws/deleted" } },
+        contextByCockpitId: {
+          1: { taskPath: "/ws/T0001" },
+          2: { taskPath: "/ws/T0002" },
+          3: { taskPath: "/ws/T0001" },
+          4: { taskPath: "/other/T0001" },
+          5: { taskPath: "/ws/T0001" },
+          7: { taskPath: "/ws/T0001" },
+          8: { taskPath: "/ws/T0001" },
+        },
+      },
+    );
+    expect(views.map((tab) => tab.taskProgressPercent)).toEqual([
+      75,
+      75,
+      25,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(
+      buildPiSessionTabViews(tabs, null, {}).every((tab) => tab.taskProgressPercent === null),
+    ).toBe(true);
+  });
+
   it("plans active and inactive close selection without mutating inputs", () => {
     const displayed = mergePiSessionTabs(registeredTabs, localTabs);
     expect(

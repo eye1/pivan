@@ -25,6 +25,47 @@ describe("AI sessions sidebar presentation", () => {
     },
   );
 
+  it.each([0, 43, 100, null, undefined])(
+    "renders progress %s decoratively with a description, preserving tab and close behavior",
+    (taskProgressPercent) => {
+      const shell = createPiSessionShellMock({
+        tabs: [
+          {
+            sessionId: "task-session",
+            cockpitSessionId: 7,
+            label: "A long implementation session name",
+            status: "blocked",
+            isActive: true,
+            taskProgressPercent,
+          },
+        ],
+      });
+      render(
+        <PiSessionShellContext.Provider value={shell.value}>
+          <PiSessionsSidebarPane />
+        </PiSessionShellContext.Provider>,
+      );
+      const row = screen.getByRole("tab");
+      const fill = row.querySelector<HTMLElement>(".pi-session-tab-progress-fill");
+      if (taskProgressPercent == null) {
+        expect(fill).toBeNull();
+        expect(row).not.toHaveAttribute("aria-description");
+      } else {
+        expect(fill).toHaveStyle({ width: `${taskProgressPercent}%` });
+        expect(fill).toHaveAttribute("aria-hidden", "true");
+        expect(row).toHaveAccessibleDescription(`Task checklist progress: ${taskProgressPercent}%`);
+      }
+      expect(row).toHaveAttribute("aria-selected", "true");
+      expect(within(row).getByText("blocked")).toBeTruthy();
+      row.focus();
+      expect(row).toHaveFocus();
+      fireEvent.click(row);
+      fireEvent.click(within(row).getByRole("button", { name: /Close/ }));
+      expect(shell.value.selectPiSession).toHaveBeenCalledExactlyOnceWith("task-session");
+      expect(shell.value.closePiSession).toHaveBeenCalledExactlyOnceWith("task-session");
+    },
+  );
+
   it.each([1, 2])(
     "names the populated list and preserves %s user labels and routing IDs",
     (count) => {

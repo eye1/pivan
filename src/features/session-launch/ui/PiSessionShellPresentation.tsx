@@ -115,8 +115,20 @@ export function PiSessionsSidebarPane() {
               onClick={() => selectPiSession(tab.sessionId)}
               role="tab"
               aria-selected={tab.isActive}
+              aria-description={
+                tab.taskProgressPercent != null
+                  ? `Task checklist progress: ${tab.taskProgressPercent}%`
+                  : undefined
+              }
               title={`Pi Harness · ${tab.label}`}
             >
+              {tab.taskProgressPercent != null ? (
+                <span
+                  className="pi-session-tab-progress-fill"
+                  style={{ width: `${tab.taskProgressPercent}%` }}
+                  aria-hidden="true"
+                />
+              ) : null}
               <span className="pi-session-tab-main">
                 <span className="pi-session-tab-label">
                   <span className="pi-session-tab-status-dot" aria-hidden="true" />

@@ -33,8 +33,26 @@
 }
 
 .pi-session-tab-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   padding: 5px 6px;
   background: #313336;
+}
+
+.pi-session-tab-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 0;
+  background: var(--accent);
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+.pi-session-tab-main,
+.pi-session-close-button {
+  position: relative;
+  z-index: 1;
 }
 
 .pi-session-sidebar-list .pi-session-tab-button {
@@ -63,6 +81,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+
+.pi-session-tab-label > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pi-session-tab-subtitle {
