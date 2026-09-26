@@ -47,6 +47,7 @@ import {
 import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridgeEvents";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { formatError } from "../lib/format";
+import { isGuidedCreateTaskSessionReference } from "../lib/piSessionTaskAssociation";
 import type { PiResumeSessionSummary } from "../types/piRpc";
 import { renameOperatorSession } from "../features/session-launch/adapters/sessionNaming";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
@@ -77,6 +78,16 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const workspaceRoot = workspaceSummary?.root ?? null;
+  const taskProgressByPath = useMemo(
+    () =>
+      new Map(
+        workspaceSummary?.epics.flatMap((epic) =>
+          epic.tasks.map((task) => [task.path, task.progressPercent] as const),
+        ) ?? [],
+      ),
+    [workspaceSummary],
+  );
+  const cockpitSessionsById = useAppSelector((s: RootState) => s.sessions.byId);
   const defaultPiModel = useAppSelector((s: RootState) => s.uiPrefs.defaultPiModel ?? null);
   const defaultPiThinkingLevel = useAppSelector(
     (s: RootState) => s.uiPrefs.defaultPiThinkingLevel ?? null,
@@ -150,12 +161,37 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     () => mergePiSessionTabs(registeredPiTabs, piTabs),
     [piTabs, registeredPiTabs],
   );
+  const creationSessionIds = useMemo(
+    () =>
+      new Set(
+        displayedPiTabs
+          .filter((tab) =>
+            isGuidedCreateTaskSessionReference({ rpcSessionId: tab.sessionId, label: tab.label }),
+          )
+          .map((tab) => tab.sessionId),
+      ),
+    [displayedPiTabs],
+  );
   const liveRegisteredPiTab = findLiveRegisteredPiTab(registeredPiTabs, liveCockpitSessionId);
   const liveRegisteredSessionId = liveRegisteredPiTab?.sessionId ?? null;
   const effectiveActivePiSessionId = activePiSessionId ?? liveRegisteredSessionId;
   const tabs = useMemo(
-    () => buildPiSessionTabViews(displayedPiTabs, effectiveActivePiSessionId, piStatuses),
-    [displayedPiTabs, effectiveActivePiSessionId, piStatuses],
+    () =>
+      buildPiSessionTabViews(displayedPiTabs, effectiveActivePiSessionId, piStatuses, {
+        byTaskPath: taskProgressByPath,
+        creationSessionIds,
+        sessionsById: cockpitSessionsById,
+        contextByCockpitId: piSessionContextByCockpitId,
+      }),
+    [
+      displayedPiTabs,
+      effectiveActivePiSessionId,
+      piStatuses,
+      taskProgressByPath,
+      creationSessionIds,
+      cockpitSessionsById,
+      piSessionContextByCockpitId,
+    ],
   );
   const activeTab = tabs.find((tab) => tab.sessionId === effectiveActivePiSessionId) ?? null;
 

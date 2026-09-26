@@ -7,6 +7,31 @@ export interface PiSessionTabInfo {
 export interface PiSessionTabView extends PiSessionTabInfo {
   status: string;
   isActive: boolean;
+  taskProgressPercent?: number | null;
+}
+
+interface PiSessionTaskProgressFacts {
+  byTaskPath: ReadonlyMap<string, number | null>;
+  creationSessionIds: ReadonlySet<string>;
+  sessionsById: Readonly<Record<number, { taskPath: string | null }>>;
+  contextByCockpitId: Readonly<Record<number, { taskPath?: string | null }>>;
+}
+
+function taskProgressForTab(
+  tab: PiSessionTabInfo,
+  facts?: PiSessionTaskProgressFacts,
+): number | null {
+  if (!facts || tab.cockpitSessionId === null || facts.creationSessionIds.has(tab.sessionId)) {
+    return null;
+  }
+  // Match Cockpit's current-association precedence, independently for every row.
+  const taskPath =
+    facts.sessionsById[tab.cockpitSessionId]?.taskPath ??
+    facts.contextByCockpitId[tab.cockpitSessionId]?.taskPath;
+  const progress = taskPath ? facts.byTaskPath.get(taskPath) : null;
+  return typeof progress === "number" && Number.isFinite(progress)
+    ? Math.min(100, Math.max(0, progress))
+    : null;
 }
 
 export interface RegisteredPiSessionTab {
@@ -79,11 +104,13 @@ export function buildPiSessionTabViews(
   displayedTabs: PiSessionTabInfo[],
   effectiveActivePiSessionId: string | null,
   statuses: Record<string, string>,
+  taskProgress?: PiSessionTaskProgressFacts,
 ): PiSessionTabView[] {
   return displayedTabs.map((tab) => ({
     ...tab,
     status: statuses[tab.sessionId] ?? "disconnected",
     isActive: effectiveActivePiSessionId === tab.sessionId,
+    taskProgressPercent: taskProgressForTab(tab, taskProgress),
   }));
 }
 
