@@ -44,13 +44,18 @@ describe("defaultPiModel helpers", () => {
     expect(sendRaw).not.toHaveBeenCalled();
   });
 
-  it("preserves Qwen Individual, Baseten, and unknown provider identities generically", async () => {
+  it("preserves upstream and unknown provider identities without a model allowlist", async () => {
     const sendRaw = vi.fn(async () => undefined);
     const models = [
       { provider: "qwen-token-plan", id: "qwen-max" },
       { provider: "qwen-token-plan-individual", id: "qwen-max" },
       { provider: "baseten", id: "meta-llama/Llama-3.1-8B-Instruct" },
       { provider: "future-provider", id: "future-model" },
+      { provider: "anthropic", id: "claude-opus-5-5" },
+      { provider: "github-copilot", id: "claude-opus-5.5" },
+      { provider: "openai", id: "gpt-6-sol" },
+      { provider: "openai", id: "gpt-6-luna" },
+      { provider: "xai", id: "grok-4.7" },
     ];
 
     for (const defaultModel of models) {

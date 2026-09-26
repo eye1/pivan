@@ -272,6 +272,35 @@ fn test_load_session_activity_preserves_tool_result_diff_payload() {
 }
 
 #[test]
+fn pi_087_structural_entries_preserve_raw_history_and_visible_originals() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("structural.jsonl");
+    let rows = [
+        serde_json::json!({"type":"session", "version":3, "id":"old-session"}),
+        serde_json::json!({"type":"message", "id":"u", "message":{"role":"user", "content":"original user", "timestamp":1}}),
+        serde_json::json!({"type":"message", "id":"s", "parentId":"u", "message":{"role":"system", "content":"", "sections":{"skills":"changed"}, "toolsAdded":[], "toolsRemoved":[{"name":"write"}], "timestamp":2}}),
+        serde_json::json!({"type":"message", "id":"a", "parentId":"s", "message":{"role":"assistant", "content":[{"type":"text", "text":"original answer"}], "timestamp":3}}),
+        serde_json::json!({"type":"context_edit", "id":"edit1", "parentId":"a", "targetId":"u", "replacement":null}),
+        serde_json::json!({"type":"context_edit", "id":"edit2", "parentId":"edit1", "targetId":"a", "replacement":"provider-only replacement"}),
+        serde_json::json!({"type":"usage", "id":"usage", "parentId":"edit2", "kind":"cache_warm", "usage":{"totalTokens":1}}),
+    ];
+    let raw = rows
+        .iter()
+        .map(JsonValue::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    fs::write(&path, &raw).unwrap();
+    let loaded = load_session_activity(&path, 20, None).unwrap();
+    let entries = loaded["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0]["text"], "original user");
+    assert_eq!(entries[1]["delta"], "original answer");
+    assert_eq!(read_session_meta(&path).0, "original user");
+    assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+}
+
+#[test]
 fn test_load_session_activity_preserves_resume_text_and_tool_calls() {
     let dir = tempdir().unwrap();
     let session_path = dir.path().join("what-this-repo.jsonl");

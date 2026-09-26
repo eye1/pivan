@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import guard from "../piExtensions/pivanToolBoundaryGuard";
@@ -14,15 +14,17 @@ afterEach(() => {
 
 function session() {
   let handler!: Handler;
+  let warming!: () => { action: "stop" } | undefined;
   guard({
     on: (event, callback) => {
-      expect(event).toBe("tool_call");
-      handler = callback;
+      if (event === "tool_call") handler = callback as Handler;
+      else warming = callback as typeof warming;
     },
   });
   const notify = vi.fn();
   return {
     notify,
+    warming: () => warming(),
     // Inert event only: never execute the filesystem tool.
     evaluate: () =>
       handler(
@@ -44,6 +46,32 @@ function config() {
 }
 
 describe("registered live guard", () => {
+  it.each([undefined, "", "null", "{}", '{"cacheWarming":"off"}', '{"cacheWarming":true}'])(
+    "prevents implicit paid cache warming with global settings %s",
+    (contents) => {
+      const directory = mkdtempSync(join(tmpdir(), "pivan-warming-test-"));
+      directories.push(directory);
+      vi.stubEnv("PI_CODING_AGENT_DIR", directory);
+      if (contents !== undefined) writeFileSync(join(directory, "settings.json"), contents);
+      config()('{"schemaVersion":1,"enabled":false}');
+      expect(session().warming()).toEqual({ action: "stop" });
+    },
+  );
+
+  it.each(["streaming", "idle"])("preserves explicit %s without rewriting settings", (mode) => {
+    const directory = mkdtempSync(join(tmpdir(), "pivan-warming-test-"));
+    directories.push(directory);
+    vi.stubEnv("PI_CODING_AGENT_DIR", directory);
+    const path = join(directory, "settings.json");
+    const contents = JSON.stringify({ cacheWarming: mode, defaultModel: "saved-model" });
+    writeFileSync(path, contents);
+    const live = session();
+    expect(live.warming()).toBeUndefined();
+    expect(readFileSync(path, "utf8")).toBe(contents);
+    writeFileSync(path, "{}");
+    expect(live.warming()).toEqual({ action: "stop" });
+  });
+
   it("updates existing, Kanban-equivalent, new and resumed handlers on the next call", () => {
     const publish = config();
     const existing = [session(), session()];

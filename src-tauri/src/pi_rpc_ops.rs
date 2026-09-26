@@ -2145,6 +2145,20 @@ mod tests {
     }
 
     #[test]
+    fn pi_087_actionable_boundaries_do_not_settle() {
+        for event in [
+            serde_json::json!({"type":"turn_end", "message":{"role":"assistant", "content":[]}, "toolResults":[], "messageEntryId":"a", "toolResultEntryIds":[], "entries":[], "continue":true, "context":{"canContinue":true}, "outcome":"completed"}),
+            serde_json::json!({"type":"agent_before_settle", "entries":[], "continue":true, "context":{"canContinue":true}, "outcome":"completed"}),
+            serde_json::json!({"type":"entry_appended", "entry":{"type":"context_edit", "targetId":"a", "replacement":null}}),
+        ] {
+            assert!(!matches!(
+                map_raw_event(&event.to_string()),
+                PiRpcEvent::AgentSettled
+            ));
+        }
+    }
+
+    #[test]
     fn test_map_agent_end_is_non_terminal() {
         let raw = r#"{"type":"agent_end","willRetry":true,"messages":[{"role":"assistant","content":[{"type":"text","text":"Done"}]}]}"#;
         match map_raw_event(raw) {
