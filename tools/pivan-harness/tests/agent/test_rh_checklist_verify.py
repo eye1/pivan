@@ -63,9 +63,8 @@ def test_valid_checklist_passes():
     assert exit_code == 0, f"stderr: {stderr}"
     assert stdout.splitlines() == [
         "✅ valid",
-        "Checklist completion: 2/4 (approximately 50%; phase-leaf checkboxes)",
-        "Reminder: review/update recorded task progress as work advances; "
-        "this estimate does not replace milestone progress or authorize Done.",
+        "Checklist completion: 2/4 (derived 50%; eligible phase-leaf checkboxes)",
+        "Progress is derived from status and phase leaves; it does not authorize Done.",
     ]
     assert stderr == ""
 
@@ -82,18 +81,17 @@ def test_completion_fraction_and_nearest_percent(checked, total, percent):
     items = "\n".join(f"- [{'x' if i < checked else ' '}] Item {i}" for i in range(total))
     code, stdout, stderr = _verify(with_phases("### Phase 1 — Work\n" + items))
     assert code == 0, stderr
-    assert f"Checklist completion: {checked}/{total} (approximately {percent}%;" in stdout
-    assert "Reminder: review/update recorded task progress" in stdout
+    assert f"Checklist completion: {checked}/{total} (derived {percent}%;" in stdout
+    assert "does not authorize Done" in stdout
 
 
 @pytest.mark.parametrize("phases", ["## Phases\n", ""])
-def test_empty_and_historical_missing_phases_show_na(phases):
+def test_empty_and_historical_missing_phases_keep_raw_counts(phases):
     content = "# Checklist history\n## Status: ✅ Done\n**Epic:** E0005-pivan\n**Progress:** ██████████ 100%\n" + phases
     code, stdout, stderr = _verify(content)
     assert code == 0, stderr
-    assert "Checklist completion: 0/0 (N/A; no phase-leaf checkboxes)" in stdout
-    assert "approximately" not in stdout
-    assert "Reminder:" in stdout
+    assert "Checklist completion: 0/0 (derived 100%; eligible phase-leaf checkboxes)" in stdout
+    assert "does not authorize Done" in stdout
 
 
 def test_nested_leaves_reset_at_phases_and_exclude_other_sections():
@@ -116,7 +114,7 @@ Blocked by: E0005/T0002 — waiting
 """)
     code, stdout, stderr = _verify(content)
     assert code == 0, stderr
-    assert "Checklist completion: 3/5 (approximately 60%;" in stdout
+    assert "Checklist completion: 3/5 (derived 60%;" in stdout
 
 
 def test_summary_matches_cockpit_bullet_groups_and_subheadings():
@@ -213,13 +211,11 @@ def test_done_task_ignores_phase_completion_drift_for_history():
     assert exit_code == 0, f"stderr: {stderr}"
 
 
-def test_done_task_rejects_non_100_progress():
+def test_done_task_ignores_non_100_metadata():
     content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
     exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R17" in stderr
-    assert "progress 100%" in stderr
-    assert "60%" in stderr
+    assert exit_code == 0, stderr
+    assert "2/4 (derived 100%;" in stdout
 
 
 def test_done_task_accepts_100_progress():
@@ -375,11 +371,11 @@ def test_missing_epic_meta():
     assert "R4" in stderr
 
 
-def test_invalid_progress_bar():
-    content = VALID.replace("**Progress:** ██████░░░░  60%", "**Progress:** 60%")
+def test_legacy_progress_bar_is_ignored():
+    content = VALID.replace("**Progress:** ██████░░░░  60%", "**Progress:** malformed 60%")
     exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R5" in stderr
+    assert exit_code == 0, stderr
+    assert "derived 50%" in stdout
 
 
 def test_missing_whats_left():

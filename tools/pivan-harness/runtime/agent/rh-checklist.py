@@ -17,6 +17,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from checklist_progress import derived_progress_percent, summarize_phase_leaves, visible_lines
+
 VALID_STATUSES = {
     "🟡 Not started",
     "🟡 In progress",
@@ -47,14 +49,6 @@ def normalize_phase_id(raw: str) -> str:
     return raw.strip().rstrip(":：.;,")
 
 
-def parse_progress_percent_from_text(text: str) -> int | None:
-    """Return the checklist progress percentage when the metadata format is canonical."""
-    match = re.search(r'^\*\*Progress:\*\*\s+([█░■□]{10})\s+(\d{1,3})%$', text, re.MULTILINE)
-    if not match:
-        return None
-    return int(match.group(2))
-
-
 def is_valid_created_at(value: str) -> bool:
     """Return true for canonical RFC3339 UTC timestamps emitted by task stubs."""
     if not re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$", value):
@@ -74,7 +68,7 @@ def verify(path: Path) -> list[str]:
 def _verify_content(content: str, path: Path) -> list[str]:
     """Validate one snapshot, shared by the imported API and CLI."""
     violations = []
-    lines = content.splitlines()
+    lines = list(visible_lines(content))
 
     # R1: H1 — must have "# Task TNNNN" or "# Checklist" heading
     h1_found = False
@@ -110,7 +104,7 @@ def _verify_content(content: str, path: Path) -> list[str]:
                     f"R16: Stale versioned root nav label on line {line_no} (use 'plan'/'trace', not 'vN plan'/'vN/plan' labels)"
                 )
 
-    # R4: Epic and Progress metadata
+    # R4: Epic metadata (legacy Progress is tolerated but ignored)
     meta_block = []
     in_meta = False
     for line in lines:
@@ -124,8 +118,6 @@ def _verify_content(content: str, path: Path) -> list[str]:
     meta_text = "\n".join(meta_block)
     if "**Epic:**" not in meta_text:
         violations.append("R4: Missing '**Epic:**' metadata line")
-    if "**Progress:**" not in meta_text:
-        violations.append("R4: Missing '**Progress:**' metadata line")
 
     # R14/R15: New task stubs in creation mode must name their creator and
     # carry a canonical creation timestamp. Historical finalized checklists
@@ -149,17 +141,8 @@ def _verify_content(content: str, path: Path) -> list[str]:
     elif task_creation_state == "creating":
         violations.append("R15: Missing '**Created at:**' metadata line for checklist in task creation state 'creating'")
 
-    # R5: Progress bar format — must be 10 blocks + " NNN%"
-    progress_percent = parse_progress_percent_from_text(meta_text)
-    pm = re.search(r'\*\*Progress:\*\*\s+(.+)$', meta_text, re.MULTILINE)
-    if pm and progress_percent is None:
-        violations.append("R5: Progress bar format invalid (expected: ██████░░░░  60%)")
-
-    # Determine if task is active (only active tasks must pass all rules)
+    # Progress is derived; neither legacy metadata nor 100% grants close authority.
     status_val = status_line[len("## Status:"):].strip() if status_line else ""
-    if status_val == "✅ Done" and progress_percent != 100:
-        found = "missing or invalid" if progress_percent is None else f"{progress_percent}%"
-        violations.append(f"R17: Done checklist at {path} must have progress 100% (found {found})")
     is_active = status_val in {"🟡 Not started", "🟡 In progress", "🔵 Proposed"}
 
     # R6: What's left section exists (required only for active tasks)
@@ -238,14 +221,14 @@ def _verify_content(content: str, path: Path) -> list[str]:
                     continue
                 if in_phase:
                     stripped = line.strip()
-                    is_checkbox = bool(re.match(r'^[-*]\s+\[[ x]\]', stripped))
+                    is_checkbox = bool(re.match(r'^[-*+]\s+\[[ xX-]\]', stripped))
                     if is_checkbox:
                         phase_seen_checkbox = True
                     if (
                         stripped
                         and not is_checkbox
                         and not re.match(r'^###\s+', stripped)
-                        and not stripped.startswith('```')
+                        and not re.match(r'^(?:[-*+]|\d+[.)])\s+', stripped)
                         and not (is_blocked_by_line(stripped) and not phase_seen_checkbox)
                     ):
                         violations.append(f"R10: Non-checkbox line in phase body: '{stripped[:60]}'")
@@ -286,7 +269,7 @@ def _verify_content(content: str, path: Path) -> list[str]:
                     current_phase = normalize_phase_id(heading_match.group(1))
                     phase_unchecked.setdefault(current_phase, [])
                     continue
-                if current_phase and re.match(r'^\s*[-*]\s+\[ \]', line):
+                if current_phase and re.match(r'^\s*[-*+]\s+\[ \]', line):
                     phase_unchecked.setdefault(current_phase, []).append(line.strip())
 
             for phase_id in completed_phase_ids:
@@ -335,44 +318,6 @@ def _verify_content(content: str, path: Path) -> list[str]:
     return violations
 
 
-def summarize_phase_leaves(content: str) -> tuple[int, int]:
-    """Return (checked, total), matching the Cockpit's indentation-leaf count.
-
-    Only the next list item's indentation is needed to tell whether an item
-    has children. Headings end each independent group, as in checklist-parser.ts.
-    Non-checkbox bullets participate in nesting but never count as work.
-    """
-    checked = total = 0
-    in_phases = False
-    pending: tuple[int, bool | None] | None = None
-    for raw_line in content.splitlines():
-        line = raw_line.replace("\t", "    ")
-        heading = re.match(r"^#{1,6}\s+", line)
-        if heading:
-            if pending is not None and pending[1] is not None:
-                total += 1
-                checked += int(pending[1])
-            pending = None
-            if re.match(r"^#{1,2}\s+", line):
-                in_phases = bool(re.match(r"^##\s+Phases?\b", line))
-            continue
-        if not in_phases:
-            continue
-        checkbox = re.match(r"^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$", line)
-        bullet = re.match(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$", line)
-        if not bullet:
-            continue
-        indent = len(bullet.group(1))
-        if pending is not None and indent <= pending[0] and pending[1] is not None:
-            total += 1
-            checked += int(pending[1])
-        pending = (indent, checkbox.group(2).lower() == "x" if checkbox else None)
-    if pending is not None and pending[1] is not None:
-        total += 1
-        checked += int(pending[1])
-    return checked, total
-
-
 def main():
     if len(sys.argv) != 3 or sys.argv[1] != "verify":
         print("Usage: pivan-harness checklist verify <path>", file=sys.stderr)
@@ -405,15 +350,10 @@ def main():
 
     print("✅ valid")
     checked, total = summarize_phase_leaves(content)
-    if total:
-        # Integer arithmetic gives nearest whole percent, with ties rounded up.
-        percent = (200 * checked + total) // (2 * total)
-        print(f"Checklist completion: {checked}/{total} "
-              f"(approximately {percent}%; phase-leaf checkboxes)")
-    else:
-        print("Checklist completion: 0/0 (N/A; no phase-leaf checkboxes)")
-    print("Reminder: review/update recorded task progress as work advances; "
-          "this estimate does not replace milestone progress or authorize Done.")
+    percent = derived_progress_percent(content)
+    print(f"Checklist completion: {checked}/{total} "
+          f"(derived {percent}%; eligible phase-leaf checkboxes)")
+    print("Progress is derived from status and phase leaves; it does not authorize Done.")
 
 
 if __name__ == "__main__":

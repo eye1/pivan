@@ -5,6 +5,7 @@ import {
   TaskStatusCockpitMeta,
 } from "../shared/ui/StructuredChecklistPane";
 import type { ParsedChecklistDocument, ParsedChecklistItem } from "../shared/taskArtifacts";
+import { parseChecklistDocument } from "../shared/documents/checklist-parser";
 import { makeTaskArtifactTab, makeTaskSummary } from "./factories/index";
 
 // ---------------------------------------------------------------------------
@@ -64,6 +65,25 @@ function makeDocument(overrides: Partial<ParsedChecklistDocument> = {}): ParsedC
 // ---------------------------------------------------------------------------
 
 describe("ChecklistStructuredPane natural mode", () => {
+  it("shows item-only cancellation and derived metadata, leaving pending children active", () => {
+    const document = parseChecklistDocument(
+      "## Status: 🟡 In progress\n**Progress:** 99%\n## Phases\n### Phase 1 — Work\n- [-] Parent\n  - [x] Finished\n  - [ ] Pending\n- [-] Removed",
+    );
+    const { container } = render(
+      <ChecklistStructuredPane
+        tab={makeTaskArtifactTab()}
+        document={document}
+        isWhatsLeftExpanded
+        onToggleWhatsLeft={vi.fn()}
+        onOpenMarkdownLink={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByLabelText("Cancelled")).toHaveLength(2);
+    expect(screen.getByText("Derived progress: 50%")).toBeTruthy();
+    expect(screen.queryByText(/99%/)).toBeNull();
+    expect(container.querySelector(".phase-card.done")).toBeNull();
+    expect(container.querySelectorAll(".checklist-check.todo")).toHaveLength(1);
+  });
   it("renders intro section", () => {
     const tab = makeTaskArtifactTab();
     const doc = makeDocument({ intro: "## Overview\n\nHello world." });

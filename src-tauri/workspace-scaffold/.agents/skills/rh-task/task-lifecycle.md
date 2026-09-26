@@ -100,7 +100,7 @@ For contracted Kanban autoclose, any failed precondition is not a close. Set `ka
 ## Close ceremony
 
 1. Run the final task-state sweep. The final sweep must explicitly harvest what the just-finished task taught the harness/process, not only overt corrections or retries. Step 0 creates any harness/epic proposals automatically.
-2. Confirm checklist truth: all phase checkboxes complete, evidence/human gates satisfied, and terminal state authorized. Leave both Kanban and non-Kanban checklists `🟡 In progress`; the finalizer owns the authorized Done/progress transition. Kanban autoclose may use `Done evidence pending` plus `close-eligible` before finalization.
+2. Confirm checklist truth: all phase work complete or explicitly item-cancelled (pending descendants still block), evidence/human gates satisfied, and terminal state authorized. Leave both Kanban and non-Kanban checklists `🟡 In progress`; the finalizer owns the authorized Done status transition, never stored percentage metadata. Kanban autoclose may use `Done evidence pending` plus `close-eligible` before finalization.
 3. Run:
 
    ```bash

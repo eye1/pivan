@@ -21,6 +21,7 @@ SCRIPT_NAMES = [
     "rh-create-task-stub.py",
     "rh-reserve-task-id.py",
     "task_ids.py",
+    "checklist_progress.py",
     "rh-checklist.py",
     "rh-sync-progress.py",
 ]
@@ -757,6 +758,7 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertTrue(checklist.is_file())
             checklist_text = checklist.read_text()
             self.assertIn("**Created by:** Test User", checklist_text)
+            self.assertNotIn("**Progress:**", checklist_text)
             self.assertRegex(checklist_text, r"\*\*Created at:\*\* \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
             self.assertIn("**Task creation state:** creating", checklist_text)
             breadcrumb = next(line for line in checklist_text.splitlines() if line.startswith("← [E9999-test-epic]("))

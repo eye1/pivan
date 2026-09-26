@@ -68,7 +68,7 @@ Minimum sync expectation:
 
 - `trace.md` — concise deltas: outcome/decision, current state, validation, next step.
 - `friction.md` — retrospective friction/learning findings only, created/updated when Step 0 finds something to record.
-- `checklist.md` — current `## 👉 What's left`, phase rows, blockers, outputs, and progress. Historical narrative belongs in `trace.md`.
+- `checklist.md` — current `## 👉 What's left`, phase rows, status, blockers and outputs. Progress derives from status and eligible phase leaves; never maintain percentage metadata or bars. `[-]` cancels that item only, with independently eligible children. Historical narrative belongs in `trace.md`.
 - `tech-spec.md` — for applicable implementation tasks, update before phase completion or handoff when repository evidence materially changes the technical contract; minor local adaptations can wait for the next normal task-state update.
 - `plan.md` — update only when the intended approach or scope materially changes.
 
@@ -202,4 +202,4 @@ Read `task-state.md` Step 0 for mandatory friction/learning routing. One high-se
 
 Do not mark a task `✅ Done` until the active run contract authorizes lifecycle close and completion evidence appropriate to scope exists. For repo-code/harness tasks, evidence usually means a merged PR plus relevant guardrails/CI on the PR head or merged commit. Local-only implementation work remains `🟡 In progress`.
 
-When completion is possible, read `task-lifecycle.md` and follow the close ceremony exactly: final task-state sweep first, then `pivan-harness task-finalize <task-path> --close-authorized [--pr-json <file>]` only on an authorized close-eligible path. Do not pre-mark the checklist Done; after validating the close gates, the finalizer owns the Done/progress transition.
+When completion is possible, read `task-lifecycle.md` and follow the close ceremony exactly: final task-state sweep first, then `pivan-harness task-finalize <task-path> --close-authorized [--pr-json <file>]` only on an authorized close-eligible path. Do not pre-mark the checklist Done; after validating the close gates, the finalizer owns the Done status transition; percentages remain derived.

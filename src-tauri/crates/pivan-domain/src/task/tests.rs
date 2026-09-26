@@ -1,6 +1,17 @@
 use super::{identity::*, metadata::*};
 
 #[test]
+fn cancelled_parent_keeps_independent_children_and_terminal_counts() {
+    let content = "## Status: ✅ Done\n## Phases\n- [-] Parent\n  - [x] Done\n  - [ ] Pending\n- [-] Removed\n";
+    assert_eq!(super::progress::summarize_phase_leaves(content), (1, 2));
+    assert_eq!(parse_task_status(content).2, Some(100));
+    assert_eq!(
+        parse_task_status(&content.replace("✅ Done", "🟡 In progress")).2,
+        Some(50)
+    );
+}
+
+#[test]
 fn identity_and_aliases_are_content_only_and_distinct() {
     for id in ["T0001", "T0999", "T1000", "T9999"] {
         assert!(valid_task_id(id));
@@ -31,13 +42,13 @@ fn tolerant_text_rules_preserve_first_match_and_marker_precedence() {
         "## Status: ✅ Done\n**Status:** ignored\n**Progress:** abc 42 / 100\n**Progress:** 90%\n",
     );
     assert_eq!(status.as_deref(), Some("✅ Done"));
-    assert_eq!(progress.as_deref(), Some("abc 42 / 100"));
-    assert_eq!(percent, Some(42));
+    assert_eq!(progress.as_deref(), Some("100%"));
+    assert_eq!(percent, Some(100));
     assert_eq!(
         parse_task_status("**Progress:** 300%"),
-        (None, Some("300%".into()), None)
+        (None, Some("0%".into()), Some(0))
     );
-    assert_eq!(parse_task_status(""), (None, None, None));
+    assert_eq!(parse_task_status(""), (None, Some("0%".into()), Some(0)));
     for marker in ["ready", "final", "FINALIZED"] {
         assert_eq!(
             parse_task_creation_state_marker(&format!("**Task creation state:** {marker}")),

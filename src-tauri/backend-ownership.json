@@ -358,6 +358,7 @@
         "crates/pivan-domain/src/task/identity.rs",
         "crates/pivan-domain/src/task/metadata.rs",
         "crates/pivan-domain/src/task/mod.rs",
+        "crates/pivan-domain/src/task/progress.rs",
         "crates/pivan-domain/src/task/tests.rs"
       ]
     },

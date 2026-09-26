@@ -532,7 +532,6 @@ Expand this stub into the full task plan before any execution starts.
 **Epic:** {epic_slug}
 **Created by:** {safe_creator}
 **Created at:** {safe_created_at}
-**Progress:** ░░░░░░░░░░  0%
 **Task creation state:** creating
 
 ## 👉 What's left

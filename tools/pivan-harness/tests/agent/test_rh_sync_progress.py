@@ -238,6 +238,9 @@ CHECKLIST_CURRENT = """## Status: 🟡 In progress
 ## 👉 What's left
 
 - [ ] do the thing
+## Phases
+- [x] First
+- [ ] Second
 """
 
 CHECKLIST_LEGACY = """**Status:** ✅ Done — finished everything
@@ -348,10 +351,7 @@ Blocked by: E0007/T0733 — Duplicate mention
             self.assertEqual(status, "✅ Done")
             self.assertEqual(pct, 100)
             self.assertEqual(bar, make_progress_bar(100))
-            # Verify file was repaired
-            content = path.read_text()
-            self.assertIn("**Progress:**", content)
-            self.assertIn("■■■■■■■■■■ 100%", content)
+            self.assertEqual(path.read_text(), CHECKLIST_NO_PROGRESS_DONE)
         finally:
             path.unlink(missing_ok=True)
 
@@ -366,9 +366,7 @@ Blocked by: E0007/T0733 — Duplicate mention
             self.assertEqual(status, "🟡 In progress")
             self.assertEqual(pct, 0)
             self.assertEqual(bar, make_progress_bar(0))
-            # Verify file was repaired
-            content = path.read_text()
-            self.assertIn("**Progress:**", content)
+            self.assertEqual(path.read_text(), CHECKLIST_NO_PROGRESS_IN_PROGRESS)
         finally:
             path.unlink(missing_ok=True)
 
@@ -382,8 +380,7 @@ Blocked by: E0007/T0733 — Duplicate mention
             status, bar, pct = parse_checklist(path)
             self.assertEqual(status, "✅ Done")
             self.assertEqual(pct, 100)
-            content = path.read_text()
-            self.assertIn("**Progress:**", content)
+            self.assertEqual(path.read_text(), CHECKLIST_NO_PROGRESS_LEGACY_DONE)
         finally:
             path.unlink(missing_ok=True)
 

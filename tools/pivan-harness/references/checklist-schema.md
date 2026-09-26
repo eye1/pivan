@@ -11,7 +11,7 @@ Checklist owns current execution state and actionable checkboxes. Plan owns prob
 | 1   | `# Task TNNNN — Short Title` | Required H1 with task ID/title                                       |
 | 2   | Breadcrumbs                  | Optional epic link plus plan/trace links                             |
 | 3   | `## Status:`                 | Required canonical emoji/text; optional task blockers directly below |
-| 4   | Metadata                     | Required `**Epic:**` and `**Progress:**`; creator rules below        |
+| 4   | Metadata                     | Required `**Epic:**`; creator rules below; no stored progress        |
 | 5   | `## 👉 What's left`          | Required prioritized checkboxes                                      |
 | 6   | `## Goal`                    | Required single plain-Markdown paragraph                             |
 | 7   | `## Phases`                  | Required phase headings and action checkboxes                        |
@@ -21,7 +21,7 @@ Checklist owns current execution state and actionable checkboxes. Plan owns prob
 
 Omit optional sections when unnecessary; never reorder them.
 
-## Meta block (Status / Epic / Progress)
+## Meta block (Status / Epic)
 
 ```markdown
 ## Status: 🔴 Blocked
@@ -30,12 +30,11 @@ Blocked by: E0012/T0001 — waiting for source archive access
 
 **Epic:** E0005-pivan
 **Created by:** Jane Developer
-**Progress:** █████░░░░░ 50%
 ```
 
 - Exactly one `## Status:` heading with one canonical emoji/text: 🟡 Not started / In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled, or 🔵 Proposed (E0001 only).
 - One `Blocked by: E000N/TNNNN — <reason>` per task blocker, immediately below status and before metadata.
-- Epic/progress are required bold-label lines. Progress is ten full/empty blocks (`█░`; verifier also accepts `■□`) then a space and percentage.
+- Epic is a required bold-label line. Do not author Progress metadata or bars; legacy fields are tolerated but ignored.
 - Creator comes **only** from workspace `git config user.name`, never OS-user/lock-owner/prose inference. Require nonempty `**Created by:**` while `**Task creation state:** creating`; any present creator line must be nonempty. Finalized historical tasks lacking creator metadata remain valid—no broad backfill.
 
 ## 👉 What's left
@@ -48,7 +47,7 @@ Blocked by: E0012/T0001 — waiting for source archive access
 - [x] Phase 2 — completed work
 ```
 
-Use the exact heading. Only `- [ ]`/`- [x]` items, incomplete first and completed last; no prose/subheadings. Completed phase rows require matching bodies with no unchecked items.
+Use the exact heading. Only `- [ ]`/`- [x]`/`- [X]`/`- [-]` items, incomplete first and completed last; no prose/subheadings. Completed phase rows require matching bodies with no unchecked items.
 
 ## Goal
 
@@ -74,6 +73,14 @@ Blocked by: E0012/T0001 — waiting for source archive access
 
 Use `### Phase N — Title` (or `### Phase N`); N may be numeric or a label such as `V3.1`/`A`. Preserve document order. Each body has checkboxes, optionally nested. Between heading and first item allow only structured phase blockers, one per line.
 
+## Derived progress and cancellation
+
+Only checkbox leaves under the first `## Phases` count. Group/parent rows, other sections and fenced code examples do not count. `[-]` explicitly cancels that item only: cancelled leaves count in neither numerator nor denominator, while children remain independently eligible. A parent with only cancelled children never becomes a leaf. `[x]` and `[X]` are completed; `[ ]` is pending. Plain bullets participate in nesting but do not count themselves.
+
+Task percentage is completed / eligible leaves, rounded to nearest integer with ties upward; no eligible leaves yields 0%. Canonical Done overrides to 100%, Cancelled to 0%, without changing raw completed/total counters. An open task may derive 100%; it does not grant lifecycle authority. Real pending phase items (including children of cancelled parents), summary/body consistency and all close/evidence gates still apply. Authors update status and work items, never percentages or milestone weights. Sync regenerates summaries without modifying checklists; finalization changes authorized status without adding progress metadata.
+
+Older installed tooling may reject metadata-free files or recreate fields. Install a compatible app/harness with explicit approval and verify readers/writers before migrating a live workspace; preserve legacy prose and unrelated task state.
+
 ## Dependencies (optional)
 
 Exact `## Dependencies`, followed by checkboxes such as `- [ ] npm install …`.
@@ -95,8 +102,8 @@ Exact `## Notes` must be last. Everything below is free-form/unparsed (including
 | R1   | H1 matches `# Task TNNNN — …` or `# Checklist …`                                   |
 | R2   | `## Status:` exists                                                                |
 | R3   | Status uses canonical emoji/text                                                   |
-| R4   | Bold Epic/Progress metadata follows status/blockers                                |
-| R5   | Progress matches ten `█░■□` characters plus ` <pct>%`                              |
+| R4   | Bold Epic metadata follows status/blockers                                         |
+| R5   | Retired: stored Progress metadata is ignored                                       |
 | R6   | Active tasks have exact What's left heading                                        |
 | R7   | Active tasks have Goal                                                             |
 | R8   | Phase references in What's left require Phases                                     |

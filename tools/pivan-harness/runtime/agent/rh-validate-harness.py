@@ -100,10 +100,6 @@ def task_checklist(task_dir: Path) -> Path | None:
     return checklist if checklist.is_file() else None
 
 
-def read_task_progress_percent(checklist: Path) -> int | None:
-    return rh_checklist.parse_progress_percent_from_text(checklist_meta_text(checklist))
-
-
 def validate_terminal_kanban_done_consistency(task_dir: Path, checklist: Path) -> list[str]:
     kanban = task_dir / "kanban.json"
     if not kanban.is_file():
@@ -116,13 +112,11 @@ def validate_terminal_kanban_done_consistency(task_dir: Path, checklist: Path) -
         return []
 
     status = read_task_status(checklist) or "missing"
-    progress = read_task_progress_percent(checklist)
-    if status == "✅ Done" and progress == 100:
+    if status == "✅ Done":
         return []
-    progress_label = "missing or invalid" if progress is None else f"{progress}%"
     return [
-        f"{kanban}: currentLane Done requires {checklist} to have status ✅ Done and progress 100%; "
-        f"found status {status!r} and progress {progress_label}"
+        f"{kanban}: currentLane Done requires {checklist} to have status ✅ Done; "
+        f"found status {status!r}"
     ]
 
 

@@ -1,12 +1,13 @@
 # Task T0001 — Example completed scaffold task
+
 ← [E0001-harness-improvements](../INDEX.md)
 → [plan](plan.md) · [trace](trace.md) · [tech spec](tech-spec.md)
 
 ## Status: ✅ Done
+
 **Epic:** E0001-harness-improvements
 **Created by:** pivan-scaffold
 **Created at:** 2026-06-30T00:00:00Z
-**Progress:** ██████████ 100%
 **Task creation state:** finalized
 
 ## 👉 What's left

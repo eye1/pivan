@@ -45,7 +45,7 @@ Required shape:
 - `## Status: 🔵 Proposed`
 - `**Epic:** harness-improvements`
 - `**Created by:** <git config user.name>`
-- `**Progress:** □□□□□□□□□□   0%`
+- No stored Progress metadata; percentage derives from status and eligible phase leaves.
 - `**Task creation state:** creating`
 - `## 👉 What's left` → `Awaiting operator approval (layer + cost) — see [plan](plan.md)`
 - `## Goal` → 1–3 line summary
@@ -56,8 +56,8 @@ Also create an empty `trace.md` with standard nav and heading.
 ## Mandatory Target layer table
 
 ```markdown
-| File | Tier | Why not a higher tier |
-|---|---|---|
+| File   | Tier     | Why not a higher tier                                                  |
+| ------ | -------- | ---------------------------------------------------------------------- |
 | <file> | T1/T2/T3 | <reason — e.g. "fleet-specific, not applicable outside fleet context"> |
 ```
 
@@ -66,9 +66,9 @@ For T1, justify universality instead: `applies to all epics, not scoped to a sin
 ## Mandatory Cost estimate table
 
 ```markdown
-| Change | File | Tier | Token delta |
-|---|---|---|---|
-| <description> | <file> | T1/T2/T3 | ±N tokens |
+| Change        | File   | Tier     | Token delta |
+| ------------- | ------ | -------- | ----------- |
+| <description> | <file> | T1/T2/T3 | ±N tokens   |
 
 Session cost delta: computed by `pivan-harness calc-proposal-cost <input.json> --format markdown`
 Clarity impact: ±N turns/session × T1/T2/T3
@@ -78,11 +78,11 @@ Decision: <ship / don't ship / needs redesign>
 
 Tier reference after the operational command-to-skill migration:
 
-| Tier | Typical files | Turns in scope |
-|---|---|---|
-| T1 | `AGENTS.md` | 100 |
-| T2 | session-hot operational skill files such as `rh-task/SKILL.md`, `rh-task/task-state.md`, `rh-epic/SKILL.md` | ~80 |
-| T3 | on-demand helper refs under `.agents/skills/` | ~20 |
+| Tier | Typical files                                                                                               | Turns in scope |
+| ---- | ----------------------------------------------------------------------------------------------------------- | -------------- |
+| T1   | `AGENTS.md`                                                                                                 | 100            |
+| T2   | session-hot operational skill files such as `rh-task/SKILL.md`, `rh-task/task-state.md`, `rh-epic/SKILL.md` | ~80            |
+| T3   | on-demand helper refs under `.agents/skills/`                                                               | ~20            |
 
 ## Cost-script rule
 

@@ -8,6 +8,31 @@ import type {
 // With rh-checklist.py guaranteeing the format, we can use exact section
 // matching instead of fuzzy heuristics.
 
+function withoutFencedExamples(content: string): string {
+  let fence = "";
+  return content
+    .split("\n")
+    .map((line) => {
+      const match = line.match(/^\s*(`{3,}|~{3,})/);
+      if (fence) {
+        if (
+          match &&
+          match[1]![0] === fence[0] &&
+          match[1]!.length >= fence.length &&
+          !line.slice(match[0].length).trim()
+        )
+          fence = "";
+        return "";
+      }
+      if (match) {
+        fence = match[1]!;
+        return "";
+      }
+      return line;
+    })
+    .join("\n");
+}
+
 export function parseChecklistDocument(content: string): ParsedChecklistDocument {
   const lines = content.replace(/\r\n/g, "\n").split("\n");
   const sections: ParsedChecklistSection[] = [];
@@ -21,8 +46,14 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
     }
   };
 
-  for (const line of lines) {
-    const headingMatch = line.match(/^##\s+(.+)$/);
+  const visible = withoutFencedExamples(content.replace(/\r\n/g, "\n")).split("\n");
+  for (const [index, line] of lines.entries()) {
+    if (/^#\s+/.test(visible[index]!)) {
+      flushSection();
+      currentHeading = null;
+      currentBody = [];
+    }
+    const headingMatch = visible[index]!.match(/^##\s+(.+)$/);
     if (headingMatch) {
       flushSection();
       currentHeading = headingMatch[1]!.trim();
@@ -94,7 +125,7 @@ function parseChecklistItems(content: string): ParsedChecklistItem[] {
 
   for (const rawLine of lines) {
     const line = rawLine.replace(/\t/g, "    ");
-    const checklistMatch = line.match(/^(\s*)[-*+]\s+\[( |x|X)\]\s+(.*)$/);
+    const checklistMatch = line.match(/^(\s*)[-*+]\s+\[( |x|X|-)\]\s+(.*)$/);
     const bulletMatch = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
 
     if (checklistMatch || bulletMatch) {
@@ -102,6 +133,7 @@ function parseChecklistItems(content: string): ParsedChecklistItem[] {
       const text = (checklistMatch?.[3] ?? bulletMatch?.[3] ?? "").trim();
       const checked = checklistMatch ? checklistMatch[2]!.toLowerCase() === "x" : null;
       const item: ParsedChecklistItem = { text, checked, children: [], kind: "item" };
+      if (checklistMatch?.[2] === "-") item.cancelled = true;
 
       while (stack.length > 0 && indent <= stack[stack.length - 1]!.indent) {
         stack.pop();
@@ -134,7 +166,7 @@ function reindexRootChecklistItems(items: ParsedChecklistItem[]) {
 }
 
 function parseChecklistSectionItems(content: string): ParsedChecklistItem[] {
-  const lines = content.split("\n");
+  const lines = withoutFencedExamples(content).split("\n");
   const root: ParsedChecklistItem[] = [];
   let freeformLines: string[] = [];
   let currentGroupHeading: string | null = null;
@@ -189,7 +221,7 @@ export function summarizeChecklistItems(items: ParsedChecklistItem[]) {
       item.children.forEach(visit);
       return;
     }
-    if (item.checked !== null) {
+    if (item.checked !== null && !item.cancelled) {
       total += 1;
       if (item.checked) checked += 1;
     }
@@ -199,11 +231,28 @@ export function summarizeChecklistItems(items: ParsedChecklistItem[]) {
   return { total, checked };
 }
 
-function isChecklistItemComplete(item: ParsedChecklistItem): boolean {
+export function isChecklistItemComplete(item: ParsedChecklistItem): boolean {
   if (item.children.length > 0) {
     return item.children.every(isChecklistItemComplete);
   }
-  return item.checked === true;
+  return item.checked === true || item.cancelled === true;
+}
+
+export function checklistProgress(document: ParsedChecklistDocument) {
+  const { checked, total } = summarizeChecklistItems(document.phases);
+  const status = (
+    document.sections
+      .find((section) => section.heading.startsWith("Status:"))
+      ?.heading.slice(7)
+      .trim() ?? document.intro.match(/^\*\*Status:\*\*\s+(.+)$/m)?.[1]
+  )?.split(/\s+[—–-]\s+/, 1)[0];
+  const percent =
+    status === "✅ Done"
+      ? 100
+      : status === "❌ Cancelled" || total === 0
+        ? 0
+        : Math.floor((200 * checked + total) / (2 * total));
+  return { checked, total, percent };
 }
 
 export function prioritizeIncompleteItems(items: ParsedChecklistItem[]) {

@@ -620,29 +620,17 @@ fn normalize_label(value: &str) -> String {
     value.trim().to_lowercase()
 }
 
-pub fn parse_progress_percent(progress_text: &str) -> Option<u8> {
-    let digits = progress_text
-        .split(|ch: char| !ch.is_ascii_digit())
-        .find(|part| !part.is_empty())?;
-
-    digits.parse::<u8>().ok()
-}
-
 pub fn parse_task_status(content: &str) -> (Option<String>, Option<String>, Option<u8>) {
-    let status_text = content.lines().find_map(|line| {
-        line.strip_prefix("**Status:** ")
-            .or_else(|| line.strip_prefix("## Status: "))
-            .map(|value| value.trim().to_string())
-    });
+    let status_text = super::progress::visible_lines(content)
+        .into_iter()
+        .find_map(|line| {
+            line.strip_prefix("**Status:** ")
+                .or_else(|| line.strip_prefix("## Status: "))
+                .map(|value| value.trim().to_string())
+        });
 
-    let progress_text = content.lines().find_map(|line| {
-        line.strip_prefix("**Progress:** ")
-            .map(|value| value.trim().to_string())
-    });
-
-    let progress_percent = progress_text.as_deref().and_then(parse_progress_percent);
-
-    (status_text, progress_text, progress_percent)
+    let percent = super::progress::derived_progress_percent(content, status_text.as_deref());
+    (status_text, Some(format!("{percent}%")), Some(percent))
 }
 
 pub fn parse_kanban_metadata(content: &str) -> KanbanMetadata {

@@ -134,6 +134,24 @@ describe("Cockpit Checklist progress integration", () => {
     expect(badge()).toBeNull();
   });
 
+  it("refreshes cancellation facts without changing selection, tabs or raw terminal counts", async () => {
+    const { store, load, refresh } = setup();
+    const content =
+      "## Status: ✅ Done\n**Progress:** 100%\n## Phases\n- [-] Parent\n  - [x] Done\n  - [ ] Pending\n- [-] Removed";
+    act(() => load(1, taskPath, content));
+    expect(badge()?.textContent).toBe("1/2");
+    const selection = store.getState().selection;
+    const liveSession = store.getState().harness.liveCockpitSessionId;
+    readWorkspaceFileMock.mockResolvedValueOnce(content.replace("[ ] Pending", "[-] Pending"));
+    await act(async () => {
+      await refresh();
+    });
+    expect(badge()?.textContent).toBe("1/1");
+    expect(store.getState().selection).toEqual(selection);
+    expect(store.getState().harness.liveCockpitSessionId).toBe(liveSession);
+    expect(screen.getByRole("button", { name: "Plan" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("refreshes behind Plan, retains cached content after read failure, and updates behind Checklist", async () => {
     const { load, refresh } = setup();
     act(() => load(1, taskPath, phases(7)));
