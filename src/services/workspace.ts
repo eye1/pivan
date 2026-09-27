@@ -84,6 +84,10 @@ export function createWorkspaceScaffold(targetPath: string, confirmed: boolean) 
   return invoke<WorkspaceSummary>("create_workspace_scaffold", { targetPath, confirmed });
 }
 
+export function checkWorkspaceTemplateDrift(workspacePath: string) {
+  return invoke<PrerequisiteCheckResult>("check_workspace_template_drift", { workspacePath });
+}
+
 export function runPrerequisiteChecks(workspacePath?: string) {
   return invoke<PrerequisiteCheckReport>("run_prerequisite_checks", { workspacePath });
 }

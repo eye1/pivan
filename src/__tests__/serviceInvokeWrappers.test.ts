@@ -28,6 +28,7 @@ import {
   prepareWorkspaceScaffold,
   createWorkspaceScaffold,
   runPrerequisiteChecks,
+  checkWorkspaceTemplateDrift,
   readWorkspaceDirectory,
   searchWorkspaceFiles,
   createWorkspaceDirectory,
@@ -370,6 +371,17 @@ describe("service invoke wrappers", () => {
       await expect(readWorkspaceFile("/ws/task/tech-spec.md")).rejects.toBe(error);
     },
   );
+
+  it("binds the read-only drift command to the requested root and propagates errors", async () => {
+    const result = { id: "workspace-template", status: "warning" };
+    mockInvoke.mockResolvedValueOnce(result);
+    await expect(checkWorkspaceTemplateDrift("/saved root")).resolves.toBe(result);
+    expect(mockInvoke).toHaveBeenCalledExactlyOnceWith("check_workspace_template_drift", {
+      workspacePath: "/saved root",
+    });
+    mockInvoke.mockRejectedValueOnce(new Error("unavailable"));
+    await expect(checkWorkspaceTemplateDrift("/other")).rejects.toThrow("unavailable");
+  });
 
   it("calls Pi readiness check", async () => {
     mockInvoke.mockResolvedValueOnce({ status: "ready" });

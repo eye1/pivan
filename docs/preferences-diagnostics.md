@@ -25,6 +25,31 @@ facts before its native await, as before. Dev bridge retains its existing parall
 About/memory load and its distinct DOM schema; both export paths use the same pure
 projection. No new telemetry or generic diagnostic framework is introduced.
 
+## Current selected-workspace template diagnostics (T1051)
+
+`state/workspaceDriftSlice.ts` owns transient check facts; selectors project one
+current root, state, freshness and bounded native details. The app mounts
+`hooks/useWorkspaceDriftCheck.ts` independently of wizard/dialog visibility. Only
+root hydration/change and explicit Recheck invoke the narrow read-only native
+`check_workspace_template_drift` command. It takes the requested absolute root,
+never implicitly retargets to another selected root, and reuses the established
+missing/changed/extra classifier. No Pi/auth probes or workspace writes occur.
+
+Busy Recheck requests coalesce. Root changes/disposal invalidate request identities;
+wrong-root data is hidden synchronously by selectors. Recheck discards previous
+results while checking; unchecked, pending and errors never mean clean. Settings
+and About mount `WorkspaceDriftDetails`; the shell mounts `WorkspaceDriftBanner`
+only for confirmed drift. Opening a dialog performs no template check. About's
+historical startup diagnostics omit template findings in favor of the shared current
+projection, preserving other startup warnings. Copy diagnostics includes the same
+current root, completion time, state, error and details as the visible surface.
+
+`workspaceDrift.test.tsx` covers hydration, races, duplicate commands, disposal,
+StrictMode and failures. `AboutDialog.test.tsx` connects the real owner, Settings,
+About and banner with native services replaced, proving Recheck/clear, remount and
+copy behavior. Native transport regressions reuse real scaffold fixtures and prove
+warning-only missing/changed classification, informational extras and no repair.
+
 ## Native Web Inspector opt-in
 
 About's `WebInspectorControl` reads authoritative native inspectability and offers

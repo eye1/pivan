@@ -24,6 +24,8 @@ import { useAppSelector } from "../../../store/hooks";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { useWebContentMemoryReclaim } from "../hooks/useWebContentMemoryReclaim";
 import { WebInspectorControl } from "./WebInspectorControl";
+import { WorkspaceDriftDetails } from "./WorkspaceDriftDetails";
+import { selectWorkspaceDrift } from "../state/workspaceDriftSelectors";
 
 import { collectMemoryDiagnostic, copyDiagnosticText } from "../application/diagnosticExport";
 
@@ -55,7 +57,10 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     confirm: reclaimWebContentMemory,
   } = useWebContentMemoryReclaim(aboutInfo !== null);
   const startupDiagnostics = getLatestStartupDiagnostics();
-  const startupWarnings = startupDiagnostics.warnings;
+  const startupWarnings = startupDiagnostics.warnings.filter(
+    (warning) => warning.id !== "workspace-template",
+  );
+  const workspaceDrift = useAppSelector(selectWorkspaceDrift);
   const workspaceSummary = useAppSelector((s) => s.workspace.summary);
   const piRpcSessions = useAppSelector((s) => s.piRpc.sessions);
   const registeredCockpitSessionIds = useAppSelector((s) => s.harness.piRpcSessionIds);
@@ -108,9 +113,10 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             tools,
             toolError,
             formatWorkspaceSelectionDiagnostics(aboutInfo.workspaceSelectionDiagnostics),
+            workspaceDrift.summary,
           )
         : "",
-    [aboutInfo, repoPath, startupWarnings, tools, toolError],
+    [aboutInfo, repoPath, startupWarnings, tools, toolError, workspaceDrift.summary],
   );
 
   async function copyDiagnostics() {
@@ -274,6 +280,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           </section>
         </div>
 
+        <WorkspaceDriftDetails />
         <section className="about-section" aria-labelledby="about-pi-runtime-title">
           <h3 id="about-pi-runtime-title" className="app-settings-section-title">
             Pi runtime
@@ -360,7 +367,8 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                 </strong>
                 <span>
                   Warning-only readiness findings do not block startup, but remain available here
-                  after the setup wizard closes.
+                  after the setup wizard closes. These are historical startup findings; the current
+                  workspace template check is shown separately.
                 </span>
               </div>
               {startupWarnings.map((warning) => (
