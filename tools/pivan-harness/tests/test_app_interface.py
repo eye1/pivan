@@ -132,6 +132,9 @@ def test_worktree_app_dispatch_reports_real_contention_and_recovers_after_releas
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        shared = inspect()
+        assert shared["state"] == "refused" and "admission busy" not in shared["reason"]
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         busy = inspect()
         assert busy["state"] == "refused" and busy["branch"] == busy["token"] == ""
         assert "admission busy" in busy["reason"]

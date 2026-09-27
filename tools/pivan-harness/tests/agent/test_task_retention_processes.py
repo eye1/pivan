@@ -25,6 +25,33 @@ def receipt(root, _directory, group=GROUP):
     return path
 
 
+@pytest.mark.parametrize('pid,descriptor,suffix,blocked', [
+    ('self', '12', '', False),
+    ('other', '12', '', True),
+    ('self', 'cwd', '', True),
+    ('self', '12', '/checklist.md', True),
+    ('other', 'cwd', '/child', True),
+    ('other', 'cwd', '-unrelated', False),
+])
+def test_file_use_ignores_only_own_exact_pinned_descriptors(tmp_path, pid, descriptor, suffix, blocked):
+    owner = os.getpid() if pid == 'self' else os.getpid() + 1000000
+    output = f'p{os.getpid()}\np{owner}\nf{descriptor}\nn{tmp_path}{suffix}\n'
+    observed = processes.file_use(lambda _: output, [tmp_path], own_pins=[tmp_path])
+    assert bool(observed) is blocked
+    # Automatic retention must not inherit the manual pin exemption.
+    if pid == 'self' and not suffix:
+        assert processes.file_use(lambda _: output, [tmp_path]) == 'live process file/cwd use'
+
+
+def test_file_use_requires_complete_probe_and_propagates_failure(tmp_path):
+    with pytest.raises(ValueError, match='incomplete'):
+        processes.file_use(lambda _: '', [tmp_path], own_pins=[tmp_path])
+    def unavailable(_):
+        raise ValueError('safety probe failed: lsof')
+    with pytest.raises(ValueError, match='safety probe failed'):
+        processes.file_use(unavailable, [tmp_path], own_pins=[tmp_path])
+
+
 def test_orphan_group_is_protected_without_pi_name_or_resource_cwd(tmp_path):
     with fence.state_directory(tmp_path, create=True) as directory:
         path = receipt(tmp_path, directory)

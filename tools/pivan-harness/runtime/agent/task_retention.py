@@ -210,14 +210,8 @@ def live_use(root, task, resources, app_pid=None):
     conflict = participant_conflict(app_pid, root)
     if conflict:
         return conflict
-    prefixes = [str(task), *(str(path) for path in resources)]
-    files = command(["lsof", "-nP", "-F", "n"]).splitlines()
-    if f"p{os.getpid()}" not in files:
-        raise ValueError("incomplete open-file ownership probe")
-    for line in files:
-        if line.startswith("n/") and any(line[1:] == prefix or line[1:].startswith(prefix + "/") for prefix in prefixes):
-            return "live process file/cwd use"
-    return None
+    from task_retention_processes import file_use
+    return file_use(command, [task, *resources])
 
 
 def remove_scratch(root, scratch, expected, ancestors, safety):

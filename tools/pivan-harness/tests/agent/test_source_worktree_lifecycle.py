@@ -11,11 +11,15 @@ from test_task_retention_worktrees import resources  # noqa: F401
 import source_worktree_lifecycle as lifecycle
 import task_worktree_owner as ownership
 from task_resource_fence import admission, maintenance
+from task_state_io import task_writer
+
+REAL_TARGET_USE = lifecycle.target_use
 
 
 @pytest.fixture(autouse=True)
 def same_retention(monkeypatch):
     monkeypatch.setattr(lifecycle, "retention", retention)
+    monkeypatch.setattr(lifecycle, "target_use", lambda *_: None)
 
 
 def inspect(resources):
@@ -48,7 +52,7 @@ def test_confirmed_removal_preserves_refs_primary_task_scratch_and_aliases(resou
 
 
 @pytest.mark.parametrize('condition', ['dirty', 'untracked', 'task-lock', 'git-lock', 'legacy',
-                                     'nonterminal', 'live', 'unknown-process', 'unavailable', 'shared'])
+                                     'nonterminal', 'live', 'unavailable', 'shared'])
 def test_refusal_preserves_everything(resources, monkeypatch, condition):
     root, task, scratch, primary, path, metadata = resources
     if condition == 'dirty':
@@ -66,13 +70,11 @@ def test_refusal_preserves_everything(resources, monkeypatch, condition):
         git(root, 'add', '.')
         git(root, 'commit', '-m', 'reopen')
     elif condition == 'live':
-        monkeypatch.setattr(retention, 'live_use', lambda *_: 'live process')
-    elif condition == 'unknown-process':
-        monkeypatch.setattr(retention, 'participant_conflict', lambda *_: 'unknown participant')
+        monkeypatch.setattr(lifecycle, 'target_use', lambda *_: 'live process')
     elif condition == 'unavailable':
         def unavailable(*_):
             raise ValueError('process probe unavailable')
-        monkeypatch.setattr(retention, 'live_use', unavailable)
+        monkeypatch.setattr(lifecycle, 'target_use', unavailable)
     else:
         other = task.parent / 'T0002-other'
         other.mkdir()
@@ -100,14 +102,15 @@ def test_stale_confirmation_and_reopened_task_are_refused(resources):
 def test_admission_and_maintenance_are_not_bypassed(resources):
     root, _, _, _, path, _ = resources
     token = inspect(resources)['token']
-    with admission(root):
+    with admission(root, exclusive=True):
         assert remove(resources, token)['state'] == 'refused'
     with maintenance(root):
         assert remove(resources, token)['state'] == 'refused'
     assert path.exists()
 
 
-def test_cross_process_lease_release_allows_fresh_inspection_and_real_removal(resources):
+def test_unrelated_shared_lease_allows_inspection_and_real_removal(resources, monkeypatch):
+    monkeypatch.setattr(lifecycle, 'target_use', REAL_TARGET_USE)
     root, task, scratch, primary, path, _ = resources
     local_refs = git(primary, 'show-ref')
     remote_refs = git(primary, 'ls-remote', '--refs', 'origin')
@@ -127,10 +130,77 @@ with admission(sys.argv[2]):
         import select
         assert select.select([holder.stdout], [], [], 5)[0], 'holder did not acquire admission'
         assert holder.stdout.readline().strip() == 'held'
-        blocked = inspect(resources)
-        assert blocked['state'] == 'refused' and blocked['branch'] == blocked['token'] == ''
-        assert 'admission busy' in blocked['reason'] and 'Recheck' in blocked['reason']
+        fresh = inspect(resources)
+        assert fresh['state'] == 'eligible', fresh
+        automatic = retention.sweep(root, apply=True)
+        assert automatic['counts']['skipped'] == 1, automatic
+        assert 'admission busy' in automatic['items'][0]['reason']
+        assert path.exists() and scratch.exists()
         assert remove(resources, 'a' * 64)['state'] == 'refused'
+        assert remove(resources, fresh['token'])['state'] == 'removed'
+        assert holder.poll() is None, 'manual removal must not stop unrelated lease holders'
+        from task_resource_fence import AdmissionBusy
+        with pytest.raises(AdmissionBusy):
+            with admission(root, exclusive=True):
+                pytest.fail('automatic destructive admission must remain exclusive')
+    finally:
+        try:
+            holder.communicate('', timeout=5)
+        except subprocess.TimeoutExpired:
+            holder.kill()
+            holder.communicate(timeout=5)
+            raise
+    assert holder.returncode == 0
+    assert not path.exists()
+    assert git(primary, 'show-ref') == local_refs
+    assert git(primary, 'ls-remote', '--refs', 'origin') == remote_refs
+    assert (task / 'checklist.md').read_bytes() == checklist
+    assert (task / 'kanban.json').read_bytes() == metadata
+    assert (scratch / 'evidence.log').read_bytes() == evidence
+    assert (scratch / 'source-worktree').is_symlink()
+
+
+def test_unrelated_participant_does_not_veto_manual_removal(resources, monkeypatch):
+    monkeypatch.setattr(retention, 'participant_conflict', lambda *_: 'unknown unrelated participant')
+    result = inspect(resources)
+    assert result['state'] == 'eligible', result
+    assert remove(resources, result['token'])['state'] == 'removed'
+
+
+def test_target_task_writer_serializes_confirmed_removal(resources):
+    task = resources[1]
+    token = inspect(resources)['token']
+    with task_writer(task):
+        result = remove(resources, token)
+        assert result['state'] == 'refused', result
+        assert 'Task state writer busy' in result['reason']
+        assert resources[4].exists()
+    assert remove(resources, inspect(resources)['token'])['state'] == 'removed'
+
+
+@pytest.mark.parametrize('use', ['file', 'cwd'])
+def test_real_target_use_refuses_until_normal_release(resources, monkeypatch, use):
+    import select
+    monkeypatch.setattr(lifecycle, 'target_use', REAL_TARGET_USE)
+    path = resources[4]
+    token = inspect(resources)['token']
+    holder = subprocess.Popen([sys.executable, '-c', '''
+import os, sys
+if sys.argv[2] == 'cwd':
+    os.chdir(sys.argv[1])
+else:
+    resource = open(os.path.join(sys.argv[1], 'source.txt'))
+print('held', flush=True)
+sys.stdin.read()
+''', str(path), use], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True)
+    try:
+        assert select.select([holder.stdout], [], [], 5)[0]
+        assert holder.stdout.readline().strip() == 'held'
+        for result in (inspect(resources), remove(resources, token)):
+            assert result['state'] == 'refused', result
+            assert 'file/cwd use' in result['reason']
+        assert path.exists()
     finally:
         try:
             holder.communicate('', timeout=5)
@@ -142,13 +212,6 @@ with admission(sys.argv[2]):
     fresh = inspect(resources)
     assert fresh['state'] == 'eligible', fresh
     assert remove(resources, fresh['token'])['state'] == 'removed'
-    assert not path.exists()
-    assert git(primary, 'show-ref') == local_refs
-    assert git(primary, 'ls-remote', '--refs', 'origin') == remote_refs
-    assert (task / 'checklist.md').read_bytes() == checklist
-    assert (task / 'kanban.json').read_bytes() == metadata
-    assert (scratch / 'evidence.log').read_bytes() == evidence
-    assert (scratch / 'source-worktree').is_symlink()
 
 
 def test_primary_alias_child_outside_and_traversal_refused(resources, tmp_path):
@@ -230,7 +293,7 @@ def test_disk_change_during_final_admission_and_partial_failure_are_not_success(
         if calls == 2:
             (path / 'source.txt').write_text('concurrent external write')
         return None
-    monkeypatch.setattr(retention, 'live_use', race)
+    monkeypatch.setattr(lifecycle, 'target_use', race)
     result = remove(resources, token)
     assert result['state'] != 'removed', result
     assert (path / 'source.txt').read_text() == 'concurrent external write'
