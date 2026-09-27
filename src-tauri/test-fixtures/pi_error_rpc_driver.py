@@ -66,6 +66,11 @@ def rpc():
 
     if not session.exists():
         persist({"type": "session", "version": 3, "cwd": str(workspace)})
+    retained = [json.loads(line) for line in session.read_text().splitlines() if line]
+    session_id = retained[0]["id"]
+    for entry in retained:
+        if entry.get("type") == "session_info":
+            state["name"] = entry["name"]
     (root / "last-session-path").write_text(str(session))
 
     def emit(event):
@@ -91,6 +96,12 @@ def rpc():
             emit({"type": "tool_execution_start", "toolCallId": "fixture-tool", "toolName": "bash", "args": {"command": "fixture-only; no subprocess"}})
             emit({"type": "tool_execution_update", "toolCallId": "fixture-tool", "toolName": "bash", "args": {}, "partialResult": {"content": [{"type": "text", "text": "streamed fixture output"}]}})
             emit({"type": "tool_execution_end", "toolCallId": "fixture-tool", "toolName": "bash", "isError": False, "result": {"content": [{"type": "text", "text": "fixture complete"}]}})
+        if message.startswith("Remote CI failure notification"):
+            attempt = assistant()
+            emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+            state["active"] = False
+            emit({"type": "agent_settled"})
+            return
         error = QUOTA if message == "quota" else AUTH if message == "auth" else "Temporary provider refusal; retry scheduled"
         attempt = assistant(error)
         retry = message in {"retry", "lifecycle", "hold"}
@@ -119,7 +130,9 @@ def rpc():
         kind = request.get("type")
         with (root / "requests.jsonl").open("a") as capture:
             capture.write(json.dumps(request) + "\n")
-        if kind == "prompt" and state["active"]:
+        if kind == "prompt" and (root / "notification-disconnect").exists():
+            os._exit(0)
+        if kind == "prompt" and (state["active"] or (root / "notification-reject").exists()):
             emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture already active"})
             continue
         if kind == "abort":
@@ -129,7 +142,7 @@ def rpc():
             state["name"] = request["name"]
             persist({"type": "session_info", "name": state["name"]})
         elif kind == "get_state":
-            data = {"sessionName": state["name"], "sessionFile": str(session), "sessionId": session.stem, "isStreaming": state["active"], "model": model, "thinkingLevel": "medium", "messageCount": 1}
+            data = {"sessionName": state["name"], "sessionFile": str(session), "sessionId": session_id, "isStreaming": state["active"], "isCompacting": False, "pendingMessageCount": 0, "model": model, "thinkingLevel": "medium", "messageCount": 1}
         elif kind == "get_available_models":
             data = {"models": [model]}
         elif kind == "get_available_thinking_levels":

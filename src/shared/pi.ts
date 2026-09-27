@@ -17,6 +17,8 @@ export function routePiCommand(text: string): PiCommandAction | null {
   const cmd = parts[0].toLowerCase();
 
   switch (cmd) {
+    case "ci-notifications-ready":
+      return { type: "rpc", json: JSON.stringify({ type: "ci_notifications_ready" }) };
     case "model":
       return { type: "rpc", json: JSON.stringify({ type: "get_available_models" }) };
     case "help":

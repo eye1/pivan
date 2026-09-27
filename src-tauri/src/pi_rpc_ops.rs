@@ -44,6 +44,7 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) successor_channel: Option<PathBuf>,
     pub(crate) start_channel: Option<SharedStartChannel>,
     pub(crate) task_path: Option<String>,
+    pub(crate) notification: notification::NotificationRpc,
 }
 
 impl Drop for PiRpcSessionHandle {
@@ -90,6 +91,7 @@ impl PiRpcSessionHandle {
         let val: JsonValue =
             serde_json::from_str(json).map_err(|e| format!("Invalid JSON: {e}"))?;
         let cmd_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        self.notification.command(&val);
         pi_live::send(
             commands::intent(cmd_type),
             &mut NativeCommand {
@@ -114,6 +116,7 @@ impl PiRpcSessionHandle {
             "id": id,
             "value": value
         });
+        self.notification.command(&payload);
         writeln!(
             self.stdin,
             "{}",
@@ -217,6 +220,8 @@ impl RpcGlobalState {
 mod commands;
 #[path = "pi_live/events.rs"]
 mod events;
+#[path = "pi_live/notification.rs"]
+pub(crate) mod notification;
 #[path = "pi_live/wire.rs"]
 mod wire;
 use events::{EventLoopEmitter, PendingFileEditMap, ToolCallAccumulator};
@@ -233,6 +238,7 @@ pub(crate) struct PiRpcStartup<'a> {
     pub(crate) session_file_path: Option<&'a str>,
     pub(crate) successor_request_id: Option<&'a str>,
     pub(crate) task_start_claim: Option<&'a crate::task_start::StartClaim>,
+    pub(crate) notification_only: bool,
 }
 
 /// Spawn a pi session via native pi --mode rpc --no-extensions with Pivan's explicit tool-boundary guard.
@@ -249,7 +255,18 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         session_file_path,
         successor_request_id,
         task_start_claim,
+        notification_only,
     } = startup;
+    if notification_only
+        && (session_prompt.is_some()
+            || successor_request_id.is_some()
+            || task_start_claim.is_some()
+            || session_file_path.is_none())
+    {
+        return Err(
+            "Notification resume requires an exact file and cannot acquire task authority".into(),
+        );
+    }
     let workspace_root = current_workspace_root()?;
     if successor_request_id.is_some() || task_start_claim.is_some() {
         let task = shell_context
@@ -285,6 +302,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
             session_file_path,
             successor_request_id,
             task_start_claim,
+            notification_only,
         },
         shell_context,
         app_handle,
@@ -350,8 +368,9 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             .state::<crate::tool_boundary_guard::ToolBoundaryGuardState>()
             .config_path()?;
         let guard_path = materialize_pivan_tool_boundary_guard()?;
-        let task_created_channel = if session_file_path.is_some()
-            || crate::task_created::producer_supports_receipts(&harness_runtime_root)
+        let task_created_channel = if !self.startup.notification_only
+            && (session_file_path.is_some()
+                || crate::task_created::producer_supports_receipts(&harness_runtime_root))
         {
             crate::task_created::Channel::provision(
                 &pivan_app_support_root().join("task-created-receipts"),
@@ -367,23 +386,29 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
             session_file_path,
         ) {
-            (Some(task), Some(session)) => crate::task_successor::provision(
-                &workspace_root,
-                task,
-                session_id,
-                session,
-                &harness_runtime_root,
-            )?,
+            (Some(task), Some(session)) if !self.startup.notification_only => {
+                crate::task_successor::provision(
+                    &workspace_root,
+                    task,
+                    session_id,
+                    session,
+                    &harness_runtime_root,
+                )?
+            }
             _ => None,
         };
-        let start_channel = crate::task_start::Channel::provision(
-            &pivan_app_support_root().join("task-start-channels"),
-            &workspace_root,
-            session_id,
-            shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
-            session_file_path,
-            &harness_runtime_root,
-        )?;
+        let start_channel = if self.startup.notification_only {
+            None
+        } else {
+            crate::task_start::Channel::provision(
+                &pivan_app_support_root().join("task-start-channels"),
+                &workspace_root,
+                session_id,
+                shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
+                session_file_path,
+                &harness_runtime_root,
+            )?
+        };
         let retained_session_path = task_created_channel
             .as_ref()
             .map(|c| c.session_path.to_string_lossy().into_owned());
@@ -473,6 +498,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             session_file_path,
             successor_request_id,
             task_start_claim,
+            ..
         } = self.startup;
         let state = &self.state;
         let shell_context = &self.shell_context;
@@ -556,6 +582,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 .shell_context
                 .as_ref()
                 .and_then(|context| context.task_path.clone());
+            handle.notification.history = self.startup.session_file_path.map(str::to_owned);
         }
         Ok(())
     }
@@ -605,7 +632,7 @@ fn materialize_pivan_tool_boundary_guard() -> Result<PathBuf, String> {
     Ok(guard_path)
 }
 
-fn pivan_app_support_root() -> PathBuf {
+pub(crate) fn pivan_app_support_root() -> PathBuf {
     Path::new(&home_dir()).join("Library/Application Support/com.pivan.app")
 }
 
@@ -1341,6 +1368,7 @@ fn register_session_handle(
             successor_channel: None,
             start_channel: None,
             task_path: None,
+            notification: Default::default(),
         },
     );
     Ok(())
@@ -1405,7 +1433,16 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
         self.line.clear();
         match self.reader.read_line(&mut self.line) {
             Ok(0) => Ok(StreamItem::Eof),
-            Ok(_) => Ok(decoded_stream_item(&self.line)),
+            Ok(_) => {
+                if let Ok(value) = serde_json::from_str::<JsonValue>(&self.line) {
+                    if let Ok(mut sessions) = self.state.lock() {
+                        if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
+                            handle.notification.observe(&value);
+                        }
+                    }
+                }
+                Ok(decoded_stream_item(&self.line))
+            }
             Err(error) => Err(error.to_string()),
         }
     }
@@ -1430,6 +1467,15 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
     }
 
     fn settle_start(&mut self, cancelled: bool) -> Result<(), String> {
+        if self
+            .state
+            .lock()
+            .map_err(|e| e.to_string())?
+            .get(&self.emitter.sid)
+            .is_some_and(|h| h.notification.notification_turn)
+        {
+            return Ok(());
+        }
         let channel = self.state.lock().ok().and_then(|sessions| {
             sessions
                 .get(&self.emitter.sid)
@@ -1445,6 +1491,19 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
     }
 
     fn settle_successor(&mut self, cancelled: bool) -> Result<(), String> {
+        // project() publishes idle before settlement callbacks. Keep suppression until both callbacks have run.
+        if let Some(handle) = self
+            .state
+            .lock()
+            .map_err(|e| e.to_string())?
+            .get_mut(&self.emitter.sid)
+        {
+            if handle.notification.notification_turn {
+                handle.notification.notification_turn = false;
+                handle.notification.busy = false;
+                return Ok(());
+            }
+        }
         let channel = self.state.lock().ok().and_then(|sessions| {
             sessions
                 .get(&self.emitter.sid)
@@ -1628,6 +1687,7 @@ mod tests {
                 successor_channel: None,
                 start_channel: None,
                 task_path: None,
+                notification: Default::default(),
             };
             f(&mut handle)
         };
@@ -3034,6 +3094,7 @@ mod tests {
                 successor_channel: None,
                 start_channel: None,
                 task_path: None,
+                notification: Default::default(),
             };
             assert!(handle
                 .send_raw("not json")

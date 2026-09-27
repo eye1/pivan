@@ -357,6 +357,7 @@
         "src/app/hooks/useEditorKanban.ts",
         "src/app/commands/fileEntryThunks.ts",
         "src/app/events/fileWatcher.ts",
+        "src/app/events/remoteCiNotifications.ts",
         "src/app/hooks/useTaskRetention.ts",
         "src/components/NotificationBanner.tsx",
         "src/hooks/useAppLifecycle.ts",

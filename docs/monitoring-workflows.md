@@ -49,6 +49,50 @@ dependency. Harness divergence remains the existing Git-owned indicator, not CI 
   suppression and immediate hiding on recovery. Remote failure remains independent.
   Only explicit repair gestures navigate/open confirmation; snapshots never navigate.
 
+## Remote failure notifications (T1041)
+
+After the existing native remote snapshot is published, `ci_notifications` observes
+it on a separate blocking worker. It adds no timer, coverage classification or
+merge/repair authority; overlapping observers coalesce through an app-owned lock.
+Only current task-linked failed requests with exact scheduler history provenance
+qualify. GitHub run detail must confirm repository, head, supplied workflow identity,
+terminal failure and positive `run_attempt`; unavailable/unknown evidence defers.
+Already-unresolved failures qualify on their first observation after enablement.
+
+Delivery requires [exact-history operator readiness](session-interaction.md#remote-ci-notification-readiness-t1041).
+Done is not consent. Busy/retrying/compacting/question-waiting sessions stay queued;
+changed ownership/history, workspace disposal and recovered CI are rechecked before
+send. A closed recipient resumes only its verified existing history through native
+resource admission, without task Start/Resume prompts, lifecycle writes, creation or
+successor channels. Missing/foreign/ambiguous history never creates a replacement.
+The bounded prompt identifies task/repository/workflow/check labels and run-attempt
+URL, labels external data, and expressly forbids investigation, repair, approval,
+merge, rerun, task reopening or any action beyond acknowledgment.
+
+`remote-ci-notifications/ledger.json` under app support stores versioned readiness,
+queues, claims, receipts and history-resume reservations. File locking plus atomic
+file/directory synchronization serialize observers. Canonical workspace/task/repo/
+run/attempt keys coalesce registrations; a distinct rerun attempt is distinct.
+A claim precedes resume/send. Only the matching successful RPC response marks
+acceptance (not model settlement or stdin write). Claimed/uncertain and rejected
+attempts are not blindly replayed after restart; uncertainty may intentionally lose
+a notification rather than duplicate a model turn. Do not delete/edit the ledger to
+force retry. Corruption/capacity exhaustion fail closed without evicting receipts.
+Pre-send background failures clean up their owned idle process; accepted sessions
+remain available for ordinary inspection/close. A still-live attested owner PID or
+an uncertain resume reservation prevents another app process from duplicating it.
+
+App composition registers background session/history facts without changing tab,
+selection, cockpit visibility or focus. It gives no automatic-repair context or
+operator-input approval provenance. Native notification settlement cannot release
+task-start/successor authority. Ordinary manual repair and Resume remain separate.
+
+Evidence: domain eligibility/prompt tests; actual-disk lock/restart/corruption tests;
+connected native tests using the raw Pi driver for closed Done/live/busy/changed
+owner/recovery/new-attempt/missing-history/disposal/rejection/disconnect paths;
+`remoteCiNotifications.test.ts` for readiness transport and real Redux registration.
+The driver replaces Pi/model and GitHub, so it is not provider or release proof.
+
 ## Behavioral evidence and protected expectations
 
 Baseline: `509504bcbbf43018b5a8bcee19716a88e71cd934`. Nine existing suites passed

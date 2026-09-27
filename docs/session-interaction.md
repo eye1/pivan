@@ -44,6 +44,28 @@ UI, workflow and transport contracts remain covered. This is the operator-approv
 frontend correction accompanying the behavior-preserving Rust auth extraction;
 it does not change native prompt matching or credential semantics.
 
+## Remote CI notification readiness (T1041)
+
+In the exact implementation session, `/ci-notifications-ready` explicitly asserts
+that the conversation is not awaiting your answer and may receive remote-CI failure
+context at its current history position. Pivan intercepts the command: it is not a
+model message, task approval, repair request or global opt-in. It requires verified
+scheduler/session provenance, a quiet native/RPC state and no active question.
+
+Readiness persists with the history fingerprint and retained name. It is consumed
+atomically with one delivery claim, and any conversation change also invalidates it.
+After inspecting the current history position, issue the command again only if it
+is safe. A fresh assertion retires an old resume reservation, never a delivery receipt. Idle, Done, empty queues and unrecognized prose never imply
+readiness. Ambiguous/legacy histories can remain queued indefinitely. Notification
+acceptance changes history; future delivery attempts need fresh readiness.
+
+Closed ready sessions can resume their exact existing file in the background with
+no UI navigation. Notification turns cannot approve/start successors, reopen tasks
+or run automatic repairs. Rejected/uncertain deliveries are retained rather than
+blindly retried. See [monitoring workflows](monitoring-workflows.md#remote-failure-notifications-t1041)
+for persistence, failure handling and evidence limits. The existing explicit repair
+button and ordinary Resume suppression remain unchanged.
+
 ## Ownership invariants
 
 Redux retains session facts and hydration settlement. React retains focus/scroll,

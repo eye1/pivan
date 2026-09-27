@@ -45,6 +45,11 @@ export function usePiRpcEvents(
   const builtins = useMemo(
     () => [
       { name: "compact", description: "Compact session context", source: "builtin" },
+      {
+        name: "ci-notifications-ready",
+        description: "Allow a CI notification at this exact history position (not task approval)",
+        source: "builtin",
+      },
       { name: "fork", description: "Browse and fork session entries", source: "builtin" },
       { name: "login", description: "Login to a Pi provider in Pivan", source: "builtin" },
       { name: "logout", description: "Logout saved Pi credentials in Pivan", source: "builtin" },
