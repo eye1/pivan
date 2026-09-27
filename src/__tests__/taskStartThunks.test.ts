@@ -68,9 +68,21 @@ it.each(["applied", "rejected", "already-consumed", "uncertain"])(
   async (status) => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
-    vi.mocked(taskStartOperation).mockResolvedValue({ status });
+    const before = store.getState();
+    // Native same-worker continuation shares this applied acknowledgment route.
+    // Native/disk tests prove authority; this connected store test proves no launch
+    // or navigation/worker-identity effects from reconciliation.
+    vi.mocked(taskStartOperation).mockResolvedValue({ status, taskPath: task.path });
     await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
     expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+    expect(taskStartOperation).toHaveBeenCalledExactlyOnceWith(
+      { sessionId: "caller", requestId: "request-1" },
+      "claim",
+    );
+    expect(store.getState().selection).toEqual(before.selection);
+    expect(store.getState().tabs).toEqual(before.tabs);
+    expect(store.getState().harness).toEqual(before.harness);
+    expect(store.getState().sessions).toEqual(before.sessions);
   },
 );
 it("never claims foreign workspace requests", async () => {

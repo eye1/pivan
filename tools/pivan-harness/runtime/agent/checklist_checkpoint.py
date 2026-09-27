@@ -72,7 +72,7 @@ def update(path, candidate, expected_sha256, phase=None, run_id=None, next_actio
             if not scheduler.get("taskPath") or Path(scheduler["taskPath"]).resolve() != task:
                 raise ValueError("Scheduler taskPath differs from checkpoint task identity")
             if scheduler.get("runState") != "running":
-                raise ValueError("Checkpoint cannot start/resume/settle a non-running worker; use native lifecycle")
+                raise ValueError("Checkpoint cannot start/resume/settle a non-running worker. A live linked worker requires explicit operator gate resolution through compatible native task-continue; a disconnected worker uses native Resume. Never launch a duplicate worker.")
             if status != "🟡 In progress":
                 raise ValueError("Running checkpoint requires In progress; blocked/terminal status uses lifecycle routing")
             if not next_action or not next_action.strip() or not evidence or not evidence.strip():

@@ -1,4 +1,5 @@
 //! Wire evidence is an observation, never an executable permission or lease.
+pub mod continuation;
 pub mod successor;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

@@ -339,6 +339,21 @@ fn native_start_claim_precedes_successor_and_rechecks_fresh_consent_before_spawn
 }
 
 #[test]
+fn disconnected_handle_invalidates_cloned_native_channel_observations() {
+    let _env = env_guard();
+    let f = Fixture::new();
+    let state = f.app.state::<RpcGlobalState>();
+    let observation = state.start_channel("caller").unwrap();
+    remove_session_handle(&state.0, "caller");
+    assert!(state.start_channel("caller").is_err());
+    assert!(observation
+        .lock()
+        .unwrap()
+        .operation(&f.workspace, "claim", Some(&"a".repeat(64)), None)
+        .is_err());
+}
+
+#[test]
 fn native_start_failed_process_record_kills_and_reaps_only_owned_child() {
     use std::io::Read;
     use std::os::fd::AsRawFd;

@@ -49,6 +49,12 @@ pub(crate) struct PiRpcSessionHandle {
 
 impl Drop for PiRpcSessionHandle {
     fn drop(&mut self) {
+        // A cloned reconciliation observation must not outlive its worker.
+        if let Some(channel) = &self.start_channel {
+            if let Ok(mut channel) = channel.lock() {
+                channel.invalidate();
+            }
+        }
         if let Some(path) = &self.shell_context_path {
             let _ = fs::remove_file(path);
             crate::managed_python::cleanup(path);
@@ -717,6 +723,12 @@ pub(crate) fn update_pi_rpc_shell_context(
             .get_mut(session_id)
             .ok_or("Session disappeared during context update")?;
         let invalidate = if handle.task_path != new_task {
+            if let Some(channel) = &handle.start_channel {
+                channel
+                    .lock()
+                    .map_err(|e| e.to_string())?
+                    .invalidate_continuation();
+            }
             handle.successor_channel.clone()
         } else {
             None
