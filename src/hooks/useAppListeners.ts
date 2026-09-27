@@ -1,6 +1,7 @@
 // File-watcher startup on mount.
 // Extracted from useAppLifecycle.
 import { useEffect } from "react";
+import { listenForNotificationSessions } from "../app/events/remoteCiNotifications";
 import { store, type RootState } from "../store/store";
 import {
   startFileWatcherListener,
@@ -17,6 +18,8 @@ export function useAppListeners() {
   useEffect(() => {
     void store.dispatch(applyWorkspaceAutoSync());
   }, [workspaceRoot]);
+
+  useEffect(() => listenForNotificationSessions(store.dispatch, store.getState), []);
 
   // Start file watcher listener on mount
   useEffect(() => {

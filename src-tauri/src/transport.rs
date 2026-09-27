@@ -660,7 +660,21 @@ pub(crate) fn start_remote_ci_monitor_scheduler(
                 request.clone(),
                 Some(&cancelled),
             );
+            let notification_snapshot = match &observation {
+                pivan_domain::remote_ci::RemoteCiMonitorObservation::Snapshot(snapshot) => {
+                    Some(snapshot.clone())
+                }
+                _ => None,
+            };
             remote_ci_ops::deliver_observation(&app, &cancelled, observation);
+            if let Some(snapshot) = notification_snapshot {
+                let app = app.clone();
+                let cancelled = cancelled.clone();
+                // Keep notification IO off the established monitor cadence; the durable lock coalesces overlap.
+                tauri::async_runtime::spawn_blocking(move || {
+                    crate::ci_notifications::observe(&app, &cancelled, &snapshot)
+                });
+            }
         });
     });
     Ok(())
@@ -737,6 +751,7 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
             session_file_path: session_path.as_deref(),
             successor_request_id: authority.successor_request_id.as_deref(),
             task_start_claim: authority.task_start_claim.as_ref(),
+            notification_only: false,
         },
         session_context,
         app,
@@ -994,6 +1009,9 @@ pub(crate) fn pi_rpc_send_raw_inner<R: Runtime>(
     if let Ok(val) = serde_json::from_str::<serde_json::Value>(&json) {
         let cmd = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
         match cmd {
+            "ci_notifications_ready" => {
+                return crate::ci_notifications::mark_ready(&app, &session_id)
+            }
             "get_settings" => {
                 let content = pi_history::read_settings_json()?;
                 let settings =
@@ -1420,6 +1438,7 @@ mod tests {
                 successor_channel: None,
                 start_channel: None,
                 task_path: None,
+                notification: Default::default(),
             },
         );
 

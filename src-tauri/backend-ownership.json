@@ -2,6 +2,24 @@
   "schemaVersion": 1,
   "owners": [
     {
+      "capability": "ci-notifications",
+      "layer": "test",
+      "role": "Real disk and raw subprocess notification integration evidence.",
+      "paths": ["src/ci_notifications/tests.rs"]
+    },
+    {
+      "capability": "ci-notifications",
+      "layer": "outer",
+      "role": "Explicit history-bound readiness, durable claims and notification-only native composition; no task or UI authority.",
+      "paths": ["src/ci_notifications.rs", "src/ci_notifications/storage.rs"]
+    },
+    {
+      "capability": "ci_notification",
+      "layer": "domain",
+      "role": "Pure failure identity, provider evidence and notification-only wording.",
+      "paths": ["crates/pivan-domain/src/ci_notification.rs"]
+    },
+    {
       "capability": "ci-maintenance",
       "layer": "outer",
       "role": "Independent native scheduling, GitHub/helper transport and JSONL storage; no implicit launch authority.",
@@ -201,6 +219,7 @@
       "role": "Child/pipe/lock/channel/session identity and event adapters; Pi owns provider execution.",
       "paths": [
         "src/pi_live/commands.rs",
+        "src/pi_live/notification.rs",
         "src/pi_live/events.rs",
         "src/pi_live/wire.rs",
         "src/pi_rpc_ops.rs",
@@ -510,6 +529,11 @@
     }
   ],
   "nativeOpsEdges": {
+    "src/ci_notifications.rs": {
+      "pi_rpc_ops": "Reuse correlated RPC and exact-file notification startup with resource admission and without task authority.",
+      "session_id_ops": "Allocate a native recipient identifier, never select UI.",
+      "workspace_ops": "Revalidate the selected workspace before notification effects."
+    },
     "src/workspace_auto_sync.rs": {
       "workspace_ops": "Fresh selected-root and read-only pre-onboarding legacy selection observations for local preference admission."
     },
@@ -591,6 +615,52 @@
     }
   },
   "capabilityEdges": {
+    "crates/pivan-domain/src/ci_notification.rs": {
+      "crates/pivan-domain/src/task/identity.rs": {
+        "owner": "domain:task",
+        "reason": "Reuse canonical task identity rather than guess notification recipients."
+      }
+    },
+    "src/ci_notifications.rs": {
+      "crates/pivan-domain/src/ci_notification.rs": {
+        "owner": "domain:ci_notification",
+        "reason": "Pure eligibility, attempt identity and bounded notification wording."
+      },
+      "crates/pivan-domain/src/remote_ci.rs": {
+        "owner": "domain:remote_ci",
+        "reason": "Consume existing observation snapshots without changing polling or coverage."
+      },
+      "src/pi_rpc_ops.rs": {
+        "owner": "outer:pi-live",
+        "reason": "Exact-session continuation and correlated command acceptance under native admission."
+      },
+      "src/pi_live/notification.rs": {
+        "owner": "outer:pi-live",
+        "reason": "Quiet-state observations and guarded correlated prompt transport."
+      },
+      "src/pi_history.rs": {
+        "owner": "outer:pi-history",
+        "reason": "Resolve the existing Pi session root for exact-file containment."
+      },
+      "src/session_id_ops.rs": {
+        "owner": "outer:pi-live",
+        "reason": "Allocate background native session identity without UI selection."
+      },
+      "src/workspace_ops.rs": {
+        "owner": "outer:workspace",
+        "reason": "Fresh selected-workspace rejection at asynchronous boundaries."
+      },
+      "src/exec_env.rs": {
+        "owner": "outer:readiness",
+        "reason": "Resolve GitHub CLI for bounded read-only run detail."
+      }
+    },
+    "src/ci_notifications/storage.rs": {
+      "crates/pivan-domain/src/ci_notification.rs": {
+        "owner": "domain:ci_notification",
+        "reason": "Persist typed failure evidence in the app-owned receipt ledger."
+      }
+    },
     "crates/pivan-application/src/ci_monitor.rs": {
       "crates/pivan-domain/src/ci_monitor.rs": {
         "owner": "domain:ci_monitor",
@@ -1486,6 +1556,10 @@
       }
     },
     "src/transport.rs": {
+      "src/ci_notifications.rs": {
+        "owner": "outer:ci-notifications",
+        "reason": "Compose observed CI and explicit user readiness into notification-only delivery."
+      },
       "src/web_inspector_ops.rs": {
         "owner": "outer:native-platform",
         "reason": "Typed transport delegates public WebKit gate/readback to its native owner."

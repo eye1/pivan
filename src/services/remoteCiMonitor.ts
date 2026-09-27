@@ -5,6 +5,23 @@ import type {
   StartRemoteCiMonitorSchedulerRequest,
 } from "../shared/monitoring";
 
+export type RemoteCiNotificationSession = {
+  workspaceRoot: string;
+  rpcSessionId: string;
+  cockpitSessionId: number;
+  taskPath: string;
+  history: string;
+  label: string | null;
+};
+
+export function onRemoteCiNotificationSession(
+  callback: (session: RemoteCiNotificationSession) => void,
+) {
+  return listen<RemoteCiNotificationSession>("remote-ci-notification:session", (event) =>
+    callback(event.payload),
+  );
+}
+
 export function startRemoteCiMonitorScheduler(request: StartRemoteCiMonitorSchedulerRequest) {
   return invoke<void>("start_remote_ci_monitor_scheduler", { request });
 }

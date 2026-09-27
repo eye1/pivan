@@ -129,6 +129,7 @@ impl Fixture {
                 session_file_path: Some("/fixture/next.jsonl"),
                 successor_request_id: successor,
                 task_start_claim: claim,
+                notification_only: false,
             },
             shell_context: Some(PiRpcShellContextInput {
                 task_path: Some(self.target.to_string_lossy().into_owned()),
