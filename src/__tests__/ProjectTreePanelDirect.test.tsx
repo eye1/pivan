@@ -518,6 +518,33 @@ describe("ProjectTreePanel", () => {
     expect(store.getState().modal.deleteEntryRequest).toBeNull();
   });
 
+  it("isolates the connected Sources wrapper from parent streaming renders", () => {
+    const store = createTestStore();
+    function Parent({ tick }: { tick: number }) {
+      return (
+        <div data-tick={tick}>
+          <SourcesTreePanel />
+        </div>
+      );
+    }
+    const { rerender } = render(
+      <Provider store={store}>
+        <Parent tick={0} />
+      </Provider>,
+    );
+    const baseline = mockTreeRenderCount.value;
+    for (let tick = 1; tick <= 20; tick++) {
+      rerender(
+        <Provider store={store}>
+          <Parent tick={tick} />
+        </Provider>,
+      );
+    }
+    expect(mockTreeRenderCount.value).toBe(baseline);
+    expect(sourceService.readSourceCatalog).not.toHaveBeenCalled();
+    expect(sourceService.readSourceDirectory).not.toHaveBeenCalled();
+  });
+
   it("does not re-render the arborist tree for unrelated parent streaming updates", () => {
     const stableProps: React.ComponentProps<typeof ProjectTreePanel> = {
       treeRef: createRef(),
