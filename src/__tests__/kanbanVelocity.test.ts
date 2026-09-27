@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deriveKanbanVelocity,
+  deriveTaskExecutionTimeDurationMs,
   describeVelocityBucket,
   formatExecutionTimeDuration,
 } from "../features/kanban/model/kanbanVelocity";
@@ -61,6 +62,76 @@ const entry = (at: string | null) => ({
   fromLane: "Intake" as const,
   toLane: "Coding" as const,
   reason: null,
+});
+
+describe("individual task execution time", () => {
+  const now = new Date("2026-07-22T00:00:00Z");
+  const completedTask = () =>
+    makeTaskSummary({
+      statusText: "✅ Done",
+      completedAt: "2026-07-21T12:00:00Z",
+      kanban: makeMetadata({ implementationStartedAt: "2026-07-21T10:00:00Z" }),
+    });
+
+  it.each(["🟡 Not started", "🟡 In progress", "🔴 Blocked", "❌ Cancelled", null])(
+    "leaves %s unavailable despite stale completion and succeeded run",
+    (statusText) => {
+      const task = completedTask();
+      task.statusText = statusText;
+      task.kanban!.scheduler = { ...task.kanban!.scheduler!, runState: "succeeded" };
+      expect(deriveTaskExecutionTimeDurationMs(task, now)).toBeNull();
+    },
+  );
+
+  it.each([null, "", "invalid", "2026-07-23T12:00:00Z", "2026-07-21T09:00:00Z"])(
+    "rejects unavailable, future or inverted completion %s",
+    (completedAt) => {
+      expect(
+        deriveTaskExecutionTimeDurationMs({ ...completedTask(), completedAt }, now),
+      ).toBeNull();
+    },
+  );
+
+  it.each([null, "invalid", "2026-07-21", "2026-07-21T10:00:00"])(
+    "never reconstructs unavailable/invalid start %s from transitions",
+    (implementationStartedAt) => {
+      const task = completedTask();
+      task.kanban = makeMetadata({
+        implementationStartedAt,
+        transitions: [entry("2026-07-21T10:00:00Z")],
+      });
+      expect(deriveTaskExecutionTimeDurationMs(task, now)).toBeNull();
+    },
+  );
+
+  it("requires Kanban timing and a valid reference clock", () => {
+    expect(deriveTaskExecutionTimeDurationMs({ ...completedTask(), kanban: null }, now)).toBeNull();
+    expect(deriveTaskExecutionTimeDurationMs(completedTask(), new Date("invalid"))).toBeNull();
+  });
+
+  it.each([
+    ["2026-07-21T12:00:00Z", "2026-07-21T12:00:00Z", "0 min"],
+    ["2026-07-21T11:58:30Z", "2026-07-21T12:00:00Z", "2 min"],
+    ["2026-03-29T01:30:00+01:00", "2026-03-29T03:30:00+02:00", "60 min"],
+    ["2026-07-01T12:00:00Z", "2026-07-21T12:00:00Z", "28800 min"],
+  ])("matches Velocity without its sample floor: %s → %s", (start, completedAt, expected) => {
+    const task = completedTask();
+    task.completedAt = completedAt;
+    task.kanban!.implementationStartedAt = start;
+    task.kanban!.transitions = [entry(completedAt)]; // Later resume must not replace first start.
+    const before = JSON.stringify(task);
+    const reference = new Date(completedAt);
+    const duration = deriveTaskExecutionTimeDurationMs(task, reference);
+    const velocity = deriveKanbanVelocity(
+      makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] }),
+      "daily",
+      reference,
+    );
+    expect(duration).toBe(velocity.executionTime.medianMs);
+    expect(velocity.executionTime.includedCount).toBe(1);
+    expect(formatExecutionTimeDuration(duration)).toBe(expected);
+    expect(JSON.stringify(task)).toBe(before);
+  });
 });
 
 describe("legacy start resolution before canonical-field persistence", () => {

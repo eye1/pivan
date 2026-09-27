@@ -1057,7 +1057,11 @@ describe("KanbanBoardPane", () => {
       "Run state",
       "Planning cost",
       "Implementation cost",
+      "Execution time",
     ]);
+    expect(
+      within(indicatorGroup!).getByText("Execution time").nextElementSibling,
+    ).toBeEmptyDOMElement();
     expect(indicatorGroup!.textContent).toContain("running");
     expect(indicatorGroup!.textContent).toContain("not recorded");
     expect(executionModelField.closest(".kanban-detail-indicator-group")).toBeNull();
@@ -1155,6 +1159,30 @@ describe("KanbanBoardPane", () => {
     expect(freshOnOpenArtifact).toHaveBeenCalledWith(
       expect.objectContaining({ path: "/ws/epics/E0007/T0653-task-card-tech-spec-file-button" }),
       "tech-spec.md",
+    );
+  });
+
+  it.each([
+    ["✅ Done", "2026-07-21T10:00:00Z", "120 min"],
+    ["🟡 In progress", "2026-07-21T10:00:00Z", ""],
+    ["✅ Done", null, ""],
+    ["✅ Done", "invalid", ""],
+  ])("shows completed execution time in Kanban: %s / %s", (statusText, start, expected) => {
+    const task = makeTaskSummary({
+      slug: "execution-time-fixture",
+      statusText,
+      completedAt: "2026-07-21T12:00:00Z",
+      kanban: kanbanMetadata({
+        implementationStartedAt: start,
+        scheduler: schedulerMetadata({ runState: "succeeded" }),
+      }),
+    });
+    renderWorkspace(makePivanWorkspaceWithTasks([task]));
+    const card = screen.getByText("execution-time-fixture").closest("article")!;
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).getByText("Execution time").nextElementSibling?.textContent).toBe(
+      expected,
     );
   });
 

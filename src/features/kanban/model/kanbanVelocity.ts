@@ -194,6 +194,16 @@ export function describeVelocityBucket(bucket: KanbanVelocityBucket): string {
   return `${bucket.detailLabel}: ${bucket.total} ${taskLabel} completed — ${breakdown}; ${executionTimeDescription}`;
 }
 
+export function deriveTaskExecutionTimeDurationMs(
+  task: TaskSummary,
+  now: Date = new Date(),
+): number | null {
+  if (!isVelocityEligibleTask(task) || !Number.isFinite(now.getTime())) return null;
+  const completedAt = parseCompletionDate(task.completedAt);
+  if (!completedAt || completedAt.getTime() > now.getTime()) return null;
+  return deriveExecutionTimeDurationMs(task, completedAt);
+}
+
 export function formatExecutionTimeDuration(durationMs: number | null): string | null {
   if (durationMs === null || !Number.isFinite(durationMs) || durationMs < 0) return null;
   return `${Math.round(durationMs / MINUTE_MS)} min`;
@@ -255,7 +265,7 @@ function parseCompletionDate(value: string | null | undefined): Date | null {
 }
 
 function deriveExecutionTimeDurationMs(task: TaskSummary, completedAt: Date): number | null {
-  // Recovery belongs to approved backfill/start writers, never chart rendering.
+  // Recovery belongs to approved backfill/start writers, never rendering.
   const start = parseImplementationTimestamp(task.kanban?.implementationStartedAt);
   if (start === null) return null;
   const durationMs = completedAt.getTime() - start;

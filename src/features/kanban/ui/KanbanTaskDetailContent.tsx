@@ -15,6 +15,10 @@ import {
 } from "../model/kanbanScheduler";
 import { deriveSingleCardDispatcherEligibility } from "../index";
 import { deriveStartWorkflowEligibility } from "../model/kanbanWorkflow";
+import {
+  deriveTaskExecutionTimeDurationMs,
+  formatExecutionTimeDuration,
+} from "../model/kanbanVelocity";
 import { CardSignalBadges } from "./KanbanCardView";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
 
@@ -363,6 +367,9 @@ export function KanbanTaskDetailContent({
             </DetailField>
             <DetailField label="Implementation cost">
               {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
+            </DetailField>
+            <DetailField label="Execution time">
+              {formatExecutionTimeDuration(deriveTaskExecutionTimeDurationMs(task))}
             </DetailField>
           </div>
           <DetailField label="Execution model" className="kanban-detail-field-medium">

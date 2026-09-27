@@ -828,6 +828,29 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(blockers).getByText(/guardrail blocks dispatch/)).toBeDefined();
   });
 
+  it.each([
+    ["✅ Done", "2026-07-21T10:00:00Z", "120 min"],
+    ["🟡 In progress", "2026-07-21T10:00:00Z", ""],
+    ["✅ Done", null, ""],
+    ["✅ Done", "invalid", ""],
+  ])("shows completed execution time in Cockpit: %s / %s", (statusText, start, expected) => {
+    const task = makeTaskSummary({
+      statusText,
+      completedAt: "2026-07-21T12:00:00Z",
+      kanban: kanbanMetadata({ implementationStartedAt: start }),
+    });
+    renderCockpit({
+      workspace: { summary: makePivanWorkspaceWithTasks([task]) },
+      harness: { liveCockpitSessionId: 1, piRpcSessionIds: [1] },
+      sessions: { byId: { "1": { taskPath: task.path } } },
+      uiPrefs: { activeCockpitRailPanel: "details" },
+    });
+    const detail = screen.getByLabelText("Cockpit task detail");
+    expect(within(detail).getByText("Execution time").nextElementSibling?.textContent).toBe(
+      expected,
+    );
+  });
+
   it("renders shared Kanban task detail content in the Details tab for the live task", async () => {
     const task = makeTaskSummary({
       id: "T0347",
@@ -953,7 +976,11 @@ describe("TaskCockpitPane — with data", () => {
       "Run state",
       "Planning cost",
       "Implementation cost",
+      "Execution time",
     ]);
+    expect(
+      within(indicatorGroup!).getByText("Execution time").nextElementSibling,
+    ).toBeEmptyDOMElement();
     expect(runStateField.textContent).toContain("needs-operator");
     expect(planningCostField.textContent).toContain("$0.004567");
     expect(implementationCostField.textContent).toContain("$0.004321");
