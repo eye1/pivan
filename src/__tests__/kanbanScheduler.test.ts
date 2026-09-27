@@ -313,7 +313,8 @@ describe("kanbanScheduler", () => {
       runId: "workflow-1",
     });
 
-    expect(prompt).not.toMatch(/deadline/i);
+    expect(prompt).not.toMatch(/^Deadline:|task-run deadline/im);
+    expect(prompt).toContain("outer tool deadline (3600 seconds for Pivan full CI)");
     expect(prompt).toContain("single Pivan Kanban task-run session");
     expect(prompt).toContain("Run contract:");
     expect(prompt).toContain("HITL gate selection:");
@@ -501,11 +502,17 @@ describe("kanbanScheduler", () => {
     );
     expect(prompt).toContain("finish implementation/focused iteration");
     expect(prompt).toMatch(/Avoid.*repeating successful validation on unchanged content/);
-    expect(prompt).toMatch(/one same-content retry.*only.*evidence-backed transient/);
+    expect(prompt).toContain("at most 3 corrective attempts or 3600 seconds");
+    expect(prompt).toContain("unchanged fingerprint/condition is no progress and stops");
+    expect(prompt).toContain("VITEST_MAX_WORKERS=2, same tests/assertions");
     expect(prompt).toMatch(/Without overriding explicit gates/);
     expect(prompt).toMatch(/retain command\/head and original logs/);
     expect(prompt).toMatch(/Repair deterministic assertion\/build\/config failures/);
-    expect(prompt).toMatch(/stop for repeated, ambiguous or safety-sensitive failures/);
+    expect(prompt).toContain("Stop for exhausted budgets, no progress, ambiguous/unsafe causes");
+    expect(prompt).toContain("Never skip/quarantine tests, weaken assertions");
+    expect(prompt).toContain(
+      "Failed local validation blocks delivery, not authorized bounded diagnosis/repair",
+    );
     expect(prompt).toMatch(/never waive a complete required final-profile pass on the final head/);
     expect(prompt).not.toContain("rerun final validation only if branch content changes");
     expect(prompt).toContain("80 lines and 220 columns");
