@@ -178,13 +178,15 @@ Same-owner locks may be parallel/stale; they do not identify this session's acti
 
 ## Checklist shape
 
-Checklists follow the packaged canonical reference. Run `pivan-harness docs path checklist-schema.md`, then read the returned absolute path with the read tool (or use `pivan-harness docs show checklist-schema.md`). Do not assume a workspace-local docs copy. LLMs may edit `checklist.md` directly, but after every edit run:
+Checklists follow the packaged canonical reference. Run `pivan-harness docs path checklist-schema.md`, then read the returned absolute path with the read tool (or use `pivan-harness docs show checklist-schema.md`). Do not assume a workspace-local docs copy. Non-Kanban/creation bookkeeping may edit `checklist.md` directly; running Kanban updates use the checkpoint below. After every direct edit run:
 
 ```bash
 pivan-harness checklist verify <path>
 ```
 
 The verifier checks format/readiness only and never writes.
+
+For a running Kanban-managed task, use the coupled checkpoint instead of a direct live checklist edit: write a candidate under task scratch, then run `pivan-harness checklist update <path> --content-file <candidate> --expected-sha256 <original-checklist-digest> --expected-kanban-sha256 <original-kanban-digest> --run-id <current-run-id> --phase implementation|qa|review-pr|integrate --next-action "..." --evidence "..."`. Capture both original UTF-8 digests before preparing the candidate (`shasum -a 256 <checklist-path> <kanban-path>`). Every update explicitly declares or reaffirms phase; no percentage/prose inference. Reread/rebuild on conflicts. Lifecycle stop/settlement/close still uses terminal verifier and finalizer, never a checkpoint Done claim. Non-Kanban/creation bookkeeping and read-only verify need no invented execution state. Direct human/legacy edits are outside the coupled guarantee. Adopt this instruction only with a compatible installed runtime; resolve `checklist-schema.md` for failure/recovery details.
 
 ## E0001 proposal cost tiers
 

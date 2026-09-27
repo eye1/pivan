@@ -91,7 +91,29 @@ Exact `## Outputs`, followed by path/result checkboxes, e.g. `- [x] src/Componen
 
 ## Notes (optional — free-form)
 
-Exact `## Notes` must be last. Everything below is free-form/unparsed (including tables and checkboxes), preserved verbatim. `pivan-harness checklist update-notes` replaces the entire section.
+Exact `## Notes` must be last. Everything below is free-form/unparsed (including tables and checkboxes), preserved verbatim unless deliberately changed in a checkpoint candidate.
+
+## Explicit execution checkpoints
+
+With a compatible runtime, running Kanban agents use:
+
+```bash
+# Capture from the original checklist BEFORE editing a scratch candidate.
+shasum -a 256 "$PIVAN_TASK_PATH/checklist.md" "$PIVAN_TASK_PATH/kanban.json"
+pivan-harness checklist update "$PIVAN_TASK_PATH/checklist.md" \
+  --content-file "$PIVAN_TASK_SCRATCH/checklist-candidate.md" \
+  --expected-sha256 <original-checklist-digest> --expected-kanban-sha256 <original-kanban-digest> \
+  --run-id <current-scheduler-run-id> \
+  --phase qa --next-action "Inspect smoke" --evidence "Focused tests passed"
+```
+
+Supported active presets: `implementation` (`coding` alias), `qa`, `review-pr`, `integrate`. They declare lane and substate together under the existing running scheduler. Every running Kanban update requires an explicit phase, including unchanged-state reaffirmation; reaffirmation does not append a fictitious transition. The update preserves gates, scheduler/session timing/identity, first implementation time, costs, PR/CI facts and successor declaration. No progress, phase heading or assistant narrative establishes workflow phase.
+
+Missing/invalid phase, stale digest/run/task identity, non-running scheduler, stop/pause requests, malformed candidates/metadata and terminal checklist claims reject with nonzero exit before accepting a live update. A checkpoint cannot launch/resume/settle a worker, clear gates, authorize successor consent or finalize Done. Use existing lifecycle/terminal verification and task-finalize for those paths. Non-Kanban/creation updates may omit execution parameters and never manufacture a scheduler. `verify` remains read-only and takes no phase parameters.
+
+Writers cooperate through a task-directory inode lease separate from retention admission. Each file replacement is atomic; the two-file pair is **not** a filesystem transaction. An interruption returns `INCOMPLETE` and retains original/candidate snapshots at task scratch `checkpoint-incomplete.json`; subsequent supported writes refuse until recovery. Inspect both live files and the recovery record, reconcile with current lifecycle facts under exclusive task-writer ownership, then archive/remove the recovery record only after schema/consistency verification. Never blindly retry or roll back newer facts. A crash after both replacements but before record removal is still incomplete until inspected. Direct human/legacy/external edits remain possible and are outside this coupled guarantee.
+
+Ship runtime, app writers and scaffold together. Do not enable this instruction in a live workspace whose installed runtime lacks `checklist update`; retain legacy verify/transition guidance until explicitly authorized compatible installation. No mass record migration is required. Boards use explicit metadata, canonical terminal status and conservative nonterminal status fallback, never completion percentages as phase authority.
 
 ## Validation rules (enforced by `pivan-harness checklist verify`)
 

@@ -74,6 +74,24 @@ An interrupted native launch, partial filesystem write or stale cross-process ed
 still requires existing native recovery/operator evidence. Frontend fakes cannot
 prove disk atomicity, consent validity or a live provider outcome.
 
+## Explicit checklist phase checkpoints
+
+Running agents use the packaged `checklist update` contract rather than separate
+checklist edits and phase guesses; [schema guidance](../tools/pivan-harness/references/checklist-schema.md#explicit-execution-checkpoints)
+owns inputs, rejected/stale updates and incomplete-pair recovery. Python policy
+is packaged in `kanban_checkpoint_policy.py`; the source transition wrapper uses
+that same declaration matrix. Lifecycle settlement remains a separate verified
+path. The frontend phase projection in `model/kanbanPhasePolicy.ts` preserves
+historical reading, diagnoses contradictions and never consumes percentages.
+
+Same-run generic running writes retain a valid intermediate phase; explicit
+launches and settled outcomes retain lifecycle precedence. Native Start/Resume
+writes compare the content they read before replacing it, so a newer checkpoint
+is a conflict, not a stale overwrite. Task-directory writer leases coordinate
+supported native and packaged writers, independently of retention admission;
+older/external edits are outside the guarantee. No new navigation, consent,
+worker-launch or finalization authority is added.
+
 ## Behavioral evidence
 
 Baseline source: `70c1c115e298ee170baa1f02cca6ee7071c427e9`. The original seven required

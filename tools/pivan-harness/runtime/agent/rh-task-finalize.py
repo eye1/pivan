@@ -150,6 +150,14 @@ def checklist_has_unchecked_phase_items(path: Path) -> bool:
     return has_unchecked_phase_items(path.read_text())
 
 
+def replace_task_state(path: Path, original: str, candidate: str) -> None:
+    from task_state_io import compare_replace
+    try:
+        compare_replace(path, original, candidate)
+    except (ValueError, OSError) as error:
+        raise FinalizeError(str(error)) from error
+
+
 def set_checklist_done(path: Path) -> bool:
     text = path.read_text()
     new_text, status_count = re.subn(r"^## Status:\s+.+$", f"## Status: {DONE_STATUS}", text, count=1, flags=re.MULTILINE)
@@ -159,7 +167,7 @@ def set_checklist_done(path: Path) -> bool:
         raise FinalizeError(f"missing Status line in {path}")
 
     if new_text != text:
-        path.write_text(new_text)
+        replace_task_state(path, text, new_text)
         return True
     return False
 
@@ -315,7 +323,7 @@ def set_kanban_done(path: Path, *, hosted_ci_override_used: bool = False) -> boo
     scheduler["lastOutcome"] = append_evidence_note(scheduler.get("lastOutcome"), "task finalized and closed by pivan-harness task-finalize")
     new_text = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
     if new_text != text:
-        path.write_text(new_text)
+        replace_task_state(path, text, new_text)
         return True
     return False
 
@@ -453,7 +461,7 @@ def remove_completed_blockers(checklist_path: Path, completed_ref: str) -> Depen
 
     next_text = "".join(next_lines)
     if next_text != text:
-        checklist_path.write_text(next_text)
+        replace_task_state(checklist_path, text, next_text)
 
     return DependentUnblock(
         checklist_path=checklist_path,

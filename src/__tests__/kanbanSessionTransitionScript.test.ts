@@ -101,12 +101,7 @@ describe("kanban_session_transition.py", () => {
     expect(output).toContain("Implementation -> Implementation / Running (running)");
     expect(content.currentLane).toBe("Coding");
     expect(content.implementationStartedAt).toBe("2026-06-08T19:10:00Z");
-    expect(content.transitions.at(-1)).toMatchObject({
-      phase: "implementation",
-      fromLane: "Coding",
-      toLane: "Coding",
-      reason: "Implementation is active.",
-    });
+    expect(content.transitions).toEqual([]); // Same-state reaffirmation is not a new transition.
   });
 
   it("updates parser-compatible one-session phase fields and transition history", () => {
@@ -158,11 +153,12 @@ describe("kanban_session_transition.py", () => {
   it("maps done to Review/PR evidence-pending until the finalizer normalizes Complete", () => {
     const root = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-done-"));
     const workspace = join(root, "workspace");
-    const dir = join(workspace, "epics", "E9999-fixture", "T0999-fixture", "v1");
+    const dir = join(workspace, "epics", "E9999-fixture", "T0999-fixture");
     mkdirSync(dir, { recursive: true });
     mkdirSync(join(workspace, ".agents", "skills"), { recursive: true });
     writeFileSync(join(workspace, "AGENTS.md"), "# rules\n");
     writeFileSync(join(workspace, "README.md"), "# workspace\n");
+    writeFileSync(join(dir, "checklist.md"), "## Status: 🟡 In progress\n");
     const bin = join(root, "bin");
     mkdirSync(bin);
     writeFileSync(join(bin, "pivan-harness"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });

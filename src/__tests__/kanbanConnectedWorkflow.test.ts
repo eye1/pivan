@@ -65,7 +65,10 @@ vi.mock("../services/workspace", () => ({
     if (!boundary.files.has(path)) throw new Error(`missing ${path}`);
     return boundary.files.get(path)!;
   }),
-  writeWorkspaceFile: vi.fn(async (path: string, text: string) => {
+  writeWorkspaceFile: vi.fn(async (path: string, text: string, expected?: string) => {
+    if (expected !== undefined && boundary.files.get(path) !== expected) {
+      throw new Error("Workspace file changed since read; reread current state");
+    }
     boundary.order.push(`write:${path.split("/").pop()}`);
     boundary.files.set(path, text);
   }),
