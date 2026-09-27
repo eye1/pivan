@@ -108,6 +108,46 @@ def test_packaged_app_and_legacy_cli_without_source_checkout(tmp_path):
         assert result.returncode == 0, result.stderr
 
 
+def test_worktree_app_dispatch_reports_real_contention_and_recovers_after_release(tmp_path):
+    """Real CLI/OS fence, no admission or dispatch mocks; target stays protected."""
+    import fcntl
+    root = workspace(tmp_path)
+    trees = tmp_path / "worktrees"
+    checkout = trees / "demo/task"
+    checkout.mkdir(parents=True)
+    env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_")}
+    env.pop("PYTHONPATH", None)
+    env["PIVAN_WORKTREE_ROOT"] = str(trees)
+    frame = request(root, "source-worktree.inspect", {
+        "parentPid": str(os.getpid()), "checkout": str(checkout),
+    })
+    def inspect():
+        completed = subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "app"],
+                                   input=json.dumps(frame), text=True, capture_output=True,
+                                   cwd=root, env=env, timeout=20)
+        assert completed.returncode == 0, completed.stderr
+        response = json.loads(completed.stdout)
+        assert response["ok"] and response["effects"] == []
+        return response["result"]
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        shared = inspect()
+        assert shared["state"] == "refused" and "admission busy" not in shared["reason"]
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        busy = inspect()
+        assert busy["state"] == "refused" and busy["branch"] == busy["token"] == ""
+        assert "admission busy" in busy["reason"]
+    finally:
+        os.close(fd)
+    # A new request now reaches ownership validation, not stale/self-held admission.
+    released = inspect()
+    assert released["state"] == "refused" and "admission busy" not in released["reason"]
+    assert checkout.exists()  # Missing ownership must still fail closed.
+    assert "Recheck" in busy["reason"] and "not identified" in busy["reason"]
+    assert "later sweep" not in busy["reason"]
+
+
 def test_native_callers_cannot_bypass_app_contract():
     source = PACKAGE.parents[1] / "src-tauri/src"
     commands = ("validate-harness", "validate-harness-core", "kanban-remote-ci", "dev-process-audit", "sync-progress")
