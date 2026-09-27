@@ -30,6 +30,7 @@ export function buildDiagnosticSummary(
   tools: RuntimeToolDiagnostic[] | null,
   toolError: string | null,
   workspaceSelectionSummary: string,
+  workspaceDriftSummary: string,
 ) {
   const startupWarningLines = startupWarnings.length
     ? startupWarnings.flatMap((warning) => [
@@ -55,6 +56,7 @@ export function buildDiagnosticSummary(
     ...(tools
       ? tools.map((tool) => `${tool.label}: ${formatRuntimeTool(tool)}`)
       : [toolError ? `Unavailable: ${toolError}` : "Loading…"]),
+    workspaceDriftSummary,
     ...startupWarningLines,
     workspaceSelectionSummary,
   ].join("\n");

@@ -37,6 +37,13 @@ fn executable(path: &Path, text: &str) {
 }
 
 #[test]
+fn workspace_template_check_rejects_unavailable_or_relative_roots() {
+    for root in ["", "relative", "/not-a-pivan-fixture-T1051"] {
+        assert!(run_workspace_template_check(root).is_err());
+    }
+}
+
+#[test]
 fn readiness_story_preserves_inputs_and_distinguishes_catalog_from_auth() {
     let _env = env_guard();
     let home = tempfile::tempdir().unwrap();

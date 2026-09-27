@@ -1,0 +1,27 @@
+.workspace-drift-banner {
+  flex: 0 0 auto;
+  padding: 7px 14px;
+  background: color-mix(in srgb, #c68a25 16%, var(--surface, #20232b));
+  border-bottom: 1px solid #a7782c;
+  color: var(--text-primary, #eee);
+  font-size: 12px;
+}
+
+.workspace-drift-details {
+  margin: 12px 0;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-drift-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.workspace-drift-output {
+  max-height: 140px;
+  overflow: auto;
+  font-size: 12px;
+}

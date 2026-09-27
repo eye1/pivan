@@ -14,6 +14,9 @@ Node/Pi runtime remain separate; this work changes no native implementation.
   store. Store types may be imported with **type-only** syntax by outer adapters;
   feature domain/application cannot import them. Value imports of the singleton
   store are restricted to app composition.
+- `App.tsx` mounts the preferences `useWorkspaceDriftCheck` lifetime and
+  `WorkspaceDriftBanner` independently of the wizard and dialogs. The hook owns only
+  lifecycle identity; transient diagnostic facts live once in `workspaceDrift` Redux.
 - `App.tsx`, Sidebar and EditorArea wire named feature APIs. Native window dragging
   goes through `services/window.ts`; primary-button admission remains in App.
   `useAppListeners`, `useAppLifecycle` and `useShellLayout` retain their mount,

@@ -119,8 +119,9 @@ This avoids feedback loops where a programmatic `treeRef.open()` fires `onToggle
 [Onboarding workflows](onboarding-workflows.md) retains local form/review/readiness
 values in the React controller. A per-mount application workflow owns only review
 validity generations and disposal, never shadow form values. It returns native
-selection/setup facts before success callbacks. App's root-keyed startup/Continue
-anyway gate and workspace Redux integration remain unchanged; no persistence added.
+selection/setup facts before success callbacks. Saved workspace hydration opens the
+main app immediately without mounting the wizard; Continue anyway remains wizard-local
+launch state. Workspace Redux integration remains unchanged; no persistence added.
 
 ## App composition boundary
 
@@ -131,6 +132,15 @@ Runtime module cycles and private cross-feature imports are checked without lega
 exemptions. Shared preference/diagnostic projections no longer depend on feature policy.
 
 ## Preference and diagnostic boundary
+
+T1051 adds the transient preferences-owned `workspaceDrift` slice as the single
+current selected-root diagnostic home. The app-mounted `useWorkspaceDriftCheck`
+starts checks on root hydration/change, not dialog open or summary refresh. Lifetime
+and request IDs reject late completions; selectors immediately hide wrong-root facts.
+Recheck coalesces while busy and clears old results rather than labeling them fresh.
+Banner, Settings and About share selectors/commands. Native reads reuse the existing
+scaffold classification without Pi/readiness probes, mutation or persistence. About
+filters only historical template warnings and copies the current root/status/result.
 
 T1030's automatic workspace sync preference is a native-persisted value with one
 `uiPrefs.workspaceAutoSync` projection (selected root, acknowledged snapshot,

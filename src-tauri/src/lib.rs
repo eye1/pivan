@@ -132,6 +132,7 @@ pub fn run() {
             transport::create_workspace_scaffold,
             transport::clone_workspace,
             transport::run_prerequisite_checks,
+            transport::check_workspace_template_drift,
             transport::run_github_auth_setup_git,
             transport::run_pi_readiness_check,
             pi_auth_ops::pi_auth_list_providers,

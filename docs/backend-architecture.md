@@ -522,6 +522,12 @@ remains opaque to the use case; only source/path report identity enters policy.
   version and failed RPC return before later probes. Catalog entries never prove
   credentials; zero models, missing default and auth refusal retain their distinct
   reports. No provider refresh, credential read or installer capability is exposed.
+- T1051's `transport::check_workspace_template_drift` exposes only the existing
+  native scaffold drift projection through `prerequisite_ops::run_workspace_template_check`.
+  The requested root must be an accessible absolute directory; no global selected-root
+  fallback, prerequisite/Pi/auth probe, setup or write is performed. Missing/changed
+  required files remain warning-only; extras remain informational. It shares the
+  wizard's classifier, not its broader probe lifetime.
 - `PrerequisiteProbes` composes the existing bounded native checks in the same
   order (SSH/auth before Git), while report order remains Git/access/SSH/keychain/
   gh/runtime/system Pi/Python/Node/npm/template/validation. Either SSH or gh auth

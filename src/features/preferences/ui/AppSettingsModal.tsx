@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { WorkspaceDriftDetails } from "./WorkspaceDriftDetails";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import {
   defaultKanbanDeployReleaseGateSet,
@@ -181,6 +182,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
             </p>
           </div>
 
+          <WorkspaceDriftDetails />
           <section
             className="app-settings-section app-settings-section-card"
             aria-labelledby="workspace-auto-sync-title"

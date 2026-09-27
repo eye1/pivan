@@ -1,4 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
+import { workspaceDriftSlice } from "../features/preferences/state/workspaceDriftSlice";
 import { harnessSlice } from "./slices/harnessSlice";
 import { sessionsSlice } from "./slices/sessionsSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
@@ -33,6 +34,7 @@ export const store = configureStore({
     tabs: tabsSlice.reducer,
     git: gitSlice.reducer,
     workspace: workspaceSlice.reducer,
+    workspaceDrift: workspaceDriftSlice.reducer,
     sourceBrowser: sourceBrowserSlice.reducer,
     uiPrefs: uiPrefsSlice.reducer,
     recents: recentsSlice.reducer,

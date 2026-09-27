@@ -6,6 +6,7 @@
  * for per-test seeding.
  */
 import { configureStore } from "@reduxjs/toolkit";
+import { workspaceDriftSlice } from "../../features/preferences/state/workspaceDriftSlice";
 import { harnessSlice } from "../../store/slices/harnessSlice";
 import { sessionsSlice } from "../../store/slices/sessionsSlice";
 import { selectionSlice } from "../../features/workspace/state/selectionSlice";
@@ -30,6 +31,7 @@ const ALL_REDUCERS = {
   tabs: tabsSlice.reducer,
   git: gitSlice.reducer,
   workspace: workspaceSlice.reducer,
+  workspaceDrift: workspaceDriftSlice.reducer,
   sourceBrowser: sourceBrowserSlice.reducer,
   uiPrefs: uiPrefsSlice.reducer,
   recents: recentsSlice.reducer,

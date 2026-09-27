@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { workspaceDriftSlice } from "../features/preferences/state/workspaceDriftSlice";
 import { resolve } from "node:path";
 import type { ReactNode } from "react";
 import { beforeEach, describe, it, expect, vi } from "vitest";
@@ -59,6 +60,7 @@ vi.mock("../store/hooks", () => ({
         isLoadingDiff: false,
         diffNotice: null,
       },
+      workspaceDrift: workspaceDriftSlice.getInitialState(),
       workspace: {
         summary: mocks.workspaceSummary,
         directoryEntries: {},
