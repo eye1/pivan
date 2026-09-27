@@ -134,7 +134,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     if (existingKanbanContent === null) {
       await createWorkspaceFile(task.path, "kanban.json", kanbanContent);
     } else {
-      await writeWorkspaceFile(kanbanPath, kanbanContent);
+      await writeWorkspaceFile(kanbanPath, kanbanContent, existingKanbanContent);
     }
     await writeWorkspaceFile(tracePath, traceContent);
     if (verifyFinalization) {
@@ -262,7 +262,11 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const linkedStartup = JSON.parse(starting.kanbanContent) as KanbanMetadata;
       if (!linkedStartup.scheduler) throw new Error("Startup scheduler record is missing.");
       linkedStartup.scheduler.piSession = `${rpcSessionId} cockpit:${cockpitSessionId}`;
-      await writeWorkspaceFile(kanbanPath, `${JSON.stringify(linkedStartup, null, 2)}\n`);
+      await writeWorkspaceFile(
+        kanbanPath,
+        `${JSON.stringify(linkedStartup, null, 2)}\n`,
+        starting.kanbanContent,
+      );
       await facts.refreshWorkspace();
       await sessions.setSessionName(rpcSessionId, sessionName);
       const overrideWarnings: string[] = [];
@@ -488,6 +492,9 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           piSessionName: sessionName,
           piSessionPath: sessionPath,
           continuationOf: previousPiSession,
+          // This acknowledged native Resume (not generic bookkeeping) clears requests.
+          pauseRequested: false,
+          stopRequested: false,
           // Resume is not a new Start confirmation: preserve the saved human gates.
           hitlGates:
             parseKanbanJsonContent(existingKanbanContent)?.hitlGates ?? task.kanban?.hitlGates,

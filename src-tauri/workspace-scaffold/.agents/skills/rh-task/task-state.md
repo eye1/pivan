@@ -67,7 +67,7 @@ Omit `--note` if unnecessary. For rich Markdown/backticks/variables/pipes/quotes
 - Phase rows/body checkboxes agree; a completed phase has no unchecked body items.
 - Status/work items/blockers/outputs reflect reality. Progress is derived, never maintained metadata. Historical detail belongs below `## Notes`.
 
-After **every** checklist edit:
+For each running Kanban update, prepare a scratch candidate and use the `rh-task` coupled `checklist update` command with original digest, current run ID and explicit phase (including reaffirmation). It rejects invalid/stale updates before accepting them and cannot finalize or resume. Read-only verification remains separate. After **every** direct non-Kanban/creation checklist edit:
 
 ```bash
 pivan-harness checklist verify <path>

@@ -71,7 +71,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             "| T0999 | [fixture](T0999-fixture/checklist.md) | root | □□□□□□□□□□   0% | 🟡 Not started |\n"
         )
         (task / "checklist.md").write_text(
-            "# Task T0999 — Fixture\n\n## Status: ✅ Done\n**Progress:** ██████████ 100%\n"
+            "# Task T0999 — Fixture\n\n## Status: 🟡 In progress\n**Epic:** E9999-fixture\n"
         )
         (task / "kanban.json").write_text(json.dumps(canonical_kanban(), indent=2) + "\n")
         return task
@@ -109,7 +109,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(kanban["currentLane"], "Coding")
             self.assertEqual(kanban["substate"], "Running")
             self.assertEqual(kanban["scheduler"]["runState"], "running")
-            self.assertEqual(kanban["transitions"][-1]["toLane"], "Coding")
+            self.assertEqual(kanban["transitions"], [])  # Same-state reaffirmation is not movement.
             self.assertEqual(kanban["implementationStartedAt"], "2026-06-24T10:05:00Z")
 
     def test_single_start_field_preserved_across_retries_and_non_start_updates(self):
@@ -329,6 +329,24 @@ class TestKanbanSessionTransition(unittest.TestCase):
                 self.assertEqual(metadata["scheduler"]["runState"], "succeeded")
                 self.assertEqual(index.read_text(), original_index)
                 self.assertEqual(checklist.read_text(), original_checklist)
+
+    def test_invalid_custom_tuple_and_stopped_resume_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = self.make_workspace(Path(tmp))
+            path = task / "kanban.json"
+            before = path.read_bytes()
+            result = subprocess.run([
+                sys.executable, str(SCRIPT), str(task), "--lane", "Done", "--substate", "Complete",
+                "--run-state", "succeeded", "--next-action", "Close", "--evidence", "Claim",
+            ], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(self.run_transition(task, "needs-operator").returncode, 0)
+            before = path.read_bytes()
+            result = self.run_transition(task, "qa")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Resume", result.stderr)
+            self.assertEqual(path.read_bytes(), before)
 
     def test_rejects_legacy_json_shape(self):
         with tempfile.TemporaryDirectory() as tmp:

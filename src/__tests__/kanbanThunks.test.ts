@@ -273,6 +273,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(writeWorkspaceFile).toHaveBeenCalledWith(
       expect.stringContaining("kanban.json"),
       expect.stringContaining("cockpit:12"),
+      latestKanbanCreateContent(), // Compare the exact startup snapshot before linking the session.
     );
   });
 

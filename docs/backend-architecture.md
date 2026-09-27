@@ -176,6 +176,11 @@ no duplicate DTOs. The scan capability above is reused by lifecycle selection.
   spans each mutation; invalidation precedes stale-content comparison immediately
   before write. Limits, root-delete refusal, exclusive creation and errors retain
   their existing order. Canonical paths are observations, not reusable permits.
+  Checklist/Kanban mutations additionally retain a task-directory inode writer
+  lease through stale comparison and write, shared with packaged checkpoint and
+  metadata writers. An incomplete checkpoint recovery record blocks supported
+  writes. Retention admission remains shared; neither lease makes a two-file
+  checkpoint atomic or intercepts older/external editors.
 - `SearchCatalog` retains native entry ordering, lazy metadata and PathBuf values
   until display. Application owns depth-first traversal, exclusions, trimmed query,
   1–500 result cap and final sorting. Root read errors fail; child errors log and

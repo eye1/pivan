@@ -7,6 +7,8 @@ use std::path::Path;
 
 pub(crate) struct AdmissionLease {
     root: File,
+    // Separate task writer exclusion: shared retention admission is not a mutex.
+    task_writers: std::cell::RefCell<Vec<(std::path::PathBuf, File)>>,
 }
 
 impl AdmissionLease {
@@ -135,6 +137,41 @@ impl AdmissionLease {
             if let Some(task) = file.parent().filter(|task| {
                 task.parent().and_then(Path::parent) == Some(workspace.join("epics").as_path())
             }) {
+                let mut writers = self.task_writers.borrow_mut();
+                if !writers.iter().any(|(path, _)| path == task) {
+                    let directory = File::options()
+                        .read(true)
+                        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+                        .open(task)
+                        .map_err(|error| format!("Cannot lock task state: {error}"))?;
+                    if unsafe { libc::flock(directory.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) }
+                        != 0
+                    {
+                        return Err(
+                            "Task state writer busy; reread current state before retrying".into(),
+                        );
+                    }
+                    let epic_id = task
+                        .parent()
+                        .and_then(Path::file_name)
+                        .and_then(|name| name.to_str())
+                        .and_then(|name| name.get(..5));
+                    let task_id = task
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .and_then(|name| name.get(..5));
+                    if let (Some(epic), Some(id)) = (epic_id, task_id) {
+                        let recovery = workspace
+                            .join("tmp")
+                            .join(epic)
+                            .join(id)
+                            .join("checkpoint-incomplete.json");
+                        if recovery.exists() {
+                            return Err(format!("Incomplete checkpoint: inspect/reconcile {} before writing task state", recovery.display()));
+                        }
+                    }
+                    writers.push((task.to_path_buf(), directory));
+                }
                 self.invalidate(workspace, Some(task))?;
             }
         }
@@ -160,7 +197,10 @@ pub(crate) fn admit(workspace: &Path) -> Result<AdmissionLease, String> {
     if !current.is_dir() || (opened.dev(), opened.ino()) != (current.dev(), current.ino()) {
         return Err("Workspace admission identity changed".into());
     }
-    Ok(AdmissionLease { root })
+    Ok(AdmissionLease {
+        root,
+        task_writers: std::cell::RefCell::new(Vec::new()),
+    })
 }
 
 fn state_directory(root: &File) -> Result<File, String> {
@@ -203,6 +243,45 @@ fn state_directory(root: &File) -> Result<File, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn task_writer_lease_excludes_other_writers_but_not_retention_admission() {
+        let root = tempfile::tempdir().unwrap();
+        let task = root.path().join("epics/E9999-fixture/T0999-fixture");
+        std::fs::create_dir_all(&task).unwrap();
+        let first = admit(root.path()).unwrap();
+        first
+            .record_write(root.path(), &task.join("checklist.md"))
+            .unwrap();
+        let second = admit(root.path()).unwrap();
+        assert!(second
+            .record_write(root.path(), &task.join("kanban.json"))
+            .unwrap_err()
+            .contains("writer busy"));
+        // Same lease is reentrant for the pair; dropping it releases ownership.
+        first
+            .record_write(root.path(), &task.join("kanban.json"))
+            .unwrap();
+        drop(first);
+        second
+            .record_write(root.path(), &task.join("kanban.json"))
+            .unwrap();
+    }
+
+    #[test]
+    fn incomplete_checkpoint_blocks_supported_native_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let task = root.path().join("epics/E9999-fixture/T0999-fixture");
+        std::fs::create_dir_all(&task).unwrap();
+        let scratch = root.path().join("tmp/E9999/T0999");
+        std::fs::create_dir_all(&scratch).unwrap();
+        std::fs::write(scratch.join("checkpoint-incomplete.json"), "{}").unwrap();
+        let lease = admit(root.path()).unwrap();
+        assert!(lease
+            .record_write(root.path(), &task.join("kanban.json"))
+            .unwrap_err()
+            .contains("Incomplete checkpoint"));
+    }
 
     #[test]
     fn shared_admission_blocks_exclusive_cleanup_without_allocating_files() {

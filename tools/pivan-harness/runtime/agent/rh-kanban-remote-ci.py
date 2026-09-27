@@ -165,19 +165,11 @@ def atomic_write_if_changed(path: Path, original_text: str, metadata: dict[str, 
     rendered = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
     if rendered == original_text:
         return False
-    current_text = path.read_text()
-    if current_text != original_text:
-        raise SystemExit(f"refusing to overwrite concurrently changed kanban.json: {path}")
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    from task_state_io import compare_replace
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(rendered)
-        os.replace(tmp_name, path)
-    finally:
-        try:
-            os.unlink(tmp_name)
-        except FileNotFoundError:
-            pass
+        compare_replace(path, original_text, rendered)
+    except ValueError as error:
+        raise SystemExit(f"refusing to overwrite concurrently changed kanban.json: {path}: {error}") from error
     return True
 
 

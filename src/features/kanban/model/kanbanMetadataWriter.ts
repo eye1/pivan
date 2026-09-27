@@ -17,6 +17,7 @@ import {
   type EffectiveSchedulerRequest,
 } from "../domain/schedulerTypes";
 import type { KanbanStartHitlGates } from "../domain/startIntent";
+import { isRunningPhase, phaseDiagnostic } from "./kanbanPhasePolicy";
 import {
   effectiveSchedulerRequest,
   normalizeKanbanStartHitlGates,
@@ -295,6 +296,28 @@ function substateForRunState(request: EffectiveSchedulerRequest) {
   return "Ready";
 }
 
+function preservesRunningPhase(metadata: KanbanMetadata, request: EffectiveSchedulerRequest) {
+  return (
+    request.runState === "running" &&
+    !request.implementationStartedAt &&
+    !request.terminalSubstate &&
+    metadata.scheduler?.runId === request.runId &&
+    isRunningPhase(metadata) &&
+    phaseDiagnostic(metadata) === null
+  );
+}
+
+function schedulerRequestFlags(metadata: KanbanMetadata, request: EffectiveSchedulerRequest) {
+  const newLaunch =
+    Boolean(request.implementationStartedAt) || metadata.scheduler?.runId !== request.runId;
+  return {
+    pauseRequested:
+      request.pauseRequested ?? (newLaunch ? null : (metadata.scheduler?.pauseRequested ?? null)),
+    stopRequested:
+      request.stopRequested ?? (newLaunch ? null : (metadata.scheduler?.stopRequested ?? null)),
+  };
+}
+
 export function buildKanbanSchedulerFiles({
   task,
   existingKanbanContent,
@@ -321,11 +344,13 @@ export function buildKanbanSchedulerFiles({
   }
   assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
   const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
+  const preservePhase = preservesRunningPhase(metadata, effectiveRequest);
+  const previousStarted = metadata.scheduler?.started;
   metadata.modeType = "Dispatcher-managed";
   metadata.autonomyLevel = "A3";
   metadata.ownerSession = null;
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
-  metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates);
+  metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates ?? metadata.hitlGates);
   applyPolicyExceptionFields(metadata, task);
   if (effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running") {
     const first =
@@ -374,15 +399,18 @@ export function buildKanbanSchedulerFiles({
     piSessionPath: effectiveRequest.piSessionPath ?? metadata.scheduler?.piSessionPath ?? null,
     continuationOf: effectiveRequest.continuationOf ?? metadata.scheduler?.continuationOf ?? null,
     executionModel: normalizeSingleLine(effectiveRequest.executionModel) || null,
-    started: toKanbanTimestamp(timestamp),
+    started: preservePhase
+      ? (previousStarted ?? toKanbanTimestamp(timestamp))
+      : toKanbanTimestamp(timestamp),
     lastHeartbeat: toKanbanTimestamp(effectiveRequest.lastHeartbeat ?? timestamp),
-    pauseRequested: effectiveRequest.pauseRequested || null,
-    stopRequested: effectiveRequest.stopRequested || null,
+    ...schedulerRequestFlags(metadata, effectiveRequest),
     stopReason: normalizeSingleLine(effectiveRequest.stopReason) || null,
     lastOutcome: effectiveRequest.lastOutcome ?? null,
   };
-  metadata.currentLane = laneForRunState(effectiveRequest.runState);
-  metadata.substate = substateForRunState(effectiveRequest);
+  if (!preservePhase) {
+    metadata.currentLane = laneForRunState(effectiveRequest.runState);
+    metadata.substate = substateForRunState(effectiveRequest);
+  }
   metadata.handoffNextAction = effectiveRequest.nextAction;
   metadata.handoffResumePrompt = effectiveRequest.resumePrompt;
   metadata.handoffEvidence = effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;

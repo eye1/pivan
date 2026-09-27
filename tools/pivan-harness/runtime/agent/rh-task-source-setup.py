@@ -217,7 +217,8 @@ def upsert_kanban(task_path: Path, *, repo: str, base: str, branch: str) -> bool
     path = task_path / "kanban.json"
     if not path.is_file():
         return False
-    data = json.loads(path.read_text(encoding="utf-8"))
+    original = path.read_text(encoding="utf-8")
+    data = json.loads(original)
     if not isinstance(data, dict) or data.get("schemaVersion") != 1:
         fail(f"kanban.json is malformed or not schemaVersion 1: {path}")
     repositories = data.get("repositories")
@@ -251,7 +252,8 @@ def upsert_kanban(task_path: Path, *, repo: str, base: str, branch: str) -> bool
     if isinstance(data.get("scheduler"), dict):
         data["scheduler"].pop("deadline", None)
     data["lastUpdated"] = timestamp()
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    from task_state_io import compare_replace
+    compare_replace(path, original, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return True
 
 

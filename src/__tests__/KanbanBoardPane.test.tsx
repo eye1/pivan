@@ -479,7 +479,7 @@ describe("KanbanBoardPane", () => {
 
   it.each([
     ["✅ Done", "Done", false],
-    ["🟡 In progress", "Done", false],
+    ["🟡 In progress", "Done", true], // Unsupported terminal metadata cannot hide unfinished work.
     ["✅ Done", "Coding", false],
     ["🟡 In progress", "Coding", true],
   ] as const)(
@@ -862,6 +862,7 @@ describe("KanbanBoardPane", () => {
         makeTaskSummary({
           id: "T0002",
           slug: "recent-done",
+          statusText: "✅ Done",
           createdDate: null,
           createdBy: "Other Agent",
           kanban: kanbanMetadata({

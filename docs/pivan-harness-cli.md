@@ -57,6 +57,8 @@ The `run <runtime-relative-path>` compatibility surface exposes every migrated o
 
 `checklist verify` accepts an explicit readable UTF-8 checklist **file**, not a task directory. Directory errors suggest `<task>/checklist.md` without selecting or reading it automatically. Missing, non-regular, unreadable, and invalid UTF-8 inputs exit nonzero with corrective diagnostics; verification never writes files and schema violations retain their existing exit status.
 
+`checklist update <checklist-file> --content-file <scratch-candidate> --expected-sha256 <original-checklist-digest> --expected-kanban-sha256 <original-kanban-digest> --run-id <run-id> --phase qa --next-action "..." --evidence "..."` is the separate coupled execution checkpoint. A running Kanban update requires an explicit active phase even when unchanged. It prevalidates candidates, rejects stale snapshots/stopped runs, preserves unrelated metadata and never finalizes Done. Non-Kanban/creation bookkeeping omits execution flags without creating a scheduler. The [canonical checkpoint contract](../tools/pivan-harness/references/checklist-schema.md#explicit-execution-checkpoints) owns presets, exit behavior, cooperative writer limits and incomplete-write recovery. Upgrade the app/runtime before adopting its scaffold instructions; no live mass migration is required.
+
 Successful verification preserves `✅ valid` and reports canonical derived progress:
 
 ```text

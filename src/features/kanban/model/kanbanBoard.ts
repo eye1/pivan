@@ -8,6 +8,7 @@ import type {
 import { isActiveTask, isDoneTask } from "../../../parsers/status-helpers";
 import { isTaskCreationFinalized } from "../../../shared/taskCreation";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
+import { phaseDiagnostic } from "./kanbanPhasePolicy";
 
 export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "integrate" | "done";
 export type KanbanTaskAgeFilterValue = "1d" | "2d" | "3d" | "7d" | "14d" | "30d" | "all";
@@ -177,27 +178,18 @@ function isBlockedTask(task: TaskSummary) {
   return status.startsWith("🔴") || status.includes("blocked");
 }
 
-function progressForLane(task: TaskSummary) {
-  if (typeof task.progressPercent === "number") return task.progressPercent;
-  if (isDoneTask(task)) return 100;
-  if (isActiveTask(task)) return 50;
-  return 0;
-}
-
 function deriveKanbanLane(task: TaskSummary): { laneId: KanbanLaneId; reason: string } {
   if (isDoneTask(task)) {
     return { laneId: "done", reason: "terminal task status" };
   }
-  if (isTodoLikeTask(task)) {
-    return { laneId: "intake", reason: "todo/not-started task status" };
+  if (isTodoLikeTask(task) && !isBlockedTask(task)) {
+    return { laneId: "intake", reason: "not-started task status; explicit phase unavailable" };
   }
-
-  const progress = progressForLane(task);
-  if (progress >= 100) return { laneId: "done", reason: "100% progress" };
-  if (progress >= 95) return { laneId: "integrate", reason: "95–99% progress" };
-  if (progress >= 85) return { laneId: "review-pr", reason: "85–94% progress" };
-  if (progress >= 70) return { laneId: "qa", reason: "70–84% progress" };
-  return { laneId: "coding", reason: "active task under 70% progress" };
+  return {
+    laneId: "coding",
+    reason:
+      "unfinished task; explicit phase unavailable — record a checklist checkpoint (progress does not determine phase)",
+  };
 }
 
 function nextActionForLane(laneId: KanbanLaneId) {
@@ -513,7 +505,8 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
     epic.tasks.filter(isTaskCreationFinalized).map((task) => {
       const metadata = task.kanban ?? null;
       const derived = deriveKanbanLane(task);
-      const explicitLane = laneFromMetadata(metadata);
+      const diagnostic = metadata && !isDoneTask(task) ? phaseDiagnostic(metadata) : null;
+      const explicitLane = diagnostic ? null : laneFromMetadata(metadata);
       const staleTerminalLane =
         isDoneTask(task) && explicitLane !== null && explicitLane !== "done";
       const laneId = staleTerminalLane ? "done" : (explicitLane ?? derived.laneId);
@@ -522,7 +515,9 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
         ? `terminal task status overrides stale kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
         : explicitLane
           ? `kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
-          : derived.reason;
+          : diagnostic
+            ? `${diagnostic} ${derived.reason}`
+            : derived.reason;
       const nextAction = metadata?.handoffNextAction ?? nextActionForLane(laneId);
       const epicTag = epic.id;
       const summary = deriveCardSummary(task, metadata);

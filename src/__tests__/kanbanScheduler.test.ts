@@ -552,6 +552,9 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Review/PR lane movement is not itself a human gate");
     expect(prompt).toContain("Use `needs-operator` only when a selected HITL gate");
     expect(prompt).toContain("do not leave an open PR in Implementation except transiently");
+    expect(prompt).toContain("pivan-harness checklist update");
+    expect(prompt).toContain("--expected-kanban-sha256");
+    expect(prompt).toContain("Explicitly reaffirm unchanged phase");
     expect(prompt).toContain("Use QA when validation/smoke is the durable current state");
     expect(prompt).toContain("Do not add artificial QA churn for instantaneous local validation");
     expect(prompt).toContain("## Pivan task");

@@ -1,0 +1,60 @@
+"""Cooperative task-state writer exclusion, independent of retention admission.
+
+The task directory inode is stable across atomic file replacements. Native file
+writers use the same flock. This does not intercept external editors/old builds.
+"""
+from contextlib import contextmanager
+import fcntl
+import os
+from pathlib import Path
+import tempfile
+
+
+@contextmanager
+def task_writer(task: Path):
+    fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError("Task state writer busy; reread current state before retrying") from exc
+        opened, current = os.fstat(fd), os.stat(task, follow_symlinks=False)
+        if (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino):
+            raise ValueError("Task directory identity changed; reread before retrying")
+        if task.parent.parent.name == "epics":
+            recovery = task.parents[2] / "tmp" / task.parent.name[:5] / task.name[:5] / "checkpoint-incomplete.json"
+            if recovery.exists():
+                raise ValueError(f"Incomplete checkpoint: inspect/reconcile {recovery} before writing task state")
+        yield
+    finally:
+        os.close(fd)
+
+
+def atomic_text(path: Path, content: str):
+    """Replace one regular file, never claim atomicity across multiple files."""
+    if path.is_symlink():
+        raise ValueError(f"Refusing redirected task state: {path}")
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            os.fchmod(stream.fileno(), mode)
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def compare_replace(path: Path, original: str, candidate: str):
+    with task_writer(path.parent):
+        if path.read_text(encoding="utf-8") != original:
+            raise ValueError(f"Task state changed since read: {path}; reread before retrying")
+        atomic_text(path, candidate)
