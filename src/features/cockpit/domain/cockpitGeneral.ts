@@ -1,7 +1,23 @@
 import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../../../shared/piActivity";
-import { isContextLoadPath, recoverStreamingToolInput } from "../../../shared/aiSessionContext";
+import {
+  isContextLoadPath,
+  recoverStreamingToolInput,
+  type AiSessionContext,
+} from "../../../shared/aiSessionContext";
 import { isReadEquivalentTool } from "../../../shared/pi";
 import { toolKeyFromCompact } from "../../../shared/piToolIdentity";
+
+export function sortContextLoadsByReadSize(
+  loads: Readonly<AiSessionContext["contextLoads"]>,
+): AiSessionContext["contextLoads"] {
+  // Keep shared recency order intact, including ties and wholly unavailable rows.
+  return [...loads].sort((a, b) => {
+    const aAvailable = a.size.availableReads > 0;
+    const bAvailable = b.size.availableReads > 0;
+    if (aAvailable !== bAvailable) return aAvailable ? -1 : 1;
+    return aAvailable ? b.size.bytes - a.size.bytes : 0;
+  });
+}
 
 const MIN_LONGEST_TOOL_CALL_DURATION_MS = 5_000;
 const MIN_LARGEST_RESULT_BYTES = 2 * 1024;
