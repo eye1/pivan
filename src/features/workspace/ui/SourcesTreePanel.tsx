@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import { nanoid } from "@reduxjs/toolkit";
 import type { TreeApi } from "react-arborist";
 import type { ProjectTreeNode } from "../../../types";
@@ -15,7 +15,7 @@ import { openFile, openFileWithSystemApp, refreshActiveTab } from "../../editor/
 import { ProjectTreePanel } from "./ProjectTreePanel";
 import { checkoutForPath } from "../domain/sourceCapabilities";
 
-export function SourcesTreePanel() {
+function SourcesTreePanelComponent() {
   const dispatch = useAppDispatch();
   const source = useAppSelector((s) => s.sourceBrowser);
   const treeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
@@ -136,3 +136,8 @@ export function SourcesTreePanel() {
     </div>
   );
 }
+
+// Sidebar/session renders must not recreate tree props and remount unchanged rows.
+// The sourceBrowser subscription still delivers browsing, refresh and request changes.
+export const SourcesTreePanel = memo(SourcesTreePanelComponent);
+SourcesTreePanel.displayName = "SourcesTreePanel";
