@@ -172,12 +172,41 @@ def contains_required_smoke_signal(all_text: str) -> bool:
 # Separators are retained so classification cannot join words or evidence fields.
 ASSERTION_BOUNDARY = re.compile(r"(\n|[.;,]|\b(?:and|but|however|yet)\b)", re.IGNORECASE)
 BENIGN_FAILURE_ASSERTIONS = (
-    re.compile(r"\s*(?:[-*]\s+)?no\s+(?:known\s+)?(?P<failure>failed)\s+checks?\s*(?:in\s+handoff\s*)?", re.IGNORECASE),
+    re.compile(r"\s*(?:[-*]\s+)?no\s+(?:known\s+)?(?P<failure>failed)\s+(?:hosted\s+)?checks?\s*(?:in\s+handoff\s*)?", re.IGNORECASE),
+    re.compile(r"\s*(?:[-*]\s+)?(?:no\s+(?:known|observed)|(?:hosted\s+checks\s+pending\s+)?without\s+known)\s+(?P<failure>failure)\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?(?:final\s+)?(?:offline\s+|healthy/)?(?P<failure>failure)(?:-scenario)?\s+smoke\s+passed\s*", re.IGNORECASE),
     # Recorded UI scenario list, not arbitrary prose after 'passed:'. Only the
     # final error label is masked; subjects and adjacent failure claims survive.
     re.compile(r"\s*(?:[-*]\s+)?(?:final\s+)?smoke\s+passed:\s*(?:isolated\s+Tauri\s+)?normal(?:/narrow)?(?:/wrapped)?/(?P<failure>error)\s*", re.IGNORECASE),
 )
+
+
+# Commas belong to these two recorded lists, not arbitrary negated prose.
+# Other boundaries still prevent a prohibition from consuming a real assertion.
+PROHIBITION_BOUNDARY = re.compile(r"(\n|[.;]|\b(?:and|but|however|yet)\b)", re.IGNORECASE)
+BENIGN_COMPOUND_PROHIBITIONS = (
+    re.compile(r"\s*(?:[-*]\s+)?no\s+manual\s+release/deploy,\s*protected-branch\s+or\s+(?P<failure>failed)-check\s+(?P<action>bypasses)\s*", re.IGNORECASE),
+    re.compile(r"\s*(?:[-*]\s+)?no\s+manual\s+release/install,\s*protected\s+(?P<push>push)\s+or\s+guardrail\s+(?P<action>bypass)\s*", re.IGNORECASE),
+)
+BENIGN_BYPASS_ASSERTIONS = (
+    re.compile(r"\s*(?:[-*]\s+)?(?:no|without|not\s+a)\s+(?:protected[- ]branch|admin)\s+(?P<action>bypass(?:es)?)\s*", re.IGNORECASE),
+    re.compile(r"\s*(?:[-*]\s+)?ordinary\s+PR\s+merge\s+completed\s+without\s+protected-branch\s+(?P<action>bypass)\s*", re.IGNORECASE),
+    re.compile(r"\s*(?:[-*]\s+)?no\s+(?P<action>direct\s+push)\s+to\s+(?:main|base|(?:a\s+)?protected[- ]branch)\s*", re.IGNORECASE),
+)
+
+
+def mask_assertion_words(text: str, patterns: tuple[re.Pattern, ...], boundary: re.Pattern) -> str:
+    """Mask named words of a complete finite assertion; preserve all other bytes."""
+    parts = boundary.split(text)
+    for index in range(0, len(parts), 2):
+        for pattern in patterns:
+            match = pattern.fullmatch(parts[index])
+            if match:
+                for name in pattern.groupindex:
+                    start, end = match.span(name)
+                    parts[index] = parts[index][:start] + " " * (end - start) + parts[index][end:]
+                break
+    return "".join(parts)
 
 
 def mask_benign_failure_words(text: str) -> str:
@@ -187,15 +216,8 @@ def mask_benign_failure_words(text: str) -> str:
     contradictory 'but failed', must remain visible to the failure detectors.
     Unsupported qualifications (e.g. 'not passed' or 'passed?') are not exempt.
     """
-    parts = ASSERTION_BOUNDARY.split(text)
-    for index in range(0, len(parts), 2):
-        for pattern in BENIGN_FAILURE_ASSERTIONS:
-            match = pattern.fullmatch(parts[index])
-            if match:
-                start, end = match.span("failure")
-                parts[index] = parts[index][:start] + " " * (end - start) + parts[index][end:]
-                break
-    return "".join(parts)
+    text = mask_assertion_words(text, BENIGN_COMPOUND_PROHIBITIONS, PROHIBITION_BOUNDARY)
+    return mask_assertion_words(text, BENIGN_FAILURE_ASSERTIONS, ASSERTION_BOUNDARY)
 
 
 def contains_smoke_pass(evidence_text: str) -> bool:
@@ -236,10 +258,10 @@ def contains_hosted_ci_override_approval(text: str) -> bool:
 
 
 def contains_protected_branch_bypass_signal(text: str) -> bool:
+    text = mask_assertion_words(text, BENIGN_COMPOUND_PROHIBITIONS, PROHIBITION_BOUNDARY)
+    text = mask_assertion_words(text, BENIGN_BYPASS_ASSERTIONS, ASSERTION_BOUNDARY)
     for raw_line in text.splitlines():
         line = raw_line.lower()
-        if "without" in line or "no protected" in line or "no admin" in line or "not a protected" in line:
-            continue
         if "bypass" in line and ("protected" in line or "admin" in line):
             return True
         if "direct push" in line and ("protected" in line or " main" in line or " base" in line):
@@ -953,7 +975,9 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         ignore_hosted_ci_gate=True,
     )
     hosted_ci_override_recorded = contains_hosted_ci_override_approval(override_state_text)
-    protected_branch_bypass_recorded = contains_protected_branch_bypass_signal(override_state_text)
+    protected_branch_bypass_recorded = contains_protected_branch_bypass_signal(
+        "\n".join((*failure_fields, checklist_text))
+    )
     hosted_ci_override_covers_failed_pr = (
         bool(pr_states)
         and hosted_ci_override_recorded

@@ -298,6 +298,20 @@ as non-failures. Recognition is case-insensitive and bounded by punctuation, new
 conjunctions; unsupported qualifications remain conservative. Only the benign failure word
 is excluded, not neighboring assertions or other evidence fields.
 
+The bounded absence assertions also include `no observed failure`, `without known failure`,
+`hosted checks pending without known failure`, and `No known failed hosted checks`.
+They do not turn pending checks into successful checks or supply positive validation/smoke proof.
+The two recorded compound prohibitions `No manual release/deploy, protected-branch or
+failed-check bypasses` and `no manual release/install, protected push or guardrail bypass`
+are recognized as complete assertions (including their internal comma). Only their failure/push/bypass
+words are masked. Simple complete `no`, `without`, or `not a` protected-branch/admin bypass
+assertions and `No direct push to main` remain non-bypasses; the finite delivery assertion
+`Ordinary PR merge completed without protected-branch bypass` is also supported.
+Negation never skips an entire line: a neighboring affirmative bypass/direct push or a failed
+validation remains blocking, including scheduler stop reasons. Questioned, double-negated,
+qualified or unknown list forms remain conservative; no general natural-language interpretation
+or historical-failure forgiveness is implied.
+
 The recorded passing list `Final smoke passed: isolated Tauri normal/narrow/wrapped/error`
 also supplies positive smoke evidence without treating its `error` scenario label as an
 execution error. This finite form permits optional `Final` and `isolated Tauri`, and the
