@@ -42,12 +42,15 @@ failure except Tech Spec, whose failed read clears its content. Empty content is
 readable, distinct from missing content. No read operation has a file-write or
 navigation capability.
 
-Separate per-session load/refresh generations preserve the existing contract.
-Late loads check task identity; late refreshes check all captured artifact paths.
-Absent sessions cannot receive publication. A later refresh notification advances its
-generation even if it touches no current path, as before. These are frontend
-publication checks, not cancellation of already-running native reads. This task does
-not claim a new unified load/refresh transaction or an ABA-proof session identity.
+Load and refresh share per-session, per-artifact publication tokens (T1053).
+A newer read supersedes older reads of the same artifact, not disjoint artifact reads.
+Accepted fields merge into the current snapshot, so an adjacent artifact cannot
+restore stale checklist content. Unrelated notifications do not invalidate matching
+pending reads. Late results check task identity and RPC mapping/registration; refresh
+also checks all captured artifact paths. Absent sessions cannot receive publication.
+Refresh failures preserve the latest cache (except Tech Spec). These are frontend
+publication checks, not native IO cancellation or a filesystem transaction. They do
+not claim ABA-proof identity across an unobserved remove/recreate with identical IDs.
 
 Activation resolves explicit numeric provenance or the sole registered live session
 for watcher-only evidence. Conflicting watcher Kanban context is ignored; explicit
@@ -79,6 +82,11 @@ Session dock mounting remains stable across Cockpit tab switches.
   missing Tech Spec, malformed/unstructured fallback, unchanged navigation, foreign
   AI pin and kept-mounted disclosure identity. Only file/RPC service edges and the
   native Session portal are replaced. It is not native execution/disk-write proof.
+- `CockpitWatcherProgress.test.tsx` connects native listen/read seams to real watcher
+  routing/queue, artifact thunks, summary refresh, Redux and header/badge/body rendering.
+  It covers ordinary background/revisit, same-task sessions, burst/non-atomic settle,
+  cancellation and dirty-editor/selection preservation. Native summary responses use
+  canonical parser-derived fixture facts; actual disk/watcher proof remains smoke.
 - Existing Cockpit/inspection/selector/parser/session and watcher regressions remain;
   test import/mock paths move with their owners, not expectations or discovery rules.
 - `cockpitWorkflows.test.ts` directly exercises real workflows/projections with small

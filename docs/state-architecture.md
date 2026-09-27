@@ -180,8 +180,8 @@ activation and activity/inspection projections. Redux adapters in
 `features/cockpit/state/` consume existing shared session/harness/diff owners; no
 additional slice or persisted selection is introduced. App composition supplies
 read/fact capabilities, never root state to inward workflows. Late activation rejects
-an unregistered or remapped origin before assignment; artifact generation semantics
-and explicit/user-versus-external intent remain unchanged.
+an unregistered or remapped origin before assignment; artifact load/refresh publication uses shared per-artifact tokens and current-snapshot
+merging (T1053). Explicit/user-versus-external intent remains unchanged.
 
 ## Workspace browsing boundary
 
@@ -320,16 +320,16 @@ Rust emits `file-changed`, `directory-changed`, and `git-metadata-changed` event
 
 Current frontend routes include:
 
-| Event/match                                                                                                           | Data action                                                                                    |
-| --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Workspace file change eligible for native Pi git sync                                                                 | mark pending git sync path and schedule harness cleanup                                        |
-| `.git` metadata while diff surface is live                                                                            | debounced `loadAllGitStatus({ background: true })` and selected diff reload                    |
-| Open clean tab's file changed                                                                                         | refresh tab content from disk                                                                  |
-| Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, optional `tech-spec.md`, `kanban.json`) changed | refresh workspace summary / loaded live or path-matched guided Create cockpit artifact content |
-| Selected-workspace file changed while diff surface is live                                                            | debounced git status and selected diff reload                                                  |
-| External canonical repository/worktree `.git` metadata changed while diff surface is live                             | debounced git status and selected diff reload                                                  |
-| Directory changed under expanded project tree                                                                         | reload the affected directory                                                                  |
-| `.lock` changed for live registered Pi RPC session                                                                    | remember/activate the task for that live session unless explicit Kanban context conflicts      |
+| Event/match                                                                                                           | Data action                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Workspace file change eligible for native Pi git sync                                                                 | mark pending git sync path and schedule harness cleanup                                     |
+| `.git` metadata while diff surface is live                                                                            | debounced `loadAllGitStatus({ background: true })` and selected diff reload                 |
+| Open clean tab's file changed                                                                                         | refresh tab content from disk                                                               |
+| Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, optional `tech-spec.md`, `kanban.json`) changed | refresh workspace summary / loaded live or path-matched registered cockpit artifact content |
+| Selected-workspace file changed while diff surface is live                                                            | debounced git status and selected diff reload                                               |
+| External canonical repository/worktree `.git` metadata changed while diff surface is live                             | debounced git status and selected diff reload                                               |
+| Directory changed under expanded project tree                                                                         | reload the affected directory                                                               |
+| `.lock` changed for live registered Pi RPC session                                                                    | remember/activate the task for that live session unless explicit Kanban context conflicts   |
 
 A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route; those roots are kept fresh through non-recursive listing observation, narrow `.git` metadata events, and explicit Git/Diff refresh paths.
 
