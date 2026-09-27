@@ -81,7 +81,8 @@ checklist edits and phase guesses; [schema guidance](../tools/pivan-harness/refe
 owns inputs, rejected/stale updates and incomplete-pair recovery. Python policy
 is packaged in `kanban_checkpoint_policy.py`; the source transition wrapper uses
 that same declaration matrix. Lifecycle settlement remains a separate verified
-path. The frontend phase projection in `model/kanbanPhasePolicy.ts` preserves
+path. [Operator-gated live continuation](task-continuation.md) is a distinct native
+request, never permission inferred from a checkpoint or live-session presence. The frontend phase projection in `model/kanbanPhasePolicy.ts` preserves
 historical reading, diagnoses contradictions and never consumes percentages.
 
 Same-run generic running writes retain a valid intermediate phase; explicit

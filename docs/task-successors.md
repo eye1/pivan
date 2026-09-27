@@ -68,6 +68,10 @@ A specific native message ID may replace `latest`. The request binds that messag
 
 The target starts through the ordinary dispatcher in a separate background session, retaining its saved gates and app-default model/thinking. The caller may continue; navigation stays unchanged. Starting an existing ticket does not require a creator publication receipt and does not implicitly approve new chain links.
 
+For continuation of the **same live worker** after explicit gate resolution, use
+[task-continue](task-continuation.md), not task-start or a duplicate Resume. This
+distinct native request preserves remaining gates and grants no chain authority.
+
 ## Running links and revocation
 
 For an explicitly requested link change, update the named predecessor's `successor` declaration through ordinary canonical metadata editing, then approve its exact current reachable snapshot:

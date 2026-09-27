@@ -707,7 +707,10 @@ describe("kanbanScheduler", () => {
     expect(kanban.pushback?.observed).toBe("Worker requested merge approval.");
     expect(kanban.currentLane).toBe("Review/PR");
     expect(kanban.substate).toBe("Merge approval required");
-    expect(kanban.pushback?.returnCriteria).toContain("Operator resolves the blocker");
+    expect(kanban.pushback?.returnCriteria).toContain("Resolve the exact operator gate");
+    expect(kanban.pushback?.returnCriteria).toContain("live worker may use native task-continue");
+    expect(kanban.pushback?.returnCriteria).toContain("disconnected worker uses Resume");
+    expect(kanban.pushback?.returnCriteria).toContain("Remaining gates still apply");
   });
 
   it("prevents false Done terminalization while a PR is open or unmerged", () => {

@@ -1119,6 +1119,14 @@ require adapter reading. No speed or stronger atomicity claim is made.
 
 ## Native Pi/task-start seam (T1020)
 
+T1048 adds [same-worker gate continuation](task-continuation.md) to this existing
+channel/reconciliation seam. Native message-time observations and task writer
+serialization live in `task_start/continuation.rs`; strict request values and
+metadata/gate policy live in domain/application `task_authority::continuation`.
+An applied acknowledgment never enters launch orchestration. Disconnect invalidates
+cloned channel observations; task reassignment invalidates only task-bound
+continuation, preserving unrelated operator-directed start capability.
+
 Before: `task_start_ops → pi_rpc_ops::RpcGlobalState` and
 `pi_rpc_ops → task_start_ops::{StartClaim, channel}` formed a reciprocal dependency.
 After:

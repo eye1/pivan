@@ -425,7 +425,7 @@ export function buildKanbanSchedulerFiles({
       repro: "Review the linked Pi RPC session and trace checkpoint.",
       evidence,
       returnCriteria:
-        "Operator resolves the blocker and explicitly starts another dispatcher run or transitions the card.",
+        "Resolve the exact operator gate in the linked conversation. A compatible live worker may use native task-continue; a disconnected worker uses Resume. Remaining gates still apply; never start a duplicate worker.",
     };
   }
 

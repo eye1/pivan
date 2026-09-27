@@ -391,6 +391,7 @@
         "src/task_created/ready.rs",
         "src/task_created.rs",
         "src/task_resource_fence.rs",
+        "src/task_start/continuation.rs",
         "src/task_start/evidence.rs",
         "src/task_start.rs",
         "src/task_start_ops.rs",
@@ -405,6 +406,7 @@
       "role": "Live provenance, fsynced ledger, inode/lock/admission and dispatcher adapters; core owns evidence decisions.",
       "paths": [
         "src/task_created/ready_tests.rs",
+        "src/task_start/continuation_tests.rs",
         "src/task_start_tests.rs",
         "src/task_successor_tests.rs"
       ]
@@ -426,6 +428,7 @@
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
       "paths": [
+        "crates/pivan-application/src/task_authority/continuation.rs",
         "crates/pivan-application/src/task_authority/mod.rs",
         "crates/pivan-application/src/task_authority/publication.rs",
         "crates/pivan-application/src/task_authority/ready.rs",
@@ -439,6 +442,7 @@
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
       "paths": [
+        "crates/pivan-domain/src/task_authority/continuation.rs",
         "crates/pivan-domain/src/task_authority/successor.rs",
         "crates/pivan-domain/src/task_authority.rs"
       ]
@@ -771,6 +775,12 @@
       "crates/pivan-domain/src/task_authority.rs": {
         "owner": "domain:task_authority",
         "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
+      }
+    },
+    "crates/pivan-application/src/task_authority/continuation.rs": {
+      "crates/pivan-domain/src/task_authority/continuation.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Strict same-worker request values; no native authority flows inward."
       }
     },
     "crates/pivan-application/src/task_authority/start.rs": {
@@ -1479,6 +1489,20 @@
       "src/harness_runtime.rs": {
         "owner": "outer:readiness",
         "reason": "Installed runtime identity for bounded helper/channel preparation."
+      }
+    },
+    "src/task_start/continuation.rs": {
+      "crates/pivan-application/src/task_authority/continuation.rs": {
+        "owner": "application:task_authority",
+        "reason": "Same-worker gate and metadata projection policy; native owns provenance and persistence."
+      },
+      "crates/pivan-domain/src/task_authority/continuation.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Strict same-worker request values."
+      },
+      "crates/pivan-domain/src/task_authority.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Shared bounded request identity validation."
       }
     },
     "src/task_start/evidence.rs": {
