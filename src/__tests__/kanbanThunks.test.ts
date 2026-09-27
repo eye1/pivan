@@ -600,7 +600,8 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       },
     );
     const [, prompt] = vi.mocked(piRpcSendInput).mock.calls[0];
-    expect(prompt).not.toMatch(/deadline/i);
+    expect(prompt).not.toMatch(/^Deadline:|task-run deadline/im);
+    expect(prompt).toContain("outer tool deadline (3600 seconds for Pivan full CI)");
     expect(prompt).toContain("Selected HITL gates for this run");
     expect(prompt).toContain("QA manual smoke gate: run required validation");
     expect(prompt).toContain(
