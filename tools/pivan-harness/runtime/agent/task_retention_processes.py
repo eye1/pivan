@@ -8,6 +8,33 @@ from task_resource_fence import state_directory
 from task_scratch import path_identity
 
 
+def file_use(probe, paths, *, own_pins=()):
+    """Observe target file/cwd use, independent of global participant policy.
+
+    A manual caller may pin the task directory while inspecting it. Ignore only
+    its own numeric descriptors for those exact directories, never cwd, children
+    or another process's descriptors. Automatic retention ignores nothing.
+    """
+    prefixes = [str(path) for path in paths]
+    pins = {str(path) for path in own_pins}
+    files = probe(["lsof", "-nP", "-F", "fn" if pins else "n"]).splitlines()
+    if f"p{os.getpid()}" not in files:
+        raise ValueError("incomplete open-file ownership probe")
+    pid, descriptor = None, ""
+    for line in files:
+        if line.startswith("p"):
+            pid, descriptor = line[1:], ""
+        elif line.startswith("f"):
+            descriptor = line[1:]
+        elif line.startswith("n/"):
+            path = line[1:]
+            if pid == str(os.getpid()) and descriptor.isdigit() and path in pins:
+                continue
+            if any(path == prefix or path.startswith(prefix + "/") for prefix in prefixes):
+                return "live process file/cwd use"
+    return None
+
+
 def processes(probe, app_pid):
     groups, records, conflict = set(), {}, None
     for line in probe(["ps", "-axo", "pid=,ppid=,pgid=,command="]).splitlines():
