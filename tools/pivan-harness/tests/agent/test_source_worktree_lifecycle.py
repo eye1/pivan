@@ -1,6 +1,8 @@
 """Manual removal uses real Git; only host live-use probes are fixture-controlled."""
 import json
 import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -103,6 +105,50 @@ def test_admission_and_maintenance_are_not_bypassed(resources):
     with maintenance(root):
         assert remove(resources, token)['state'] == 'refused'
     assert path.exists()
+
+
+def test_cross_process_lease_release_allows_fresh_inspection_and_real_removal(resources):
+    root, task, scratch, primary, path, _ = resources
+    local_refs = git(primary, 'show-ref')
+    remote_refs = git(primary, 'ls-remote', '--refs', 'origin')
+    checklist = (task / 'checklist.md').read_bytes()
+    metadata = (task / 'kanban.json').read_bytes()
+    evidence = (scratch / 'evidence.log').read_bytes()
+    holder = subprocess.Popen([sys.executable, '-c', '''
+import sys
+sys.path.insert(0, sys.argv[1])
+from task_resource_fence import admission
+with admission(sys.argv[2]):
+    print('held', flush=True)
+    sys.stdin.read()
+''', str(Path(lifecycle.__file__).parent), str(root)],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        import select
+        assert select.select([holder.stdout], [], [], 5)[0], 'holder did not acquire admission'
+        assert holder.stdout.readline().strip() == 'held'
+        blocked = inspect(resources)
+        assert blocked['state'] == 'refused' and blocked['branch'] == blocked['token'] == ''
+        assert 'admission busy' in blocked['reason'] and 'Recheck' in blocked['reason']
+        assert remove(resources, 'a' * 64)['state'] == 'refused'
+    finally:
+        try:
+            holder.communicate('', timeout=5)
+        except subprocess.TimeoutExpired:
+            holder.kill()
+            holder.communicate(timeout=5)
+            raise
+    assert holder.returncode == 0
+    fresh = inspect(resources)
+    assert fresh['state'] == 'eligible', fresh
+    assert remove(resources, fresh['token'])['state'] == 'removed'
+    assert not path.exists()
+    assert git(primary, 'show-ref') == local_refs
+    assert git(primary, 'ls-remote', '--refs', 'origin') == remote_refs
+    assert (task / 'checklist.md').read_bytes() == checklist
+    assert (task / 'kanban.json').read_bytes() == metadata
+    assert (scratch / 'evidence.log').read_bytes() == evidence
+    assert (scratch / 'source-worktree').is_symlink()
 
 
 def test_primary_alias_child_outside_and_traversal_refused(resources, tmp_path):

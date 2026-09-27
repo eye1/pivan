@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 import task_retention as retention
 import task_retention_worktrees as worktrees
-from task_resource_fence import admission, maintenance, verify_admission, verify_maintenance
+from task_resource_fence import AdmissionBusy, admission, maintenance, verify_admission, verify_maintenance
 from task_retention_policy import terminal_generation, iso
 from task_scratch import no_symlink_components, task_workspace, task_scratch_path
 from task_worktree_owner import owner
@@ -124,6 +124,15 @@ def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None)
                 journal('failed', str(exc))
                 raise
             result.update(state='removed', reason='Worktree removed. Branches, task documents and scratch preserved.')
+    except AdmissionBusy:
+        result.update(state='failed' if started else 'refused', reason=(
+            'Workspace resource admission busy: a connected session or workspace operation '
+            'still holds a resource lease; holder not identified. '
+            'Let the operation finish or close the session normally, then choose Recheck. '
+            'Do not delete locks or receipts to bypass this protection. '
+            + ('Reconcile Git registration and residual files before retrying.' if started
+               else 'No removal started.')
+        ))
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         result.update(state='failed' if started else 'refused', reason=str(exc)[:700])
         if started:

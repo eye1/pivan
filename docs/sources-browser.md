@@ -16,6 +16,10 @@ The dedicated typed `source_worktree` command delegates inspect/confirmed remove
 
 Native source IO serializes with removal; workspace changes cancel further work through the parent stream. Already-started Git operations finish and report their result. The helper rechecks live-use/cancellation after its final possibly slow Git proof, immediately before removal. Failed/ambiguous effects require reconciliation, never optimistic UI deletion. Successful user removal invalidates catalog/listing requests, removes only affected clean tabs/diff selection, and preserves workspace/task/session selection. A refresh failure after removal reports both facts.
 
+Use **Recheck** after a refusal or error to inspect the same target afresh without closing the modal. Recheck never removes automatically; it clears old eligibility and keeps Remove disabled until fresh inspection succeeds. Concurrent submissions are ignored. Changed catalog/workspace identity requires closing the dialog and refreshing Sources, and late inspection results cannot restore obsolete permission. Errors after an actual removal still report that removal truthfully.
+
+A busy admission response means the workspace directory-inode lease could not be acquired. A connected session (including an idle connected session) or workspace operation may hold it; the response does not identify a holder or prove why an earlier attempt was busy. Let the operation finish or close the session normally, then Recheck. No scheduled sweep or app restart is required for rechecking, and an old worktree is not proof of eligibility.
+
 Current admission is deliberately conservative: any other uncoordinated app/Pi participant can block removal, even when it uses a different fixture workspace. Do not terminate unrelated processes, remove leases/receipts or weaken this guard to make a worktree eligible. Use a later quiescent opportunity. Matching app and packaged helper versions are required; a source change does not update an installed app.
 
 Frontend ownership and public APIs: [Workspace browsing](workspace-browsing.md).
