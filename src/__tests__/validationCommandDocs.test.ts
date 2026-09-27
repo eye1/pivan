@@ -76,8 +76,22 @@ describe("validation command documentation", () => {
     const workflow = readFileSync("docs/agent-task-workflow.md", "utf8");
     expect(workflow).toContain("scripts/local-full-ci.sh --focused -- npx vitest run");
     expect(workflow).toContain("scripts/local-full-ci.sh --focused -- python3 -m pytest");
-    expect(workflow).toMatch(/one same-content retry.*without an extra approval stop/);
-    expect(workflow).toMatch(/Stop on repeated, ambiguous or safety-sensitive failures/);
+    expect(workflow).toContain("at most 3 corrective attempts or 3600 seconds");
+    expect(workflow).toContain("no progress");
+    expect(workflow).toContain("VITEST_MAX_WORKERS=2 npm run ci:local-full");
+    expect(workflow).toContain("read-only record checker");
+    expect(workflow).toContain("Never skip/quarantine tests");
+    const scaffold = readFileSync(
+      "src-tauri/workspace-scaffold/.agents/skills/rh-task/SKILL.md",
+      "utf8",
+    );
+    for (const text of [workflow, scaffold]) {
+      expect(text).toContain("3 corrective attempts or 3600 seconds");
+      expect(text).toContain("another member's work");
+      expect(text).toContain("necessary localized source/test/fixture");
+      expect(text).toContain("narrower");
+      expect(text).not.toMatch(/Stop on repeated, ambiguous/);
+    }
     expect(workflow).toMatch(
       /complete required final profile passes on the final synchronized head/,
     );

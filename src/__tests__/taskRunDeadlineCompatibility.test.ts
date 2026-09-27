@@ -11,7 +11,10 @@ import {
   buildMissingSessionReconciliationRequest,
   deriveKanbanSessionTraceability,
 } from "../features/kanban/model/kanbanScheduler";
-import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
+import {
+  renderSingleCardDispatcherPrompt,
+  renderWorkspaceSingleCardDispatcherPrompt,
+} from "../features/kanban/prompts/kanbanDispatcherPrompt";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 
 vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
@@ -123,7 +126,23 @@ describe("inert task deadline compatibility", () => {
         metadata: parsed(null),
         runId: "new-run",
       });
-      expect(prompt).not.toMatch(/deadline|{{|}}/i);
+      // Task-run cutoff stays removed; a caller deadline for one CI invocation is distinct.
+      expect(prompt).not.toMatch(/^Deadline:|task-run deadline|{{|}}/im);
+      const fallback = renderSingleCardDispatcherPrompt({
+        task: makeTaskSummary(),
+        metadata: parsed(null),
+        runId: "new-run",
+      });
+      const recoveryLine = (text: string) =>
+        text.split("\n").find((line) => line.startsWith("- For final local CI"));
+      expect(recoveryLine(prompt)).toBe(recoveryLine(fallback));
+      expect(recoveryLine(prompt)).toContain("at most 3 corrective attempts or 3600 seconds");
+      expect(prompt).toContain("narrower task restrictions");
+      expect(prompt).toContain(
+        "Authorized bounded local diagnosis/repair above may continue before delivery",
+      );
+      expect(prompt).toContain("Never skip/quarantine tests, weaken assertions");
+      expect(prompt).not.toContain("stop for repeated, ambiguous or safety-sensitive failures");
       expect(prompt).toContain("Custom review convention: inspect adjacent surfaces.");
       expect(prompt).toContain("Selected HITL gates");
       expect(prompt).toContain("read compact core plus behavior-triggered sections");

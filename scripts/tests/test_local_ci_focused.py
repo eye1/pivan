@@ -98,6 +98,10 @@ print(json.dumps(sys.argv[1:]))
         ready = self.root / "ready"
         sentinel = self.root / "pivan-local-ci-python.other-invocation"
         sentinel.mkdir()
+        sibling = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                                   start_new_session=True)
+        self.addCleanup(sibling.wait)
+        self.addCleanup(sibling.terminate)
         process = subprocess.Popen(
             ["/bin/bash", str(RUNNER), "--focused", "--", "python3", "-c",
              f"from pathlib import Path; import time; Path({str(ready)!r}).touch(); time.sleep(20)"],
@@ -113,6 +117,7 @@ print(json.dumps(sys.argv[1:]))
             self.assertRegex(stderr.decode(), r"stage=Focused command elapsed=\d+s outcome=interrupted status=143")
             self.assertRegex(stderr.decode(), r"total elapsed=\d+s outcome=interrupted status=143")
             self.assertEqual(list(self.root.glob("pivan-local-ci-*")), [sentinel])
+            self.assertIsNone(sibling.poll(), "interruption must not kill unrelated processes")
         finally:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGKILL)
