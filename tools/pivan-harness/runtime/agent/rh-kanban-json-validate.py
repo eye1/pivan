@@ -590,8 +590,7 @@ def lock_details(lock_path: Path) -> tuple[str, str]:
     return owner.strip(), started.strip()
 
 
-ACTIVE_LOCK_RUN_STATES = {"queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing", "needs-operator"}
-ACTIVE_LOCK_LANES = {"Intake", "Coding", "QA", "Review/PR", "Integrate"}
+RETAINED_LOCK_LANES = {"Coding", "QA", "Review/PR", "Integrate"}
 
 
 def display_lane(value: str) -> str:
@@ -602,8 +601,6 @@ def lock_lifecycle_diagnostics(
     path: Path,
     data: Any,
     *,
-    profile: str = "strict",
-    local_check_noise_policy: bool = False,
     scope_roots: list[Path] | None = None,
 ) -> list[str]:
     task_dir = task_dir_for_kanban(path)
@@ -633,11 +630,18 @@ def lock_lifecycle_diagnostics(
     scheduler = data.get("scheduler") if isinstance(data, dict) and isinstance(data.get("scheduler"), dict) else {}
     run_state = str(scheduler.get("runState") or "")
 
-    if status.startswith("✅ Done"):
-        return [
-            f"stale task lock: {label} owner={owner} started={started} status={status}; "
-            f"next: remove stale Done lock after confirming finalization: rm {rel_lock}"
-        ]
+    # Retention is a lane policy, not proof that an execution attempt is active.
+    # Check before terminal shortcuts: even close-eligible Intake/Done locks fail.
+    if lane not in RETAINED_LOCK_LANES:
+        raise ValidationError(
+            f"retained task lock conflicts with lane={display_lane(lane)} at {lock_path}: "
+            f"{label} owner={owner}, started={started}, status={status or 'missing'}, "
+            f"substate={substate or 'missing'}, runState={run_state or 'null'}; "
+            "next: reconcile lane and retained ownership through the task lifecycle; do not blindly remove the lock"
+        )
+
+    if not path.with_name("checklist.md").is_file():
+        raise ValidationError(f"missing task checklist at {path.with_name('checklist.md')}")
 
     if "done evidence pending" in substate.lower():
         verifier = terminal_state_module()
@@ -648,25 +652,14 @@ def lock_lifecycle_diagnostics(
                 f"lane={display_lane(lane)} substate={substate}; next: run terminal verifier then task-finalize --close-authorized"
             ]
         finding_text = "; ".join(f"{finding.severity}: {finding.message}" for finding in terminal.findings) or terminal.outcome
-        raise ValidationError(f"unsafe Done evidence pending task lock at {lock_path}: terminal verifier returned {terminal.outcome} ({finding_text})")
+        raise ValidationError(f"Done evidence pending terminal verification failed at {path}: terminal verifier returned {terminal.outcome} ({finding_text})")
 
-    executing_or_waiting = (
-        profile == "active"
-        and status == "🟡 In progress"
-        and run_state in ACTIVE_LOCK_RUN_STATES
-    )
-    blocked_operator_wait = status == "🔴 Blocked" and run_state == "needs-operator"
-    if lane in ACTIVE_LOCK_LANES and (executing_or_waiting or blocked_operator_wait):
-        return [
-            f"active-task-lock-warning: {label} owner={owner} started={started} "
-            f"status={status} lane={display_lane(lane)} substate={substate or 'missing'} runState={run_state}; "
-            "normal retained task activity (execution or operator wait); no lock action required; terminal validation remains strict"
-        ]
-
-    raise ValidationError(
-        f"unsafe active task lock at {lock_path}: owner={owner}, started={started}, "
-        f"status={status or 'missing'}, lane={display_lane(lane)}, substate={substate or 'missing'}, runState={run_state or 'missing'}"
-    )
+    return [
+        f"active-task-lock-warning: {label} owner={owner} started={started} "
+        f"status={status or 'missing'} lane={display_lane(lane)} substate={substate or 'missing'} runState={run_state or 'null'}; "
+        "retained ownership in an intermediate lane, independent of execution outcome; "
+        "no lock action required; terminal validation remains strict"
+    ]
 
 
 def run(
@@ -688,8 +681,6 @@ def run(
         lock_lifecycle_diagnostics(
             path,
             data,
-            profile=profile,
-            local_check_noise_policy=local_check_noise_policy,
             scope_roots=scope_roots,
         )
     )
