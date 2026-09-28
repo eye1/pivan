@@ -4,7 +4,7 @@ import type { KanbanMetadata } from "../../../shared/kanban";
 export function isRunningPhase(metadata: KanbanMetadata): boolean {
   const { currentLane: lane, substate } = metadata;
   return (
-    (["Coding", "QA", "Integrate"].includes(lane) && substate === "Running") ||
+    (["Coding", "QA", "Review/PR", "Integrate"].includes(lane) && substate === "Running") ||
     (lane === "Review/PR" && ["PR open", "Runner merge pending"].includes(substate ?? ""))
   );
 }
