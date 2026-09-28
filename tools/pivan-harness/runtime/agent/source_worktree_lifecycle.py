@@ -15,7 +15,7 @@ from task_retention_policy import terminal_generation, iso
 from task_retention_processes import file_use
 from task_state_io import task_writer
 from task_scratch import no_symlink_components, task_workspace, task_scratch_path
-from task_worktree_owner import owner
+from task_worktree_owner import NAME, owner, registration
 from worktree_paths import canonical_root
 
 
@@ -26,10 +26,18 @@ def target(root, requested):
             or len(path.relative_to(configured).parts) != 2):
         raise ValueError('Not an exact configured worktree root')
     no_symlink_components(path, configured)
-    receipt = owner(path)
-    if receipt.get('workspace') != str(root) or not isinstance(receipt.get('task'), str):
-        raise ValueError('Worktree is not owned by the selected workspace')
-    task = root / receipt['task']
+    receipt_path = registration(path) / NAME
+    try:
+        receipt_path.lstat()
+    except FileNotFoundError:
+        task, _, receipt = worktrees.legacy_candidate(root, path, retention.canonical_tasks(root))
+    else:
+        # Malformed, redirected, inaccessible or nonexclusive receipts are never
+        # legacy absence. Preserve the existing strict ownership path.
+        receipt = owner(path)
+        if receipt.get('workspace') != str(root) or not isinstance(receipt.get('task'), str):
+            raise ValueError('Worktree is not owned by the selected workspace')
+        task = root / receipt['task']
     task_workspace(task, root)
     state = retention.read_task(root, task)
     checklist, metadata, revision = state
@@ -66,7 +74,9 @@ def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None)
         with admission(root) as root_fd:
             task, resource, state, receipt = target(root, requested)
             result.update(repository=resource['metadata']['name'], branch=resource['branch'])
-            proof = worktrees.inspect(root, task, resource, retention.canonical_tasks(root))
+            legacy = receipt if receipt.get('mode') == 'manual-legacy' else None
+            proof = worktrees.inspect(root, task, resource, retention.canonical_tasks(root),
+                                      manual_legacy=legacy)
             fingerprint = hashlib.sha256(json.dumps(
                 [str(root), requested, receipt, state, proof], sort_keys=True
             ).encode()).hexdigest()
@@ -114,13 +124,13 @@ def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None)
                     raise ValueError(reason)
                 if retention.cancelled(app_pid, parent_stream):
                     raise ValueError('Workspace operation cancelled immediately before removal')
-                if retention.read_task(root, task) != state or retention.protected(task, state[1]):
-                    raise ValueError('Task changed immediately before removal')
+                if target(root, requested) != (task, resource, state, receipt):
+                    raise ValueError('Worktree ownership/task changed immediately before removal; Recheck')
                 verify_admission(root, root_fd)
                 verify_maintenance(root, directory)
             try:
                 worktrees.remove(root, task, resource, proof, retention.canonical_tasks(root),
-                                 before_remove=final_admission)
+                                 before_remove=final_admission, manual_legacy=legacy)
                 if os.path.lexists(resource['path']):
                     raise RuntimeError('Git returned success but worktree remains; reconcile residuals')
                 journal('removed', 'Ordinary Git worktree removal completed; branches and scratch preserved')

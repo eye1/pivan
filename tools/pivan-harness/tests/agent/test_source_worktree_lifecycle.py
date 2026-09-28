@@ -16,10 +16,12 @@ from task_state_io import task_writer
 REAL_TARGET_USE = lifecycle.target_use
 
 
-@pytest.fixture(autouse=True)
-def same_retention(monkeypatch):
+@pytest.fixture(autouse=True, params=['receipt', 'legacy'])
+def same_retention(monkeypatch, resources, request):
     monkeypatch.setattr(lifecycle, "retention", retention)
     monkeypatch.setattr(lifecycle, "target_use", lambda *_: None)
+    if request.param == 'legacy':
+        (ownership.registration(resources[4]) / ownership.NAME).unlink()
 
 
 def inspect(resources):
@@ -51,7 +53,7 @@ def test_confirmed_removal_preserves_refs_primary_task_scratch_and_aliases(resou
     assert remove(resources, result['token'])['state'] == 'refused'
 
 
-@pytest.mark.parametrize('condition', ['dirty', 'untracked', 'task-lock', 'git-lock', 'legacy',
+@pytest.mark.parametrize('condition', ['dirty', 'untracked', 'task-lock', 'git-lock', 'nonexclusive',
                                      'nonterminal', 'live', 'unavailable', 'shared'])
 def test_refusal_preserves_everything(resources, monkeypatch, condition):
     root, task, scratch, primary, path, metadata = resources
@@ -63,8 +65,9 @@ def test_refusal_preserves_everything(resources, monkeypatch, condition):
         (task / '.lock').write_text('{}')
     elif condition == 'git-lock':
         (ownership.registration(path) / 'locked').write_text('keep')
-    elif condition == 'legacy':
-        (ownership.registration(path) / ownership.NAME).unlink()
+    elif condition == 'nonexclusive':
+        (ownership.registration(path) / ownership.NAME).unlink(missing_ok=True)
+        ownership.bind(path, root, task, created=False)
     elif condition == 'nonterminal':
         (task / 'checklist.md').write_text('## Status: 🟡 In progress\n')
         git(root, 'add', '.')
@@ -85,6 +88,101 @@ def test_refusal_preserves_everything(resources, monkeypatch, condition):
     assert inspect(resources)['state'] == 'refused'
     assert remove(resources, 'not-a-permit')['state'] == 'refused'
     assert path.exists() and scratch.exists()
+
+
+@pytest.mark.parametrize('condition', ['malformed', 'redirected', 'identity', 'foreign-owner'])
+def test_existing_receipts_never_fall_back(resources, condition):
+    root, task, _, _, path, _ = resources
+    receipt = ownership.registration(path) / ownership.NAME
+    receipt.unlink(missing_ok=True)
+    ownership.bind(path, root, task, created=True)
+    if condition == 'malformed':
+        receipt.write_text('{')
+    elif condition == 'redirected':
+        receipt.unlink()
+        receipt.symlink_to(receipt.with_name('missing-receipt'))
+    else:
+        data = json.loads(receipt.read_text())
+        data['identity' if condition == 'identity' else 'workspace'] = 'conflict'
+        receipt.write_text(json.dumps(data))
+    result = inspect(resources)
+    assert result['state'] == 'refused', result
+    assert not result['token'] and path.exists()
+
+
+@pytest.mark.parametrize('condition', ['missing', 'duplicate', 'branch', 'relative-alias', 'normalized-reference'])
+def test_legacy_requires_unique_physical_association(resources, condition):
+    root, task, scratch, primary, path, metadata = resources
+    (ownership.registration(path) / ownership.NAME).unlink(missing_ok=True)
+    if condition == 'missing':
+        metadata['repositories'] = []
+    elif condition == 'duplicate':
+        metadata['repositories'] *= 2
+    elif condition == 'branch':
+        git(path, 'switch', '-c', 'other-branch')
+    else:
+        other = task.parent / 'T0002-other'
+        other.mkdir()
+        (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+        if condition == 'relative-alias':
+            import os
+            other_scratch = scratch.parent / 'T0002'
+            other_scratch.mkdir()
+            (other_scratch / 'source-worktree').symlink_to(os.path.relpath(path, other_scratch))
+        else:
+            conflicting = json.loads(json.dumps(metadata))
+            conflicting['repositories'][0]['name'] = 'DEMO'
+            (other / 'kanban.json').write_text(json.dumps(conflicting))
+    (task / 'kanban.json').write_text(json.dumps(metadata))
+    git(root, 'add', '.')
+    git(root, 'commit', '--allow-empty', '-m', 'association condition')
+    result = inspect(resources)
+    assert result['state'] == 'refused', result
+    assert result['reason'] and 'No such file' not in result['reason']
+    assert path.exists() and scratch.exists() and not result['token']
+
+
+@pytest.mark.parametrize('moment', ['after-inspect', 'final-probe'])
+def test_receipt_appearance_invalidates_manual_proof(resources, monkeypatch, moment):
+    root, task, _, _, path, _ = resources
+    receipt = ownership.registration(path) / ownership.NAME
+    receipt.unlink(missing_ok=True)
+    token = inspect(resources)['token']
+    assert token and not receipt.exists()
+    if moment == 'after-inspect':
+        ownership.bind(path, root, task, created=True)
+    else:
+        real = lifecycle.worktrees.merged_proof
+        calls = 0
+        def appear(*args):
+            nonlocal calls
+            proof = real(*args)
+            calls += 1
+            if calls == 2:
+                ownership.bind(path, root, task, created=True)
+            return proof
+        monkeypatch.setattr(lifecycle.worktrees, 'merged_proof', appear)
+    result = remove(resources, token)
+    assert result['state'] != 'removed', result
+    assert path.exists() and receipt.exists()
+    # A changed proof needs a new explicit inspection/confirmation, not adoption.
+    fresh = inspect(resources)
+    assert fresh['state'] == 'eligible', fresh
+    assert fresh['token'] != token
+
+
+def test_manual_inspection_does_not_authorize_automatic_retention(resources):
+    from datetime import timedelta
+    from test_task_retention import NOW
+    root, _, scratch, _, path, _ = resources
+    receipt = ownership.registration(path) / ownership.NAME
+    receipt.unlink(missing_ok=True)
+    assert inspect(resources)['state'] == 'eligible'
+    assert not receipt.exists()
+    retention.sweep(root, apply=True, now=NOW)
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert result['counts']['deleted'] == 0, result
+    assert path.exists() and scratch.exists() and not receipt.exists()
 
 
 def test_stale_confirmation_and_reopened_task_are_refused(resources):
@@ -298,6 +396,35 @@ def test_disk_change_during_final_admission_and_partial_failure_are_not_success(
     assert result['state'] != 'removed', result
     assert (path / 'source.txt').read_text() == 'concurrent external write'
     assert scratch.exists()
+
+
+def test_clean_new_head_during_final_admission_is_preserved(resources, monkeypatch):
+    path = resources[4]
+    token = inspect(resources)['token']
+    calls = 0
+    def commit_during_admission(*_):
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            (path / 'source.txt').write_text('new undelivered committed content')
+            git(path, 'commit', '-am', 'concurrent clean head')
+        return None
+    monkeypatch.setattr(lifecycle, 'target_use', commit_during_admission)
+    result = remove(resources, token)
+    assert result['state'] == 'failed', result
+    assert 'HEAD changed' in result['reason']
+    assert (path / 'source.txt').read_text() == 'new undelivered committed content'
+
+
+def test_foreign_primary_is_not_legacy_ownership(resources, monkeypatch):
+    _, _, _, primary, path, _ = resources
+    (ownership.registration(path) / ownership.NAME).unlink(missing_ok=True)
+    # The registered linked worktree is real, but its catalog primary is not.
+    monkeypatch.setattr(lifecycle.worktrees, 'repository_path', lambda _: path)
+    # A linked checkout is not a primary even when it shares the Git common dir.
+    result = inspect(resources)
+    assert result['state'] == 'refused', result
+    assert path.exists() and primary.exists()
 
 
 def test_ordinary_git_failure_and_cancellation_preserve_truth(resources, monkeypatch):
