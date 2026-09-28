@@ -15,10 +15,10 @@ pub(super) struct Store {
     pub records: BTreeMap<String, Stop>,
 }
 impl Store {
-    pub fn open() -> Result<Self, String> {
+    pub(super) fn open() -> Result<Self, String> {
         Self::at(&crate::pi_rpc_ops::pivan_app_support_root().join("hosted-ci-recovery-v1"))
     }
-    pub fn inspect() -> Result<BTreeMap<String, Stop>, String> {
+    pub(super) fn inspect() -> Result<BTreeMap<String, Stop>, String> {
         let path =
             crate::pi_rpc_ops::pivan_app_support_root().join("hosted-ci-recovery-v1/ledger.json");
         match OpenOptions::new()
@@ -79,7 +79,7 @@ impl Store {
             records,
         })
     }
-    pub fn save(&self) -> Result<(), String> {
+    pub(super) fn save(&self) -> Result<(), String> {
         if self.records.len() > 256
             || serde_json::to_vec(&self.records)
                 .map_err(|e| e.to_string())?
