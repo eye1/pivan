@@ -307,6 +307,21 @@ function preservesRunningPhase(metadata: KanbanMetadata, request: EffectiveSched
   );
 }
 
+function resumesSavedPhase(
+  metadata: KanbanMetadata,
+  request: EffectiveSchedulerRequest,
+  intent: BuildKanbanSchedulerFilesInput["intent"],
+) {
+  return (
+    intent === "resume" &&
+    request.runState === "running" &&
+    !request.implementationStartedAt &&
+    !request.terminalSubstate &&
+    metadata.scheduler?.runId === request.runId &&
+    ["Coding", "QA", "Review/PR", "Integrate"].includes(metadata.currentLane)
+  );
+}
+
 function schedulerRequestFlags(metadata: KanbanMetadata, request: EffectiveSchedulerRequest) {
   const newLaunch =
     Boolean(request.implementationStartedAt) || metadata.scheduler?.runId !== request.runId;
@@ -319,6 +334,7 @@ function schedulerRequestFlags(metadata: KanbanMetadata, request: EffectiveSched
 }
 
 export function buildKanbanSchedulerFiles({
+  intent,
   task,
   existingKanbanContent,
   existingTraceContent,
@@ -344,14 +360,16 @@ export function buildKanbanSchedulerFiles({
   }
   assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
   const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
-  const preservePhase = preservesRunningPhase(metadata, effectiveRequest);
+  const resumePhase = resumesSavedPhase(metadata, effectiveRequest, intent);
+  const preservePhase = resumePhase || preservesRunningPhase(metadata, effectiveRequest);
   const previousStarted = metadata.scheduler?.started;
   metadata.modeType = "Dispatcher-managed";
   metadata.autonomyLevel = "A3";
   metadata.ownerSession = null;
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
   metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates ?? metadata.hitlGates);
-  applyPolicyExceptionFields(metadata, task);
+  // Resume continues authoritative disk policy, not a possibly stale card projection.
+  if (intent !== "resume") applyPolicyExceptionFields(metadata, task);
   if (effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running") {
     const first =
       metadata.implementationStartedAt ??
@@ -407,7 +425,10 @@ export function buildKanbanSchedulerFiles({
     stopReason: normalizeSingleLine(effectiveRequest.stopReason) || null,
     lastOutcome: effectiveRequest.lastOutcome ?? null,
   };
-  if (!preservePhase) {
+  if (resumePhase) {
+    // Running describes session lifecycle, not validation, PR existence or merge permission.
+    metadata.substate = "Running";
+  } else if (!preservePhase) {
     metadata.currentLane = laneForRunState(effectiveRequest.runState);
     metadata.substate = substateForRunState(effectiveRequest);
   }

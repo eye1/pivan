@@ -76,7 +76,13 @@ describe("validation command documentation", () => {
     const workflow = readFileSync("docs/agent-task-workflow.md", "utf8");
     expect(workflow).toContain("scripts/local-full-ci.sh --focused -- npx vitest run");
     expect(workflow).toContain("scripts/local-full-ci.sh --focused -- python3 -m pytest");
-    expect(workflow).toContain("at most 3 corrective attempts or 3600 seconds");
+    expect(workflow).toContain(
+      "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
+    );
+    expect(workflow).toContain("Legacy `schemaVersion: 1` retains its implicit 3/3600 hard limits");
+    expect(workflow).toContain("Remaining capacity is `null`");
+    expect(workflow).toContain("do not shrink a progressing command");
+    expect(workflow).not.toContain("cap the next invocation by the episode's remaining seconds");
     expect(workflow).toContain("no progress");
     expect(workflow).toContain("VITEST_MAX_WORKERS=2 npm run ci:local-full");
     expect(workflow).toContain("read-only record checker");
@@ -86,7 +92,15 @@ describe("validation command documentation", () => {
       "utf8",
     );
     for (const text of [workflow, scaffold]) {
-      expect(text).toContain("3 corrective attempts or 3600 seconds");
+      expect(text).toContain(
+        "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
+      );
+      expect(text).toMatch(
+        /Explicit hard limits(?:, narrower task restrictions)?(?: and|,) legacy saved budgets remain binding/,
+      );
+      expect(text).toContain("genuinely stuck work");
+      expect(text).not.toMatch(/at most 3 corrective attempts/i);
+      expect(text).toContain("finite");
       expect(text).toContain("another member's work");
       expect(text).toContain("necessary localized source/test/fixture");
       expect(text).toContain("narrower");
