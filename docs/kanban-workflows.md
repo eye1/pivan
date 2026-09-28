@@ -88,8 +88,13 @@ required-check execution receipts; it also leaves ordinary checkpoint admission
 strict and cannot grant Start, waiver or finalization authority. The frontend phase projection in `model/kanbanPhasePolicy.ts` preserves
 historical reading, diagnoses contradictions and never consumes percentages.
 
-Same-run generic running writes retain a valid intermediate phase; explicit
-launches and settled outcomes retain lifecycle precedence. Native Start/Resume
+Same-run generic running writes retain a valid intermediate phase; fresh Start
+and settled outcomes retain lifecycle precedence. Explicit acknowledged Resume
+uses a separate internal builder intent: the saved Coding, QA, Review/PR or
+Integrate lane from canonical metadata survives, while its lifecycle substate
+becomes Running. Review/PR + Running means a resumed session in review, not an
+open PR, merge permission or completion. This does not change packaged checkpoint
+presets, native eligibility or settlement routing. Native Start/Resume
 writes compare the content they read before replacing it, so a newer checkpoint
 is a conflict, not a stale overwrite. Task-directory writer leases coordinate
 supported native and packaged writers, independently of retention admission;
@@ -129,8 +134,15 @@ The Resume thunk freshly scans the task before applying this policy and rechecks
 live identity before native launch after asynchronous file lookup. This is frontend
 stale-action protection, not a new cross-process claim/transaction protocol. The
 existing exact-file continuation, retained name/history, prompt suppression and
-saved HITL gates remain authoritative. Connected tests replace only external IO;
-disposable visual smoke separately verifies cold-mount availability.
+saved HITL gates remain authoritative. T1064 also preserves the saved execution
+stage and first run/start timing on explicit Resume, including interrupted and
+succeeded-but-unfinalized runs. Disk stage and policy win over stale card/scan
+projections; guardrails, pushback, PR/CI facts, costs and history remain intact.
+Obsolete stopped/completion substates become Running even when automatic input
+is suppressed; that label reports session lifecycle, not active model processing
+or gate resolution. No historical stage is reconstructed if settlement already
+overwrote it. Connected tests replace only external IO; disposable visual smoke
+separately verifies cold-mount availability and saved-stage presentation.
 
 ## Semantic session compatibility (T1017)
 
