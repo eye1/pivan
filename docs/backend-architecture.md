@@ -974,7 +974,12 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   stop, wait and sweep collaborator. First sweep is immediate, clock rollback waits
   a full interval, completion resets the clock and missed days never stack work.
   Wait remains capped at 60 seconds; native scheduling still uses the same thread,
-  channel and atomic token. Selected-workspace/run identity admission and old-stop
+  channel and atomic cancellation token. T1057 adds one lifecycle-owned atomic wake
+  hint, coalescing canonical task/provenance watcher events and post-session-lease
+  removal. The application cadence consumes that hint and permits one 60-second
+  follow-up for settlement/commit races; it never queues individual task deletions
+  or grants deletion authority. Exact watcher/Pi-to-maintenance edges are declared
+  in the ownership inventory; no frontend state or timer dependency is added. Selected-workspace/run identity admission and old-stop
   rejection remain native. `RetentionSweep` retains its parent-stream cancellation,
   1,800-second deadline and external eligibility authority; no deletion policy moves
   inward. Pure `SystemTime`/`Duration` values are allowed, clock reads remain forbidden.

@@ -11,9 +11,10 @@ from task_scratch import path_identity
 def file_use(probe, paths, *, own_pins=()):
     """Observe target file/cwd use, independent of global participant policy.
 
-    A manual caller may pin the task directory while inspecting it. Ignore only
-    its own numeric descriptors for those exact directories, never cwd, children
-    or another process's descriptors. Automatic retention ignores nothing.
+    A manual caller may pin the task directory; selective retention may pin its
+    traversal directories. Ignore only its own numeric descriptors for those
+    exact directories, never cwd, children or another process's descriptors.
+    Callers without explicit pins (including retention preflight) ignore nothing.
     """
     prefixes = [str(path) for path in paths]
     pins = {str(path) for path in own_pins}

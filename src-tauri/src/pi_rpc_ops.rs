@@ -1529,6 +1529,16 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
 
     fn remove_session(&mut self) {
         remove_session_handle(&self.state, &self.emitter.sid);
+        // The session's shared resource lease has now dropped. This is only a
+        // wake hint: surviving children/other sessions still block the helper.
+        if let (Some(state), Ok(root)) = (
+            self.emitter
+                .app
+                .try_state::<crate::task_retention_ops::SchedulerState>(),
+            current_workspace_root(),
+        ) {
+            crate::task_retention_ops::request(&state, &root);
+        }
     }
     fn stop_process(&mut self) {
         stop_child(self.child);
