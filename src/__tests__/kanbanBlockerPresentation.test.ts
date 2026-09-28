@@ -25,6 +25,7 @@ describe("kanbanBlockerPresentation", () => {
       "Task creation is not finalized; finish creating checklist.md, plan.md, and trace.md before running it.",
       "A failed or needs-operator guardrail blocks dispatch.",
       "Circuit breaker: 3 failed/no-progress dispatcher attempts require operator review.",
+      "Failed guardrail blocks autonomous dispatch.",
     ]);
     expect(presentation.normalStateReasons).toEqual([
       "Task run workflow-1 is already active.",
@@ -35,12 +36,10 @@ describe("kanbanBlockerPresentation", () => {
       "Recorded feature branch does not match the active git root.",
       "Recorded feature branch differs from the latest scan.",
     ]);
-    expect(presentation.suppressedDuplicates).toEqual([
-      "Failed guardrail blocks autonomous dispatch.",
-    ]);
+    expect(presentation.suppressedDuplicates).toEqual([]);
   });
 
-  it("deduplicates semantic lane and autonomy gates while preserving resolution context", () => {
+  it("preserves distinct lane and authority restrictions across policy sources", () => {
     const presentation = deriveKanbanBlockerPresentation({
       workflowEligibilityReasons: [],
       dispatcherEligibilityReasons: [
@@ -57,14 +56,13 @@ describe("kanbanBlockerPresentation", () => {
     expect(presentation.actionableBlockers).toEqual([
       "Integrate lane remains operator-only.",
       "Autonomy level must be A1 or higher.",
-    ]);
-    expect(presentation.suppressedDuplicates).toEqual([
       "Integrate lane requires A3 end-to-end autonomy or guided operator control.",
       "A0/manual tasks cannot be dispatched autonomously.",
     ]);
+    expect(presentation.suppressedDuplicates).toEqual([]);
   });
 
-  it("deduplicates legacy Coding and current Implementation lane wording", () => {
+  it("does not infer scope equivalence from legacy lane wording", () => {
     const presentation = deriveKanbanBlockerPresentation({
       workflowEligibilityReasons: ["Coding lane requires A2/A3 local implementation authority."],
       dispatcherEligibilityReasons: [],
@@ -74,10 +72,9 @@ describe("kanbanBlockerPresentation", () => {
 
     expect(presentation.actionableBlockers).toEqual([
       "Coding lane requires A2/A3 local implementation authority.",
-    ]);
-    expect(presentation.suppressedDuplicates).toEqual([
       "Implementation lane requires A2/A3 local implementation authority.",
     ]);
+    expect(presentation.suppressedDuplicates).toEqual([]);
   });
 
   it("classifies only the three Done explanations as normal while retaining real gates", () => {

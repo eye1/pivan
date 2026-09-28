@@ -7,7 +7,10 @@ import type { KanbanCard } from "../model/kanbanBoard";
 import { useTaskGitInventory } from "../../git/hooks/useTaskGitInventory";
 import { buildKanbanAutonomyPolicy } from "../model/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
-import { deriveKanbanBlockerPresentation } from "../model/kanbanBlockerPresentation";
+import {
+  deriveKanbanBlockerPresentation,
+  deriveKanbanLaneExplanation,
+} from "../model/kanbanBlockerPresentation";
 import {
   deriveKanbanSessionTraceability,
   formatSchedulerRunState,
@@ -156,7 +159,9 @@ export function KanbanTaskDetailContent({
   const nextActionText = metadata?.handoffNextAction ?? card.nextAction;
   const evidenceText =
     metadata?.handoffEvidence ?? scheduler?.lastOutcome ?? "No explicit evidence recorded yet.";
+  const laneExplanation = deriveKanbanLaneExplanation(card);
   const blockerPresentation = deriveKanbanBlockerPresentation({
+    context: card,
     workflowEligibilityReasons: !metadata ? workflowEligibility.reasons : [],
     dispatcherEligibilityReasons:
       metadata?.modeType === "Dispatcher-managed" ? dispatcherEligibility.reasons : [],
@@ -194,6 +199,14 @@ export function KanbanTaskDetailContent({
           <DetailField label="Checklist progress">{task.progressPercent ?? 0}%</DetailField>
           <DetailField label="Current lane">{currentLaneLabel(card)}</DetailField>
         </dl>
+        <details aria-label="Lane explanation">
+          <summary>Why this lane?</summary>
+          <p>{laneExplanation.basis}</p>
+          <p>{laneExplanation.state}</p>
+          <p>{laneExplanation.purpose}</p>
+          <p className="kanban-branch-muted">{laneExplanation.provenance}</p>
+          <p className="kanban-branch-muted">{laneExplanation.rules}</p>
+        </details>
       </section>
 
       <section className="kanban-detail-section kanban-task-files-section">
@@ -397,13 +410,26 @@ export function KanbanTaskDetailContent({
             className="kanban-detail-list compact warning"
             aria-label="Current blockers and gates"
           >
-            {blockerItems.map((reason) => (
-              <li key={reason}>{reason}</li>
+            {blockerItems.map((reason, index) => (
+              <li key={`${index}:${reason}`}>{reason}</li>
             ))}
           </ul>
         ) : (
-          <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
+          <p className="kanban-branch-muted">
+            No current-action blocker identified by this presentation. Conditional restrictions and
+            raw diagnostics may still apply; this is not Start, Resume, merge or close permission.
+          </p>
         )}
+        {blockerPresentation.contextualReasons.length > 0 ? (
+          <div role="group" aria-label="Conditional and other-action restrictions">
+            <h4>Action context</h4>
+            <ul className="kanban-detail-list compact">
+              {blockerPresentation.contextualReasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {canResumeTask ? (
           <div className="kanban-detail-actions">
             <button
@@ -495,6 +521,15 @@ export function KanbanTaskDetailContent({
             {metadata.warnings.map((warning) => (
               <li key={warning}>{warning}</li>
             ))}
+          </ul>
+        ) : null}
+        {blockerPresentation.rawDiagnostics.length ? (
+          <ul className="kanban-detail-list" aria-label="Raw policy diagnostics">
+            {blockerPresentation.rawDiagnostics
+              .filter((reason) => !reason.startsWith("metadata-warning:"))
+              .map((reason, index) => (
+                <li key={`${index}:${reason}`}>{reason}</li>
+              ))}
           </ul>
         ) : null}
       </details>

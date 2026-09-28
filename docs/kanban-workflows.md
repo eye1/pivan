@@ -101,6 +101,46 @@ supported native and packaged writers, independently of retention admission;
 older/external edits are outside the guarantee. No new navigation, consent,
 worker-launch or finalization authority is added.
 
+## Reading lanes, execution state and action restrictions
+
+Shared Kanban and Cockpit details expose **Why this lane?** beside the current
+lane. It separates the projected phase, recorded substate/execution state and
+permissions. Explicit `kanban.json` phases come from agent checkpoints or other
+supported writers; lifecycle settlement can override them. Checklist progress
+never advances a card, and not every task visits every lane.
+
+| Lane      | What the recorded phase means (not an entry gate)                                                                                                                     |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| QA        | Validation or smoke work; it is not proof that checks passed.                                                                                                         |
+| Review/PR | PR work **or** lifecycle routing for needs-operator, blocked, failed validation/CI and pending close evidence. A PR is not universally required to display this lane. |
+| Integrate | Integration work; the lane itself grants no merge, deploy or close permission.                                                                                        |
+
+Canonical terminal checklist status overrides stale operational lanes. Missing or
+contradictory metadata uses the existing conservative status projection, with its
+reason shown. A matching latest transition is labeled as reported evidence, not
+proof of an actor or permission. Missing history, stale handoff text and an
+explicit lane alone cannot establish who moved a card or why.
+
+**Action context** distinguishes a conditional prerequisite from a current
+restriction. A recorded PR-open/runner-merge-pending state without PR metadata
+needs task-linked PR evidence before PR-gate work. Other holds retain their own
+execution reason; the PR prerequisite is conditional and does not explain the
+hold's cause. Mixed repository records remain visible in PR/CI evidence.
+
+The dispatcher eligibility policy excludes Integrate from new dispatcher Start,
+including at A3. During an active run this is other-action context, not an order
+to stop the worker or start another. Autonomy policy and native admission are
+separate boundaries: A3 does not guarantee Start/Resume permission. Selected
+QA/review/deploy human gates, failed guardrails, blocked states and unknown safety
+reasons remain visible. Equivalent wording in different action/policy scopes is
+not deduplicated away. **Raw transitions and warnings** retains original policy
+messages with their sources, including contextually reworded restrictions.
+
+No current-action blocker identified is not an all-clear: conditional restrictions,
+native admission, saved gates and task/repo policy still apply. These read-only
+explanations do not change lane computation, Start/Resume controls, dispatch,
+merge/deploy/close permissions or persistence.
+
 ## Behavioral evidence
 
 Baseline source: `70c1c115e298ee170baa1f02cca6ee7071c427e9`. The original seven required
