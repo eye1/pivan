@@ -37,6 +37,7 @@ def workspace(tmp_path, monkeypatch):
     scratch = root / "tmp/E0005/T0001"
     scratch.mkdir(parents=True)
     (scratch / "evidence.log").write_text("intentional temporary evidence")
+    (scratch / "evidence.pkg").write_text("retained installable fixture")
     monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
     monkeypatch.setattr(retention, "live_use", lambda *_args: None)
     monkeypatch.setattr(retention, "_CANCELLED", False)
@@ -46,9 +47,10 @@ def workspace(tmp_path, monkeypatch):
 def test_inspection_neither_persists_grace_nor_deletes(workspace):
     root, _, scratch = workspace
     result = retention.sweep(root, now=NOW)
-    assert result["counts"]["retained"] == 1
+    assert result["counts"]["eligible"] == 1
+    assert result["items"][0]["stage"] == "immediate-scratch"
     assert not (root / "tmp/.pivan-maintenance").exists()
-    assert (scratch / "evidence.log").exists()
+    assert (scratch / "evidence.pkg").exists()
 
 
 def test_grace_then_expiry_preserves_durable_documents_and_branches(workspace):
@@ -102,13 +104,13 @@ def test_expired_does_not_override_safety(workspace, monkeypatch, protection):
     elif protection == "repository":
         (scratch / ".git").write_text("protected repository")
     elif protection == "tracked":
-        git(root, "add", "-f", str(scratch / "evidence.log"))
+        git(root, "add", "-f", str(scratch / "evidence.pkg"))
         git(root, "commit", "-m", "durable evidence")
     else:
         monkeypatch.setattr(retention, "live_use", lambda *_args: "active process")
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
     assert result["counts"]["skipped"] == 1
-    assert (scratch / "evidence.log").exists()
+    assert (scratch / "evidence.pkg").exists()
 
 
 def test_aliases_unlinked_without_following_targets(workspace):
@@ -134,7 +136,7 @@ def test_symlink_parent_swap_and_partial_failure_preserve_truth(workspace, monke
     original.symlink_to(moved, target_is_directory=True)
     with pytest.raises(OSError):
         retention.remove_scratch(root, scratch, identity, ancestors, safety)
-    assert (moved / "T0001/evidence.log").exists()
+    assert (moved / "T0001/evidence.pkg").exists()
 
 
 def test_corrupt_ledger_never_restarts_grace_or_deletes(workspace):
@@ -171,7 +173,8 @@ def test_old_transition_cannot_survive_a_reopen_before_first_observation(workspa
         git(root, "commit", "-m", status)
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["retained"] == 1, result
-    assert result["items"][0]["reason"] == "first-observed grace"
+    assert result["items"][0]["reason"] == "ordinary scratch cleaned; distributions retained until eligibleAt"
+    assert result["items"][0]["delayedEligible"] is False
     assert scratch.exists()
 
 

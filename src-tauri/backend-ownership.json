@@ -550,6 +550,7 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/file_watcher.rs": {
+      "task_retention_ops": "Coalesced selected-workspace lifecycle/provenance wake hints only; helper retains deletion authority.",
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/git_image.rs": {
@@ -583,6 +584,7 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/pi_rpc_ops.rs": {
+      "task_retention_ops": "Request reevaluation after session resource lease drops; surviving processes and other participants remain protected.",
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/prerequisite_ops.rs": {
@@ -941,6 +943,10 @@
       }
     },
     "src/file_watcher.rs": {
+      "src/task_retention_ops.rs": {
+        "owner": "outer:ci-maintenance",
+        "reason": "Coalesced selected-workspace lifecycle/provenance wake hints only; helper retains deletion authority."
+      },
       "crates/pivan-application/src/watching.rs": {
         "owner": "application:watching",
         "reason": "Native adapter implements/delegates the watching use-case contract; effects remain outer."
@@ -1251,6 +1257,10 @@
       }
     },
     "src/pi_rpc_ops.rs": {
+      "src/task_retention_ops.rs": {
+        "owner": "outer:ci-maintenance",
+        "reason": "Request reevaluation after session resource lease drops; surviving processes and other participants remain protected."
+      },
       "crates/pivan-application/src/pi_live/mod.rs": {
         "owner": "application:pi_live",
         "reason": "Native adapter implements/delegates the pi_live use-case contract; effects remain outer."
