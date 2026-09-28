@@ -79,6 +79,37 @@ beforeEach(() => {
 });
 
 describe("worktree removal fresh recheck", () => {
+  it("keeps unresolved legacy ownership disabled, then shows the verified branch without auto-removing", async () => {
+    const store = setup();
+    const legacyRefusal = {
+      ...refused,
+      reason:
+        "Legacy worktree needs one unique canonical task repository association; reconcile missing or conflicting task metadata, then Recheck",
+    };
+    vi.mocked(sourceService.inspectSourceWorktree)
+      .mockResolvedValueOnce(legacyRefusal)
+      .mockResolvedValueOnce(eligible);
+    render(
+      <Provider store={store}>
+        <DeleteEntryModal />
+      </Provider>,
+    );
+    await screen.findByText(legacyRefusal.reason);
+    const remove = screen.getByRole("button", { name: "Remove worktree" });
+    expect(remove).toBeDisabled();
+    fireEvent.click(remove);
+    expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
+    await screen.findByText("verified-branch");
+    expect(remove).not.toBeDisabled();
+    expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(store.getState().modal.removeWorktreeRequest).toBeNull();
+    expect(store.getState().sourceBrowser.catalog).toEqual([checkout]);
+    expect(store.getState().sourceBrowser.selected).toBe(checkout.path);
+    expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
+  });
+
   it("recovers from initial busy without auto-removing, clears old permission on error, and cancels", async () => {
     const store = setup();
     const pending = deferred<sourceService.SourceWorktreeResult>();
