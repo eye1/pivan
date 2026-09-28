@@ -478,6 +478,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       }
 
       const built = buildKanbanSchedulerFiles({
+        intent: "resume",
         task,
         existingKanbanContent,
         existingTraceContent,
