@@ -57,6 +57,8 @@ export type EffectiveSchedulerRequest = KanbanSchedulerUpdateRequest & {
 };
 
 export type BuildKanbanSchedulerFilesInput = {
+  /** Acknowledged explicit Resume only; never persisted or inferred from bookkeeping. */
+  intent?: "resume";
   task: TaskSummary;
   existingKanbanContent: string | null;
   existingTraceContent: string;

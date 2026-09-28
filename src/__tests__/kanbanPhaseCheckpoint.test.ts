@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildKanbanSchedulerFiles } from "../features/kanban/model/kanbanMetadataWriter";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import { parseKanbanJsonContent } from "../features/kanban/model/kanbanJson";
+import { phaseDiagnostic } from "../features/kanban/model/kanbanPhasePolicy";
 import type { BuildKanbanSchedulerFilesInput } from "../features/kanban/domain/schedulerTypes";
 import { makeEpicSummary, makeTaskSummary } from "./factories";
 
@@ -15,8 +16,13 @@ const request: BuildKanbanSchedulerFilesInput["request"] = {
   traceSummary: "Heartbeat",
   evidence: "Generic running bookkeeping",
 };
-function build(existingKanbanContent: string | null, override: Partial<typeof request> = {}) {
+function build(
+  existingKanbanContent: string | null,
+  override: Partial<typeof request> = {},
+  intent?: "resume",
+) {
   return buildKanbanSchedulerFiles({
+    intent,
     task: makeTaskSummary(),
     existingKanbanContent,
     existingTraceContent: "# Trace\n",
@@ -28,6 +34,7 @@ function build(existingKanbanContent: string | null, override: Partial<typeof re
 describe("explicit phase writer/board contract", () => {
   it.each([
     ["QA", "Running", "qa"],
+    ["Review/PR", "Running", "review-pr"],
     ["Review/PR", "PR open", "review-pr"],
     ["Review/PR", "Runner merge pending", "review-pr"],
     ["Integrate", "Running", "integrate"],
@@ -57,6 +64,157 @@ describe("explicit phase writer/board contract", () => {
       }),
     ]);
     expect(card?.laneId).toBe(boardLane);
+  });
+
+  it.each(
+    (["Coding", "QA", "Review/PR", "Integrate"] as const).flatMap((lane) =>
+      (
+        [
+          "running",
+          "stopping",
+          "pausing",
+          "needs-operator",
+          "failed",
+          "blocked",
+          "timeout",
+          "succeeded",
+        ] as const
+      ).map((runState) => ({ lane, runState })),
+    ),
+  )(
+    "explicit Resume keeps $lane from $runState without completion or PR claims",
+    ({ lane, runState }) => {
+      const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
+      metadata.currentLane = lane;
+      metadata.substate = runState === "succeeded" ? "Done evidence pending" : "Needs operator";
+      metadata.scheduler!.runState = runState;
+      metadata.scheduler!.stopRequested = true;
+      metadata.scheduler!.pauseRequested = true;
+      metadata.scheduler!.started = "2026-09-27T09:00:00Z";
+      metadata.scheduler!.sessionCostUsd = 2;
+      metadata.implementationStartedAt = "2026-09-27T09:00:00Z";
+      metadata.planningSessionCostUsd = 4;
+      metadata.successor = "epics/E0005-fixture/T0002-next";
+      metadata.historicalExecutionEvidence = [
+        { field: "lastOutcome", value: "failed", reason: "earlier validation" },
+      ];
+      metadata.pushback = {
+        failedCheck: "Validation",
+        observed: "failed",
+        expected: "passed",
+        repro: "run tests",
+        evidence: "failure.log",
+        returnCriteria: "Repair and validate",
+      };
+      metadata.repositories = [
+        {
+          name: "fixture",
+          baseBranch: "main",
+          featureBranch: "task",
+          deployTarget: null,
+          pullRequests: [
+            {
+              number: 1,
+              url: "https://github.com/fixture/repo/pull/1",
+              state: "OPEN",
+              ci: "failed",
+              taskLink: null,
+            },
+          ],
+        },
+      ];
+      metadata.hitlGates = { qaManualSmoke: true, reviewPr: true, deployRelease: true };
+      metadata.forbiddenActions = ["No manual deploy"];
+      metadata.guardrails = [
+        {
+          label: "validation",
+          checked: false,
+          status: "failed",
+          evidence: "retained failure",
+          group: null,
+          reason: null,
+          command: null,
+        },
+      ];
+      const next = parseKanbanJsonContent(
+        build(
+          JSON.stringify(metadata),
+          {
+            pauseRequested: false,
+            stopRequested: false,
+          },
+          "resume",
+        ).kanbanContent,
+      )!;
+      expect(next.currentLane).toBe(lane);
+      expect(next.substate).toBe("Running");
+      expect(next.scheduler).toMatchObject({
+        runState: "running",
+        started: metadata.scheduler!.started,
+        sessionCostUsd: 2,
+        stopRequested: false,
+        pauseRequested: false,
+      });
+      for (const field of [
+        "hitlGates",
+        "forbiddenActions",
+        "guardrails",
+        "repositories",
+        "pushback",
+        "successor",
+        "transitions",
+        "historicalExecutionEvidence",
+        "implementationStartedAt",
+        "planningSessionCostUsd",
+      ] as const) {
+        expect(next[field]).toEqual(metadata[field]);
+      }
+      expect(phaseDiagnostic(next)).toBeNull();
+      const [card] = deriveKanbanCards([
+        makeEpicSummary({
+          tasks: [makeTaskSummary({ statusText: "🟡 In progress", kanban: next })],
+        }),
+      ]);
+      expect(card?.laneId).toBe(
+        { Coding: "coding", QA: "qa", "Review/PR": "review-pr", Integrate: "integrate" }[lane],
+      );
+    },
+  );
+
+  it.each(["Intake", "Done", "Cancelled"] as const)(
+    "does not establish %s as a resumed execution phase",
+    (lane) => {
+      const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
+      metadata.currentLane = lane;
+      expect(
+        parseKanbanJsonContent(build(JSON.stringify(metadata), {}, "resume").kanbanContent)!
+          .currentLane,
+      ).toBe("Coding");
+    },
+  );
+
+  it("does not preserve a phase for a mismatched run or explicit new launch", () => {
+    const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
+    metadata.currentLane = "QA";
+    for (const override of [
+      { runId: "other" },
+      { implementationStartedAt: "2026-09-27T10:00:00Z" },
+    ]) {
+      expect(
+        parseKanbanJsonContent(build(JSON.stringify(metadata), override, "resume").kanbanContent)!
+          .currentLane,
+      ).toBe("Coding");
+    }
+  });
+
+  it("keeps generic settled bookkeeping distinct from explicit Resume", () => {
+    const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
+    metadata.currentLane = "Review/PR";
+    metadata.substate = "Done evidence pending";
+    metadata.scheduler!.runState = "succeeded";
+    expect(parseKanbanJsonContent(build(JSON.stringify(metadata)).kanbanContent)!.currentLane).toBe(
+      "Coding",
+    );
   });
 
   it("keeps new launch and failed settlement authority", () => {
