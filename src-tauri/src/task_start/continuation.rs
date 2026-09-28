@@ -30,7 +30,7 @@ pub(super) struct Continuation {
     uncertain: bool,
 }
 
-fn text(path: &Path) -> Result<String, String> {
+pub(super) fn text(path: &Path) -> Result<String, String> {
     let file = fs::File::options()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW)
@@ -122,6 +122,7 @@ impl Channel {
 
     pub(crate) fn invalidate_continuation(&mut self) {
         self.continuation.invalidate();
+        self.recovery.invalidate();
     }
 
     pub(super) fn continue_worker(&mut self, id: &str) -> Result<Value, String> {

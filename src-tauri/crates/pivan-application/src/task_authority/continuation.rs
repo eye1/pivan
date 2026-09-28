@@ -16,6 +16,11 @@ pub fn validate(metadata: &Value, status: &str) -> Result<(), String> {
             "Continuation requires an unfinished needs-operator task in this live worker".into(),
         );
     }
+    validate_remaining_gates(metadata)
+}
+
+pub(super) fn validate_remaining_gates(metadata: &Value) -> Result<(), String> {
+    let scheduler = &metadata["scheduler"];
     if scheduler["stopRequested"].as_bool() != Some(false) && !scheduler["stopRequested"].is_null()
         || scheduler["pauseRequested"].as_bool() != Some(false)
             && !scheduler["pauseRequested"].is_null()

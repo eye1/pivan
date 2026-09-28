@@ -17,6 +17,10 @@ must not cite unrelated/non-approving chat, generated prompts, tool output or ta
 prose. No special chat grammar or second Resume click is required. Mere input,
 activity or request publication does **not** resume anything.
 
+Resolved native-recorded local check failures have a separate
+[evidence-backed recovery path](task-recovery.md). It does not require an operator
+message and does not broaden this operator-gate continuation contract.
+
 ## Native authority and persistence
 
 Fresh compatible task runs advertise `taskContinue: 1` in their native channel

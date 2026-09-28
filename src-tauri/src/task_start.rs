@@ -7,6 +7,7 @@ use pivan_domain::task_authority::{
 use serde::{Deserialize, Serialize};
 mod continuation;
 mod evidence;
+mod recovery;
 use evidence::NativeStart;
 use serde_json::{json, Value};
 use std::{
@@ -34,6 +35,8 @@ struct Context {
     session_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     task_continue: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    task_recover: Option<u8>,
 }
 pub(crate) struct Channel {
     pub(crate) directory: PathBuf,
@@ -43,6 +46,7 @@ pub(crate) struct Channel {
     invalidated: bool,
     completion_enabled: bool,
     continuation: continuation::Continuation,
+    recovery: recovery::Recovery,
 }
 fn read(path: &Path) -> Result<Value, String> {
     use std::io::Read;
@@ -151,9 +155,14 @@ impl Channel {
                 && read(&runtime.join("task-continue-protocol.json")).ok()
                     == Some(json!({"taskContinue":1})))
             .then_some(1),
+            task_recover: (fresh
+                && read(&runtime.join("task-recover-protocol.json")).ok()
+                    == Some(json!({"taskRecover":1})))
+            .then_some(1),
         };
         write(&directory.join("start-context.json"), &context)?;
         let continuation = continuation::Continuation::bound(context.task_path.as_deref());
+        let recovery = recovery::Recovery::bound(context.task_path.as_deref(), metadata.as_ref());
         Ok(Some(Self {
             directory,
             context,
@@ -162,6 +171,7 @@ impl Channel {
             invalidated: false,
             completion_enabled: fresh,
             continuation,
+            recovery,
         }))
     }
 
@@ -200,6 +210,7 @@ impl Channel {
         // Native memory, not editable evidence files, proves this message's provenance.
         self.messages.push(id.clone());
         self.observe_continuation_message(&id);
+        self.observe_recovery_message(&id);
         write(
             &self.directory.join("operator-message.json"),
             &json!({"id":id}),
@@ -254,6 +265,8 @@ impl Channel {
                 if let Some(id) = name
                     .strip_prefix("request-")
                     .or_else(|| name.strip_prefix("continue-"))
+                    .or_else(|| name.strip_prefix("check-"))
+                    .or_else(|| name.strip_prefix("recover-"))
                     .and_then(|s| s.strip_suffix(".json"))
                     .filter(|id| valid_id(id))
                 {
@@ -269,6 +282,9 @@ impl Channel {
         let id = id
             .filter(|id| valid_id(id))
             .ok_or("Invalid task-start request identity")?;
+        if operation == "claim" && self.directory.join(format!("recover-{id}.json")).exists() {
+            return self.recover_worker(id);
+        }
         if operation == "claim" && self.directory.join(format!("continue-{id}.json")).exists() {
             return self.continue_worker(id);
         }
@@ -379,6 +395,7 @@ impl Channel {
 
     pub(crate) fn invalidate(&mut self) {
         self.invalidated = true;
+        self.recovery.invalidate();
     }
     pub(crate) fn settle(&mut self, cancelled: bool) -> Result<(), String> {
         if cancelled {

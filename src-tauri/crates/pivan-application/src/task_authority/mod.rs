@@ -3,6 +3,7 @@
 pub mod continuation;
 pub mod publication;
 pub mod ready;
+pub mod recovery;
 pub mod start;
 pub mod successor;
 
