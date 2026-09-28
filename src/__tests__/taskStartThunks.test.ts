@@ -63,7 +63,7 @@ it("launches a named target independently with its saved gates and no navigation
     before.harness.liveCockpitSessionId,
   );
 });
-it.each(["applied", "rejected", "already-consumed", "uncertain"])(
+it.each(["applied", "checking", "evidence-recorded", "rejected", "already-consumed", "uncertain"])(
   "does not start an %s request",
   async (status) => {
     const store = createTestStore();

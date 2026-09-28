@@ -27,6 +27,8 @@ COMMANDS = {
     "task-ready": "agent/rh-task-ready.py",
     "task-start": "agent/rh-task-start.py",
     "task-continue": "agent/rh-task-continue.py",
+    "task-check": "agent/rh-task-check.py",
+    "task-recover": "agent/rh-task-recover.py",
     "task-successor": "agent/rh-task-successor.py",
     "index-audit": "agent/rh-index-audit.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",

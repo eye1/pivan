@@ -392,6 +392,8 @@
         "src/task_created.rs",
         "src/task_resource_fence.rs",
         "src/task_start/continuation.rs",
+        "src/task_start/recovery.rs",
+        "src/task_start/recovery/execution.rs",
         "src/task_start/evidence.rs",
         "src/task_start.rs",
         "src/task_start_ops.rs",
@@ -407,6 +409,7 @@
       "paths": [
         "src/task_created/ready_tests.rs",
         "src/task_start/continuation_tests.rs",
+        "src/task_start/recovery/tests.rs",
         "src/task_start_tests.rs",
         "src/task_successor_tests.rs"
       ]
@@ -429,6 +432,7 @@
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
       "paths": [
         "crates/pivan-application/src/task_authority/continuation.rs",
+        "crates/pivan-application/src/task_authority/recovery.rs",
         "crates/pivan-application/src/task_authority/mod.rs",
         "crates/pivan-application/src/task_authority/publication.rs",
         "crates/pivan-application/src/task_authority/ready.rs",
@@ -443,6 +447,7 @@
       "role": "Framework-free capability values/policy and associated pure tests.",
       "paths": [
         "crates/pivan-domain/src/task_authority/continuation.rs",
+        "crates/pivan-domain/src/task_authority/recovery.rs",
         "crates/pivan-domain/src/task_authority/successor.rs",
         "crates/pivan-domain/src/task_authority.rs"
       ]
@@ -775,6 +780,12 @@
       "crates/pivan-domain/src/task_authority.rs": {
         "owner": "domain:task_authority",
         "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
+      }
+    },
+    "crates/pivan-application/src/task_authority/recovery.rs": {
+      "crates/pivan-domain/src/task_authority/recovery.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Pure required-check contract and recovery request values; native provenance and execution remain outer."
       }
     },
     "crates/pivan-application/src/task_authority/continuation.rs": {
@@ -1489,6 +1500,30 @@
       "src/harness_runtime.rs": {
         "owner": "outer:readiness",
         "reason": "Installed runtime identity for bounded helper/channel preparation."
+      }
+    },
+    "src/task_start/recovery.rs": {
+      "crates/pivan-application/src/task_authority/recovery.rs": {
+        "owner": "application:task_authority",
+        "reason": "Delegate captured-contract, remaining-gate and preserved-state recovery policy; native owns actual receipts and persistence."
+      },
+      "crates/pivan-domain/src/task_authority/recovery.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Strict required-check, receipt and recovery request values."
+      },
+      "crates/pivan-domain/src/task_authority.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Shared bounded request identity validation."
+      }
+    },
+    "src/task_start/recovery/execution.rs": {
+      "crates/pivan-domain/src/task_authority/recovery.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Execute the immutable required-check argv captured by task authority, not caller-supplied success assertions."
+      },
+      "src/exec_env.rs": {
+        "owner": "outer:readiness",
+        "reason": "Use the established native executable PATH for task-authorized check children without inheriting Pi channel authority."
       }
     },
     "src/task_start/continuation.rs": {

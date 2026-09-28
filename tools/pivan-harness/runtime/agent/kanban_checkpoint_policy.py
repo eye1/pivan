@@ -63,7 +63,7 @@ def validate_declaration(metadata, declaration, status):
     if active and (scheduler.get("stopRequested") or scheduler.get("pauseRequested")):
         raise ValueError("Stop/pause requested; checkpoint cannot resume a worker")
     if active and scheduler.get("runState") not in {None, "running"}:
-        raise ValueError("Run is not running; a phase declaration cannot resume it. If the linked worker is live, explicit operator gate resolution may use task-continue on a compatible native channel; if disconnected, use native Resume. Never launch a duplicate worker.")
+        raise ValueError("Run is not running; a phase declaration cannot resume it. A compatible live worker may use task-recover with native required-check receipts for its recorded failure, or task-continue for explicit operator gate resolution. Missing capability cannot be backfilled. Only disconnected workers use native Resume. Never launch a duplicate worker.")
     # Settlement presets belong to the existing terminal-verifier/lifecycle
     # path, never checklist update. Do not clone its HITL, async-CI or explicit
     # hosted-failure-override policy here; those gates remain authoritative.

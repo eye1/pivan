@@ -18,7 +18,13 @@ export const reconcileTaskStarts = createAsyncThunk<void, { workspaceRoot: strin
         continue;
       const claim = { sessionId: request.rpcSessionId, requestId: request.id };
       let result = await taskStartOperation(claim, "claim");
-      if (result.status === "already-consumed" || result.status === "applied") continue;
+      if (
+        result.status === "already-consumed" ||
+        result.status === "applied" ||
+        result.status === "evidence-recorded" ||
+        result.status === "checking"
+      )
+        continue;
       if (result.status === "claimed") {
         try {
           const workspace = await scanCurrentWorkspace();
