@@ -1,4 +1,4 @@
-import { piRpcCreateTempImageAttachment } from "../../../services/piRpc";
+import { piRpcCreateTempImageAttachment, piRpcDeleteTempImageAttachment } from "./piRpc";
 
 export type PendingPiImageAttachment = {
   id: string;
@@ -51,8 +51,12 @@ export function imageFilesFromClipboardPaste(event: ClipboardPasteEventLike): Fi
     }
   }
 
+  const itemKeys = new Set(
+    files.map((file) => JSON.stringify([file.name, file.type, file.size, file.lastModified])),
+  );
   for (const file of Array.from(clipboardData.files ?? [])) {
-    if (isSupportedPiClipboardImageMimeType(file.type) && !seen.has(file)) {
+    const key = JSON.stringify([file.name, file.type, file.size, file.lastModified]);
+    if (isSupportedPiClipboardImageMimeType(file.type) && !seen.has(file) && !itemKeys.has(key)) {
       files.push(file);
       seen.add(file);
     }
@@ -84,10 +88,12 @@ export async function createPendingPiImageAttachment(
     mimeType: file.type,
     dataBase64,
   });
-  return {
-    ...temp,
-    previewUrl: URL.createObjectURL(file),
-  };
+  try {
+    return { ...temp, previewUrl: URL.createObjectURL(file) };
+  } catch {
+    await piRpcDeleteTempImageAttachment(temp.tempPath);
+    throw new Error("Could not prepare image preview.");
+  }
 }
 
 export function piImageAttachmentRefs(

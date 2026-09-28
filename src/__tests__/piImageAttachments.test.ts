@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { imageFilesFromClipboardPaste } from "../features/session-interaction/adapters/piImageAttachments";
+import { imageFilesFromClipboardPaste } from "../services/piImageAttachments";
 
 describe("pi image attachment paste helpers", () => {
   it("extracts multiple clipboard image file items in order", () => {
