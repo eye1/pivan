@@ -502,6 +502,13 @@ fn recover_stop<R: tauri::Runtime>(
         return Ok(());
     };
     let a = &stop.authority;
+    // Preparation includes asynchronous recipient confirmation. Exclude cooperative
+    // task writers before taking admission facts, not after retaining a claim.
+    // Busy writers defer without a claim; later equality checks still reject
+    // non-cooperative edits rather than rebasing or refreshing authority.
+    let lease = crate::task_resource_fence::admit(&workspace)?;
+    let path = Path::new(&a.task).join("kanban.json");
+    lease.record_write(&workspace, &path)?;
     let (metadata, checklist) = a.current()?;
     if !same_stop(&metadata, &stop.metadata)
         || checklist != stop.checklist
@@ -691,9 +698,6 @@ fn recover_stop<R: tauri::Runtime>(
             stop.episode.attempts.len()
         ),
     )?;
-    let lease = crate::task_resource_fence::admit(&workspace)?;
-    let path = Path::new(&a.task).join("kanban.json");
-    lease.record_write(&workspace, &path)?;
     let (latest, current_checklist) = a.current()?;
     if latest != metadata || current_checklist != checklist || sources(a, &latest)? != stop.sources
     {
@@ -729,22 +733,34 @@ fn recover_stop<R: tauri::Runtime>(
         json!({"type":"prompt","message":prompt}),
         |handle| {
             a.current()?;
-            if !crate::ci_notifications::active(&workspace, cancelled)
-                || handle.notification.sequence != sequence
-                || !handle.notification.quiet()
-                || read(&path)? != candidate
-                || sources(a, &candidate)? != stop.sources
-                || crate::ci_notifications::history_evidence(
-                    &workspace, &a.task, &a.run, &a.history,
-                )?
-                .0 != history.0
+            if !crate::ci_notifications::active(&workspace, cancelled) {
+                return Err("Recovery workspace/cancellation changed before send".into());
+            }
+            if handle.notification.sequence != sequence || !handle.notification.quiet() {
+                return Err("Recovery recipient readiness changed before send".into());
+            }
+            if read(&path)? != candidate {
+                return Err("Recovery task metadata changed before send".into());
+            }
+            if sources(a, &candidate)? != stop.sources {
+                return Err("Recovery source changed before send".into());
+            }
+            if crate::ci_notifications::history_evidence(&workspace, &a.task, &a.run, &a.history)?.0
+                != history.0
             {
-                return Err("Recovery safety changed before send".into());
+                return Err("Recovery original history changed before send".into());
             }
             attempted = true;
             Ok(())
         },
     );
+    let failure_detail = response
+        .as_ref()
+        .err()
+        .map(|error| error.chars().take(512).collect::<String>());
+    if let Some(error) = &failure_detail {
+        eprintln!("Hosted recovery delivery for {}: {error}", a.task);
+    }
     let outcome = match response {
         Ok(r) if r["success"] == true => "accepted",
         Ok(r) if r["success"] == false => "rejected",
@@ -775,8 +791,11 @@ fn recover_stop<R: tauri::Runtime>(
                 "Native CI recovery delivery {outcome}; not safe to replay"
             ));
             gated["handoffEvidence"] = json!(format!(
-                "Retained native hosted recovery receipt {}: {outcome}",
-                stop.request
+                "Retained native hosted recovery receipt {}: {outcome}. {}",
+                stop.request,
+                failure_detail
+                    .as_deref()
+                    .unwrap_or("No additional transport diagnostic")
             ));
             gated["handoffNextAction"] = json!("Inspect retained delivery/claim and original session; do not blindly retry or start another worker");
             storage::write(&path, &gated)?;

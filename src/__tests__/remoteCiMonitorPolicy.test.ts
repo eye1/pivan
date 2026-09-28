@@ -5,6 +5,7 @@ import {
   remoteCiActiveRequestKey,
 } from "../features/monitoring/domain/remoteCiMonitorPolicy";
 import type { WorkspaceSummary } from "../types";
+import type { MonitorWorkspace } from "../features/monitoring/domain/workspaceInput";
 
 function workspaceWithActiveRequests(activeRequests: unknown[]): WorkspaceSummary {
   return {
@@ -92,7 +93,43 @@ describe("remote CI monitor policy", () => {
     const workspace = workspaceWithActiveRequests([activeRequest]);
 
     expect(remoteCiActiveRequestKey(workspace).length).toBeGreaterThan(0);
-    expect(remoteCiActiveRequestKey(workspace)).toContain("req-1:T0692:example-org:repohub-gui");
+    expect(remoteCiActiveRequestKey(workspace)).toBe("active");
+  });
+
+  it("keeps one cadence across provider updates and request replacement", () => {
+    const original = remoteCiActiveRequestKey(workspaceWithActiveRequests([activeRequest]));
+    for (const state of ["failed", "unavailable", "pending"]) {
+      expect(
+        remoteCiActiveRequestKey(
+          workspaceWithActiveRequests([
+            { ...activeRequest, state, requestId: "replacement", requiredSha: "new-head" },
+          ]),
+        ),
+      ).toBe(original);
+    }
+  });
+
+  it("retains observation after success retirement through native continuation, not terminal history", () => {
+    const workspace: MonitorWorkspace = workspaceWithActiveRequests([]);
+    const task = workspace.epics[0].tasks[0];
+    const metadata = task.kanban!;
+    metadata.remoteCi!.runHistory = [{ runId: 42 }];
+    metadata.scheduler = { runId: "original-run", runState: "failed" };
+    metadata.substate = "CI failed";
+    expect(remoteCiActiveRequestKey(workspace)).toBe("active");
+    metadata.scheduler.runState = "running";
+    metadata.substate = "Running";
+    expect(remoteCiActiveRequestKey(workspace)).toBe("active");
+    for (const status of ["✅ Done", "❌ Cancelled", "🟡 Not started", null]) {
+      task.statusText = status;
+      expect(remoteCiActiveRequestKey(workspace)).toBe("");
+    }
+    task.statusText = "🟡 In progress";
+    metadata.scheduler.runState = "failed";
+    metadata.substate = "Validation failed";
+    expect(remoteCiActiveRequestKey(workspace)).toBe("");
+    metadata.scheduler = null;
+    expect(remoteCiActiveRequestKey(workspace)).toBe("");
   });
 
   it("idles when workspace metadata has no active remote CI requests", () => {

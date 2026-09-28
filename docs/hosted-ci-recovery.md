@@ -34,6 +34,12 @@ active request retires, but must still be current in a later matching snapshot.
 Pending/failure recovery requires fresh observation. Observation never resets a
 failed scheduler or grants repair/merge/finalization permission.
 
+The existing workspace cadence stays stable across request/status changes. Retained
+history on an unfinished running or CI-stopped run keeps observation alive after
+successful requests retire, including busy-recipient deferral. This UI wakeup hint
+is not a grant. Terminal/inactive history alone stays idle; workspace disposal and
+native cancellation checks retain their existing authority.
+
 ## Separate native authority
 
 Matching app and packaged `hosted-ci-recovery-protocol.json` support are required.
@@ -80,8 +86,11 @@ Native bounds admission; model/tool execution must still obey the task's validat
 contract. Pure pending/success reconciliation does not consume a corrective
 admission. It is not permission to poll or to invent green evidence.
 
-Claims precede spawn/write/send. Exact task writer fencing retains original/candidate
-snapshots during commitment. Accepted RPC input is not completed repair. Definite
+Claims precede spawn/write/send. Cooperative task-writer exclusion starts before
+admission facts, claims and recipient preparation; an existing writer defers without
+consuming an admission. Strict equality still rejects non-cooperative edits without
+rebasing authority. Writer fencing retains original/candidate snapshots during
+commitment, and bounded diagnostics identify the specific pre-send refusal. Accepted RPC input is not completed repair. Definite
 rejection retains failure and releases only known startup exclusion; uncertain send
 or interrupted commitment remains retained and must not be replayed. Newer operator
 writes are never rolled back. Revoked, foreign, malformed or unsupported receipts

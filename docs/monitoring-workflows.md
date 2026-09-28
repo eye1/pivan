@@ -33,9 +33,12 @@ dependency. Harness divergence remains the existing Git-owned indicator, not CI 
 
 ## Preserved lifecycle and error semantics
 
-- Missing workspace does nothing. Remote idle stops without subscribing. Active
-  remote request-key changes restart only the remote lifetime; unrelated workspace
-  object refreshes retain its existing key-based behavior.
+- Missing workspace does nothing. Remote idle stops without subscribing. A stable
+  workspace-work key keeps the remote lifetime through provider status/request
+  changes instead of cancelling in-flight native delivery. Active requests or
+  retained history on an unfinished running/CI-stopped run keep the existing
+  cadence; terminal/inactive history alone does not. This is a wakeup hint, not
+  recovery permission. Unrelated workspace refreshes do not restart the lifetime.
 - Listener registration precedes native scheduler start. Late registration is
   unlistened without starting. Disposal stops the respective native scheduler and
   ignores later snapshots/start failures; it does not cancel already-admitted work.

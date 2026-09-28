@@ -207,6 +207,22 @@ impl Fixture {
             std::thread::sleep(Duration::from_millis(10));
         }
         self.wait_quiet();
+        // The receipt is visible just before the asynchronous settlement writer
+        // releases its flock. Wait for that existing bounded setup boundary,
+        // not merely notification quiet, before tests acquire the ledger.
+        loop {
+            match storage::Store::open() {
+                Ok(_) => break,
+                Err(error) if error == "Recovery ledger busy; defer" => {
+                    assert!(
+                        Instant::now() < deadline,
+                        "Settlement writer did not release"
+                    );
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) => panic!("Settlement ledger unavailable: {error}"),
+            }
+        }
     }
     fn snapshot(&self) -> pivan_domain::remote_ci::RemoteCiMonitorSnapshot {
         let store = storage::Store::inspect().unwrap();
@@ -343,6 +359,48 @@ fn disconnected_native_grant_resumes_exact_history_and_preserves_name_once() {
         storage::Store::inspect().unwrap()[&f.history].state,
         "accepted"
     );
+    f.observe().unwrap();
+    assert_eq!(f.count(), 1);
+}
+
+#[test]
+fn recovery_excludes_cooperative_writers_during_recipient_confirmation() {
+    let _env = env_guard();
+    for disconnected in [false, true] {
+        let f = Fixture::new();
+        f.start_and_stop();
+        if disconnected {
+            f.disconnect();
+        }
+        fs::write(f.root.join("probe-recovery-writer"), "").unwrap();
+        f.observe().unwrap();
+        assert!(fs::read_to_string(f.root.join("recovery-writer-result"))
+            .unwrap()
+            .contains("Task state writer busy"));
+        assert_eq!(f.count(), 1);
+        assert_eq!(
+            storage::Store::inspect().unwrap()[&f.history].state,
+            "accepted"
+        );
+    }
+}
+
+#[test]
+fn existing_writer_defers_before_claim_or_budget_without_mutation() {
+    let _env = env_guard();
+    let f = Fixture::new();
+    f.start_and_stop();
+    let path = f.task.join("kanban.json");
+    let before = fs::read(&path).unwrap();
+    let lease = crate::task_resource_fence::admit(&f.workspace).unwrap();
+    lease.record_write(&f.workspace, &path).unwrap();
+    assert!(f.observe().is_err());
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let record = storage::Store::inspect().unwrap()[&f.history].clone();
+    assert_eq!(record.state, "queued");
+    assert!(record.episode.attempts.is_empty());
+    assert_eq!(f.count(), 0);
+    drop(lease);
     f.observe().unwrap();
     assert_eq!(f.count(), 1);
 }
