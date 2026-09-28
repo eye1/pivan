@@ -1,4 +1,8 @@
+import type { KanbanCard } from "./kanbanBoard";
+import { isActiveDispatcherRun } from "../domain/eligibility";
+
 export type KanbanBlockerPresentationInput = {
+  context?: Pick<KanbanCard, "laneId" | "laneSource" | "metadata">;
   workflowEligibilityReasons: string[];
   dispatcherEligibilityReasons: string[];
   autonomyGates: string[];
@@ -7,6 +11,8 @@ export type KanbanBlockerPresentationInput = {
 
 export type KanbanBlockerPresentation = {
   actionableBlockers: string[];
+  contextualReasons: string[];
+  rawDiagnostics: string[];
   normalStateReasons: string[];
   advancedDiagnostics: string[];
   suppressedDuplicates: string[];
@@ -52,22 +58,77 @@ function isBranchDiagnostic(reason: string) {
   );
 }
 
-function actionableSemanticKey(reason: string) {
-  const normalized = normalizedReason(reason);
-  if (normalized.includes("guardrail")) return "guardrail";
+const MISSING_PR = "Review/PR lane needs PR metadata before autonomous PR-gate work.";
 
-  const lane = /\b(coding|implementation|integrate|review\/pr|done) lane\b/.exec(normalized)?.[1];
-  if (lane) return `lane:${lane === "implementation" ? "coding" : lane}`;
-
+function contextualReason(
+  candidate: PresentationCandidate,
+  context: KanbanBlockerPresentationInput["context"],
+): { text: string; informational: boolean } | null {
+  if (!context) return null;
+  const { metadata, laneId, laneSource } = context;
   if (
-    normalized.includes("autonomy level") ||
-    normalized.includes("a0/manual") ||
-    /requires a[123]/.test(normalized)
+    candidate.source === "dispatcher-eligibility" &&
+    candidate.reason === "Integrate lane remains operator-only."
   ) {
-    return "autonomy-authority";
+    const active = isActiveDispatcherRun(metadata?.scheduler?.runState ?? "");
+    return {
+      text:
+        "Dispatcher admission: Integrate is excluded by the dispatcher eligibility policy, including at A3. " +
+        (active
+          ? "This does not order the existing worker to stop or authorize another worker. Follow its recorded handoff and safety gates."
+          : "A new dispatcher Start is restricted. Review the task handoff and applicable operator gates; A3 alone does not grant Start or Resume permission."),
+      informational: active,
+    };
   }
+  if (candidate.source === "autonomy-gate" && candidate.reason === MISSING_PR) {
+    const definitePrWork =
+      laneSource === "explicit" &&
+      laneId === "review-pr" &&
+      ["PR open", "Runner merge pending"].includes(metadata?.substate ?? "");
+    return definitePrWork
+      ? {
+          text: "PR-gate work: the recorded PR-work state has no PR metadata. Record the task-linked repository PR evidence before evaluating its PR gate; the lane alone does not prove a PR exists.",
+          informational: false,
+        }
+      : {
+          text: "Conditional PR prerequisite: autonomous PR-gate work needs task-linked PR metadata. Missing PR metadata does not establish the cause of this lane or hold; inspect the recorded substate and handoff before treating it as PR work.",
+          informational: true,
+        };
+  }
+  return null;
+}
 
-  return normalized.replace(/workflow run [^ ]+/, "workflow run <id>");
+function addRecordedGates(
+  presentation: KanbanBlockerPresentation,
+  context: KanbanBlockerPresentationInput["context"],
+) {
+  const metadata = context?.metadata;
+  if (!metadata) return;
+  const run = metadata.scheduler?.runState;
+  if (
+    ["failed", "blocked", "needs-operator", "timeout", "cancelled"].includes(run ?? "") ||
+    ["Needs operator", "Blocked", "Validation failed", "CI failed"].includes(
+      metadata.substate ?? "",
+    )
+  ) {
+    presentation.actionableBlockers.push(
+      `Recorded execution hold: ${run ?? "execution state unavailable"}${metadata.substate ? ` (substate: ${metadata.substate})` : ""}. Inspect the handoff, outcome and evidence for the cause and required resolution; the lane alone does not identify it.`,
+    );
+  }
+  const gates = metadata.hitlGates;
+  const selected = [
+    { selected: gates?.qaManualSmoke, lane: "qa", action: "QA/manual smoke" },
+    { selected: gates?.reviewPr, lane: "review-pr", action: "PR review before merge" },
+    { selected: gates?.deployRelease, lane: "integrate", action: "deploy/release" },
+  ];
+  for (const gate of selected) {
+    if (!gate.selected) continue;
+    const current = context?.laneSource === "explicit" && context.laneId === gate.lane;
+    const list = current ? presentation.actionableBlockers : presentation.contextualReasons;
+    list.push(
+      `Selected human gate — ${gate.action}: operator approval is required before that action. A lane declaration or A3 does not waive it.`,
+    );
+  }
 }
 
 function candidates(input: KanbanBlockerPresentationInput): PresentationCandidate[] {
@@ -90,6 +151,8 @@ export function deriveKanbanBlockerPresentation(
 ): KanbanBlockerPresentation {
   const presentation: KanbanBlockerPresentation = {
     actionableBlockers: [],
+    contextualReasons: [],
+    rawDiagnostics: [],
     normalStateReasons: [],
     advancedDiagnostics: [],
     suppressedDuplicates: [],
@@ -99,6 +162,15 @@ export function deriveKanbanBlockerPresentation(
   for (const candidate of candidates(input)) {
     const reason = candidate.reason.trim();
     if (!reason) continue;
+    presentation.rawDiagnostics.push(`${candidate.source}: ${reason}`);
+    const contextual = contextualReason({ ...candidate, reason }, input.context);
+    if (contextual) {
+      const list = contextual.informational
+        ? presentation.contextualReasons
+        : presentation.actionableBlockers;
+      if (!list.includes(contextual.text)) list.push(contextual.text);
+      continue;
+    }
 
     if (
       isActiveRunState(reason) ||
@@ -114,7 +186,8 @@ export function deriveKanbanBlockerPresentation(
       continue;
     }
 
-    const semanticKey = actionableSemanticKey(reason);
+    // Different policy sources/actions (even within one lane) are not interchangeable.
+    const semanticKey = `${candidate.source}:${normalizedReason(reason)}`;
     if (actionableKeys.has(semanticKey)) {
       presentation.suppressedDuplicates.push(reason);
       continue;
@@ -124,5 +197,6 @@ export function deriveKanbanBlockerPresentation(
     presentation.actionableBlockers.push(reason);
   }
 
+  addRecordedGates(presentation, input.context);
   return presentation;
 }
