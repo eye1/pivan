@@ -43,7 +43,8 @@ const LANE_PURPOSE = {
 /** Explain projected facts only; never infer an actor, permission or transition from prose. */
 export function deriveKanbanLaneExplanation(card: KanbanCard) {
   const metadata = card.metadata;
-  const latest = metadata?.transitions.at(-1);
+  const transitions = metadata?.transitions ?? [];
+  const latest = transitions[transitions.length - 1];
   const matchingTransition =
     card.laneSource === "explicit" && latest?.toLane === metadata?.currentLane ? latest : null;
   return {
