@@ -7,8 +7,10 @@ import type { KanbanCard } from "../model/kanbanBoard";
 import { useTaskGitInventory } from "../../git/hooks/useTaskGitInventory";
 import { buildKanbanAutonomyPolicy } from "../model/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
-import { deriveKanbanBlockerPresentation } from "../model/kanbanBlockerPresentation";
-import { deriveKanbanLaneExplanation } from "../model/kanbanLaneExplanation";
+import {
+  deriveKanbanBlockerPresentation,
+  deriveKanbanLaneExplanation,
+} from "../model/kanbanBlockerPresentation";
 import {
   deriveKanbanSessionTraceability,
   formatSchedulerRunState,

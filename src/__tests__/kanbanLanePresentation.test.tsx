@@ -2,8 +2,10 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { KanbanMetadata } from "../shared/kanban";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
-import { deriveKanbanLaneExplanation } from "../features/kanban/model/kanbanLaneExplanation";
-import { deriveKanbanBlockerPresentation } from "../features/kanban/model/kanbanBlockerPresentation";
+import {
+  deriveKanbanLaneExplanation,
+  deriveKanbanBlockerPresentation,
+} from "../features/kanban/model/kanbanBlockerPresentation";
 import { buildKanbanAutonomyPolicy } from "../features/kanban/model/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot } from "../features/kanban/model/kanbanBranchPr";
 import { evaluateDispatcherEligibility } from "../features/kanban/domain/eligibility";
