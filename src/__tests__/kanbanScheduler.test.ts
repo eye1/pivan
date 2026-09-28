@@ -502,13 +502,17 @@ describe("kanbanScheduler", () => {
     );
     expect(prompt).toContain("finish implementation/focused iteration");
     expect(prompt).toMatch(/Avoid.*repeating successful validation on unchanged content/);
-    expect(prompt).toContain("at most 3 corrective attempts or 3600 seconds");
+    expect(prompt).toContain(
+      "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
+    );
     expect(prompt).toContain("unchanged fingerprint/condition is no progress and stops");
     expect(prompt).toContain("VITEST_MAX_WORKERS=2, same tests/assertions");
     expect(prompt).toMatch(/Without overriding explicit gates/);
     expect(prompt).toMatch(/retain command\/head and original logs/);
     expect(prompt).toMatch(/Repair deterministic assertion\/build\/config failures/);
-    expect(prompt).toContain("Stop for exhausted budgets, no progress, ambiguous/unsafe causes");
+    expect(prompt).toContain(
+      "Stop for exhausted explicit hard limits, no progress, no credible bounded next action, genuinely stuck work, ambiguous/unsafe causes",
+    );
     expect(prompt).toContain("Never skip/quarantine tests, weaken assertions");
     expect(prompt).toContain(
       "Failed local validation blocks delivery, not authorized bounded diagnosis/repair",
